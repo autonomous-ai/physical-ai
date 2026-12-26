@@ -37,7 +37,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-mind` |
-| `consent/state` | – | `pai-voice` |
+| `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
@@ -48,6 +48,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `expression/state` | kept | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
@@ -72,7 +73,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
-| `room/state` | – | `pai-voice` |
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `schedule/next` | – | `pai-schedule` |
@@ -80,18 +80,17 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `setup/zone` | – | `pai-setup` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
+| `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
-| `voice/camera_permit` | – | `pai-voice` |
-| `voice/heard` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
+| `voice/now` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |
-| `voice/turn` | – | `pai-voice` |
 
 ## What it writes
 

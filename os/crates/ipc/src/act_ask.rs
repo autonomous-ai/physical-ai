@@ -96,6 +96,7 @@ fn asked(
                 .collect::<BTreeMap<_, _>>(),
         },
         when: None,
+        withheld: None,
         forgot_us: None,
         drawn: None,
         work: None,

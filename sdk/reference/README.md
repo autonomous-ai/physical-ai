@@ -1,7 +1,7 @@
 # The lamp developer reference
 
 - [CLI and SDK names](commands.md) compares Python and JavaScript calls with their commands.
-- [topics.md](topics.md): every topic the lamp's sources name (238; a lamp lists about 130, `pai topic ls`, as what runs on it adds its own and some are off on a product lamp), grouped by body, senses, people and the room, voice, light, brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so for every other (below).
+- [topics.md](topics.md): every topic the lamp's sources name (239; a lamp lists about 130, `pai topic ls`, as what runs on it adds its own and some are off on a product lamp), grouped by body, senses, people and the room, voice, light, brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so for every other (below).
 - [services.md](services.md): every service of the bridge (24), its request and response, with an example each.
 - [tools.md](tools.md): the robot's tools, one list for its talk, its thinking and an agent.
 

@@ -55,12 +55,10 @@ pub mod kit;
 pub mod lan;
 mod service_call;
 mod services_linked;
-mod services_read;
 pub mod status;
 pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
-pub use services_read::*;
 
 mod act_progress;
 pub use act_progress::*;
@@ -144,8 +142,9 @@ pub use memory_told::{
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
-/// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
-/// contract 0.186).
+/// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
+/// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
+/// and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -177,7 +176,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
-    ServicesOffered::TOPIC,
+    SetupPlace::TOPIC,
+    MindState::TOPIC,
+    TalkState::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -300,7 +301,9 @@ pub use npu_calls::*;
 mod camera_calls;
 pub use camera_calls::*;
 mod skill_ask;
+mod skills_turn;
 pub use skill_ask::*;
+pub use skills_turn::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
 mod goals;
 pub use goals::*;
@@ -334,7 +337,9 @@ mod setup_meeting;
 pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
+mod setup_place;
 mod setup_zone;
+pub use setup_place::*;
 pub use setup_zone::*;
 mod peek_monitor;
 pub use peek_monitor::*;
@@ -3928,7 +3933,9 @@ mod tests {
                 super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
-                super::ServicesOffered::TOPIC,
+                super::SetupPlace::TOPIC,
+                super::MindState::TOPIC,
+                super::TalkState::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

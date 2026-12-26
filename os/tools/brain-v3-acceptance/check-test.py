@@ -1060,9 +1060,9 @@ def first_minute_test():
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [], "answers": ANSWERS})
         r.outcome(7.0, "s1-1", "s1", who="body", what="move.look_down", took_ms=900)
-        r.add(9.0, "voice/camera_permit", {"allowed": True})
+        r.add(1.0, "gate/senses", {"open": False, "why": "slide"}).add(9.0, "gate/senses", {"open": True, "why": "open"})
         if shuts:
-            r.add(30.0, "voice/camera_permit", {"allowed": False})
+            r.add(30.0, "gate/senses", {"open": False, "why": "slide"}).add(30.5, "gate/senses", {"open": False, "why": "slide"})
         r.world(45.0)
 
         def asked(at, picture):
@@ -1441,7 +1441,7 @@ def first_minute_test():
         r = Recording().world(4.0)
         state = {"watching_desk": True, "usage_reports": True, "volume": 50, "muted": False}
         def say(at):
-            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="voice")
+            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="setup")
             r.add(at, "reports/state", {"share": state["usage_reports"], "queued": 0}, source="cloud")
             r.add(at, "speaker/volume", {"volume": state["volume"], "muted": False}, source="volume")
         say(5.0)
@@ -2195,34 +2195,6 @@ def cut_then_go_on_test():
     expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
 
 
-def exact_lines_test():
-    """An exact line is the lamp speaking, though `voice/state` rests through it, as the real voice has it."""
-    def run(shown=False, ask="d-1-w1", end_s=10.0, his_s=12.0):
-        r = Recording().world(4.0)
-        r.add(6.0, "voice/state", {"state": "resting"}, source="voice")
-        r.add(7.0, "voice/line", dict({"text": "Good morning.", "by": "skill", "source": "exact"}, **({"ask": ask} if ask else {})), source="voice")
-        r.add(8.0, "voice/state", {"state": "speaking" if shown else "resting"}, source="voice")
-        if ask:
-            r.add(end_s, "robot/outcome", {"ask": ask, "who": "voice", "what": "say", "outcome": "did", "at_us": round(end_s * S), "took_ms": 3000}, source="voice")
-        r.add(end_s + 0.1, "voice/state", {"state": "resting"}, source="voice")
-        r.add(his_s, "voice/heard", {"text": "Quite well, thanks.", "finished": True}, source="voice")
-        return r.world(20.0)
-    def says(r):
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "rec.jsonl")
-            with open(path, "w", encoding="utf-8") as out:
-                out.write("\n".join(json.dumps(row) for row in r.rows))
-            messages = check.read(path)
-        return [(round(m.at_us / S, 1), m.payload["state"]) for m in check.voice_says(messages)]
-    for name, got, want in (
-            ("speaks from its beginning to its end", says(run()), [(6.0, "resting"), (7.0, "speaking"), (8.0, "speaking"), (10.0, "resting"), (10.1, "resting")]),
-            ("one that ended is over", says(run(end_s=9.0))[-2:], [(9.0, "resting"), (9.1, "resting")]),
-            ("one with no ask is known to have begun", says(run(ask=None)), [(6.0, "resting"), (7.0, "speaking"), (7.0, "resting"), (8.0, "resting"), (10.1, "resting")])):
-        print(("ok   " if got == want else "FAIL ") + f"exact lines: {name}" + ("" if got == want else f": {got}"))
-        if got != want:
-            FAILED.append(name)
-
-
 def learned_test():
     run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
     lean, nod = "your act: move.lean (cut)", "your act: move.nod (did)"
@@ -2692,7 +2664,8 @@ def both_know_test():
 def age_scene(sight="30 s ago you saw: a red mug", said='  - 1 s ago: "hey lamp, what was i holding?"', picture=True,
               kept='At 10:00 on Thursday:\n  - they said to you: "Hey Lamp, what was I holding?"'):
     r = Recording().world(4.0)
-    r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
+    r.add(1.0, "gate/senses", {"open": True, "why": "no_slide"}).add(20.0, "gate/senses", {"open": False, "why": "slide"})
+    r.add(45.0, "gate/senses", {"open": True, "why": "open"})
     r.add(50.0, "voice/heard", {"text": "Hey Lamp, what was I holding?"})
     seen = ask(20.0, "10:00:20")
     if picture:
@@ -3522,7 +3495,7 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None, hours=0, saw=None, forget=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -3530,6 +3503,8 @@ def signals_test():
             said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
         if stop:
             said.append((16.0, "stop_heard", "stop/heard", {"score": stop[0], "ago_ms": 0}))
+        if saw:
+            said.append((17.0, "mind", "mind/state", {"at_us": int(17.0 * S), "thinking": True, "saw": {"at_us": int(saw * S), "what": "a red mug"}}))
         r, now = Recording(), {}
         if speed != 1:   # the world said before the first message, or those before its first word aren't judged
             r.add(5.0, "world/state", {"signals": {"turn": {"line": "l0", "state": "ended"}}, "happened": {"n": 0, "entries": []}}, source="lamp_world")
@@ -3543,20 +3518,32 @@ def signals_test():
             held = {**payload, "line": "l9"} if change and name == "turn" else kept
             if name == "stop_heard":
                 held = {**payload, "score": stop[1]}
+            if name == "mind":   # the world leaves out what it noticed, as after a forget
+                held = {k: v for k, v in payload.items() if k != "saw"}
             now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
-        r.add(20.0 * speed, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        if hours:   # said, and the clock jumps on before the world has it
+            r.add(16.0, "controls/touch", {"name": "head", "contact_id": 4})
+        if forget:
+            r.add(forget, "memory/forgot_one", {"at_us": int(forget * S)}, source="memory")
+        r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
     expect("signals-as-said: each message of a sense is in the world, passes", run(), 0, "PASS signals-as-said: 4 message(s)")
     expect("signals-as-said: how long it took is told", run(), 0, "INFO signals-took: half of them within 50 ms")
     expect("signals-as-said: a newer one at once stands for both", run(quick=True), 0, "PASS signals-as-said")
+    expect("signals-as-said: said just before the clock jumps on for hours, passes", run(hours=9), 0,
+           "PASS signals-as-said: 4 message(s) of the senses are in the world as they were said; 1 said just before the clock jumped on")
+    expect("signals-as-said: one lost before that, with the time to come in, fails", run(hours=9, lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
     expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
     expect("signals-as-said: a face that shows nobody is left out of the look, passes", run(small=0.62), 0, "PASS signals-as-said: 4 message(s)")
     expect("signals-as-said: a sure one left out of the look fails", run(small=0.80), 1, "1 of `humans/faces/tracked` never came")
+    expect("signals-as-said: what the mind noticed before a forget goes with it, passes", run(saw=15.5, forget=16.5), 0, "PASS signals-as-said: 5 message(s)")
+    expect("signals-as-said: what it noticed after the forget must be there", run(saw=16.8, forget=16.5), 1, "1 of `mind/state` never came")
+    expect("signals-as-said: with no forget what it noticed must be there", run(saw=15.5), 1, "1 of `mind/state` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
     expect("signals-as-said: three of the scene's seconds at 10 times speed are 0.3 s of the lamp's, passes", run(late=3.0, speed=10), 0, "PASS signals-as-said")
     expect("signals-as-said: 25 of them at 10 times speed fails", run(late=25.0, speed=10), 1, "FAIL signals-as-said")
@@ -4100,7 +4087,6 @@ def main():
     act_nod_called_test()
     skill_look_test()
     act_dance_test()
-    exact_lines_test()
     learned_test()
     note_test()
     first_minute_test()

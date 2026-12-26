@@ -92,7 +92,7 @@ go. What is queued when the forget comes is let go first, before memory is asked
 second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
 line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
 
-**The skills' list.** It holds the skills a person can ask for by a function of their own (`asked`, contract 0.203); the others start by themselves. At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
+**The skills' list.** It holds the skills a person can ask for by a function of their own (`asked`, contract 0.203); the others start by themselves. One that somebody turned off, for good or until tomorrow, is left out (`turned`, contract 0.296). At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
 it does and, for one with several steps, their names. A forget keeps it. At a switch every
 program starts at once, so a list may not be given in those 5 s. `pai-skills` says on
@@ -287,9 +287,9 @@ the camera: while awake the loop asks when `Stream::wants_picture` says so (alwa
 pictures rest) and takes the answer at its next tick. A `no picture` answer (the camera shut,
 the lamp muted, its frame stale) lets every picture go at once
 (`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
-`voice/camera_permit` from the voice's service alone, as the eyes do (`glimpse::permits`,
-`CameraPermit::WRITERS`; a yes holds for its 1.5 s `LIFESPAN`, a no shuts it at once, and it
-is shut until the first yes). While it is shut no glimpse is asked and none given is taken, and
+`gate/senses` from the gate's service alone, as the eyes do (`glimpse::permits`,
+`GateSenses::WRITERS`; an open holds for its 1.5 s `LASTS` from when the gate said it, a shut ends it at once, and it
+is shut until the first open). While it is shut no glimpse is asked and none given is taken, and
 the moment it shuts every picture goes and a step whose ask carries one is let go at once
 (`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures
 leaving the lamp at once, not one ask later (blue's privacy read on #12668). A step with a
@@ -684,8 +684,8 @@ own word it names it again, and a small sadness no longer ends (contract 0.116).
 ## `mind/state`
 
 What the mind says back to the world (`back.rs`, `pai_msgs::MindState`, contract 0.152), in one message on a change and once a
-second: whether it can think, and what it attends to. `pai-world` passes it on as `world/state`'s `signals.mind`, where `pai-act`
-([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it. No words.
+second: whether it can think, what it attends to, and what it noticed. `pai-world` passes it on as `world/state`'s `signals.mind`, where `pai-act`
+([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it, and `pai-mind` what it noticed. It has words, so it stays on the lamp.
 
 **Whether it can think** (`thinking.rs`, 0.119): `why` is `no_model` (no key), `offline`
 (`robot/online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
@@ -709,6 +709,16 @@ about half a second later. The step itself writes no numbers: beside its own las
 again once the head had turned (12 times in 13; asked by itself it was right 14 in 14, Builder 4's count,
 c8031141609 on #12872). With no place in the answer the last one stays with its own picture. The camera closing,
 sleep and a forget let the question go.
+
+**What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
+anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
+newest step that was told of words the record may not have. A wake and a forget end the first three, a forget the last, and
+asleep it is aware of nothing. It is said before the step's acts are asked, and a `talk` asked by a withheld step says so itself
+(`act/request`'s `withheld`), as it may be worded before the world has that step.
+
+**What its own voice is doing** comes the other way, from `world/state`'s `signals.talk` (0.162, `stream::Talk`). While the
+voice answers somebody each moment says so: `They are talking with you, and your voice is answering them: "why is the sky
+blue?". It has said so far: "Blue light scatters"`. What to do about it is the model's to judge.
 
 ## `thought/step`
 

@@ -1419,7 +1419,7 @@ each under the quiet rule. A round
    Not run with `--apply off`.
 7. **The quiet moment.** Before anything is switched: the voice says on
    the bus that it is resting (`voice/state`, said once a second, at most
-   3 s old), nothing was heard or said (`voice/heard`, `voice/said`) and the
+   3 s old), nothing was heard or said (`hearing/line` with words, `voice/line`) and the
    voice was in no other state for 45 s, and the program has watched that
    long. Listening means it hears someone, so only resting is quiet. A
    lamp asleep or muted for privacy says no state, only its mute
@@ -4373,10 +4373,12 @@ The yeses on `consent/state` are another. A reader from before the topic
 folder itself, which the voice and root's helper still keep as before, so
 a new voice changes nothing for it; under a new unit, which hides the
 folder, it would read no, the safe side, but the update brings each unit
-with its build. A new reader beside an old voice hears
+with its build. Since 26 Dec 2026 the topic comes from
+`pai-setup-settings.service`, and a new reader takes it from that alone. Beside
+an old voice, or before that unit runs, it hears
 no message and takes every yes for no (no face read, no room sounds
 classified, no desk picture, no gaze for skills, the four seen reactions
-shown not allowed on the app's skills page, #10709) until the new voice says
+shown not allowed on the app's skills page, #10709) until the unit says
 it, within a second of its start: the safe side. Root's helper no longer
 restarts pai-ears after the app's room sounds yes (pai-ears follows the
 topic); an old pai-ears beside a new helper, which read that yes only at
