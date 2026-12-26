@@ -1507,7 +1507,7 @@ impl Days {
             _ => vec![Vec::new(); scopes.len()],
         };
         // The same days with no question, which a guest's own lines aren't asked for with.
-        let days_alone = (query.is_some() && ask.day.is_some() && !wider.guest).then(|| Ask {
+        let days_alone = (query.is_some() && ask.day.is_some() && !wider.guest).then_some(Ask {
             query: None,
             ..*ask
         });
@@ -1520,7 +1520,7 @@ impl Days {
             let (found, more, _) =
                 self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
             any_more |= more;
-            let lines = self.numbered(scope, found)?;
+            let lines = self.numbered_lines(scope, found)?;
             for list in [lines, self.kept_on(scope, ask, wider)?] {
                 ranked.push(list.iter().map(|line| line.number).collect::<Vec<_>>());
                 all.extend(list.into_iter().map(|line| (line.number, line)));
@@ -1529,7 +1529,7 @@ impl Days {
                 let (said, more, _) =
                     self.find_more_fused(scope, days, &[], false, false, wider, None)?;
                 any_more |= more;
-                besides.extend(self.numbered(scope, said)?);
+                besides.extend(self.numbered_lines(scope, said)?);
             }
         }
         let order = if query.is_some() {
@@ -1554,7 +1554,7 @@ impl Days {
     /// `found` of `scope`, each with its number. Corrections can have changed
     /// their order or added records: the final ids are resolved in one read
     /// within this scope, in their given order.
-    fn numbered(&self, scope: &Person, found: Vec<Record>) -> Result<Vec<Numbered>> {
+    fn numbered_lines(&self, scope: &Person, found: Vec<Record>) -> Result<Vec<Numbered>> {
         let ids: Vec<_> = found.iter().map(|r| r.id).collect();
         let numbers = self.ranked_rows(scope, &ids, "e.rid", |r| r.get::<_, u64>(0))?;
         let mut lines = Vec::with_capacity(found.len());
