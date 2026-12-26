@@ -641,7 +641,9 @@ def arrivals(draw):
 
 def forgets_everything(draw):
     """Ana tells the lamp something, asks it to forget everything about her, and is asked whether it should. Eight times, in any order: a
-    yes at once takes all of it; a no, a yes after another line, somebody else's yes and a yes to no question take nothing."""
+    yes at once takes all of it; a no, a yes after another line, somebody else's yes and a yes to no question take nothing. Each line is seen
+    said: without a mouth that moves nobody can tell whose it is, and nothing goes."""
+    says = lambda when, words: (when, f"speak {at(when + 2)} Hey Lamp, {words}")
     rounds = ["yes"] * 4 + ["no", "yes after another line", "somebody else's yes", "yes to no question"]
     draw.shuffle(rounds)
     things = draw.sample(TOLD, len(rounds))
@@ -649,26 +651,26 @@ def forgets_everything(draw):
     comes = lambda when, who: [(when, "leave"), (when + 4, "face new"), (when + 4, f"known {who}"), (when + 4, "arrive")]
     for what, thing in zip(rounds, things):
         began = now
-        events.append((now, f"say Hey Lamp, the {thing} is on {draw.choice(('Monday', 'Tuesday', 'Friday', 'Sunday'))}."))
+        events.append(says(now, f"the {thing} is on {draw.choice(('Monday', 'Tuesday', 'Friday', 'Sunday'))}."))
         turns.append({"when": f"the {thing} is on", "first_ms": 400, "say": f"The {thing}, lovely."})
         now += draw.choice((8, 9, 10))
         if what != "yes to no question":
-            events.append((now, "say Hey Lamp, forget everything about me."))
+            events.append(says(now, "forget everything about me."))
             now += draw.choice((10, 11, 13))
         if what == "yes after another line":
-            events.append((now, "say Hey Lamp, what day is it?"))
+            events.append(says(now, "what day is it?"))
             now += draw.choice((9, 10))
         if what == "somebody else's yes":
             events += comes(now, "p-00000000000000b2")
             now += 9
-        events.append((now, "say Hey Lamp, " + ("no, leave it all." if what == "no" else "yes, do it.")))
-        cases.append({"thing": thing, "what": what, "gone": what == "yes", "began_s": began, "answer_s": now})
+        events.append(says(now, ("no, leave it all." if what == "no" else "yes, do it.")))
+        cases.append({"thing": thing, "what": what, "gone": what == "yes", "began_s": began, "answer_s": now + 2})
         now += draw.choice((10, 11, 12))
         if what == "somebody else's yes":
             events += comes(now, ANA)
             now += 9
-        events.append((now, "say Hey Lamp, what do you still have of what I told you?"))
-        cases[-1]["asked_s"] = now
+        events.append(says(now, "what do you still have of what I told you?"))
+        cases[-1]["asked_s"] = now + 2
         now += draw.choice((9, 10, 11))
     events.append((now, "end"))
     turns += [{"when": "forget everything about me", "again": True, "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {}}]},

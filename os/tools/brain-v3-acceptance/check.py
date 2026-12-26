@@ -6067,6 +6067,11 @@ def scene_made_forgets_everything(messages, report, args, requests):
             continue
         until = next((s for s in starts[number + 1:] if s), float("inf"))
         went = [m.at_us for m in gone if start <= m.at_us < until]
+        # Told what would go, and to ask: without that nothing could have gone, whatever they said.
+        put = any(start <= r["scene_us"] < answer and any(m.get("role") == "tool" and '"would_go"' in str(m.get("content"))
+                  for m in r.get("body", r)["messages"]) for r in talk)
+        if put != (case["what"] != "yes to no question"):
+            wrong.append("it was asked, with no wish to forget" if put else "it wasn't asked whether it should")
         last = next((r for r in talk if r["scene_us"] >= asked and any("what do you still have" in t for t in texts(r, newest=True))), None)
         if last is None:
             wrong.append("the talk wasn't asked what it still has: nothing shown")
