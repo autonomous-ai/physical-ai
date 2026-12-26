@@ -124,16 +124,18 @@ pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
     }
 }
 
-/// Where a call heard in the sound stands among the words. Use the same address
+/// Where a greeting stands among the current words. Use the same address
 /// as the opening check. A mention alone locates nothing, nor do two possible calls.
 /// Only the greeting and name can go in the system note, never the surrounding speech.
-pub(crate) fn within(text: &str) -> Option<String> {
+pub(crate) fn within(text: &str, heard_name: bool) -> Option<String> {
     let words = plain(text);
     let mut calls = words
         .windows(2)
         .filter(|pair| GREETINGS.contains(&pair[0].as_str()) && NAMES.contains(&pair[1].as_str()));
     let pair = calls.next()?;
-    (calls.next().is_none() && !opening(text).names).then(|| pair.join(" "))
+    // Without a sound to support an alternate spelling, quote only the actual name.
+    (calls.next().is_none() && !opening(text).names && (heard_name || pair[1] == "lamp"))
+        .then(|| pair.join(" "))
 }
 
 /// Only a word explicitly identified by the judge stands for the name.
