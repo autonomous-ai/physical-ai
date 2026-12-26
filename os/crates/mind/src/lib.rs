@@ -2189,6 +2189,7 @@ impl Mind {
             wishes: Vec::new(),
             before: None,
             work_privacy: Default::default(),
+            wish_changes: Default::default(),
             work_read: None,
             heard: false,
             stopped: None,
@@ -3151,6 +3152,7 @@ impl Mind {
         let mut ask_them = Vec::new();
         // A forget or privacy mark can come after the job in the same round.
         answer.work_privacy.observe(calls);
+        answer.wish_changes.observe(calls);
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3454,7 +3456,10 @@ impl Mind {
                             }
                         }
                     }
-                    answer.heeded |= acts::is_a_wish(&name) && result["ok"] == true;
+                    if acts::is_a_wish(&name) {
+                        answer.wish_changes.confirmed(&calls[at], &result);
+                        answer.heeded |= result["ok"] == true;
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -4757,6 +4762,7 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     before: Option<pai_msgs::TaskExchange>,
     work_privacy: tasks::WorkPrivacy,
+    wish_changes: tasks::WishChanges,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.

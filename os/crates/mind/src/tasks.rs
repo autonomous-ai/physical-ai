@@ -595,6 +595,47 @@ impl WorkPrivacy {
     }
 }
 
+/// Numbers refer to the opening list throughout a reply. A change in this
+/// round may be ordered after the job. Only confirmed changes outlive the round.
+#[derive(Default)]
+pub(super) struct WishChanges {
+    pending: Vec<u64>,
+    changed: Vec<u64>,
+}
+
+impl WishChanges {
+    fn number(call: &crate::model::Call) -> Option<u64> {
+        if crate::acts::is_a_wish(&call.name) {
+            call.args["number"].as_u64()
+        } else if call.name == crate::remembered::CORRECT {
+            call.args[crate::acts::CHANGES_WISH].as_u64()
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        self.pending.clear();
+        self.pending.extend(calls.iter().filter_map(Self::number));
+    }
+
+    pub(super) fn confirmed(&mut self, call: &crate::model::Call, result: &serde_json::Value) {
+        // An unchanged wish, or one kept separately, has no previous text.
+        if result["ok"] == true
+            && result[crate::acts::WAS].is_string()
+            && let Some(number) = Self::number(call)
+        {
+            self.changed.push(number);
+        }
+    }
+
+    fn affects(&self, number: &serde_json::Value) -> bool {
+        number
+            .as_u64()
+            .is_some_and(|n| self.pending.contains(&n) || self.changed.contains(&n))
+    }
+}
+
 pub(super) enum Omitted {
     Private,
     WishUnavailable,
@@ -647,7 +688,7 @@ impl crate::Mind {
             {
                 return Err(Omitted::WishUnavailable);
             }
-            if !wishes.contains(&wish.text) {
+            if !answer.wish_changes.affects(number) && !wishes.contains(&wish.text) {
                 wishes.push(wish.text.clone());
             }
         }

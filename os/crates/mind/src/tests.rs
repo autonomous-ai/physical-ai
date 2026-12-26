@@ -5320,6 +5320,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         handed_on: false,
         before: None,
         work_privacy: Default::default(),
+        wish_changes: Default::default(),
         wishes: Vec::new(),
         work_read: None,
         names_it: false,
@@ -9035,54 +9036,120 @@ async fn the_handoff_says_what_the_first_report_already_knows() {
     }
 }
 
-#[tokio::test]
-async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wishes() {
-    struct Offered;
-    impl Senses for Offered {
-        fn world(&self) -> Option<Value> {
-            Some(standing())
-        }
-        fn recall(&self, _: &str, _: &str) -> Vec<String> {
-            Vec::new()
-        }
-        fn own_lines(&self) -> Vec<Own> {
-            let line = |theirs, text: &str| Own {
-                ago: Duration::from_secs(if theirs { 4 } else { 2 }),
-                theirs,
-                by: Sayer {
-                    face: theirs.then(|| "f2".into()),
-                    ..Default::default()
-                },
-                text: text.into(),
-                of: vec!["l-18".into()],
-                cut: false,
-                as_is: false,
-                unheard: String::new(),
-            };
-            vec![
-                line(true, "Something on bees."),
-                line(false, "Shall I find the shortest?"),
-            ]
-        }
-        fn remembered(&self, _: Option<&str>) -> crate::remembered::Remembered {
-            let wish = |id, text: &str, secret| pai_msgs::memory_asked::Asked {
-                id,
-                text: text.into(),
-                secret,
-                until_unix_ms: None,
-            };
-            crate::remembered::Remembered {
-                today: Some(pai_msgs::memory_told::MemoryToday {
-                    asked: vec![
-                        wish(7, "Large print only.", false),
-                        wish(8, "A private wish.", true),
-                    ],
-                    ..Default::default()
-                }),
+struct Offered;
+impl Senses for Offered {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let line = |theirs, text: &str| Own {
+            ago: Duration::from_secs(if theirs { 4 } else { 2 }),
+            theirs,
+            by: Sayer {
+                face: theirs.then(|| "f2".into()),
                 ..Default::default()
-            }
+            },
+            text: text.into(),
+            of: vec!["l-18".into()],
+            cut: false,
+            as_is: false,
+            unheard: String::new(),
+        };
+        vec![
+            line(true, "Something on bees."),
+            line(false, "Shall I find the shortest?"),
+        ]
+    }
+    fn remembered(&self, _: Option<&str>) -> crate::remembered::Remembered {
+        let wish = |id, text: &str, secret| pai_msgs::memory_asked::Asked {
+            id,
+            text: text.into(),
+            secret,
+            until_unix_ms: None,
+        };
+        crate::remembered::Remembered {
+            today: Some(pai_msgs::memory_told::MemoryToday {
+                asked: vec![
+                    wish(7, "Large print only.", false),
+                    wish(8, "A private wish.", true),
+                    wish(9, "Hardcovers.", false),
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
         }
     }
+}
+
+#[tokio::test]
+async fn handover_keeps_the_other_numbers_when_a_wish_changes() {
+    for (change, args, accepted) in [
+        (acts::NOT_ANY_MORE, json!({"number":1}), true),
+        (
+            acts::FROM_NOW_ON,
+            json!({"number":1, "text":"Standard print only."}),
+            true,
+        ),
+        (
+            remembered::CORRECT,
+            json!({"asked_number":1, "text":"Standard print only."}),
+            true,
+        ),
+        (acts::NOT_ANY_MORE, json!({"number":1}), false),
+    ] {
+        for order in 0..3 {
+            let job = || json!({"task":"Compare the books", "wishes":[1,3]});
+            let revise = || Turn::says(&[]).calling(change, args.clone());
+            let start = || Turn::says(&[]).calling(START_TASK, job());
+            let mut turns = match order {
+                0 => vec![revise(), start()],
+                1 => vec![revise().calling(START_TASK, job())],
+                _ => vec![start().calling(change, args.clone())],
+            };
+            turns.push(Turn::says(&["Okay."]));
+            let stage = Stage::default()
+                .answering(
+                    acts::MEMORY_FORGET,
+                    Ok(json!({"ok":true,"removed":u8::from(accepted)})),
+                )
+                .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true,"id":11})));
+            let handed = Handed::answering(Ok(()));
+            let mind = Mind::with_tasks(
+                Scripted::new(turns),
+                Arc::new(Offered),
+                Arc::new(Kept::default()),
+                Arc::new(stage),
+                handed.clone(),
+            );
+            hear(
+                &mind,
+                said_by(
+                    "l-20",
+                    "Change the print rule and compare those books.",
+                    Some(1),
+                ),
+            )
+            .await;
+            let asks = handed.asks();
+            assert_eq!(asks.len(), 1);
+            let expected = if order == 0 && !accepted {
+                vec!["Large print only.", "Hardcovers."]
+            } else {
+                vec!["Hardcovers."]
+            };
+            assert_eq!(
+                asks[0].1.handover.wishes, expected,
+                "{change} {order} {accepted}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wishes() {
     for (who, continues, choices, private) in [
         (1, true, vec![1], false),
         (2, true, vec![1], false),
