@@ -639,8 +639,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. What \
              you still keep that comes closest is given back as closest: where one of those says the \
              thing they meant, forget it too, by the words it stands in, before you say it is \
-             forgotten. The others stay, and you say nothing of them. If you can't tell what to \
-             forget, ask first.",
+             forgotten. Where two of them could be the one they meant, ask which. The others are \
+             there for you alone: your answer is about what they asked you to forget, and ends \
+             there.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
                 "description": "the one to three words that name it, one word each, as it was \
