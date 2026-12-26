@@ -19,6 +19,9 @@ use std::collections::VecDeque;
 #[path = "bus_yes.rs"]
 mod yes;
 
+#[path = "scheduled.rs"]
+mod scheduled;
+
 // The agent grant route in pai-control uses only these public reads.
 // Its gated prepare, confirm and private result reads stay on its app path.
 const CONTROL: &str = "pai-control.service";
@@ -144,6 +147,7 @@ struct Confirmation {
     id: Option<u64>,
     wait: Waiting,
     ask: RunAsk,
+    accepted: Option<scheduled::Acceptance>,
 }
 /// One `tasks/run` goal as an ask (`docs/brain-v3-contract.md`): its id (the
 /// goal's call id), its cause (the confirm's, when it carries one) and when it
@@ -187,6 +191,7 @@ pub(super) struct Bridge {
     yeses: yes::Yeses,
     /// What either mind asks for (`tasks/request`), when that could be read.
     starts: Option<Starts>,
+    scheduled: Option<scheduled::Starts>,
 }
 
 /// One `tasks/run` ask's end (`act/progress`), with the confirm's cause when
@@ -334,13 +339,17 @@ fn guard_now(current: &Mutex<Report>, request_id: String) -> io::Result<Guard> {
 #[cfg(all(target_os = "linux", not(test)))]
 fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     let (kind, writers) = (TasksRequest::TYPE, TasksRequest::WRITERS);
-    bus.subscribe_from(TasksRequest::TOPIC, "tasks_starts", kind, writers)
+    bus.subscribe_from(TasksRequest::TOPIC, TasksRequest::READER, kind, writers)
 }
 
 /// Read typed off a lamp, as the verdicts are ([`yes::subscribe`]).
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(TasksRequest::TOPIC, "tasks_starts", TasksRequest::TYPE)
+    bus.subscribe_typed(
+        TasksRequest::TOPIC,
+        TasksRequest::READER,
+        TasksRequest::TYPE,
+    )
 }
 
 /// `tasks/request` and what a start is weighed by, each from its own writers.
@@ -401,6 +410,7 @@ impl Bridge {
             asks: BTreeMap::new(),
             yeses: yes::Yeses::bind(bus),
             starts: starts(bus),
+            scheduled: watch.then(|| scheduled::Starts::open(bus)).transpose()?,
         })
     }
 
@@ -613,6 +623,7 @@ impl Bridge {
                 (ask.cause, ask.task) = (cause, Some(id));
                 self.confirmations.push(Confirmation {
                     goal: Some(goal),
+                    accepted: None,
                     id: Some(id),
                     wait,
                     ask,
@@ -629,7 +640,13 @@ impl Bridge {
     /// Work or a skill asked for on `tasks/request`, now that it is known whose start it is. The ask itself
     /// is the guard: its id is the request's, so the same ask twice is one run, and nothing the
     /// asker read before it matters.
-    fn start(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>, asked: Weighed) {
+    fn start(
+        &mut self,
+        owner: &SyncSender<Work>,
+        current: &Mutex<Report>,
+        asked: Weighed,
+        accepted: Option<scheduled::Acceptance>,
+    ) {
         let (asked, may) = asked;
         let ask = RunAsk {
             id: asked.id.clone(),
@@ -637,13 +654,17 @@ impl Bridge {
             began_us: pai_bus::monotonic_us(),
             task: None,
         };
-        // Asked again after its end: it has that one and no other, so nothing is begun under it.
-        if (self.outcomes.as_mut()).is_some_and(|ends| ends.tells_again(&ask.id)) {
-            return;
-        }
-        // Nobody waits for a yes to it.
-        if !self.keeps(&ask) {
-            return tell(&mut self.outcomes, &ask, Went::Dropped, Some("busy"));
+        // What was set for a time is the schedule's until it begins: refused, it stays due and is offered
+        // again under the same id, so before that it has no end here and stands on no list.
+        if accepted.is_none() {
+            // Asked again after its end: it has that one and no other, so nothing is begun under it.
+            if (self.outcomes.as_mut()).is_some_and(|ends| ends.tells_again(&ask.id)) {
+                return;
+            }
+            // Nobody waits for a yes to it.
+            if !self.keeps(&ask) {
+                return tell(&mut self.outcomes, &ask, Went::Dropped, Some("busy"));
+            }
         }
         let sent = may.and_then(|()| {
             if !self.watch {
@@ -663,16 +684,32 @@ impl Bridge {
                 tell: asked.tell,
             };
             let until = Instant::now() + request_bound(&request);
-            Waiting::submit(owner, request, Route::Voice, until)
+            Waiting::submit(
+                owner,
+                request,
+                if accepted.is_some() {
+                    Route::Scheduled
+                } else {
+                    Route::Voice
+                },
+                until,
+            )
         });
         match sent {
             Ok(wait) => self.confirmations.push(Confirmation {
                 goal: None,
+                accepted,
                 id: None,
                 wait,
                 ask,
             }),
-            Err(why) => tell(&mut self.outcomes, &ask, Went::Dropped, Some(why)),
+            // A scheduled request stays due until the owner can take it.
+            Err(why) => match accepted {
+                Some(back) => {
+                    let _ = back.try_send(Err(why.to_owned()));
+                }
+                None => tell(&mut self.outcomes, &ask, Went::Dropped, Some(why)),
+            },
         }
     }
 
@@ -710,15 +747,43 @@ impl Bridge {
         self.services(owner);
         let asked = (self.starts.as_mut()).map(|starts| starts.look(pai_bus::monotonic_us()));
         for asked in asked.into_iter().flatten() {
-            self.start(owner, current, asked);
+            self.start(owner, current, asked, None);
+        }
+        if let Some((ask, accepted)) = self.scheduled.as_mut().and_then(scheduled::Starts::take) {
+            self.start(owner, current, (ask, Ok(())), Some(accepted));
         }
         if let Ok(Some(goal)) = self.run.recv_goal(Duration::ZERO) {
             let _ = self.goal(owner, goal);
         }
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
-                let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
-                let mut ask = ask;
+                let Confirmation {
+                    goal,
+                    id,
+                    mut ask,
+                    accepted,
+                    ..
+                } = self.confirmations.swap_remove(i);
+                if let Some(accepted) = accepted {
+                    // No start, no acknowledgement. An already committed delivery
+                    // gets its missing acknowledgement but no second outcome.
+                    match &answer {
+                        Ok(v) if v["ok"] == true => {
+                            let _ = accepted.try_send(Ok(()));
+                            if v["already_started"] == true {
+                                continue;
+                            }
+                        }
+                        other => {
+                            let why = other.as_ref().err().map_or("not_confirmed", String::as_str);
+                            let _ = accepted.try_send(Err(why.to_owned()));
+                            continue;
+                        }
+                    }
+                    // It has begun, so it is this part's from here on. Could it not be written down, its
+                    // end is told all the same.
+                    let _ = self.keeps(&ask);
+                }
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {

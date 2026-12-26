@@ -8,7 +8,7 @@ It keeps the lamp's skills, and knows how each one is done.
 - **When a skill's moment holds:** its trigger, its cooldown, its budget for the day and its rest.
 - **The run:** each step in order, through the body, the light, the settings and the voice, and how it ended.
 
-A skill's trigger starts nothing by itself. The run is kept as an offer, and the stream (`pai-thought`) picks it through `skills/run`. Three things still start alone: a reminder the person set, a warning, and the lamp's own sleep. The table in `brain-v3.md` still says a trigger asks `pai-choice`; the code no longer does.
+A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its model whether a skill fits the moment, from the skill's own sentence, and asks for it through `skills/run`. A reminder the person set, a warning and the lamp's own sleep can start on their own. Switching on a skill with [its own time](../skill-format.md#a-pages-own-time) also asks for it to run. The enabled list gives that time to `pai-schedule`, and `pai-tasks` takes it when it comes due. The table in `brain-v3.md` still says a trigger asks `pai-choice`; the code no longer does.
 
 ## What it never does
 
@@ -54,7 +54,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
-| `schedule/due` | – | `pai-schedule` |
+| `schedule/due` (the design's; not seen in the code) | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `skills/folder` | – | – |
 | `skills/holds` | – | – |
@@ -70,13 +70,13 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-thought`, `pai-world` |
-| `agent/step` | – | no program |
+| `agent/step` | – | `pai-control` |
 | `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression` |
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `skills/changed` | kept | `pai-mind`, `pai-thought` |
+| `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
@@ -87,7 +87,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | It answers | Asked by |
 |---|---|
-| `skills/brief` | `pai-mind`, `pai-thought` |
+| `skills/brief` | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/call` | `pai-voice` |
 | `skills/catalog` | `pai-cloud` |
 | `skills/open` | `pai-tasks` |

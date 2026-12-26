@@ -56,6 +56,14 @@ only when the model calls the skill's tool and when not, and any rule on
 what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
 model"); a longer one is left out with a journal line, and the skill loads as without it.
+In a skill without a function, `when` is the one sentence its moment is picked by, at most 300 bytes:
+the whole moment and what lets it wait, in words ("Once an evening, when somebody ..."). `pai-thought`
+is told it in place of the description and the triggers ([0.326](contract/0.326.md)).
+It can lean only on what that question is told: the day and the time, who is there, for how long and after how
+long away, sitting, their head down or leaned in, how they sat, seen drinking, eating or at a screen, just stood
+up, what was said, music, how the air feels, the lamp's own light and health, its day so far, and what they asked
+of it. Nobody tells it the weather, the room's warmth or an entry of the calendar: a sentence that needs one of
+those is not picked, or now and then picked wrongly.
 
 **A made skill's `SKILL.md`** (#8157; made by the lamp's agent with
 code of its own, never a built-in, Store or pushed skill's) has three more
@@ -178,7 +186,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 `SKILL.md` as the page to go by, the person's words, and the robot's own tools (`move`, `look`,
 `light` and the rest). `SKILL.md`'s `description` says when the skill is for, and what stands
 below the front matter says how to do it, in plain words. `skill.toml` then has only `format`,
-`enabled`, `needs`, `kind`, `version`, `page` and `permissions`. With `camera = true` it waits for
+`enabled`, `needs`, `kind`, `version`, `page`, `permissions` and an optional `schedule`. With `camera = true` it waits for
 the owner's yes to its camera, as any skill that looks. It is started as work
 (`tasks/request {skill}`), and `skills/run` answers `not_runnable`.
 
@@ -191,6 +199,34 @@ version = "1.0.0"
 [permissions]
 camera = true
 ```
+
+#### A page’s own time
+
+To run an agent page every weekday at 08:30, include this in `skill.toml`.
+
+```toml
+page = true
+
+[schedule]
+kind = "weekdays"
+time = "08:30"
+```
+
+Use the lamp’s local clock in 24-hour `HH:MM`. Use `daily` for every day.
+For a single day each week use `kind = "weekly"` and add, for example, `weekday = "monday"`.
+For several days use `kind = "days"` and add `days = ["monday", "friday"]`.
+Name each day once in lowercase. The lamp keeps one slot for the whole list.
+The page itself tells the agent what to do. Turning the skill on enables its time.
+When the lamp is off at that time, it skips that run and tells someone what it missed when they return.
+Turning it off or removing it withdraws that time. A time someone gave the lamp
+in conversation is a separate request. The camera and other permissions still apply.
+
+A skill with steps may have a `[schedule]` too, in place of a trigger. A lone trigger on `clock/local`
+with a `during` of one minute (`from = "22:00", to = "22:01"`) says the same thing and is read as one,
+including a trigger with `days = ["mon", "fri"]` or `days = "weekend"`.
+With a `[[while]]`, a longer window or a second trigger, the lamp still weighs the moment.
+A linked service can be read only with its owner present and alone. Writing to one still
+needs the owner’s explicit approval. The schedule cannot give that permission.
 
 Any other skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
 neither: the lamp's choice starts it). It says, sounds

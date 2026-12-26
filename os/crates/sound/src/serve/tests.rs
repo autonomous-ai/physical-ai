@@ -258,14 +258,16 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
             assert_eq!(header.audio.sequence, blocks, "none is lost");
             whose.push(header.own);
             blocks += 1;
-        }
-        while let Some(message) = lamp.over_voice.recv(Duration::ZERO).unwrap() {
-            let (header, _) = MicrophoneSound::split(&message.payload).unwrap();
-            let of = usize::try_from(header.audio.sequence).unwrap();
-            assert_eq!(
-                header.own, whose[of],
-                "as the block of mic2/audio beside it"
+            // Whoever goes by mic2/audio finds the same moment of the other there already.
+            let beside = lamp.over_voice.recv(Duration::ZERO).unwrap();
+            let beside = beside.expect("the block of mic2/over_voice beside it");
+            assert_eq!(beside.header.at_us, message.header.at_us);
+            assert!(
+                beside.header.at_unix_ms <= message.header.at_unix_ms,
+                "told first"
             );
+            let (of, _) = MicrophoneSound::split(&beside.payload).unwrap();
+            assert_eq!((of.audio, of.own), (header.audio, header.own));
             kept += 1;
         }
         told.extend(lamp.played());

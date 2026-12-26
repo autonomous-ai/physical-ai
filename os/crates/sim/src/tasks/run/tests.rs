@@ -6,7 +6,7 @@ use pai_act::tasks::{TaskAsk, Work};
 use pai_act::turns::Which;
 use pai_bus::service::Caller;
 use pai_bus::{Bus, service};
-use pai_msgs::{Actor, RobotOutcome, TaskStatus, TaskStep, Went};
+use pai_msgs::{Actor, AgentStep, RobotOutcome, TaskStatus, Went};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -68,7 +68,7 @@ fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
                 .unwrap(),
         ))
     };
-    let steps = publisher(TaskStep::TOPIC, TaskStep::declaration());
+    let steps = publisher(AgentStep::TOPIC, AgentStep::declaration());
     let status = publisher(TaskStatus::TOPIC, TaskStatus::declaration());
     // As the gate says it: a kept topic gone stale holds even what a person asked for.
     use pai_msgs::{GateHold, GateSenses};

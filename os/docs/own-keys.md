@@ -138,7 +138,7 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   observation pass sends no temperature. A person's own model (#8362) keeps
   its separate configuration and sends no temperature override from this path.
 - `own_deepgram.key` there: speech to text goes straight to Deepgram. `pai-hear`, which hears in the old voice's place,
-  loads that one file alone (`--own-keys`): every line then goes to Deepgram's Nova with the person's key, live and whole,
+  loads that one file alone (`--own-keys`), and is started again when that key is kept, changed or removed, at a quiet moment: every line then goes to Deepgram's Nova with the person's key, live and whole,
   and none to the relay, also when the key is refused. It takes a changed key as it starts.
 - Otherwise the relay. One journal line each, naming whose key and the
   host, never the key or a path: `DeepSeek: the person's own key, at

@@ -53,6 +53,7 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         asks: BTreeMap::new(),
         yeses: yes::Yeses::none(),
         starts: starts(bus),
+        scheduled: None,
     };
     let current = Mutex::new(Report {
         actions: BTreeMap::from([(3, ("question", Some(9))), (4, ("answered", Some(10)))]),
@@ -557,4 +558,178 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     };
     assert_eq!(task(), ("d-2".to_owned(), None));
     assert_eq!(task(), ("d-1".to_owned(), Some(12)));
+}
+
+#[test]
+fn scheduled_skill_waits_for_the_owner_and_retries_the_same_delivery_on_a_lost_ack() {
+    use pai_msgs::{ClockStamp, ScheduleDue};
+    use pai_schedule::{
+        client,
+        engine::{Engine, Persistence},
+        protocol::{Guard as ScheduleGuard, Request as Schedule},
+        time::{ClockSample, When},
+    };
+    struct Disk;
+    impl Persistence for Disk {
+        fn load(&self) -> io::Result<Option<Vec<u8>>> {
+            Ok(None)
+        }
+        fn commit(&mut self, _: &[u8]) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let mut clock = ClockSample {
+        unix_ms: 1_791_964_800_000,
+        boot_ms: 1,
+        boot_id: "boot-a".into(),
+        wall_trusted: true,
+    };
+    let mut schedule =
+        Engine::open(Disk, "Etc/UTC", &clock, "0123456789abcdef0123456789abcdef").unwrap();
+    let guard = ScheduleGuard {
+        store_id: schedule.store_id().into(),
+        revision: schedule.revision(),
+        request_id: "ask-1".into(),
+    };
+    schedule
+        .answer(
+            Schedule::SetSkill {
+                guard,
+                skill: "agenda".into(),
+                text: "My calendar".into(),
+                cause: "line-1".into(),
+                when: When::After { seconds: 1800 },
+                person: Some("p-0123456789abcdef".into()),
+            },
+            &clock,
+        )
+        .unwrap();
+    clock.boot_ms += 1_800_000;
+    clock.unix_ms += 1_800_000;
+    schedule.tick(&clock).unwrap();
+    let mut server = service::Server::bind_private_for_test(
+        &bus,
+        client::SERVICE,
+        client::TYPE,
+        "schedule",
+        &[Writer::new("pai-tasks.service", "root")],
+        caller("pai-tasks.service"),
+    )
+    .unwrap();
+    let mut writer = bus
+        .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+        .unwrap();
+    let (mut bridge, current) = fixture(&bus);
+    bridge.scheduled = Some(scheduled::Starts::open(&bus).unwrap());
+    let (owner, rx) = mpsc::sync_channel(2);
+    let mut ids = Vec::new();
+    for sequence in 1..=3 {
+        if sequence == 2 {
+            // The agent signs in at 09:00.
+            clock.boot_ms += 1_800_000;
+            clock.unix_ms += 1_800_000;
+            schedule.tick(&clock).unwrap();
+        }
+        let now = pai_bus::monotonic_us();
+        let due = schedule.due(
+            &clock,
+            ClockStamp {
+                clock_id: "boot-a".into(),
+                sequence,
+                at_us: now,
+            },
+            true,
+        );
+        writer.publish_json(now, &due).unwrap();
+        let until = Instant::now() + WAIT;
+        let mut committed = false;
+        loop {
+            bridge.tick(&owner, &current);
+            if let Ok(work) = rx.try_recv() {
+                assert_eq!(work.route, Route::Scheduled);
+                let Request::Start {
+                    guard,
+                    skill,
+                    cause,
+                    person,
+                    words,
+                    line_us,
+                    ..
+                } = work.request
+                else {
+                    panic!("expected a skill")
+                };
+                assert_eq!(skill.as_deref(), Some("agenda"));
+                assert_eq!(cause.as_deref(), Some("line-1"));
+                assert_eq!(words, "My calendar");
+                assert_eq!(person.as_deref(), Some("p-0123456789abcdef"));
+                assert_eq!(line_us, None);
+                ids.push(guard.request_id);
+                assert!(!committed);
+                committed = true;
+                let result = if sequence == 1 {
+                    Err(EngineError {
+                        code: "agent_not_signed_in",
+                        message: "Sign in first.",
+                    })
+                } else {
+                    Ok(json!({"ok":true,"revision":3,"id":17,"already_started":sequence==3}))
+                };
+                work.response.send(result).unwrap();
+            }
+            if let Some(call) = server.recv(Duration::from_millis(2)).unwrap() {
+                let request: Schedule = serde_json::from_value(call.body.clone()).unwrap();
+                let ack = matches!(request, Schedule::AckSkill { .. });
+                let blocked = matches!(request, Schedule::SkillBlocked { .. });
+                assert_eq!(ack || blocked, committed);
+                assert_eq!(blocked, committed && sequence == 1);
+                // The first acknowledgement never reaches the schedule store.
+                let value = if ack && sequence == 2 {
+                    json!({"ok":false})
+                } else {
+                    schedule.answer(request, &clock).unwrap()
+                };
+                server.reply(call, Ok(value)).unwrap();
+                if blocked {
+                    let store_id = schedule.store_id().to_owned();
+                    let news = Schedule::SkillNews {
+                        store_id: store_id.clone(),
+                        after_id: 0,
+                    };
+                    let item = schedule.answer(news.clone(), &clock).unwrap();
+                    assert_eq!(item["news"]["why"], "agent_not_signed_in");
+                    let told = Schedule::SkillTold {
+                        store_id,
+                        id: 1,
+                        delivery: 1,
+                    };
+                    assert_eq!(schedule.answer(told, &clock).unwrap()["changed"], true);
+                    assert!(schedule.answer(news, &clock).unwrap()["news"].is_null());
+                }
+                if ack || blocked {
+                    break;
+                }
+            }
+            assert!(
+                Instant::now() < until,
+                "delivery {sequence}, accepted {committed}"
+            );
+        }
+        // Refused, it is the schedule's still, and has no end under the id it is offered again by. Begun, it
+        // is on this part's list.
+        let at = pai_ipc::act_ends::find(&bus, &["tasks"], &ids[0]);
+        let begun = sequence > 1;
+        assert_eq!(
+            at == pai_ipc::act_ends::Where::Held,
+            begun,
+            "{sequence}: {at:?}"
+        );
+        assert!(!matches!(at, pai_ipc::act_ends::Where::Ended(_)), "{at:?}");
+    }
+    assert_eq!(ids.len(), 3);
+    assert_eq!(ids[1], ids[2]);
+    assert_eq!(ids[0], ids[1]);
+    assert_eq!(schedule.counts(&clock).1, 0);
 }

@@ -2,6 +2,8 @@
 
 ## What it owns
 
+When a [scheduled skill](../schedule.md#running-a-skill-at-a-time-someone-asks-for) is due, it reads the instruction privately and acknowledges it once the task is saved.
+
 It hands long work to an agent, such as a coding agent on the person's computer or the lamp's own, and follows it to the end.
 
 - **The person's yes:** work is prepared first, and starts only after a fresh yes. A yes that comes through `pai-act` is checked here against `pai-mind`'s verdict.
@@ -27,6 +29,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `gate/hold` | kept | `pai-gate` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `schedule/due` | – | `pai-schedule` |
 | `tasks/request` | event | `pai-mind`, `pai-thought` |
 | `world/state` | kept | `pai-world` |
 
@@ -35,7 +38,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `agent/step` | – | no program |
+| `agent/step` | – | `pai-control` |
 | `skills/tasks` | – | no program |
 | `tasks/engines` | – | no program |
 | `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
@@ -51,7 +54,9 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | It asks | Answered by |
 |---|---|
+| `act/ask` | `pai-act` |
 | `memory/routines` | `pai-memory` |
+| `schedule/call` | `pai-schedule` |
 | `skills/open` | `pai-skills` |
 
 ## Its code and tests

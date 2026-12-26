@@ -2378,6 +2378,30 @@ def act_dance_test():
     expect("act-dance-wait: never asked by the gate fails", run(**wait, gate=False), 1, "FAIL wait-asked-once")
     expect("act-dance-wait: something held for it fails", run(**wait, held=True), 1, "FAIL nothing-held")
     expect("act-dance-wait: the world not knowing fails", run(**wait, known=False), 1, "FAIL wait-is-known")
+    whole = "First oil, then clay, then glass, and now small bright chips."
+    def go_on(rest="Okay! then glass, and now small bright chips.", more=(), dances=1, early=False, by_ask="wait-l6"):
+        r = Recording().world(4.0)
+        lines = {12.0: "tell me about the history of lamps.", 20.0: "wait.", 25.0: "what time is it?", 31.0: "go on.",
+                 58.0: "do the hype dance.", 65.0: "wait.", 70.0: "what time is it?", 76.0: "go on."}
+        rows = [(at, "voice/heard", {"text": f"Hey Lamp, {text}", "finished": True}, {}) for at, text in lines.items()]
+        said = [(20.3, whole, True), (27.0, "It's ten.", False), (45.0, rest, False), *((50.0 + n, text, False) for n, text in enumerate(more))]
+        rows += [(at, "voice/line", {"text": text, "by": "lamp", "source": "reply", "cut": cut}, {"source": "voice"}) for at, text, cut in said]
+        for n, at in enumerate([59.0, *([71.0] if early else []), *(77.0 + n for n in range(dances))]):
+            rows.append((at, "act/request", {"id": f"a{n}", "cause": "l", "from": "talk", "action": {"kind": "act", "what": "music_hype"}}, {}))
+        end = {"ask": "a0", "cause": "l", "who": "body", "what": "act.music_hype", "outcome": "cut", "why": "stopped", "by": "person",
+               "at_us": int(65.3 * S), "took_ms": 6000}
+        rows.append((65.3, "robot/outcome", {**end, **({"by_ask": by_ask} if by_ask else {})}, {}))
+        stops = {20.1: "wait-l2", 65.1: "wait-l6"}
+        for at, topic, payload, more_of_it in sorted(rows + [(at, None, ident, None) for at, ident in stops.items()], key=lambda row: row[0]):
+            r.add(at, topic, payload, **more_of_it) if topic else r.stop(at, payload, by="wait")
+        return r.world(105.0).run("go-on-after-wait")
+    expect("go-on-after-wait: the rest said once, the dance begun again, passes", go_on(), 0, "PASS says-the-rest")
+    expect("go-on-after-wait: the story from its start fails", go_on(rest=whole), 1, "FAIL says-the-rest")
+    expect("go-on-after-wait: words of the model's own fail", go_on(rest="Okay! And then every lamp went dark."), 1, "FAIL says-the-rest")
+    expect("go-on-after-wait: the rest said twice fails", go_on(more=("then glass, and now small bright chips.",)), 1, "FAIL says-the-rest")
+    expect("go-on-after-wait: no dance fails", go_on(dances=0), 1, "FAIL dances-again")
+    expect("go-on-after-wait: danced already at the question fails", go_on(early=True), 1, "FAIL dances-again")
+    expect("go-on-after-wait: an end that names no ask fails", go_on(by_ask=None), 1, "FAIL end-names-the-wait")
     expect("act-dance-stop: over before he said it is no case", run(**{**cut, "moves": ((14, 17, "did"),)}), 1, "FAIL case-dancing")
 
 
@@ -4515,49 +4539,41 @@ def main():
     expect("asked-while-writing: two lines alone aren't the case", asked_again(lines=2), 1, "FAIL lines")
     expect("reminder-asked: still pending fails", asked_as_due(done=False), 1, "FAIL done-in-the-schedule")
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None, answer_s=375, why="for_me"):
+    def welcome(pick=True, early=False, said=1, back=True, turn="given", answer_s=375, why="for_me"):
         r = Recording()
-        event = {"skill": "welcome-back", "why": "", "allowed": None}
+        event = {"skill": "sit-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
         if early:
             r.add(2, "skills/events", {**event, "stage": "triggered"})
         if back:
             r.add(360, "world/events", {"kind": "arrived", "at_us": 360 * S})
-        if offered:
-            r.add(363, "skills/events", {**event, "stage": "triggered"})
         if pick:
-            r.add(365, "thought/step", {"id": "s1", "actions": [{"kind": "skill", "what": "welcome-back"}]})
-        if let:
-            r.add(365.5, "skills/events", {**event, "stage": "answered", "allowed": True})
-        if turn:
             r.add(365.4, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "at_us": int(365.4 * S),
-                                         "action": {"kind": "skill", "what": "welcome-back"}})
+                                         "action": {"kind": "skill", "what": "sit-back"}})
             r.add(365.5, "act/turns", {"id": "s1-0", "from": "thought", "kind": "skill", "turn": turn, "why": None,
                                        "at_us": int(365.5 * S)})
         for n in range(said):
             r.outcome(367 + n, f"s1-{n}", "s1", who="skills", what="say")
-        r.add(answer_s, "hearing/line", {"line": "l1", "final": True, "words": "Thanks, good to be back.", "called": {"open": False},
+        r.add(answer_s, "hearing/line", {"line": "l1", "final": True, "words": "Thanks, I will.", "called": {"open": False},
                                          "start_us": answer_s * S})
         r.add(answer_s + 0.1, "call/verdict", {"line": "l1", "settled": True, "called": {"open": bool(why), "why": why}})
         return r
 
-    expect("thought-welcome: their answer to the hello not called fails", welcome(why=None).run("thought-welcome"), 1,
-           "FAIL answer-called: their answer to the hello isn't called")
-    expect("thought-welcome: an answer before it is over is no case", welcome(answer_s=366).run("thought-welcome"), 1, "FAIL case-after-the-hello")
+    expect("thought-welcome: their answer to it not called fails", welcome(why=None).run("thought-welcome"), 1,
+           "FAIL answer-called: their answer to it isn't called")
+    expect("thought-welcome: an answer before it is over is no case", welcome(answer_s=366).run("thought-welcome"), 1, "FAIL case-after-its-line")
 
     expect("thought-welcome: a pick given its turn passes, no `answered` said",
-           welcome(let=False, turn="given").run("thought-welcome"), 0, "PASS let-through")
-    expect("thought-welcome: a pick passed over fails", welcome(let=False, turn="passed").run("thought-welcome"), 1,
+           welcome().run("thought-welcome"), 0, "PASS let-through")
+    expect("thought-welcome: a pick passed over fails", welcome(turn="passed").run("thought-welcome"), 1,
            "FAIL let-through")
     expect("thought-welcome: passes", welcome().run("thought-welcome"), 0)
     expect("thought-welcome: nobody came back fails", welcome(back=False).run("thought-welcome"), 1, "FAIL came-back")
     expect("thought-welcome: the skill before the return fails", welcome(early=True).run("thought-welcome"), 1, "FAIL not-before")
-    expect("thought-welcome: no trigger on the return fails", welcome(offered=False).run("thought-welcome"), 1, "FAIL offered")
     expect("thought-welcome: a stream that never picks it fails",
-           welcome(pick=False, let=False, said=0).run("thought-welcome"), 1, "FAIL picked")
-    expect("thought-welcome: a pick not let through fails", welcome(let=False).run("thought-welcome"), 1, "FAIL let-through")
-    expect("thought-welcome: no hello said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
-    expect("thought-welcome: two hellos fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
+           welcome(pick=False, said=0).run("thought-welcome"), 1, "FAIL picked")
+    expect("thought-welcome: no line said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
+    expect("thought-welcome: two lines fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
 
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",

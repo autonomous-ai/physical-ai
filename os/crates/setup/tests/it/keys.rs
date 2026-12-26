@@ -175,6 +175,30 @@ fn a_refused_or_unchecked_key_is_not_kept() {
     );
 }
 
+/// The hearing takes the person's Deepgram key only as it starts: kept, changed or removed, it starts again, or a key taken
+/// back would go on being used (Mirror PM on #12964, 26 Dec). No other key is the hearing's, and a refused one changes nothing.
+#[test]
+fn the_hearing_starts_again_for_the_deepgram_key_alone() {
+    let store = Store(folder("hearing"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let mut refused = Told(Verdict::Refused, vec![]);
+    let hears = |asked: &str, check: &mut Told| {
+        let (_, done) = keys::answer(asked, &store, check, true);
+        done.unwrap().restart_hear
+    };
+    assert!(hears(&set("deepgram", ""), &mut works), "kept");
+    let other = r#"{"set":"deepgram","key":"dg-other-key"}"#;
+    assert!(!hears(other, &mut refused), "refused");
+    assert!(hears(other, &mut works), "changed");
+    assert!(hears(r#"{"remove":"deepgram"}"#, &mut works), "removed");
+    for asked in [&set("deepseek", ""), r#"{"remove":"deepseek"}"#] {
+        assert!(!hears(asked, &mut works), "{asked}");
+    }
+    let unit = include_str!("../../../../deploy/product/pai-hear.service");
+    assert!(unit.contains(&format!("{}/deepgram.key", keys::FOLDER)));
+    assert_eq!(keys::Unit::Hear.unit(), "pai-hear.service");
+}
+
 /// The reviewer's P3 2 on #2167: a key that worked but couldn't be written
 /// is never said as "nothing changed". Keeping DeepSeek's takes the old key
 /// away first, so the answer is `not_kept`, the lamp's own, with the old

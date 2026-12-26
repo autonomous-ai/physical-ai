@@ -112,6 +112,7 @@ THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 ACT_DANCE = os.path.join(SCENE_FILES, "act-dance.model.json")
 ACT_DANCE_WAIT = os.path.join(SCENE_FILES, "act-dance-wait.model.json")
+GO_ON_AFTER_WAIT = os.path.join(SCENE_FILES, "go-on-after-wait.model.json")
 ACT_ASKS_DOING = os.path.join(SCENE_FILES, "act-asks-doing.model.json")
 SETTINGS = os.path.join(SCENE_FILES, "settings.model.json")
 ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
@@ -351,6 +352,7 @@ SCENES = {
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
     "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
+    "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT)),
     "act-asks-doing": dict(file="act-asks-doing.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_ASKS_DOING)),
     "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
     **{name: dict(file=f"{name}.scene", at="10:00", speed=1, beside=ACT_SOUNDS_MOVES, run=ACT_SOUNDS)
@@ -373,7 +375,7 @@ SCENES = {
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
     "thought-note": dict(file="thought-note.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", THOUGHT_NOTE), pages=True),
-    # The hello on a return, picked by the stream; `--kit` for the skills.
+    # A skill that fits somebody who came back, picked by the stream; `--kit` for the skills.
     "thought-welcome": dict(file="thought-welcome.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", THOUGHT_WELCOME)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.

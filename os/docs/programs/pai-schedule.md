@@ -2,11 +2,12 @@
 
 ## What it owns
 
-It keeps every timer and reminder, and says on `schedule/due` when one is due.
+It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say and the next skill to run separately.
 
 - **The store:** a private database on the lamp. A change is saved before anyone sees it, so a power cut loses nothing that was confirmed.
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
 - **What is too late:** an old timer or reminder is dropped, not said.
+- **A [page’s own time](../skill-format.md#a-pages-own-time)** comes from the enabled skills list. When due, `pai-tasks` starts it without a model choosing. If the lamp was off, the schedule skips that start. It keeps the name and time for `pai-mind` to tell someone when the room has company, even if the next run has already happened.
 - **The tools for them:** setting, listing, moving, putting off and cancelling, with the words the model reads and what it is told after each. A change comes from `pai-act` and ends with one `robot/outcome`; the list is answered at once.
 - **One change, once:** each change names the store, its revision and a request id, so the same ask sent twice is done once.
 
@@ -23,24 +24,26 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 | Topic | Kind | Written by |
 |---|---|---|
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
+| `skills/changed` | kept | `pai-skills` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-mind`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `schedule/next` | – | `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice` |
 
 | It asks | Answered by |
 |---|---|
 | `schedule/call` | – |
+| `skills/brief` | `pai-skills` |
 
 ## Its code and tests
 

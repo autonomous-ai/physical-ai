@@ -439,8 +439,8 @@ pub enum EventKind {
     /// A line the lamp said out loud: `text`, `by`, `source`, `cut`.
     #[serde(rename = "lamp.said")]
     LampSaid,
-    /// A step of a task this computer started (`agent.task`): `task`, `n`,
-    /// `kind`, `tool`, `args`, `result`, `ok`, from `tasks/step`.
+    /// A tool the agent took up for a task this computer started (`agent.task`):
+    /// `task`, `n`, `kind` (`call`), `tool`, from `agent/step`.
     #[serde(rename = "task.progress")]
     TaskProgress,
     /// A task this computer started settled: `task`, `state`, from

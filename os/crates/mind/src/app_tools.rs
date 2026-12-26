@@ -38,7 +38,7 @@ pub trait Apps: Send + Sync + 'static {
     /// The running apps' tools, checked; none when none is said or it is old.
     fn running(&self) -> Vec<AppsTools>;
     /// `args` asked of `app`'s `tool`: its result, or its error line or the lamp's word.
-    fn call(&self, app: &str, tool: &str, args: Value) -> Result<Value, String>;
+    fn call(&self, line: &str, app: &str, tool: &str, args: Value) -> Result<Value, String>;
     /// The running apps' own phrases, checked; none by default ([`crate::app_phrases`]).
     fn phrases(&self) -> Vec<AppsTriggers> {
         Vec::new()
@@ -186,9 +186,15 @@ fn lamps_word(title: &str, word: &str) -> Option<String> {
     })
 }
 
-/// One call of `one`, checked, asked and told: what the model hears of it, and whether the app was
+/// One call of `one` in `line`, checked, asked and told: what the model hears of it, and whether the app was
 /// asked at all. `named` learns the tools its answer names. Blocking up to [`ANSWER_WITHIN`].
-pub fn call(apps: &dyn Apps, named: &Mutex<Named>, one: &Offered, args: &Value) -> (bool, Value) {
+pub fn call(
+    apps: &dyn Apps,
+    named: &Mutex<Named>,
+    line: &str,
+    one: &Offered,
+    args: &Value,
+) -> (bool, Value) {
     let args = if args.is_object() {
         args.clone()
     } else {
@@ -199,7 +205,7 @@ pub fn call(apps: &dyn Apps, named: &Mutex<Named>, one: &Offered, args: &Value) 
         return (false, json!({"ok": false, "why": why}));
     }
     let asked = Instant::now();
-    let answer = apps.call(&one.app, &one.tool.name, args);
+    let answer = apps.call(line, &one.app, &one.tool.name, args);
     let went = match &answer {
         Ok(_) => "ok",
         Err(word) if lamps_word("", word).is_some() => word.as_str(),
@@ -385,10 +391,11 @@ impl Apps for BusApps {
             .unwrap_or_default()
     }
 
-    fn call(&self, app: &str, tool: &str, args: Value) -> Result<Value, String> {
+    fn call(&self, line: &str, app: &str, tool: &str, args: Value) -> Result<Value, String> {
         let n = self.calls.fetch_add(1, Ordering::Relaxed) + 1;
         let call = AppCall {
             call: format!("app-{}-0-{n}", self.started),
+            line: Some(line.to_owned()),
             app: app.to_owned(),
             name: tool.to_owned(),
             args,

@@ -3,7 +3,7 @@
 //! are asked for on `tasks/request` (contract 0.217), weighed as pai-tasks weighs
 //! them, and start at once with their `words`, with nothing prepared before them.
 //! Each ask ends with one end of the tasks (`what: run`): a refused one is
-//! `dropped` with its code; one that began is told as a task (`tasks/step`,
+//! `dropped` with its code; one that began is told as a task (`agent/step`,
 //! `tasks/status`) and, once that has ended, told `did`, or `cut` when it was
 //! stopped, or `failed` with `--tasks-fail`.
 use super::{Store, reply, tell};

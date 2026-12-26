@@ -187,6 +187,27 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
         .collect()
 }
 
+/// Only a talk with a startable skill can choose between doing the work
+/// later and reminding the person. Keep the schedule's own wording.
+pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
+    let Some(start) = skill_tool(pages) else {
+        return;
+    };
+    if pages.iter().any(|page| !page.camera_waits) {
+        for tool in tools.iter_mut() {
+            let function = &mut tool["function"];
+            if matches!(
+                function["name"].as_str(),
+                Some("set_reminder" | "repeat_reminder")
+            ) && let Some(Value::String(description)) = function.get_mut("description")
+            {
+                description.push_str(" It only says those words to them then. What you are to do for them at that time, such as read or find something, is start_skill with its when.");
+            }
+        }
+    }
+    tools.push(start);
+}
+
 /// [`START_SKILL`], over the skills there are; none with none.
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
@@ -205,19 +226,76 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
         function(
             START_SKILL,
             &format!(
-                "Start a skill that takes you a while, when the person asks for what it does. Its \
-                 answer says whether it began: tell them from that, in a few words, and say nothing \
-                 of it before. The skills:\n{}",
+                "Start a skill that takes you a while, when the person asks for what it does. It \
+                 starts now, unless they asked you to do it later or again and again: then say when. \
+                 For a reminder to do something themselves use a reminder instead. Its answer says \
+                 whether it began: tell them from that, in a few words, and say nothing of it before. \
+                 The skills:\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {
                 "skill": {"type": "string", "enum": names},
+                "when": {"type":"object", "description":"When you are to begin, in their local time, only if they asked you to begin later. A time that is part of what they want found or read (a train at nine, tomorrow's calendar) isn't it: that stays in the task, and you begin now.",
+                    "properties":{
+                        "kind":{"type":"string","enum":["after","at","daily","weekdays","weekly"]},
+                        "seconds":{"type":"integer","description":"Delay for after."},
+                        "time":{"type":"string","description":"HH:MM in 24-hour time."},
+                        "day":{"type":"string","description":"For at only, today, tomorrow or YYYY-MM-DD."},
+                        "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
+                    }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
                     "description": "What they asked for, whole, in their words."},
                 BESIDE: beside()},
                 "required": ["skill", "task"]}),
         )
     })
+}
+
+#[test]
+fn scheduled_skill_explains_start_time_only_when_there_is_work_to_offer() {
+    let initial = || {
+        pai_schedule::tools::catalog()
+            .iter()
+            .map(|tool| json!({"type":"function","function":tool}))
+            .collect::<Vec<_>>()
+    };
+    let page = |camera_waits| Paged {
+        skill: "trains".into(),
+        does: "Find a train.".into(),
+        camera_waits,
+    };
+    let mut none = initial();
+    offer_skills(&mut none, &[]);
+    assert_eq!(none, initial());
+    for waits in [true, false] {
+        let mut tools = initial();
+        let before = tools.clone();
+        offer_skills(&mut tools, &[page(waits)]);
+        let start = tools.pop().unwrap();
+        assert_eq!(start["function"]["name"], START_SKILL);
+        let when = &start["function"]["parameters"]["properties"]["when"];
+        assert!(
+            when["description"]
+                .as_str()
+                .unwrap()
+                .contains("a train at nine")
+        );
+        let mut changed = Vec::new();
+        for (tool, old) in tools.iter().zip(&before) {
+            if tool != old {
+                let desc = tool["function"]["description"].as_str().unwrap();
+                assert!(desc.starts_with(old["function"]["description"].as_str().unwrap()));
+                assert!(desc.ends_with("start_skill with its when."));
+                changed.push(tool["function"]["name"].as_str().unwrap());
+            }
+        }
+        if waits {
+            assert!(changed.is_empty());
+        } else {
+            changed.sort_unstable();
+            assert_eq!(changed, ["repeat_reminder", "set_reminder"]);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -246,6 +324,45 @@ pub fn every_tool() -> Vec<Value> {
         .chain(skill_tool(&[any]))
         .chain([crate::sign_in::tool()])
         .collect()
+}
+
+/// A skill for later. Keep the person's line with it and let the schedule owner
+/// resolve the time. If it refuses, never fall through to an immediate start.
+pub fn schedule_skill(
+    actors: &dyn crate::acts::Actors,
+    ask: &TaskAsk,
+    skill: &str,
+    task: &str,
+    when: Value,
+) -> Result<Value, String> {
+    let cause = ask
+        .cause
+        .as_deref()
+        .filter(|id| pai_msgs::is_id(id))
+        .ok_or_else(|| "no_line".to_owned())?;
+    let call = |step, body: Value| {
+        let reply = actors.ask(
+            crate::acts::SCHEDULE_CALL,
+            &format!("{}-{step}", ask.id),
+            &body,
+        )?;
+        if reply["ok"] == true {
+            Ok(reply)
+        } else {
+            Err(reply["error"].as_str().unwrap_or("refused").to_owned())
+        }
+    };
+    let status = call("status", json!({"op":"status"}))?;
+    let reply = call(
+        "set",
+        json!({"op":"set_skill", "skill":skill, "text":task,
+        "cause":cause, "person":ask.person, "when":when,
+        "guard":{"request_id":ask.id,"store_id":status["store_id"],"revision":status["revision"]}}),
+    )?;
+    Ok(
+        json!({"ok":true,"state":"scheduled","id":reply["id"],"local":reply["local"],
+        "now":"Tell them when your agent will do it. It has not started yet."}),
+    )
 }
 
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes

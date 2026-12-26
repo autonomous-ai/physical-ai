@@ -19,6 +19,13 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
         };
         air.insert("stuffiness_from_co2".into(), stuffiness);
     }
+    if let Some(times) = air.remove("pm2_5_times_dust_mark").and_then(|v| v.as_f64()) {
+        let mark = pai_msgs::AirDust::DUSTY_ABOVE;
+        air.insert(
+            "pm2_5_vs_dust_mark".into(),
+            Value::from(format!("about {times:.1} times the {mark} µg/m³ mark")),
+        );
+    }
     if air.contains_key("dust") {
         air.insert(
             "dusty_above_ug_m3".into(),

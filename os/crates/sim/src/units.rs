@@ -90,6 +90,10 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-hear.service"),
     ),
     (
+        "pai-same-voice",
+        include_str!("../../../deploy/product/pai-same-voice.service"),
+    ),
+    (
         "pai-speak",
         include_str!("../../../deploy/product/pai-speak.service"),
     ),

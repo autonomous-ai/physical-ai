@@ -127,7 +127,7 @@ impl ActStandIn {
                 };
                 if ask.action.kind == ActionKind::Withdraw {
                     if let Some(mut line) = said_now.lock().unwrap().remove(&ask.action.what) {
-                        let _ = writeln!(line, "{}", pai_voice::say::CANCEL_LINE);
+                        let _ = writeln!(line, r#"{{"cancel":true}}"#);
                     }
                     continue;
                 }
@@ -273,9 +273,7 @@ fn say_at(mut voice: UnixStream, ask: &ActRequest, outcomes: &Mutex<ActEnds>) ->
         return match outcome {
             "spoken" | "said" | "played" => (Went::Did, None),
             "expired" => (Went::Dropped, Some("late")),
-            _ if told["why"] == pai_voice::say::STOPPED_BY_ASKER => {
-                (Went::Dropped, Some("withdrawn"))
-            }
+            _ if told["why"] == "stopped by its asker" => (Went::Dropped, Some("withdrawn")),
             "refused" => (Went::Dropped, Some("busy")),
             _ => (Went::Dropped, Some("dropped")),
         };

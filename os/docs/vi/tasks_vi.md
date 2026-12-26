@@ -6684,11 +6684,6 @@ Hàng đợi đầy, bus chậm hoặc không có bus thì bước bị bỏ và
 worker ghi số bước bị bỏ vào journal (`a_stalled_bus_never_holds_a_turn`,
 `a_stalled_or_gone_worker_never_blocks_a_call`).
 
-## Các bước của agent (`tasks/step`)
-
-`pai-tasks` chỉ đọc chúng từ transcript của OpenClaw cho chế độ monitor của `pai-peek`. Cả hai đã được bỏ ngày
-26/12/2026 (#12964), nên trên đèn không còn ai gửi `tasks/step`. Tình trạng của một tác vụ nằm trên `tasks/progress` và `tasks/status`.
-
 ## Ai đã nhờ việc này (`tasks/progress`)
 
 Với `pai-tasks serve --progress` (bật trong unit sản phẩm), pai-tasks giữ
