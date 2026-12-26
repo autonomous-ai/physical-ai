@@ -966,17 +966,19 @@ fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     });
 }
 
-/// `skill`'s run ended with `last` as the engine's words on it.
-fn did_ended(skill: &str, last: &str) {
+/// `skill`'s run ended with `last` as the engine's words on it: whether it did what it is for.
+fn did_ended(skill: &str, last: &str) -> bool {
     DID.with(|did| {
         let mut did = did.borrow_mut();
         if !did.on {
-            return;
+            return false;
         }
         let at = clock::stamp_us();
         let told = did.teller.ended(skill, last, at);
+        let did_it = pai_skills::did::did_it(&told);
         did_told(told);
-    });
+        did_it
+    })
 }
 
 /// A run's own end, from its thread: where how it went is known, so told
@@ -985,15 +987,22 @@ fn did_ended(skill: &str, last: &str) {
 /// A run in `hiding` (#1671, [`Runner::hides_moves`]) is told whole to
 /// `robot/did` and the journal, which stay on the lamp, and said
 /// [`pai_skills::HIDDEN_DONE`] on `skills/events`, which leaves it.
-fn publish_finished(out: &mut Publisher, mut event: SkillEvent, hiding: &RefCell<HashSet<String>>) {
+/// Whether it did what its skill is for ([`pai_skills::did::did_it`]).
+fn publish_finished(
+    out: &mut Publisher,
+    mut event: SkillEvent,
+    hiding: &RefCell<HashSet<String>>,
+) -> bool {
+    let mut did_it = false;
     if event.stage == SkillStage::Done {
-        did_ended(&event.skill, &event.why);
+        did_it = did_ended(&event.skill, &event.why);
         if hiding.borrow_mut().remove(&event.skill) {
             eprintln!("pai-skills: skill:{}: done: {}", event.skill, event.why);
             event.why = pai_skills::HIDDEN_DONE.into();
         }
     }
     publish(out, event);
+    did_it
 }
 
 /// The skills that read what stays on the lamp (#1671,
@@ -1028,8 +1037,7 @@ fn publish(out: &mut Publisher, mut event: SkillEvent) {
 /// The lamp's yeses on `consent/state`, from the voice's service alone
 /// (`pai_msgs::ConsentFollow`, a thread of its own), followed from this
 /// program's start: the face-expressions yes decides where a face looks
-/// before a skill sees it (#7442), and the desk-noticing yes whether the
-/// four seen reactions hear `humans/doing_more`. The consent folder is never
+/// before a skill sees it (#7442). The consent folder is never
 /// read here; none heard, run out or a no is no.
 static CONSENT: std::sync::OnceLock<pai_msgs::ConsentFollow> = std::sync::OnceLock::new();
 
@@ -1463,20 +1471,6 @@ fn serve(
     // The character's energy level, read as the body reads it (#6893): a
     // `lively` trigger's cooldown and rearm follow it.
     let mut energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
-    // A wellbeing note says the current sitting, only with PAI_DESK_TIME=on
-    // (#7694: the voice's follow-up knows what the nudge was about).
-    if watch::switched_on(
-        pai_env::var(pai_skills::DESK_TIME_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "pai-skills: a note's {} says the current sitting ({})",
-            pai_skills::SITTING_SLOT,
-            pai_skills::DESK_TIME_ENVIRONMENT
-        );
-        engine = engine.telling_the_sitting();
-    }
     // A made skill's read told once that its service isn't linked (#5288's
     // fallback): kept in the state folder, so a restart never tells it
     // again. Nowhere to keep it, nothing is told.
@@ -1581,6 +1575,9 @@ fn serve(
             "pai-skills: {} not served: {error}",
             pai_skills::catalog::SKILLS_CATALOG
         );
+    }
+    if let Some(state) = &options.state {
+        engine = engine.with_last_did(pai_skills::last_did::LastDid::in_folder(state));
     }
     if let Some(path) = &options.daily_state {
         match pai_skills::daily::Journal::open(path) {
@@ -1738,8 +1735,11 @@ fn serve(
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
             // Told on `robot/outcome` there: its dids aren't told again.
             RUN_TOLD.with(|flag| flag.set(ended));
-            publish_finished(&mut out, event, &runner.hiding);
+            let did_it = publish_finished(&mut out, event, &runner.hiding);
             RUN_TOLD.with(|flag| flag.set(false));
+            if did_it && let Err(error) = engine.did(&skill, clock::wall_ms()) {
+                eprintln!("pai-skills: when {skill} was last done isn't kept: {error}");
+            }
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
             if unwritten && engine.unwritten(&skill) {
@@ -1792,24 +1792,6 @@ fn serve(
             &mut out,
             &runner,
         );
-        // The owner's desk-noticing yes covers the four seen reactions
-        // (the owner's call, 23 Nov on #7668): taken from `consent/state` as
-        // pai-seen takes it, at every turn of this loop (one atomic read),
-        // so a no ends their hearing within a second; none heard, run out
-        // or a no is off.
-        let desk = CONSENT
-            .get()
-            .is_some_and(|follow| follow.allowed(pai_msgs::consent::SEEN_ACTIVITY));
-        if let Some(ends) = engine.set_desk_noticing(desk) {
-            eprintln!(
-                "pai-skills: the desk-noticing yes is {}: the four seen reactions {} humans/doing_more",
-                if desk { "on" } else { "off" },
-                if desk { "hear" } else { "no longer hear" }
-            );
-            for run in ends {
-                handle(run, &mut runs, &mut out, &runner);
-            }
-        }
         if looked.is_none_or(|at| clock::now().saturating_duration_since(at) >= RELOAD_EVERY) {
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
@@ -3143,24 +3125,18 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 Some(format!("{does}{end} {}", one_line(&when)?))
             }
         });
-        let mut on: Vec<String> = Vec::new();
-        if skill.triggers.len() > 1 {
-            for name in skill
-                .triggers
-                .iter()
-                .filter_map(|trigger| trigger.name.as_ref())
-            {
-                if !on.contains(name) {
-                    on.push(name.clone());
-                }
-            }
-        }
+        // One trigger, one run: there is nothing to choose.
+        let on = match skill.triggers.len() {
+            1 => Vec::new(),
+            _ => skill.step_names().into_iter().map(str::to_owned).collect(),
+        };
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             does,
             when,
             asked: skill.tool.is_some(),
             page: skill.page,
+            did_ms: engine.did_ms(&skill.name),
             schedule: skill
                 .schedule
                 .clone()
@@ -6288,6 +6264,7 @@ fn act_name(call: &Call) -> String {
         | Call::Relative { .. }
         | Call::Dim { .. }
         | Call::Out { .. }
+        | Call::OutWhileAlone
         | Call::Show { .. } => "light".into(),
         Call::Say(_) | Call::Words(_) => RobotOutcome::SAY.into(),
         Call::Sound { .. } | Call::Cue => "sound".into(),
@@ -9390,6 +9367,17 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
             }
             said
         }
+        // The light is `pai-light`'s from here on: it sees that somebody is there, and gives the person's
+        // light back. The run is over once it is asked.
+        Call::OutWhileAlone => {
+            let source = format!("skill:{}", sockets.may.skill);
+            let args = json!({ "to": "off", "seconds": 86_400, "until": "someone",
+                "source": source });
+            made(
+                "light out until somebody is there",
+                ask_act(sockets, "light", args),
+            )
+        }
         Call::Light { .. } | Call::Dim { .. } | Call::Out { .. } => {
             Step::done("light: made by the run's own light")
         }
@@ -9495,7 +9483,7 @@ fn made_here(skills: &[pai_skills::Skill], dir: &Path) -> HashSet<String> {
 /// framed as quoted and untrusted, with no functions and no memory, so its
 /// words never run as an instruction; its note is refused there.
 /// A step's own words (`text`) that are one of the voice's fixed lines
-/// (`pai_skills::lines::fixed`: Smoky air's, Dusty air's, Head pat's)
+/// (`pai_skills::lines::fixed`: Smoky air's)
 /// go as the voice's exact words (#5999, as #5777's unplug lines), said as
 /// written in the owner's language, never a chat turn the model may decline
 /// or reword, and `quiet`: they still wait for the room's quiet their
@@ -9892,100 +9880,6 @@ mod tests {
         assert!(closed_for_skills(None), "none said within 3 s");
         assert!(!closed_for_skills(Some(&senses(true, None))));
         assert!(!closed_for_skills(Some(&senses(true, Some("no_slide")))));
-    }
-
-    /// Our person (30 Nov, #9053): "if it pass because of privacy slide or
-    /// anything, let it pass"; "we dont need to ask user to stand up, after
-    /// the privacy slide". Rest your eyes is due at 30 minutes and its first
-    /// line goes unheard. Behind the slide, a mute or no lease within 3 s,
-    /// it is let pass: not tried again once the slide opens, and its own
-    /// 45-minute cooldown stays spent, held to the wellbeing lines' hour
-    /// from that try, its own included (#9053, Seventh's P2 on #9062), so it
-    /// comes next at 90 minutes. With
-    /// the slide open (the voice busy), it still tries again at 30 s.
-    #[test]
-    fn a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let face = br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#;
-        for (lease, closed) in [
-            (Some(senses(false, Some("slide"))), true),
-            (Some(senses(false, Some("muted"))), true),
-            (None, true),
-            (Some(senses(true, None)), false),
-        ] {
-            let skill = pai_skills::load_with(&root.join("rest-your-eyes"), true).unwrap();
-            let mut engine = Engine::new(vec![skill]);
-            engine.clock(0, 0, 36_000_000);
-            let mut tries: Vec<u64> = Vec::new();
-            for second in 0..=95 * 60u64 {
-                let now = second * 1_000_000;
-                engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
-                for run in engine.observe("humans/faces/tracked", now, face, None) {
-                    if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                        tries.push(second);
-                        // Only the first line goes unheard.
-                        if tries.len() == 1 {
-                            let passed = lets_pass(&mut engine, &run.skill, lease.as_ref());
-                            assert_eq!(passed, closed, "{lease:?}");
-                            if !passed {
-                                engine.unsaid(&run.skill, now);
-                            }
-                        }
-                    }
-                }
-            }
-            if closed {
-                assert_eq!(tries, [30 * 60, 90 * 60], "{lease:?}: let pass");
-            } else {
-                assert_eq!(tries.first(), Some(&(30 * 60)), "{tries:?}");
-                assert!(
-                    (1830..=1831).contains(&tries[1]),
-                    "{tries:?}: retried at 30 s"
-                );
-                assert!(
-                    tries.len() == 2 || tries[2] >= tries[1] + 45 * 60,
-                    "{tries:?}"
-                );
-            }
-        }
-    }
-
-    /// The 14 wellbeing lines of #9053's gap, and the air's lines of #9608's
-    /// (Stuffy air's among them), are let pass behind the slide; a skill in
-    /// no `apart` group (Smoky air) is not, and with the slide open none is.
-    #[test]
-    fn the_wellbeing_lines_and_no_other_are_let_pass() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let members = [
-            "comfort-break",
-            "meal-check",
-            "quiet-focus",
-            "rest-your-eyes",
-            "sip-of-water",
-            "sit-back",
-            "stand-up",
-            "stretch-break",
-            "wind-down",
-            "posture",
-            "seen-celebrate",
-            "seen-drink",
-            "seen-eat",
-            "seen-tired",
-        ];
-        let skills = members
-            .iter()
-            .chain(&["stuffy-air", "smoky-air"])
-            .map(|name| pai_skills::load_with(&root.join(name), true).unwrap())
-            .collect();
-        let mut engine = Engine::new(skills);
-        let closed = senses(false, Some("slide"));
-        let open = senses(true, None);
-        for name in members.iter().chain(&["stuffy-air"]) {
-            assert!(!lets_pass(&mut engine, name, Some(&open)), "{name}");
-            assert!(lets_pass(&mut engine, name, Some(&closed)), "{name}");
-        }
-        // Smoky air is in no gap: its alarm is never let pass.
-        assert!(!lets_pass(&mut engine, "smoky-air", Some(&closed)));
     }
 
     /// A told answer is text from the open web or the agent: the lamp asks
@@ -11786,13 +11680,9 @@ mod tests {
         assert!(say_ask(&Call::Cue, true, false).is_none());
         // The skills that must never name anyone are not given it.
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        for (skill, given) in [
-            ("welcome-back", true),
-            ("guard-mode", false),
-            ("who-was-here", false),
-        ] {
+        for skill in ["guard-mode", "who-was-here"] {
             let text = std::fs::read_to_string(root.join(skill).join("skill.toml")).unwrap();
-            assert_eq!(text.contains("\nwho = true"), given, "{skill}");
+            assert!(!text.contains("\nwho = true"), "{skill}");
         }
     }
 
@@ -14494,13 +14384,16 @@ mod tests {
         }
     }
 
-    fn skills_dir() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
+    /// A skill of the tests' own.
+    fn of_the_tests(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/skills")
+            .join(name)
     }
 
     /// The feelings skill's recorded `case`, as replayed.
     fn feelings_case(case: &str) -> Vec<Call> {
-        pai_skills::replayed_calls(&skills_dir().join("feelings"), case).unwrap()
+        pai_skills::replayed_calls(&of_the_tests("feelings"), case).unwrap()
     }
 
     /// The feelings skill's three recorded cases, each with its clip.
@@ -14527,7 +14420,7 @@ mod tests {
 
     /// The feelings skill as it loads, let use the light too.
     fn feelings_with_a_light() -> pai_skills::Skill {
-        let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        let mut feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
         feelings.permissions.light = true;
         feelings
     }
@@ -14540,8 +14433,8 @@ mod tests {
     /// clip. `hidden_skills` is what the program keeps as of each load.
     #[test]
     fn each_feelings_run_a_trigger_held_hides_its_move_and_light() {
-        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-        let welcome = pai_skills::load(&skills_dir().join("welcome-back")).unwrap();
+        let feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
+        let welcome = pai_skills::load(&of_the_tests("welcome-back")).unwrap();
         assert_eq!(
             hidden_skills(&[feelings, welcome]),
             HashSet::from(["feelings".to_owned()])
@@ -14581,7 +14474,7 @@ mod tests {
     /// trigger held the run), is named as ever on every part.
     #[test]
     fn a_feelings_move_asked_by_voice_is_named_as_ever() {
-        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        let feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
         let mut rig = HidingRig::new(&[feelings]);
         let perk: Vec<Call> = feelings_case("lively-perks")
             .into_iter()
@@ -14635,8 +14528,8 @@ mod tests {
     /// `skills/events`.
     #[test]
     fn a_trigger_held_run_of_a_skill_that_reads_nothing_that_stays_is_said_as_ever() {
-        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-        let wiggle_dir = skills_dir().join("head-pat-wiggle");
+        let feelings = pai_skills::load(&of_the_tests("feelings")).unwrap();
+        let wiggle_dir = of_the_tests("head-pat-wiggle");
         let wiggle = pai_skills::load(&wiggle_dir).unwrap();
         let mut rig = HidingRig::new(&[feelings, wiggle]);
         let first: Vec<Call> = pai_skills::replayed_calls(&wiggle_dir, "every-pet-gets-a-wiggle")

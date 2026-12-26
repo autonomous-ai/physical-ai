@@ -76,7 +76,8 @@ pub fn kinds(calls: &[Call]) -> Vec<DidWhat> {
             | Call::Relative { .. }
             | Call::Show { .. }
             | Call::Dim { .. }
-            | Call::Out { .. } => DidWhat::Lit,
+            | Call::Out { .. }
+            | Call::OutWhileAlone => DidWhat::Lit,
             Call::Gesture(_)
             | Call::Move(_)
             | Call::Mood { .. }
@@ -225,6 +226,16 @@ impl Teller {
             return Vec::new();
         };
         dids(&who, &why, &kinds, |what| outcome_of(what, last), at_us)
+    }
+}
+
+/// Whether a run told as `dids` did what its skill is for: its words were said, for one that has any,
+/// else something of it was done. A stretch whose hint nobody could hear didn't.
+pub fn did_it(dids: &[LampDid]) -> bool {
+    let done = |did: &&LampDid| did.outcome == DidOutcome::Done;
+    match dids.iter().find(|did| did.what == DidWhat::Spoke) {
+        Some(spoke) => done(&spoke),
+        None => dids.iter().any(|did| done(&did)),
     }
 }
 

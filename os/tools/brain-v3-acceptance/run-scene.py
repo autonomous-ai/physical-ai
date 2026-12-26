@@ -27,6 +27,7 @@ import argparse
 import datetime
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -327,6 +328,8 @@ SCENES = {
     "made-settings-more": dict(made="settings-more", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-wishes": dict(made="wishes", at="10:00", speed=1, run=LOOP),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
+    # The skills of its cases, beside those every lamp has, as if their owner had put them on.
+    "made-skills": dict(made="skills", at="10:00", speed=1, installs=True, run=LOOP),
     "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),
     "made-slide": dict(made="slides", at="10:00", speed=1, run=LOOP),
     "made-company": dict(made="company", at="10:00", speed=1, owner="Ana", run=LOOP),
@@ -475,7 +478,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -645,6 +648,15 @@ def build(release_dir):
         raise Failed("the built-in skills could not be made (lamp-update product-skills)")
 
 
+def install_skills(folder):
+    """The skills of the scene's cases put into the lamp's folder of skills, without their tests. Its own ones come over them as it starts."""
+    with open(os.path.join(folder, "cases.json")) as cases:
+        names = {case["skill"] for case in json.load(cases)["cases"]}
+    for name in sorted(names):
+        shutil.copytree(os.path.join(os.path.dirname(OS), "skills", name), os.path.join(folder, "skills", name),
+                        ignore=shutil.ignore_patterns("tests"))
+
+
 def seed_yesterday(folder):
     """Yesterday's page in memory's folder (`memory/Pages/days/`), on the host's own day, as pai-memory (`--zone
     system`) counts it: private directories and file, as memory makes them. Its path."""
@@ -694,6 +706,8 @@ def run(arguments):
         if os.path.isfile(os.path.join(folder, "made.thought.json")):
             script += ["--thought-script", os.path.join(folder, "made.thought.json")]
         say(f"{scene}: number {arguments.seed}")
+    if spec.get("installs"):
+        install_skills(folder)
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     if spec.get("owner"):

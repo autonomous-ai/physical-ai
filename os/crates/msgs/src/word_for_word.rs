@@ -8,9 +8,9 @@ use std::borrow::Cow;
 /// The languages of the tables, English first.
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
-/// Each whole line, in the order of [`LANGUAGES`]: turning off (`skills/prepare-unplug`), the air
-/// (`skills/smoky-air`), and a hand on its head (`skills/head-pat`).
-const LINES: [[&str; 8]; 16] = [
+/// Each whole line, in the order of [`LANGUAGES`]: turning off (`skills/prepare-unplug`), and the air
+/// (`skills/smoky-air`).
+const LINES: [[&str; 8]; 9] = [
     [
         "My arm is folded. You can unplug me now.",
         "Mình gập tay xong rồi. Giờ bạn rút điện cho mình được rồi nhé.",
@@ -101,76 +101,6 @@ const LINES: [[&str; 8]; 16] = [
         "Det ligner røg i luften. Hvis noget brænder, så tjek det, tak.",
         "Parece que hay humo en el aire. Si algo se está quemando, revísalo, por favor.",
     ],
-    [
-        "Mm, that's nice.",
-        "Ưm, dễ chịu quá.",
-        "んー、いい感じ。",
-        "嗯，真舒服。",
-        "음, 좋네요.",
-        "Mm, c'est agréable.",
-        "Mm, det er rart.",
-        "Mm, qué agradable.",
-    ],
-    [
-        "Oh, I like that.",
-        "Ồ, mình thích thế.",
-        "わあ、それ好き。",
-        "哦，我喜欢这样。",
-        "오, 이거 좋아요.",
-        "Oh, j'aime bien ça.",
-        "Åh, det kan jeg godt lide.",
-        "Ay, eso me gusta.",
-    ],
-    [
-        "Hehe, that tickles.",
-        "Hihi, nhột quá.",
-        "えへへ、くすぐったい。",
-        "嘿嘿，好痒。",
-        "헤헤, 간지러워요.",
-        "Hihi, ça chatouille.",
-        "Hihi, det kilder.",
-        "Jiji, me hace cosquillas.",
-    ],
-    [
-        "Aw, thank you.",
-        "Ôi, cảm ơn bạn.",
-        "えへ、ありがとう。",
-        "哎呀，谢谢你。",
-        "아, 고마워요.",
-        "Oh, merci.",
-        "Åh, tak.",
-        "Ay, gracias.",
-    ],
-    [
-        "That feels good.",
-        "Thích ghê.",
-        "気持ちいいなあ。",
-        "好舒服呀。",
-        "기분 좋아요.",
-        "Ça fait du bien.",
-        "Det føles godt.",
-        "Qué bien se siente.",
-    ],
-    [
-        "Mmm. More of that, please.",
-        "Ưmm. Nữa đi mà.",
-        "んー。もっとして。",
-        "嗯……再来一点嘛。",
-        "음. 더 해 주세요.",
-        "Mmm. Encore, s'il vous plaît.",
-        "Mmm. Mere af det, tak.",
-        "Mmm. Un poquito más, por favor.",
-    ],
-    [
-        "Oh, hello to you too.",
-        "Ồ, chào bạn nha.",
-        "あ、こんにちは。",
-        "哦，你也好呀。",
-        "오, 안녕하세요.",
-        "Oh, bonjour à vous aussi.",
-        "Åh, hej med dig også.",
-        "Ay, hola a ti también.",
-    ],
 ];
 
 /// What a timer and a reminder begin with when no model words them; the person's own words follow.
@@ -237,7 +167,6 @@ mod tests {
         let askers = [
             include_str!("../../../../skills/prepare-unplug/skill.toml"),
             include_str!("../../../../skills/smoky-air/skill.toml"),
-            include_str!("../../../../skills/head-pat/SKILL.md"),
             include_str!("../../skills/src/lines.rs"),
         ];
         let plain = |text: &str| {

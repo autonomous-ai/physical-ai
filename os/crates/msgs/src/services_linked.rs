@@ -4,7 +4,7 @@ use crate::Invalid;
 use pai_bus::{Declaration, Kind, Writer};
 use serde::{Deserialize, Serialize};
 
-/// Asked for a person's line, by the mind alone. Private, as whose accounts are linked is theirs.
+/// Asked for a person's line, or for a skill's moment. Private, as whose accounts are linked is theirs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServicesLinkedRequest {
     /// The line it was asked in.
@@ -17,11 +17,13 @@ impl ServicesLinkedRequest {
     pub const TYPE: &str = "pai_msgs/ServicesLinkedRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "services/linked/request";
-    /// Its two askers, as the kernel names them: `pai-mind` for the line a person asks in, and
-    /// `pai-control` for an agent, with the line its work was asked for in.
+    /// Its askers, as the kernel names them: `pai-mind` for the line a person asks in, `pai-control`
+    /// for an agent, with the line its work was asked for in, and `pai-thought` for whether the moment
+    /// of a skill that reads one has come (its own id for a line).
     pub const CALLERS: &'static [Writer] = &[
         Writer::new("pai-mind.service", "pai"),
         Writer::new("pai-control.service", "pai"),
+        Writer::new("pai-thought.service", "root"),
     ];
 
     pub fn declaration() -> Declaration {

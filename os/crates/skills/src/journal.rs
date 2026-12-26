@@ -6,7 +6,7 @@
 //! environment, a journal line that names one says [`NEUTRAL`] in its
 //! place, and the readings that name a kind ([`READINGS`]) say [`READING`],
 //! as `pai-seen`'s own journal keeps to counts (docs/seen.md, "The
-//! journal"). The skills hidden are [`crate::SEEN_PRODUCT`] always, every
+//! journal"). The skills hidden are every
 //! skill an engine loads that names the topic, and every name kept in
 //! [`crate::SEEN_MORE_FILE`]. Only the journal changes: what goes on the
 //! bus is as before.
@@ -48,14 +48,7 @@ pub fn labels() -> bool {
 
 fn hidden() -> &'static Mutex<BTreeSet<String>> {
     static HIDDEN: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
-    HIDDEN.get_or_init(|| {
-        Mutex::new(
-            crate::SEEN_PRODUCT
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect(),
-        )
-    })
+    HIDDEN.get_or_init(Mutex::default)
 }
 
 /// `names` kept out of the journal from now on, while this process runs.
@@ -284,11 +277,10 @@ pub fn line(text: String) {
 mod tests {
     use super::*;
 
+    const FOUR: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
+
     fn four() -> BTreeSet<String> {
-        crate::SEEN_PRODUCT
-            .iter()
-            .map(|name| (*name).to_owned())
-            .collect()
+        FOUR.iter().map(|name| (*name).to_owned()).collect()
     }
 
     fn none() -> BTreeSet<String> {
@@ -387,7 +379,7 @@ mod tests {
         ];
         for line in lines {
             let said = redact(line, &four(), &none(), false);
-            for word in crate::SEEN_PRODUCT
+            for word in FOUR
                 .iter()
                 .chain(["yawn", "yawn_seen", "celebrate_seen"].iter())
             {
@@ -412,10 +404,11 @@ mod tests {
     }
 
     #[test]
-    fn the_four_and_any_name_hidden_stay_out() {
+    fn any_name_hidden_stays_out() {
+        hide(FOUR);
         hide(["tired-glow"]);
         let hidden = hidden_now();
-        for name in crate::SEEN_PRODUCT.iter().chain(["tired-glow"].iter()) {
+        for name in FOUR.iter().chain(["tired-glow"].iter()) {
             assert!(hidden.contains(*name), "{name}");
         }
         let said = redact(

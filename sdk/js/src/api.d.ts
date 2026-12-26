@@ -280,7 +280,7 @@ export declare const topics: {
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
   /** `{linked: [{name, ended?, cant_read?, cant_write?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again, `cant_read` and `cant_write` where t… */
   readonly services_linked_reply: Topic<"services/linked/reply", ServicesLinkedReply>;
-  /** A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` */
+  /** Which accounts are linked (contract 0.191), asked by `pai-mind` for a person's line, by `pai-control` for an agent's work (0.207) and by `pai-thought` for a skill's moment (0.326): `{line}` */
   readonly services_linked_request: Topic<"services/linked/request", ServicesLinkedRequest>;
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   readonly setup_language: Topic<"setup/language", SetupLanguage>;
@@ -1226,7 +1226,7 @@ export type ServiceResult = 0 | 1 | 2 | 3;
 /** The answer: every one, each service once. */
 export type ServicesLinkedReply = { linked: Array<LinkedAccount> };
 
-/** Asked for a person's line, by the mind alone. */
+/** Asked for a person's line, or for a skill's moment. */
 export type ServicesLinkedRequest = { line: string };
 
 /** The owner's language as setup keeps it. */

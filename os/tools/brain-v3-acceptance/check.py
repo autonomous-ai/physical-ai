@@ -61,6 +61,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
+SCENES += ("made-skills",)
 SCENES += ("thought-gave-way",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -622,6 +623,11 @@ def happened_once(messages, report):
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
     # What the lamp did is the act, never its pieces, whose ends carry the act's id as their `cause` (contract 0.197).
     acts = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("kind") == "act"}
+    # A skill's run ends under the ask that started it. When the talk words its line, the end of that talk is the entry (contract 0.326).
+    lines_of = {}
+    for m in on(messages, "act/turns"):
+        if m.payload.get("from") == "skill" and m.payload.get("kind") == "talk":
+            lines_of.setdefault(m.payload.get("cause"), set()).add(m.payload.get("id"))
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
         if ask.payload.get("cause") in acts:
             if went.count(ask.payload.get("ask")):
@@ -637,8 +643,9 @@ def happened_once(messages, report):
             continue
         # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
         # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
-        by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
+        by_words = p.get("outcome") in ("did", "cut") and bool(what in ("reply", "exact", "cached", "recording")
                                                           or what == "say" and any(ref == p.get("ask") or by_skill(p, s) for ref, s in said)
+                                                          or p.get("who") == "skills" and what == "say" and lines_of.get(p.get("ask"), set()) & set(went)
                                                           or what == "say" and p.get("ask") in went_with)
         # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
         # can't say. Words that tell their own end (`ended`) leave none for it.
@@ -6067,6 +6074,52 @@ def scene_made_new_lamp(messages, report, args, requests):
     if not met[-1].payload.get("called_ms"):
         wrong.append("never known as called by its name")
     one_case(report, "new-lamp", wrong, f"{sum(line['first_talk'] for line in asked)} line(s) in its first talk, {sum(not line['first_talk'] for line in asked)} after")
+
+
+SKILL_SAID_WITHIN_US = 15_000_000
+SKILLS_QUESTION = "these are your skills, each with what it is for"
+
+
+def scene_made_skills(messages, report, args, requests):
+    """Each skill the thinking picks by itself goes its whole way once: asked of `pai-act`, let through, run, worded by the talk from its own
+    note and told why it was picked, and said. After that the question itself tells that it was done."""
+    asks = [r for r in args.thought_requests or [] if any(SKILLS_QUESTION in t for t in texts(r))]
+    said = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
+    cases, own = the_cases(report, args), set()
+    for case in cases:
+        skill, wrong, took = case["skill"], [], None
+        heard = next((m for m in heard_lines(messages) if case["words"].lower() in m.payload["text"].lower()), None)
+        if heard is None:
+            one_case(report, skill, ["his words were never heard: nothing is shown"], "")
+            continue
+        picks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
+                 and (m.payload.get("action") or {}).get("what") == skill]
+        if len(picks) != 1:
+            wrong.append(f"asked for {len(picks)} time(s)")
+        for pick in picks[:1]:
+            if pick.at_us < heard.at_us:
+                wrong.append("asked for before he spoke")
+            turns = [m.payload.get("turn") for m in on(messages, "act/turns") if m.payload.get("id") == pick.payload.get("id")]
+            wrong += [] if "given" in turns else [f"its turn: {turns or 'none'}"]
+            runs = [m for m in on(messages, "skills/events") if m.payload.get("skill") == skill and m.payload.get("stage") == "answered"]
+            wrong += [] if len(runs) == 1 else [f"run {len(runs)} time(s)"]
+            its = [m for m in said if m.payload.get("ask") == pick.payload.get("id")]
+            own.update(id(m) for m in its)
+            ends = [m.payload.get("outcome") for m in its]
+            wrong += [] if ends == ["did"] else [f"its line ended {ends or 'nowhere'}"]
+            took = (its[0].at_us - heard.at_us) / 1e6 if its else None
+            wrong += [f"said only {took:.1f} s after his words"] if took and took > SKILL_SAID_WITHIN_US / 1e6 else []
+        worded = [r for r in requests or [] if any(case["note"].lower() in t for t in texts(r, newest=True))]
+        wrong += [] if worded else ["the talk was never given its note"]
+        why = f"you do it now because: they said that {case['words'].lower()}"
+        wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
+        last = next(texts(asks[-1]), "") if asks else ""
+        told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
+        if told is None or "you last did it" not in told:
+            wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
+        one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
+    more = [m for m in said if id(m) not in own]
+    report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 
 
 def scene_made_stops(messages, report, args, requests):

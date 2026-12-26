@@ -1,4 +1,6 @@
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
+thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
+thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
 thought/lookup.rs PAGES	plumbing	how much of a look-up stands in the thinking's history for the day; as before
 thought/lookup.rs PAGE_CHARS	plumbing	the same, of each page; as before
 thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
