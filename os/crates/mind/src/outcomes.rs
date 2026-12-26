@@ -169,6 +169,8 @@ const ACTORS: &[pai_bus::Writer] = &[
     // voice said for a line.
     pai_bus::Writer::new("pai-voice.service", "root"),
     pai_bus::Writer::new("pai-speak.service", "pai"),
+    // The volume: with it left out, "turn it down" is heard as only begun.
+    pai_bus::Writer::new("pai-sound.service", "pai"),
     pai_bus::Writer::new("pai-world.service", "pai"),
     // An ask passed over, which no part will tell the end of (contract 0.115).
     pai_bus::Writer::new("pai-act.service", "pai"),
@@ -314,6 +316,7 @@ mod tests {
                 include_str!("../../../deploy/product/pai-voice.service"),
             ),
             ("pai-speak", include_str!("../../speak/pai-speak.service")),
+            ("pai-sound", include_str!("../../sound/pai-sound.service")),
             (
                 "pai-world",
                 include_str!("../../../deploy/product/pai-world.service"),
