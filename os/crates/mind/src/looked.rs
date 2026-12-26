@@ -32,9 +32,18 @@ use std::time::{Duration, Instant};
 
 /// What the ask of `pai-act` says of it: that there is one, and none of its words.
 pub(crate) const WHAT: &str = "tell the person what you looked up for them";
-/// What the model is told as it calls the function: it says so, unless it just did.
-const BEGUN: &str = "You are looking it up now, and have nothing yet. Say in a few words that you \
-are looking. What comes you tell them yourself, in a line of its own, as soon as it is there.";
+/// What the model is told as it calls the function, beside what they have `heard` with that call, when it
+/// is asked for more words in the same answer.
+fn begun(heard: &str) -> String {
+    let say = match heard.trim() {
+        "" => "Say in a few words that you are looking.".to_owned(),
+        heard => format!("They have just heard you say: {}", json!(heard)),
+    };
+    format!(
+        "You are looking it up now, and have nothing yet. {say} What comes you tell them yourself, in a \
+         line of its own, as soon as it is there."
+    )
+}
 
 /// Who asked for a look-up and when, and what was looked for before it for the same line.
 #[derive(Clone)]
@@ -79,6 +88,8 @@ pub(crate) struct Looked {
     next: Next,
     /// What the lamp had said since the question, as the model that wrote [`Next::Say`] was told.
     knew: Vec<String>,
+    /// Who was in view then ([`in_view`]).
+    before_whom: Vec<String>,
 }
 
 /// What the next turn that tells it does.
@@ -211,7 +222,7 @@ fn came(found: &Value) -> String {
 
 impl Mind {
     /// A `web_search` the model called at `line`: begun, and what the model is told of it.
-    pub(crate) async fn look_up(&self, line: &Line, query: search::Query) -> Value {
+    pub(crate) async fn look_up(&self, line: &Line, query: search::Query, heard: &str) -> Value {
         let world = self.world().await;
         let asked = AskedFor {
             line: line.line.clone(),
@@ -223,7 +234,7 @@ impl Mind {
             before: Vec::new(),
         };
         match self.look(asked, query) {
-            true => json!({"ok": true, "state": "started", "told": BEGUN}),
+            true => json!({"ok": true, "state": "started", "told": begun(heard)}),
             false => json!({"ok": false, "why": search::why::FAILED}),
         }
     }
@@ -267,6 +278,7 @@ impl Mind {
             waits_since: None,
             next: Next::Word,
             knew: Vec::new(),
+            before_whom: Vec::new(),
         };
         let Ok(mut looked) = self.looked.lock() else {
             return false;
@@ -506,6 +518,14 @@ impl Mind {
             Next::Word | Next::Writing => None,
             // Written before the lamp said something else: that may have been the answer.
             Next::Say(_) if since.iter().any(|line| !one.knew.contains(&line.text)) => None,
+            // Or before somebody came into view: they are words for whoever was there.
+            Next::Say(_)
+                if in_view(world)
+                    .iter()
+                    .any(|who| !one.before_whom.contains(who)) =>
+            {
+                None
+            }
             Next::Say(words) => Some(words.clone()),
             Next::Lost => {
                 let language = self.senses.place().1;
@@ -528,6 +548,7 @@ impl Mind {
         });
         let ask = one.ask(words.as_deref()) + &since_note(&since);
         one.knew = since.iter().map(|line| line.text.clone()).collect();
+        one.before_whom = in_view(world);
         Some((Wording::Ask(ask), care, again))
     }
 
@@ -580,6 +601,16 @@ impl Mind {
             )
         })
     }
+}
+
+/// Everybody in view, each by their face's number, which is never given to another, else by their track.
+fn in_view(world: &Value) -> Vec<String> {
+    let people = world["people"].as_array().into_iter().flatten();
+    let who = |one: &Value| match one["face"]["n"].as_u64() {
+        Some(n) => n.to_string(),
+        None => one["track"].to_string(),
+    };
+    people.map(who).collect()
 }
 
 /// What the turn that tells a find is told of `since`: the thinking knew the number by itself and
@@ -877,6 +908,41 @@ mod tests {
         assert!(mind.looked.lock().unwrap().is_empty());
     }
 
+    /// A search beside a read has another round, as a read is always worded: it is told what they have
+    /// just heard, in the call's words or its own, so that it doesn't say again that it looks.
+    #[tokio::test]
+    async fn a_round_after_the_search_is_told_what_they_have_just_heard() {
+        for own_words in ["", "Hm, rain?"] {
+            let words = if own_words.is_empty() {
+                vec![]
+            } else {
+                vec![own_words]
+            };
+            let (_room, _web, mind, model) = lamp(vec![
+                Turn::says(&words)
+                    .calling(
+                        search::NAME,
+                        json!({"query": "rain in Hue", "say": "Let me check Hue."}),
+                    )
+                    .calling(crate::time::THERE, json!({"place": "Hue"})),
+                Turn::says(&["It is ten there."]),
+            ]);
+            asked(&mind).await;
+            assert_eq!(model.asked().len(), 2);
+            let told = format!("{:?}", model.asked()[1].messages);
+            let heard = if own_words.is_empty() {
+                "Let me check Hue."
+            } else {
+                own_words
+            };
+            assert!(told.contains("They have just heard you say"), "{told}");
+            assert!(
+                told.contains(heard) && !told.contains("Say in a few words"),
+                "{told}"
+            );
+        }
+    }
+
     /// The call itself says what they hear meanwhile, so it is all the model is asked for. Has it said it
     /// in its own words, those are heard and not both; with neither, it is asked for them.
     #[tokio::test]
@@ -917,12 +983,13 @@ mod tests {
 
     /// What came is worded while "let me look" is still being said, and only said once that is over: the
     /// model isn't asked then, when they wait for it. Said something else meanwhile, the lamp words it
-    /// anew; stopped, it tells nobody; and a model that failed ahead is asked again in the turn.
+    /// anew, as when somebody has come into view; stopped, it tells nobody; and a model that failed ahead is asked again in the turn.
     #[tokio::test]
     async fn it_is_worded_while_the_lamp_still_says_that_it_looks() {
         for (meanwhile, says) in [
             ("", "It rains until six."),
             (REMARK, "Rain it is."),
+            ("a guest", "Rain it is."),
             ("stop", ""),
             ("fails", "Rain it is."),
         ] {
@@ -959,6 +1026,11 @@ mod tests {
             match meanwhile {
                 REMARK => room.own.lock().unwrap().push(own(REMARK, "d-9-s1")),
                 "stop" => room.stopped_us.store(u64::MAX, Ordering::SeqCst),
+                "a guest" => {
+                    let mut world = room.world.lock().unwrap();
+                    let guest = json!({"track": "t-2", "face": {"n": 2, "ids": ["t-2"]}});
+                    world["people"].as_array_mut().unwrap().push(guest);
+                }
                 _ => {}
             }
             mind.aloud.store(0, Ordering::SeqCst);
