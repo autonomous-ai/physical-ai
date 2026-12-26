@@ -2812,7 +2812,7 @@ mod tests {
         assert_eq!(
             shape(&lines[3]),
             format!(
-                "pai-control: {who}: say ({}, exact): ok, to the voice, by say.sock",
+                "pai-control: {who}: say ({}, exact): ok, to the voice, by act/ask",
                 door.journal.said(said)
             )
         );
@@ -3200,7 +3200,10 @@ mod tests {
             .find(|line| line.contains("turn.start ("))
             .expect("a turn's line");
         assert!(turn.contains("30 characters, tag "), "{turn}");
-        assert!(turn.contains("ok, to the voice, by say.sock"), "{turn}");
+        assert!(
+            turn.contains("ok, to the hearing, by hearing/open"),
+            "{turn}"
+        );
         assert!(
             !lines.iter().any(|line| line.contains("today")),
             "{lines:?}"

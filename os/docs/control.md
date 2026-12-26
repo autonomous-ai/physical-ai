@@ -1006,7 +1006,7 @@ listening. The person wins over each, as "Who wins" says.
 - **Replies that wait** (`turn.end` on the hearing or `pai-act`, `listen.set false` on the voice) are
   waited for off the door's lock and sent on the asking connection only,
   and the journal gives each a second line, "answered ok" or the refusal's
-  code. A command's own line says "handed to the voice, by say.sock".
+  code. A command's own line says where it was handed, "handed to the voice, by say.sock" for a mute.
 
 ## A task for the lamp's agent
 
@@ -1116,7 +1116,7 @@ a second on itself (`crates/control/src/journal.rs`).
 
 ```
 pai-control: c_3f9a (lab-mac): light (red, level 4, pulse, for_ms 5000): ok, to the ring, by act/ask, 0.2 ms
-pai-control: c_3f9a (lab-mac): say (28 characters, tag 3c1e07a9): ok, to the voice, by say.sock, 0.3 ms
+pai-control: c_3f9a (lab-mac): say (28 characters, tag 3c1e07a9): ok, to the voice, by act/ask, 0.3 ms
 pai-control: c_3f9a (lab-mac): gesture (nod): refused: no_grant, 0.0 ms
 pai-control: c_3f9a (lab-mac): lease l_9 lost (hand)
 pai-control: c_3f9a (lab-mac): event phrase.heard sent
@@ -1132,7 +1132,7 @@ A connection that says hello journals one line when it closes: the events it had
 - `say` and the prompt of a `turn.start` go to `pai-act`, by `act/ask`, and
   the turn itself to `pai-hear`, by `hearing/open`; `listen.set` goes to the
   voice, by `say.sock`. A `turn.end` or `listen.set` whose reply waits is
-  "handed to the voice, by say.sock", and a second line, "answered ok" or
+  "handed to the hearing or pai-act", or "handed to the voice, by say.sock", and a second line, "answered ok" or
   "answered refused: busy", says how it ended.
 - `look` goes to the body, by `lease.sock`, once it is routed; until then
   it's refused, and a refusal names no place.
