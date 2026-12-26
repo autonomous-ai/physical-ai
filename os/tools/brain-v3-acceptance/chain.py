@@ -1273,6 +1273,9 @@ def in_line(bus, final, s):
     if not told or told[-1].body.get("state") != "ended":
         return False
     begins, ends = told[0].body.get("since_us") or told[0].at_us, told[-1].body.get("since_us") or told[-1].at_us
+    # A scene's `say` has no length: its beginning and its words are one moment, in the line or not.
+    if s.a == s.e:
+        return begins - S // 5 <= s.a <= ends + S // 5
     return min(ends, s.e) - max(begins, sounds_from(bus, s)) > S // 5
 
 

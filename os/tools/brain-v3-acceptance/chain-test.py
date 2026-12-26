@@ -648,6 +648,16 @@ class Chain(unittest.TestCase):
         self.breaks(5, follow(ours))
         self.breaks(5, follow(but(ours, "mind/decision", cause_id="another")), "not for the lamp: no word. For the lamp: the talk, once")
 
+    def test_a_scenes_line_that_has_no_length(self):
+        """The virtual lamp's `say` begins and ends in one moment, and so does its line on `hearing/turn`: it was heard."""
+        its = bus([(10, "hearing/turn", "voice", {"line": "l3", "state": "speaking", "since_us": 10 * S}),
+                   (10, "hearing/turn", "voice", {"line": "l3", "state": "ended", "since_us": 10 * S}),
+                   (10, "hearing/line", "voice", {"line": "l3", "final": True, "words": "nice weather"}), world(60)])
+        said = lambda *at: [chain.Said(int(a * S), int(a * S), "nice weather", sounded=False) for a in at]
+        self.assertEqual([case["line"] for case in chain.talked(its, said(10), 0)[2]], ["l3"])
+        # Another one that nobody heard is still missed.
+        self.assertEqual([case["line"] for case in chain.talked(its, said(10, 20), 0)[2]], ["l3", None])
+
     def test_a_tool(self):
         rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "set a timer"}),
                 (10, "act/turns", "act", {"id": "d1-a1", "cause": "l1", "from": "talk", "kind": "call", "turn": "given"}),
