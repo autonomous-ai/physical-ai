@@ -21,6 +21,7 @@ mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one u
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/held.rs PICTURED_KEPT	plumbing	How many lines with a picture before their answer are remembered: as many lines as world/state keeps. The oldest goes first, and is then told as plain words.
 mind/lately.rs this time you don't keep the talk going by asking.	judgment	ruled c8097982828: the rule that stands in marks.rs MOMENTS (after a question of its own the next thing asks nothing), told where it matters; it is about small talk alone
+mind/let_off.rs WITHIN	plumbing	how long an answer of the model is waited for; nobody waits with it, and none means that nothing is taken back
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/lib.rs They never said the word that was written, so they'd be puzzled to be asked about it.	plumbing	tells the model what it can't see: the bare name is written as another word 35 of 37 times, and whoever called doesn't know that; what it answers is the model's own (a call answered as one: 7 of 66 without it, 39 with it, 26 Dec)

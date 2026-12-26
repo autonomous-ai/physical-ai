@@ -269,6 +269,10 @@ fn run(args: Args) -> Result<(), String> {
     // Counted with the talk's model asked first, and not with the stream's alone, which takes nearly every line that
     // nobody answered (Bench M2 (b) on #12992, 26 Dec).
     let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
+    match thinks_first(&args) {
+        Ok(model) => mind.thinks_first_with(model),
+        Err(why) => eprintln!("pai-mind: nobody to ask what a line lets the lamp off: {why}"),
+    }
     let asking = match stream {
         Ok(model) => Some(Asking {
             model: Arc::new(model.at_temperature(0.0)),
@@ -441,6 +445,16 @@ async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
     if let Err(error) = ended {
         eprintln!("pai-mind: no chat door on {listen}: {error}; mind/hear on the bus goes on");
     }
+}
+
+/// The stream's own model, thinking a little before it answers.
+fn thinks_first(args: &Args) -> Result<Arc<dyn Model>, String> {
+    let settings = args.second_config.as_deref().ok_or("no --second-config")?;
+    let (line, _) = door::line(door::PROGRAM, &args.models)?
+        .ok_or_else(|| format!("no line for {} in the door", door::PROGRAM))?;
+    let chat = route::thinking_first(settings, args.key_file.as_deref(), &line)
+        .map_err(|error| error.to_string())?;
+    Ok(Arc::new(chat))
 }
 
 /// The stream's own model, by its line in the door: asked whom a line was said to, at temperature 0, as it was counted
