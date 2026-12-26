@@ -81,6 +81,9 @@ impl<P: Persistence> Engine<P> {
                 id,
                 text: Content::Installed { skill, schedule },
                 created_unix_ms: now.unix_ms,
+                // Its time is taken only while the time of day is known.
+                guessed: false,
+                snooze_guessed: false,
                 request_id: format!("installed-{id}"),
                 deadline,
                 // Placed on a clock that is set, or not at all.

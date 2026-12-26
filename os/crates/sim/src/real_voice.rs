@@ -253,6 +253,9 @@ pub fn parts(
             "eleven_v4_turbo".into(),
             "--recordings".into(),
             of(&dir.join("skills")),
+            // The clips a computer gave the lamp, where pai-control keeps them.
+            "--recordings".into(),
+            of(&dir.join("state/sounds")),
             "--kept".into(),
             of(&kept),
         ],
