@@ -215,7 +215,7 @@ fn asked(request: &Map<String, Value>) -> Option<Asked> {
 
 fn act(asked: &Asked) -> ActRequest {
     ActRequest {
-        id: pai_ipc::actions_call::call_id(SOURCE),
+        id: pai_ipc::call_id::call_id(SOURCE),
         at_us: pai_ipc::monotonic_us().max(1),
         cause: None,
         asked_by: None,
@@ -233,7 +233,6 @@ fn act(asked: &Asked) -> ActRequest {
         },
         when: None,
         drawn: asked.drawn.clone().map(Drawn::Move),
-        work: None,
         piece: None,
         said_us: None,
         caller: None,

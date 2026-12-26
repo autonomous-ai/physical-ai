@@ -7,7 +7,7 @@
 //! ask begins, so in a folder that changes meanwhile (a test's) a key counts from the next line. No key, address or word goes to the journal: only the service's
 //! name and why it gave way.
 use crate::model::{
-    Ask, ChatModel, Model, Piece, REPLY_TEMPERATURE, Route, USAGE_LIMIT_WHY, read_private,
+    Ask, ChatModel, Model, Piece, REPLY_TEMPERATURE, Route, Taken, USAGE_LIMIT_WHY, read_private,
 };
 use pai_msgs::own_model::{Model as Service, PRECEDENCE, fits_model, https_url};
 use pai_msgs::{Diagnostic, Level};
@@ -278,14 +278,22 @@ impl Model for OwnFirst {
         }
     }
 
+    fn by_their_key(&self) -> bool {
+        self.theirs().is_some()
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+        self.ask_telling(ask, Arc::new(|| {}))
+    }
+
+    fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
         let Some((id, theirs)) = self.theirs() else {
-            return self.lamps.ask(ask);
+            return self.lamps.ask_telling(ask, taken);
         };
         let (tx, rx) = mpsc::channel(64);
         let first_asked = self.clone();
         tokio::spawn(async move {
-            let mut answer = theirs.ask(ask.clone());
+            let mut answer = theirs.ask_telling(ask.clone(), Arc::clone(&taken));
             // Nothing is handed on before its first word or call, so an answer that gives way
             // was never begun: it isn't said twice.
             let first = tokio::select! {
@@ -307,7 +315,7 @@ impl Model for OwnFirst {
                     eprintln!(
                         "pai-mind: the person's own model ({id}) gave no answer ({why}): the lamp's own answers this one"
                     );
-                    answer = first_asked.lamps.ask(ask);
+                    answer = first_asked.lamps.ask_telling(ask, taken);
                     let first = answer.recv().await;
                     // With no status, it may be the lamp's own link that is down: the person's
                     // model is blamed only once the lamp's own has answered.

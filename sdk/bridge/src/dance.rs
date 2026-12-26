@@ -1,13 +1,14 @@
 //! A program's dance. The lamp's own `dance` skill is gone, and a released program still calls it:
 //! `skills/call` with that name is asked of `pai-act` as the act for its style, and `skills/tools`
 //! still lists it. The call is answered as the dance starts; `skills/events` tells the clients it
-//! began and that it is done, with what `pai-act` says on `robot/outcome` where it was not danced
+//! began and that it is done, with what `pai-act` says on `act/progress` where it was not danced
 //! to its end. A stop takes the act as it takes any other.
 use crate::Shared;
 use pai_bus::{Bus, Subscriber};
 use pai_ipc::act_ask;
 use pai_msgs::{
-    ActFrom, ActNow, ActRequest, ActionKind, RobotOutcome, SkillEvent, SkillStage, StepAction, Went,
+    ActFrom, ActNow, ActProgress, ActRequest, ActionKind, RobotOutcome, SkillEvent, SkillStage,
+    StepAction, Went,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -94,7 +95,6 @@ fn request(id: String, what: &str, now_us: u64) -> ActRequest {
         },
         when: None,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,
@@ -112,7 +112,7 @@ pub(crate) async fn call(
         Ok(what) => what,
         Err(why) => return Ok(json!({"ok": false, "error": why})),
     };
-    let id = pai_ipc::actions_call::call_id(SOURCE);
+    let id = pai_ipc::call_id::call_id(SOURCE);
     if !shared.dancing.begin(&id) {
         return Ok(json!({"ok": true, "result": {"next": "I'm still dancing."}}));
     }
@@ -164,11 +164,11 @@ fn tell(shared: &Shared, stage: SkillStage, why: String) {
     }
 }
 
-/// `act/now` and `robot/outcome`, listened to together.
+/// `act/now` and `act/progress`, listened to together.
 fn heard(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
     Ok((
         bus.subscribe(ActNow::TOPIC, WATCHER)?,
-        bus.subscribe(RobotOutcome::TOPIC, WATCHER)?,
+        pai_ipc::act_ends::subscribe(bus, WATCHER)?,
     ))
 }
 
@@ -213,8 +213,9 @@ impl Held {
 fn until_over(listening: Subscriber, mut ends: Subscriber, id: &str) -> Option<RobotOutcome> {
     let mut end = move |within| {
         while let Ok(Some(message)) = ends.recv(within) {
-            if let Ok(end) = serde_json::from_slice::<RobotOutcome>(&message.payload)
-                && end.ask == id
+            if let Ok(told) = message.parse::<ActProgress>()
+                && told.id == id
+                && let Some(end) = told.end()
             {
                 return Some(end);
             }
@@ -436,9 +437,7 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let (listening, ends) = heard(&bus).unwrap();
-        let mut says = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
-            .unwrap();
+        let mut says = pai_ipc::act_ends::ActEnds::on(&bus, "act").unwrap();
         let end = |ask: &str, outcome: &str, why: Value, undone: Value| {
             json!({"ask": ask, "cause": null, "who": "body", "what": "act.dance_529",
                 "outcome": outcome, "why": why, "by": null, "undone": undone,
@@ -448,7 +447,8 @@ mod tests {
             end("another", "did", Value::Null, json!([])),
             end("d1", "failed", json!("would_tip"), json!([])),
         ] {
-            says.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            let said: RobotOutcome = serde_json::from_value(said).unwrap();
+            says.tell(pai_ipc::monotonic_us(), &said).unwrap();
         }
         let began = Instant::now();
         let heard = until_over(listening, ends, "d1");

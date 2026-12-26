@@ -127,7 +127,6 @@ pub struct BusSenses {
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
-    verdicts: Arc<Mutex<Verdicts>>,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
@@ -426,7 +425,8 @@ impl SaidLately {
             began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
-            let end = message.parse::<pai_msgs::RobotOutcome>().ok();
+            let act = message.parse::<pai_msgs::ActProgress>().ok();
+            let end = act.and_then(|act| act.end());
             let of_words = |end: &pai_msgs::RobotOutcome| {
                 end.who == pai_msgs::Actor::Voice && end.outcome == pai_msgs::Went::Cut
             };
@@ -591,26 +591,6 @@ impl Reads for Care {
     }
 }
 
-/// `voice/turn`, and its newest verdicts by request, newest last.
-struct Verdicts {
-    told: Option<pai_bus::Subscriber>,
-    kept: VecDeque<(u64, pai_msgs::TurnVerdict)>,
-}
-
-impl Reads for Verdicts {
-    fn read(&mut self) {
-        let Some(told) = &mut self.told else { return };
-        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
-            if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
-                self.kept.push_back((turn.request, turn.verdict));
-                while self.kept.len() > VERDICTS_KEPT {
-                    self.kept.pop_front();
-                }
-            }
-        }
-    }
-}
-
 /// Where the sentence that sounds now ends, by `voice/playout` and `voice/sentence`. Each is taken as
 /// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
 fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
@@ -697,9 +677,6 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// The voice's verdicts kept, newest last.
-const VERDICTS_KEPT: usize = 16;
-
 impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
@@ -729,15 +706,6 @@ impl BusSenses {
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
-        // An event topic: subscribed from the start, so a verdict said before an answer's acts
-        // wait is still read. None if the bus refuses it: the acts then wait by time alone.
-        let verdicts = bus
-            .subscribe_typed(
-                pai_msgs::VoiceTurn::TOPIC,
-                "mind",
-                pai_msgs::VoiceTurn::TYPE,
-            )
-            .ok();
         let judged = Arc::new(crate::held::Calls::default());
         match subscribe_calls(&bus, "mind_pause") {
             Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
@@ -758,11 +726,6 @@ impl BusSenses {
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
         keep_reading(&said, "mind-said");
-        let verdicts = Arc::new(Mutex::new(Verdicts {
-            told: verdicts,
-            kept: VecDeque::new(),
-        }));
-        keep_reading(&verdicts, "mind-verdicts");
         let sounds = keep_sounding(&bus);
         let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
         crate::pages::keep(&pages);
@@ -792,7 +755,6 @@ impl BusSenses {
             listed: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
-            verdicts,
             judged,
             asks,
         }
@@ -1148,6 +1110,15 @@ impl BusSenses {
 }
 
 impl BusSenses {
+    /// What the voice says it is at (`voice/now`); none once it is gone.
+    fn voice_now(&self) -> Option<pai_msgs::VoiceNow> {
+        use pai_msgs::VoiceNow;
+        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
+        let now = message.parse::<VoiceNow>().ok()?;
+        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
+        (Duration::from_micros(age) <= VoiceNow::GOOD_FOR).then_some(now)
+    }
+
     /// What has the voice's turn, and what waits for it (`act/now`).
     fn at_voice(&self) -> Vec<pai_msgs::ActHeld> {
         use pai_msgs::ActNow;
@@ -1191,12 +1162,11 @@ impl Senses for BusSenses {
         turn.check().is_ok().then_some((turn, message.expired))
     }
     fn answering_now(&self) -> Option<String> {
-        use pai_msgs::VoiceNow;
-        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
-        let now = message.parse::<VoiceNow>().ok()?;
-        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
-        let good = Duration::from_micros(age) <= VoiceNow::GOOD_FOR;
-        now.answers.filter(|_| good)
+        self.voice_now()?.answers
+    }
+    fn voice_has(&self, line: &str) -> bool {
+        let now = self.voice_now();
+        now.is_some_and(|now| !now.owed && now.answers.as_deref() == Some(line))
     }
     fn voice_asks(&self) -> Vec<String> {
         self.at_voice().into_iter().map(|ask| ask.id).collect()
@@ -1221,15 +1191,8 @@ impl Senses for BusSenses {
     fn shut_us(&self) -> u64 {
         self.judged.shut_us()
     }
-    fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
-        let mut verdicts = self.verdicts.lock().ok()?;
-        verdicts.read();
-        verdicts
-            .kept
-            .iter()
-            .rev()
-            .find(|(of, _)| *of == request)
-            .map(|(_, verdict)| *verdict)
+    fn said_to(&self, line: &str) -> Option<crate::held::SaidTo> {
+        self.judged.said_to(line)
     }
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
@@ -1433,6 +1396,11 @@ impl Senses for BusSenses {
         set.filter(|set| set.check().is_ok())?.name
     }
 
+    fn character(&self) -> Option<String> {
+        let set = self.kept::<pai_msgs::SetupCharacter>(pai_msgs::SetupCharacter::TOPIC);
+        set?.told()
+    }
+
     fn status(&self, of: &str) -> Value {
         use crate::status::{self, why};
         match of {
@@ -1461,6 +1429,11 @@ impl Senses for BusSenses {
             .unwrap_or_else(|| status::none(why::AWAY)),
             _ => status::none(why::UNKNOWN),
         }
+    }
+
+    fn agent(&self) -> Option<String> {
+        let engines = self.kept::<pai_msgs::TaskEngines>(pai_msgs::TaskEngines::TOPIC);
+        engines.filter(|engines| engines.check().is_ok())?.default
     }
 
     fn accounts(&self, line: &str) -> Value {
@@ -1655,7 +1628,9 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone(),
+                // In the model's own words, for a move the lamp may not have. No code, it is left out
+                // here, and the decision isn't lost with it: nobody would hear that it answered.
+                setting: act.setting.clone().filter(|set| pai_msgs::is_code(set)),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

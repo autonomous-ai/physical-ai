@@ -4,7 +4,7 @@
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
 //! in `--own-keys` (`pai_mind::own`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
-//! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
+//! change are those its owners' catalogs name. On a lamp only the voice's service hands it a
 //! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
 //! systemd runs (`pai_mind::caller::login_callers`).
 //!

@@ -39,12 +39,11 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" OPENBLAS_NUM_THREADS="${OPENBLAS_
 nice=(--render-nice 19)
 for arg in "$@"; do case "$arg" in --render-nice|--render-nice=*) nice=() ;; esac; done
 # The lamp's memory (what it keeps from one day to the next), when a folder is mounted at /memory (tools/virtual-lamp-docker.sh mounts ~/.lampos-virtual/memory, 0700):
-# the product's own pai-memory service runs here unmodified, with the product unit's flags (deploy/product/pai-memory.service), its records in /memory; the voice
-# is told where its socket is (pai-sim reads these two and sets the product's PAI_MEMORY_* switches for the voice, real_voice.rs `memory_environment`).
+# the product's own pai-memory service runs here unmodified, with the product unit's flags (deploy/product/pai-memory.service), its records in /memory.
 MEM=/memory
 if [ -d "$MEM" ] && [ -w "$MEM" ]; then
   mkdir -p -m 700 "$PRIV/mem"
-  export PAI_SIM_MEMORY_SOCKET="$PRIV/mem/memory.sock" PAI_SIM_MEMORY_DIR="$MEM"
+  MEMORY_SOCKET="$PRIV/mem/memory.sock"
 fi
 # `--body mujoco` (virtual-lamp-docker.sh --body mujoco): the MuJoCo body, with the python the image keeps for it.
 body=()
@@ -64,15 +63,15 @@ if [ "${#body[@]}" -gt 0 ]; then
 else
   echo "lamp-container: the camera stays closed on the plain body (a container has no camera device): start with --body mujoco for the lamp's head camera" >&2
 fi
-# The real voice (the second route a product lamp runs, on the team's one relay key): the BROWSER is the microphone and the speaker
+# The lamp's voice (on the team's one relay key): the BROWSER is the microphone and the speaker
 # (--page-audio: a container has neither), the key comes from the mounted keys folder (pai-sim keys set relay), and with no key pai-sim
 # says so in one line and the stand-in voice answers. No host sound device here: --no-speaker.
 voice=(--no-speaker)
 voice+=(--page-audio --controls --real-voice=second)
-# The voice's same-voice check (CAM++, as the product's unit sets it) fetches its model once: into the launcher's mounted folder, so it stays.
+# The eyes' models (`--faces`) are fetched once: into the launcher's mounted folder, so they stay.
 if [ -d /models ] && [ -w /models ]; then voice+=(--models /models); fi
-# The real pai-skills, pai-actions and pai-schedule (started below): pai-sim sets the voice's skills and schedule switches only then.
-if [ -x /usr/local/bin/pai-skills ] && [ -x /usr/local/bin/pai-actions ] && [ -x /usr/local/bin/pai-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
+# The real pai-skills and pai-schedule (started below): pai-sim sets the voice's skills and schedule switches only then.
+if [ -x /usr/local/bin/pai-skills ] && [ -x /usr/local/bin/pai-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
 # The lamp's own agent, OpenClaw (below): pai-sim is told the REAL pai-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
 agent=()
 OC=/var/lib/pai-openclaw
@@ -145,7 +144,7 @@ TRY=$!
 MEMPID=""; AGENTPIDS=(); KITPIDS=()
 stop() {
   for p in ${KITPIDS[@]+"${KITPIDS[@]}"} ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
-  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${ACTIONSPID:-}" ] || kill -TERM "$ACTIONSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; [ -z "${EXPRPID:-}" ] || kill -TERM "$EXPRPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
+  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; [ -z "${SCHEDPID:-}" ] || kill -TERM "$SCHEDPID" 2>/dev/null || true; [ -z "${EXPRPID:-}" ] || kill -TERM "$EXPRPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -162,18 +161,20 @@ done
 # pai-skills service running on it as pai-skills.service starts it, so the voice's tools folder (PAI_SKILLS_DIR, `skills-tools` here) holds each skill's
 # function. Without them the voice offers only its own 13 functions and "make the light blue" is answered "I cannot change the light colour".
 # The logs are in the lamp's private folder.
-SKILLSPID=""; ACTIONSPID=""
+SKILLSPID=""
 # Each part this script starts itself, outside pai-sim, gets its row in pai-sim's table in the bus root (#11774), as pai-sim's own parts do: the unit and user its product
 # unit names, so a part's private bus services take it as that part. Said when it can't be written; the part runs on (its bus calls may then be refused).
-part_started() { /usr/local/bin/pai-sim units started "$dir/bus" "$1" "$2" 2>> "$PRIV/units.log" || echo "lamp-container: $2 has no row in pai-sim's table (see $PRIV/units.log): its private bus calls may be refused" >&2; }
+# `pai-sim units run` writes that row and becomes the part, given every option and switch its product unit gives it: only where this container has a folder, and what it
+# has otherwise, is said below. An option the unit gains comes here by itself; one that names a place on a lamp is said in the part's log until it has one here.
+part() { local program="$1"; shift; exec /usr/local/bin/pai-sim units run "$dir/bus" "/usr/local/bin/$program" "$@"; }
 # Timers and reminders: pai-schedule as pai-schedule.service runs it (its store in the lamp's private folder, the system's zone, the kernel clock), which
 # also does the reminder functions (set_timer, set_reminder ...) on schedule/call.
 SCHEDPID=""
 if [ -x /usr/local/bin/pai-schedule ]; then
   mkdir -p -m 700 "$dir/schedule" "$dir/schedule/store" "$dir/schedule-delivery"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( exec /usr/local/bin/pai-schedule serve --enable --dir "$dir/schedule/store" --socket "$dir/schedule/call.sock" --zone system --bus-root "$dir/bus" --kernel-clock >> "$PRIV/schedule.log" 2>&1 ) &
-  SCHEDPID=$!; part_started "$SCHEDPID" pai-schedule
+  ( part pai-schedule serve --dir "$dir/schedule/store" --socket "$dir/schedule/call.sock" --zone system --bus-root "$dir/bus" --kernel-clock >> "$PRIV/schedule.log" 2>&1 ) &
+  SCHEDPID=$!
 fi
 # Expression as pai-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
 # the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `pai.light()` asks by). Left out: the unit's PAI_UNPLUG (set on four parts
@@ -181,17 +182,8 @@ fi
 EXPRPID=""
 if [ "${PAI_EXPRESSION_BODY-${LAMP_EXPRESSION_BODY-}}" = on ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( exec /usr/local/bin/pai-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/pai/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
-  EXPRPID=$!; part_started "$EXPRPID" pai-expression
-fi
-# The lamp's executive (pai-actions, as pai-actions.service runs it): the voice's light functions come from it, offered while the ring's owner says what it
-# shows (--bus-root). No mixer here (the volume is pai-sim's own stand-in), so no volume functions; output caps off (no persistent caps folder).
-if [ -x /usr/local/bin/pai-actions ]; then
-  mkdir -p -m 700 "$dir/actions"
-  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( PAI_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/pai-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
-  ACTIONSPID=$!; part_started "$ACTIONSPID" pai-actions
+  ( part pai-expression serve --bus-root "$dir/bus" --catalogue /etc/pai/expression/expression.json --kernel-clock >> "$PRIV/expression.log" 2>&1 ) &
+  EXPRPID=$!
 fi
 if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   mkdir -p -m 700 "$dir/skills" "$dir/skills-state" "$dir/skills-tools"
@@ -210,10 +202,10 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/pai/skills
   fi
   ( [ "$runsteps" != yes ] || export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
-    PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
-      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
-  SKILLSPID=$!; part_started "$SKILLSPID" pai-skills
+    export PAI_SKILLS_DAILY_FILE="$dir/skills-state/daily.json"
+    part pai-skills --dir "$skills" --bus-root "$dir/bus" --say-socket "$dir/say.sock" \
+      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 ) &
+  SKILLSPID=$!
   # The action layer, pai-act, is pai-sim's to start, as on every virtual lamp; pai-policy and pai-choice are gone (#11999, 23 Dec 2026).
 fi
 
@@ -283,11 +275,9 @@ JS
     # lamp's one target, OpenClaw, which the Harness stub cannot provide.
     mkdir -p -m 700 "$dir/tasks" /var/lib/pai-tasks/store; chmod 700 /var/lib/pai-tasks/store
     ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/pai-tasks/lamp","engine":"openclaw"}}}' > /var/lib/pai-tasks/targets.json )
-    PAI_HARNESS_HOLD_UPDATES=on PAI_OPENCLAW_ON_LAMP=on \
-      PAI_TASKS_OPENCLAW_DIRECT=on HOME=/var/lib/pai-tasks \
-      /usr/local/bin/pai-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
-      --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
-    AGENTPIDS+=($!); part_started "$!" pai-tasks
+    ( export HOME=/var/lib/pai-tasks; part pai-tasks serve --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
+      --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 ) &
+    AGENTPIDS+=($!)
   fi
 fi
 if [ "$runsteps" = yes ]; then
@@ -299,15 +289,15 @@ if [ "$runsteps" = yes ]; then
   ln -sfn "$dir/a.sock" "$PRIV/run-control/admin.sock"
   ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/pai-tasks/lamp","engine":"openclaw"}}}' > /var/lib/pai-tasks/targets.json )
   # Test environment of the virtual lamp only, never in a product unit: no fence, no own cgroup, pai-skills is no systemd unit here.
-  PAI_TASKS_RUN_FENCE=off PAI_TASKS_RUN_KEY_FILE="$RELAY_FILE" PAI_TASKS_RUN_CGROUP=off PAI_TASKS_SKILL_CALLER=same-user HOME=/var/lib/pai-tasks \
-    /usr/local/bin/pai-tasks serve --enable --bus-root "$dir/bus" --socket "$dir/tasks/request.sock" \
-    --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
-  AGENTPIDS+=($!); part_started "$!" pai-tasks
+  ( export PAI_TASKS_RUN_FENCE=off PAI_TASKS_RUN_KEY_FILE="$RELAY_FILE" PAI_TASKS_RUN_CGROUP=off PAI_TASKS_SKILL_CALLER=same-user HOME=/var/lib/pai-tasks
+    part pai-tasks serve --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
+    --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 ) &
+  AGENTPIDS+=($!)
   if [ -z "$SKILLSPID" ]; then # no pai-skills above (this image lacks a part): one for the run steps alone
-    PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
-      /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" \
-      --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
-    AGENTPIDS+=($!); part_started "$!" pai-skills
+    ( export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev PAI_SKILLS_DAILY_FILE="$dir/skills-state/daily.json"
+      part pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" \
+      --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 ) &
+    AGENTPIDS+=($!)
   fi
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
   # No key, no chat model and no agent: think fast and think slow answer one fixed line each, on the sockets the kit's bridge asks.
@@ -318,10 +308,10 @@ if [ "$runsteps" = yes ]; then
 fi
 # pai-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
 # in `shadow`, a recall fused, the correction pull, about_me's 24 lines and its fact and thread lines on, as the unit has them. Not given here: --forget-socket/--forget-group pai (the app's narrow forget socket, a group this container has not).
-if [ -n "${PAI_SIM_MEMORY_SOCKET:-}" ]; then
+if [ -n "${MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  PAI_MEMORY_TIERS=shadow PAI_MEMORY_ABOUT_ME_MORE=on PAI_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/pai-memory --dir "$MEM" --socket "$PAI_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
-  MEMPID=$!; part_started "$MEMPID" pai-memory
+  ( part pai-memory --dir "$MEM" --socket "$MEMORY_SOCKET" --owner-file "$PRIV/owner" --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 ) &
+  MEMPID=$!
 fi
 # The developer kit's door (sdk/bridge: `pai` and `import pai`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
 # switch; this one is your own computer's, so it is ON, and PAI_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this
@@ -335,7 +325,6 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   ln -sfn "$dir/say.sock" "$KIT/lampos-say/say.sock"
   ln -sfn "$dir/mood.sock" "$KIT/lampos-body/mood.sock"
   ln -sfn "$dir/gaze.sock" "$KIT/lampos-body/gaze.sock"
-  ln -sfn "$dir/actions" "$KIT/lampos-actions"
   ln -sfn "$dir/skills-tools" "$KIT/lampos-skills"
   ln -sfn "$dir/schedule/call.sock" "$KIT/lampos-schedule/call.sock"
   ln -sfn "$PRIV/mem/memory.sock" "$KIT/lampos-memory/memory.sock"
@@ -361,8 +350,8 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   # reads the camera only while it is on, the lamp is not private and the ring shows the camera's mark (the PM's conditions, c7719145864 ruling 2).
   KITFLAG="$dir/kit-switch/on/developer.conf"
   for _ in $(seq 1 100); do [ -f "$KITFLAG" ] && break; sleep 0.2; done
-  /usr/local/bin/pai-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" --kit-flag "$KITFLAG" >> "$PRIV/bridge.log" 2>&1 &
-  KITPIDS+=($!); part_started "$!" pai-bridge
+  ( part pai-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" --kit-flag "$KITFLAG" >> "$PRIV/bridge.log" 2>&1 ) &
+  KITPIDS+=($!)
   node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
   KITPIDS+=($!)
 fi

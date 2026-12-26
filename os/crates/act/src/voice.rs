@@ -1,11 +1,12 @@
 //! The voice's side of a talk said as it is written (contract 0.153): each piece is a `voice/say`
 //! goal of its own, asked in order on one thread, and `pai-voice` ends the first one's as the talk's.
 //! A sound of an act's own (contract 0.256) is one goal, which begins at once or not at all.
-use crate::{ACT_WAIT, BUS_NAME, Replied, TAKEN_BACK, claim_for, turns};
+use crate::{ACT_WAIT, BUS_NAME, Replied, TAKEN_BACK, claim_for, turns, unanswered};
 use pai_bus::{
     Bus,
     action::{Client, UNKNOWN_GOAL},
 };
+use pai_ipc::act_ends::VOICE;
 use serde_json::{Value, json};
 use std::io;
 
@@ -155,7 +156,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     }
                     Replied::taken()
                 }
-                Ok(Err(why)) => Replied::refused(&why),
+                Ok(Err(why)) => Replied::told(&why),
                 // Whether the voice has it isn't known, nor its goal. The same call asked again is
                 // answered as the first one was, and one it never had is past its time to begin.
                 Err(error) if error.kind() == io::ErrorKind::TimedOut => {
@@ -163,29 +164,36 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     match voice.goal(bus, &id, &body) {
                         // The voice tells the end of what it says is over; else its asker is told here.
                         Ok(Ok(goal)) if voice.take_back(bus, &id, &goal) => {
-                            Replied::refused(TAKEN_BACK)
+                            Replied::told(TAKEN_BACK)
                         }
-                        Ok(Ok(_)) => Replied::failed(&error),
-                        Ok(Err(why)) => Replied::refused(&why),
-                        Err(_) => Replied::failed(&error),
+                        Ok(Err(why)) => Replied::told(&why),
+                        Ok(Ok(_)) | Err(_) => unanswered(bus, VOICE, &id, &error),
                     }
                 }
-                Err(error) => Replied::failed(&error),
+                Err(error) => unanswered(bus, VOICE, &id, &error),
             }
         }
         turns::Ask::Sound {
             id,
             cause,
             words,
+            own,
             made,
             priority,
         } => {
             let claim = claim_for(priority, pai_msgs::Claim::MOST_US);
-            let body = json!({
+            let expires_in_ms = pai_msgs::Claim::MOST_US / 1_000;
+            let body = match own {
+                Some(sound) => json!({
+                    "sound": sound, "act": true, "expires_in_ms": expires_in_ms,
+                    "cause": cause, "claim": claim,
+                }),
+                None => json!({
                 "skill": pai_msgs::ACT_SOUND_SKILL, "text": words, "exact": true, "act": true,
-                "made_only": made, "expires_in_ms": pai_msgs::Claim::MOST_US / 1_000,
+                "made_only": made, "expires_in_ms": expires_in_ms,
                 "cause": cause, "claim": claim,
-            });
+                }),
+            };
             match voice.goal(bus, &id, &body) {
                 Ok(Ok(goal)) => {
                     if voice.sounds_of != cause {
@@ -195,8 +203,8 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     voice.sounds.push((id, goal));
                     Replied::taken()
                 }
-                Ok(Err(why)) => Replied::refused(&why),
-                Err(error) => Replied::failed(&error),
+                Ok(Err(why)) => Replied::told(&why),
+                Err(error) => unanswered(bus, VOICE, &id, &error),
             }
         }
         _ => Replied::refused("not_ours"),

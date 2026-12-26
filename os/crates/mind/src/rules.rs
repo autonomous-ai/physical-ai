@@ -1,6 +1,6 @@
 //! The mind's side of the twelve rules that stay in code (`docs/brain-v3-rules-in-code.md`).
 //!
-//! Each rule is owned by another program: the voice, the gate, the body, `pai-actions`, the
+//! Each rule is owned by another program: the voice, the gate, the body, `pai-light`, the
 //! actors that act in a person's name. The mind must never be the way round one, whatever the
 //! model writes. So these are checked here in code, before any ask, never in the prompt:
 //!

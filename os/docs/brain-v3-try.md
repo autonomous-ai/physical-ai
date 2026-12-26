@@ -18,7 +18,7 @@ Without Docker, on a computer with Rust (Linux or macOS):
 
 ```sh
 cd os
-cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-controls -p pai-skills -p pai-actions -p pai-expression \
+cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-controls -p pai-skills -p pai-expression \
   -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-choice -p pai-memory -p lamp-bridge
 mkdir -p -m 700 ~/.lampsim
 target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
@@ -42,7 +42,7 @@ Each program starts only if its binary is beside `pai-sim`. If one is missing, t
 
 ### How a line reaches the mind
 
-- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:voice/say` (this lamp's mind, on this lamp's bus). `pai-mind` hears each final line on `hearing/line`, and its answer comes by `voice/say` as it is written, and the voice speaks it. Speech to text and text to speech stay the relay's.
+- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone. `pai-mind` hears each final line on `hearing/line`, and its answer comes by `voice/say` as it is written, and the voice speaks it. Speech to text and text to speech stay the relay's.
 - **With no key** (the stand-in voice): each finished line on `voice/heard` is said on `hearing/line` with its words, and `pai-mind` answers one that is called the same way, by `voice/say`. Whether a line is called is `pai-mind`'s to say, as on a lamp (contract 0.114): the mind starts on its settled verdict, and with no `pai-mind` beside `pai-sim` no line is answered. That covers `sim hear "..."` and the page's phrase box. A scene's `say` reaches the mind when the lamp runs on the scene's clock: make it first with `pai-sim scene-clock DIR`, then start `pai-sim run DIR --brain`, then play the scene with `pai-sim scene FILE DIR` (the acceptance's steps, [brain-v3-acceptance.md](brain-v3-acceptance.md)). The answer is then told as the voice tells a reply (`voice/said`, then `voice/line`), and `pai-world` writes the voice's outcome. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
 - **On your own keys** (DeepSeek, Deepgram and a voice of your own): the same, with your DeepSeek key for `pai-mind`, as on a lamp whose owner gave their own keys. Speech to text and text to speech stay on your keys too.
 

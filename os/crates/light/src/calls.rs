@@ -13,9 +13,7 @@ use pai_bus::{
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
 };
 use pai_ipc::settled::Outcome;
-use pai_msgs::{
-    Actor, Light, LightPattern, PatternKind, Priority, RobotOutcome, Went, is_code, is_id,
-};
+use pai_msgs::{Actor, Light, LightPattern, Priority, RobotOutcome, Went, is_code, is_id};
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -49,6 +47,8 @@ pub struct Lit {
     pub light: Light,
     pub pattern: Option<LightPattern>,
     pub seconds: u64,
+    /// It ends sooner, once somebody is there.
+    pub until_someone: bool,
     /// The rank `pai-act` gave its asker: a person's stands over the lamp's own ideas.
     pub priority: Priority,
     /// When a person asked for it, when that is known: a person's stop leaves it.
@@ -187,6 +187,11 @@ impl Calls {
             self.back = Some(request);
             return false;
         }
+        if !self.takes(&request, now_us) {
+            let failed = Outcome::Failed("This comes too late.".into());
+            self.answer(request, &failed, now_us, now_us);
+            return false;
+        }
         if request.body["name"] != jobs::LIGHT {
             let failed = Outcome::Failed("I can't do that.".into());
             self.answer(request, &failed, now_us, now_us);
@@ -202,7 +207,7 @@ impl Calls {
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && let Some(seconds) = asked.seconds
         {
-            self.begin(request, light.clone(), seconds, asked.pattern, now_us);
+            self.begin(request, light.clone(), seconds, &asked, now_us);
             return false;
         }
         match job {
@@ -233,10 +238,10 @@ impl Calls {
         request: Request,
         light: Light,
         seconds: u64,
-        kind: Option<PatternKind>,
+        asked: &jobs::Asked,
         now_us: u64,
     ) {
-        let (pattern, light) = match kind.map(|kind| jobs::pattern(kind, light.clone())) {
+        let (pattern, light) = match asked.pattern.map(|kind| jobs::pattern(kind, light.clone())) {
             None => (None, light),
             Some(Some((pattern, light))) => (Some(pattern), light),
             // Off, which moves in no way.
@@ -263,11 +268,30 @@ impl Calls {
             light,
             pattern,
             seconds,
+            until_someone: asked.until_someone,
             priority: serde_json::from_value(request.body["claim"]["priority"].clone())
                 .unwrap_or(Priority::Idle),
             said_us: request.body["said_us"].as_u64(),
         });
         self.reply(request, line);
+    }
+
+    /// A call that names its ask is the light's from here on, until its end is told. Whether its asker
+    /// still waits.
+    fn takes(&self, request: &Request, now_us: u64) -> bool {
+        let field = |name: &str| {
+            let text = request.body[name].as_str();
+            text.filter(|text| is_id(text)).map(str::to_owned)
+        };
+        let Some(id) = field("id") else { return true };
+        let ask = pai_msgs::ActHeldAsk {
+            id,
+            cause: field("cause"),
+            who: Actor::Light,
+            what: jobs::LIGHT.to_owned(),
+            at_us: now_us,
+        };
+        self.outcomes.takes(ask, request.deadline)
     }
 
     /// The ask's id, or one of this program's where it carries none, and its cause.

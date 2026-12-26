@@ -1,11 +1,8 @@
 //! A person's yes, checked here for the action layer (Reviewer 4's and Reviewer 1's HOLD on
 //! #12545).
 //!
-//! Work it starts names the person's line that asked for it: the asking is the yes ([`asked`]).
-//! `pai-act` takes work from the talk alone, for a person's line (`ActRequest::check`), and the talk
-//! is given only lines `pai-call` said were for the lamp.
-//!
-//! Signing their computer in asks them something ("Sign in as …?"), so its answer is a later line:
+//! Work needs none beside its asking (`TasksRequest::check`). Signing their computer in asks them
+//! something ("Sign in as …?"), so its answer is a later line:
 //!
 //! - one `pai-call` said was for the lamp on `call/verdict`, its one writer, and that *began* after
 //!   the question was given (`not_called`): a verdict comes late by design (`waited_ms`, up to the
@@ -24,13 +21,6 @@ const NAME: &str = "tasks";
 const CALLED_MOST: usize = 32;
 /// A question waits this long for its answer.
 const ASKED_FOR: Duration = Duration::from_millis(crate::engine::CONFIRM_MS);
-
-/// The yes to work the action layer starts: the line that asked for it, which it names.
-pub(super) fn asked(cause: Option<&str>) -> Result<(), &'static str> {
-    cause
-        .filter(|line| !line.is_empty())
-        .map_or(Err("no_yes"), |_| Ok(()))
-}
 
 pub(super) struct Yeses {
     verdicts: Option<Subscriber>,
@@ -186,14 +176,6 @@ impl Yeses {
 mod tests {
     use super::*;
 
-    /// Work names the line that asked for it, and one that names none is nobody's.
-    #[test]
-    fn the_line_that_asked_is_the_yes() {
-        assert_eq!(asked(Some("line-7")), Ok(()));
-        assert_eq!(asked(Some("")), Err("no_yes"));
-        assert_eq!(asked(None), Err("no_yes"));
-    }
-
     /// "Sign in as …?" is answered by a line called for the lamp that began after the question was given.
     #[test]
     fn a_sign_ins_answer_is_a_line_begun_after_its_question() {
@@ -262,6 +244,7 @@ mod late {
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            name_confirmed: false,
             again: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();

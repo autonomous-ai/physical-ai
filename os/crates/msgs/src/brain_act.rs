@@ -167,6 +167,10 @@ pub struct ActHeld {
     /// The request's own id.
     pub id: String,
     pub from: ActFrom,
+    /// What it asks for (contract 0.336). None for the answer to a line, which is no request, and for
+    /// a posture the body was asked for itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ActionKind>,
     /// The line, touch or app's ask in which a person asked for it; none is the lamp's own idea.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
@@ -253,6 +257,10 @@ pub struct NamedAct {
     /// makes each ahead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub says: Vec<String>,
+    /// Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no
+    /// mind is offered it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reflex: bool,
 }
 
 /// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.256).
@@ -282,9 +290,9 @@ impl ActLibrary {
     }
 
     /// The acts that move the lamp or light it, which an agent and a computer may ask for by name. One
-    /// that is only how the voice says some words has nothing to do without them.
+    /// that is only how the voice says some words has nothing to do without them, and a reflex is the lamp's own.
     pub fn moves(&self) -> impl Iterator<Item = &str> {
-        let moves = self.acts.iter().filter(|act| !act.voice_only);
+        let moves = (self.acts.iter()).filter(|act| !act.voice_only && !act.reflex);
         moves.map(|act| act.name.as_str())
     }
 

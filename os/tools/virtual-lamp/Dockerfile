@@ -97,8 +97,6 @@ USER node
 ENTRYPOINT ["node", "/opt/robot.mjs"]
 
 FROM sources AS builder
-# pai-voice with `sim-paths`: what a lamp keeps in /var/lib/pai/voice is under the simulated lamp's state (crates/voice/src/sim_state.rs). A product build
-# never has it.
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale pai-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
@@ -116,15 +114,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates ../sdk deploy ../skills docs vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act --features pai-voice/sim-paths,pai-bus/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-sound -p pai-speak -p pai-hear -p pai-turn-end -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act --features pai-bus/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice --features pai-bus/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-bus --features pai-bus/sim-paths \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in pai-sim pai-body pai-control pai-skills pai-sound pai-speak pai-hear pai-turn-end pai-controls pai-memory pai-tasks pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
  && install -m 0755 target/release/pai-phonon /out/pai-phonon \
- && install -m 0755 target/release/pai-same-voice /out/pai-same-voice \
  && strip /out/*
 
 # TWO IMAGES (8 Dec): `lite`, the default, and `full` (--target full). Both start from `common`.
@@ -137,12 +134,6 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /bin/bash lamp \
  && mkdir -p /home/lamp/.config/lampos
-# pai-voice's start asks /usr/bin/systemctl whether the lamp's legacy services (hal, os-server, led-*) still own the device, and refuses
-# without one. A container has no systemd and none of those units: this stand-in answers `is-active` as an absent unit does (exit 3) and
-# nothing else, so the guard passes for the one reason it can be true here.
-RUN printf '%s\n' '#!/bin/sh' '# stand-in systemctl for the lamp container: no systemd here, so no unit is active' \
-      'case "$1" in is-active) exit 3 ;; *) echo "systemctl: no systemd in this container" >&2; exit 1 ;; esac' > /usr/bin/systemctl \
- && chmod 0755 /usr/bin/systemctl
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /out/ /usr/local/bin/
 # The rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
@@ -196,7 +187,7 @@ COPY os/deploy/product/settings/expression.json /etc/pai/expression/expression.j
 RUN install -d -m 0755 /etc/systemd/system/pai-control.service.d /run/pai-tasks \
  && printf '[Service]\nEnvironment=PAI_CONTROL=on\n' > /etc/systemd/system/pai-control.service.d/developer.conf \
  && chmod 0644 /etc/systemd/system/pai-control.service.d/developer.conf \
- && for part in say body actions skills schedule memory eyes eyes-image; do ln -s "/tmp/lampos-kit/lampos-$part" "/run/pai-$part"; done
+ && for part in say body skills schedule memory eyes eyes-image; do ln -s "/tmp/lampos-kit/lampos-$part" "/run/pai-$part"; done
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`pai-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).

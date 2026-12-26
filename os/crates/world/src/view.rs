@@ -11,15 +11,15 @@ use crate::contract::{
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
-use crate::outcome::Outcomes;
 use crate::signals::us;
 use crate::speaker::{Mouth, SaidBy};
+use crate::under_way::UnderWay;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
-    HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, LipsRead, MusicStyle, OpenedBy, SeenLight, SelfUnwell, SpeakingState, SuddenSound,
-    TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces, HappenedFace,
+    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
+    LipsRead, MusicStyle, OpenedBy, SeenLight, SelfUnwell, SpeakingState, SuddenSound, TouchEvent,
+    Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -36,6 +36,8 @@ pub const STAY_US: u64 = 60_000_000;
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `schedule/next`'s own life on the bus.
 pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
+/// `account/state`'s own life on the bus.
+const ACCOUNT_US: u64 = pai_msgs::AccountState::LASTS.as_micros() as u64;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -202,14 +204,12 @@ struct MusicSeen {
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
-    pub(crate) outcomes: Outcomes,
+    pub(crate) under_way: UnderWay,
     last: VecDeque<LastAct>,
     /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
     acts: VecDeque<String>,
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
-    /// Outcomes made by the bridge, for the program to publish.
-    made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
     /// The time zone a person gave the lamp.
     zone: Option<String>,
@@ -221,6 +221,8 @@ pub(crate) struct Grown {
     work: Option<Vec<pai_msgs::TaskWork>>,
     /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
     sign_in: Option<pai_msgs::TaskSignIn>,
+    /// When the lamp's account was last said to be signed out, and since when it is.
+    signed_out: Option<(u64, u64)>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -228,8 +230,11 @@ pub(crate) struct Grown {
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
-    touch: Option<(u64, pai_msgs::TouchGesture)>,
+    /// The newest touch, when, and which contact's it is, of which run of the controls.
+    touch: Option<(u64, (String, u64), WorldTouch)>,
     air: Option<(u64, AirState)>,
+    /// Only an explicit report from the air sensor can say it is absent.
+    air_not_fitted_at: Option<u64>,
     /// Since when it has felt so, once it was heard to turn.
     air_since: Option<u64>,
     /// The newest turn, and when it was said.
@@ -405,6 +410,11 @@ impl Grown {
     /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        // An end can be told twice (contract 0.336), and it is one act.
+        let mut told = self.last.iter().chain(&self.passed);
+        if told.any(|act| act.ask == outcome.ask) {
+            return;
+        }
         // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
         let of_an_act = outcome.cause.as_ref();
         if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
@@ -419,7 +429,7 @@ impl Grown {
             && outcome
                 .what
                 .strip_prefix("move.")
-                .is_some_and(|name| crate::outcome::REST_MOVES.contains(&name))
+                .is_some_and(|name| crate::under_way::REST_MOVES.contains(&name))
         {
             return;
         }
@@ -446,20 +456,6 @@ impl Grown {
             outcome.at_us,
             Some(outcome.ask.clone()),
         );
-    }
-
-    /// The bridge's new outcomes taken into the moment, and kept to be
-    /// published.
-    fn settle(&mut self) {
-        for outcome in self.outcomes.take() {
-            self.outcome(&outcome);
-            self.made.push(outcome);
-        }
-        // Taken each look by the program; a reader that never takes them
-        // (a replay) keeps only the newest.
-        if self.made.len() > EVENTS_KEPT {
-            self.made.drain(..self.made.len() - EVENTS_KEPT);
-        }
     }
 
     /// The eyes had stopped looking: somebody may have been here since the last one left.
@@ -492,6 +488,7 @@ impl Grown {
             since_us: self.unseen_since.take().unwrap_or(at_us),
             nobody_since_us: self.left_us.take(),
             heard_us: None,
+            felt_us: None,
             unseen_since_us: None,
             last_sign_us: None,
         });
@@ -920,7 +917,8 @@ impl World {
 
     /// `body/hand`, from the body: whether a hand pushes it. A change seen
     /// against a fresh reading is a `hand_on` or `hand_off` event; after a
-    /// silence the first reading starts again, and only a push is told.
+    /// silence the first reading starts again, and only a push is told. It makes a stay longer and begins
+    /// none: by its motors' load the body can't tell a hand from what it bumped into.
     pub fn hand(&mut self, hand: &pai_msgs::Hand, at_us: u64) {
         let was = self
             .grown
@@ -948,9 +946,47 @@ impl World {
         if !touch.enabled {
             return;
         }
-        self.grown.touch = Some((at_us, touch.gesture));
+        self.somebody_felt(at_us);
+        let contact = (touch.session_id.clone(), touch.contact_id);
+        let same = |(_, its, was): &(u64, (String, u64), WorldTouch)| {
+            *its == contact && was.source == Some(touch.source) && was.patted
+        };
+        let new = WorldTouch {
+            kind: touch.gesture,
+            ms_ago: 0,
+            source: Some(touch.source),
+            patted: self.grown.touch.as_ref().is_some_and(same),
+        };
+        self.grown.touch = Some((at_us, contact, new));
         self.grown.shown(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
+    }
+
+    /// A hand that pats the head (`controls/pet`): the newest touch is a pat from now on, and as new as
+    /// its last stroke.
+    pub fn patted(&mut self, pet: &pai_msgs::HeadPet, at_us: u64) {
+        if !pet.enabled || pet.ended {
+            return;
+        }
+        // The pads' own state counts no hand that pats, and one that rests is still there.
+        let resting = pet
+            .resting
+            .then_some((pai_msgs::TouchSource::Head, Some(pet.contact_id)));
+        if self.laid_pat.lie(resting.as_slice(), at_us) || resting.is_none() {
+            self.somebody_felt(at_us);
+        }
+        if pet.resting {
+            return;
+        }
+        let pat = WorldTouch {
+            kind: pai_msgs::TouchGesture::Stroke,
+            ms_ago: 0,
+            source: Some(pai_msgs::TouchSource::Head),
+            patted: true,
+        };
+        let contact = (pet.session_id.clone(), pet.contact_id);
+        self.grown.touch = Some((at_us, contact, pat));
+        self.grown.shown(at_us);
     }
 
     /// A window's laughter score (`ears/classes`). A window with the lamp's
@@ -1088,7 +1124,7 @@ impl World {
         if !sound.short {
             return "not told: it went on";
         }
-        if self.grown.outcomes.gesturing(began, at_us) {
+        if self.grown.under_way.gesturing(began, at_us) {
             return "not told: the lamp's own move";
         }
         let apart = self
@@ -1164,6 +1200,18 @@ impl World {
             )
             .take(WorldSelf::LIST_MOST)
             .collect();
+        // The same health marker as the app and skills. The worst part may be another one.
+        self.grown.air_not_fitted_at = health
+            .items
+            .iter()
+            .find(|item| {
+                item.name == "air"
+                    && item.level == Level::Ok
+                    && item
+                        .message
+                        .starts_with(pai_msgs::Verdict::NotFitted.words())
+            })
+            .and_then(|item| at_us.checked_sub(item.age_ms.saturating_mul(1_000)));
     }
 
     /// `skills/impulses`: what the lamp holds to start.
@@ -1210,6 +1258,16 @@ impl World {
     /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn work(&mut self, said: pai_msgs::TasksProgress) {
         self.grown.work = Some(said.tasks);
+    }
+
+    /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
+    /// through a spell.
+    pub fn account(&mut self, said: pai_msgs::AccountState, at_us: u64) {
+        let before = self.grown.signed_out.map(|(_, since)| since);
+        let since = || at_us.saturating_sub(said.for_s.saturating_mul(1_000_000));
+        self.grown.signed_out = said
+            .signed_out
+            .then(|| (at_us, before.unwrap_or_else(since)));
     }
 
     /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
@@ -1431,6 +1489,7 @@ impl World {
             WorldTurn {
                 state: turn.state,
                 since_us: turn.since_us,
+                of_a_talk: false,
             },
         ));
         if turn.state == TurnState::Pausing && was != Some(TurnState::Pausing) {
@@ -1512,7 +1571,9 @@ impl World {
         self.heard(line, at_us);
         if line.r#final {
             let (face_n, person) = self.whose_line(&line.line);
-            self.grown.happened.heard(line, face_n, person, at_us);
+            let unseen = self.mouths.said_by(&line.line) == Some(&SaidBy::Unseen);
+            let list = &mut self.grown.happened;
+            list.heard(line, unseen, face_n, person, at_us);
         }
     }
 
@@ -1525,14 +1586,15 @@ impl World {
         (number, self.person_at(face, *at_us))
     }
 
-    /// Who said a line that is over is known once its last second is read, after its words are told: its
-    /// entry in `happened` says it from then on. What was told of who said a line never changes.
-    pub(crate) fn named_late(&mut self) {
+    /// Who said a line that is over, or that nobody in view did, is known once its last second is read,
+    /// after its words are told: its entry in `happened` says it from then on. A name that was told never
+    /// changes.
+    pub(crate) fn told_late(&mut self) {
         let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
-        for line in self.mouths.named_late(whose) {
+        for line in self.mouths.told_late(whose) {
             let (n, person) = self.whose_line(&line);
-            if let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line) {
-                self.grown.happened.said_by(&line, (face, *who), n, person);
+            if let Some(by) = self.mouths.said_by(&line) {
+                self.grown.happened.said_by(&line, by, n, person);
             }
         }
     }
@@ -1588,7 +1650,6 @@ impl World {
     /// `happened` alone, as [`World::view`] gives it.
     #[cfg(test)]
     pub fn happened(&mut self) -> WorldHappened {
-        self.grown.settle();
         self.grown.happened.told()
     }
 
@@ -1597,16 +1658,9 @@ impl World {
         self.grown.happened.after(n);
     }
 
-    /// `body/gesture`, through the bridge.
+    /// `body/gesture`: what the body plays now.
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
-        self.grown.outcomes.gesture(gesture, at_us);
-        self.grown.settle();
-    }
-
-    /// `actions/done`, through the bridge.
-    pub fn action(&mut self, done: &ActionDone, at_us: u64) {
-        self.grown.outcomes.action(done, at_us);
-        self.grown.settle();
+        self.grown.under_way.gesture(gesture, at_us);
     }
 
     /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
@@ -1627,7 +1681,7 @@ impl World {
 
     /// `act/progress`: how each of the lamp's own acts goes, and what it came to.
     pub fn act_goes(&mut self, act: &pai_msgs::ActProgress) {
-        self.grown.outcomes.act_goes(act);
+        self.grown.under_way.act_goes(act);
         if let Some(end) = act.end() {
             self.outcome(&end);
         }
@@ -1635,30 +1689,22 @@ impl World {
 
     /// `pai-act` began again.
     pub fn acts_gone(&mut self) {
-        self.grown.outcomes.acts_gone();
+        self.grown.under_way.acts_gone();
     }
 
-    /// `mind/decision`: the cause of the reply to the line it answers.
+    /// `mind/decision`: what the talk made of a line.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
-        self.grown.outcomes.decision(decision);
         self.grown.happened.decision(decision);
     }
 
-    /// What an act came to, or a skill's run, work or an app's tool, which `robot/outcome` tells.
-    pub fn outcome(&mut self, outcome: &RobotOutcome) {
-        self.grown.outcomes.moved(outcome);
+    /// What an act came to, a skill's run or work among them.
+    fn outcome(&mut self, outcome: &RobotOutcome) {
+        self.grown.under_way.moved(outcome);
         self.grown.outcome(outcome);
-    }
-
-    /// The bridge's outcomes made since the last take, to be published.
-    pub fn take_outcomes(&mut self) -> Vec<RobotOutcome> {
-        self.grown.settle();
-        std::mem::take(&mut self.grown.made)
     }
 
     /// The events since the last take, oldest first.
     pub fn take_events(&mut self) -> Vec<WorldEvent> {
-        self.grown.settle();
         std::mem::take(&mut self.grown.events)
     }
 
@@ -1667,8 +1713,6 @@ impl World {
     pub fn view(&mut self, now_us: u64, quiet_hours: bool) -> WorldView {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
-        self.grown.outcomes.tick(now_us);
-        self.grown.settle();
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let grown = &self.grown;
         let posture = grown
@@ -1680,6 +1724,7 @@ impl World {
                 since_us: posture.since_us,
                 asked: posture.asked,
                 by_hand: posture.by_hand,
+                waits_for_hand: posture.waits_for_hand,
             });
         let hand = grown
             .hand
@@ -1730,16 +1775,27 @@ impl World {
                     .is_some_and(|(at, drawn)| fresh(*at, LIGHT_US) && *drawn == light.light),
                 ..light
             });
-        let touch = grown.touch.map(|(at, kind)| WorldTouch {
-            kind,
-            ms_ago: now_us.saturating_sub(at) / 1_000,
+        let touch = grown.touch.as_ref().map(|(at, _, touch)| WorldTouch {
+            ms_ago: now_us.saturating_sub(*at) / 1_000,
+            ..*touch
         });
         let air = grown
             .air
-            .filter(|(at, _)| fresh(*at, AIR_US))
+            .filter(|(at, air)| {
+                fresh(*at, AIR_US)
+                    && (air.pm2_5.is_some()
+                        || air.co2_ppm.is_some()
+                        || air.temperature.is_some()
+                        || air.humidity.is_some())
+            })
             .map(|(_, air)| WorldAir {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
+                pm2_5_ug_m3: air.pm2_5,
+                dust: air.dust,
+                pm2_5_times_dust_mark: air.pm2_5_times_dust_mark,
+                inside_warm_lamp_base_celsius: air.temperature,
+                inside_warm_lamp_base_humidity_percent: air.humidity,
                 since_us: grown.air_since,
             });
         let turn = grown
@@ -1747,22 +1803,27 @@ impl World {
             .filter(|(at, turn)| {
                 turn.state != TurnState::Ended && fresh(*at, crate::contract::TURN_US)
             })
-            .map(|(_, turn)| turn);
+            .map(|(_, turn)| WorldTurn {
+                of_a_talk: self.open_lines.said_in_a_talk(now_us),
+                ..turn
+            });
         let here = grown.here.filter(|_| {
             self.presence
                 .is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US))
         });
-        let heard = self.heard_here;
+        let unseen = self.unseen_here;
         let last_sign_us = (self.unseen_since)
-            .filter(|_| !heard.is_some_and(|heard| heard.here(now_us)))
-            .map(|since| heard.map_or(since, |heard| since.max(heard.last_us())));
+            .filter(|_| !unseen.is_some_and(|unseen| unseen.here(now_us)))
+            .map(|since| unseen.map_or(since, |unseen| since.max(unseen.last_us())));
+        let still = unseen.filter(|unseen| unseen.here(now_us));
         let here = here.map(|here| WorldHere {
             // As long as they are there themselves, whoever else is.
-            heard_us: (self
-                .heard_here
-                .filter(|heard| here.someone && heard.here(now_us)))
-            .map(|heard| heard.said_us())
-            .filter(|said| *said >= here.since_us),
+            heard_us: (still.filter(|_| here.someone))
+                .and_then(|still| still.heard_us())
+                .filter(|heard| *heard >= here.since_us),
+            felt_us: (still.filter(|_| here.someone))
+                .and_then(|still| still.felt_us())
+                .filter(|felt| *felt >= here.since_us),
             unseen_since_us: self.unseen_since,
             last_sign_us,
             ..here
@@ -1864,7 +1925,7 @@ impl World {
             here,
             turn,
             lamp: Some(WorldSelf {
-                doing: grown.outcomes.doing(),
+                doing: grown.under_way.doing(),
                 last: grown.last.iter().cloned().collect(),
                 passed: grown.passed.iter().cloned().collect(),
                 mood,
@@ -1881,9 +1942,23 @@ impl World {
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
                 sign_in: grown.sign_in.clone(),
+                // Nobody saying it any more is no word that it is signed out.
+                signed_out_since_us: (grown.signed_out)
+                    .filter(|(at, _)| fresh(*at, ACCOUNT_US))
+                    .map(|(_, since)| since),
             }),
             touch,
             air,
+            air_unavailable: if air.is_some() {
+                None
+            } else if grown
+                .air_not_fitted_at
+                .is_some_and(|at| fresh(at, HEALTH_US))
+            {
+                Some(pai_msgs::AirUnavailable::SensorNotFitted)
+            } else {
+                Some(pai_msgs::AirUnavailable::NoReadingNow)
+            },
             hold,
             focus,
             heard,
@@ -2003,7 +2078,7 @@ impl World {
                     .collect()
             })
             .unwrap_or_default();
-        if let Some(since) = self.grown.outcomes.voice_since(Voice::Thinking) {
+        if let Some(since) = self.grown.under_way.voice_since(Voice::Thinking) {
             waiting.push(Waiting {
                 kind: "answer".into(),
                 since_us: since,
@@ -2019,6 +2094,7 @@ impl World {
 /// when the mind said the same again.
 /// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
+    let is = |touch: WorldTouch| (touch.kind, touch.source, touch.patted);
     same(&a.state, &b.state)
         && a.here == b.here
         && a.turn == b.turn
@@ -2026,8 +2102,9 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
         && a.air == b.air
+        && a.air_unavailable == b.air_unavailable
         && a.focus == b.focus
-        && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
+        && a.touch.map(is) == b.touch.map(is)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
         && signals_same(a.signals.as_ref(), b.signals.as_ref())
@@ -2059,18 +2136,17 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told but to say who said it. A forget that took none
-/// of them is a change too: whoever waits for it learns that it is known here.
+/// The same entries: each has its own number, and none changes once told but to say who said it, or that nobody in view
+/// did. A forget that took none of them is a change too: whoever waits for it learns that it is known here.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     let numbers = |list: Option<&WorldHappened>| {
-        let named = |told: &pai_msgs::Happened| {
-            told.heard
-                .as_ref()
-                .is_some_and(|heard| heard.face.is_some())
+        let by = |told: &pai_msgs::Happened| {
+            let heard = told.heard.as_ref();
+            heard.map(|heard| (heard.face.is_some(), heard.unseen))
         };
         list.map(|list| {
             (list.entries.iter())
-                .map(|told| (told.n, named(told)))
+                .map(|told| (told.n, by(told)))
                 .collect::<Vec<_>>()
         })
     };

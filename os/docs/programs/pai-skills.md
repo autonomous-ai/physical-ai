@@ -24,7 +24,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
@@ -50,12 +50,11 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `mind/decision` | event | `pai-mind` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
-| `schedule/due` | – | `pai-schedule` |
+| `schedule/due` (the design's; not seen in the code) | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `skills/folder` | – | – |
 | `skills/holds` | – | – |
@@ -70,13 +69,13 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `agent/step` | – | no program |
+| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-thought`, `pai-world` |
+| `agent/step` | – | `pai-control` |
 | `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression` |
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-thought`, `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
@@ -113,7 +112,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-skills`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-two-marks`, `thought-welcome`
 
 <!-- /facts -->
 

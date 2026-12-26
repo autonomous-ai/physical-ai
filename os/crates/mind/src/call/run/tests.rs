@@ -7,8 +7,8 @@ use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateSenses, HearingHeard,
-    HearingLine, HearingWord, OverWhat, RobotOutcome, SaidLine, SpeakerPlayed, StopHeard,
+    ActProgress, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateSenses,
+    HearingHeard, HearingLine, HearingWord, OverWhat, SaidLine, SpeakerPlayed, StopHeard,
     StopSettled, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
@@ -214,13 +214,14 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     assert_eq!(model.asked().len(), 1);
     assert!(model.asked()[0].words.contains(other));
     assert!(talker.asked().is_empty());
-    for (id, words, why, wanted) in [
-        ("l-2", "Hey Lynn", CalledWhy::ForMe, "Hey Lamp"),
-        ("l-3", "Hey, play.", CalledWhy::ForMe, "Hey, play."),
+    for (id, words, why, confirmed, wanted) in [
+        ("l-2", "Hey Lynn", CalledWhy::ForMe, true, "Hey Lamp"),
+        ("l-3", "Hey, play.", CalledWhy::ForMe, false, "Hey, play."),
     ] {
         lamp.says(id, words);
         let verdict = lamp.settled(id).await;
         assert_eq!(verdict.called.why, Some(why));
+        assert_eq!(verdict.name_confirmed, confirmed);
         assert_eq!(verdict.kind, None);
         let mind = lamp.mind.as_ref().unwrap();
         let line = aloud::line_of(mind.senses.heard_line(id).unwrap(), &verdict).unwrap();
@@ -284,6 +285,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
             lamp.says(&id, &words);
             let verdict = lamp.settled(&id).await;
             assert_eq!(verdict.called.why, Some(why));
+            assert!(verdict.name_confirmed, "{verdict:?}");
             assert_eq!(
                 verdict.kind,
                 (why == CalledWhy::Name).then_some(CallKind::Start)
@@ -654,7 +656,7 @@ async fn a_line_nobody_can_judge_is_not_called_and_holds_nothing_up() {
 }
 
 /// A hello never shows as speech on `voice/state`: `voice/line` tells the judge that it plays, and
-/// `robot/outcome` that it is over.
+/// `act/progress` that it is over.
 #[tokio::test]
 async fn a_stop_over_a_line_of_its_own_is_one_until_that_line_is_over() {
     let mut lamp = Lamp::new("hello", None);
@@ -663,17 +665,20 @@ async fn a_stop_over_a_line_of_its_own_is_one_until_that_line_is_over() {
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
     let mut ends = (lamp.bus)
-        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+        .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "voice")
         .unwrap();
     let began = json!({"text": "Good morning.", "by": "skill", "source": "exact", "app": "mind", "ask": "hello-1"});
     hellos.publish_json(monotonic_us(), &began).unwrap();
+    // Its first sound is no end of it.
+    let heard = json!({"id": "hello-1", "kind": "speech", "what": "say", "status": "started", "at_us": monotonic_us(), "took_ms": 1});
+    ends.publish_json(monotonic_us(), &heard).unwrap();
     // Read first in each look: 100 ms is ten of them.
     tokio::time::sleep(Duration::from_millis(100)).await;
     lamp.says("l-1", "Hey Lamp, stop.");
     let over_it = lamp.settled("l-1").await;
     assert_eq!(over_it.kind, Some(CallKind::Stop));
     assert_eq!(over_it.over, [OverWhat::Words]);
-    let end = json!({"ask": "hello-1", "who": "voice", "what": "say", "outcome": "cut", "at_us": monotonic_us(), "took_ms": 100});
+    let end = json!({"id": "hello-1", "kind": "speech", "what": "say", "status": "stopped", "at_us": monotonic_us(), "took_ms": 100});
     ends.publish_json(monotonic_us(), &end).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     lamp.says("l-2", "Hey Lamp, what time is it?");
@@ -867,10 +872,22 @@ async fn a_line_that_opens_with_its_name_is_a_call_before_it_is_over() {
         slowest = slowest.max(from.elapsed());
         assert_eq!(early.called.why, Some(CalledWhy::Name));
         assert!(!early.settled);
+        assert!(!early.name_confirmed);
         lamp.says(&line, "Hey Lamp, what time is it?");
-        assert!(lamp.settled(&line).await.called.open);
+        let final_call = lamp.settled(&line).await;
+        assert!(
+            final_call.called.open && final_call.name_confirmed,
+            "{final_call:?}"
+        );
     }
     eprintln!("called at most {slowest:?} after the words");
+}
+
+/// What is said of a pause next, but that it is being asked about.
+fn answer(pauses: &mut Subscriber) -> Option<CallPause> {
+    let said = pauses.recv(Duration::from_millis(1)).unwrap()?;
+    let said: CallPause = said.parse().unwrap();
+    (said.finished != Finished::Asked).then_some(said)
 }
 
 /// Said on an open line: until when its words are.
@@ -878,21 +895,68 @@ async fn paused(lamp: &mut Lamp, pauses: &mut Subscriber) -> (u64, CallPause) {
     paused_in(lamp, pauses, "l-1").await
 }
 
-async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64, CallPause) {
+/// `line`, still open, pauses with its words so far: since when.
+fn pauses_there(lamp: &mut Lamp, line: &str) -> u64 {
     lamp.room();
     let until_us = monotonic_us();
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
         "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
         "until_us": until_us});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    until_us
+}
+
+async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64, CallPause) {
+    let until_us = pauses_there(lamp, line);
     let by = Instant::now() + Duration::from_secs(10);
     loop {
         assert!(Instant::now() < by, "the pause was never answered");
-        if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
-            return (until_us, message.parse().unwrap());
+        if let Some(said) = answer(pauses) {
+            return (until_us, said);
         }
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
+}
+
+/// The model fails late on one pause, while the next one is being asked about: that one is waited for all the same
+/// (Rooms A on #12992, 26 Dec).
+#[tokio::test]
+async fn a_failure_at_the_pause_before_cuts_nobody_off_at_the_next() {
+    let ms = Duration::from_millis;
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["la"]).every(ms(600)).ending(End::Failed),
+            Turn::says(&["mid", "dle"]).every(ms(1_000)),
+        ]),
+    });
+    let mut lamp = Lamp::new("pause-crossed", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    pauses_there(&mut lamp, "l-1");
+    tokio::time::sleep(ms(200)).await;
+    let mut last_us = pauses_there(&mut lamp, "l-2");
+    let (mut failed, mut asked) = (false, 0);
+    let by = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(Instant::now() < by, "no answer to the second pause");
+        let Some(message) = pauses.recv(ms(1)).unwrap() else {
+            tokio::time::sleep(ms(2)).await;
+            continue;
+        };
+        let said: CallPause = message.parse().unwrap();
+        if said.line == "l-1" {
+            failed |= said.finished == Finished::NotKnown;
+            continue;
+        }
+        let since = Duration::from_micros(said.at_us - last_us);
+        assert!(since < CallPause::LASTS, "nothing for {since:?}");
+        last_us = said.at_us;
+        match said.finished {
+            Finished::Asked => asked += 1,
+            said => break assert_eq!(said, Finished::No),
+        }
+    }
+    assert!(failed && asked >= 3, "failed: {failed}, {asked} times");
 }
 
 /// At a pause the judge asks both questions of the words so far and tells the voice whether they had
@@ -934,15 +998,105 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
     let by = Instant::now() + Duration::from_secs(10);
     while said.last().unwrap().finished != Finished::Yes {
         assert!(Instant::now() < by, "{said:?}");
-        while let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
-            said.push(message.parse().unwrap());
-        }
+        said.extend(answer(&mut pauses));
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
     assert!(said.iter().all(|said| said.until_us == until_us));
     let said: Vec<Finished> = said.iter().map(|said| said.finished).collect();
     assert_eq!(said, [Finished::No, Finished::No, Finished::Yes]);
     assert_eq!(finished.asked().len(), 3);
+}
+
+/// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,
+/// so often that one lost message cuts nobody off.
+#[tokio::test]
+async fn until_a_slow_model_answers_it_is_said_that_it_is_asked() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["mid", "dle"]).every(Duration::from_millis(1_000)),
+        ]),
+    });
+    let mut lamp = Lamp::new("pause-slow", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let mut asks = lamp.bus.subscribe(CallPause::TOPIC, "ear").unwrap();
+    let (until_us, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(said.finished, Finished::No);
+    let (mut asked, mut last_us) = (0, until_us);
+    while let Some(message) = asks.recv(Duration::ZERO).unwrap() {
+        let said: CallPause = message.parse().unwrap();
+        assert_eq!(said.until_us, until_us);
+        let since = Duration::from_micros(said.at_us - last_us);
+        assert!(since < CallPause::LASTS, "nothing for {since:?}");
+        last_us = said.at_us;
+        if said.finished != Finished::Asked {
+            break;
+        }
+        asked += 1;
+    }
+    assert!(asked >= 3, "{asked} times");
+}
+
+/// Somebody calls the lamp beside a radio, and nobody pauses. The voice is told which of the line's words are theirs once others
+/// follow, by their place in the line; that they may still be speaking; or that nobody knows. It is no pause, so nothing else
+/// is asked and no talk begins.
+#[tokio::test]
+async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
+    let words = "line. Hey Lamp, who wrote Hamlet? for a third day";
+    let copies = [
+        "Hey Lamp, who wrote Hamlet?",
+        "line. Hey Lamp, who wrote Hamlet? for a third day",
+        "Macbeth",
+    ];
+    let model = Scripted::new(
+        copies
+            .map(|theirs| {
+                let answer = json!({"theirs": theirs, "finished": true});
+                Turn::says(&[&answer.to_string()])
+            })
+            .to_vec(),
+    );
+    let mut lamp = Lamp::new("beside-radio", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let mut said = Vec::new();
+    for _ in copies {
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
+            "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty()});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        let by = Instant::now() + Duration::from_secs(10);
+        let answer: CallPause = loop {
+            assert!(Instant::now() < by, "never answered");
+            if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        answer.check().unwrap();
+        assert_eq!((answer.line.as_str(), answer.until_us), ("l-1", until_us));
+        said.push((answer.finished, answer.theirs));
+    }
+    assert_eq!(
+        said,
+        [
+            (Finished::Yes, Some((1, 6))),
+            (Finished::No, None),
+            (Finished::NotKnown, None)
+        ]
+    );
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3, "nothing but whose words they are");
+    assert_eq!(
+        asked[0].messages[1]["content"],
+        "By the sound, another voice goes on after theirs.\n\
+         Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
+    );
+    // Nobody heard that of the next one, so it isn't told.
+    assert_eq!(
+        asked[1].messages[1]["content"],
+        "Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
+    );
 }
 
 /// With no model to ask, the voice is told at once that nobody knows.
@@ -983,12 +1137,73 @@ async fn a_pause_never_waits_for_a_model_that_failed_the_last_time() {
     let by = Instant::now() + Duration::from_secs(10);
     let late: CallPause = loop {
         assert!(Instant::now() < by, "its own answer never came");
-        if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
-            break message.parse().unwrap();
+        if let Some(said) = answer(&mut pauses) {
+            break said;
         }
         tokio::time::sleep(Duration::from_millis(2)).await;
     };
     assert_eq!((late.until_us, late.finished), (until_us, Finished::Yes));
+}
+
+/// The mind's own client against a service (Reviewer 5 on #12992, 26 Dec): one that has taken the question and is slow is
+/// waited for; of one that says nothing at all it is said once that it is asked, so it holds nobody.
+#[tokio::test]
+async fn a_service_that_has_the_question_is_waited_for_and_a_silent_one_is_not() {
+    use pai_model_standin::{Script, Standin};
+    for (name, turn, answers) in [
+        ("pause-late", r#""first_ms": 2300, "say": "middle""#, true),
+        ("pause-silent", r#""silent": true"#, false),
+    ] {
+        let script = format!(r#"{{"turns": [{{"again": true, {turn}}}]}}"#);
+        let service = Standin::start(Script::parse(&script).unwrap()).unwrap();
+        let route = crate::model::Route {
+            url: format!("{}/chat/completions", service.base_url()),
+            model: "m".into(),
+            extra: serde_json::Map::new(),
+            deepseek: false,
+        };
+        let model = crate::model::ChatModel::new(route, service.token()).unwrap();
+        let mut lamp = Lamp::new(name, Some(Arc::new(model)));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let mut last_us = pauses_there(&mut lamp, "l-1");
+        let (mut asked, mut said_no) = (0, false);
+        let by = Instant::now() + Duration::from_millis(3_500);
+        while !said_no && Instant::now() < by {
+            let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() else {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                continue;
+            };
+            let said: CallPause = message.parse().unwrap();
+            let since = Duration::from_micros(said.at_us - last_us);
+            assert!(since < CallPause::LASTS, "{name}: nothing for {since:?}");
+            last_us = said.at_us;
+            match said.finished {
+                Finished::Asked => asked += 1,
+                said => said_no = said == Finished::No,
+            }
+        }
+        assert_eq!(said_no, answers, "{name}");
+        assert_eq!(asked == 1, !answers, "{name}: {asked} times");
+    }
+}
+
+/// It answered the last time, with a word nobody can use (Reviewer 6 on #12992, 26 Dec): it is in reach, and the next
+/// pause is waited for.
+#[tokio::test]
+async fn a_word_it_cannot_use_is_no_model_out_of_reach() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["perhaps"]),
+            Turn::says(&["mid", "dle"]).every(Duration::from_millis(300)),
+        ]),
+    });
+    let mut lamp = Lamp::new("pause-other-word", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, other) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(other.finished, Finished::NotKnown);
+    let (_, next) = paused_in(&mut lamp, &mut pauses, "l-2").await;
+    assert_eq!((next.line.as_str(), next.finished), ("l-2", Finished::No));
 }
 
 /// The line was over with the same words before the model failed on them: it is asked once more, with

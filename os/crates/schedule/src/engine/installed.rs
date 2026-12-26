@@ -96,7 +96,10 @@ impl<P: Persistence> Engine<P> {
                 created_unix_ms: now.unix_ms,
                 request_id: format!("installed-{id}"),
                 deadline,
+                // Placed on a clock that is set, or not at all.
+                guessed: false,
                 snooze: None,
+                snooze_guessed: false,
                 delivery: 1,
                 pending: None,
                 missed: None,

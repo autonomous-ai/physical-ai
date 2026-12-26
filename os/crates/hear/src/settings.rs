@@ -27,7 +27,8 @@ pub struct Settings {
     /// Live, by the model the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
-    /// Live, by the better one, for a talk's lines: where the room's go to another (the product owner's split).
+    /// Live, by the better one, for a talk's lines and for what follows the lamp's name while somebody else talks: where the
+    /// room's go to another (the product owner's split).
     pub talk: Option<Service>,
     /// For a whole line.
     pub whole: Service,
@@ -260,14 +261,21 @@ mod tests {
 
     #[test]
     fn the_relay_has_its_speech_one_step_down() {
-        let relay = r#","stt_base_url":"https://campaign-api.autonomous.ai/api/v1/ai""#;
+        let relay =
+            r#","stt_base_url":"https://campaign-api.autonomous.ai/api/v1/ai","stt_model":"split""#;
         let set = set("relay", relay).unwrap();
         let whole = "https://campaign-api.autonomous.ai/api/v1/ai/v1/audio/transcriptions";
         assert_eq!(set.whole.address, whole);
         let set = set.nearer(near);
+        // The room's lines and a talk's, each by its own reader.
         let (live, _) = set.live.nearer().unwrap();
         assert_eq!(
             live.address,
+            "wss://near.example.invalid/v1/ws/parakeet/audio/transcriptions"
+        );
+        let (talk, _) = set.talk.unwrap().nearer().unwrap();
+        assert_eq!(
+            talk.address,
             "wss://near.example.invalid/v1/ws/audio/transcriptions"
         );
         let (whole, _) = set.whole.nearer().unwrap();

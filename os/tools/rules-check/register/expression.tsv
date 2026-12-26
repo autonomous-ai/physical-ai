@@ -9,5 +9,7 @@ expression/glow.rs LEVELS	signal	the look of one end of a dial; the model gives 
 expression/glow.rs LOW	judgment	#12872's section 7 lets a feeling breathe in a light that is low and never in a work light; 1 and 2 of 5 are low, for a person who set 3 or more is using the light: ruled c8031042512
 expression/notice.rs Hears::LASTS_US	plumbing	attention/focus is said each second; three periods old it is not known, as pai-world reads it
 expression/notice.rs LIFTS_AT	reflex	0.85 as before (it was pai-name --nearing, the PM's of 25 Dec): the light lifts at a word like the name, and lets go when no line calls
+expression/reflexes.rs BREATHES_US	reflex	The breath is out as a kept hand brings the sleep: the sleep's time less the breath's own length and its way to the loudspeaker
+expression/reflexes.rs TO_THE_SPEAKER_US	plumbing	The way from the ask to the loudspeaker; the old voice began its breath as long before
 expression/startle.rs STEP_MS	plumbing	the drawn move's frames are this far apart: the format's own field, and the skill's keyframes fall on it
 expression/world_in.rs WAKES_AT	reflex	0.9 as before (it was pai-name's own bar): the name wakes the lamp's own small moves

@@ -434,6 +434,12 @@ impl Ids {
     pub fn index_of(&self, id: u32) -> Option<usize> {
         self.last.iter().position(|seen| *seen == id)
     }
+
+    /// The passing id the last look gave the face at `index`, in the detector's order: also of a new one,
+    /// which [`message`] leaves out until it is found again.
+    pub fn id_at(&self, index: usize) -> Option<u32> {
+        self.last.get(index).copied()
+    }
 }
 
 /// A face's box as fractions of the picture: (xmin, ymin, xmax, ymax).
@@ -1015,22 +1021,6 @@ impl BusOut {
         self.ids.aim = aim;
     }
 
-    /// `PAI_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
-    /// eyes could not read `hearing/line` (`speaking::Mouths::drop_heard`).
-    pub fn drop_speaking_heard(&mut self) {
-        if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.drop_heard();
-        }
-    }
-
-    /// `PAI_EYES_SPEAKING_SPAN` dropped: its line can't be read
-    /// (`speaking::Mouths::drop_span`).
-    pub fn drop_speaking_span(&mut self) {
-        if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.drop_span();
-        }
-    }
-
     /// `PAI_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
     /// (`speaking::Mouths::set_asd`).
     pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
@@ -1053,19 +1043,11 @@ impl BusOut {
             .collect()
     }
 
-    /// Whether the voice hears a line at this look
-    /// (`speaking::Mouths::set_line_heard`, `PAI_EYES_SPEAKING_HEARD`).
-    pub fn set_line_heard(&mut self, heard: bool) {
+    /// What the eyes' own ears heard as this look was taken
+    /// (`speaking::Mouths::set_heard`).
+    pub fn set_heard(&mut self, heard: crate::own_speech::Heard) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.set_line_heard(heard);
-        }
-    }
-
-    /// When the voice's line open at this look began, by its speech marks
-    /// (`speaking::Mouths::set_span`, `PAI_EYES_SPEAKING_SPAN`).
-    pub fn set_span(&mut self, began: Option<u64>) {
-        if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.set_span(began);
+            mouths.set_heard(heard);
         }
     }
 
@@ -1182,7 +1164,7 @@ impl BusOut {
 
     /// The passing id the last look gave the face at `index`.
     pub fn id_at(&self, index: usize) -> Option<u32> {
-        self.ids.last.get(index).copied()
+        self.ids.id_at(index)
     }
 
     /// Whether the face `id` (`f3`) is in the last look.
@@ -1687,7 +1669,8 @@ mod tests {
         };
         let mut at = |at_us: u64, voice: Option<u64>| {
             assert_eq!(ids.of(&two, at_us), [1, 2]);
-            ids.mouths.as_mut().unwrap().set_span(voice);
+            let heard = crate::own_speech::Heard::listening(voice);
+            ids.mouths.as_mut().unwrap().set_heard(heard);
             let due = ids.may_speak(&near);
             // Too far off for a print, whoever speaks.
             assert_ne!(ids.may_speak(&[0.01, 0.3]), Some(0));
@@ -2685,8 +2668,10 @@ mod tests {
         let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
         let mut last = None;
         for look in 0..16u64 {
-            ids.mouths.as_mut().unwrap().set_line_heard(true);
-            ids.mouths.as_mut().unwrap().set_span(Some(0));
+            ids.mouths
+                .as_mut()
+                .unwrap()
+                .set_heard(crate::own_speech::Heard::listening(Some(0)));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             let seen = message(&looks, &[Some(open)], PICTURE, &mut ids, look * 250_000);
             if look == 0 {
@@ -2711,8 +2696,10 @@ mod tests {
         };
         let both = [looks[0], face(20.0, 120.0, 160.0, 200.0, 0.0)];
         for look in 0..16u64 {
-            two.mouths.as_mut().unwrap().set_line_heard(true);
-            two.mouths.as_mut().unwrap().set_span(Some(0));
+            two.mouths
+                .as_mut()
+                .unwrap()
+                .set_heard(crate::own_speech::Heard::listening(Some(0)));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             let seen = message(
                 &both,
@@ -2728,7 +2715,7 @@ mod tests {
         }
     }
 
-    /// #9157: `BusOut::set_line_heard` reaches the speaking read: with HEARD,
+    /// #9157: `BusOut::set_heard` reaches the speaking read: with HEARD,
     /// a talking face reads speaking only while a line is heard.
     #[test]
     fn a_line_heard_reaches_the_speaking_read() {
@@ -2742,7 +2729,7 @@ mod tests {
             output.ids.mouths = Some(speaking::Mouths::heard_for_tests(false));
             let mut seen_talking = false;
             for look in 0..16u64 {
-                output.set_line_heard(heard);
+                output.set_heard(crate::own_speech::Heard::listening(heard.then_some(0)));
                 output.saw(
                     &looks,
                     &[Some(talking[look as usize % talking.len()])],

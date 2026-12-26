@@ -30,6 +30,7 @@ use pai_msgs::{
     Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, TasksProgress,
     Went, WorkStatus, memory_note::Note, rank,
 };
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
@@ -231,6 +232,8 @@ pub enum Ask {
         id: String,
         cause: Option<String>,
         words: String,
+        /// One of the lamp's own with no words, in place of them (contract 0.304).
+        own: Option<pai_msgs::OwnSound>,
         made: bool,
         priority: Priority,
     },
@@ -255,7 +258,7 @@ pub enum Ask {
         by: AskedBy,
         priority: Priority,
     },
-    /// A setting of `pai-actions`' own, or a change of `pai-schedule`'s, by its name.
+    /// A change of the volume, of the light, or of a timer or reminder, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
         source: Option<String>,
@@ -287,23 +290,17 @@ pub enum Ask {
     Note(Note),
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
-    /// Work for the lamp's agent (`pai-tasks`): `work` started, unless it is a
-    /// `stop` or a `sign_in`. `line` is the person's line that asked: the yes.
+    /// Work for the lamp's agent (`pai-tasks`) stopped, or a `sign_in`. `line` is the person's line
+    /// that asked.
     Task {
         id: String,
         line: Option<String>,
-        /// When that line ended, when that is known.
-        line_us: Option<u64>,
-        work: String,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
         sign_in: Option<SignIn>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
-        /// Where the person said this work goes.
-        on: Option<String>,
-        priority: Priority,
     },
 }
 
@@ -1187,6 +1184,7 @@ impl Turns {
         self.answer = line.map(|(line, at_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
+            kind: None,
             asked_by: Some(line.to_owned()),
             cause: None,
             what: None,
@@ -1305,10 +1303,15 @@ impl Turns {
             return Taken::Passed("seen");
         }
         if kind == ActionKind::Talk {
+            let own = request.action.args.get(pai_msgs::OwnSound::ARG);
+            let Ok(own) = own.map(pai_msgs::OwnSound::deserialize).transpose() else {
+                return Taken::Passed("empty");
+            };
             return Taken::Given(Ask::Sound {
                 id: request.id.clone(),
                 cause: request.cause.clone(),
                 words: request.action.what.trim().to_owned(),
+                own,
                 made: false,
                 priority: claim_of(request),
             });
@@ -1986,6 +1989,7 @@ impl Turns {
             None => Some(ActHeld {
                 id: end.ask.clone(),
                 from: ActFrom::Talk,
+                kind: None,
                 asked_by: end.cause.clone(),
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
@@ -2245,15 +2249,9 @@ impl Turns {
                     Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
                     Some(_) => return None,
                 };
-                let work = request.work.as_deref().unwrap_or_default().trim();
-                let hands_over = stop.is_none() && sign_in.is_none();
-                (!hands_over || !work.is_empty()).then(|| Ask::Task {
+                (stop.is_some() || sign_in.is_some()).then(|| Ask::Task {
                     id,
-                    // The person's line, which is the yes `pai-tasks` asks for.
                     line: heard_line(request).or(cause),
-                    // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
-                    line_us: line_us.or(Some(request.at_us)),
-                    work: work.to_owned(),
                     stop,
                     sign_in,
                     person: action
@@ -2261,12 +2259,6 @@ impl Turns {
                         .get(ActRequest::PERSON)
                         .and_then(Value::as_str)
                         .map(str::to_owned),
-                    on: action
-                        .args
-                        .get(ActRequest::ON)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    priority,
                 })
             }
         }
@@ -2433,6 +2425,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     ActHeld {
         id: request.id.clone(),
         from: request.from,
+        kind: Some(action.kind),
         asked_by: request.asked_by.clone().or_else(|| action.answers.clone()),
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
@@ -2516,10 +2509,11 @@ impl Whose {
             ActFrom::Skill => (source.strip_prefix("skill:")?, None),
             ActFrom::Part => (source.strip_prefix("part:")?, None),
             // Its own name, as a program's line always had; one that gives none is the bridge's, and
-            // so is one with the name of a computer's lines, which would be told as a computer's.
+            // so is one with the name of a computer's lines or of the lamp's own mind's, which would
+            // be told as theirs.
             ActFrom::Program => {
                 let name = source.strip_prefix("program:");
-                let own = name.filter(|name| *name != "control");
+                let own = name.filter(|name| !["control", "mind"].contains(name));
                 (own.unwrap_or("bridge"), None)
             }
             ActFrom::Computer => (
@@ -2644,6 +2638,8 @@ fn own_remark(request: &ActRequest) -> bool {
 /// remark, a greeting, a skill's words or its light. Not an answer or what goes with its phrases, nor what a
 /// person asked for or set for a time, an app's tap, the light that is owed, or a warning of a part's. A
 /// computer's program lights the lamp and lets it go dark as ever: somebody chose it, and a light says nothing.
+/// What the thinking has to say goes to `pai-mind`, which words it: a danger is said, and by its words alone is
+/// it known for one (`Mind::fits_beside_somebody_in_need`).
 fn unasked(request: &ActRequest) -> bool {
     let lights = match request.action.kind {
         ActionKind::Light => true,
@@ -2659,7 +2655,8 @@ fn unasked(request: &ActRequest) -> bool {
         );
     // Each asker by its name, so that a new one can't go by unweighed.
     let by_itself = match request.from {
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => shows,
+        ActFrom::Thought => shows && request.action.kind != ActionKind::Talk,
+        ActFrom::Skill | ActFrom::Agent => shows,
         ActFrom::Computer | ActFrom::Program => shows && !lights,
         ActFrom::Talk => shows && request.phrase().is_none(),
         ActFrom::Attention | ActFrom::Expression | ActFrom::App | ActFrom::Gate | ActFrom::Part => {
@@ -2842,7 +2839,7 @@ mod tests {
         };
         let own = |from: &str, kind: &str, what: &str| req("a-1", "a", from, kind, what);
         for unasked in [
-            own("thought", "talk", "ask about the box"),
+            own("thought", "body", "stand"),
             own("thought", "act", "happy_wiggle"),
             own("thought", "light", "blue"),
             own("thought", "skill", "dance"),
@@ -2891,6 +2888,8 @@ mod tests {
             own("computer", "call", "settle"),
             own("gate", "body", "stop"),
             own("thought", "note", "today: he was sad"),
+            // It may be of a danger: whoever words it knows.
+            own("thought", "talk", "tell them that the pan is on fire"),
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
         }
@@ -3235,7 +3234,7 @@ mod tests {
             let mut turns = Turns::new();
             let going = json!([{"id": 7, "status": "started", "line_us": 100}]);
             turns.works_are(works('a', going));
-            let mut step = req("m1", "run-1", "thought", "body", "bob");
+            let mut step = req("m1", "run-1", "thought", "body", "look_up");
             (step.from, step.task) = (ActFrom::Agent, Some(7));
             let taken = turns.request(&step, &open(), &judged, 200);
             assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
@@ -4676,7 +4675,8 @@ mod tests {
         }
     }
 
-    /// A program's line is told by the program's own name, and never as a paired computer's.
+    /// A program's line is told by the program's own name, and never as a paired computer's or as the
+    /// lamp's own.
     #[test]
     fn a_programs_line_has_its_own_name() {
         let named = |source: &str| {
@@ -4689,6 +4689,7 @@ mod tests {
             ("program:sitting-nudge", "sitting-nudge"),
             ("program:bridge", "bridge"),
             ("program:control", "bridge"),
+            ("program:mind", "bridge"),
         ] {
             assert_eq!(named(source), Some((skill.to_owned(), None)), "{source}");
         }
@@ -5241,7 +5242,7 @@ mod tests {
             let taken = turns.request(&line, &gate, &unjudged, 107);
             assert!(matches!(taken, Taken::Given(_)), "{kind}: {taken:?}");
         }
-        let mut step = req("first", &due.id, "skill", "body", "bob");
+        let mut step = req("first", &due.id, "skill", "body", "look_up");
         step.at_us = 110;
         let taken = turns.request(&step, &gate, &unjudged, 110);
         assert!(
@@ -5826,7 +5827,7 @@ mod tests {
             assert_eq!(asked(&shut), Taken::Passed("shut"), "{from}");
             assert!(matches!(asked(&held), Taken::Given(_)), "{from}");
         }
-        let mut nod = req("m1", "m1", "computer", "body", "nod");
+        let mut nod = req("m1", "m1", "computer", "body", "look_up");
         nod.action.args = [("source".to_owned(), json!("control:c_1"))].into();
         assert!(matches!(
             Turns::new().request(&nod, &shut, &judged, 0),

@@ -2,7 +2,30 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
-The product ignores `PAI_MAKE_NO_ASKS`. References below to that setting describe earlier releases. Current voice requests follow the normal skill confirmation and conflict checks.
+## Build 7 and existing skills
+
+For a new personal skill, follow [contract 0.298](contract/0.298.md).
+A spoken wish and a wish in the paired app both go to `pai-tasks`. The
+agent writes a page. `pai-skills` checks and keeps the page and serves it
+through `skills/open`. Turning a skill off or on uses
+[`skills/turn`](contract/0.296.md).
+
+Existing installed folders stay in place. `pai-skills` reads their cards,
+manifests and install records directly. A request for a saved action goes
+through `skills/run`. Before handing a script to `pai-tasks`, the service
+checks its current folder digest and grants with `pai-control`. The existing
+exception for approved built-in tasks with no grants still applies. A
+missing or changed approval blocks the handover. A writer's mark cannot
+authorize a task.
+
+The sections below about the old voice writer, its phrase matching,
+`PAI_MAKE_NO_ASKS` and its approval prompts describe earlier releases.
+The current loader checks the structure of an alias. The model interprets
+the person's words. Package checks restrict unattended code and speaker
+access without guessing from English words whether a fixed line will
+change tomorrow.
+
+## Original design
 
 A physical skill is something the lamp can do in the room: it notices
 something with its senses and answers with its body, its light and its
@@ -251,10 +274,7 @@ chance, as a snooze does). Tests
 (`crates/skills/tests/it/holds.rs`).
 
 Services: the action layer (`act/ask`, for a light the person keeps: the step
-names its run, so it ranks as whoever asked for it), the actions part (volume,
-and the schedule tools; on its private bus service `actions/call` where pai-actions can name
-pai-skills as its caller, `pai-skills.service` as `pai` on a lamp, else on
-`/run/pai-actions/call.sock`; #10709), Schedule, Tasks (work handed to Claude
+names its run, so it ranks as whoever asked for it), Schedule, Tasks (work handed to Claude
 Code or Codex), Memory, the eyes (the bus's `voice/camera_permit` for the
 camera, taken from `pai-voice.service` alone, eyes.md "When the camera is
 open"; not the eyes' who asks, the faces it knows, which the eyes take from their
@@ -813,18 +833,11 @@ skills".)
   run lasts that long, and a pose longer than a light's
   `for` keeps that light on until the pose ends too. A tool called again
   while its run is under way holds the run's poses again (and nothing
-  else), so each look comes with the head down over the page. `light` is a `light_colour` call (or `light_dimmer` calls) to the
-  actions part: on `actions/call` where pai-actions can name pai-skills as
-  its caller (`pai-skills.service` as `pai`, on a lamp), else on its
-  `call.sock` (`--actions-socket`, default `/run/pai-actions/call.sock`; the
-  simulator, the virtual lamp, a Mac; #10709), the same JSON either way.
-  The journal says which at the start (`pai-skills: the actions part is
-  asked on ...`). Each call is waited for up to two seconds. On the bus a
-  call that fails is said with the bus's error (`the actions part was not
-  reached (timed out)`, `(not allowed)` or `(not connected)`, with no service
-  socket), and an
-  answer may be up to a bus message's 60,000 bytes (`pai_bus::MOST_BYTES`)
-  where the socket reads at most 8,193.
+  else), so each look comes with the head down over the page. `light` is
+  asked of the ring (below). A light the person keeps (`keep = true`) is asked
+  through `pai-act` on `act/ask`, as a `call` of the `light` tool,
+  `from: skill` with the run's ask as `cause`
+  (`crates/skills/src/acts.rs`), and each is waited for up to two seconds.
 - **`say`** and **`sound`** are asked of `pai-act` as a `talk` in the skill's
   own name (`from: skill`, `skill:NAME`, [brain-v3-contract.md](brain-v3-contract.md)):
   a note for the talker to word, a `text` said as written, or a sound's file. It
@@ -848,7 +861,7 @@ skills".)
   never below 1, and is left out when no light is on. Each ask holds 15 s and
   is asked again under its id every 10 s while the run keeps the light: until
   the say ends, however it ends, or after the run's longest `for` in a run
-  with no say, and after its last move ends (as `robot/outcome` says, so a
+  with no say, and after its last move ends (as `act/progress` says, so a
   dance cut short frees the light and the skill at once). Then it is withdrawn, and the
   person's light shows again by itself. A person who asks for their light
   meanwhile ends the glow at once (the ring's rule). An ask `pai-act` refuses
@@ -3522,8 +3535,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). Among them: `tasks/step`, an agent's
-  steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
+  whatever it lists (#7267). Among them: `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
   tools in order and its stages' times (#9211); `tasks/engines`, the engines'
@@ -3566,10 +3578,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   not additional reads made available to a skill. Private limit definitions
   are validated before replacing the accepted batch. Revocation stops new
   caps while allowing cleanup of the service's already-owned exact tokens. The
-  `light` tool, and the actions part's own light functions (`light_colour`,
-  `light_brighter`, `light_dimmer`, `light_off`), are called only with
-  `light`, and the actions part for
-  any other only when `actions` names it: a `remind` step's `set_reminder`
+  `light` tool is called only with `light`, and the actions part only when `actions` names it: a `remind` step's `set_reminder`
   or `set_timer` (#6066), or a `run.py`'s. A
   skill that loaded makes only what it declared; this check holds that
   whatever made the call.
@@ -11307,24 +11316,18 @@ line no longer cuts `wellbeing_nudges` or `set_pose` to its name alone.
   that it is never an account to link, and that the app's page for the lamp
   shows its agents and lets the owner choose the one it uses
   ([cloud.md](cloud.md), "The lamp's agents" and "The lamp's default
-  agent"). The voice adds what this lamp has now beside a `lamp_help` call
-  with `topic` `agent` or `about`, under `this_lamp_now`
-  (`crates/voice/src/faq_now.rs`, from `tools::told_ran`): "Read from this
-  lamp's own settings now: the lamp's agent is OpenClaw; its text model is
-  DeepSeek's deepseek-flash, through Autonomous's relay." The agent is the
-  `lamp` target's engine in pai-tasks' `targets` answer, its default, as
-  the voice reads it every 30 s with the tasks part
-  (`agent_tasks::lamp_agent_name`); the model is the second route's chat as
-  it started, its name and whose key or relay, never a key or URL
-  (`second_provider::worker::text_model_said`, kept by `services`; a
-  person's own key is "with the owner's own key"). What can't be read (no
-  targets read yet, no `lamp` target, or the Gemini Live route, which keeps
-  no text model) is said "couldn't be read just now", and the section tells
-  the model to say it can't tell then, never guess a name. Linked accounts
+  agent"). What this lamp has now the talk
+  reads with its own `status`, of `yourself` ([mind.md](mind.md)):
+  `language_model`, the model that answers the talk, with "with their own
+  key" when it is a person's, and `agent_on_you`, `tasks/engines`' default.
+  Never a key or an address. The section says where to read it, so asked
+  straight or by way of the FAQ it is the same answer. One that isn't known
+  is named in `not_known_just_now`, and the section tells the model to say it
+  can't tell then, never guess a name. Linked accounts
   never takes an agent either: `pai-services` answers a call naming one
   (`OpenClaw`, `Hermes`, `Claude Code`, `Codex`, …) with
   `serve::AGENT_NOT_LINKED`, not `CANT_LINK`
-  ([services.md](services.md)). Tests: `faq_now::tests`, `pai-services`'
+  ([services.md](services.md)). Tests: `pai-mind`'s `status`, `pai-services`'
   `an_agent_named_as_a_service_is_never_sent_to_linked_accounts`, and the
   evals below. Not yet shown on a lamp: the agent and model asks by voice.
 - **Kept true.** `crates/skills/tests/it/faq.rs`: each `PAI_*` the file

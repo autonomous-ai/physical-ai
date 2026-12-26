@@ -1,25 +1,25 @@
 //! The program's one loop: what is asked on `speak/say` is made into sound, goes to `pai-sound` on
 //! `speaker/play`, and ends as `speaker/played` tells.
 use crate::{
-    desk::{Desk, Outcome, Tell, of_a_talk},
+    desk::{Ask, Desk, Outcome, Tell, of_a_talk},
     door::{self, Read},
     keep::Keep,
-    recording,
+    own_sound, recording,
     service::{Fault, Provider, Service, Setting},
     setting::with_nearer,
     voices::{Made, Making, News, runtime},
 };
 use pai_bus::{
     Bus, Message, Notice, Publisher, Subscriber, Writer,
-    action::{Outcome as Result_, Server},
+    action::{Goal, Outcome as Result_, Server},
     monotonic_us, ready_or,
 };
 use pai_ipc::{act_ends::ActEnds, near::Near};
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
-    HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, Voice, VoiceMute, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
-    Went,
+    ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallVerdict, Diagnostic, GateHold,
+    GateSenses, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine,
+    SpeakerPlay, SpeakerPlayed, TurnState, Voice, VoiceMute, VoiceNow, VoicePhrase, VoiceSaying,
+    VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -28,7 +28,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{runtime::Handle, task::JoinHandle};
 
@@ -50,61 +50,100 @@ const REST: Duration = Duration::from_millis(100);
 
 /// What it reads.
 pub struct Doors {
-    pub goals: Server,
-    pub played: Subscriber,
-    pub stops: Subscriber,
-    pub hold: Subscriber,
-    pub senses: Subscriber,
-    pub mute: Subscriber,
-    pub turns: Subscriber,
-    pub verdicts: Subscriber,
-    pub decisions: Subscriber,
+    goals: Server,
+    played: Subscriber,
+    stops: Subscriber,
+    hold: Subscriber,
+    senses: Subscriber,
+    mute: Subscriber,
+    turns: Subscriber,
+    verdicts: Subscriber,
+    decisions: Subscriber,
 }
 
 impl Doors {
     /// Each from its writers alone, as the kernel names them.
     pub fn on(bus: &Bus) -> io::Result<Self> {
+        let goals = Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?;
+        Self::of(bus, goals, false)
+    }
+
+    /// The same topics for a test, whose own process writes them all. It binds `goals` itself.
+    #[doc(hidden)]
+    pub fn for_a_test(bus: &Bus, goals: Server) -> io::Result<Self> {
+        Self::of(bus, goals, true)
+    }
+
+    /// `anybody` may write them, or each its writers alone.
+    fn of(bus: &Bus, goals: Server, anybody: bool) -> io::Result<Self> {
         Ok(Self {
-            goals: Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?,
-            played: bus.subscribe_from(
+            goals,
+            played: from(
+                bus,
+                anybody,
                 SpeakerPlayed::TOPIC,
-                NAME,
                 SpeakerPlayed::TYPE,
                 SpeakerPlayed::WRITERS,
             )?,
-            stops: bus.subscribe_from(
+            stops: from(
+                bus,
+                anybody,
                 ActRequest::TOPIC,
-                NAME,
                 ActRequest::TYPE,
                 GateStop::WRITERS,
             )?,
-            hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
-            senses: bus.subscribe_from(
+            hold: from(
+                bus,
+                anybody,
+                GateHold::TOPIC,
+                GateHold::TYPE,
+                GateStop::WRITERS,
+            )?,
+            senses: from(
+                bus,
+                anybody,
                 GateSenses::TOPIC,
-                NAME,
                 GateSenses::TYPE,
                 GateSenses::WRITERS,
             )?,
-            mute: bus.subscribe_from(
+            mute: from(
+                bus,
+                anybody,
                 VoiceMute::GATE_TOPIC,
-                NAME,
                 VoiceMute::TYPE,
                 VoiceMute::GATE_WRITERS,
             )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
-            verdicts: bus.subscribe_from(
+            verdicts: from(
+                bus,
+                anybody,
                 CallVerdict::TOPIC,
-                NAME,
                 CallVerdict::TYPE,
                 CallVerdict::WRITERS,
             )?,
-            decisions: bus.subscribe_from(
+            decisions: from(
+                bus,
+                anybody,
                 MindDecision::TOPIC,
-                NAME,
                 MindDecision::TYPE,
                 MindDecision::WRITERS,
             )?,
         })
+    }
+}
+
+/// `topic`, from its `writers` alone unless `anybody` may write it.
+fn from(
+    bus: &Bus,
+    anybody: bool,
+    topic: &str,
+    of: &str,
+    writers: &'static [Writer],
+) -> io::Result<Subscriber> {
+    if anybody {
+        bus.subscribe_typed(topic, NAME, of)
+    } else {
+        bus.subscribe_from(topic, NAME, of, writers)
     }
 }
 
@@ -156,8 +195,8 @@ pub struct Serve {
     ends: ActEnds,
     lines: Publisher,
     now: Publisher,
-    /// The line it answered as `voice/now` was last said, and when that was.
-    answered: Option<(Option<String>, u64)>,
+    /// `voice/now` as it was last said.
+    answered: Option<VoiceNow>,
     state: Publisher,
     /// The state told last, and when.
     told: Option<(VoiceState, u64)>,
@@ -173,6 +212,22 @@ pub struct Serve {
     line: Option<String>,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
+}
+
+/// Its one act, by name.
+const SAYS: &str = "say";
+
+/// `ask` is the lamp's voice's from here on, until its end is told. A no if its asker no longer waits.
+fn writes_down(ends: &ActEnds, ask: &Ask, deadline: Instant) -> Result<(), &'static str> {
+    let held = ActHeldAsk {
+        id: ask.id.clone(),
+        cause: ask.cause.clone(),
+        who: Actor::Voice,
+        what: SAYS.to_owned(),
+        at_us: ask.asked_us.max(1),
+    };
+    let taken = ends.holds().takes(held, deadline);
+    taken.then_some(()).ok_or("too_late")
 }
 
 /// The end of what holds for `long` from now.
@@ -391,6 +446,7 @@ impl Serve {
                     }
                     Err(why) => goals.refuse(goal, why)?,
                 },
+                Err(why) => self.says_no(goal, why)?,
                 Ok(Read::First(ask, piece)) => {
                     let (id, marked) = (ask.id.clone(), !piece.marks.is_empty());
                     let voices = match ask.voice.as_deref() {
@@ -398,36 +454,111 @@ impl Serve {
                         Some(name) => self.named(name),
                     };
                     let taken = voices.and_then(|voices| {
+                        writes_down(&self.ends, &ask, goal.deadline)?;
                         self.desk.ask(*ask, piece)?;
                         Ok(voices)
                     });
-                    let goals = &mut self.doors.goals;
                     match taken {
                         Ok(voices) => {
-                            let goal = goals.accept(goal)?;
+                            let Some(goal) = self.accepts(goal, &id) else {
+                                continue;
+                            };
                             let making =
                                 Making::new(&id, voices, self.news.0.clone(), self.on.clone())
                                     .keeping(self.kept.as_ref().map(|kept| kept.keep.clone()));
                             self.takes(id, goal, Some(making), marked);
                         }
-                        Err(why) => goals.refuse(goal, why)?,
+                        Err(why) => self.says_no(goal, why)?,
                     }
                 }
                 Ok(Read::Play(ask, file)) => {
                     let id = ask.id.clone();
-                    match self.desk.play(*ask) {
+                    let taken = writes_down(&self.ends, &ask, goal.deadline);
+                    match taken.and_then(|()| self.desk.play(*ask)) {
                         Ok(()) => {
-                            let goal = goals.accept(goal)?;
+                            let Some(goal) = self.accepts(goal, &id) else {
+                                continue;
+                            };
                             self.read(&id, file)?;
                             self.takes(id, goal, None, false);
                         }
-                        Err(why) => goals.refuse(goal, why)?,
+                        Err(why) => self.says_no(goal, why)?,
                     }
                 }
-                Err(why) => goals.refuse(goal, why)?,
+                Ok(Read::Own(ask, sound)) => {
+                    let id = ask.id.clone();
+                    let taken = writes_down(&self.ends, &ask, goal.deadline);
+                    match taken.and_then(|()| self.desk.play(*ask)) {
+                        Ok(()) => {
+                            let Some(goal) = self.accepts(goal, &id) else {
+                                continue;
+                            };
+                            if let Some(talk) = self.desk.words(&id) {
+                                talk.sound(0, &own_sound::samples(sound));
+                                talk.sounded(0);
+                            }
+                            self.takes(id, goal, None, false);
+                        }
+                        Err(why) => self.says_no(goal, why)?,
+                    }
+                }
             }
         }
         Ok(())
+    }
+
+    /// The goal of the ask `id`, which stands on the list. With no room for one more it isn't done.
+    fn accepts(&mut self, goal: Goal, id: &str) -> Option<String> {
+        let ask = door::named(&goal);
+        match self.doors.goals.accept(goal) {
+            Ok(goal) => Some(goal),
+            Err(error) => {
+                eprintln!("pai-speak: {id} isn't taken: {error}");
+                self.desk.cancel(id);
+                self.not_taken(ask, "busy");
+                None
+            }
+        }
+    }
+
+    /// Refuses `goal`. Whoever says no to an ask tells its end: its asker may have stopped waiting for
+    /// the answer (contract 0.336).
+    fn says_no(&mut self, goal: Goal, why: &str) -> io::Result<()> {
+        let ask = door::named(&goal);
+        let refused = self.doors.goals.refuse(goal, why);
+        self.not_taken(ask, why);
+        refused
+    }
+
+    fn not_taken(&mut self, ask: Option<(String, Option<String>)>, why: &str) {
+        let Some((ask, cause)) = ask else {
+            return;
+        };
+        let now_us = monotonic_us();
+        let told = RobotOutcome {
+            ask,
+            cause,
+            who: Actor::Voice,
+            what: SAYS.to_owned(),
+            outcome: Went::Dropped,
+            why: Some(why.to_owned()),
+            by: None,
+            by_ask: None,
+            from: None,
+            at_us: now_us,
+            took_ms: 0,
+            undone: Vec::new(),
+            heard: None,
+        };
+        self.ended(now_us, &told);
+    }
+
+    /// `end` is told. One that can't go out now stands on the list and goes out by itself, so the voice
+    /// speaks on.
+    fn ended(&mut self, now_us: u64, end: &RobotOutcome) {
+        if let Err(error) = self.ends.tell(now_us, end) {
+            eprintln!("pai-speak: {}: its end is told later: {error}", end.ask);
+        }
     }
 
     /// The services of the voices as they are set now. One that is set as before stays, with its
@@ -651,18 +782,20 @@ impl Serve {
     /// knows that its answer is on its way, however long that takes, and takes nothing back.
     fn says_now(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
-        let answers = self.desk.answers();
+        let (answers, owed) = self.desk.answers().unzip();
+        let owed = owed.unwrap_or(false);
         let every = VoiceNow::EVERY.as_micros() as u64;
-        let said = (self.answered.as_ref())
-            .is_some_and(|(line, at)| line.as_deref() == answers && now_us < at + every);
+        let said = (self.answered.as_ref()).is_some_and(|now| {
+            now.answers.as_deref() == answers && now.owed == owed && now_us < now.at_us + every
+        });
         if !said {
-            let answers = answers.map(str::to_owned);
-            self.answered = Some((answers.clone(), now_us));
             let now = VoiceNow {
-                answers,
+                answers: answers.map(str::to_owned),
                 at_us: now_us,
+                owed,
             };
             self.now.publish_json(now_us, &now)?;
+            self.answered = Some(now);
         }
         Ok(())
     }
@@ -704,10 +837,8 @@ impl Serve {
                     let took_ms = at_us.saturating_sub(ask.asked_us) / 1_000;
                     let ids = (ask.id.as_str(), ask.cause.as_deref());
                     let started =
-                        ActProgress::started(ids, Actor::Voice, "say".to_owned(), at_us, took_ms);
-                    if let Some(started) = started {
-                        self.ends.goes_on(&started)?;
-                    }
+                        ActProgress::started(ids, ActSort::Speech, SAYS.to_owned(), at_us, took_ms);
+                    self.ends.goes_on(&started)?;
                 }
                 Tell::Phrase { ask, mark, at_us } => {
                     self.phrase(ask, Some(mark), at_us, None)?;
@@ -774,7 +905,7 @@ impl Serve {
             ask: id,
             cause: end.ask.cause,
             who: Actor::Voice,
-            what: "say".to_owned(),
+            what: SAYS.to_owned(),
             outcome: end.outcome,
             why: end.why.map(str::to_owned),
             by: end.by,
@@ -785,6 +916,7 @@ impl Serve {
             undone: Vec::new(),
             heard: Some(end.heard),
         };
-        self.ends.tell(now_us, &told)
+        self.ended(now_us, &told);
+        Ok(())
     }
 }

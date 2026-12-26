@@ -1635,10 +1635,9 @@ RATE_NOTES: dict[str, str] = {
 # What a developer needs to know of a topic that its sources don't say, as
 # programs on a lamp found it (the Mac 3 laptop run, 3 Dec): put before the
 # topic's own meaning, in its row and on its page.
-# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec; the product
-# gap, that the bridge accepts these publishes, is with the first builder, #9075).
-_UNPLUG_WARNING = ("Not a program's to publish: the bridge accepts it, but any message here can stop the unplug "
-                   "skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts.")
+# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec).
+_UNPLUG_WARNING = ("Not a program's to publish: on a real lamp the bridge refuses it. On the virtual lamp it is taken, "
+                   "and stops the unplug skill and the body there until that lamp restarts.")
 # The first sentence is all a catalog, a docstring, the MCP list and the tables show, so the warning
 # leads, and what it covers follows in the second.
 _UNPLUG_WARNING_MORE = ("That is a request, a cancel or a first declaration of the topic; do not publish on it "
@@ -1671,9 +1670,7 @@ TOPIC_NOTES: dict[str, str] = {
 # only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
 # `crates/expression/src/unplug.rs`, `crates/ring-loop/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
 # not in `pai-msgs`' catalogues, so written here; each entry is read from those files. None is a
-# program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
-# readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the
-# ring), so a client's message is not harmless.
+# program's to publish (`_UNPLUG_WARNING`): the bridge takes them from a client on the virtual lamp alone.
 UNPLUG_TOPICS: dict[str, dict] = {
     "body/unplug_request": {
         "type": "pai_body/UnplugRequest", "kind": "latest",
@@ -1824,6 +1821,10 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "**Made by programs**, not by the lamp: `pai topic ls` on a lamp can also list topics a program made, such as "
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
+        "",
+        "**Offered by a list.** A new topic of the lamp's is offered to programs once it is on the list "
+        "(`sdk/bridge/src/offered.rs`). A program that listens to one that isn't gets a status that says so, and "
+        "no messages. So does one that listens to a topic nothing on the lamp says any more.",
         "",
         "## Index",
         "",
@@ -2321,6 +2322,23 @@ def api_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
+def gone_names(catalog: dict) -> list[tuple[str, str]]:
+    """Each topic of the bridge's `GONE` that the libraries don't name already, with what they say of
+    it. A program written for it keeps running; the pages and catalogs don't show it."""
+    offered = (HERE.parent / "bridge/src/offered.rs").read_text()
+    listed = re.search(r"pub const GONE:[^=]*= \[(.*?)\n\];", offered, re.S)
+    need(listed is not None, "offered.rs: no GONE list")
+    found = re.findall(r'\(\s*"([^"]+)",\s*"[^"]+",\s*"((?:[^"\\]|\\.)*)",\s*\)', listed.group(1))
+    need(bool(found), "offered.rs: GONE names nothing")
+    named = {api_name(n) for n in catalog["topics"]} | {api_name(OLD_NAMES[n]) for n in catalog["topics"] if n in OLD_NAMES}
+    said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
+    # Not gone: the bridge makes it, and no page lists it.
+    said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
+    # Not gone either: what stays on the robot by its own rule, never a program's.
+    said.append(("humans/seems", "Stays on the robot: no program gets it."))
+    return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
+
+
 def render_api(catalog: dict) -> str:
     lines = [
         '"""Every topic and service by name, for an editor to complete: `pai.api`.',
@@ -2344,6 +2362,8 @@ def render_api(catalog: dict) -> str:
             lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
             if name in OLD_NAMES:
                 lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [f"    {api_name(name)} = Topic({json.dumps(name)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
@@ -2374,6 +2394,8 @@ def render_api_js(catalog: dict) -> str:
         for name in names:
             if name in OLD_NAMES:
                 lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}),"]
         lines.append("});")
     return "\n".join(lines) + "\n"
 
@@ -2495,6 +2517,8 @@ class TsTypes:
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
+        for name, said in gone_names(catalog):
+            lines += [js_doc(said), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, unknown>;"]
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]

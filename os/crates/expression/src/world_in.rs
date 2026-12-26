@@ -179,7 +179,7 @@ impl WorldIn {
         };
         let mut inputs = Vec::new();
         if let Some(turn) = &signals.turn
-            && turn.state != TurnState::Ended
+            && turn.may_ask()
         {
             inputs.push(Input::Turn {
                 stamp: stamp.clone(),

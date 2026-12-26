@@ -12,6 +12,9 @@ struct OpenLine {
     /// When the hearing last said it.
     said_us: u64,
     ended: bool,
+    /// It is said by a voice that was there before somebody called the lamp, and goes on (0.331): a radio's,
+    /// say. It is of no talk with the lamp, until somebody calls in the middle of it.
+    goes_on: bool,
     /// It began in a talk with the lamp, or the lamp was called in it, and nobody has said yet that
     /// it was for somebody else.
     of_the_talk: bool,
@@ -20,6 +23,10 @@ struct OpenLine {
 impl OpenLine {
     fn being_said(&self, now_us: u64) -> bool {
         !self.ended && now_us.saturating_sub(self.said_us) <= TURN_US
+    }
+
+    fn is_talk(&self) -> bool {
+        self.of_the_talk && !self.goes_on
     }
 }
 
@@ -32,9 +39,11 @@ impl OpenLines {
     /// one whose beginning wasn't heard, or that is over already, changes nothing.
     pub fn told(&mut self, turn: &HearingTurn, open: bool, at_us: u64) {
         let ended = turn.state == TurnState::Ended;
+        let goes_on = turn.state == TurnState::GoesOn;
         if let Some(line) = self.0.iter_mut().find(|line| line.line == turn.line) {
             line.said_us = at_us;
             line.ended = ended;
+            line.goes_on = goes_on || ended && line.goes_on;
         } else if !ended {
             // Nobody says two at once: the one before has ended, though its end wasn't heard.
             for before in &mut self.0 {
@@ -44,11 +53,12 @@ impl OpenLines {
                 line: turn.line.clone(),
                 said_us: at_us,
                 ended,
+                goes_on,
                 of_the_talk: open,
             });
         }
         // Nothing waits for the judgment of one that was of no talk.
-        self.0.retain(|line| line.of_the_talk || !line.ended);
+        self.0.retain(|line| line.is_talk() || !line.ended);
         if self.0.len() > PENDING_MOST {
             self.0.remove(0);
         }
@@ -86,8 +96,13 @@ impl OpenLines {
         self.0.iter().any(|line| line.ended && !whole(&line.line))
     }
 
+    /// Whether the line somebody says now is one of a talk with the lamp.
+    pub fn said_in_a_talk(&self, now_us: u64) -> bool {
+        (self.0.iter()).any(|line| line.is_talk() && line.being_said(now_us))
+    }
+
     /// Whether one of them keeps the talk open: while it is said, and from its end until it is judged.
     pub fn keep_the_talk(&self, now_us: u64) -> bool {
-        (self.0.iter()).any(|line| line.of_the_talk && (line.ended || line.being_said(now_us)))
+        (self.0.iter()).any(|line| line.is_talk() && (line.ended || line.being_said(now_us)))
     }
 }

@@ -58,8 +58,10 @@ The full instruction stays in the private store.
 A weekday repeat uses Monday through Friday in the time zone where it was set.
 A repeat set in conversation that fell due while the lamp was off and is still in date comes up once on return and advances to the next future time after acknowledgement.
 The list shows the skill by name. Cancellation removes a future run and forgetting the person removes their schedules.
-The store writes schema 3 while it contains a skill or a weekday repeat. Older builds set that store aside on downgrade.
-With ordinary timers and reminders alone the store still uses schema 1 or 2.
+The store is written as schema 1 or 2, whatever it holds. An older build that a lamp goes back to doesn't know a skill's
+or a page's time, nor a repeat from Monday to Friday or on a list of days. It keeps each of those as it is, unsounded,
+and sounds the ordinary timers and reminders; with the next update the kept ones are there again
+(`the_build_before_sounds_the_ordinary_alarms_and_keeps_the_new_kinds`).
 
 ### A time that belongs to a skill
 
@@ -92,11 +94,7 @@ A start already offered before shutdown keeps its delivery for recovery. A block
 After two hours or on the next local day, whichever comes first, the lamp names the missed skill and explains what blocked it.
 Its next scheduled run has its own delivery. Hearing about a missed run cannot cancel that next one.
 
-An installed skill’s own time needs schema 4. A list of days needs schema 5. The lamp
-uses the oldest schema that fits. An end date lives in the stored skill object. Earlier
-readers that understand skills but lack end dates keep that object unread, so they
-cannot run it past the cutoff. A build too old to read the schema sets the whole
-store aside, including ordinary reminders. Reading older stores still works.
+Builds of 24 to 26 December wrote schema 3, 4 and 5 for these. They are still read, and written back as 1 or 2. An end date lives in the stored skill object: a reader that understands skills and not end dates keeps that object unread, so it can't run it past the last day.
 
 ## Who asks, and how
 
@@ -571,9 +569,9 @@ save, so the build that wrote it finds it again. It counts toward the 128-item
 bound, and health warns ("Schedule kept stored reminders from a newer build
 that this build can't read; they will not sound") with `unread`. The part
 starts and serves. An item that reads but doesn't hold together (an incoherent
-`local`, id 0, empty text) still refuses the store. A new stored value still
-needs a `schema` bump, pinned by `a_new_stored_value_comes_with_a_schema_bump`
-(`src/engine/stored.rs`). Tests:
+`local`, id 0, empty text) still refuses the store. A new stored value
+must be one an older build can't read, so that it keeps the item and sounds the others; the values are
+pinned by `every_value_a_stored_reminder_can_hold_is_known_here` (`src/engine/stored.rs`). Tests:
 `a_reminder_this_build_cannot_read_is_kept_as_it_is_and_the_part_serves`,
 `a_reminder_by_newer_rules_for_a_known_zone_is_kept_unread` and two beside
 it (`tests/forward.rs`),
@@ -643,8 +641,11 @@ expect at 1, is still refused (corruption, not a newer build). Tests:
 `each_set_aside_at_the_same_version_keeps_its_own_stamp`
 (`tests/it/storage.rs`), `a_newer_schedule_database_is_set_aside_and_the_part_serves`
 (`tests/it/runtime.rs`). A future writer
-must bump the JSON schema for new enum values, required fields, raised bounds,
-or optional fields whose omission could change scheduling or delivery behavior.
+doesn't raise the JSON schema for one new kind of item: an older build would set
+every alarm of the lamp aside. The item itself must be unreadable to an older
+build: a new enum value, another shape, or, for an optional field whose omission
+would change what is done or when, a place inside such a value. The number rises
+only where the store as a whole can no longer be read.
 
 There is one storage owner, protected by a lifetime advisory lock. Each change
 is prepared on a copy, committed with `synchronous=FULL`, and followed by a
@@ -1129,10 +1130,10 @@ that are due now and not yet said; leave it out to list everything that is
 set"), `cancel_reminder` says to list without it, and a list asked
 `pending_only` that left items out carries `not_yet_due` (their count, from
 `Status`) and a `next` telling the model to list again before saying none
-are set (`pai_actions::schedule::NOT_YET_DUE`). The count is best effort: a
+are set (`pai_schedule::tools::NOT_YET_DUE`). The count is best effort: a
 `Status` that can't be read leaves the list as it was. Test:
 `a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_good`
-(`crates/actions/tests/it/schedule.rs`, against the real Schedule service).
+(`crates/schedule/tests/it/tools.rs`, against the real Schedule service).
 Each listed item also says its `kind`, and `cancel_reminder` says to cancel
 only an item of the kind asked for, so "cancel my timer" with a reminder also
 due cancels only the timer. The list stays oldest first. Test:
@@ -1220,7 +1221,7 @@ and `kept::each_kept_state_reads_with_its_items` (`crates/schedule/tests/it`),
 `an_item_without_a_readable_set_time_lists_with_it_unknown`,
 `an_older_schedule_is_listed_without_set_times` and
 `list_reminders_is_described_for_questions_about_reminders`
-(`crates/actions/tests/it/schedule.rs`).
+(`crates/schedule/tests/it/tools.rs`).
 
 **Reminders already said are answered from the list too (29e7, 2 Nov).**
 `list_reminders` returns `said_recently` beside `items`: the line's said
@@ -1244,7 +1245,7 @@ says so with no snooze is held (the action-claim check,
 `a_snooze_after_the_window_does_nothing_and_says_so`,
 `another_persons_line_never_snoozes_or_cancels_a_reminder_just_said` and
 `the_0130_plumber_sequence_snoozes_then_cancels`
-(`crates/actions/tests/it/schedule.rs`).
+(`crates/schedule/tests/it/tools.rs`).
 
 **The same timer asked for twice in a moment is one (29e7, 2 Nov).** One
 "remind me in 5 minutes" left two water timers there, ids 8 and 9, set
@@ -1272,7 +1273,7 @@ timer just went off" was timer 9's own length. So, for a voice line:
   being changed before setting the new one, never leave both.
 - The app's calls (`call`, `call_plain`) are unchanged.
 
-Tests (`crates/actions/tests/it/schedule.rs`, against the real Schedule
+Tests (`crates/schedule/tests/it/tools.rs`, against the real Schedule
 service): `a_reminder_said_late_is_listed_as_said_to_its_own_line_only`,
 `the_same_timer_asked_for_twice_in_a_moment_is_one`; and
 `list_set_says_when_each_was_set_to_the_millisecond`
@@ -1333,7 +1334,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
   `the_rooms_line_is_told_only_how_many_belong_to_someone`
   (`tests/it/engine.rs`) and
   `the_rooms_list_tells_only_how_many_belong_to_someone_with_the_switch_on`
-  (`crates/actions/tests/it/schedule.rs`).
+  (`crates/schedule/tests/it/tools.rs`).
 - **A timer set with nobody sure is the room's** (option 1 on #4656's
   after-merge P2), as every item set by no one now is (below). Every line
   hears, cancels and snoozes a timer set as no one's, of any length; the
@@ -1397,7 +1398,7 @@ and
 (`crates/schedule/tests/it/engine.rs`);
 `each_person_hears_and_changes_only_their_own_and_the_rooms_reminders_through_the_real_server`
 and `a_persons_forget_cancels_their_reminders_only_through_the_voices_own_op`
-(`crates/actions/tests/it/schedule.rs`); `tools::schedule_whose`'s three
+(`crates/schedule/tests/it/tools.rs`); `tools::schedule_whose`'s three
 (`crates/voice`); `face_remove_entirely_cancels_the_persons_reminders`
 (`crates/cloud`).
 

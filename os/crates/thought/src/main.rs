@@ -8,9 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision, Online,
-    RobotOutcome, SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep,
-    Went, WorldEvent, WorldEventKind, WorldState,
+    ActProgress, ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision,
+    Online, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest,
+    ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -168,6 +168,19 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) -> Result<(), String> {
     handed
 }
 
+/// `opening` with how a person would like the lamp to be ([`SetupCharacter::told`]) right after who it
+/// is, as the talk has it.
+fn with_character(opening: &str, told: Option<&str>) -> String {
+    let Some(told) = told else {
+        return opening.to_owned();
+    };
+    let (who, rest) = match opening.strip_prefix(pai_mind::CHARACTER) {
+        Some(rest) => (pai_mind::CHARACTER, rest),
+        None => ("", opening),
+    };
+    format!("{who}{told}\n{rest}")
+}
+
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
 const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
@@ -321,8 +334,11 @@ fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) -> Option<stream::D
 fn ask_start(starts: &mut Publisher, now: u64, start: &TasksRequest) -> Option<stream::Did> {
     let checked = start.check().map_err(|why| why.to_string());
     let error = ask(starts, TasksRequest::READER, now, checked, start).err()?;
-    let (topic, skill) = (TasksRequest::TOPIC, &start.skill);
-    Some(lost(topic, now, &start.id, skill, &error))
+    let (topic, what) = (
+        TasksRequest::TOPIC,
+        start.skill.as_ref().unwrap_or(&start.words),
+    );
+    Some(lost(topic, now, &start.id, what, &error))
 }
 
 /// Publishes `what` once it is `checked`; an error too when `reader`, the one that carries it out, took
@@ -434,6 +450,10 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
+        return;
+    }
+    // An end can be told twice (contract 0.336), and it is one act.
+    if fresh.did.iter().any(|did| did.ask == outcome.ask) {
         return;
     }
     let mut went = named(&outcome.outcome);
@@ -753,9 +773,18 @@ fn run(args: Args) -> Result<(), String> {
     // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
     let library = pai_mind::library::Library::read(&bus, SOURCE);
     let mut acts_told = library.now();
+    // How a person would like the lamp to be, from the app: taken as they change it.
+    let mut wishes = bus
+        .subscribe_typed(SetupCharacter::TOPIC, SOURCE, SetupCharacter::TYPE)
+        .map_err(|error| format!("{}: {error}", SetupCharacter::TOPIC))?;
+    let kept = bus.latest(SetupCharacter::TOPIC).ok().flatten();
+    let mut character = kept.and_then(|kept| kept.parse::<SetupCharacter>().ok()?.told());
     let opening_alone = opening;
     let mut base_opening = with_acts(
-        &with_skills(&opening_alone, skills_told.told.as_deref()),
+        &with_skills(
+            &with_character(&opening_alone, character.as_deref()),
+            skills_told.told.as_deref(),
+        ),
         &acts_told,
     );
     let (opening, first_day) = opening_with_day(&asks, &base_opening);
@@ -823,7 +852,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut sign_ins = subscribe(TaskSignIn::TOPIC, TaskSignIn::TYPE)?;
     let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
-    let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    let mut went = pai_ipc::act_ends::subscribe(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", ActProgress::TOPIC))?;
     // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
     let mut stops = pai_thought::stops::listen(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
@@ -1026,9 +1056,10 @@ fn run(args: Args) -> Result<(), String> {
             {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
             }
-            for message in take(&mut outcomes) {
-                if let Ok(outcome) = message.parse::<RobotOutcome>()
-                    && outcome.check().is_ok()
+            for message in take(&mut went) {
+                if let Ok(act) = message.parse::<ActProgress>()
+                    && act.check().is_ok()
+                    && let Some(outcome) = act.end()
                 {
                     let heard = outcome.heard_when_cut();
                     fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
@@ -1206,8 +1237,18 @@ fn run(args: Args) -> Result<(), String> {
                 );
                 acts_told = now;
             }
+            if let Some(wish) = take(&mut wishes).pop()
+                && let Ok(wish) = wish.parse::<SetupCharacter>()
+                && wish.told() != character
+            {
+                eprintln!("pai-thought: the opening takes how a person would like the lamp to be");
+                character = wish.told();
+            }
             let with = with_acts(
-                &with_skills(&opening_alone, skills_told.told.as_deref()),
+                &with_skills(
+                    &with_character(&opening_alone, character.as_deref()),
+                    skills_told.told.as_deref(),
+                ),
                 &acts_told,
             );
             if with != base_opening {
@@ -1659,6 +1700,28 @@ mod tests {
         assert!(opening(&[dir.path().join("none")]).is_err());
     }
 
+    /// How a person would like the lamp to be stands right after who it is, and is gone once cleared.
+    #[test]
+    fn a_wished_character_stands_after_who_the_lamp_is() {
+        let told = SetupCharacter {
+            words: Some("calm, a bit cheeky".into()),
+        }
+        .told();
+        let with = with_character(DEFAULT_OPENING, told.as_deref());
+        let after = with.strip_prefix(pai_mind::CHARACTER).unwrap();
+        let rest = after.strip_prefix(told.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            format!(
+                "{}{}",
+                pai_mind::CHARACTER,
+                rest.strip_prefix('\n').unwrap()
+            ),
+            DEFAULT_OPENING
+        );
+        assert_eq!(with_character(DEFAULT_OPENING, None), DEFAULT_OPENING);
+        assert_eq!(with_character("own", Some("told")), "told\nown");
+    }
+
     /// A list given late makes the same opening as one given at start, the day's parts kept.
     #[test]
     fn a_skills_list_given_late_closes_the_opening_as_one_given_at_start() {
@@ -1760,7 +1823,11 @@ mod tests {
         }))
         .unwrap();
         danced.check().unwrap();
-        outcome_told(&danced, "run", 9, &mut fresh);
+        // Told twice, it was done once.
+        for _ in 0..2 {
+            outcome_told(&danced, "run", 9, &mut fresh);
+        }
+        assert_eq!(fresh.did.len(), 8);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

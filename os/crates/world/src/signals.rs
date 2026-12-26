@@ -218,7 +218,8 @@ impl Signals {
         self.now.press = Some(press.clone());
     }
 
-    pub fn held(&mut self, state: &TouchState, at_us: u64) {
+    /// Told back: what lies on it now, in the places it feels a hand.
+    pub fn held(&mut self, state: &TouchState, at_us: u64) -> Vec<(TouchSource, Option<u64>)> {
         let heard = at_us.saturating_sub(self.held_at) <= lasts(&TouchState::declaration());
         self.held_at = at_us;
         let held = state.sources.iter();
@@ -246,6 +247,8 @@ impl Signals {
             let since_us = hand.map(|_| at_us);
             self.now.head = Some(HeadFelt { hand, since_us });
         }
+        let lies = self.now.held.iter();
+        lies.map(|hand| (hand.source, hand.contact_id)).collect()
     }
 
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
@@ -338,6 +341,7 @@ impl Signals {
                 true => self.sat_before_us,
                 false => self.sat.map(|(_, until)| until),
             },
+            left_by: seen.left_by.filter(|_| !sits),
             first_today: None,
             last_seen: None,
             seen_more: None,
@@ -398,6 +402,8 @@ impl Signals {
             stretched_us: when(doing.stretch_seen, doing.stretch_s_ago, was.stretched_us),
             celebrated_us: again.then_some(at_us).or(was.celebrated_us),
             work: worked,
+            drank_times: doing.drank_seen,
+            ate_times: doing.ate_seen,
         };
         self.seen_more = Some((at_us, now));
     }
@@ -571,6 +577,7 @@ impl Signals {
             let after = |at_us: u64| at_us > self.forgot_us;
             mind.aware.take_if(|aware| !self.knows(aware.forgot_us));
             mind.saw.take_if(|saw| !self.knows(saw.forgot_us));
+            (mind.people).take_if(|people| !self.knows(people.forgot_us));
             mind.withheld.take_if(|told| !after(told.at_us));
         }
         now.talk = self.talk_at(now_us);

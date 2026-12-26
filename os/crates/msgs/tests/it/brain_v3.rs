@@ -718,6 +718,7 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
         ("yes", Finished::Yes),
         ("no", Finished::No),
         ("not_known", Finished::NotKnown),
+        ("asked", Finished::Asked),
     ] {
         let read: CallPause = contract(
             json!({"line": "l-7", "until_us": 9, "finished": said, "at_us": 12}),
@@ -792,6 +793,22 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     settled["settled"] = json!(true);
     let settled: CallVerdict = contract(settled, &["called", "waited_ms", "at_us"]);
     assert!(settled.settled && !read.settled);
+    assert!(!read.name_confirmed);
+    assert!(
+        serde_json::to_value(&read)
+            .unwrap()
+            .get("name_confirmed")
+            .is_none()
+    );
+    let mut named = settled.clone();
+    named.name_confirmed = true;
+    assert_eq!(named.check(), Ok(()));
+    assert!(serde_json::to_value(&named).unwrap()["name_confirmed"] == true);
+    named.settled = false;
+    assert!(named.check().is_err());
+    named.settled = true;
+    named.called.why = Some(CalledWhy::Typed);
+    assert!(named.check().is_err());
     let computers = CallVerdict {
         called: Called {
             open: true,
@@ -3270,6 +3287,7 @@ fn an_act_of_the_library_has_a_digest() {
         voice: None,
         voice_only: false,
         says: Vec::new(),
+        reflex: false,
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));
@@ -3297,6 +3315,17 @@ fn an_act_of_the_library_has_a_digest() {
         assert!(says(bad).check().is_err(), "{bad:?}");
     }
     assert!(serde_json::to_value(&good).unwrap().get("says").is_none());
+    // A reflex is the lamp's own: no agent and no computer is offered it.
+    let hm = pai_msgs::NamedAct {
+        name: "hm".into(),
+        reflex: true,
+        ..good.clone()
+    };
+    let library = pai_msgs::ActLibrary {
+        acts: vec![good, hm],
+    };
+    assert_eq!(library.moves().collect::<Vec<_>>(), ["nod"]);
+    assert!(!library.has_move("hm"));
 }
 
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
@@ -3341,37 +3370,6 @@ fn a_note_goes_to_the_mind_by_a_private_ask() {
     assert!(none_heard(ask).check().is_err());
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
-}
-
-/// Work for the agent goes whole, however long, for the line that asked; nothing else has any.
-#[test]
-fn a_task_has_its_work_whole_and_the_line_that_asked() {
-    let ask = |kind: &str, work: Option<&str>| {
-        let mut ask = serde_json::json!({
-            "id": "d-1-a1", "cause": "l-1", "asked_by": "l-1", "at_us": 5, "from": "talk",
-            "action": {"kind": kind, "what": "start"}
-        });
-        if let Some(work) = work {
-            ask["work"] = work.into();
-        }
-        serde_json::from_value::<pai_msgs::ActRequest>(ask).unwrap()
-    };
-    let long = "plan the garden ".repeat(60);
-    let handed = ask("task", Some(&long));
-    handed.check().unwrap();
-    assert_eq!(handed.work.as_deref(), Some(long.as_str()));
-    let unasked = pai_msgs::ActRequest {
-        asked_by: None,
-        ..handed.clone()
-    };
-    let thought = pai_msgs::ActRequest {
-        from: pai_msgs::ActFrom::Thought,
-        ..handed
-    };
-    let refused = [unasked, thought, ask("task", None), ask("task", Some(" "))];
-    for ask in refused.into_iter().chain([ask("talk", Some(&long))]) {
-        assert!(ask.check().is_err(), "{ask:?}");
-    }
 }
 
 /// `world/state`'s `happened`: an entry carries what its kind says and nothing else, its numbers grow, and
@@ -3724,16 +3722,13 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and
-/// who asks is memory's id. Both are the talk's, which has a person's line. A skill is asked for on
-/// `tasks/request`, and here it is no offer of work either (0.217).
+/// who asks is memory's id. Both are the talk's, which has a person's line. Work and a skill are asked
+/// for on `tasks/request` and nowhere else (0.217).
 #[test]
-fn the_talk_stops_work_and_says_who_asks_and_nobody_starts_a_skill() {
+fn the_talk_stops_work_and_says_who_asks_and_starts_none_here() {
     let good = |from: &str, args: serde_json::Value| {
-        let mut ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
+        let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
             "asked_by": "l-1", "action": {"kind": "task", "what": "stop", "args": args}});
-        if ask["action"]["args"].get("stop").is_none() {
-            ask["work"] = json!("tidy my notes");
-        }
         serde_json::from_value::<pai_msgs::ActRequest>(ask)
             .unwrap()
             .check()
@@ -3744,17 +3739,14 @@ fn the_talk_stops_work_and_says_who_asks_and_nobody_starts_a_skill() {
         (json!({"stop": true}), true),
         (json!({"stop": 7}), true),
         (json!({"stop": 7, "person": ana}), true),
-        (json!({"person": ana}), true),
+        (json!({"sign_in": "start", "person": ana}), true),
+        (json!({"person": ana}), false),
         (json!({"stop": false}), false),
         (json!({"stop": 0}), false),
         (json!({"stop": "poem"}), false),
-        (json!({"person": "Ana"}), false),
-        (json!({"person": null}), false),
-        (json!({"on": "robot", "person": ana}), true),
-        (json!({"on": "claude on computer 2", "person": ana}), true),
-        (json!({"on": "Ana's laptop", "person": ana}), false),
-        (json!({"on": "Office", "person": ana}), false),
-        (json!({"on": "office", "stop": 7}), false),
+        (json!({"stop": 7, "person": "Ana"}), false),
+        (json!({"stop": 7, "person": null}), false),
+        (json!({"on": "robot", "person": ana}), false),
         (json!({"skill": "look-for-things"}), false),
     ] {
         assert_eq!(good("talk", args.clone()), taken, "{args}");
@@ -3764,9 +3756,10 @@ fn the_talk_stops_work_and_says_who_asks_and_nobody_starts_a_skill() {
 }
 
 /// Contract 0.217: a skill is asked for by either mind alone, by its name and with its words; who
-/// asked and when only with the line they asked it in.
+/// asked and when only with the line they asked it in. Other work is the talk's to ask for, for a
+/// person's line, and goes where they said.
 #[test]
-fn both_minds_ask_for_a_skill_and_who_asked_goes_with_their_line() {
+fn both_minds_ask_for_a_skill_and_the_talk_for_other_work() {
     use pai_msgs::TasksRequest;
     let whole = json!({"id": "d-1-a1", "at_us": 9, "from": "talk", "skill": "look-for-things",
         "words": "Where are my keys?", "cause": "l-1", "line_us": 7,
@@ -3790,6 +3783,17 @@ fn both_minds_ask_for_a_skill_and_who_asked_goes_with_their_line() {
         (json!({"person": "Ana"}), false),
         (json!({"cause": null}), false),
         (json!({"cause": null, "line_us": null}), false),
+        (json!({"skill": null}), true),
+        (json!({"skill": null, "on": "robot"}), true),
+        (json!({"skill": null, "on": "claude on computer 2"}), true),
+        (json!({"skill": null, "on": "Ana's laptop"}), false),
+        (json!({"skill": null, "on": "Office"}), false),
+        (json!({"on": "office"}), false),
+        (json!({"skill": null, "from": "thought"}), false),
+        (
+            json!({"skill": null, "cause": null, "line_us": null}),
+            false,
+        ),
     ] {
         assert_eq!(good(change.clone()), taken, "{change}");
     }

@@ -7,8 +7,8 @@
 //! 32, and switching onboarding on there pushed one of the actions part's
 //! out). So the
 //! product's count is pinned here, worked out by each part's own code: the
-//! voice's own from the product voice unit's environment, the actions
-//! part's whole catalog (its sound, its light and Schedule's), and the tools
+//! voice's own from the product voice unit's environment, the volume's and
+//! Schedule's catalogs, and the tools
 //! of `install::PRODUCT_SKILLS` as install writes them and `pai-skills`
 //! writes their tools.
 use pai_update::install;
@@ -53,11 +53,13 @@ const UNPLUG: &str = "unplug: ";
 /// fewer than a lamp's voice tells).
 const SERVICES: &str = "services";
 
-/// The product chat route offers 31 voice functions, eight actions and
-/// one `use_skill` for all installed skills. Contract 0.298 moved skill
-/// creation to the agent and retired the old voice's make and change tools.
+/// The product chat route offers 32 voice functions, the volume's four and the
+/// timers' and reminders' eight among them, and one `use_skill` for all
+/// installed skills. Contract 0.298 moved skill creation to the agent and
+/// retired the old voice's make and change tools; the light's own seven went
+/// with `pai-actions`, as a light is the mind's one `light`.
 /// Keep the total pinned as well as checking the provider's bound.
-const PRODUCT_FUNCTIONS: usize = 40;
+const PRODUCT_FUNCTIONS: usize = 33;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -170,11 +172,9 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
 }
 
 /// What the product voice declares, run in a process of its own with the
-/// product voice unit's environment and `extra` on top: the actions part's
-/// whole catalog, the product skills' tools, and the names given and left
+/// product voice unit's environment and `extra` on top: the product skills' tools, and the names given and left
 /// out by the link.
 struct Product {
-    executive: Vec<pai_actions::Function>,
     skill_tools: Vec<String>,
     declared: Vec<String>,
     left_out: Vec<String>,
@@ -186,16 +186,17 @@ struct Product {
     unplug: Vec<String>,
 }
 
+/// The volume's functions and Schedule's, which the voice declares from their own catalogs.
+fn settings() -> Vec<&'static str> {
+    let volume = pai_volume::catalog().into_iter().map(|one| one.name);
+    let schedule = pai_schedule::tools::catalog()
+        .into_iter()
+        .map(|one| one.name);
+    volume.chain(schedule).collect()
+}
+
 fn product_with(extra: &[(&str, &str)]) -> Product {
     let folder = tempfile::tempdir().unwrap();
-    // The actions part's catalog with all it offers: sound and light, both
-    // there. The voice adds its own volume's and Schedule's (PAI_SCHEDULE_TOOLS=on).
-    let executive = pai_actions::catalog(true);
-    std::fs::write(
-        folder.path().join(pai_voice::tools::CATALOG_FILE),
-        pai_actions::catalog_file(&executive),
-    )
-    .unwrap();
     // The skills' tools beside it, as `pai-skills --tools-dir` writes them.
     // The skills as install writes them, so those it installs off are off.
     let installed = tempfile::tempdir().unwrap();
@@ -266,7 +267,6 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
             .collect()
     };
     Product {
-        executive,
         // A disabled skill's tool is never written (pai_skills::tools_file).
         skill_tools: skills
             .iter()
@@ -284,7 +284,7 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
     }
 }
 
-/// Every function the actions part and the product skills offer reaches a
+/// Every function of the volume, of the timers and of the product skills reaches a
 /// product lamp's chat requests, on the product's second route, none left
 /// out by order or by that route's own description bound (16,384 bytes,
 /// #8756; not Live's 1,024), and the lamp's own are [`PRODUCT_FUNCTIONS`],
@@ -295,7 +295,6 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
 #[test]
 fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
     let Product {
-        executive,
         skill_tools,
         chat,
         reached,
@@ -308,7 +307,7 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         chat.iter().any(|told| told == pai_voice::remember::RECALL),
         "{chat:?}"
     );
-    for name in executive.iter().map(|function| function.name) {
+    for name in &settings() {
         assert!(
             chat.iter().any(|told| told == name),
             "{name} is left out of a product lamp's chat requests, past {}: {chat:?}",
@@ -326,11 +325,11 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         assert!(!chat.contains(name), "{name} by its own name: {chat:?}");
     }
     println!(
-        "A product lamp's chat request offers {} of the lamp's own functions (of at most {} in all): the voice's own {}, the actions part's {}, the skills' 1 ({} reaching {})",
+        "A product lamp's chat request offers {} of the lamp's own functions (of at most {} in all): the voice's own {}, the volume's and the timers' {}, the skills' 1 ({} reaching {})",
         chat.len(),
         pai_voice::second_provider::MAX_TOOLS,
-        chat.len() - executive.len() - 1,
-        executive.len(),
+        chat.len() - settings().len() - 1,
+        settings().len(),
         pai_voice::use_skill::NAME,
         reached.join(", ")
     );
@@ -434,13 +433,12 @@ fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
 
 /// By the owner's rule (on #2614) a core skill's function is never the one
 /// cut at a route's bound, and by the first builder's on #2644 neither are
-/// the actions part's: the chat request leaves none of them out, and a Live
+/// the volume's and the timers': the chat request leaves none of them out, and a Live
 /// session's link refuses only `recall` and `remember`. Since #2826 the
 /// skills are reached through `use_skill`, a core name on both routes.
 #[test]
 fn a_core_skill_stays_at_the_bound() {
     let Product {
-        executive,
         skill_tools,
         declared,
         left_out,
@@ -461,7 +459,7 @@ fn a_core_skill_stays_at_the_bound() {
         ]
     );
     assert!(
-        chat.len() > pai_gemini::MAX_TOOLS && chat.len() <= pai_voice::second_provider::MAX_TOOLS,
+        chat.len() <= pai_voice::second_provider::MAX_TOOLS,
         "{chat:?}"
     );
     assert!(
@@ -469,7 +467,7 @@ fn a_core_skill_stays_at_the_bound() {
         "{chat:?}"
     );
     assert!(reached.iter().any(|told| told == "set_pose"), "{reached:?}");
-    for name in executive.iter().map(|function| function.name) {
+    for name in settings() {
         assert!(chat.iter().any(|told| told == name), "{name}: {chat:?}");
     }
 

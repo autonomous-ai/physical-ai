@@ -408,7 +408,7 @@ impl Actor {
     pub const SCHEDULE_CHANGE_MOST: usize = 8192;
 
     /// The changes of the speaker's volume, each asked by its name (an ask's `call`) and done by
-    /// `pai-voice`: the talker's, then the app's and a paired computer's.
+    /// `pai-sound`: the talker's, then the app's and a paired computer's.
     pub const VOLUME_CALLS: [&str; 7] = [
         "volume_up",
         "volume_down",
@@ -462,10 +462,8 @@ pub enum Went {
 }
 
 /// How one act went (`robot/outcome`): an actor that takes an ask ends it
-/// with exactly one of these, whose `ask` is that ask's id. Every actor
-/// writes it, and until each tells all its own `pai-world` writes the rest
-/// for it (`world_outcomes`, `who` naming the actor); `pai-world`,
-/// `pai-choice`, `pai-mind` and `pai-learn` read it.
+/// with exactly one of these, whose `ask` is that ask's id. Every program
+/// reads the same end on `act/progress` ([`crate::ActProgress`], 0.336).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RobotOutcome {
     /// The ask's id.
@@ -662,10 +660,14 @@ pub enum TurnState {
     Pausing,
     Ended,
     Resumed,
+    /// Somebody speaks who did so already before the line that was just cut out of the same sound: a radio, or people in
+    /// a talk of their own (contract 0.331). Said until that line ends, in its pauses too. Whoever asked the lamp has
+    /// finished, and nobody who asks waits for this voice.
+    GoesOn,
 }
 
 /// The turn (`hearing/turn`): where the line a person is saying is, so the
-/// body can nod at a pause and stop at a cut-in. Written by `pai-voice`
+/// body can nod at a pause and stop at a cut-in. Written by `pai-hear`
 /// every 100 ms while a line is open, and once as it ends; read by
 /// `pai-expression` and `pai-world`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -698,6 +700,12 @@ impl HearingTurn {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).lasting(Self::LASTS)
+    }
+
+    /// Whether somebody is in the middle of a line that may be for the lamp: not one that is over, nor a voice that only
+    /// goes on beside whoever asked.
+    pub fn may_ask(&self) -> bool {
+        !matches!(self.state, TurnState::Ended | TurnState::GoesOn)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -963,7 +971,7 @@ impl SttUse {
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
-/// said to it or not. Written by `pai-voice`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
+/// said to it or not. Written by `pai-hear`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
 /// (for `world/state`'s `happened`, and that somebody spoke), `pai-attention` and `pai-memory` (never them).
 /// `pai-eyes`, `pai-setup` and `pai-update` go by it that somebody spoke, `pai-body` and `pai-skills` by a spoken yes too. `who` is null unless the eyes saw that person saying the line:
@@ -1004,6 +1012,14 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
+    /// With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and
+    /// `words` are what was heard from the name on until that moment, whoever said it. [`CallPause::theirs`] answers it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub since_name: bool,
+    /// With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp
+    /// (`voices/whose`). Absent when it is the same, and when nobody can tell.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub another_voice: bool,
     /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
@@ -1164,6 +1180,12 @@ impl HearingLine {
         {
             return invalid("until_us is a moment, of an open line's words".into());
         }
+        if self.since_name && self.until_us.is_none() {
+            return invalid("since_name is of the words until until_us".into());
+        }
+        if self.another_voice && !self.since_name {
+            return invalid("another_voice is of the words since_name".into());
+        }
         if (self.person_sure)
             .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
         {
@@ -1243,7 +1265,7 @@ pub enum OverWhat {
 }
 
 /// Whether somebody who paused in a line still open has finished (`call/pause`), by their words so
-/// far: the answer to `hearing/line`'s `until_us`. Written by `pai-mind`; read by `pai-voice`, which
+/// far: the answer to `hearing/line`'s `until_us`. Written by `pai-mind`; read by `pai-hear`, which
 /// ends the line there or lets it stay open. A topic of its own, for `call/verdict` says of a line
 /// whether it was called, and here that may not be known yet. While they stay quiet, a `no` may be
 /// followed by another answer on the same pause.
@@ -1254,10 +1276,18 @@ pub struct CallPause {
     /// The pause it is of, as it came. It says nothing of a later one.
     pub until_us: u64,
     pub finished: Finished,
+    /// Of a line told with [`HearingLine::since_name`]: which of its `words` whoever called the lamp said, from the first of
+    /// them up to, not with, the second number. Only with a `yes`: they have finished, and others' words follow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<(u16, u16)>,
     pub at_us: u64,
 }
 
 impl CallPause {
+    /// While it is being asked that is said again so often, so that one lost message cuts nobody off.
+    pub const EVERY: Duration = Duration::from_millis(500);
+    /// How long the word that it is being asked is good for. A mind that hangs says it no more.
+    pub const LASTS: Duration = Duration::from_millis(1_500);
     pub const TYPE: &str = "pai_msgs/CallPause";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "call/pause";
@@ -1272,6 +1302,9 @@ impl CallPause {
         check_id("line", &self.line)?;
         if self.until_us == 0 || self.at_us < self.until_us {
             return invalid("a pause is answered after it began".into());
+        }
+        if (self.theirs).is_some_and(|(from, to)| from >= to || self.finished != Finished::Yes) {
+            return invalid("theirs are some words, of somebody who has finished".into());
         }
         Ok(())
     }
@@ -1314,17 +1347,23 @@ pub enum Finished {
     No,
     /// Nobody could be asked, or no answer came: how it sounded decides.
     NotKnown,
+    /// Somebody is being asked and will say: the line stays open meanwhile (contract 0.377).
+    Asked,
 }
 
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
 /// stream, which has read the words: that waits for its step. Written by `pai-mind`, once for each
-/// line; read by `pai-voice`, which sends a line to be transcribed only
-/// once it is called, and by `pai-attention`. A paired computer's turn has
+/// line; read by `pai-hear`, which has a line's sound read again whole
+/// once it is called, by `pai-gate` and by `pai-attention`. A paired computer's turn has
 /// its settled verdict alone (contract 0.114).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallVerdict {
+    /// The judge confirmed the address in the words of this line (0.376).
+    /// A sound alone can give `why: name`, even on a settled verdict.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_confirmed: bool,
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
     /// `kind` `stop` or `pause` (contract 0.56): the model can hear a stop
     /// before a line has begun. Kept a string, so a reader that keys on it
@@ -1400,6 +1439,14 @@ impl CallVerdict {
             return invalid("only a stop or a pause comes with no line".into());
         }
         self.called.check()?;
+        if self.name_confirmed
+            && !(self.settled
+                && self.called.open
+                && matches!(self.called.why, Some(CalledWhy::ForMe | CalledWhy::Name))
+                && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)))
+        {
+            return invalid("only a settled spoken call can confirm a name".into());
+        }
         // A computer's turn has no sound to judge early: only its settled
         // verdict says it (contract 0.114).
         if self.called.why == Some(CalledWhy::Computer) && !self.settled {
@@ -2049,6 +2096,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::setup_language_topics());
     topics.extend(crate::setup_zone_topics());
     topics.extend(crate::setup_place_topics());
+    topics.extend(crate::setup_character_topics());
     topics.extend(crate::setup_voice_topics());
     topics.extend(crate::setup_meeting_topics());
     topics

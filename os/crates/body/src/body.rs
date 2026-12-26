@@ -1096,10 +1096,10 @@ pub struct Asked {
     /// base's turn, in that order. `None` when it asks nothing or what it
     /// asked has run out.
     pub expression: Option<[f32; 3]>,
-    /// The lamp was called since the last step: its name was heard
-    /// (`name/heard`), or `pai-mind` said a line was for it (`call/verdict`),
-    /// fresh when it came. Taken only under `Limits::look_at_name`.
+    /// The first sign of a call from `pai-mind` on `call/verdict`.
     pub called: bool,
+    /// A fresh line settled in the lamp's favour, possibly after the first sign.
+    pub addressed: bool,
     /// Stillness is asked: Expression holds the lamp still for someone
     /// working under it, or the lamp is paused. No shift at rest.
     pub still: bool,
@@ -1291,6 +1291,7 @@ impl Asked {
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: true,
         paused: true,
         stand_share: None,
@@ -1336,6 +1337,7 @@ impl Asked {
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: true,
         paused: false,
         stand_share: None,
@@ -2929,7 +2931,7 @@ const TEMPERATURE_JUMP: u8 = 3;
 /// (`TEMPERATURE_FLAP_AGREE`, within `TEMPERATURE_SETTLE` and within
 /// `TEMPERATURE_FLAP_READS`), the joint is judged on the
 /// higher of it and the good one (`Bus::judge_temperatures`), the cautious
-/// side for heat; a lone flap is a bad read, as on pai-voice. 10 takes in
+/// side for heat; a lone flap is a bad read. 10 takes in
 /// twice lamp-4ace's flap and is still far from the
 /// glitches of 60 to 150 from under 58 that lamp-52e6 reads.
 const TEMPERATURE_FLAP: u8 = 10;
@@ -3534,8 +3536,8 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
                 // unreadable stop: it holds the heat streak as a replaced
                 // read does, is judged on the higher of it and the good one,
                 // and the good reads after it on it too. A lone flap, noise
-                // or a glitch within the window, is a bad read as on
-                // pai-voice, so noise around a good one still ends the run.
+                // or a glitch within the window, is a bad read,
+                // so noise around a good one still ends the run.
                 let agreed = match self.flap[index] {
                     Some((last, agreed, _)) if read.abs_diff(last) <= TEMPERATURE_SETTLE => {
                         agreed.saturating_add(1)
@@ -6695,6 +6697,7 @@ pub(crate) fn run_looking(
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: false,
         paused: false,
         stand_share: None,
@@ -9289,6 +9292,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut answered_name = false;
         if limits.look_at_name
             && asked_now.called
+            && (chosen != Some(false) || asked_now.addressed)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -9646,11 +9650,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 gesture_fates.push_told((clip.name, why), Told { source, by: None });
             }
         }
-        if chosen == Some(false)
-            && (asked_now.called
-                || asked_now.woken
-                || (spoken_to && matches!(mood, Mood::Listening | Mood::Thinking)))
-        {
+        // A name can be a mention. Even the listening mood can come
+        // before the verdict. Neither releases an explicit fold.
+        if chosen == Some(false) && (asked_now.addressed || asked_now.woken) {
             chosen = Some(true);
             if let Some((clip, source)) = turning.take() {
                 gesture_fates
@@ -11759,17 +11761,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let lift = smooth(stand);
             // What is kept where it is keeps all it has, and eases out by its own time after.
             let was = way(std::mem::replace(&mut lift_before, lift));
-            if was == 0.0 {
-                sat_at = lift;
-            }
             if (!kept || leaving.is_some()) && was > 0.0 {
                 // To another height: what it sat and breathed under the last one goes with the way there.
-                // Back to that one, as after a sleep of a moment, it stays as it is: with all of it gone on
-                // so short a way the lamp stood up, and sat down again.
+                // Turned back on that way, as by a sleep of a moment, it comes back with it: gone for
+                // good on so short a way, the lamp stood up and sat down again.
+                let left = (way(lift) / was).min(1.0);
                 if going_to != sat_at {
-                    let left = (way(lift) / was).min(1.0);
                     breath.along(left, step);
                     rest.along(left, step);
+                } else {
+                    breath.back(left, step);
+                    rest.back(left, step);
                 }
             } else if !kept || leaving.is_some() {
                 breath.step(
@@ -11787,6 +11789,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     Some(energy) if shifts && mood == Mood::Resting => rest.step(energy, step),
                     Some(_) => {}
                 }
+            }
+            if way(lift) == 0.0 {
+                sat_at = lift;
             }
             let (under, down) = (breath.under(), rest.down());
             for (index, goal) in arm_goals.iter_mut().enumerate() {

@@ -287,6 +287,12 @@ impl Requests {
         true
     }
 
+    /// Whether the ask `id` was neither taken nor ended before.
+    pub fn is_new(&self, id: &str) -> bool {
+        let held = |held: &Held| held.request.id.as_deref() == Some(id);
+        !self.held.iter().any(held) && !self.ended.iter().any(|ended| ended == id)
+    }
+
     /// The ask `id`, while it goes on: whether the ring has shown it yet. None once it has ended,
     /// or was never taken.
     pub fn goes_on(&self, id: &str) -> Option<bool> {
@@ -421,7 +427,7 @@ impl Requests {
     }
 
     /// An ask that was never taken.
-    fn refuse(&mut self, request: &LightRequest, why: &'static str, now_us: u64) {
+    pub fn refuse(&mut self, request: &LightRequest, why: &'static str, now_us: u64) {
         // What it carries was not checked, or did not pass.
         let id_of = |id: &Option<String>| id.clone().filter(|id| is_id(id));
         let Some(id) = id_of(&request.id) else {

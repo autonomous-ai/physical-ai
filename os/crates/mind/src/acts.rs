@@ -121,6 +121,10 @@ const LIGHT_STAYS_ON: &str = "light_stays_on";
 const TOO_LONG: &str = "too_long";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
 pub const NOTHING_FOUND: &str = "nothing_found";
+/// Beside what a [`FORGET`] came to: what memory still has that comes closest to its words, by
+/// meaning. Memory forgets by the words themselves, and "my nut allergy" may be kept as "allergic to
+/// nuts": the model alone can say whether that is what they meant.
+pub const CLOSEST: &str = "closest";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -155,16 +159,19 @@ pub fn turns_the_head(name: &str) -> bool {
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
-/// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
-/// only say the same move again ("Like this!", then "I'm wiggling!"). Never when the actor gave
-/// something to be worded (`next`: a skill's note, the answer the person asked for).
+/// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
+/// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
+/// wiggling!"; a job announced twice in one breath, 3 of the 3 with words before the call, 26 Dec). Never when the
+/// actor gave something to be worded (`next`: a skill's note, the answer the person asked for), nor when more may be
+/// meant ([`CLOSEST`]).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
             result["next"].is_null()
+                && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
-                    || (goes_on(&call.name)
+                    || ((goes_on(&call.name) || call.name == crate::tasks::START_TASK)
                         && result["ok"] == true
                         && result["state"] == "started"))
         })
@@ -630,8 +637,11 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             FORGET,
             "Forget one thing for good, only when the person clearly asks you to: \"forget about \
              the party\", \"forget what I told you about Anna\". Never for \"never mind\", \
-             \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. If \
-             you can't tell what to forget, ask first.",
+             \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. What \
+             you still keep that comes closest is given back as closest: where one of those says the \
+             thing they meant, forget it too, by the words it stands in, before you say it is \
+             forgotten. The others stay, and you say nothing of them. If you can't tell what to \
+             forget, ask first.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
                 "description": "the one to three words that name it, one word each, as it was \
@@ -666,7 +676,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
 }
 
 /// The key words of a forget, each a single word; none for anything else.
-fn forget_words(given: &Value) -> Vec<String> {
+pub(crate) fn forget_words(given: &Value) -> Vec<String> {
     let words: Vec<String> = given
         .as_array()
         .into_iter()
@@ -824,7 +834,7 @@ fn told_act(reply: Result<ActAskReply, String>) -> Value {
 }
 
 /// An ask's reply as the model is told it: taken, or a short code why not, and anything the
-/// actor said for the lamp to say (`pai-actions`' sentence).
+/// actor said for the lamp to say.
 fn told(reply: Result<Value, String>) -> Value {
     match reply {
         Ok(body) => {
@@ -901,7 +911,6 @@ pub fn act(
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: None,
             caller: None,
@@ -1144,7 +1153,6 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
         withheld: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,
@@ -1550,7 +1558,7 @@ pub const IN_THE_APP: &str = "nothing changed: only the person can do that, in t
 /// and reminders' (`pai-schedule`): a timer is a function of its own, never a skill (the main test
 /// lamp's A/B, 20 Dec).
 pub fn settings() -> Vec<Value> {
-    let light = pai_actions::catalog_file(&pai_light::jobs::catalog());
+    let light = pai_ipc::settled::catalog_file(&pai_light::jobs::catalog());
     let mut settings = vec![json!({
         "name": SET_SETTING,
         "description": pai_msgs::Setting::description(),

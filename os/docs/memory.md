@@ -1301,8 +1301,7 @@ both.
 With `"on":"2026-10-24"` (#1693, the voice's `PAI_MEMORY_EVENTS`), the
 kept thing has that day (`event_days`) when it is a real day from the
 local day of `at_unix_ms` to 60 days after it; any other `on` is dropped
-and the thing kept undated. A dated kept thing is given by `follow_up` with
-`events`, once, after its day. The legacy store ignores it.
+and the thing kept undated. The legacy store ignores it.
 With `"profile":true` (the voice's `PAI_MEMORY_PROFILE`; the owner profile
 idea of [memory-tiers](memory-tiers.md), adapted), `session_open` fills the
 note with preferences and kept facts first, in at most 600 bytes, then the
@@ -2941,12 +2940,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `a_forget_runs_on_its_own_lines_words_never_the_next_line` and
     `the_forget_function_says_a_named_thing_is_forgotten_by_its_name`;
     `days_protocol::tests::kept_with_observations_lists_the_persons_current_observations_too`;
-    `crates/memory/tests/voice_forget_named.rs`, the guard and the
-    client against the real store on the product's switches (Twelve's case
-    in English and Vietnamese, another person's and the room's colour
-    untouched, "forget that" after a keep);
-    `voice_forget::forget_my_favourite_colour_leaves_the_wedding_kept_in_the_same_conversation`,
-    Twelve's case with forget-all on; and
+    `days_protocol::tests::what_the_talk_forgets_goes_with_the_talk_about_it_and_the_rest_stays`,
+    the forget as `pai-mind` asks it; and
     `crates/memory/tests/forget_shared_exchange.rs`, the store with
     forget-all's sources: the colour and the wedding share an exchange,
     and forgetting either leaves the other (the third reviewer's probe on
@@ -3179,19 +3174,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
       conversation's turns are dropped from what the next `remember` sends,
       since they may be gone and journalling has stopped. So a thing
       remembered next is kept, not refused for ids the store no longer has
-      (Second on #2003;
-      `voice_forget::after_forgetting_the_next_thing_remembered_is_kept`).
+      (Second on #2003).
     - **Unchanged:** without the switch, `remember` is as before, and so is
       the room's rule: `forget_everything` empties only the known person's
       own scope, never the room's (#1723).
-    - **Tests:** `days::a_kept_thing_goes_with_the_conversation_it_came_up_in_and_nothing_else`
-      and `voice_forget::forget_that_removes_the_conversation_a_kept_thing_came_up_in`
-      (the voice's client against the real store: the turn goes, an earlier
-      conversation stays).
+    - **Tests:** `days::a_kept_thing_goes_with_the_conversation_it_came_up_in_and_nothing_else`.
   - Tests: `remember::tests::with_the_switch_what_recall_gave_and_everything_can_be_forgotten`
-    (requests and scopes, the switch off), and `crates/memory/tests/voice_forget.rs`
-    (through the voice's Days client against the real store: what recall
-    gave goes and something else stays; everything goes, journal included).
+    (requests and scopes, the switch off).
 
 - **Recall's second version** (#2176, recall's second version, with
   the Days client only; off unless set; both voice routes; on in the
@@ -3729,10 +3718,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember::noted::tests::the_line_says_each_field_in_counts_and_yes_or_no` and
     `second_provider::tests::a_turns_tools_are_journalled_by_name_and_count_never_words`;
     since and until: `remember::tests::recall_tells_since_and_until_in_words_and_history_only_when_asked`,
-    `remember::tests::history_is_asked_only_for_the_persons_own_scope_with_the_switch`
-    and `tests/voice_since_until.rs` (the real store: violet, then green by
-    `replaces`; the room's own recall gives its history, a known person's
-    never the room's: `the_rooms_scope_gives_its_own_history_only_to_its_own_recall`).
+    `remember::tests::history_is_asked_only_for_the_persons_own_scope_with_the_switch`.
 
 - **Forgetting what a thing was about** (#2176, always on with the Days
   client; both voice routes; in the product since 4 Nov, after lamp-06c1's
@@ -3870,11 +3856,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `forget_about_in_the_room_reaches_only_what_this_session_had`,
     `forget_about_for_someone_known_tells_of_the_rooms_from_before`,
     `forget_about_that_stops_part_way_says_some_may_be_forgotten` and
-    `without_the_about_switch_forget_is_as_before`. And
-    `crates/memory/tests/voice_forget_about.rs`, the voice's client against
-    the real store: both bicycle things go, coffee stays, another person's
-    bicycle stays; in the room's, what this conversation kept goes, matched
-    without accents, and one kept by an earlier session stays.
+    `without_the_about_switch_forget_is_as_before`.
   - **`conversation_end` refused after a forget:** on lamp-06c1 at 14:28
     the `conversation_end` right after `forget_last` was refused
     `bad_request`. The conversation's exchanges were linked to the coffee
@@ -3948,11 +3930,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     a piece closed at 64 and with room lines a face adopts. A long talk
     ended by a restart keeps what its folds observed before it. The journal
     has counts only. Off, the end is byte for byte as before. Tests:
-    `crates/memory/tests/voice_observe_folds.rs` (the real store, a scripted
-    model: each fold once, the end only the rest, the most of 6, another
-    scope's fold and a line never journalled left out, a forget in the talk);
-    `crates/memory/tests/voice_observe_fold_busy.rs` (a fold closed with the
-    pass busy is sent again at the end);
     `remember::tests::a_fold_gives_its_exchanges_once_and_the_end_only_the_rest`,
     `remember::tests::without_a_model_a_fold_sends_nothing_and_the_end_is_as_before`.
   - **The model:** the second route's own DeepSeek model, thinking off, on
@@ -3974,52 +3951,11 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     refused and why.
   - **Privacy:** with it on, each conversation's text leaves the lamp once
     more, to the same model ([service-privacy.md](service-privacy.md)).
-  - **Tests:** `crates/memory/tests/voice_observe.rs` (the voice's client,
-    the real store, a scripted model: kept, then closed with nothing);
+  - **Tests:**
     `days::an_empty_result_closes_the_job_with_nothing_kept_and_frees_its_place`;
     `remember::tests::the_observation_pass_reads_only_the_models_one_json_object`;
     `second_provider::worker::memory_observer` (DeepSeek asked without
     thinking, a streamed answer read).
-  - **Before it's on: the dry run** (#1693 (4)), against the first builder's
-    bar (under 1 in 10 kept wrongly, none intrusive). It's run on the Mac
-    doing the labelling, on a copy of a lamp's store, with the person's yes:
-    ```sh
-    pai-voice-eval observe-dry --store memory-days.sqlite3 --out NEW_DIR --key-file deepseek.key
-    ```
-    - **The copy:** it copies the store (with its `-wal` and `-shm`) into
-      `NEW_DIR/store`, never opening the given one for writing.
-    - **The conversations:** it cuts the journal as the voice does (45 s
-      apart, another person, or 64 sources, as the voice's pieces are).
-      Each goes through the lamp's own
-      path: the store's `conversation_end`, the pass's prompt and DeepSeek
-      client (`second_provider::worker::observer_at`), and the store's
-      `tidy_apply`, which keeps or refuses as on the lamp. A `replaces` the
-      model writes is dropped first, as the lamp drops it, and with no
-      session shown nothing is retired (`as_the_lamp_sends`, the
-      reviewer-lead's P3 on #3853).
-    - **What it prints:** counts (conversations, proposed, kept by category,
-      refused by code, the model giving nothing) and the model's median and
-      p90 ms. It prints no words.
-    - **The labels:** what was said and proposed goes only to
-      `NEW_DIR/labels.jsonl` (0600), one line per conversation, each proposal
-      with `"mark": "right | wrong | intrusive"` for a person to fill in.
-    - **Afterwards:** the copy is removed at the end.
-    - **Made-up conversations** (the first builder's 01:36): run the tool
-      with `--conversations crates/voice-eval/observe/synthetic-20.json` in
-      place of `--store`. The 20 conversations are synthetic: ten with
-      something worth keeping, eight with nothing, and two with health or
-      money said in passing. They are built into the run's own store, each
-      ten minutes apart. The pass's results are scored against what each
-      should keep. Each thing kept counts once: rightly if it carries the
-      conversation's word as a whole word, wrongly if not. The score also
-      gives conversations missed and their share of those worth keeping
-      (`missed_of_worth`), intrusive things kept, and whether the bar
-      passes (`passes_wrong_and_intrusive`: under 1 in 10 kept wrongly,
-      none intrusive; it says nothing of what was missed). A `--gap-seconds`
-      or `--limit` that doesn't give the set back one for one is refused.
-    - **Tests:** `observe_dry::tests`: the cut, a whole run on a seeded copy
-      with a scripted model, kept and nothing, and the given store byte for
-      byte unchanged.
   - **A past day on a scratch copy of a memory (probe):** `pai-voice
     probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH
     --person ID --day YYYY-MM-DD` runs the voice's own pass over a known
@@ -5209,11 +5145,7 @@ people's full threads, 8,000-byte character); the open itself is a network
 round trip not measured on the host. During it what is said is not heard,
 which is why it happens only between turns. Not shown: a lamp run.
 
-Not shown: anything on a lamp. The host test
-`crates/memory/tests/it/voice_people.rs` plays two known people and the room
-against the real store in both modes: each is answered from their own and
-the room's, never from the other's, their exchanges are journalled and
-found in their own scope only, and one forgetting leaves the other's.
+Not shown: anything on a lamp.
 Known limits: who is at the lamp is the eyes' word, not proven (the store
 calls a person's snapshot "caller-supplied person; identity not verified");
 someone the eyes do not see, beside someone known, is journalled as them;
@@ -5338,22 +5270,10 @@ facts stay `remember`.
 - The exchange in which a rule was kept, forgotten or listed stays out of
   the journal, like `remember` and `forget`.
 
-Host test: `crates/memory/tests/it/voice_people.rs`
-(`days_a_rule_is_told_in_the_next_session_to_that_person_only_until_it_is_forgotten`)
-keeps Minh's rule through the real Days store, tells it in Minh's next
-session and never in Sam's or the room's, lists it, does not return it
-from a recall, refuses Sam's attempt to forget it and forgets it for Minh.
-Beside it: two rules, the first taken back by its number and the second
-left, with no number, 0, -1, a word and a number not theirs removing
-nothing; six rules kept and all told and listed, a seventh refused, also
-with eight keep_rule calls at once; an answer under a rule journalled with
-its rule_ids and recalled the next day, gone when the rule is forgotten
-while an answer from before the rule and another person's stay, nothing
-journalled after the forget in that worker, and a fresh worker journalling
-again; and the store refusing another person's rule IDs.
-Known limits: whether the model calls `keep_rule` for a spoken correction
-is not shown on the host; a `forget_all`
-for one person must also name their `r-` scope (no caller sends one today).
+Host tests: `days::a_line_never_links_another_persons_wish_nor_a_thing_kept` (`tests/it`) and the
+`asked` ones in `src/server/services/tests.rs`.
+Known limit: a `forget_all` for one person must also name their `r-` scope
+(no caller sends one today).
 
 ### Played on the lamp
 

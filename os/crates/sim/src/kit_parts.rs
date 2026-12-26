@@ -1,7 +1,7 @@
 //! The lamp's own small services the kit's programs read, beside a `--kit` lamp as the container's entrypoint starts them
 //! (`tools/virtual-lamp/entrypoint.sh`): pai-schedule (timers and reminders), pai-expression (`expression/state`) and
 //! pai-controls (`controls/state`). Each is the product's binary with the product unit's switches, if it is beside
-//! pai-sim; what this computer cannot give is left out, in `LEFT_OUT`. None of them ends the lamp by ending.
+//! pai-sim; what this computer has otherwise is in `units::OTHERWISE`. None of them ends the lamp by ending.
 use crate::brain::MIND_PROGRAM;
 use std::{
     io,
@@ -10,23 +10,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// pai-schedule.service's switches.
-const SCHEDULE: &[(&str, &str)] = &[];
-/// pai-expression.service's switches, less `LEFT_OUT`.
-#[cfg(test)]
-const EXPRESSION: &[(&str, &str)] = &[];
-/// The units' switches a desktop lamp does not set, as the container does not: unplugging is set on four parts
-/// together.
-#[cfg(test)]
-const LEFT_OUT: &[&str] = &["PAI_UNPLUG"];
-
 /// pai-body takes pai-expression's moves only with this (pai-body.service).
 pub const BODY: (&str, &str) = ("PAI_EXPRESSION_BODY", "on");
 pub const EXPRESSION_PROGRAM: &str = "pai-expression";
 const SCHEDULE_PROGRAM: &str = "pai-schedule";
-
-/// pai-memory's switches, as its product unit sets them and the container's entrypoint runs it.
-const MEMORY: &[(&str, &str)] = &[("PAI_MEMORY_TIERS", "shadow")];
 
 /// Whether `--full` was given: memory runs beside the lamp (native-sim.sh fetches it).
 pub fn full(args: &[String]) -> bool {
@@ -73,7 +60,7 @@ pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Pa
             name,
             program,
             args,
-            env: MEMORY,
+            env: &[],
         }],
         Vec::new(),
     ))
@@ -178,7 +165,7 @@ pub fn light(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
-/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`, pai-voice's `gate_senses`):
+/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`):
 /// without the gate beside it the voice would never hear, so `--real-voice` is refused in these words, as a missing
 /// pai-controls is.
 pub fn gate_for_real_voice(bin: &Path) -> Result<(), String> {
@@ -234,7 +221,7 @@ pub fn judge(bin: &Path, bus_root: &Path, listen: SocketAddr) -> Result<Part, St
             "--listen",
             &listen.to_string(),
         ]),
-        env: crate::brain::MIND_ENVIRONMENT,
+        env: &[],
     })
 }
 
@@ -266,7 +253,7 @@ pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
             "--acts",
             &beside("pai-acts-added"),
         ]),
-        env: &[("PAI_PRIVATE_ROOM", "on")],
+        env: &[],
     })
 }
 
@@ -394,12 +381,7 @@ pub fn parts(
     // `--clock-boot-id`): every reader of `schedule/due` runs on that clock and passes over a value stamped on
     // another boot, so a due reminder was never said. Its store, due times and `schedule/call` stay on the host's.
     crate::brain::skills_on_scene_clock(&mut schedule, crate::brain::scene_clock(dir).as_deref());
-    add(
-        SCHEDULE_PROGRAM,
-        "timers and reminders are",
-        schedule,
-        SCHEDULE,
-    );
+    add(SCHEDULE_PROGRAM, "timers and reminders are", schedule, &[]);
 
     // pai-expression is started by pai-sim itself (`kit::expression`): the pai-sim that runs the kit, not these parts.
 
@@ -439,28 +421,7 @@ mod tests {
     }
 
     #[test]
-    fn each_part_has_its_units_switches_and_the_rest_are_named_as_left_out() {
-        for (unit, given) in [
-            (
-                include_str!("../../../deploy/product/pai-schedule.service"),
-                SCHEDULE,
-            ),
-            (
-                include_str!("../../../deploy/product/pai-expression.service"),
-                EXPRESSION,
-            ),
-        ] {
-            let unit = switches(unit);
-            for switch in given {
-                assert!(unit.contains(switch), "{switch:?} differs from the unit");
-            }
-            for (name, _) in unit {
-                assert!(
-                    given.iter().any(|(given, _)| *given == name) || LEFT_OUT.contains(&name),
-                    "{name} is a new switch of a unit: give it to the part or name it in LEFT_OUT"
-                );
-            }
-        }
+    fn the_body_takes_the_expressions_moves_as_its_unit_says() {
         let body = switches(include_str!("../../../deploy/product/pai-body.service"));
         assert!(body.contains(&BODY));
     }
@@ -512,8 +473,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// The world view starts as its product unit starts it, on the lamp's bus, and only when its binary is there. A switch
-    /// the unit gains has to be given to the part here too.
+    /// The world view starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
     #[test]
     fn the_world_view_starts_as_its_unit_does_when_its_binary_is_there() {
         let dir = folder("world");
@@ -533,10 +493,6 @@ mod tests {
         assert!(
             start.ends_with("pai-world --zone system --bus-root /run/pai-bus"),
             "the unit starts pai-world otherwise now: {start}"
-        );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-world's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -565,10 +521,6 @@ mod tests {
             start.ends_with("pai-attention --bus-root /run/pai-bus"),
             "the unit starts pai-attention otherwise now: {start}"
         );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-attention's unit has a switch now: give it to the part"
-        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -595,10 +547,6 @@ mod tests {
         assert!(
             start.ends_with("pai-posture --bus-root /run/pai-bus"),
             "the unit starts pai-posture otherwise now: {start}"
-        );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-posture's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -668,10 +616,6 @@ mod tests {
             start.ends_with("pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate"),
             "the unit starts pai-gate otherwise now: {start}"
         );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-gate's unit has a switch now: give it to the part"
-        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -689,17 +633,6 @@ mod tests {
         assert_eq!(
             part.args,
             ["--bus-root", bus.as_str(), "--listen", "127.0.0.1:18455"]
-        );
-        let unit = include_str!("../../../deploy/product/pai-mind.service");
-        // The region and the installed lines are files the unit is handed: a virtual lamp has the shipped lines and its own zone.
-        let left_out = [
-            ("PAI_REGION_FILE", "%d/region"),
-            ("PAI_CARE_LINES_FILE", "%d/care-lines"),
-        ];
-        assert_eq!(
-            switches(unit),
-            [&left_out, part.env].concat(),
-            "pai-mind's unit has another switch now: give it to the part"
         );
         let source = include_str!("../../mind/src/main.rs");
         assert!(source.contains("\"--listen\""));
@@ -759,7 +692,6 @@ mod tests {
         assert_eq!(part.args[..2], ["--bus-root", bus.as_str()]);
         let more: Vec<_> = part.args[2..].iter().step_by(2).collect();
         assert_eq!(more, ["--acts-in", "--acts"]);
-        assert_eq!(part.env, [("PAI_PRIVATE_ROOM", "on")]);
         let unit = include_str!("../../../deploy/product/pai-act.service");
         let start = unit
             .lines()
@@ -770,19 +702,6 @@ mod tests {
                 "pai-act --bus-root /run/pai-bus --acts-in /run/pai-acts --acts /var/lib/pai-acts --acts-socket /run/pai-act-run/run.sock"
             ),
             "the unit starts pai-act otherwise now: {start}"
-        );
-        // Where it notes what held its loop is a folder of a lamp's `/run`: a virtual lamp's isn't told one.
-        // The country and the owner's copy of the lines with a place to turn are root's files on a lamp:
-        // without them it goes by the time zone and the shipped lines.
-        let left_out = [
-            ("PAI_REGION_FILE", "%d/region"),
-            ("PAI_CARE_LINES_FILE", "%d/care-lines"),
-            ("PAI_STALLS_DIR", "/run/pai-acts"),
-        ];
-        assert_eq!(
-            switches(unit),
-            [part.env, &left_out].concat(),
-            "pai-act's unit has another switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

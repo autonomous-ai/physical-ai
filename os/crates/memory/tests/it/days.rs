@@ -3,8 +3,8 @@
 use pai_memory::{
     Options, Person, Store,
     days::{
-        DATABASE, Days, FOLLOW_UP_OFFERS, NOTE_BYTES, PROFILE_BYTES, RECALL_SOURCES, RICH_FACTS,
-        RICH_NOTE_BYTES, RICH_NOTE_MOST, ROOM_NOTE_MOST_FACTS, note_cap,
+        DATABASE, Days, NOTE_BYTES, PROFILE_BYTES, RECALL_SOURCES, RICH_FACTS, RICH_NOTE_BYTES,
+        RICH_NOTE_MOST, ROOM_NOTE_MOST_FACTS, note_cap,
     },
     days_protocol,
     store::{Ask, Entry, Kind},
@@ -1141,6 +1141,23 @@ fn session_and_pending_job_limits_are_bounded_and_released_without_duplicate_wor
     assert!(store.conversation_end(&room, "overflow", &[source]).is_ok());
 }
 
+/// A line names only the wishes of whoever said it, and only wishes.
+#[test]
+fn a_line_never_links_another_persons_wish_nor_a_thing_kept() {
+    let scratch = Scratch::new("wish-links");
+    let mut store = scratch.open(30, NOW);
+    let (minh, sam) = (person("p-0123456789abcdef"), person("p-fedcba9876543210"));
+    let wishes = minh.rules().unwrap();
+    store
+        .remember(&wishes, NOW, "Address them as Orchid.")
+        .unwrap();
+    store.remember(&minh, NOW, "locker 417").unwrap();
+    for (who, wish, taken) in [(&sam, 1, false), (&minh, 2, false), (&minh, 1, true)] {
+        let line = store.append_ruled(who, NOW, "hi", "hello", &[], &[wish]);
+        assert_eq!(line.is_ok(), taken, "{wish} {line:?}");
+    }
+}
+
 #[test]
 fn forgetting_everything_preserves_invalidated_snapshots_until_the_caller_closes_them() {
     for all_people in [false, true] {
@@ -1722,85 +1739,6 @@ fn thread(store: &mut Days, person: &Person, now: u64, text: &str) -> u64 {
     store.tidy_apply(person, &job.job, &out).unwrap()[0]
 }
 
-/// #1693 (3): a known person's open thread is given once to ask about,
-/// not on the day it was said, not when too old, at most one a day, never
-/// for the room, and forgetting it removes its record of being asked.
-#[test]
-fn a_follow_up_is_one_open_thread_given_once_a_day_and_never_for_the_room() {
-    let scratch = Scratch::new("follow-up");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let wedding = thread(&mut store, &minh, NOW, "Sister's wedding is on Saturday");
-    // The same conversation, an hour on: too fresh.
-    store.maintain(NOW + 3_600_000).unwrap();
-    assert_eq!(store.follow_up(&minh).unwrap(), None);
-    // The next morning: given, once.
-    store.maintain(NOW + DAY).unwrap();
-    let given = store.follow_up(&minh).unwrap().expect("one to ask about");
-    assert_eq!(given["id"], wedding);
-    assert_eq!(given["category"], "thread");
-    assert_eq!(given["text"], "Sister's wedding is on Saturday");
-    // Another open thread, old enough: not within the same day.
-    let commute = thread(&mut store, &minh, NOW + DAY, "Tired of the commute");
-    store.maintain(NOW + DAY + 7 * 3_600_000).unwrap();
-    assert_eq!(store.follow_up(&minh).unwrap(), None);
-    // A day on, the other one; the wedding is never given again.
-    store.maintain(NOW + 2 * DAY + 3_600_000).unwrap();
-    assert_eq!(store.follow_up(&minh).unwrap().unwrap()["id"], commute);
-    store.maintain(NOW + 4 * DAY).unwrap();
-    assert_eq!(store.follow_up(&minh).unwrap(), None);
-    // Too old: a thread from three weeks ago isn't given.
-    let mai = person("p-mai");
-    thread(&mut store, &mai, NOW + 4 * DAY, "Starting a new job");
-    store.maintain(NOW + 25 * DAY).unwrap();
-    assert_eq!(store.follow_up(&mai).unwrap(), None);
-    // Never the room's, nor a rules scope.
-    assert_eq!(
-        store.follow_up(&Person::everyone()).unwrap_err().code,
-        "bad_person"
-    );
-    assert_eq!(
-        store.follow_up(&person("r-minh")).unwrap_err().code,
-        "bad_person"
-    );
-    // Forgetting the thread removes its follow-up row with it.
-    assert!(store.forget(&minh, wedding).unwrap() > 0);
-    drop(store);
-    let connection = Connection::open(scratch.0.join(DATABASE)).unwrap();
-    let rows: u64 = connection
-        .query_row(
-            "SELECT count(*) FROM follow_ups WHERE person='p-minh'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(rows, 1, "only the commute's row is left");
-}
-
-/// The protocol's `follow_up`: answered for a person, refused for the room.
-#[test]
-fn the_follow_up_request_answers_for_a_person_and_refuses_the_room() {
-    let scratch = Scratch::new("follow-up-protocol");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let id = thread(&mut store, &minh, NOW, "Sister's wedding is on Saturday");
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-minh"}),
-        NOW + DAY,
-    );
-    assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(answer["follow_up"]["id"], id);
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-minh"}),
-        NOW + 3 * DAY,
-    );
-    assert_eq!(answer, json!({"ok":true,"follow_up":null}));
-    let (answer, _) = request(&mut store, json!({"op":"follow_up"}), NOW + 3 * DAY);
-    assert_eq!(answer["ok"], false, "{answer}");
-}
-
 /// Monday 2026-10-19, noon UTC (the tests' lamp keeps UTC).
 const MONDAY: u64 = NOW + 6 * DAY;
 
@@ -1845,522 +1783,6 @@ fn event_rows(scratch: &Scratch) -> u64 {
         .unwrap()
         .query_row("SELECT count(*) FROM event_days", [], |r| r.get(0))
         .unwrap()
-}
-
-/// #1693: with `events`, a wedding on Saturday, said on Monday, is not
-/// asked about before it or on its day, is asked about on Sunday with its
-/// day, and never again.
-#[test]
-fn an_event_is_asked_about_after_its_day_once() {
-    let scratch = Scratch::new("event-after");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let id = wedding(&mut store, &minh);
-    // Tuesday, Wednesday, Friday, Saturday noon and Saturday's last minute.
-    for at in [
-        MONDAY + DAY,
-        MONDAY + 2 * DAY,
-        MONDAY + 4 * DAY,
-        MONDAY + 5 * DAY,
-        MONDAY + 5 * DAY + 12 * 3_600_000 - 60_000,
-    ] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&minh, true).unwrap(), None, "{at}");
-    }
-    // Sunday the 25th, just after midnight.
-    store.maintain(MONDAY + 5 * DAY + 12 * 3_600_000).unwrap();
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap(),
-        Some(
-            json!({"id":id,"category":"thread","text":"Sister's wedding is on Saturday","on":"2026-10-24"})
-        )
-    );
-    for at in [MONDAY + 8 * DAY, MONDAY + 12 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&minh, true).unwrap(), None, "{at}");
-    }
-}
-
-/// A due dated one comes before a newer undated one; the undated one is
-/// given the next day, by its own rules.
-#[test]
-fn a_due_event_comes_before_a_newer_undated_thread() {
-    let scratch = Scratch::new("event-first");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let id = wedding(&mut store, &minh);
-    let commute = thread(&mut store, &minh, MONDAY + 5 * DAY, "Tired of the commute");
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap().unwrap()["id"],
-        id
-    );
-    store.maintain(MONDAY + 7 * DAY + 3_600_000).unwrap();
-    let given = store.follow_up_with(&minh, true).unwrap().unwrap();
-    assert_eq!(given["id"], commute);
-    assert_eq!(given.get("on"), None, "an undated one has no day");
-}
-
-/// Fourteen days after its day is the last it is asked about; fifteen, never.
-#[test]
-fn an_event_is_not_asked_about_fifteen_days_after_it() {
-    let scratch = Scratch::new("event-late");
-    let mut store = scratch.open(60, NOW);
-    let (minh, mai) = (person("p-minh"), person("p-mai"));
-    wedding(&mut store, &minh);
-    let hers = wedding(&mut store, &mai);
-    // The 24th, plus 14 days: 2026-11-07, still asked about.
-    store.maintain(MONDAY + 19 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_with(&mai, true).unwrap().unwrap()["id"],
-        hers
-    );
-    // Plus 15 days: 2026-11-08.
-    store.maintain(MONDAY + 20 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&minh, true).unwrap(), None);
-}
-
-/// A dated follow-up is given only in the scope that kept it: never to
-/// another person, nor to the room, even when due; once to its own.
-#[test]
-fn an_event_is_given_only_to_the_person_who_said_it() {
-    let scratch = Scratch::new("event-scope");
-    let mut store = scratch.open(30, NOW);
-    let (minh, mai) = (person("p-minh"), person("p-mai"));
-    let id = wedding(&mut store, &minh);
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&mai, true).unwrap(), None);
-    assert_eq!(
-        store
-            .follow_up_with(&Person::everyone(), true)
-            .unwrap_err()
-            .code,
-        "bad_person"
-    );
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","events":true}),
-        MONDAY + 6 * DAY,
-    );
-    assert_eq!(answer["ok"], false, "{answer}");
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap().unwrap()["id"],
-        id
-    );
-    store.maintain(MONDAY + 8 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&minh, true).unwrap(), None);
-    assert_eq!(store.follow_up_with(&mai, true).unwrap(), None);
-}
-
-fn offer_rows(scratch: &Scratch) -> u64 {
-    Connection::open(scratch.0.join(DATABASE))
-        .unwrap()
-        .query_row("SELECT count(*) FROM follow_up_offers", [], |r| r.get(0))
-        .unwrap()
-}
-
-/// #1693 (the first builder on #2602, 22 Oct 09:4x): with `until_asked`, a
-/// dated one is given without being marked asked, so a session where the
-/// lamp never asked is followed by another offer on a later day, at most
-/// one a day; once the voice says the lamp asked, never again. Only its own
-/// person marks it, and only once.
-#[test]
-fn a_dated_one_given_until_asked_is_offered_again_until_marked_asked() {
-    let scratch = Scratch::new("event-until-asked");
-    let mut store = scratch.open(30, NOW);
-    let (minh, mai) = (person("p-minh"), person("p-mai"));
-    let id = wedding(&mut store, &minh);
-    let offered = json!({"id":id,"category":"thread","text":"Sister's wedding is on Saturday","on":"2026-10-24","until_asked":true});
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_until_asked(&minh, true, true).unwrap(),
-        Some(offered.clone())
-    );
-    // The same day, a later session: one a day.
-    store.maintain(MONDAY + 6 * DAY + 3_600_000).unwrap();
-    assert_eq!(
-        store.follow_up_until_asked(&minh, true, true).unwrap(),
-        None
-    );
-    // The next day, not asked yet: offered again.
-    store.maintain(MONDAY + 7 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_until_asked(&minh, true, true).unwrap(),
-        Some(offered)
-    );
-    assert!(!store.follow_up_asked(&mai, id).unwrap(), "not hers");
-    assert!(store.follow_up_asked(&minh, id).unwrap());
-    assert!(!store.follow_up_asked(&minh, id).unwrap(), "once");
-    for at in [MONDAY + 8 * DAY, MONDAY + 9 * DAY, MONDAY + 12 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, true, true).unwrap(),
-            None,
-            "{at}"
-        );
-    }
-}
-
-/// A dated one the lamp is never heard asking about is offered in at most
-/// `FOLLOW_UP_OFFERS` sessions, each on its own day: the last is recorded
-/// as given, as without `until_asked`, and carries no `until_asked`.
-#[test]
-fn a_dated_one_never_asked_is_offered_at_most_three_times() {
-    let scratch = Scratch::new("event-offers");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let id = wedding(&mut store, &minh);
-    assert_eq!(FOLLOW_UP_OFFERS, 3);
-    let held = json!(true);
-    for (day, until_asked) in [(6, Some(&held)), (7, Some(&held)), (8, None)] {
-        store.maintain(MONDAY + day * DAY).unwrap();
-        let given = store
-            .follow_up_until_asked(&minh, true, true)
-            .unwrap()
-            .expect("offered");
-        assert_eq!(given["id"], id, "day {day}");
-        assert_eq!(given.get("until_asked"), until_asked, "day {day}");
-    }
-    assert!(
-        !store.follow_up_asked(&minh, id).unwrap(),
-        "already recorded"
-    );
-    for at in [MONDAY + 9 * DAY, MONDAY + 10 * DAY, MONDAY + 15 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, true, true).unwrap(),
-            None,
-            "{at}"
-        );
-    }
-}
-
-/// #1693 (the first builder on #2602, 22 Oct 13:1x, after lamp-06c1 on 22
-/// Oct: an undated thread was told at "good morning", recorded as given,
-/// and never asked): with `until_asked`, an undated thread takes the dated
-/// one's path, with `events` or without. Given, it is offered, not
-/// recorded; the same day, nothing; the next day, offered again; once the
-/// voice says the lamp asked, recorded and never again.
-#[test]
-fn an_undated_thread_given_until_asked_is_offered_again_until_asked() {
-    for events in [false, true] {
-        let scratch = Scratch::new(&format!("thread-until-asked-{events}"));
-        let mut store = scratch.open(30, NOW);
-        let minh = person("p-minh");
-        let commute = thread(&mut store, &minh, NOW, "Tired of the commute");
-        let offered = json!({"id":commute,"category":"thread","text":"Tired of the commute","until_asked":true});
-        store.maintain(NOW + DAY).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, events, true).unwrap(),
-            Some(offered.clone()),
-            "events {events}"
-        );
-        assert_eq!(
-            follow_up_rows(&scratch, "p-minh"),
-            0,
-            "told, not asked: not counted"
-        );
-        assert_eq!(offer_rows(&scratch), 1);
-        store.maintain(NOW + DAY + 3_600_000).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, events, true).unwrap(),
-            None,
-            "one a day"
-        );
-        store.maintain(NOW + 2 * DAY).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, events, true).unwrap(),
-            Some(offered),
-            "the next session, offered again"
-        );
-        assert!(store.follow_up_asked(&minh, commute).unwrap());
-        assert_eq!(follow_up_rows(&scratch, "p-minh"), 1, "asked: counted");
-        for at in [NOW + 3 * DAY, NOW + 4 * DAY, NOW + 8 * DAY] {
-            store.maintain(at).unwrap();
-            assert_eq!(
-                store.follow_up_until_asked(&minh, events, true).unwrap(),
-                None,
-                "{at}"
-            );
-        }
-    }
-}
-
-/// An undated thread the lamp is never heard asking about is offered in at
-/// most `FOLLOW_UP_OFFERS` sessions, each on its own day, as a dated one:
-/// the last is recorded as given and carries no `until_asked`.
-#[test]
-fn an_undated_thread_never_asked_is_offered_at_most_three_times() {
-    for events in [false, true] {
-        let scratch = Scratch::new(&format!("thread-offers-{events}"));
-        let mut store = scratch.open(30, NOW);
-        let minh = person("p-minh");
-        let commute = thread(&mut store, &minh, NOW, "Tired of the commute");
-        let held = json!(true);
-        for (day, until_asked) in [(1, Some(&held)), (2, Some(&held)), (3, None)] {
-            store.maintain(NOW + day * DAY).unwrap();
-            let given = store
-                .follow_up_until_asked(&minh, events, true)
-                .unwrap()
-                .expect("offered");
-            assert_eq!(given["id"], commute, "day {day}");
-            assert_eq!(given.get("until_asked"), until_asked, "day {day}");
-        }
-        assert_eq!(
-            follow_up_rows(&scratch, "p-minh"),
-            1,
-            "the last offer is recorded"
-        );
-        assert!(!store.follow_up_asked(&minh, commute).unwrap());
-        for at in [NOW + 4 * DAY, NOW + 5 * DAY, NOW + 9 * DAY] {
-            store.maintain(at).unwrap();
-            assert_eq!(
-                store.follow_up_until_asked(&minh, events, true).unwrap(),
-                None,
-                "{at}"
-            );
-        }
-    }
-}
-
-/// Without `until_asked` (the voice's `PAI_MEMORY_THREADS` off never asks
-/// at all), an undated thread is recorded when given, as before, and no
-/// offer is kept.
-#[test]
-fn without_until_asked_an_undated_thread_is_recorded_when_given() {
-    for events in [false, true] {
-        let scratch = Scratch::new(&format!("thread-not-held-{events}"));
-        let mut store = scratch.open(30, NOW);
-        let minh = person("p-minh");
-        let commute = thread(&mut store, &minh, NOW, "Tired of the commute");
-        store.maintain(NOW + DAY).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, events, false).unwrap(),
-            Some(json!({"id":commute,"category":"thread","text":"Tired of the commute"}))
-        );
-        assert_eq!(
-            (follow_up_rows(&scratch, "p-minh"), offer_rows(&scratch)),
-            (1, 0)
-        );
-        assert!(!store.follow_up_asked(&minh, commute).unwrap());
-        store.maintain(NOW + 2 * DAY).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, events, false).unwrap(),
-            None
-        );
-    }
-}
-
-/// The protocol: `follow_up` with `until_asked` and `follow_up_asked`;
-/// unknown fields refused, as every new operation's; a forget takes the
-/// offer with its entry (`ON DELETE CASCADE`).
-#[test]
-fn the_follow_up_asked_request_marks_and_a_forget_takes_the_offer() {
-    let scratch = Scratch::new("event-asked-protocol");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let id = wedding(&mut store, &minh);
-    let at = MONDAY + 6 * DAY;
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-minh","events":true,"until_asked":true}),
-        at,
-    );
-    assert_eq!(answer["follow_up"]["until_asked"], true, "{answer}");
-    assert_eq!(offer_rows(&scratch), 1);
-    let (answer, log) = request(
-        &mut store,
-        json!({"op":"follow_up_asked","person":"p-minh","id":id,"why":"x"}),
-        at,
-    );
-    assert_eq!(answer["ok"], false, "{answer}");
-    assert!(log.contains("bad_request"), "{log}");
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up_asked","person":"p-mai","id":id}),
-        at,
-    );
-    assert_eq!(answer, json!({"ok":true,"asked":false}));
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up_asked","person":"p-minh","id":id}),
-        at,
-    );
-    assert_eq!(answer, json!({"ok":true,"asked":true}));
-    assert!(store.forget(&minh, id).unwrap() >= 1);
-    assert_eq!(offer_rows(&scratch), 0);
-}
-
-/// The first builder on #2602, 22 Oct 22:17: an offer whose session began
-/// with a request is taken back (`follow_up_unoffered`): not counted, so
-/// three offers are still made, each on its own day; the last one's record
-/// as given goes with it. Only its own person's, only while offered; one
-/// asked about is never taken back.
-#[test]
-fn an_offer_taken_back_is_not_counted() {
-    let scratch = Scratch::new("event-unoffered");
-    let mut store = scratch.open(30, NOW);
-    let (minh, mai) = (person("p-minh"), person("p-mai"));
-    let id = wedding(&mut store, &minh);
-    assert!(
-        !store.follow_up_unoffered(&minh, id).unwrap(),
-        "never offered"
-    );
-    let held = json!(true);
-    // Day 6 offered and taken back, day 7 offered and taken back: the
-    // three offers are still to come, on days 8, 9 and 10.
-    for day in [6, 7] {
-        store.maintain(MONDAY + day * DAY).unwrap();
-        let given = store.follow_up_until_asked(&minh, true, true).unwrap();
-        assert_eq!(given.unwrap()["until_asked"], held, "day {day}");
-        assert!(!store.follow_up_unoffered(&mai, id).unwrap(), "not hers");
-        assert!(store.follow_up_unoffered(&minh, id).unwrap(), "day {day}");
-        assert!(!store.follow_up_unoffered(&minh, id).unwrap(), "once");
-        // Still one a day.
-        store.maintain(MONDAY + day * DAY + 3_600_000).unwrap();
-        assert_eq!(
-            store.follow_up_until_asked(&minh, true, true).unwrap(),
-            None
-        );
-    }
-    for (day, until_asked) in [(8, Some(&held)), (9, Some(&held)), (10, None)] {
-        store.maintain(MONDAY + day * DAY).unwrap();
-        let given = store
-            .follow_up_until_asked(&minh, true, true)
-            .unwrap()
-            .expect("offered");
-        assert_eq!(given.get("until_asked"), until_asked, "day {day}");
-    }
-    // The last, recorded as given, taken back: offered again the next day,
-    // and recorded again.
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up_unoffered","person":"p-minh","id":id}),
-        MONDAY + 10 * DAY,
-    );
-    assert_eq!(answer, json!({"ok":true,"unoffered":true}));
-    store.maintain(MONDAY + 11 * DAY).unwrap();
-    let given = store.follow_up_until_asked(&minh, true, true).unwrap();
-    assert_eq!(given.unwrap().get("until_asked"), None);
-    store.maintain(MONDAY + 12 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_until_asked(&minh, true, true).unwrap(),
-        None
-    );
-}
-
-/// The first builder on #2602, 22 Oct 22:17: one the lamp asked about is
-/// never taken back.
-#[test]
-fn an_offer_asked_about_is_not_taken_back() {
-    let scratch = Scratch::new("event-unoffered-asked");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let id = wedding(&mut store, &minh);
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert!(
-        store
-            .follow_up_until_asked(&minh, true, true)
-            .unwrap()
-            .is_some()
-    );
-    store.maintain(MONDAY + 6 * DAY + 60_000).unwrap();
-    assert!(store.follow_up_asked(&minh, id).unwrap());
-    assert!(!store.follow_up_unoffered(&minh, id).unwrap());
-    store.maintain(MONDAY + 7 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_until_asked(&minh, true, true).unwrap(),
-        None
-    );
-}
-
-/// #2894 (a read): a kept thing said again for a later day (`once`) loses
-/// its offers with its day, so the new day is offered afresh, the full
-/// `FOLLOW_UP_OFFERS` times; kept, a third offer would be its last.
-#[test]
-fn a_re_dated_event_is_offered_afresh() {
-    let scratch = Scratch::new("event-redated-offers");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    store.maintain(MONDAY).unwrap();
-    let (id, _) = store
-        .remember_on(
-            &minh,
-            MONDAY,
-            "Dentist on Friday",
-            &[],
-            true,
-            Some("2026-10-23"),
-        )
-        .unwrap();
-    for day in [5, 6] {
-        store.maintain(MONDAY + day * DAY).unwrap();
-        let given = store
-            .follow_up_until_asked(&minh, true, true)
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            (given["id"].as_u64(), &given["until_asked"]),
-            (Some(id), &json!(true))
-        );
-    }
-    store.maintain(MONDAY + 6 * DAY + 3_600_000).unwrap();
-    let (again, existing) = store
-        .remember_on(
-            &minh,
-            MONDAY + 6 * DAY + 3_600_000,
-            "Dentist on Friday",
-            &[],
-            true,
-            Some("2026-10-30"),
-        )
-        .unwrap();
-    assert_eq!((again, existing), (id, true));
-    assert_eq!(offer_rows(&scratch), 0);
-    store.maintain(MONDAY + 12 * DAY).unwrap();
-    let given = store
-        .follow_up_until_asked(&minh, true, true)
-        .unwrap()
-        .unwrap();
-    assert_eq!(given["on"], "2026-10-30");
-    assert_eq!(given["until_asked"], true, "offered afresh");
-}
-
-/// #2894 (a read): an offer adopted with its entry is the new person's:
-/// theirs to mark, never the room's.
-#[test]
-fn an_adopted_offer_is_the_new_persons_to_mark() {
-    let scratch = Scratch::new("event-adopted-offer");
-    let mut store = scratch.open(30, NOW);
-    let (room, minh) = (Person::everyone(), person("p-minh"));
-    store.maintain(MONDAY).unwrap();
-    let (id, _) = store
-        .remember_on(
-            &room,
-            MONDAY,
-            "Dentist on Friday",
-            &[],
-            false,
-            Some("2026-10-23"),
-        )
-        .unwrap();
-    // The room is never offered one; an offer is written here to see it move.
-    Connection::open(scratch.0.join(DATABASE))
-        .unwrap()
-        .execute(
-            "INSERT INTO follow_up_offers(rid,person,offers,offered_unix_ms) SELECT rid,'everyone',1,?2 FROM entries WHERE person='everyone' AND id=?1",
-            rusqlite::params![id, MONDAY],
-        )
-        .unwrap();
-    let moved = store.adopt(&room, &minh, &[id]).unwrap();
-    let new = moved.iter().find(|(old, _)| *old == id).unwrap().1;
-    let whose: String = Connection::open(scratch.0.join(DATABASE))
-        .unwrap()
-        .query_row("SELECT person FROM follow_up_offers", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(whose, "p-minh");
-    assert!(!store.follow_up_asked(&room, id).unwrap());
-    assert!(store.follow_up_asked(&minh, new).unwrap());
 }
 
 /// The event day kept for observation `id` of `person`'s, if any; `None`
@@ -2486,10 +1908,10 @@ fn a_past_event_day_keeps_the_observation_and_its_batch() {
 }
 
 /// An event 50 days out, never searched for, outlives the 30 unused days
-/// and its exchange's expiry, is asked about the day after it, and expires
-/// as usual once its follow-up window is over, its event day with it.
+/// and its exchange's expiry, and expires as usual 15 days after its day,
+/// its event day with it.
 #[test]
-fn an_event_far_off_is_kept_to_its_follow_up_window() {
+fn an_event_far_off_is_kept_until_two_weeks_after_it() {
     let scratch = Scratch::new("event-kept");
     let mut store = scratch.open(30, NOW);
     let minh = person("p-minh");
@@ -2511,66 +1933,13 @@ fn an_event_far_off_is_kept_to_its_follow_up_window() {
         "unused, expired"
     );
     assert_eq!(event_rows(&scratch), 1);
-    // Its day, then the day after it.
-    store.maintain(MONDAY + 50 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&minh, true).unwrap(), None);
-    store.maintain(MONDAY + 51 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap().unwrap()["id"],
-        id
-    );
-    // 14 days after its day, the last of its window: still kept.
+    // 14 days after its day: still kept.
     store.maintain(MONDAY + 64 * DAY).unwrap();
     assert!(has_observation(&scratch, &minh, id));
     // 15 days after: expired as unused, and its event day goes with it.
     store.maintain(MONDAY + 65 * DAY).unwrap();
     assert!(!has_observation(&scratch, &minh, id));
     assert_eq!(event_rows(&scratch), 0, "expiry clears event_days");
-}
-
-/// Without `events` (the switch turned off later), a dated thread is not
-/// asked about before its day is over; an undated one keeps its rules; the
-/// dated one is given after its day, with no `on`, and never again.
-#[test]
-fn without_events_an_event_is_not_asked_about_before_its_day() {
-    let scratch = Scratch::new("event-off");
-    let mut store = scratch.open(30, NOW);
-    let minh = person("p-minh");
-    let id = wedding(&mut store, &minh);
-    let commute = thread(&mut store, &minh, MONDAY, "Tired of the commute");
-    // Tuesday: the undated one, never the wedding to come.
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-minh"}),
-        MONDAY + DAY,
-    );
-    assert_eq!(answer["follow_up"]["id"], commute, "{answer}");
-    // Friday and Saturday, the day itself: nothing.
-    for at in [MONDAY + 4 * DAY, MONDAY + 5 * DAY] {
-        let (answer, _) = request(
-            &mut store,
-            json!({"op":"follow_up","person":"p-minh","events":false}),
-            at,
-        );
-        assert_eq!(answer, json!({"ok":true,"follow_up":null}), "{at}");
-    }
-    // Sunday: given by the old rules, with no `on`.
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-minh","events":false}),
-        MONDAY + 6 * DAY,
-    );
-    assert_eq!(
-        answer,
-        json!({"ok":true,"follow_up":{"id":id,"category":"thread","text":"Sister's wedding is on Saturday"}})
-    );
-    // With `events` over the protocol: it was given already.
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-minh","events":true}),
-        MONDAY + 8 * DAY,
-    );
-    assert_eq!(answer, json!({"ok":true,"follow_up":null}));
 }
 
 /// Forgetting by id, everything, or the person leaves no event day.
@@ -2605,51 +1974,12 @@ fn kept_on(store: &mut Days, person: &str, at: u64, text: &str, on: Option<&str>
 
 const KEPT_WEDDING: &str = "My sister's wedding is on Saturday.";
 
-/// #1693, `remember {on}`: a kept wedding on Saturday, said on Monday, is
-/// not given before Sunday, is given once on Sunday with its day, and
-/// never again.
-#[test]
-fn a_kept_thing_with_a_day_is_given_once_the_day_after_it() {
-    let scratch = Scratch::new("kept-on");
-    let mut store = scratch.open(30, MONDAY);
-    let minh = person("p-minh");
-    let id = kept_on(
-        &mut store,
-        "p-minh",
-        MONDAY,
-        KEPT_WEDDING,
-        Some("2026-10-24"),
-    );
-    assert_eq!(event_rows(&scratch), 1);
-    for at in [MONDAY + DAY, MONDAY + 4 * DAY, MONDAY + 5 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&minh, true).unwrap(), None, "{at}");
-    }
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap(),
-        Some(json!({"id":id,"category":"kept","text":KEPT_WEDDING,"on":"2026-10-24"}))
-    );
-    for at in [MONDAY + 7 * DAY + 3_600_000, MONDAY + 12 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&minh, true).unwrap(), None, "{at}");
-    }
-    // Without `events` a kept thing is never given, dated or not.
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-minh"}),
-        MONDAY + 13 * DAY,
-    );
-    assert_eq!(answer, json!({"ok":true,"follow_up":null}));
-}
-
 /// Kept without a day, or with a day the store can't take (past, over 60
-/// days out, not a date), it is kept undated and never given.
+/// days out, not a date), it is kept undated.
 #[test]
-fn a_kept_thing_without_a_good_day_is_never_given() {
+fn a_kept_thing_without_a_good_day_has_none() {
     let scratch = Scratch::new("kept-undated");
     let mut store = scratch.open(30, MONDAY);
-    let minh = person("p-minh");
     for on in [
         None,
         Some("2026-10-18"),
@@ -2660,15 +1990,6 @@ fn a_kept_thing_without_a_good_day_is_never_given() {
         kept_on(&mut store, "p-minh", MONDAY, KEPT_WEDDING, on);
     }
     assert_eq!(event_rows(&scratch), 0);
-    for at in [
-        MONDAY + DAY,
-        MONDAY + 2 * DAY,
-        MONDAY + 6 * DAY,
-        MONDAY + 10 * DAY,
-    ] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&minh, true).unwrap(), None, "{at}");
-    }
     // The furthest day it takes is 60 days out.
     kept_on(
         &mut store,
@@ -2680,13 +2001,12 @@ fn a_kept_thing_without_a_good_day_is_never_given() {
     assert_eq!(event_rows(&scratch), 1);
 }
 
-/// Replaced by a correction (#2510), its day is gone with it and nothing is
-/// given; a correction with its own day is given after that day.
+/// Replaced by a correction (#2510), its day is gone with it; a
+/// correction with its own day has that one.
 #[test]
 fn a_replaced_kept_thing_loses_its_day() {
     let scratch = Scratch::new("kept-replaced");
     let mut store = scratch.open(30, MONDAY);
-    let minh = person("p-minh");
     let old = kept_on(
         &mut store,
         "p-minh",
@@ -2701,10 +2021,6 @@ fn a_replaced_kept_thing_loses_its_day() {
     );
     assert_eq!(answer["replaced"], old, "{answer}");
     assert_eq!(event_rows(&scratch), 0, "the replaced one's day is gone");
-    for at in [MONDAY + 6 * DAY, MONDAY + 8 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&minh, true).unwrap(), None, "{at}");
-    }
     // A correction to a new day keeps that day, the old one's gone.
     let first = kept_on(
         &mut store,
@@ -2720,10 +2036,9 @@ fn a_replaced_kept_thing_loses_its_day() {
     );
     let new = answer["id"].as_u64().unwrap();
     assert_eq!(event_rows(&scratch), 1);
-    store.maintain(MONDAY + 11 * DAY).unwrap();
     assert_eq!(
-        store.follow_up_with(&minh, true).unwrap().unwrap()["id"],
-        new
+        day_of(&scratch, "p-minh", new).as_deref(),
+        Some("2026-10-29")
     );
 }
 
@@ -2784,8 +2099,6 @@ fn forgetting_a_kept_thing_removes_its_day() {
     );
     store.forget_person(&minh).unwrap();
     assert_eq!(event_rows(&scratch), 0, "forget_person");
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&minh, true).unwrap(), None);
 }
 
 /// A kept thing `once` finds again over the protocol at `at`, with `on`:
@@ -2813,224 +2126,18 @@ fn day_of(scratch: &Scratch, person: &str, id: u64) -> Option<String> {
         .unwrap()
 }
 
-/// Reviewer-lead P3 on #2680: a weekly "dentist on Friday" said again with
-/// `once` for a later Friday takes that day and is followed up once after
-/// it, as after the first; the same day changes nothing (an earlier one
-/// moves it, #4753: [`an_event_day_moves_earlier_or_later_when_restated_and_a_mention_keeps_it`]).
-#[test]
-fn a_weekly_kept_thing_said_again_for_a_later_day_is_followed_up_again() {
-    let scratch = Scratch::new("kept-weekly");
-    let mut store = scratch.open(30, MONDAY);
-    let minh = person("p-minh");
-    const DENTIST: &str = "Dentist on Friday.";
-    // Monday 19 October: Friday 23.
-    let id = kept_once_on(&mut store, MONDAY, DENTIST, "2026-10-23");
-    store.maintain(MONDAY + 5 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap().unwrap()["on"],
-        "2026-10-23"
-    );
-    // Sunday 25: next Friday, the 30th; the same kept thing.
-    assert_eq!(
-        kept_once_on(&mut store, MONDAY + 6 * DAY, DENTIST, "2026-10-30"),
-        id
-    );
-    assert_eq!(
-        day_of(&scratch, "p-minh", id).as_deref(),
-        Some("2026-10-30")
-    );
-    // Monday 26: the same day changes nothing.
-    assert_eq!(
-        kept_once_on(&mut store, MONDAY + 7 * DAY, DENTIST, "2026-10-30"),
-        id
-    );
-    assert_eq!(
-        day_of(&scratch, "p-minh", id).as_deref(),
-        Some("2026-10-30")
-    );
-    for at in [MONDAY + 7 * DAY, MONDAY + 10 * DAY, MONDAY + 11 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&minh, true).unwrap(), None, "{at}");
-    }
-    store.maintain(MONDAY + 12 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap(),
-        Some(json!({"id":id,"category":"kept","text":DENTIST,"on":"2026-10-30"}))
-    );
-    store.maintain(MONDAY + 14 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&minh, true).unwrap(), None);
-}
-
-/// Another person and the room never get a kept thing's day; the room's
-/// own dated kept thing is never given to anyone.
-#[test]
-fn a_kept_day_is_given_only_to_the_person_who_kept_it() {
-    let scratch = Scratch::new("kept-scope");
-    let mut store = scratch.open(30, MONDAY);
-    let (minh, mai) = (person("p-minh"), person("p-mai"));
-    let id = kept_on(
-        &mut store,
-        "p-minh",
-        MONDAY,
-        KEPT_WEDDING,
-        Some("2026-10-24"),
-    );
-    // The room's, said with no person.
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"remember","at_unix_ms":MONDAY,"text":"Party on Saturday.","on":"2026-10-24"}),
-        MONDAY,
-    );
-    assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(event_rows(&scratch), 2);
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&mai, true).unwrap(), None);
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","events":true}),
-        MONDAY + 6 * DAY,
-    );
-    assert_eq!(answer["ok"], false, "{answer}");
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap().unwrap()["id"],
-        id
-    );
-    store.maintain(MONDAY + 8 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&minh, true).unwrap(), None);
-    assert_eq!(store.follow_up_with(&mai, true).unwrap(), None);
-}
-
-/// What the room's scope holds: entries, event days and follow-up rows.
-fn room_rows(scratch: &Scratch) -> (u64, u64, u64) {
-    let connection = Connection::open(scratch.0.join(DATABASE)).unwrap();
-    let count = |sql: &str| -> u64 { connection.query_row(sql, [], |r| r.get(0)).unwrap() };
-    (
-        count("SELECT count(*) FROM entries WHERE person='everyone'"),
-        count(
-            "SELECT count(*) FROM event_days d JOIN entries e ON e.rid=d.rid WHERE e.person='everyone'",
-        ),
-        count("SELECT count(*) FROM follow_ups WHERE person='everyone'"),
-    )
-}
-
-/// `person`'s follow-up rows: the things they were asked about.
-fn follow_up_rows(scratch: &Scratch, person: &str) -> u64 {
-    Connection::open(scratch.0.join(DATABASE))
-        .unwrap()
-        .query_row(
-            "SELECT count(*) FROM follow_ups WHERE person=?1",
-            [person],
-            |r| r.get(0),
-        )
-        .unwrap()
-}
-
-/// #2807, the lamp run without a lamp: two remembered faces, A tells a
-/// dated event. After its day B talks first: B's note and follow-up have
-/// nothing of it, asking B marks nothing, and the room's scope holds none
-/// of it. Then A is asked once, and never again, nor is B.
-#[test]
-fn after_its_day_another_face_talking_first_is_never_asked_and_the_teller_is_once() {
-    let scratch = Scratch::new("event-teller");
-    let mut store = scratch.open(30, NOW);
-    let (a, b) = (person("p-minh"), person("p-mai"));
-    store.remember(&b, NOW, "Tea, no sugar").unwrap();
-    let id = wedding(&mut store, &a);
-    assert_eq!(room_rows(&scratch), (0, 0, 0), "told by A, kept as A's");
-    // Sunday, the day after: B talks first, more than once.
-    let sunday = MONDAY + 6 * DAY;
-    store.maintain(sunday).unwrap();
-    let theirs = store.session_open(&b, "b-sunday", NOTE_BYTES).unwrap();
-    assert!(theirs.note.contains("Tea, no sugar"), "{}", theirs.note);
-    assert!(!theirs.note.contains("wedding"), "{}", theirs.note);
-    for _ in 0..3 {
-        assert_eq!(store.follow_up_with(&b, true).unwrap(), None);
-    }
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"follow_up","person":"p-mai","events":true}),
-        sunday,
-    );
-    assert_eq!(answer, json!({"ok":true,"follow_up":null}));
-    assert_eq!(
-        follow_up_rows(&scratch, "p-mai"),
-        0,
-        "asking B marks nothing"
-    );
-    assert_eq!(follow_up_rows(&scratch, "p-minh"), 0, "still owed to A");
-    // The room's scope has none of it, in its rows or its note.
-    let room = store
-        .session_open(&Person::everyone(), "room-sunday", NOTE_BYTES)
-        .unwrap();
-    assert!(!room.note.contains("wedding"), "{}", room.note);
-    assert_eq!(room_rows(&scratch), (0, 0, 0));
-    // Then A: asked once, with its day.
-    assert_eq!(
-        store.follow_up_with(&a, true).unwrap(),
-        Some(
-            json!({"id":id,"category":"thread","text":"Sister's wedding is on Saturday","on":"2026-10-24"})
-        )
-    );
-    assert_eq!(follow_up_rows(&scratch, "p-minh"), 1);
-    // The same day, the next, and the last of its window: never again.
-    for at in [sunday + 3_600_000, sunday + DAY, MONDAY + 19 * DAY] {
-        store.maintain(at).unwrap();
-        assert_eq!(store.follow_up_with(&a, true).unwrap(), None, "{at}");
-        assert_eq!(store.follow_up_with(&b, true).unwrap(), None, "{at}");
-    }
-    assert_eq!(room_rows(&scratch), (0, 0, 0));
-}
-
-/// #2807 with #2176's early words: a dated thing kept in the room's scope
-/// before A's face was known, then adopted by A, takes its day with it.
-/// After the day the room keeps nothing of it, B is never asked, A once.
-#[test]
-fn a_dated_thing_adopted_from_the_room_is_asked_only_of_its_teller() {
-    let scratch = Scratch::new("event-adopted");
-    let mut store = scratch.open(30, MONDAY);
-    let (a, b) = (person("p-minh"), person("p-mai"));
-    let (answer, _) = request(
-        &mut store,
-        json!({"op":"remember","at_unix_ms":MONDAY,"text":KEPT_WEDDING,"on":"2026-10-24"}),
-        MONDAY,
-    );
-    let early = answer["id"].as_u64().unwrap();
-    assert_eq!(room_rows(&scratch), (1, 1, 0));
-    let moved = store.adopt(&Person::everyone(), &a, &[early]).unwrap();
-    assert_eq!(moved.len(), 1);
-    let id = moved[0].1;
-    assert_eq!(
-        day_of(&scratch, "p-minh", id).as_deref(),
-        Some("2026-10-24")
-    );
-    assert_eq!(room_rows(&scratch), (0, 0, 0), "adopted with its day");
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&b, true).unwrap(), None);
-    assert_eq!(follow_up_rows(&scratch, "p-mai"), 0);
-    assert_eq!(
-        store.follow_up_with(&a, true).unwrap(),
-        Some(json!({"id":id,"category":"kept","text":KEPT_WEDDING,"on":"2026-10-24"}))
-    );
-    store.maintain(MONDAY + 8 * DAY).unwrap();
-    assert_eq!(store.follow_up_with(&a, true).unwrap(), None);
-    assert_eq!(store.follow_up_with(&b, true).unwrap(), None);
-    assert_eq!(room_rows(&scratch), (0, 0, 0));
-}
-
-/// A store made before `event_days` gets it on open, and its threads are
-/// asked about as undated ones.
+/// A store made before `event_days` gets it on open, and keeps the next
+/// thing's day.
 #[test]
 fn a_store_without_event_days_opens_and_answers() {
     let scratch = Scratch::new("event-old");
     let mut store = scratch.open(30, NOW);
     let minh = person("p-minh");
-    let id = thread(&mut store, &minh, MONDAY, "Sister's wedding is on Saturday");
+    thread(&mut store, &minh, MONDAY, "Sister's wedding is on Saturday");
     drop(store);
     scratch.sql("DROP TABLE event_days;");
     let mut store = scratch.open(30, MONDAY + DAY);
     assert_eq!(event_rows(&scratch), 0);
-    let given = store.follow_up_with(&minh, true).unwrap().unwrap();
-    assert_eq!((given["id"].as_u64(), given.get("on")), (Some(id), None));
     wedding(&mut store, &minh);
     assert_eq!(event_rows(&scratch), 1);
 }
@@ -3668,14 +2775,12 @@ fn an_observation_replacing_a_kept_thing_retires_it() {
 }
 
 /// #4753: a kept thing's day restated moves either way, as said last ("Lily
-/// comes Saturday", "now Sunday", "back to Saturday"), and is followed up
-/// after the day it is now; said again with no day (a mere mention), it
+/// comes Saturday", "now Sunday", "back to Saturday"); said again with no day (a mere mention), it
 /// keeps its day.
 #[test]
 fn an_event_day_moves_earlier_or_later_when_restated_and_a_mention_keeps_it() {
     let scratch = Scratch::new("event-moves-both-ways");
     let mut store = scratch.open(30, MONDAY);
-    let minh = person("p-minh");
     const LILY: &str = "Lily comes to visit.";
     // Monday 19 October: Saturday 24.
     let id = kept_once_on(&mut store, MONDAY, LILY, "2026-10-24");
@@ -3712,12 +2817,6 @@ fn an_event_day_moves_earlier_or_later_when_restated_and_a_mention_keeps_it() {
         Some("2026-10-24")
     );
     assert_eq!(event_rows(&scratch), 1);
-    // Followed up after Saturday, its day now, once.
-    store.maintain(MONDAY + 6 * DAY).unwrap();
-    assert_eq!(
-        store.follow_up_with(&minh, true).unwrap(),
-        Some(json!({"id":id,"category":"kept","text":LILY,"on":"2026-10-24"}))
-    );
 }
 
 /// The times `person`'s kept thing `id` was said again (#4753).

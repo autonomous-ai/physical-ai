@@ -265,6 +265,30 @@ fn tap(contact: u64, now_us: u64) -> TouchEvent {
     }
 }
 
+/// A hand laid on the head, as the real controls tell it at once: a stop for a lamp that speaks.
+pub(crate) fn laid_on(contact: u64, sequence: u64, now_us: u64) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(sequence, now_us),
+        gesture: TouchGesture::Touch,
+        when_speaking: TouchIntent::Stop,
+        when_quiet: TouchIntent::Notice,
+        when_asleep: None,
+        released_us: None,
+        active_mask: 1,
+        active_names: vec!["head".to_owned()],
+        ..tap(contact, now_us)
+    }
+}
+
+/// The same hand let go again, soon enough to be a tap.
+pub(crate) fn let_go(laid: &TouchEvent, sequence: u64, now_us: u64) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(sequence, now_us),
+        began_us: laid.began_us,
+        ..tap(laid.contact_id, now_us)
+    }
+}
+
 /// A pet just told apart: three swaps in its first 800 ms.
 fn pet(contact: u64, now_us: u64) -> HeadPet {
     HeadPet {
@@ -342,10 +366,13 @@ pub fn air_of(text: &str) -> Option<AirState> {
         values.insert(key.to_owned(), json!(value.parse::<f64>().ok()?));
     }
     let number = |key: &str| values.get(key).and_then(Value::as_f64);
+    let pm2_5 = number("pm2_5").map(|v| v as f32);
     let co2_ppm = number("co2_ppm").map(|v| v.clamp(0.0, 40_000.0) as u16);
     let air = AirState {
         pm1_0: number("pm1_0").map(|v| v as f32),
-        pm2_5: number("pm2_5").map(|v| v as f32),
+        pm2_5,
+        dust: pai_msgs::AirDust::of_pm2_5(pm2_5),
+        pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(pm2_5),
         pm4_0: number("pm4_0").map(|v| v as f32),
         pm10: number("pm10").map(|v| v as f32),
         humidity: number("humidity").map(|v| v as f32),
@@ -393,6 +420,7 @@ mod tests {
     fn a_reading_is_words_and_its_feel_follows_the_carbon_dioxide() {
         let air = air_of("pm2_5=41 co2_ppm=1350").unwrap();
         assert_eq!(air.pm2_5, Some(41.0));
+        assert_eq!(air.dust, Some(pai_msgs::AirDust::Dusty));
         assert_eq!(air.co2_ppm, Some(1350));
         assert_eq!(air.feel, AirFeel::Stuffy);
         assert!(air.humidity.is_none());

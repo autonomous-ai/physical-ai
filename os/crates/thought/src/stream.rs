@@ -194,6 +194,8 @@ pub enum OwedFrom {
     Web,
     /// Its agent works on it (`tasks/progress`).
     Agent,
+    /// It is asked for and waits its turn: nobody has begun with it (contract 0.217).
+    Turn,
     /// Its agent has said something while the work stands so, and they weren't told it yet: they may be out
     /// of the room.
     AgentSaid(pai_msgs::WorkStatus),
@@ -228,7 +230,10 @@ impl Owed {
     /// it had answered one of these itself, and wrongly (on the lamp, 26 Dec). A skill's is told as the
     /// lamp's own doing ([`Stream::under_way`]).
     fn of_the_agent(view: &View) -> impl Iterator<Item = Self> + '_ {
-        use pai_msgs::{WaitsFor::Person, WorkStatus::Started};
+        use pai_msgs::{
+            WaitsFor::{Person, Turn},
+            WorkStatus::Started,
+        };
         let works = (view.works.iter()).flat_map(|works| &works.tasks);
         works
             .filter(|work| work.skill.is_none())
@@ -241,6 +246,7 @@ impl Owed {
                     words,
                     since_us: work.line_us,
                     from: match (work.untold, work.waits_for) {
+                        (_, Some(Turn)) => OwedFrom::Turn,
                         (Some(_), Some(Person)) => OwedFrom::Question,
                         (Some(_), None) => OwedFrom::AgentSaid(work.status),
                         (None, Some(Person)) => OwedFrom::TheirAnswer,
@@ -268,6 +274,10 @@ impl Owed {
             OwedFrom::Agent => format!(
                 "your agent is still at it, for {long} now, and your voice tells them itself what comes \
                  of it"
+            ),
+            OwedFrom::Turn => format!(
+                "it was asked for {long} ago and hasn't begun, as it waits its turn, and your voice tells \
+                 them itself what comes of it"
             ),
             // How the work stands: told only that there is something for them, it called work that still
             // went on ready (the test lamp, 26 Dec).
@@ -487,6 +497,8 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
+    /// The lines among them that open with the lamp's own name, whatever word was written for it.
+    pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
     pub answered: Vec<(String, Became)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
@@ -545,6 +557,8 @@ impl Fresh {
             && !verdict.line.is_empty()
             && (verdict.settled || verdict.called.open)
         {
+            self.named
+                .extend(verdict.name_confirmed.then(|| verdict.line.clone()));
             self.called.push((verdict.line, verdict.called));
         }
     }
@@ -969,7 +983,6 @@ impl Fit {
             withheld: self.withheld,
             forgot_us: Some(self.forgot_us),
             drawn: None,
-            work: None,
             piece: None,
             said_us: None,
             caller: None,
@@ -983,11 +996,13 @@ impl Fit {
             id: self.ask(),
             at_us: self.asked_us,
             from: pai_msgs::ActFrom::Thought,
-            skill: self.skill.name.clone(),
+            skill: Some(self.skill.name.clone()),
+            on: None,
             words: self.skill.does.clone(),
             cause: None,
             line_us: None,
             person: None,
+            tell: false,
         })
     }
 }
@@ -1429,6 +1444,8 @@ pub struct Stream {
     last_seeing: Option<pai_msgs::MindNotice>,
     /// The newest step's awareness that said anything, and when that step began.
     last_aware: Option<pai_msgs::MindNotice>,
+    /// How the people in the last picture it was shown seemed to it: a step's `people` answer.
+    last_people: Option<pai_msgs::MindNotice>,
     /// The newest step that was told of words the record may not have.
     last_withheld: Option<pai_msgs::MindWithheld>,
     /// The feeling its steps name, and when the first of them began: told in every moment and said
@@ -1472,6 +1489,8 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    /// The lines that open with the lamp's own name, as `call/verdict` said ([`Fresh::named`]).
+    named: Vec<String>,
     /// What became of lines said to the lamp, by their ids ([`Fresh::answered`]).
     answered: Vec<(String, Became)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
@@ -1578,6 +1597,7 @@ impl Stream {
             last_whole_us: None,
             last_seeing: None,
             last_aware: None,
+            last_people: None,
             last_withheld: None,
             felt: None,
             attends: None,
@@ -1603,6 +1623,7 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
+            named: Vec::new(),
             answered: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
@@ -1671,6 +1692,13 @@ impl Stream {
                     Ok(Value::Object(mut fields)) => {
                         if let Some(called) = called {
                             fields.insert("called".to_owned(), called);
+                        }
+                        let id = self.line_ids.get(n);
+                        if id.is_some_and(|id| self.named.contains(id))
+                            && let Some(words) = fields.get("words").and_then(Value::as_str)
+                        {
+                            let words = pai_mind::call::addressed(words, true).into_owned();
+                            fields.insert("words".to_owned(), words.into());
                         }
                         // The talk is given every called line, and does what it asks.
                         if fields
@@ -1754,6 +1782,7 @@ impl Stream {
         // on #12745).
         self.last_seeing = None;
         self.last_aware = None;
+        self.last_people = None;
         // Nor does it go on saying what it named before (Reviewer 1).
         self.felt = None;
         // What it attended to was in the conversation that is gone.
@@ -1778,6 +1807,7 @@ impl Stream {
         crate::back::Noticed {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
+            people: self.last_people.clone(),
             withheld: self.last_withheld,
         }
     }
@@ -1879,6 +1909,8 @@ impl Stream {
     /// let go.
     pub fn eyes_closed(&mut self) -> Option<Out> {
         self.no_picture();
+        // Nor is it told any more how somebody looked: no newer picture will say that they went.
+        self.last_people = None;
         if !self.running.as_ref().is_some_and(|running| running.seeing) {
             return None;
         }
@@ -1979,13 +2011,14 @@ impl Stream {
         };
         let mut told = Vec::new();
         self.starting.retain(|start| {
-            let began = (works.tasks.iter()).any(|work| work.ask.as_ref() == Some(&start.ask));
-            let went = match began {
-                true => format!("began, {}, your ask", start.skill),
-                false if works.since_us > Some(start.at_us) => {
+            let work = (works.tasks.iter()).find(|work| work.ask.as_ref() == Some(&start.ask));
+            let went = match work {
+                Some(work) if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => return true,
+                Some(_) => format!("began, {}, your ask", start.skill),
+                None if works.since_us > Some(start.at_us) => {
                     "dropped, lost in a restart, your ask".to_owned()
                 }
-                false => return true,
+                None => return true,
             };
             told.push(Did {
                 at_us: now_us,
@@ -2018,6 +2051,7 @@ impl Stream {
         let going = (view.works.iter())
             .flat_map(|works| &works.tasks)
             .filter(|work| work.status == pai_msgs::WorkStatus::Started)
+            .filter(|work| work.waits_for != Some(pai_msgs::WaitsFor::Turn))
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;
                 let since = for_how_long(now_us.saturating_sub(work.line_us));
@@ -2897,6 +2931,8 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        self.named.append(&mut fresh.named);
+        keep_newest(&mut self.named, MOST_KEPT);
         for (line, answered) in std::mem::take(&mut fresh.answered) {
             // That it was a stop stands: its decision says only that nothing was said.
             if self.answered.contains(&(line.clone(), Became::Stop)) {
@@ -2990,6 +3026,8 @@ impl Stream {
                 && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
             {
                 heard.to_lamp = Some(called.open);
+                let named = self.named.contains(&heard.line);
+                heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
             }
         }
         self.keep_to_room();
@@ -3216,6 +3254,13 @@ impl Stream {
                                 && !step.answers.seeing.trim().is_empty()
                             {
                                 self.last_seeing = Some(notice(at_us, step.answers.seeing.trim()));
+                            }
+                            // The newest picture decides, also when it says nothing of anybody: how
+                            // somebody looked goes with them.
+                            if let Some(at_us) = step.seen_at_us {
+                                let people = step.answers.people.trim();
+                                self.last_people =
+                                    (!people.is_empty()).then(|| notice(at_us, people));
                             }
                             let aware = step.answers.awareness.trim();
                             if !aware.is_empty() {
@@ -3473,7 +3518,6 @@ fn ask(
         withheld: step.withheld,
         forgot_us: step.forgot_us,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,
@@ -3534,11 +3578,13 @@ pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequ
             id: format!("{}-{n}", step.id),
             at_us,
             from: pai_msgs::ActFrom::Thought,
-            skill: skill.to_owned(),
+            skill: Some(skill.to_owned()),
+            on: None,
             words: action.what.clone(),
             cause: action.answers.clone(),
             line_us: None,
             person: None,
+            tell: false,
         })
         .collect()
 }
@@ -3771,6 +3817,7 @@ pub fn picture(world: &Value) -> String {
         "focus",
         "touch",
         "air",
+        "air_unavailable",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
         // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90), and for
@@ -3791,6 +3838,7 @@ pub fn picture(world: &Value) -> String {
             picture.insert(field.to_owned(), value.clone());
         }
     }
+    pai_mind::now::air_for_model(&mut picture);
     // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
     // town's for all that share its clock and was taken for the lamp's own (26 Dec).
     if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {

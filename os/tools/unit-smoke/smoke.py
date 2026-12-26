@@ -9,7 +9,7 @@ import time
 
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
-DAEMONS = """act actions control expression health light memory npu
+DAEMONS = """act control expression health light memory npu
 schedule seen skills tasks update world
 attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
@@ -32,6 +32,7 @@ EXCLUDED = {
     "hear": "provisioned speech to text, and pai-sound's microphone",
     "speak": "provisioned voice, and pai-sound's speaker",
     "stop": "the stop word's model, and pai-sound's microphone",
+    "same-voice": "the voices' model, which comes by itself",
     "mind": "provisioned voice settings and key (second.json)",
     "thought": "provisioned voice settings and key (second.json)",
     "waking": "boot LED ring",
