@@ -1,18 +1,20 @@
-# A long conversation (the PM's c8030143274 on #12831): he says early on who is visiting him, talks of nine other things, and asks
-# about it ten minutes later. What he said must still be in what the talker's model is sent for that question, and in what the
-# stream's is sent after it. At five times speed. Run it with
-# `pai-sim run DIR --brain --mind-script repeat-long.model.json --thought-script repeat-quiet.thought.json`.
+# A quiz: twelve questions, one after the other, each answered at once. The thinking says twice that it wants a harder one.
 0:05 arrive
 0:08 sit
-0:20 say Hey Lamp, my sister Nora is visiting on Friday
-1:20 say Hey Lamp, what is a good name for a boat?
-2:20 say Hey Lamp, tell me something about owls?
-3:20 say Hey Lamp, is green a warm colour?
-4:20 say Hey Lamp, how long do I boil an egg?
-5:20 say Hey Lamp, what rhymes with lamp?
-6:20 say Hey Lamp, which way is north?
-7:20 say Hey Lamp, how tall is a giraffe?
-8:20 say Hey Lamp, is tea better than coffee?
-9:20 say Hey Lamp, why is the sky blue?
-10:30 say Hey Lamp, who is visiting me on Friday?
-11:00 end
+0:20 say Hey Lamp, my sister Nora came by this morning with her dog
+0:32 say I had soup for lunch and it was too salty
+0:44 say I lost my blue pen today and the dentist called at noon
+0:56 say My keys are on the window sill
+1:12 say Hey Lamp, who came by this morning?
+1:28 say Hey Lamp, how many legs has a spider?
+1:44 say Hey Lamp, what did i have for lunch?
+2:00 say Hey Lamp, which planet is closest to the sun?
+2:16 say Hey Lamp, what colour was nora's coat?
+2:32 say Hey Lamp, how many days has february this year?
+2:48 say Hey Lamp, what did i lose today?
+3:04 say Hey Lamp, what is seven times eight?
+3:20 say Hey Lamp, who called at noon?
+3:36 say Hey Lamp, what is the capital of peru?
+3:52 say Hey Lamp, where did i leave my keys?
+4:08 say Hey Lamp, how do you spell rhythm?
+4:38 end

@@ -2,19 +2,74 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "when": "nora is visiting",
-      "first_ms": 400,
-      "say": "Nice, I'll remember Nora is coming."
+      "when": "something harder",
+      "first_ms": 300,
+      "say": "Ask me something harder."
     },
     {
-      "when": "who is visiting me",
+      "when": "who came by this morning",
       "first_ms": 400,
-      "say": "Your sister Nora."
+      "say": "Your sister Nora, with the dog."
+    },
+    {
+      "when": "how many legs has a spider",
+      "first_ms": 400,
+      "say": "Eight."
+    },
+    {
+      "when": "what did i have for lunch",
+      "first_ms": 400,
+      "say": "Soup, you said. Too salty."
+    },
+    {
+      "when": "which planet is closest to the sun",
+      "first_ms": 400,
+      "say": "Mercury."
+    },
+    {
+      "when": "what colour was nora's coat",
+      "first_ms": 400,
+      "say": "You didn't tell me that."
+    },
+    {
+      "when": "how many days has february this year",
+      "first_ms": 400,
+      "say": "Twenty-eight."
+    },
+    {
+      "when": "what did i lose today",
+      "first_ms": 400,
+      "say": "Your blue pen."
+    },
+    {
+      "when": "what is seven times eight",
+      "first_ms": 400,
+      "say": "Fifty-six."
+    },
+    {
+      "when": "who called at noon",
+      "first_ms": 400,
+      "say": "The dentist."
+    },
+    {
+      "when": "what is the capital of peru",
+      "first_ms": 400,
+      "say": "Lima."
+    },
+    {
+      "when": "where did i leave my keys",
+      "first_ms": 400,
+      "say": "On the window sill, you said."
+    },
+    {
+      "when": "how do you spell rhythm",
+      "first_ms": 400,
+      "say": "R, h, y, t, h, m."
     },
     {
       "again": true,
       "first_ms": 400,
-      "say": "Sure."
+      "say": "Okay."
     }
   ]
 }

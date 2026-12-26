@@ -233,7 +233,7 @@ SCENES = {
     "repeat-focus": dict(file="repeat-focus.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", REPEAT_FOCUS, "--mind-script", SEAM_FOCUS_MIND)),
     "repeat-quiet": dict(file="repeat-quiet.scene", at="10:00", speed=10, run=("--brain", "--thought-script", REPEAT_QUIET)),
-    "repeat-long": dict(file="repeat-long.scene", at="10:00", speed=5,
+    "repeat-long": dict(file="repeat-long.scene", at="10:00", speed=1,
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
