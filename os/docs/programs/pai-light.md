@@ -47,7 +47,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `light/command` | kept | `pai-peek`, `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 

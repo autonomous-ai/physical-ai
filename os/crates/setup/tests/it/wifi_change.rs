@@ -949,7 +949,7 @@ fn voice(
     let asked = pai_ipc::speak::fake_act(&bus, "pai-setup-wifi@.service", move |_| end);
     let voice = SayService {
         bus: Some(bus),
-        recordings: "/opt/pai/voice/notices".into(),
+        recordings: "/opt/pai/speak/notices".into(),
         language: "en\n".into(),
     };
     (voice, asked, root)
@@ -992,7 +992,7 @@ fn set_ups_lines_are_in_the_lamps_language() {
     say.language = "vi".into();
     assert!(say.play_recording(RECORDING_LOST).is_some());
     assert!(asked.recv().unwrap().piece.is_some());
-    let file = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
+    let file = "/opt/pai/speak/notices/wifi-lost.en-US.wav";
     assert_eq!(asked.recv().unwrap().file(), Some(file));
 }
 
@@ -1007,7 +1007,7 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
         not_played,
         "the recording wifi_lost was not played: refused (not_played)"
     );
-    let file = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
+    let file = "/opt/pai/speak/notices/wifi-lost.en-US.wav";
     let played = asked.recv().unwrap();
     assert_eq!(
         (played.source(), played.file()),
@@ -1039,7 +1039,7 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
     // Nobody there: journalled, nothing said.
     let nobody = SayService {
         bus: None,
-        recordings: "/opt/pai/voice/notices".into(),
+        recordings: "/opt/pai/speak/notices".into(),
         language: "en\n".into(),
     };
     let not_played = nobody.play_recording(RECORDING_LOST).unwrap();
