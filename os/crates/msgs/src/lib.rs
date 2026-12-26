@@ -3477,9 +3477,10 @@ impl VoiceMute {
 /// skills, which read no words (`memory/rules`, contract 0.263). Memory says
 /// it at its start and whenever a wish is kept, taken back, forgotten or
 /// ends; it is kept until the next. Only booleans and a count: never the
-/// words of a wish. Of `quiet`, `quiet_mornings`, `hello` and `news` memory
-/// says always that nobody asked: a wish about speaking up is told to the
-/// talk and the stream in its words.
+/// words of a wish. In `quiet`, `quiet_mornings`, `hello` and `news` a
+/// `false` or a null means "not known", not that nobody asked: a wish about
+/// speaking up is told to the talk and the stream in its words, and to no
+/// program.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
     /// Whose: `everyone`, as these are the room's.

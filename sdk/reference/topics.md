@@ -4930,7 +4930,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Rules` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever asked (written only when true; absent: not asked), and `rules`, how many of the room's wishes hold. `person` is always `everyone`. `quiet`, `quiet_mornings`, `hello` and `news` (`Unprompted`) are always as if nobody had asked: what was asked about speaking up is told to the talk and the stream in its words. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
+What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever asked (written only when true; absent: not asked), and `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello` and `news` (`Unprompted`), which stay for released programs, `false` or null means "not known", not that nobody asked: what was asked about speaking up is told to the talk and the stream in its words, and to no program. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
 
 Fields of `Rules` (`crates/msgs/src/lib.rs`):
 
