@@ -25,13 +25,13 @@ pub enum To<'a> {
 /// What is still to come, in words, at `now_ms` by the wall clock.
 pub fn told(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     if ahead.items.is_empty() && ahead.more == 0 {
-        return "No timer and no reminder is still to come.".to_owned();
+        return "No timers, reminders or scheduled skills are coming up.".to_owned();
     }
     let theirs = |item: &&ScheduledItem| match to {
         To::Room => true,
         To::One(person) => item.person.is_none() || item.person.as_deref() == person,
     };
-    let mut told = String::from("The timers and reminders still to come, the soonest first:");
+    let mut told = String::from("Upcoming timers, reminders and scheduled skills, soonest first:");
     for item in ahead.items.iter().filter(theirs) {
         told.push_str(&one(item, now_ms));
     }
@@ -50,6 +50,7 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
     let what = match item.kind {
         ScheduledKind::Timer => "a timer",
         ScheduledKind::Reminder => "a reminder",
+        ScheduledKind::Skill => "a scheduled skill",
     };
     let (day, time) = item.due_local.split_once('T').unwrap_or_default();
     let again = if item.again {
@@ -97,7 +98,7 @@ mod tests {
         let ahead = of(&world()).unwrap();
         assert_eq!(
             told(&ahead, To::One(Some(ANA)), 900),
-            "The timers and reminders still to come, the soonest first:\n\
+            "Upcoming timers, reminders and scheduled skills, soonest first:\n\
              - \"tea\": a timer, 4 min 10 s left, at 10:04 on 2026-12-25 (id 12)\n\
              - \"say \\\"done\\\"\": a reminder, 4 h 59 min left, at 15:00 on 2026-12-25, and it comes again (id 13)"
         );
@@ -124,11 +125,30 @@ mod tests {
     }
 
     #[test]
+    fn scheduled_skill_alone_answers_whats_coming_up_with_the_id_to_stop_it() {
+        let mut w = world();
+        w["self"]["timers"]["items"] = json!([{"id":42,"kind":"skill","text":"agenda","person":ANA,
+            "set_unix_ms":0,"due_unix_ms":1800000,"due_local":"2026-12-25T08:30","again":true}]);
+        let ahead = of(&w).unwrap();
+        let line = told(&ahead, To::One(Some(ANA)), 0);
+        for fact in [
+            "agenda",
+            "a scheduled skill",
+            "08:30",
+            "comes again",
+            "id 42",
+        ] {
+            assert!(line.contains(fact), "{line}");
+        }
+        assert!(!told(&ahead, To::One(None), 0).contains("agenda"));
+    }
+
+    #[test]
     fn none_is_said_and_not_knowing_is_silent() {
         let none = of(&json!({"self": {"timers": {"items": [], "more": 0}}})).unwrap();
         assert_eq!(
             told(&none, To::One(None), 0),
-            "No timer and no reminder is still to come."
+            "No timers, reminders or scheduled skills are coming up."
         );
         assert_eq!(of(&json!({"self": {}})), None);
     }

@@ -28,6 +28,8 @@ fn due() -> ScheduleDue {
         ready: true,
         pending: 2,
         waiting_for_clock: 1,
+        skill: None,
+        missed_skill: false,
         oldest: Some(notice()),
     }
 }
@@ -232,6 +234,27 @@ fn oldest_is_present_if_and_only_if_enabled_ready_and_pending() {
             }
         }
     }
+}
+
+#[test]
+fn a_scheduled_skill_is_independent_of_speech_and_withdrawn_with_the_owner() {
+    let mut value = due();
+    value.skill = value.oldest.take();
+    value.pending = 0;
+    assert!(value.check().is_ok());
+    let mut other = value.clone();
+    other.ready = false;
+    assert!(other.check().is_err());
+    other = value.clone();
+    other.enabled = false;
+    assert!(other.check().is_err());
+    value.oldest = value.skill.clone();
+    value.pending = 1;
+    assert!(value.check().is_err());
+    value.oldest.as_mut().unwrap().id += 1;
+    assert!(value.check().is_ok());
+    value.skill.as_mut().unwrap().delivery = 0;
+    assert!(value.check().is_err());
 }
 
 #[test]

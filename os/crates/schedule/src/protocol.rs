@@ -26,6 +26,11 @@ pub struct Guard {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    /// Page times that did not fit. Names stay on the private read path.
+    UnscheduledSkills {
+        #[serde(default)]
+        after: Option<String>,
+    },
     List {
         #[serde(default)]
         after_id: u64,
@@ -71,6 +76,42 @@ pub enum Request {
         when: When,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
+    },
+    /// A person's instruction to run a named skill at a time. Only the talker can set it.
+    SetSkill {
+        guard: Guard,
+        skill: String,
+        text: String,
+        cause: String,
+        when: When,
+        person: Option<String>,
+    },
+    /// Only pai-tasks can collect or acknowledge a due skill.
+    GetSkill {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+    },
+    /// A refused start stays due. Only the first refusal needs telling.
+    SkillBlocked {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+        why: String,
+    },
+    SkillNews {
+        store_id: String,
+        after_id: u64,
+    },
+    SkillTold {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+    },
+    AckSkill {
+        guard: Guard,
+        id: u64,
+        delivery: u64,
     },
     /// With `asker`, an item that line may not see is `not_found`.
     Cancel {
@@ -118,6 +159,8 @@ impl Request {
     pub fn guard(&self) -> Option<&Guard> {
         match self {
             Self::Set { guard, .. }
+            | Self::SetSkill { guard, .. }
+            | Self::AckSkill { guard, .. }
             | Self::Cancel { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
@@ -128,16 +171,32 @@ impl Request {
 
     /// Whether it only tells what is set.
     pub fn reads(&self) -> bool {
-        matches!(self.name(), "status" | "list" | "list_set" | "get")
+        matches!(
+            self.name(),
+            "status"
+                | "unscheduled_skills"
+                | "list"
+                | "list_set"
+                | "get"
+                | "get_skill"
+                | "skill_news"
+        )
     }
 
     pub fn name(&self) -> &'static str {
         match self {
             Self::Status {} => "status",
+            Self::UnscheduledSkills { .. } => "unscheduled_skills",
             Self::List { .. } => "list",
             Self::ListSet { .. } => "list_set",
             Self::Get { .. } => "get",
             Self::Set { .. } => "set",
+            Self::SetSkill { .. } => "set_skill",
+            Self::GetSkill { .. } => "get_skill",
+            Self::SkillBlocked { .. } => "skill_blocked",
+            Self::SkillNews { .. } => "skill_news",
+            Self::SkillTold { .. } => "skill_told",
+            Self::AckSkill { .. } => "ack_skill",
             Self::Cancel { .. } => "cancel",
             Self::Snooze { .. } => "snooze",
             Self::Forget { .. } => "forget",

@@ -548,7 +548,7 @@ async fn moved(
 }
 
 /// What a line of the schedule's can ask without changing anything.
-const SCHEDULE_READS: [&str; 4] = ["status", "list", "list_set", "get"];
+const SCHEDULE_READS: [&str; 5] = ["status", "list", "list_set", "get", "unscheduled_skills"];
 
 /// The one name under which a program's own line of a change is asked of `act/ask`.
 #[cfg(test)]
@@ -1084,6 +1084,7 @@ mod tests {
             runtime.block_on(schedule_call(&root, &sockets, line))
         };
         assert!(ask(json!({"op": "status"})).is_err());
+        assert!(ask(json!({"op": "unscheduled_skills"})).is_err());
         let said = json!({"ok": false, "code": "conflict", "error": "read again"});
         let answer = json!({"turn": "given", "result": said});
         let act = fake_server(

@@ -181,11 +181,20 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
             START_SKILL,
             &format!(
                 "Start a skill that takes you a while, when the person asks for what it does. It \
-                 starts at once: say in a few words what you are doing. The skills:\n{}",
+                 starts now unless they asked for a particular time. Only then include when. \
+                 For a reminder to do something themselves use a reminder instead. The skills:\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {
                 "skill": {"type": "string", "enum": names},
+                "when": {"type":"object", "description":"Only for a skill they want run later. Use their local time.",
+                    "properties":{
+                        "kind":{"type":"string","enum":["after","at","daily","weekdays","weekly"]},
+                        "seconds":{"type":"integer","description":"Delay for after."},
+                        "time":{"type":"string","description":"HH:MM in 24-hour time."},
+                        "day":{"type":"string","description":"For at only, today, tomorrow or YYYY-MM-DD."},
+                        "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
+                    }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
                     "description": "What they asked for, whole, in their words."}},
                 "required": ["skill", "task"]}),
@@ -219,6 +228,45 @@ pub fn every_tool() -> Vec<Value> {
         .chain(skill_tool(&[any]))
         .chain([crate::sign_in::tool()])
         .collect()
+}
+
+/// A skill for later. Keep the person's line with it and let the schedule owner
+/// resolve the time. If it refuses, never fall through to an immediate start.
+pub fn schedule_skill(
+    actors: &dyn crate::acts::Actors,
+    ask: &TaskAsk,
+    skill: &str,
+    task: &str,
+    when: Value,
+) -> Result<Value, String> {
+    let cause = ask
+        .cause
+        .as_deref()
+        .filter(|id| pai_msgs::is_id(id))
+        .ok_or_else(|| "no_line".to_owned())?;
+    let call = |step, body: Value| {
+        let reply = actors.ask(
+            crate::acts::SCHEDULE_CALL,
+            &format!("{}-{step}", ask.id),
+            &body,
+        )?;
+        if reply["ok"] == true {
+            Ok(reply)
+        } else {
+            Err(reply["error"].as_str().unwrap_or("refused").to_owned())
+        }
+    };
+    let status = call("status", json!({"op":"status"}))?;
+    let reply = call(
+        "set",
+        json!({"op":"set_skill", "skill":skill, "text":task,
+        "cause":cause, "person":ask.person, "when":when,
+        "guard":{"request_id":ask.id,"store_id":status["store_id"],"revision":status["revision"]}}),
+    )?;
+    Ok(
+        json!({"ok":true,"state":"scheduled","id":reply["id"],"local":reply["local"],
+        "now":"Tell them when your agent will do it. It has not started yet."}),
+    )
 }
 
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes
