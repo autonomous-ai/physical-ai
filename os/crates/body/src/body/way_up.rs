@@ -60,7 +60,7 @@ pub(super) fn way_up(
         return Err(format!("its elbow at {} isn't thrown back", elbow.position));
     }
     // Stretched out, the arm is twice what the shoulder's motor is rated for: its rest has to carry it.
-    if shoulder.position > up.folded[0].saturating_add(ARM_LET_GO_NEAR)
+    if shoulder.position > up.folded[0].saturating_add(Standing::FOUND_SLACK)
         || shoulder.load > STALL_LOAD
     {
         return Err(format!(
@@ -253,7 +253,7 @@ pub(super) fn get_up<P: PortIo, R: Runtime>(
             let fold = Fold {
                 straight: None,
                 head_to: None,
-                joints: vec![Joint::ElbowPitch],
+                joints: vec![Joint::ElbowPitch, Joint::BasePitch],
                 order: FoldOrder::InTurn,
             };
             match fold_arm(bus, report, limits, up, &fold, now, watched!()) {

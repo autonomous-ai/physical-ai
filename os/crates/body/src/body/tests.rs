@@ -33227,8 +33227,19 @@ fn a_lamp_whose_arm_fell_back_gets_up_by_itself() {
 /// It doesn't stay in the air.
 #[test]
 fn a_lamp_stopped_on_its_way_up_goes_back_down_and_asks_for_a_hand() {
+    // Its arm found limp, and found held by the body that ran before.
+    for held in [false, true] {
+        stopped_on_its_way_up(held);
+    }
+}
+
+fn stopped_on_its_way_up(held: bool) {
     let powered = found_fallen(FALLEN, |lamp| {
         lamp.floor = Some((Joint::ElbowPitch.index(), 3_200.0, 290));
+        for joint in ARM.into_iter().filter(|_| held) {
+            let servo = &mut lamp.servos[joint.index()];
+            (servo.torque, servo.goal) = (1, FALLEN[joint.index()]);
+        }
     });
     assert!(!powered.report.stood);
     let first = powered.said.iter().flatten().next();
@@ -33242,12 +33253,10 @@ fn a_lamp_stopped_on_its_way_up_goes_back_down_and_asks_for_a_hand() {
     assert!(jump <= Some(ARM_GOAL_STEP), "{jump:?}");
 }
 
-/// Two hundred other falls: the elbow anywhere thrown back, the head and the base anywhere they turn.
+/// Two hundred other falls, fifty a test: the elbow anywhere thrown back, the head and the base anywhere they turn.
 /// Each lamp gets up and stands, or asks for a hand with nothing moved. On the way of those that get
 /// up, every goal keeps the weight inside the feet and every motor under its rating, by the study.
-#[test]
-fn from_any_fall_it_gets_up_whole_or_asks_for_a_hand() {
-    let mut draw = 0x9E37_79B9_7F4A_7C15_u64;
+fn from_any_fall_it_gets_up_whole_or_asks_for_a_hand(mut draw: u64) {
     let mut between = |low: u16, high: u16| {
         draw ^= draw << 13;
         draw ^= draw >> 7;
@@ -33255,7 +33264,7 @@ fn from_any_fall_it_gets_up_whole_or_asks_for_a_hand() {
         low + (draw % u64::from(high - low + 1)) as u16
     };
     let mut got_up = Vec::new();
-    for _ in 0..200 {
+    for _ in 0..50 {
         let found = [
             between(1_100, 3_000),
             between(2_040, 2_080),
@@ -33305,9 +33314,26 @@ fn from_any_fall_it_gets_up_whole_or_asks_for_a_hand() {
             got_up.push(found);
         }
     }
-    eprintln!("{} of 200 get up by themselves", got_up.len());
-    if let Ok(to) = std::env::var("GOT_UP") {
-        std::fs::write(to, format!("{got_up:?}")).unwrap();
-    }
-    assert!(got_up.len() > 100, "{}", got_up.len());
+    eprintln!("{} of 50 get up by themselves", got_up.len());
+    assert!(got_up.len() > 25, "{}", got_up.len());
+}
+
+#[test]
+fn from_the_first_fifty_falls_it_gets_up_or_asks() {
+    from_any_fall_it_gets_up_whole_or_asks_for_a_hand(0x9E37_79B9_7F4A_7C15);
+}
+
+#[test]
+fn from_the_second_fifty_falls_it_gets_up_or_asks() {
+    from_any_fall_it_gets_up_whole_or_asks_for_a_hand(0xBF58_476D_1CE4_E5B9);
+}
+
+#[test]
+fn from_the_third_fifty_falls_it_gets_up_or_asks() {
+    from_any_fall_it_gets_up_whole_or_asks_for_a_hand(0x94D0_49BB_1331_11EB);
+}
+
+#[test]
+fn from_the_last_fifty_falls_it_gets_up_or_asks() {
+    from_any_fall_it_gets_up_whole_or_asks_for_a_hand(0x2545_F491_4F6C_DD1D);
 }

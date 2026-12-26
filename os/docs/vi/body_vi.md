@@ -20,6 +20,22 @@ sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập l�
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
+## Tay đèn bị ngã ra sau: đèn tự đứng dậy (#12964)
+
+Ngày 26/12, tay của lamp-dbda ngã với khớp khuỷu ở 3.758, xa hơn nhiều so với tư thế đứng, đầu nằm trên bàn phía sau đế.
+Theo mô hình của V1, mọi cách gập từ đó đều nghiêng thêm 2 mm so với lúc đang nằm, nên bị từ chối, và không có ai ở đó để gập tay đèn.
+
+- **Câu hỏi.** Mô hình V1 vẫn được hỏi trước. Khi nó nói không và khuỷu nằm quá tư thế đứng, nghiên cứu thân đèn (4,0 kg, chân đế thật)
+  được hỏi về một đường khác, trên cả đường đi và đúng tốc độ: trọng lượng phải luôn ở trong chân đế ít nhất `FEET_MM` (10 mm), không động
+  cơ nào vượt mức định danh (0,98 Nm), và khi đầu đã rời mặt bàn thì không chạm bàn hay chạm đèn nữa (`collide`). Khớp vai phải đang
+  nằm trên chỗ tựa và không đọc tải. Chỉ cần một điều không đạt thì không có gì chuyển động: đèn chờ một bàn tay như trước.
+- **Đường đi:** chỉ khuỷu đi lên tới tư thế đứng, chậm, êm ở hai đầu (18 giây từ 3.758); rồi đầu và đế về giữa, ở trên cao, cách mặt
+  bàn 17 cm; rồi gập tay như mỗi lần khởi động.
+- **Lực đẩy.** Khi nâng, khuỷu được đọc tới `LIFT_LOAD`, 270, thay cho 250 của `--recover-load`: đó là số động cơ đọc được khi nâng chậm
+  mô-men định danh của nó. `--recover-force`, 300, vẫn là mức trần.
+- **Bị dừng giữa đường lên,** đèn đi xuống lại đúng đường cũ, chậm như vậy, rồi mới nhờ người gập tay. Nó không ở lại trên không.
+- **Nó nói thật.** Trong lúc chờ, `body/hand` có `wanted: true`, `body/posture` có `waits_for_hand: true`, `folded`, 0.
+
 Hai loại tải là của chính thân đèn, không bao giờ là tay người:
 
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà

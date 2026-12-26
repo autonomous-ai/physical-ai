@@ -3271,6 +3271,10 @@ impl UpdateCheck {
 pub struct Hand {
     pub pushed: bool,
     pub since_us: u64,
+    /// The body can't get into its place by itself: it waits for a hand to set it straight, and does
+    /// nothing else until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wanted: bool,
 }
 
 impl Hand {

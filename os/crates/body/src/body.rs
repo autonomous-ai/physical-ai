@@ -7159,6 +7159,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let arm_off = arm_found_off.unwrap_or(arm_profiles.map(|profile| profile.0 != 1));
         // V1's model says that the fold would tip it: the study is asked, along another way (`way_up`).
         let mut plan = plan;
+        let mut went = false;
         if may_wake && let Some(Err(NoFold::Tips(tips))) = &plan {
             match way_up::way_up(up, &found, home, &limits) {
                 Err(why) => eprintln!("pai-body: no way up by itself: {why}"),
@@ -7203,6 +7204,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         // It lies where it was found: asked for a hand as if it had never moved.
                         Err(way_up::Short::Down(stop)) => {
                             found = report.last.unwrap_or(found);
+                            went = true;
                             plan = Some(Err(NoFold::Tips(format!(
                                 "{tips}; on its way up by itself it met {stop:?}"
                             ))));
@@ -7234,7 +7236,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         if let Some(Err(NoFold::Tips(why))) = &plan
             && limits.refused_let_go
-            && arm_off.iter().all(|off| *off)
+            && (went || arm_off.iter().all(|off| *off))
         {
             // A raised arm is not let go (#5693): it is held, gives way to
             // the hand and follows it, as a wrapped one is.

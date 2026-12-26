@@ -929,6 +929,7 @@ is found is its home and there is nothing to wake to):
   never let go so, since it would fall along the path that tips: only what
   gravity already holds is let go (#2938), and it is refused and kept held
   as before #5693 (`a_held_arm_whose_fold_would_tip_keeps_holding_and_is_not_let_go`).
+  An arm thrown back is the exception: it may get up by itself ("An arm thrown back", below).
   So the lamp stands by itself from most found poses; one whose fold path
   would tip waits for a hand, or, held, keeps holding. On a product lamp the
   voice reads the body’s diagnostic aloud once through the say service and
@@ -996,6 +997,32 @@ head stays where it settled once its goal is its position, nor whether a head pr
 under the start load bound (170), which waking does not relax; nor how the
 wake looks to somebody beside the lamp. Folded with its torque switched off
 by hand, lamp-52e6's head did not droop in 10 s; it drooped in the cut.
+
+### An arm thrown back: it gets up by itself (#12964)
+
+On 26 Dec lamp-dbda's arm fell with its elbow at 3,758, far past where it stands, and its head on the table behind
+the base. Every fold from there leans 2 mm farther by V1's model than the lamp lies, so it was refused, and nobody was
+there to fold it. `crates/body/src/body/way_up.rs`:
+
+- **The question.** V1's model stays the first yes to every fold. Where it says no and the elbow lies past where it
+  stands, the body study (4.0 kg, its real feet) is asked about another way, at 65 poses of each of its moves and at the
+  pace they are made: the weight keeps pressing `FEET_MM` (10 mm) inside the feet, no motor is over its rating
+  (`RATED_NM`, 0.98), and once the head is off the table it meets neither that nor the lamp (`collide`). The shoulder
+  has to lie on its rest, reading no load, and the way must never pull it off: stretched out, the arm is twice what its
+  motor could hold. A no to any of it, and nothing moves: it waits for a hand as before.
+- **The way:** the elbow alone, up to where it stands, at `--recover-speed` and eased at both ends (18 s from 3,758);
+  the head and then the base home, up there, 17 cm off the table; the arm folded, as at every start.
+- **The push.** Lifting its elbow may read up to `LIFT_LOAD`, 270, in place of `--recover-load`'s 250: what that motor
+  reads as it slowly lifts its rated torque (250 to 281 on lamp-dbda's own films; 198 to 224 at the 0.77 Nm of this
+  way). `--recover-force`, 300, still caps it.
+- **Stopped on the way up,** by a load, a joint that doesn't follow, or anything else, it goes back down the way it came,
+  as slowly, and only then asks for its arm to be folded. It doesn't stay stretched out in the air. Only if it can't go
+  back either does it hold where it is and give way to a hand.
+- **It says so.** While it waits for a hand, `body/hand` has `wanted: true`, and `body/posture` `waits_for_hand: true`,
+  `folded`, 0. By the joints alone it had been "standing, 51".
+
+The masses are the study's, from the CAD: no lamp has been weighed. The program being ended in the middle of the way
+leaves the arm held where it is, as in the middle of any fold; the next start goes on from there.
 
 ### Power-up recovery from any pose (#5693)
 
@@ -5170,7 +5197,8 @@ the microphones.
 ## A hand on the bus
 
 With `PAI_BUS=on`, pai-body says on `body/hand` (`pai_msgs::Hand`,
-latest, kept 1 s) whether a hand is pushing it now, with every step it
+latest, kept 1 s) whether a hand is pushing it now, and whether it waits for
+one to set it straight (`wanted`), with every step it
 passes on (every 80 ms): `pushed` is true while a head or base joint met
 resistance and is held where it gave way, and a hand is on it. A push
 starts on a step where the joint is more than 15 counts (`HAND_MOVED`)

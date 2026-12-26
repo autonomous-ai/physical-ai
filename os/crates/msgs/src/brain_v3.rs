@@ -332,6 +332,10 @@ pub struct BodyPosture {
     /// and moved isn't felt by the body as a hand, so it isn't said here.
     #[serde(default)]
     pub by_hand: bool,
+    /// It lies as it fell or was left, and waits for a hand to set it straight (`body/hand`'s `wanted`):
+    /// it neither stands nor moves until then. Its `stand` is `folded` meanwhile, its `share` 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 impl BodyPosture {
