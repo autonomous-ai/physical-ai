@@ -213,7 +213,7 @@ pub async fn read(
                     told(Told::Broke("speech to text takes no more sound".into()));
                 }
             }
-            words = called(&mut since_name, &sound) => match words {
+            words = after_the_name(&mut since_name, &sound) => match words {
                 Some(words) => told(Told::SinceName(words)),
                 None => {
                     since_name = None;
@@ -305,7 +305,7 @@ pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) 
 }
 
 /// The words since the lamp's name, when there are more; none when they are heard no longer. Uncalled, never.
-async fn called(since_name: &mut Option<SinceName>, sound: &[i16]) -> Option<Vec<Word>> {
+async fn after_the_name(since_name: &mut Option<SinceName>, sound: &[i16]) -> Option<Vec<Word>> {
     match since_name {
         None => std::future::pending().await,
         Some(since_name) => since_name.said(sound).await,

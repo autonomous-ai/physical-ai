@@ -271,6 +271,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         start_us: word.from_us,
         words: word.words.clone(),
         until_us: None,
+        since_name: false,
         person_sure: None,
         sound: None,
         opened: None,
