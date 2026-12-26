@@ -4,11 +4,14 @@
 use pai_audio::{
     CAPTURE_RATE, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, Result,
     drift::{CAPACITY_FRAMES, Controller, Resampler, TARGET_FRAMES},
+    duplex::Hearing,
 };
 use std::collections::VecDeque;
 
 /// What the card took longer ago than this says nothing of what it plays now: it holds 40 ms.
 const CARD_HOLDS_US: u64 = 40_000;
+/// 10 ms, the canceller's block.
+const BLOCK_US: u64 = 10_000;
 /// The most the card can have taken since it last said so, two blocks, for the count of what is in hand.
 const SINCE_US: u64 = 20_000;
 
@@ -127,6 +130,13 @@ impl Reference {
         Ok(Some(late as u16))
     }
 
+    /// Whether nothing of the lamp's can still be in the room at `now_us`: there is no speaker, or what it took last has
+    /// long been played, and rung out.
+    pub fn silent(&self, now_us: u64) -> bool {
+        let rings = u64::from(Hearing::EVALUATED.clear_after_blocks) * BLOCK_US;
+        now_us.saturating_sub(self.at_us) >= CARD_HOLDS_US + rings
+    }
+
     /// How much faster the speaker's clock is than the microphone's, as far as it is learned.
     pub fn drift_ppm(&self) -> f64 {
         self.rate.steady_ppm()
@@ -207,12 +217,14 @@ mod tests {
         }
     }
 
-    /// With no speaker, or one that stopped telling, nothing is known, and it says so.
+    /// With no speaker, or one that stopped telling, nothing is known, and it says so. What it took last may ring for a
+    /// moment yet; then nothing in the room is the lamp's.
     #[test]
     fn a_speaker_that_says_nothing_is_not_known() {
         let mut reference = Reference::default();
         let mut echo = EchoProcessor::new(false);
         assert_eq!(reference.step(0, 1_000_000, &mut echo).unwrap(), None);
+        assert!(reference.silent(1_000_000));
         reference.from_card(FromCard::Starts);
         for _ in 0..2 {
             reference.from_card(FromCard::Took {
@@ -223,5 +235,7 @@ mod tests {
         }
         assert!(reference.step(0, 1_005_000, &mut echo).unwrap().is_some());
         assert_eq!(reference.step(0, 1_050_000, &mut echo).unwrap(), None);
+        assert!(!reference.silent(1_050_000) && !reference.silent(1_330_000));
+        assert!(reference.silent(1_340_000));
     }
 }
