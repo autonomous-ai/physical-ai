@@ -268,6 +268,9 @@ impl MindTalk {
     /// When the step that chose it began, on this boot's clock (contract 0.233): what the lamp said
     /// since, the stream didn't know.
     pub const CHOSEN_US: &str = "chosen_us";
+    /// Why the thinking picked the skill whose line this is, in its own words (contract 0.326). `pai-act`
+    /// keeps it from the pick, whose args have it, and never sends it to `skills/run`, which takes codes.
+    pub const WHY: &str = "why";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";

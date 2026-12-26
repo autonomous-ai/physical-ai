@@ -3523,7 +3523,8 @@ async fn whether_a_skill_fits_is_not_asked_asleep_or_with_no_skill_on() {
 #[tokio::test]
 async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     let water = skill("sip-of-water", "A hint to drink.", &[], false);
-    let (model, mut stream) = Picks::stream(&["**sip-of-water**"], &[water]);
+    let picked_so = &["**sip-of-water**: their throat is dry"];
+    let (model, mut stream) = Picks::stream(picked_so, &[water]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     assert_eq!(picks.len(), 1, "{picks:?}");
     let act = picks[0].act_request().expect("an act");
@@ -3533,7 +3534,11 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
         (act.action.kind, act.action.what.as_str()),
         (Kind::Skill, "sip-of-water")
     );
-    assert!(act.action.args.is_empty(), "{act:?}");
+    assert_eq!(
+        json!(act.action.args),
+        json!({"why": "their throat is dry"}),
+        "its line is told why"
+    );
     assert_eq!(act.cause.as_deref(), Some(picks[0].id.as_str()));
     assert!(picks[0].skill_request().is_none(), "no agent does it");
     let told = stream.history();

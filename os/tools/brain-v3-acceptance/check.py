@@ -5896,7 +5896,7 @@ SKILLS_QUESTION = "these are your skills, each with what it is for"
 
 def scene_made_skills(messages, report, args, requests):
     """Each skill the thinking picks by itself goes its whole way once: asked of `pai-act`, let through, run, worded by the talk from its own
-    note, and said. After that the question itself tells that it was done."""
+    note and told why it was picked, and said. After that the question itself tells that it was done."""
     asks = [r for r in args.thought_requests or [] if any(SKILLS_QUESTION in t for t in texts(r))]
     said = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
     cases, own = the_cases(report, args), set()
@@ -5925,6 +5925,8 @@ def scene_made_skills(messages, report, args, requests):
             wrong += [f"said only {took:.1f} s after his words"] if took and took > SKILL_SAID_WITHIN_US / 1e6 else []
         worded = [r for r in requests or [] if any(case["note"].lower() in t for t in texts(r, newest=True))]
         wrong += [] if worded else ["the talk was never given its note"]
+        why = f"you do it now because: they said that {case['words'].lower()}"
+        wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
         last = next(texts(asks[-1]), "") if asks else ""
         told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
         if told is None or "you last did it" not in told:

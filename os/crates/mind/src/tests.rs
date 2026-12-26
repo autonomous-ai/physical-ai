@@ -14894,13 +14894,18 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     let mind = bare(&model, &stage);
     let asked: pai_msgs::MindTalk = serde_json::from_value(json!({
         "id": "s-7-1", "what": "ask what is in the box",
-        "args": {"feeling": "curious", "moves": ["curious", "backflip"], "light": "warm"}}))
+        "args": {"feeling": "curious", "moves": ["curious", "backflip"], "light": "warm",
+            "why": "they just put one on the desk"}}))
     .unwrap();
     asked.check().unwrap();
     let by = std::time::Instant::now() + Duration::from_secs(3);
     let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
     let ask = model.asked()[0].words.clone();
     assert!(ask.contains("How you feel saying it: curious."), "{ask}");
+    assert!(
+        ask.contains("\nYou do it now because: they just put one on the desk"),
+        "{ask}"
+    );
     assert!(ask.contains("[curious] [warm]") && !ask.contains("backflip"));
     let s1 = format!("{}-s1", decision.id);
     assert_eq!(

@@ -544,6 +544,26 @@ struct Run {
     stopped: bool,
     /// A step of it has moved the head.
     moved: bool,
+    /// Why the thinking picked it, for the line it says ([`pai_msgs::MindTalk::WHY`]), and what the pick
+    /// knew: a line worded by it is kept no better and goes no later than the pick itself.
+    why: Option<Value>,
+    withheld: Option<pai_msgs::memory_record::Withheld>,
+    forgot_us: Option<u64>,
+}
+
+impl Run {
+    /// Its line, asked for as a note, gets why the skill was picked. Words written by its author stand
+    /// as they are.
+    fn tells_why(&self, line: &mut ActRequest) {
+        let note =
+            line.action.kind == ActionKind::Talk && line.piece.is_none() && line.file().is_none();
+        let Some(why) = self.why.clone().filter(|_| note) else {
+            return;
+        };
+        (line.action.args).insert(pai_msgs::MindTalk::WHY.to_owned(), why);
+        line.withheld = line.withheld.or(self.withheld);
+        line.forgot_us = line.forgot_us.or(self.forgot_us);
+    }
 }
 
 /// When a person's stop came.
@@ -609,10 +629,14 @@ impl Turns {
             if run.is_some_and(|run| run.stopped) && !request.owed() {
                 return self.passed_new(request, "held");
             }
-            step = ActRequest {
+            let mut its = ActRequest {
                 asked_by: run.and_then(|run| run.asked_by.clone()),
                 ..request.clone()
             };
+            if let Some(run) = run {
+                run.tells_why(&mut its);
+            }
+            step = its;
             &step
         } else if let Some(task) = request.task {
             // `pai-tasks` hasn't said it: when it was asked for isn't known, so neither is whether a stop has ended it.
@@ -2073,6 +2097,9 @@ impl Turns {
                 asked_by: heard_line(request),
                 stopped: false,
                 moved: false,
+                why: action.args.get(pai_msgs::MindTalk::WHY).cloned(),
+                withheld: request.withheld,
+                forgot_us: request.forgot_us,
             });
             while self.runs.len() > SEEN_MOST {
                 self.runs.pop_front();
@@ -2179,7 +2206,10 @@ impl Turns {
                 id,
                 cause,
                 skill: what.to_owned(),
-                args: Value::Object(action.args.clone().into_iter().collect()),
+                // Why it was picked is for its line alone: `skills/run` takes codes.
+                args: (action.args.clone().into_iter())
+                    .filter(|(name, _)| name != pai_msgs::MindTalk::WHY)
+                    .collect(),
                 priority,
                 said_us: line_us,
             }),
@@ -2904,6 +2934,40 @@ mod tests {
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
         }
+    }
+
+    /// Why the thinking picked a skill goes to the talk that words its line, with what the pick knew. The
+    /// skill itself isn't told, and words its author wrote stand as they are.
+    #[test]
+    fn a_skills_line_is_told_why_it_was_picked() {
+        let mut turns = Turns::new();
+        let mut pick = req("s1-fits-0", "s1-fits", "thought", "skill", "posture");
+        pick.action.args = [("on", "neck"), ("why", "their neck hurts")]
+            .map(|(name, said)| (name.to_owned(), json!(said)))
+            .into();
+        pick.forgot_us = Some(7);
+        pick.withheld = Some(pai_msgs::memory_record::Withheld::Care);
+        let taken = turns.request(&pick, &open(), &unjudged, 1);
+        assert!(
+            matches!(given(&taken), Ask::Skill { args, .. } if *args == json!({"on": "neck"})),
+            "{taken:?}"
+        );
+        let line = req("run-0", "s1-fits-0", "skill", "talk", "Lift your head.");
+        let taken = turns.request(&line, &open(), &unjudged, 2);
+        assert!(
+            matches!(given(&taken), Ask::Talk { args, withheld: Some(_), forgot_us: Some(7), .. }
+                if args["why"] == "their neck hurts"),
+            "{taken:?}"
+        );
+        // Another's line has nothing of it.
+        let mut turns = Turns::new();
+        turns.request(&pick, &open(), &unjudged, 1);
+        let line = req("run-1", "other", "skill", "talk", "Lift your head.");
+        let taken = turns.request(&line, &open(), &unjudged, 2);
+        assert!(
+            matches!(given(&taken), Ask::Talk { args, withheld: None, forgot_us: None, .. } if args.is_empty()),
+            "{taken:?}"
+        );
     }
 
     /// A move a skill drew takes the head's turn as any move of its run, and goes to the body whole,

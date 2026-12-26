@@ -984,6 +984,8 @@ pub struct Fit {
     pub id: String,
     pub skill: crate::fits::Skill,
     pub step: Option<String>,
+    /// Why now, in the model's own words.
+    pub why: Option<String>,
     pub withheld: Option<Withheld>,
     pub forgot_us: u64,
     /// When it was asked: what came after it the pick doesn't know of, a stop above all.
@@ -998,6 +1000,7 @@ impl Fit {
     /// The act that runs it, asked of `pai-act` as a step's own is; none for one an agent does.
     pub fn act_request(&self) -> Option<pai_msgs::ActRequest> {
         let on = self.step.iter().map(|step| ("on".to_owned(), json!(step)));
+        let why = (self.why.iter()).map(|why| (pai_msgs::MindTalk::WHY.to_owned(), json!(why)));
         (!self.skill.page).then(|| pai_msgs::ActRequest {
             id: self.ask(),
             at_us: self.asked_us,
@@ -1007,7 +1010,7 @@ impl Fit {
                 kind: ActionKind::Skill,
                 what: self.skill.name.clone(),
                 answers: None,
-                args: on.collect(),
+                args: on.chain(why).collect(),
             },
             when: None,
             asked_by: None,
@@ -2756,7 +2759,7 @@ impl Stream {
             };
             crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
         }
-        let Some((skill, step)) = picked else {
+        let Some(crate::fits::Pick { skill, step, why }) = picked else {
             return match said {
                 Ok(text) if crate::fits::is_none(&text) => None,
                 Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
@@ -2775,6 +2778,7 @@ impl Stream {
             id: self.fit_id(asking.fitting.n),
             skill,
             step,
+            why,
             withheld: asking.withheld,
             forgot_us: asking.forgot_us,
             asked_us: asking.asked_us,

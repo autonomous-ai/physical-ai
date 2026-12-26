@@ -83,6 +83,18 @@ fn named<'a>(answer: &str, mut names: impl Iterator<Item = &'a str>) -> Option<&
     names.find(|name| *name == word)
 }
 
+/// Why now, as `answer` says it behind the name: one line, as long as any other of a skill's.
+fn why_of(answer: &str) -> Option<String> {
+    let (_, why) = answer.trim().lines().next()?.split_once(':')?;
+    let why = why.trim_matches(|c: char| c.is_whitespace() || c == '*' || c == '`');
+    let most = pai_msgs::SkillsBriefReply::BRIEF_MOST;
+    let cut = (0..=most.min(why.len()))
+        .rev()
+        .find(|at| why.is_char_boundary(*at))?;
+    let why = &why[..cut];
+    (!why.is_empty() && !why.contains(char::is_control)).then(|| why.to_owned())
+}
+
 /// One question under way.
 pub(crate) struct Fitting {
     /// Its number, for its id.
@@ -90,8 +102,8 @@ pub(crate) struct Fitting {
     /// The day and the facts it was told, for the question about the step.
     moment: String,
     page: String,
-    /// The skill picked, while its step is being asked.
-    of: Option<Skill>,
+    /// The skill picked and why, while its step is being asked.
+    of: Option<(Skill, Option<String>)>,
     call: Call,
 }
 
@@ -101,8 +113,16 @@ pub(crate) enum Fits {
     Waits,
     /// It asks which step of the skill it picked.
     Asks(Ask),
-    /// It ended: the skill and its step, or none; what the model wrote, or why it failed.
-    Ended(Option<(Skill, Option<String>)>, Result<String, String>),
+    /// It ended: what it picked, or none; what the model wrote, or why it failed.
+    Ended(Option<Pick>, Result<String, String>),
+}
+
+/// A skill picked for the moment.
+pub(crate) struct Pick {
+    pub skill: Skill,
+    pub step: Option<String>,
+    /// Why now, in the model's own words, for the line it says ([`pai_msgs::MindTalk::WHY`]).
+    pub why: Option<String>,
 }
 
 impl Fitting {
@@ -131,10 +151,11 @@ impl Fitting {
             Some(Err(why)) => return Fits::Ended(None, Err(why)),
             Some(Ok(text)) => text,
         };
-        if let Some(skill) = self.of.take() {
+        if let Some((skill, why)) = self.of.take() {
             let step = named(&text, skill.steps.iter().map(String::as_str)).map(str::to_owned);
             // With no step named there is nothing to run.
-            return Fits::Ended(step.map(|step| (skill, Some(step))), Ok(text));
+            let step = step.map(Some);
+            return Fits::Ended(step.map(|step| Pick { skill, step, why }), Ok(text));
         }
         let name = named(&text, skills.iter().map(|skill| skill.name.as_str()));
         let picked = skills
@@ -147,11 +168,15 @@ impl Fitting {
                     .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
                 let ask = asked(&with_page(&told, &self.page), &self.moment);
                 self.call = Call::start(model, ask.clone(), STEP_WITHIN);
-                self.of = Some(skill.clone());
+                self.of = Some((skill.clone(), why_of(&text)));
                 Fits::Asks(ask)
             }
             Some(skill) => Fits::Ended(
-                Some((skill.clone(), skill.steps.first().cloned())),
+                Some(Pick {
+                    skill: skill.clone(),
+                    step: skill.steps.first().cloned(),
+                    why: why_of(&text),
+                }),
                 Ok(text),
             ),
             None => Fits::Ended(None, Ok(text)),
@@ -190,6 +215,25 @@ mod tests {
         }
         assert!(is_none("None."));
         assert!(!is_none("sip-of-tea"));
+        assert!(is_none("none: they've only just sat down."));
+    }
+
+    #[test]
+    fn why_it_was_picked_is_what_stands_behind_the_name() {
+        let why = |answer: &str| why_of(answer);
+        let eyes = Some("they rubbed their eyes a minute ago.".to_owned());
+        assert_eq!(
+            why("rest-your-eyes: they rubbed their eyes a minute ago."),
+            eyes
+        );
+        assert_eq!(
+            why("**rest-your-eyes:** they rubbed their eyes a minute ago.\nMore."),
+            eyes
+        );
+        for none in ["rest-your-eyes", "rest-your-eyes:", ""] {
+            assert_eq!(why(none), None, "{none}");
+        }
+        assert_eq!(why(&format!("a: {}", "é".repeat(400))).unwrap().len(), 300);
     }
 
     #[test]
