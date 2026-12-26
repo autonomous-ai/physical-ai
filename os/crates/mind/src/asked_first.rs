@@ -89,10 +89,15 @@ impl Whose {
         person: Option<&str>,
         world: Option<&Value>,
     ) -> Option<String> {
+        // Nobody saw who said it: with one person there it was them.
+        let alone = || {
+            let people = world.and_then(|world| world["people"].as_array());
+            people.is_some_and(|people| people.len() == 1)
+        };
         let theirs = |by: &crate::Sayer| match self {
             Self::Anybody => true,
             Self::Person(id) => by.person.as_ref() == Some(id),
-            // Where nobody saw who said it, it is nobody's: somebody out of view may have.
+            Self::Face(n) if by.face.is_none() => alone() && world_has(world, *n),
             Self::Face(n) => by.face_n == Some(*n),
         };
         let said: Vec<String> = crate::by_speaker(line, world)
@@ -106,6 +111,11 @@ impl Whose {
             _ => (!said.is_empty()).then(|| said.join("\n")),
         }
     }
+}
+
+fn world_has(world: Option<&Value>, n: u64) -> bool {
+    let people = world.and_then(|world| world["people"].as_array());
+    people.is_some_and(|people| people.iter().any(|one| one["face"]["n"] == n))
 }
 
 impl Asked {
@@ -851,8 +861,10 @@ mod tests {
         assert_eq!(of(&line(Some("f5"), "Yes!", vec![]), &both), None);
         assert_eq!(of(&line(None, "Yes!", vec![]), &both), None);
         assert_eq!(of(&line(None, "Yes!", vec![]), &other), None);
-        // Nor is it that of the only one in view: somebody beside the lamp may have said it.
-        assert_eq!(of(&line(None, "Yes!", vec![]), &alone), None);
+        assert_eq!(
+            of(&line(None, "Yes!", vec![]), &alone).as_deref(),
+            Some("Yes!")
+        );
         let anybody = Whose::Anybody.words(&mine, None, Some(&both));
         assert_eq!(anybody.as_deref(), Some("Yes, remember her.\nNo."));
         let ana = Whose::Person("ana".into());

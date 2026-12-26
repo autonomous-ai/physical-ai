@@ -7801,8 +7801,8 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
             Some(false),
         ),
         (&unsaid, &asked, Some("f1"), "Yes.", Some("yes"), Some(true)),
-        // Nobody saw who said it: one person is there, and somebody beside the lamp may have.
-        (&one, &asked, None, "Yes.", None, None),
+        // Nobody saw who said it, and one person is there.
+        (&one, &asked, None, "Yes.", Some("yes"), Some(true)),
         (
             &one,
             &asked,
