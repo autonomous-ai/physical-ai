@@ -125,6 +125,17 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
 pub const MOST_ACTS: usize = 4;
+/// What the person hears as a call is done, in the call itself: for the functions whose answer only says
+/// that it was done ([`done_is_all`]), and for a look on the web. The words and the call were two
+/// things of the model's: of 316 answers that did something, 70 did it without a word and asked the
+/// model again only to say so, twice as long until the first word (the test lamp, 26 Dec).
+pub const SAY: &str = "say";
+const SAY_IS: &str = "What they hear as you do it: a few warm words of yours that fit it.";
+/// What the model is told of a call whose [`SAY`] was heard and which did what was asked. With the rest of
+/// its answer wanted in the call too, "dim the light and tell me a story" ended with "Okay, dimming down.
+/// Now, a story." in 13 of 16 (core-loop-m2's count, 26 Dec); so it goes on, and may leave it at that.
+pub const SAID_AS_IT_DID: &str = "They heard you say this as you did it. If they asked for something \
+else too, go on with that now. If this was all, write only [quiet].";
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
@@ -376,6 +387,54 @@ pub trait Actors: Send + Sync + 'static {
         let id = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
         (pai_bus::monotonic_us(), id)
     }
+}
+
+/// Whether the answer of `name` has nothing to tell but that it was done, so that the words can go with
+/// the call. What answers with more is worded from its answer: a read, the day and time a reminder
+/// was taken for, what was put aside or forgotten.
+fn done_is_all(name: &str) -> bool {
+    matches!(
+        name,
+        ACT | LOOK
+            | SET_POSE
+            | "remember"
+            | FROM_NOW_ON
+            | NOT_ANY_MORE
+            | SET_SETTING
+            | "light"
+            | "cancel_reminder"
+    )
+}
+
+/// `tool` with the words that go with its call, where they do ([`SAY`]).
+fn with_its_words(mut tool: Value) -> Value {
+    if tool["function"]["name"].as_str().is_some_and(done_is_all) {
+        let takes = &mut tool["function"]["parameters"];
+        takes["properties"][SAY] = json!({"type": "string", "description": SAY_IS});
+        match takes["required"].as_array_mut() {
+            Some(required) => required.push(json!(SAY)),
+            None => takes["required"] = json!([SAY]),
+        }
+    }
+    tool
+}
+
+/// What the person hears as `calls` are done, by the calls themselves, taken out of them: no actor is
+/// given it. The same words of two calls are said once. And which of the calls had some.
+pub fn take_words(calls: &mut [Call]) -> (String, Vec<bool>) {
+    let mut words: Vec<String> = Vec::new();
+    let mut each = Vec::new();
+    for call in calls {
+        let carries = done_is_all(&call.name) || call.name == crate::search::NAME;
+        let say = (call.args.as_object_mut().filter(|_| carries)).and_then(|args| args.remove(SAY));
+        let say = say.as_ref().and_then(Value::as_str).unwrap_or_default();
+        let say = say.trim().to_owned();
+        each.push(!say.is_empty());
+        if !say.is_empty() && !words.contains(&say) {
+            words.push(say);
+        }
+    }
+    (words.join(" "), each)
 }
 
 fn function(name: &str, description: &str, parameters: Value) -> Value {
@@ -662,7 +721,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
-    tools
+    tools.into_iter().map(with_its_words).collect()
 }
 
 /// The key words of a forget, each a single word; none for anything else.

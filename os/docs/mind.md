@@ -181,7 +181,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
-   functions does, it calls it and a few words go with it; two of the example moments are a move
+   functions does, it calls it, and what the person hears as it is done goes with the call (`say`, below); two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
@@ -201,6 +201,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, and work for an agent has one only at its end, so each is always worded.
+   A function that answers only that it was done (a move, the light, a setting, a note) takes the words that go with it in the call itself, `say`, as the web search does: the person hears them at once, and no actor is given them. The model then goes on with whatever else they asked for, or writes `[quiet]` if that was all. What answers with more, such as the time a timer or a reminder was taken for, has no `say` and is worded from its answer.
    An act that was refused is told as not done: `state: not_done` beside its code `why`
    (contract 0.226).
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
