@@ -343,7 +343,19 @@ def asked(path):
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as lines:
-        return [json.loads(line) for line in lines if line.strip()]
+        return [told_apart(json.loads(line)) for line in lines if line.strip()]
+
+
+# How the message begins that tells the talk what is so now (`pai_mind::NOW`), right before the person's line.
+NOW_IN_ASK = "From your own senses, memory and programs, now:"
+
+
+def told_apart(request):
+    """The request with what is so now as what it was told, as the system message is: they aren't the person's words."""
+    for message in request.get("body", request).get("messages") or []:
+        if message.get("role") == "user" and str(message.get("content")).startswith(NOW_IN_ASK):
+            message["role"] = "system"
+    return request
 
 
 # How `pai_mind::for_me`'s question ends, one word asked for beside the stream's steps.
@@ -361,7 +373,7 @@ def request_text(request):
 
 
 # Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
-# view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
+# view as one JSON object. In a moment's words recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
 # of an old prompt, so the view is looked for only before that header.
 WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
 RECALL_IN_PROMPT = "\n\nWhat memory holds that may bear on this line, oldest first"
@@ -374,7 +386,8 @@ def world_in_call(request):
         content = message.get("content")
         if message.get("role") != "system" or not isinstance(content, str):
             continue
-        content = content.split(RECALL_IN_PROMPT, 1)[0]
+        # In what is told of now the view comes after all that is recalled: the last one is the lamp's.
+        content = content[max(content.rfind(WORLD_IN_PROMPT), 0):] if content.startswith(NOW_IN_ASK) else content.split(RECALL_IN_PROMPT, 1)[0]
         if WORLD_IN_PROMPT not in content:
             continue
         try:

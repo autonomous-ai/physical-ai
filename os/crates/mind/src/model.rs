@@ -808,8 +808,8 @@ impl Words {
     }
 }
 
-/// An ask by the size of its parts, for the journal: never a word of it. The first message is what the
-/// model is told; the others are what was said, and what its calls gave.
+/// An ask by the size of its parts, for the journal: never a word of it. The first message is what
+/// is the same for every line; the others are what is so now, what was said, and what its calls gave.
 fn sized(ask: &Ask) -> String {
     let bytes = |parts: &[Value]| -> usize { parts.iter().map(|one| one.to_string().len()).sum() };
     let (told, lines) = ask.messages.split_at(ask.messages.len().min(1));
@@ -1133,7 +1133,7 @@ impl Turn {
 /// What a scripted model was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
-    /// The system message's text.
+    /// The system message's text, and behind it what is so now ([`crate::NOW`]).
     pub system: String,
     /// The last user message's text: its words alone when it also holds pictures.
     pub words: String,
@@ -1198,8 +1198,12 @@ impl Model for Scripted {
                     .to_owned(),
             }
         };
+        // What is so now stands in a message of its own right before the person's line.
+        let told_now = (ask.messages.iter())
+            .filter_map(|message| message["content"].as_str())
+            .find(|text| text.starts_with(crate::NOW));
         let asked = Asked {
-            system: text("system", false),
+            system: text("system", false) + told_now.unwrap_or_default(),
             words: text("user", true),
             messages: ask.messages.clone(),
             tools: ask

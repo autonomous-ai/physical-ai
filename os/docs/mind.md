@@ -9,6 +9,13 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 
 ## What it reads
 
+An ask about a line has four parts, in this order. In front is what is the same for every line (`opening`): who the lamp is, its acts, how
+it speaks, what to do with words of harm. Then the last exchange, as messages of its own. Then one message with all that is so now, which begins
+"From your own senses, memory and programs, now:" (`NOW`): memory and the wishes first, the room, the time and who spoke last. Then the
+person's line, alone. The functions come out in the same order with the same words each time, those offered only now and then at the end. A
+model keeps what it read only up to the first word that is new, so nothing with a time, a count or a name stands in front. "The prompt" below
+is all of it. A moment's words and the stream's `talk` are still asked with everything in the system message.
+
 | What | From | When | Into the prompt? |
 |---|---|---|---|
 | The person's line (`hearing/line`, event) | the voice | each line `pai-mind` settles as said to the lamp, and a `talk` with `answers` whose line it hasn't heard yet | yes: the user message |

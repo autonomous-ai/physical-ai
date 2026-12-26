@@ -2895,7 +2895,7 @@ async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
         json!({"ok": true, "result": {"volume": 40}, "state": "done"})
     );
     assert_eq!(
-        asked[1].messages[2]["tool_calls"][0]["function"]["name"],
+        asked[1].messages[3]["tool_calls"][0]["function"]["name"],
         "set_setting"
     );
 }
@@ -3615,17 +3615,18 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         );
         // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
         let told = format!(
-            "from your own stream of thought (yours, not the person's):\n{}{}",
+            "from your own stream of thought (yours, not the person's):\n{}",
             aware.map_or(SEES_NOTHING.to_owned(), |aware| format!(
                 "0 s ago: {aware}\n{SEES_NOTHING}"
             )),
-            who_note("l-26", None, None, None)
-        );
-        let told = format!(
-            "{told}{}",
-            care::note(false, Some(&mind.place_told()), true)
         );
         assert!(system.contains(&told), "{system}");
+        // Who spoke is told last, and what to do with words of harm in front, the same for every line.
+        let who = who_note("l-26", None, None, None);
+        assert!(system.find(&told) < system.find(who), "{system}");
+        let harm = care::note(false, Some(&mind.place_told()), true);
+        assert!(system.contains(&harm), "{system}");
+        assert!(system.find(&harm) < system.find(NOW), "{system}");
     }
 }
 
@@ -4214,8 +4215,8 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     );
     // Its last words are a message of its own before their answer; no more once they have said something.
     let own = json!({"role": "assistant", "content": "What kind?"});
-    assert_eq!((asked[0].messages.len(), &asked[0].messages[1]), (3, &own));
-    assert_eq!(asked[1].messages.len(), 2);
+    assert_eq!((asked[0].messages.len(), &asked[0].messages[1]), (4, &own));
+    assert_eq!(asked[1].messages.len(), 3);
     assert!(!asked[1].system.contains("a big one"));
     assert!(
         !asked[2].system.contains("I got a new plant"),
@@ -11000,7 +11001,7 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(asked[0].tools.iter().any(|tool| tool == see::NAME));
     assert!(asked[0].system.contains(see::TOLD));
     // It knows what it said as it called.
-    assert_eq!(asked[1].messages[2]["content"], "Let me see.");
+    assert_eq!(asked[1].messages[3]["content"], "Let me see.");
     let told = &asked[1].messages.last().unwrap()["content"];
     assert_eq!(
         serde_json::from_str::<Value>(told[0]["text"].as_str().unwrap()).unwrap(),
@@ -11050,7 +11051,7 @@ async fn the_talk_says_that_it_looks() {
         // Whole for the voice before the picture is taken: it begins a sentence at the space after it.
         let before = out.len() - 1;
         assert!(out[..before].concat().ends_with(". "), "{out:?}");
-        assert_eq!(model.asked()[1].messages[2]["content"], heard);
+        assert_eq!(model.asked()[1].messages[3]["content"], heard);
     }
 }
 
@@ -16481,7 +16482,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     }];
     hear(&mind, line("l-2", "Thanks!")).await;
     let asked = model.asked().last().unwrap().messages.clone();
-    let [_, said, came, theirs] = &asked[..] else {
+    let [_, said, came, now, theirs] = &asked[..] else {
         panic!("{asked:?}");
     };
     assert_eq!(said["content"], "Tea, noted.");
@@ -16492,7 +16493,11 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         (&json!("tool"), &call["id"])
     );
     assert!(came["content"].as_str().unwrap().contains("true"), "{came}");
-    assert_eq!(theirs["role"], "user");
+    // What is so now stands behind it, right before their line, and nothing that changes is in front.
+    assert!(now["content"].as_str().unwrap().starts_with(NOW), "{now}");
+    assert_eq!(theirs["content"], "Thanks!");
+    let opens = opening(&mind.senses.acts(), None);
+    assert!(asked[0]["content"].as_str().unwrap().starts_with(&opens));
     // Words that are held back take their calls with them, and so does a forget.
     for (id, held_back) in [("l-3", true), ("l-4", false)] {
         if held_back {
@@ -16503,7 +16508,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         }
         hear(&mind, line(id, "Thanks again!")).await;
         let asked = model.asked().last().unwrap().messages.clone();
-        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert_eq!(asked.len(), 4, "{asked:?}");
         let calls = |one: &Value| !one["tool_calls"].is_null();
         assert!(!asked.iter().any(calls), "{asked:?}");
     }
@@ -19122,16 +19127,14 @@ async fn what_it_remembers_stands_first_and_is_of_whoever_speaks() {
         let asked = senses.asked.lock().unwrap().clone();
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].person.as_deref(), whose);
-        let told = model.asked()[0].messages[0]["content"]
-            .as_str()
-            .unwrap()
-            .to_owned();
+        let told = model.asked()[0].system.clone();
         let at = |words: &str| {
             told.find(words)
                 .unwrap_or_else(|| panic!("{words}: {told}"))
         };
-        assert!(at("08:00 good morning") < at("The moment, from the lamp's own senses"));
-        assert!(at("The moment, from the lamp's own senses") < at("her sister is Eva"));
+        // What changes seldom first, the room as it is now last.
+        assert!(at("08:00 good morning") < at("her sister is Eva"));
+        assert!(at("her sister is Eva") < at("The moment, from the lamp's own senses"));
         assert_eq!(told.contains("with you now, from before"), whose.is_some());
         // Kept as who said it, when the lamp knows; never as theirs alone.
         let until = std::time::Instant::now() + Duration::from_secs(5);
@@ -19368,10 +19371,7 @@ async fn all_that_came_of_their_work_is_read_when_they_ask() {
             theirs,
             "{face}"
         );
-        assert_eq!(
-            asked[0].messages[0]["content"].to_string().contains(READ),
-            theirs
-        );
+        assert_eq!(asked[0].system.contains(READ), theirs);
         assert_eq!(stage.asked().len(), usize::from(theirs));
         if theirs {
             let body = json!({"store_id": "0a1b2c3d".repeat(4), "id": 12});

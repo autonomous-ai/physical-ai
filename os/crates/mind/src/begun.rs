@@ -15,8 +15,8 @@ use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
-    care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
-    sign_in, status, tasks, timed, timers, who_note, work,
+    care, clock, early_note, over_note, person_of, repair, rules, set_note, sign_in, status, tasks,
+    timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -816,30 +816,31 @@ impl Mind {
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        let mut system = prompt_remembering(
-            &acts,
-            self.senses.character().as_deref(),
-            &read.remembered,
-            world,
-            time.as_deref(),
-            &read.recalled.lines,
-        );
+        // In front what is the same for every line, and the functions behind it. All that is so now is a message of its
+        // own right before the person's line, what changes seldom first: known again are then 20,000 tokens of 26,000,
+        // where it was 8,000, and what is so now stands beside the line it is for.
+        let (instruction, beside) = care::apart(care);
+        let mut system = crate::opening(&acts, self.senses.character().as_deref());
+        system.push_str(instruction);
+        let mut now_told = String::from(crate::NOW);
+        now_told.push_str(&read.remembered.told());
+        now_told.push_str(&crate::recalled_told(&read.recalled.lines));
         let person = read.person.clone();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
             false => timers::To::One(person.as_deref()),
         };
         if let Some((ahead, now_ms)) = &timers {
-            system.push_str("\n\n");
-            system.push_str(&timers::told_here(ahead, to, *now_ms, world));
+            now_told.push_str("\n\n");
+            now_told.push_str(&timers::told_here(ahead, to, *now_ms, world));
         }
         if let Some(due) = self.owed_note(&line.line, to) {
-            system.push_str("\n\n");
-            system.push_str(&due);
+            now_told.push_str("\n\n");
+            now_told.push_str(&due);
         }
         if let Some(looked) = self.looked_note(&line.line, to) {
-            system.push_str("\n\n");
-            system.push_str(&looked);
+            now_told.push_str("\n\n");
+            now_told.push_str(&looked);
         }
         let mut work_to_read = false;
         if let Some(world) = world
@@ -863,27 +864,27 @@ impl Mind {
                     unverified = true;
                 }
             }
-            system.push_str("\n\n");
+            now_told.push_str("\n\n");
             let answered = left.answered.as_ref();
-            system.push_str(&work::told(&work, to, clock::now_us(), answered));
+            now_told.push_str(&work::told(&work, to, clock::now_us(), answered));
             if unverified {
-                system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
+                now_told.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
             work_to_read = !line.is_note() && work::to_read(&work, to);
         }
         // A program's note can't change one.
         if !line.is_note() {
-            system.push_str(&set_note(&self.senses.set_now()));
+            now_told.push_str(&set_note(&self.senses.set_now()));
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
-            system.push_str("\n\n");
-            system.push_str(&told);
+            now_told.push_str("\n\n");
+            now_told.push_str(&told);
         }
-        system.push_str(&read.learned);
+        now_told.push_str(&read.learned);
         // A program's note answers nobody.
         if !line.is_note() {
-            system.push_str(&crate::photo::note(world));
+            now_told.push_str(&crate::photo::note(world));
         }
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
@@ -901,28 +902,31 @@ impl Mind {
         };
         // What their words may be to a question that something waits for is told below.
         let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
-        system.push_str(&self.lately(&own, &now, world, &answering, spoke));
+        now_told.push_str(&self.lately(&own, &now, world, &answering, spoke));
         let as_talk = match spoke {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
         };
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
-        system.push_str(&hard);
+        now_told.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        now_told.push_str(&crate::room_told(world, time.as_deref()));
+        now_told.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
+        now_told.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
-        system.push_str(&over_note(line, told));
-        system.push_str(early_note(line));
-        system.push_str(care);
+        now_told.push_str(&over_note(line, told));
+        now_told.push_str(early_note(line));
+        now_told.push_str(beside);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         if let Some(cut) = &left.held {
-            system.push_str("\n\n");
-            system.push_str(&cut.told(line.was.as_ref()));
+            now_told.push_str("\n\n");
+            now_told.push_str(&cut.told(line.was.as_ref()));
         } else if left.cut && left.open.is_empty() {
-            system.push_str("\n\n");
-            system.push_str(repair::CUT_NOTE);
+            now_told.push_str("\n\n");
+            now_told.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&acts, &read.settings, &read.skills);
+        // What is offered only now and then comes behind all that always is, so that those are known again.
+        let mut seldom = Vec::new();
         // A program's note is only worded: nobody asked for anything to be forgotten or
         // changed, or to stop.
         if line.is_note() {
@@ -938,32 +942,34 @@ impl Mind {
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         if work_to_read {
-            tools.push(work::tool());
+            seldom.push(work::tool());
         }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             crate::yours::offer(&mut tools);
             tools.push(crate::forget_me::tool());
             if (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up) {
-                tools.push(crate::set_up::tool());
-                system.push_str(crate::set_up::TOLD);
+                seldom.push(crate::set_up::tool());
+                now_told.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
-            tools.extend(acts::turn_skills(&read.turnable));
+            seldom.extend(acts::turn_skills(&read.turnable));
             // In a care turn the lamp answers the person itself: nothing of a program is offered.
             if !line.care {
-                tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
+                seldom.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             }
             // A call with nothing in it that can be read is offered nothing, below.
             if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
-                system.push_str(crate::see::TOLD);
+                now_told.push_str(crate::see::TOLD);
             }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = if line.care {
             Vec::new()
         } else {
-            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
+            let taken: Vec<Value> = (tools.iter().chain(&seldom).cloned())
+                .chain(tasks::every_tool())
+                .collect();
             let named = self
                 .app_named
                 .lock()
@@ -971,13 +977,13 @@ impl Mind {
                 .unwrap_or_default();
             app_tools::offered(&read.running, &named, &line.all_words(), &taken)
         };
-        tools.extend(app_tools::functions(&apps));
+        seldom.extend(app_tools::functions(&apps));
         // The agents' stand with their work.
         let now_us = clock::now_us();
         for (at, asked) in left.questions.iter().enumerate() {
             if asked.call().is_some() {
-                system.push_str("\n\n");
-                system.push_str(&match at {
+                now_told.push_str("\n\n");
+                now_told.push_str(&match at {
                     0 => crate::asked_first::note(asked, now_us),
                     _ => crate::asked_first::waits(asked, now_us),
                 });
@@ -985,8 +991,8 @@ impl Mind {
         }
         if self.tasks.is_some() {
             if let Some((asked, person)) = &left.which {
-                system.push_str("\n\n");
-                system.push_str(&tasks::which_note(
+                now_told.push_str("\n\n");
+                now_told.push_str(&tasks::which_note(
                     asked,
                     person.as_deref(),
                     clock::now_us(),
@@ -1000,11 +1006,12 @@ impl Mind {
                 tasks::offer_skills(&mut tools, &read.paged);
             }
         }
+        tools.extend(seldom);
         let several = Several::of(line, &left.open, world, read.forgot_us);
         several.declared(&mut tools);
         // Somebody in need asks for themselves, and a program's note asks nothing.
         if !line.care && !line.is_note() && self.theirs_to_tell(&own, &now, world) {
-            system.push_str(care::ASK_THEM);
+            now_told.push_str(care::ASK_THEM);
         }
         let words = if line.worded() {
             line.words.clone()
@@ -1019,8 +1026,10 @@ impl Mind {
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
         let mut ask = Ask::line(&system, &words, tools);
-        // Between the system message and the line itself.
-        ask.messages.splice(1..1, as_talk);
+        // Between the system message and the line itself: the last exchange, then what is so now.
+        let now_told = serde_json::json!({"role": "user", "content": now_told});
+        ask.messages
+            .splice(1..1, as_talk.into_iter().chain([now_told]));
         First {
             ask,
             settings: read.settings,
