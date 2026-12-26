@@ -9,7 +9,7 @@ The page is at http://127.0.0.1:8770/ (this computer only). What it is served:
   /events       server-sent events: every message kept (the last 10 minutes), then each newer one
   /kept.json    the same at once (a test)
   /media...     the pictures, the sound's level and the words (media.py)
-  /say          a line typed on the page, handed to pai-voice on the robot
+  /say          a line typed on the page, handed to pai-mind on the robot
 
 The robot is reached the way os/tools/lamp-lock.sh reaches it: PAI_SSH (the ssh command; default ssh with
 BatchMode, a 15 s connect timeout and a keepalive), PAI_SSH_OPTS (extra options, such as -J for a jump host),
@@ -30,6 +30,7 @@ Its log, serve.log, goes in --state, by default ~/.cache/robot-monitor/<robot>; 
 """
 import argparse
 import collections
+import glob
 import http.server
 import json
 import os
@@ -61,13 +62,13 @@ STALL_S = 20            # no line for this long: the session is taken for dead
 # 30 turns each way, so they are judged by their publisher entries instead (README: "The listener").
 EXCLUDE = ("voice/", "mic2/")
 A_LAMP = r"^lamp-[0-9a-z]+$"
-# Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-voice on the lamp itself, which puts it
-# on hearing/line marked typed (Builder 2b's side). Only from this page (Handler.from_this_page),
-# one at a time. The command ends with the line as JSON; it prints one line, pai-voice's answer.
-# It is the running voice's own program that is asked, not the installed one: on a trial build they differ, and the
-# installed one may not know `type`. It answers {accepted, line, request, why} (#12673).
-SAY_COMMAND = ("v=/proc/$(systemctl show -p MainPID --value pai-voice.service)/exe; case \"$(sudo -n readlink $v)\" in "
-               "*/pai-voice|*/pai-voice' (deleted)') ;; *) echo 'pai-voice is not running' >&2; exit 3;; esac; exec sudo -n $v type")
+# Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-mind on the lamp itself, which puts it
+# on hearing/line marked typed (contract 0.272). Only from this page (Handler.from_this_page),
+# one at a time. The command ends with the line as JSON; it prints one line, pai-mind's answer.
+# It is the running mind's own program that is asked, not the installed one: on a trial build they differ, and the
+# installed one may not know `type`. It answers {accepted, line, why} (#12673).
+SAY_COMMAND = ("v=/proc/$(systemctl show -p MainPID --value pai-mind.service)/exe; case \"$(sudo -n readlink $v)\" in "
+               "*/pai-mind|*/pai-mind' (deleted)') ;; *) echo 'pai-mind is not running' >&2; exit 3;; esac; exec sudo -n $v type")
 SAY_MOST = 300
 SAY_TIMEOUT_S = 15
 SAY_LOCK = threading.Lock()
@@ -150,9 +151,19 @@ def now_ms():
     return int(time.time() * 1000)
 
 
+def named_topic(repo, of, name):
+    """The one topic `impl of` in pai_msgs gives its constant `name`; None when it gives none, or two."""
+    found = set()
+    for path in glob.glob(os.path.join(repo, "os", "crates", "msgs", "src", "**", "*.rs"), recursive=True):
+        with open(path, encoding="utf-8") as f:
+            for body in re.findall(r"^impl %s \{\n(.*?)^\}" % of, f.read(), re.S | re.M):
+                found.update(re.findall(r'pub const %s: &(?:\'static )?str = "([a-z0-9_/]+)";' % name, body))
+    return found.pop() if len(found) == 1 else None
+
+
 def stays_on_the_lamp(repo=REPO):
     """pai_msgs' STAYS_ON_THE_LAMP, read from this checkout: each `Type::TOPIC` in the list, by the topic
-    brain_design reads for the type (its impl's `const TOPIC`). The topics are not named in any tool file, as
+    brain_design reads for the type (its impl's `const TOPIC`), and a type's second topic by its own constant. The topics are not named in any tool file, as
     the crates' stay-home tests require; the loop takes them as `--stay` and never listens to one. Raises when
     any entry can't be read: the loop never runs without the whole list."""
     with open(os.path.join(repo, "os", "crates", "msgs", "src", "lib.rs"), encoding="utf-8") as f:
@@ -168,9 +179,12 @@ def stays_on_the_lamp(repo=REPO):
         sys.path.pop(0)
     out = []
     for entry in [e.strip() for e in m.group(1).split(",") if e.strip()]:
-        t = re.fullmatch(r"([A-Z][A-Za-z0-9_]*)::TOPIC", entry)
+        t = re.fullmatch(r"([A-Z][A-Za-z0-9_]*)::([A-Z][A-Z0-9_]*)", entry)
         q = re.fullmatch(r'"([a-z0-9_/]+)"', entry)
-        topic = by_type.get(t.group(1)) if t else (q.group(1) if q else None)
+        if t:
+            topic = by_type.get(t.group(1)) if t.group(2) == "TOPIC" else named_topic(repo, *t.groups())
+        else:
+            topic = q.group(1) if q else None
         if not topic:
             raise ValueError("a STAYS_ON_THE_LAMP entry not read: %s" % entry[:60])
         out.append(topic)
@@ -513,7 +527,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             and (self.headers.get("Content-Type") or "").startswith("application/json")
 
     def say(self, text):
-        """pai-voice's typed line, run once over SSH; its one line back, as a dict. In a replay: a made-up answer."""
+        """pai-mind's typed line, run once over SSH; its one line back, as a dict. In a replay: a made-up answer."""
         if REPLAY:
             return {"accepted": True, "line": "typed-%d" % now_ms(), "why": None, "replay": True}
         if not BESIDE_LOCK and lock_state(LAMP) == "held":

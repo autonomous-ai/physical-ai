@@ -139,6 +139,9 @@ impl World {
     pub fn look(&mut self, mut look: FacesAged, at_us: u64) {
         (look.faces.faces).retain(|face| self.grown.is_someone(face));
         self.faces(&look.faces, at_us);
+        for (id, was) in &look.again {
+            self.grown.here_before(id, was);
+        }
         self.signals.faces(look, at_us);
     }
 
@@ -178,6 +181,10 @@ impl World {
         let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
+        // The eyes say nothing while they don't look: who came and went meanwhile isn't known.
+        if (self.presence).is_some_and(|(at, _)| at_us.saturating_sub(at) > PRESENCE_US) {
+            self.grown.not_looked();
+        }
         self.presence = Some((at_us, nobody_since));
         self.grown.presence(presence.someone, nobody_since, at_us);
     }

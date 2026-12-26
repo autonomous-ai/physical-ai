@@ -171,15 +171,21 @@ living lamp, #12872).
 |---|---|---|
 | Height: the energy, but low for a feeling that pulls away | Up or down | Up to two levels brighter or dimmer |
 | Energy | How fast it comes in, 0.6 to 4.5 s | One breath in 4 to 12 s |
-| Warmth | | Warm over a white light, or white over a warm one |
+| Warmth | | Amber, white, or for a cold one a cool white |
+| Direction: toward somebody or away | How near it leans | A wide bright side goes round, the breath draws in to the ring's foot, or with neither the whole ring breathes as one |
 
 **Their work light is theirs.** Over a light above level 2 (`glow::LOW`) a
 feeling asks once, for 2 s, eased in over 1 s: one level up, or white to warm. It
 never dims it or breathes in it, and a feeling that follows another straight away
 doesn't lift it again. Over a low light a breath goes down to the person's own
-level, or one level where the ring is dimmed. What the table says is for
+level, or to level 1 where that is where it glows. What the table says is for
 a light at level 1 or 2, which the lamp may breathe in for as long as it feels
-so. At level 1 there is no room to breathe or dim.
+so. There it always has a breath, at level 2 at least, since below that five
+feelings were the same still light.
+
+The request says a colour, a level and a breath. The cool of the white and the
+shape are the ring's own (`Face::feeling`): it reads the feeling itself, as for the
+colour of its words, so the bus says no more about a feeling than before.
 
 Calm is the lamp with nothing added. The sizes are in
 [expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.
@@ -237,9 +243,9 @@ the light answers first (`crates/expression/src/notice.rs`).
   lifted for as long as the line is named, renewed under one `id`, and is back
   within a second of its end: once the line is over, or it is settled that it
   was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
-  is named, so nothing lifts. Nor does it for people who talk to each other: while the last
-  line judged (`happened`) was not for the lamp and no conversation is open, a
-  line lifts the ring only once it is called. With no conversation open, over a light someone works by, levels 3 to 5
+  is named, so nothing lifts. Nor does it for people who talk to each other: a line that isn't called
+  lifts the ring only where the last line judged (`happened`) was for the lamp, in an open conversation
+  too, and none does before any was judged. With no conversation open, over a light someone works by, levels 3 to 5
   (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
   meant for somebody else. It lifts the whole ring; the side they are on isn't shown
   yet.
@@ -257,7 +263,10 @@ the light answers first (`crates/expression/src/notice.rs`).
   `expression-called`.
 - **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
   amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
-  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first.
+  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
+  some seconds after its answer the voice says so of every line: one that follows a line to somebody else
+  shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
+  still owed, goes on whatever they say to each other.
 - **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the
   ring goes on in the lamp's own light, in a turn as at rest, and shows these. `world/state`'s
   `self.light` stays the light under them.
@@ -407,12 +416,12 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
     up says "I'm listening", which a muted lamp must not seem to do. Such a
     tap neither looks up nor wakes a lamp asleep. A mute that begins while
     it looks up ends the look, eased as usual. Muted means either of these:
-    - **The voice's own mute:** `voice/mute` muted, not `sleep`. The
+    - **A person's mute:** `gate/muted` muted, not `sleep`. The
       voice's sleep is not this: a tap still wakes it.
     - **The privacy switch closed:** `voice/privacy` with `physical_muted`.
       Only the Controls privacy route (`PAI_PRIVACY_CONTROLS=on`, or
       `no-slide`, whose leases say `no_slide` and are never closed) says
-      `voice/privacy`, and `voice/mute` leaves the switch out. So with the
+      `voice/privacy`, and `gate/muted` leaves the switch out. So with the
       route off, on every lamp today, a closed switch still gets a look-up
       (the reviewer on #1282).
     - **Read without subscribing:** the lease is said every 10 ms, so it is
@@ -440,7 +449,7 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
 - Nothing else: a request not enabled, or not from the head, does nothing.
   Asleep, only a tap does anything.
 
-**Where the voice says its mute** (`voice/mute`, said every second and kept
+**Where the gate says the mute** (`gate/muted`, said every second and kept
 three), sleep from the head is the voice's, because it is the voice's
 software mute with the reason `sleep`: microphones off (First, #711).
 - While the voice says it was put to sleep, the lamp sleeps, by day too, and

@@ -93,9 +93,11 @@ const NO_ANSWER: &str = "no_answer";
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
 /// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
-const VOICE_TELLS: [&str; 2] = ["held", "outranked"];
 /// What the voice says under an ask of its own, by name, on `robot/outcome`.
 const SAY: &str = "say";
+const VOICE_TELLS: [&str; 3] = ["held", "outranked", TAKEN_BACK];
+/// The voice had a talk's first piece after all, too late to tell: the talk was taken back from it.
+const TAKEN_BACK: &str = "taken_back";
 /// How long a part has to take or refuse an ask.
 const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
@@ -1367,6 +1369,9 @@ impl Act {
                     let said = &message.header;
                     self.moves.body(&said.boot, &plays, said.at_us, now_us);
                     self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+                    if let Some(ask) = &plays.ask {
+                        self.turns.began(ask, now_us);
+                    }
                     self.plays_at = Some((now_us, plays.ask));
                 }
                 Err(error) => (self.note)(format!("body/now not read: {error}")),
@@ -2021,7 +2026,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut memory = None::<Client>;
         let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
-        let mut voice = None::<voice::Voice>;
+        let mut voice = voice::Voice::default();
         for ask in asks {
             let id = ask.id().to_owned();
             let talk = match &ask {
@@ -2126,7 +2131,7 @@ struct Clients<'a> {
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
     /// `pai-voice`, with the talk it says.
-    voice: &'a mut Option<voice::Voice>,
+    voice: &'a mut voice::Voice,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A
@@ -3908,7 +3913,7 @@ mod tests {
             .expect("the feeling is asked of expression");
         assert_eq!(
             call.body,
-            json!({"id": "9", "kind": "happy", "strength": "big"})
+            json!({"from": "thought", "id": "9", "kind": "happy", "strength": "big"})
         );
         expression
             .reply(call, Ok(json!({"ok": true, "step": "9"})))
@@ -3916,6 +3921,22 @@ mod tests {
         // The same step's again is no second ask.
         let taken = act.weigh(&request, &gate, 8);
         assert!(matches!(taken, turns::Taken::Passed("seen")), "{taken:?}");
+        let talk: ActRequest = serde_json::from_value(json!({
+            "id": "l-2-feel", "at_us": 9, "cause": "l-2", "from": "talk",
+            "action": {"kind": "feel", "what": "sad", "args": {}}
+        }))
+        .unwrap();
+        talk.check().unwrap();
+        let taken = act.weigh(&talk, &gate, 9);
+        act.taken(&talk, taken, 9);
+        let call = expression.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(
+            call.body,
+            json!({"from": "talk", "id":"l-2", "kind":"sad", "strength":"small"})
+        );
+        expression
+            .reply(call, Ok(json!({"ok":true, "step":"l-2"})))
+            .unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -4870,7 +4891,7 @@ mod tests {
         };
         let glow = sent("feeling-1", ActRequest::FEELING);
         glow.check().unwrap();
-        assert_eq!(glow.claim.source, "expression-feeling");
+        assert_eq!(glow.claim.source, pai_msgs::LightRequest::FEELING);
         assert_eq!(
             (glow.id, glow.cause),
             (None, None),

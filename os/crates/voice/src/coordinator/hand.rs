@@ -71,7 +71,6 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::Cases { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
-        | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
@@ -80,6 +79,8 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
+        | ProviderOutput::PauseJudged { request, .. }
+        | ProviderOutput::AskerFinished { request }
         | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::TurnFailed { request, .. }
         | ProviderOutput::InputDiscarded { request, .. } => Some(*request),

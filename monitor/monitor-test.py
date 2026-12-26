@@ -93,6 +93,10 @@ class Reaching(unittest.TestCase):
             self.assertRegex(topic, r"^[a-z0-9_]+(/[a-z0-9_]+)+$")
         self.assertEqual(len(set(stays)), len(stays))
 
+        # A type's second topic, by its own constant; one nobody gives is none, so the loop doesn't run without it.
+        repo = os.path.join(HERE, "..")
+        self.assertIn(serve.named_topic(repo, "HearingLine", "BESIDE"), stays)
+        self.assertIsNone(serve.named_topic(repo, "HearingLine", "NOT_THERE"))
 
     def test_the_lock_decides(self):
         with tempfile.TemporaryDirectory() as d:
@@ -348,7 +352,7 @@ class TypeToTheLamp(unittest.TestCase):
         for bad in ({"text": ""}, {"text": "   "}, {"text": "x" * 301}, {"text": "two\nlines"}, {}, {"text": 5}):
             self.assertEqual(self.post(bad)[0], 400, bad)
 
-    def test_the_line_goes_to_pai_voice_as_one_quoted_word_and_stays_out_of_the_log(self):
+    def test_the_line_goes_to_pai_mind_as_one_quoted_word_and_stays_out_of_the_log(self):
         seen = []
         real = serve.subprocess.run
         def run(argv, **kw):
@@ -373,15 +377,15 @@ class TypeToTheLamp(unittest.TestCase):
 
 
 class WhatIsAskedOfTheRobot(unittest.TestCase):
-    def test_a_line_is_typed_by_the_running_voices_own_program_and_by_no_other(self):
+    def test_a_line_is_typed_by_the_running_minds_own_program_and_by_no_other(self):
         with tempfile.TemporaryDirectory() as d:
-            voice = os.path.join(d, "pai-voice")
+            mind = os.path.join(d, "pai-mind")
             stand_in = {"systemctl": "echo 7", "readlink": 'cat "$HERE/exe"', "sudo": 'shift; [ "$1" = readlink ] && exec "$@"; echo "ran $*"'}
             for name, body in stand_in.items():
                 with open(os.path.join(d, name), "w") as f:
                     f.write("#!/bin/sh\n%s\n" % body)
                 os.chmod(f.name, 0o755)
-            for exe, says in ((voice, "ran /proc/7/exe type {}\n"), (voice + " (deleted)", "ran /proc/7/exe type {}\n"),
+            for exe, says in ((mind, "ran /proc/7/exe type {}\n"), (mind + " (deleted)", "ran /proc/7/exe type {}\n"),
                               ("/bin/sh", ""), ("", "")):
                 with open(os.path.join(d, "exe"), "w") as f:
                     f.write(exe)

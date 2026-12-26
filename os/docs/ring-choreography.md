@@ -21,6 +21,7 @@ qualification work.
 | The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. The voice still draws this one. |
 | Local input ended; the turn is unfinished without active playback | The lamp's own light, in which `pai-expression` lets an amber point go round once every 1.15 s with a fading tail, for as long as `voice/state` says `thinking` (contract 0.264). It goes on where the turn is over and its answer hasn't begun. No spoken waiting filler. |
 | Matched speaker acceptance followed by `playback_started` | The speaking face: warm, or the colour of what the lamp feels (below), as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
+| The same while an act of the lamp's own draws the ring itself, each pixel of it (`light/show`'s request has `pixels` and is `pai-act`'s), as a dance does | The act's light, not the speaking face: it is there to be looked at. When it ends the speaking face is back. A light of one colour, which its mind often asks for, leaves the speaking face where it is. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
 | Playback's actual final sample retired | End the speaking phase; completion clears the owner and cue, and in `serve` the resting face eases back in. |
 | New admitted question, privacy closure, expired authority or stop | Retire the old cue under its original identity. A successor can obtain its own cue. |
@@ -276,6 +277,12 @@ and a small one less far up, so neither is brighter than the person's light.
 At level 1 there is no room under it: there excited shows in the ring by its
 pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 `felt` doesn't. A light that is off keeps its ember, with no breath.
+
+**Its own light has the feeling's colour and shape** (`Face::feeling`): while the ring holds the light that shows what
+the lamp feels (its source is `LightRequest::FEELING`), a cold feeling makes white cool, and the breath has the
+feeling's direction. Toward somebody, a wide bright side goes round once a breath; away, the breath draws in to the foot
+of the ring; with neither the whole ring breathes as one. Both ease in over about a second. A colour somebody chose
+stays, and nobody else's light is changed.
 
 The breath begins where the plain one is and moves on at the pace, so a
 change of pace never makes it jump. With no fresh `world/state` the ring goes back to the

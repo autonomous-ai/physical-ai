@@ -144,7 +144,8 @@ impl Operation {
                 object.insert("op".into(), expected.into());
             }
             // The mind's two writes, on the one write service: a thing kept
-            // (`remember`, the default) or a line it answered (`append`).
+            // (`remember`, the default) or a line it answered (`append`),
+            // with who said it once the eyes know them (`whose`).
             Self::Remember if unit == Some(MIND.unit) => match op {
                 // In place of a kept thing, by the number a recall gave it (0.239).
                 None | Some("remember") if object.contains_key("replaces") => {
@@ -153,7 +154,7 @@ impl Operation {
                 None => {
                     object.insert("op".into(), "remember".into());
                 }
-                Some("remember" | "append") => {}
+                Some("remember" | "append" | "whose") => {}
                 Some(_) => return Err(denied()),
             },
             // `pai-learn`'s two reads of the store: the talk after the last
@@ -414,16 +415,26 @@ impl Server {
             return false;
         }
         // All that is told (contract 0.239), as it is now: to the talk alone, from the pages and
-        // the store. The unit is checked again here, as for a page.
+        // the store. The thinking has the one person it asks for, and neither the days nor the week
+        // (0.245). The unit is checked again here, as for a page.
+        let unit = request.caller.unit.as_deref();
+        let talk = unit == Some(MIND.unit);
         if op == Operation::Page
-            && request.caller.unit.as_deref() == Some(MIND.unit)
-            && let Some(who) = pai_msgs::MemoryTold::asked(&request.body)
+            && (talk || unit == Some(THOUGHT.unit))
+            && let Some(who) =
+                pai_msgs::MemoryTold::asked(&request.body).filter(|who| talk || who.is_some())
         {
             if let (Some(id), Some(told)) = (&who, self.told.as_mut()) {
                 told.follow(id);
             }
+            let nobody = crate::told::Names::new();
+            let names = self.told.as_ref().map_or(&nobody, |told| told.names());
             let result = match self.pages.as_deref() {
-                Some(pages) => crate::told::now(pages, store, who.as_deref(), clock())
+                Some(pages) => crate::told::now(pages, store, who.as_deref(), names, clock())
+                    .map(|told| match talk {
+                        true => told,
+                        false => crate::told::one_alone(told),
+                    })
                     .and_then(|told| Ok(serde_json::to_value(told)?))
                     .map_err(|_| "failed".to_owned()),
                 None => Err("none".to_owned()),
@@ -448,12 +459,17 @@ impl Server {
                 pai_msgs::memory_page::Page::asked(&request.body),
                 self.pages.as_ref(),
             ) {
-                (true, Some(page), Some(pages)) => pages
-                    .answer(&page, crate::pages::now_unix_ms())
-                    .map_err(|_| "failed".to_owned())
-                    .and_then(|answer| {
-                        serde_json::to_value(answer).map_err(|_| "failed".to_owned())
-                    }),
+                (true, Some(page), Some(pages)) => match page {
+                    pai_msgs::memory_page::Page::Asked => {
+                        let owner = pages.owner_name();
+                        crate::asked::page(store, owner.as_deref(), clock())
+                            .ok_or_else(|| "failed".to_owned())
+                    }
+                    page => pages
+                        .answer(&page, crate::pages::now_unix_ms())
+                        .map_err(|_| "failed".to_owned()),
+                }
+                .and_then(|answer| serde_json::to_value(answer).map_err(|_| "failed".to_owned())),
                 (true, Some(_), None) => Err("none".to_owned()),
                 _ => Err("not allowed".to_owned()),
             };
@@ -586,6 +602,7 @@ impl Server {
             .line(request.caller.unit.as_deref(), request.body.take())
             .and_then(|line| {
                 changes = op == Operation::Remember && super::may_change_what_is_told(&line);
+                self.spoke = super::said_by(&line);
                 let answer = self.answer(&line, store, clock, health);
                 if op != Operation::Recall {
                     self.clear_recalls();

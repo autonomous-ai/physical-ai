@@ -191,6 +191,11 @@ before that.
   a person asked for it, or it is the lamp's own remark or a move of the thinking's: these
   wait behind that, each in one place, and a newer one takes the older's (`withdrawn`). The
   thinking's move also waits while a skill that moves the head is under way, between two of its moves too.
+- **The ring is kept by the act a person asked for** (a dance, a light show), from its first light until it is over or
+  gives its light back. A light marked in the lamp's words, an idea of the thinking's, and one asked for in the act's own line or
+  an older one are passed over as `busy`: each would take the one place the ring has for `pai-act`'s light. So is the light for a call
+  the act already answers: a call's light says its line (`args.line`), as attention's turn does. The light for a newer
+  call goes, under a name of its own at the ring, and the act's light is there again after it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
   volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
   (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
@@ -237,7 +242,10 @@ before that.
   act, and `pai-voice` tells how the talk went under its id. The later ones take
   no turn: each goes on to `voice/say` as it came, or waits behind a first one
   that waits. After the talk's end, a stop, or a first one passed over, each is
-  refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk.
+  refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk. A piece the
+  voice doesn't answer for in time is given up, and the whole talk is taken back from
+  the voice with it: it may have the piece, and would wait for the rest. A first piece
+  it had after all is `taken_back`, and the voice tells its end. One it does not give back is `no_answer`.
 - **The lamp's own remark waits for the voice** (`waits`), behind everything a
   person asked for: it finishes its sentence, then says what it noticed. One
   waits. A newer one is what the lamp would say now, so it takes the older one's
@@ -325,17 +333,17 @@ before that.
     light goes as the phrase sounds;
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
-  - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
-    most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
+  - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, until
+    2 s after the body began it): a laugh or a shy look stands on the first words. The answer's next one takes its place there
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
-    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). Its words over
-    by then, it goes no further (`speech_over`). An act asked for with the tool
+    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
+    its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A talk given up before its first word (`expired`, `cancelled`) has no phrase, so the
     voice tells no end of one: its ask's `robot/outcome` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
-    the very end plays; a speech that is `cut` keeps none. One asked after that
+    the very end plays, unless one before it still does; a speech that is `cut` keeps none. One asked after that
     end waits: it is for another answer to the same line, which the talker
     writes after a cut. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no
@@ -353,7 +361,8 @@ before that.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
-  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
+  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that;
+  a move's counts from when the body plays it (`body/now`), as a folded lamp stands up first.
 - **An act no part will tell the end of ends here** (contract 0.115), so the
   mind that asked is told: one `robot/outcome` under the act's id.
   - Passed over: `dropped`, with the `why` of `act/turns`. A `seen` one was

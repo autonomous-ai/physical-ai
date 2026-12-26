@@ -14,6 +14,8 @@
 //! The ring reads the same dials as the head and the breath ([`over`]; the
 //! living lamp, #12872): as bright as the feeling is tall, as quick as it has
 //! energy, and from cool white to warm amber with its warmth.
+//! The lowest light has nothing under it: there every feeling breathes one up from it, and only its
+//! pace and its warmth tell it.
 //!
 //! **The person's light comes first.** Their work light is theirs: a feeling
 //! may lift or warm it for one ask's time ([`HOLDS_US`]), and never dims it, breathes in it
@@ -50,14 +52,17 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
     }
     let own = person.level <= LOW;
     let more = Dials::along(felt.height(), LEVELS).round() as i8;
+    // A low light always has a breath, down to the lowest at least: its pace, its colour and its shape say what it
+    // feels. At one there is nothing below to breathe to, and five feelings were the same still light.
+    let least = if own { 2 } else { 1 };
     let level = person
         .level
         .saturating_add_signed(if own { more } else { more.clamp(0, 1) })
-        .clamp(1, Light::BRIGHTEST);
-    // White and warm are nobody's choice of a colour: any other stays.
+        .clamp(least, Light::BRIGHTEST);
+    // White and warm are nobody's choice of a colour: any other stays. The ring makes white cool with a cold one.
     let colour = match person.colour.as_str() {
         "white" if felt.warmth > 0.0 => "warm",
-        "warm" if own && felt.warmth < 0.0 => "white",
+        "warm" if own && felt.warmth <= 0.0 => "white",
         chosen => chosen,
     };
     let light = Light {
@@ -289,7 +294,8 @@ mod tests {
     }
 
     /// Over every light a person may have: each is a request the ring takes, a colour they chose
-    /// stays, and the ring is brighter where the head is up and dimmer where it hangs.
+    /// stays, and the ring is brighter where the head is up. A low light always has a breath, so none is
+    /// the still light that was there.
     #[test]
     fn every_feeling_has_a_light_that_goes_with_the_head() {
         for colour in Light::COLOURS {
@@ -311,13 +317,21 @@ mod tests {
                     }
                     let up = -crate::feeling::look(felt).pose.head_pitch;
                     let brighter = f64::from(made.level) - f64::from(level);
-                    assert!(up * brighter >= 0.0, "{name}: {up} and {brighter}");
-                    if level > LOW {
+                    if level > 1 {
+                        assert!(up * brighter >= 0.0, "{name}: {up} and {brighter}");
+                    }
+                    if level <= LOW {
+                        let low = pattern.map(|made| made.low);
+                        assert!(low.is_some_and(|low| low <= level), "{name}: {made:?}");
+                    } else {
                         assert!(brighter >= 0.0 && pattern.is_none(), "{name} at work");
                         assert_eq!(asks.len(), 1, "{name}: once, for a moment");
                     }
                 }
             }
+        }
+        for (kind, name) in FeltKind::NAMED {
+            assert!(over(kind.dials(), &light("warm", 1)).is_some(), "{name}");
         }
         let off = Light {
             on: false,

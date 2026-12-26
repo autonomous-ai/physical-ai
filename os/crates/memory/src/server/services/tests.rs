@@ -352,6 +352,43 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         ["Never tell them the weather.", "Be a pirate."]
     );
     assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    // The stream's page of it says whose each is, and leaves the owner's name out as every page
+    // does; with no owner known, it is the room's alone.
+    let ana = pai_msgs::known::person_id("Ana");
+    ask(
+        &mut store,
+        Operation::Remember,
+        keep(Some(&ana), "Call me Ana, not Banana."),
+    );
+    let page = |store: &mut Days, owner| crate::asked::page(store, owner, NOW).unwrap().text;
+    let rooms = "- somebody here: Keep answers short.\n";
+    assert_eq!(
+        page(&mut store, Some("Ana")),
+        format!("- the person you live with: Call me the person, not Banana.\n{rooms}")
+    );
+    assert_eq!(page(&mut store, None), rooms);
+    // One for a time is told until the clock is past it, and by nobody after.
+    let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
+    let quiet = serde_json::to_value(quiet.until(Some(NOW + 60_000))).unwrap();
+    ask(&mut store, Operation::Remember, quiet);
+    for (at, holds) in [(NOW, true), (NOW + 59_999, true), (NOW + 60_000, false)] {
+        let list = crate::asked::list(&mut store, Some(&ana), at).unwrap();
+        let theirs = list.iter().any(|one| one.text == "Say nothing until noon.");
+        let page = crate::asked::page(&mut store, Some("Ana"), at).unwrap();
+        assert_eq!(
+            (theirs, page.text.contains("Say nothing until noon.")),
+            (holds, holds)
+        );
+        // It says when that was asked and when it ends, so whoever has it asks again then.
+        let timed: Vec<_> = page
+            .timed
+            .iter()
+            .map(|one| (one.at_unix_ms, one.until_unix_ms))
+            .collect();
+        let ends = holds.then_some((NOW, NOW + 60_000));
+        assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
+        assert_eq!(page.check(), Ok(()));
+    }
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
     let gone = ask(&mut store, Operation::Forget, back(None, pirate));
     assert_eq!(gone["removed"], 0, "the room asked nothing under that id");
@@ -480,6 +517,10 @@ impl Memory for Looks {
         }
         self.0.answer(line, now_unix_ms)
     }
+
+    fn written_of(&mut self, id: &str) -> io::Result<crate::told::Written> {
+        Memory::written_of(&mut self.0, id)
+    }
 }
 
 /// The mind keeps a line of every answer, and a recall may wait behind it: memory doesn't read all
@@ -547,6 +588,15 @@ fn a_line_kept_reads_nothing_again_and_the_first_ask_of_a_day_tells_it() {
     assert_eq!(remember.call("line1", &line, WAIT).unwrap()["ok"], true);
     settled(&mut recall, "after a line");
     assert_eq!(looked(), 1, "a line kept changes nothing of it");
+    // Whoever said one has it on their own topic at once, and nothing else is read for it.
+    let line = json!({"op":"append","at_unix_ms":NOW,"heard":"my test is tomorrow","said":"Good luck!",
+        "speaker":PERSON});
+    assert_eq!(remember.call("line2", &line, WAIT).unwrap()["ok"], true);
+    settled(&mut recall, "after a line of somebody's");
+    assert_eq!(looked(), 1, "their topic alone");
+    let theirs = bus.latest(&pai_msgs::person_topic(PERSON).unwrap());
+    let theirs = theirs.unwrap().unwrap().json().unwrap();
+    assert_eq!(theirs["last"][0]["heard"], "my test is tomorrow");
     let keep = json!({"person":PERSON,"at_unix_ms":NOW,"text":"takes tea with honey"});
     assert_eq!(remember.call("keep1", &keep, WAIT).unwrap()["ok"], true);
     settled(&mut recall, "after a thing kept");
@@ -799,6 +849,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     face: None,
                     faced: false,
                     start_us: 1,
+                    until_us: None,
                     words: None,
                     sound: None,
                     opened: None,
@@ -806,6 +857,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     harm: false,
                     cut_answer: false,
                     words_unknown: false,
+                    again: None,
                 },
             )
             .unwrap();
@@ -1089,6 +1141,10 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
             // All that is told before a talk is the talk's alone.
             let told = pai_msgs::MemoryTold::ask(None);
             assert_eq!(page.call("told", &told, WAIT).is_ok(), unit == MIND.unit);
+            // Of one person the thinking is told too (0.245), and no more (`told::one_alone`).
+            let ana = pai_msgs::MemoryTold::ask(Some("p-0123456789abcdef"));
+            let told = page.call("ana", &ana, WAIT).unwrap();
+            assert!(told["person"].is_object(), "{told}");
         } else {
             // Anyone but the stream is refused, with nothing said.
             assert!(page.call("v1", &today, WAIT).is_err());

@@ -305,9 +305,14 @@ pub enum ProviderInput {
     /// (`PAI_SECOND_EARLY_FINALIZE=on`, `coordinator::early_finalize`):
     /// the second route asks its speech to text for the words so far, the
     /// stream kept open. The Live worker takes nothing from it.
+    /// With `until_us`, when the last speech before the pause was read: the
+    /// mind is asked whether they have finished, and
+    /// [`ProviderOutput::PauseJudged`] answers, whatever comes of it.
     Paused {
         request: u64,
         privacy_generation: u64,
+        #[serde(default)]
+        until_us: Option<u64>,
     },
     /// The request in hand is a cut-in whose yield committed before its
     /// words came, and they came a stop phrase while the commit waited
@@ -361,14 +366,6 @@ pub enum ProviderInput {
         /// (the say service refuses it there). Sent only when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quoted: bool,
-        /// A finished task's news, the lamp telling it (`lamp_tells_news`):
-        /// the second route waits [`crate::second_provider::WRITTEN_NEWS_BEGIN_WITHIN`]
-        /// for its first round, with no switch; given up, the news is lost
-        /// (#10162, lamp-b028 on 11 Dec: task 70's news ended unanswered at
-        /// 3006 ms). The Live worker reads nothing from it. Sent only when
-        /// true.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        news: bool,
     },
     /// A turn of its own for a talk sent in pieces (`voice/say`'s `talk`),
     /// by the name its words are kept under. The second route's alone.
@@ -467,14 +464,6 @@ pub enum ProviderOutput {
         /// as before without the switch.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cut_in: bool,
-    },
-    /// `check_agent_task` answered `request` with a finished task's news, and
-    /// the answer reached the model (#1390): the coordinator puts its `key` on
-    /// that turn, so the tasks part is told it was heard only once the turn
-    /// is heard whole, as news told unasked is.
-    NewsAnswered {
-        request: u64,
-        key: String,
     },
     /// The newest of the lines that are for the lamp and wait for the mind's
     /// answer, which it gives to them together: the lamp thinks while there is
@@ -596,6 +585,20 @@ pub enum ProviderOutput {
         request: u64,
         unfinished: Option<crate::unfinished_words::Trailing>,
     },
+    /// The second route only: what is known of the pause `request`'s line has
+    /// been in since `until_us` ([`ProviderInput::Paused`]). Said again when
+    /// the mind's answer about the same pause changes.
+    PauseJudged {
+        request: u64,
+        until_us: u64,
+        finished: pai_msgs::Finished,
+    },
+    /// The second route only: whoever called the lamp in `request`'s line has
+    /// finished, by their words, though another voice goes on in it
+    /// ([`crate::asker_gone`]). The line ends here, and is theirs alone.
+    AskerFinished {
+        request: u64,
+    },
     /// The second route only: `request` is a sound with no words so far, or one
     /// over and not answered, and the answer to the line before it can be said.
     /// The coordinator ends the sound if it is still heard, and gives no newer
@@ -607,6 +610,9 @@ pub enum ProviderOutput {
         /// When the newest of its sound that speech to text has listened to
         /// was read from the microphone. It says so again as it listens on.
         listened_us: u64,
+        /// The sound is another voice's, which talks on as the asker has
+        /// finished: it takes no turn from that answer once it is heard, either.
+        others: bool,
     },
     TurnFailed {
         request: u64,

@@ -42,9 +42,9 @@ V1_ONLY = {'goodbye': ('goodbye', None, None), 'playful': ('playful', None, 4.0)
 # Reworked on 16 Oct after a person judged every clip on lamp-06c1 (#995): these are not scaled as a whole.
 # Each joint gets its own gain, as large as its reach and its speed allow (GAIN_CAP at most), times the
 # clip's emphasis, so one joint leads and the rest support it, and none is slowed to fit the fastest.
-# Head roll turns the round head about its own axis, which nobody sees, and the body drops a gesture's roll on a lamp
-# whose head does not tilt standing (body.rs; read on lamp-06c1's body/joint_states, #995): so these carry none, and
-# the roll a recording has is moved onto head pitch and base yaw before the gains.
+# These carry no head roll: when they were judged the body left a gesture's roll out, so the roll a recording has was
+# moved onto head pitch and base yaw before the gains. The body plays a roll at every level since 26 Dec, and it reads
+# well on film (#12964): a clip made from here on may keep its own.
 # name: (recording, seconds kept, emphasis per joint, (roll to pitch, roll to yaw, roll kept))
 GAIN_CAP = 1.6
 REWORKED = {'curious': ('curious', 3.0, [1.0, 0.0, 1.0, 0.5, 0.6], (0.35, 0.5, 0.0)),

@@ -550,6 +550,42 @@ pub fn data_piece(data: &str) -> Option<Piece> {
     }
 }
 
+/// How a model's own template opens a function call. In an answer's text it is a call the service
+/// didn't read as one, and never words: the lamp read one out, "invoke name=…", for 15 seconds
+/// (the PM, 26 Dec).
+const CALL_OPENS: [&str; 3] = ["<｜", "<|", "<tool_call>"];
+/// What [`Piece::Failed`] says of an answer that is such a call.
+pub const CALL_AS_WORDS: &str = "a call written as words";
+
+/// An answer's text as it streams, up to the first call written into it.
+#[derive(Default)]
+pub struct Words {
+    /// The end of the text so far, while it may be the start of a call.
+    held: String,
+}
+
+impl Words {
+    /// The words of `text` that can go on, and whether a call follows them.
+    pub fn push(&mut self, text: &str) -> (String, bool) {
+        let mut text = std::mem::take(&mut self.held) + text;
+        if let Some(at) = CALL_OPENS.iter().filter_map(|open| text.find(open)).min() {
+            text.truncate(at);
+            return (text, true);
+        }
+        let opens = |tail: &str| CALL_OPENS.iter().any(|open| open.starts_with(tail));
+        if let Some(at) = text.rfind('<').filter(|at| opens(&text[*at..])) {
+            self.held = text.split_off(at);
+        }
+        (text, false)
+    }
+
+    /// What was held and opened no call after all.
+    pub fn rest(&mut self) -> Option<Piece> {
+        let rest = std::mem::take(&mut self.held);
+        (!rest.is_empty()).then_some(Piece::Text(rest))
+    }
+}
+
 /// Whether a chunk says why the answer stopped (`finish_reason`).
 pub fn stops(data: &str) -> bool {
     serde_json::from_str::<Value>(data)
@@ -682,6 +718,7 @@ impl Model for ChatModel {
             let mut within = FIRST_WITHIN;
             let mut finished = false;
             let mut calls = Calls::default();
+            let mut words = Words::default();
             loop {
                 let chunk = match tokio::time::timeout(within, response.chunk()).await {
                     Ok(Ok(Some(chunk))) => chunk,
@@ -708,6 +745,9 @@ impl Model for ChatModel {
                     finished |= stops(data.trim_start());
                     match data_piece(data.trim_start()) {
                         Some(Piece::Done) if data.trim() == "[DONE]" => {
+                            if let Some(rest) = words.rest() {
+                                let _ = tx.send(rest).await;
+                            }
                             if let Some(asked) = calls.take() {
                                 let _ = tx.send(asked).await;
                             }
@@ -722,6 +762,16 @@ impl Model for ChatModel {
                             return;
                         }
                         Some(Piece::Done) => finished = true,
+                        Some(Piece::Text(text)) => {
+                            let (text, call) = words.push(&text);
+                            if !text.is_empty() && tx.send(Piece::Text(text)).await.is_err() {
+                                return;
+                            }
+                            if call {
+                                let _ = tx.send(Piece::Failed(CALL_AS_WORDS.into())).await;
+                                return;
+                            }
+                        }
                         Some(piece) => {
                             if tx.send(piece).await.is_err() {
                                 return;
@@ -733,6 +783,9 @@ impl Model for ChatModel {
             }
             // Ended without `[DONE]`: whole only if a chunk said why it stopped.
             let end = if finished {
+                if let Some(rest) = words.rest() {
+                    let _ = tx.send(rest).await;
+                }
                 if let Some(asked) = calls.take() {
                     let _ = tx.send(asked).await;
                 }
@@ -908,6 +961,59 @@ impl Model for Unset {
         let (tx, rx) = mpsc::channel(1);
         let _ = tx.try_send(Piece::Failed("no model settings".into()));
         rx
+    }
+}
+
+#[cfg(test)]
+mod written_calls {
+    use super::*;
+
+    /// All that goes on of an answer in `pieces`, and whether it was a call.
+    fn read(pieces: &[&str]) -> (String, bool) {
+        let (mut words, mut said) = (Words::default(), String::new());
+        for piece in pieces {
+            let (text, call) = words.push(piece);
+            said.push_str(&text);
+            if call {
+                return (said, true);
+            }
+        }
+        if let Some(Piece::Text(rest)) = words.rest() {
+            said.push_str(&rest);
+        }
+        (said, false)
+    }
+
+    /// A call written as text ends the words before it, however it is cut into pieces.
+    #[test]
+    fn a_call_written_as_words_is_none_of_them() {
+        let call = "Okay.\n<｜DSML｜function_calls>\n<｜DSML｜invoke name=\"cancel_reminder\">";
+        let each: Vec<String> = call.chars().map(String::from).collect();
+        let each: Vec<&str> = each.iter().map(String::as_str).collect();
+        for pieces in [vec![call], each] {
+            assert_eq!(read(&pieces), ("Okay.\n".to_owned(), true));
+        }
+        for call in ["<tool_call>{\"name\": \"stop\"}", "<|tool_calls|>"] {
+            assert_eq!(read(&[call]), (String::new(), true), "{call}");
+        }
+    }
+
+    /// Everything else goes on as written, a `<` that opens nothing too.
+    #[test]
+    fn other_words_stay_whole() {
+        for said in [
+            "1 < 2",
+            "<to be told>",
+            "less <",
+            "a <t",
+            "<<b>>",
+            "[nod] Yes.",
+        ] {
+            let each: Vec<String> = said.chars().map(String::from).collect();
+            let each: Vec<&str> = each.iter().map(String::as_str).collect();
+            assert_eq!(read(&[said]), (said.to_owned(), false));
+            assert_eq!(read(&each), (said.to_owned(), false));
+        }
     }
 }
 

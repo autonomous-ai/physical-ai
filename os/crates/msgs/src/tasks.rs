@@ -395,7 +395,8 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
-    /// line, when it was asked for. A stop said since holds its acts.
+    /// line, when it was asked for. A stop said since holds its acts. Work from
+    /// before the lamp's start has [`Self::BEFORE_THIS_START`]: that clock is gone.
     pub line_us: u64,
     /// The id of that line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -417,10 +418,28 @@ pub struct TaskWork {
     /// nothing, and for work a person stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Why it failed before its agent had it, as the tasks part names it
+    /// (`folder_missing`, `engine_not_signed_in`): then there is no `note`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
+    /// for the work aloud has not been told it: whoever tells it gives the
+    /// number back (`tasks/work_told`). Absent once it was told, when there is
+    /// nothing to tell, and for work nobody asked for aloud.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untold: Option<u64>,
+}
+
+impl TaskWork {
+    /// The number of the word that it never reached its agent.
+    pub const NEVER_BEGAN: u64 = 0;
+    /// The `line_us` of work that was asked for before the lamp's start.
+    pub const BEFORE_THIS_START: u64 = 0;
 }
 
 /// The work started since the lamp's start, open or ended, as far as the
-/// tasks part keeps it (contract 0.184). Work is here before it is handed
+/// tasks part keeps it (contract 0.184), and work from before it that whoever
+/// asked aloud is still owed (contract 0.261). Work is here before it is handed
 /// over, so an act of it is never of unknown work. It says who asked and
 /// what for, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -460,6 +479,10 @@ impl TasksProgress {
             || !people.into_iter().all(crate::known::is_person_id)
             || (self.tasks.iter())
                 .any(|work| work.ask.as_deref().is_some_and(|id| !crate::is_id(id)))
+            || (self.tasks.iter()).any(|work| {
+                let why = work.why.as_deref();
+                why.is_some_and(|why| work.status != WorkStatus::Failed || !crate::is_code(why))
+            })
             || words.any(|words| words.chars().count() > TASK_WORK_MOST_CHARS)
         {
             return Err(Invalid(
@@ -771,85 +794,6 @@ impl TaskEngines {
     }
 }
 
-/// Where a task's hand-over stands (pai-tasks' dispatch states).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HandOver {
-    Prepared,
-    Queued,
-    Attempting,
-    Accepted,
-    Pending,
-    NotSent,
-    Uncertain,
-    Cancelled,
-    Invalidated,
-}
-
-/// A task's newest result kept (an observation), without its words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskResult {
-    /// The observation's number, as `get_observation` takes it.
-    pub observation: u64,
-    /// The agent's state in it: `idle` is finished with an answer.
-    pub state: AgentState,
-    /// The answer's size in bytes; never its words.
-    pub answer_bytes: u32,
-}
-
-/// A task handed to a brain changed (`brain/events`, #10724 step 2): its
-/// store revision moved (its hand-over, a new result kept, or anything else
-/// of it). The voice reads its news on the tasks part's socket at once (the
-/// words stay there) instead of every ten seconds. Published by
-/// `pai-tasks serve --progress` once for every task at its start and then
-/// once each change. Ids, numbers and fixed lists only.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BrainEvent {
-    /// The tasks part's store, as `tasks/status` names it.
-    pub store_id: String,
-    /// The task's number in it.
-    pub task: u64,
-    /// Who has the work, as `tasks/status` names it.
-    pub engine: String,
-    /// The store's revision at the task's last change: a later one is
-    /// newer.
-    pub revision: u64,
-    pub hand_over: HandOver,
-    /// The newest result kept; absent when none is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<TaskResult>,
-}
-
-impl BrainEvent {
-    pub const TYPE: &str = "pai_msgs/BrainEvent";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "brain/events";
-
-    /// One a change, as it happens: no period.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        if !store_named(&self.store_id) {
-            return Err(Invalid(
-                "a store_id is 32 lowercase hexadecimal characters".into(),
-            ));
-        }
-        if self.task == 0 || self.result.is_some_and(|result| result.observation == 0) {
-            return Err(Invalid(
-                "a task's and an observation's numbers are positive".into(),
-            ));
-        }
-        if !engine_named(&self.engine) {
-            return Err(Invalid(
-                "an engine is 1..32 lowercase letters, digits or underscores".into(),
-            ));
-        }
-        Ok(())
-    }
-}
-
 /// The tasks part's optional topics, apart from the first topics.
 pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -859,6 +803,5 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
         (TasksRequest::TOPIC, TasksRequest::declaration()),
         (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
-        (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]
 }

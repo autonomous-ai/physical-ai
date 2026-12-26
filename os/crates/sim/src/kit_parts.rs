@@ -62,6 +62,9 @@ pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Pa
         "--zone",
         "system",
         "--memory-days",
+        // Whose lamp it is: the name a run leaves there, as the unit's credential has it on a lamp. No file is no owner.
+        "--owner-file",
+        &at("owner"),
         "--bus-root",
         &bus_root.display().to_string(),
     ]);
@@ -690,9 +693,14 @@ mod tests {
             ["--bus-root", bus.as_str(), "--listen", "127.0.0.1:18455"]
         );
         let unit = include_str!("../../../deploy/product/pai-mind.service");
+        // The region and the installed lines are files the unit is handed: a virtual lamp has the shipped lines and its own zone.
+        let left_out = [
+            ("PAI_REGION_FILE", "%d/region"),
+            ("PAI_CARE_LINES_FILE", "%d/care-lines"),
+        ];
         assert_eq!(
             switches(unit),
-            part.env,
+            [&left_out, part.env].concat(),
             "pai-mind's unit has another switch now: give it to the part"
         );
         let source = include_str!("../../mind/src/main.rs");

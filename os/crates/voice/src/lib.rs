@@ -52,6 +52,7 @@ pub mod app_help;
 pub mod app_make;
 pub mod app_triggers;
 pub mod asker_first;
+pub mod asker_gone;
 pub mod at_desk;
 pub mod attachments;
 pub mod attention;
@@ -138,17 +139,16 @@ pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
 pub mod pause_in;
+pub mod pause_judged;
 pub mod person;
 pub mod photo_faces;
 pub mod setup_journal;
-pub mod sign_in;
 pub mod turn_language;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).
 #[cfg(unix)]
 pub mod silent_capture;
 pub mod spoken_stop;
 pub mod turned_away;
-pub mod typed_line;
 pub use pai_ipc::{log_relay, stalls};
 // The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
 pub use pai_ring_loop::{
@@ -158,7 +158,6 @@ pub use pai_ring_loop::{
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod act_sounds;
 pub mod head_cue;
-pub mod name_bright;
 pub mod name_or_follow_up;
 pub mod not_speech;
 pub mod ring_clips;

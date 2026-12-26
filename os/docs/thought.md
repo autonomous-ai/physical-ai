@@ -56,20 +56,30 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
-**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for two pages
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for three pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
-"owner"}`) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+"owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
+to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
+alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. They go into the opening just before the record's first line, as
-"What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
+"What you know of the person you live with:", "What they asked of you, until they take it
+back. …" and "Your page for yesterday, DAY:". No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
+
+**What was asked of it for a time stands in each moment too,** last and until it ends: "What the person
+you live with asked of you at 14:10 on Saturday, and it holds: Say nothing to them for an hour. (until
+2026-12-26T15:10)" (`day::holds`). In the opening alone it was gone by. It isn't kept with a moment gone
+by. One without an end stays in the opening alone: let off in soft words, it isn't always taken back,
+and told in each moment it might keep the lamp silent for good.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
-person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`). So an
+person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
+and once more when something asked for a time is over (the answer's `timed`). So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
-and the new yesterday comes with the day's turn. An ask that failed is made again at the next
+and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).
@@ -109,8 +119,9 @@ step's request appends a new moment, made of:
   times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
   what, if anything, to do;
 - the picture (the newest `world/state`, cut down to who is in view, `here`, focus, touch, air,
-  a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
-  and `pai-world`'s one line of what is new);
+  a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke,
+  `pai-world`'s one line of what is new, and the country of the time zone a person set, never the
+  zone's name);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
   told too and wait for it, so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
@@ -167,7 +178,7 @@ unknown move, your ask)`.
 
 **How long things have been so** is told in words under the picture (`pai_mind::now::Now`, the one function that tells the talk too, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with nobody at the desk by the eyes (`signals.desk` is `away`: no near face for 20 s; while the eyes say nothing, with `here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving; with `here.nobody_since_us` it goes on `; before that you saw nobody for 3 min.`, contract 0.271), and with nobody at the desk by the eyes (`signals.desk` is `away`: no near face for 20 s; while the eyes say nothing, with `here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
 contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is at the desk and only their face is out of view
 (they look down, or the head turned), nothing is said of the face: told so, the model took its coming back for theirs and
@@ -335,12 +346,21 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of ten `world/events` kinds came since the last
+A step is a **change** when one of eleven `world/events` kinds came since the last
 (`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
+`known`, the eyes know whose a face is (0.245), `touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
 (0.101), `sudden_sound`, a knock or something dropped (0.106), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
+
+**Who is with it** (contract 0.245, `src/who.rs`). Each moment has a line for every person in view: their
+name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face the eyes don't name (a visitor, one not matched yet, or a doubt: nobody has said which); how long they have been
+there; and how long it had not seen them before that (`people[].away_s`). For one alone in view also what the
+two said last before they came, with how long ago, and what memory has of them when they are not the owner,
+whose page is in the opening. Memory is asked for them once, as they first come into view, and then
+followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
+it, so it holds from the next step. Beside somebody else only the name, and how long they
+were away, is told. These are facts; whether it says hello is the model's.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:

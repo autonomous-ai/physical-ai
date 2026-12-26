@@ -707,7 +707,7 @@ pub(crate) struct Life {
     /// ([`LOOK_UP_VARIANTS`]).
     look_ups: usize,
     look_variant: (f64, f64),
-    /// The voice's last word on sleep (`voice/mute`, #711): when, and
+    /// The voice's last word on sleep (`gate/muted`, #711): when, and
     /// whether its mute says the lamp was put to sleep; and the last it said
     /// while that word was fresh.
     voice_said: Option<(u64, bool)>,

@@ -86,6 +86,9 @@ struct Open {
     who: Option<Speaker>,
     /// What it was last said to have in it so far ([`Hearing::so_far`]).
     so_far: Option<String>,
+    /// With those words, since when they have said nothing more
+    /// ([`HearingLine::until_us`]); none once they speak again.
+    until_us: Option<u64>,
     /// When the person was last heard speaking in it.
     spoken_at: u64,
     /// The loudest of it over the room's quiet.
@@ -212,6 +215,7 @@ impl Hearing {
                     open.activity_at = at_us;
                     open.spoken_at = at_us;
                     if open.state == TurnState::Pausing {
+                        open.until_us = None;
                         open.state = TurnState::Resumed;
                         open.since_us = at_us;
                         open.said_at = None;
@@ -276,7 +280,7 @@ impl Hearing {
         } else {
             let line = self.next_id();
             let called = self.called(at_us).unwrap_or_else(not_called);
-            self.say_line(&line, called, None, None, at_us);
+            self.say_line(&line, called, None, None, at_us, None);
             self.wait(Waiting {
                 line,
                 request,
@@ -296,19 +300,24 @@ impl Hearing {
     /// An open line's words so far, by its own number (contract 0.158): what
     /// speech to text has settled of it while it is still being said. The line
     /// is said again with them, not final. Not for a line that is over: its
-    /// words whole are on their way ([`Self::words`]).
-    pub fn so_far(&mut self, request: u64, text: &str) {
-        if self.shut || self.barred.contains(&request) {
-            return;
-        }
-        let Some(open) = self.open.as_mut().filter(|open| open.request == request) else {
+    /// words whole are on their way ([`Self::words`]). `until_us`: they are all
+    /// that was said, and nothing was since then. Such words not said here are
+    /// told as asked of nobody.
+    pub fn so_far(&mut self, request: u64, text: &str, until_us: Option<u64>) {
+        let words = within_most(text);
+        let sayable = !self.shut && !self.barred.contains(&request) && !words.is_empty();
+        let open = self.open.as_mut().filter(|open| open.request == request);
+        let Some(open) = open.filter(|_| sayable) else {
+            if let Some(until_us) = until_us {
+                crate::pause_judged::nobody_asked(request, until_us);
+            }
             return;
         };
-        let words = within_most(text);
-        if words.is_empty() || open.so_far.as_deref() == Some(words) {
+        if open.so_far.as_deref() == Some(words) && open.until_us == until_us {
             return;
         }
         open.so_far = Some(words.to_owned());
+        open.until_us = until_us;
         self.say_open();
     }
 
@@ -319,7 +328,8 @@ impl Hearing {
         };
         let (line, called, start_us) = (open.line.clone(), open.called, open.start_us);
         let (who, words) = (open.who.clone(), open.so_far.clone());
-        self.say_line(&line, called, who, words, start_us);
+        let until_us = open.until_us;
+        self.say_line(&line, called, who, words, start_us, until_us);
     }
 
     /// How loud the room is (`ears/level`): the open line's, while the
@@ -469,11 +479,12 @@ impl Hearing {
     fn begin(&mut self, activity: &PersonActivity, at_us: u64) {
         let line = self.next_id();
         let called = self.called(at_us).unwrap_or_else(not_called);
-        self.say_line(&line, called, None, None, at_us);
+        self.say_line(&line, called, None, None, at_us, None);
         self.open = Some(Open {
             called,
             who: None,
             so_far: None,
+            until_us: None,
             line,
             session: activity.session_id.clone(),
             request: activity.request,
@@ -601,12 +612,14 @@ impl Hearing {
             faced: self.looks.during(waiting.start_us, waiting.ended_at),
             start_us: waiting.start_us.max(1),
             words: Some(within_most(words).to_owned()).filter(|words| !words.is_empty()),
+            until_us: None,
             sound,
             opened: Some(opened),
             care: care.turn && !words.is_empty(),
             harm: care.harm && !words.is_empty(),
             cut_answer,
             words_unknown: words.is_empty() && take_unknown(waiting.request),
+            again: None,
         });
     }
 
@@ -637,44 +650,6 @@ impl Hearing {
         }
     }
 
-    /// A line typed on the lamp itself, begun at `at_us` (`crate::typed_line`): said once,
-    /// final, with its `words`, called for `typed` and with no `who`, since nobody was
-    /// heard. Its id, from the same count as a heard line's. None while the microphones are
-    /// shut: a muted lamp takes no typed line either.
-    pub fn typed(&mut self, at_us: u64, words: &str) -> Option<String> {
-        if self.shut {
-            return None;
-        }
-        self.serial += 1;
-        let tag = if self.tag.is_empty() {
-            "world"
-        } else {
-            &self.tag
-        };
-        let line = format!("{tag}-typed-{}", self.serial);
-        let called = Called {
-            open: true,
-            why: Some(CalledWhy::Typed),
-        };
-        self.push(HearingLine {
-            line: line.clone(),
-            r#final: true,
-            called,
-            who: None,
-            face: None,
-            faced: false,
-            start_us: at_us.max(1),
-            words: Some(words.to_owned()),
-            sound: None,
-            opened: Some(OpenedBy::Typed),
-            care: crate::care_line::said_harm(words),
-            harm: crate::care_line::said_harm(words),
-            cut_answer: false,
-            words_unknown: false,
-        });
-        Some(line)
-    }
-
     /// A line still being said, with its words so far if it has any.
     fn say_line(
         &mut self,
@@ -683,6 +658,7 @@ impl Hearing {
         who: Option<Speaker>,
         words: Option<String>,
         start_us: u64,
+        until_us: Option<u64>,
     ) {
         let (who, face) = apart(who);
         self.push(HearingLine {
@@ -695,11 +671,13 @@ impl Hearing {
             start_us: start_us.max(1),
             care: words.as_deref().is_some_and(crate::care_line::said_harm),
             words_unknown: false,
+            again: None,
             words,
             sound: None,
             opened: None,
             harm: false,
             cut_answer: false,
+            until_us,
         });
     }
 
@@ -1091,7 +1069,7 @@ fn take_by_a_computer(request: u64) -> bool {
 enum Heard {
     Begun,
     /// Its words so far ([`Hearing::so_far`]).
-    SoFar(String),
+    SoFar(String, Option<u64>),
     /// Its words, whole ([`Hearing::words`]).
     Whole(String),
 }
@@ -1108,8 +1086,6 @@ pub struct Told {
     unsettled: std::sync::Mutex<VecDeque<HearingLine>>,
     /// A new `pai-call` runs, and hasn't heard them.
     again: std::sync::atomic::AtomicBool,
-    /// The typed lines the thread hasn't come to ([`typed_line`]).
-    typed: std::sync::Mutex<Vec<TypedWaits>>,
 }
 
 impl Told {
@@ -1122,8 +1098,8 @@ impl Told {
         self.keep(request, Heard::Begun);
     }
 
-    fn so_far(&self, request: u64, text: &str) {
-        self.keep(request, Heard::SoFar(text.to_owned()));
+    fn so_far(&self, request: u64, text: &str, until_us: Option<u64>) {
+        self.keep(request, Heard::SoFar(text.to_owned(), until_us));
     }
 
     fn keep(&self, request: u64, heard: Heard) {
@@ -1131,12 +1107,26 @@ impl Told {
             .kept
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Words that go unsaid ask nobody about their pause.
+        let unsaid = |of: u64, heard: &Heard| {
+            if let Heard::SoFar(_, Some(until_us)) = heard {
+                crate::pause_judged::nobody_asked(of, *until_us);
+            }
+        };
         // The words of an open line so far are in its newer ones, so they
         // never push out another line's.
-        kept.retain(|(of, heard, _)| *of != request || !matches!(heard, Heard::SoFar(_)));
+        kept.retain(|(of, heard, _)| {
+            let goes = *of == request && matches!(heard, Heard::SoFar(..));
+            if goes {
+                unsaid(*of, heard);
+            }
+            !goes
+        });
         kept.push_back((request, heard, pai_bus::monotonic_us()));
         while kept.len() > PLACED_MOST {
-            kept.pop_front();
+            if let Some((of, heard, _)) = kept.pop_front() {
+                unsaid(of, &heard);
+            }
         }
         drop(kept);
         self.wake();
@@ -1242,7 +1232,7 @@ impl Told {
             hearing.shut(microphones.shut_for(told_us, at_us), at_us);
             match heard {
                 Heard::Whole(text) => hearing.words(request, &text, at_us),
-                Heard::SoFar(text) => hearing.so_far(request, &text),
+                Heard::SoFar(text, until_us) => hearing.so_far(request, &text, until_us),
                 Heard::Begun => hearing.begun(request),
             }
         }
@@ -1272,7 +1262,6 @@ static TOLD: Told = Told {
     wake: std::sync::OnceLock::new(),
     unsettled: std::sync::Mutex::new(VecDeque::new()),
     again: std::sync::atomic::AtomicBool::new(false),
-    typed: std::sync::Mutex::new(Vec::new()),
 };
 
 /// `request`'s words, whole and only the person's, told by the voice's engine
@@ -1289,8 +1278,8 @@ pub fn words(request: u64, text: &str) {
 
 /// `request`'s words so far, only the person's, told by the voice's engine
 /// (`Engine::telling_words_so_far`) while the line is still being said.
-pub fn so_far(request: u64, text: &str) {
-    TOLD.so_far(request, text);
+pub fn so_far(request: u64, text: &str, until_us: Option<u64>) {
+    TOLD.so_far(request, text, until_us);
 }
 
 /// The engine began `request` (`Engine::telling_each_start`).
@@ -1531,53 +1520,6 @@ pub const SUBSCRIBER: &str = "voice_hearing";
 /// How often the thread looks when nothing can wake it.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
-/// A typed line waiting for the thread ([`typed_line`]).
-struct TypedWaits {
-    /// Which ask it is, for the asker to take it back.
-    ask: u64,
-    start_us: u64,
-    words: String,
-    /// Where its id goes, or none.
-    id: std::sync::mpsc::Sender<Option<String>>,
-}
-
-/// The longest a typed line waits for the thread to say it.
-pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
-
-/// Says a line typed on the lamp itself, `words` begun at `start_us`, on `hearing/line`
-/// ([`Hearing::typed`]), and gives its id; none while the lamp is muted. One the thread didn't
-/// come to in [`TYPED_WAIT`] is taken back and never said, as its asker is told so: an error.
-/// Not for the coordinator: it waits.
-pub fn typed_line(start_us: u64, words: &str) -> Result<Option<String>, &'static str> {
-    typed_line_by(&TOLD, start_us, words)
-}
-
-/// [`typed_line`], by the thread that reads `told`.
-fn typed_line_by(told: &Told, start_us: u64, words: &str) -> Result<Option<String>, &'static str> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static ASKS: AtomicU64 = AtomicU64::new(0);
-    const UNSAID: &str = "unavailable";
-    let ask = ASKS.fetch_add(1, Ordering::Relaxed);
-    let (id, said) = std::sync::mpsc::channel();
-    told.typed.lock().map_err(|_| UNSAID)?.push(TypedWaits {
-        ask,
-        start_us,
-        words: words.to_owned(),
-        id,
-    });
-    told.wake();
-    if let Ok(line) = said.recv_timeout(TYPED_WAIT) {
-        return Ok(line);
-    }
-    // The thread says a line and gives its id with the list held: one no
-    // longer there was said just now, and its id has come.
-    told.typed
-        .lock()
-        .map_err(|_| UNSAID)?
-        .retain(|waits| waits.ask != ask);
-    said.try_recv().map_err(|_| UNSAID)
-}
-
 /// Says `hearing/turn` and `hearing/line` on `bus_root`, on a thread of the
 /// voice's own, once per process. A bus that can't be opened leaves them
 /// unsaid, with one journal line; the voice goes on.
@@ -1709,7 +1651,15 @@ pub fn run(
                             hearing.voice_state(&value, now);
                         }
                     }
-                    NameHeard::TOPIC => hearing.name_heard(now),
+                    NameHeard::TOPIC => {
+                        hearing.name_heard(now);
+                        // Whose voice said it is the one that asks.
+                        if !shut && let Ok(name) = message.parse::<NameHeard>() {
+                            crate::asker_gone::name_began(
+                                now.saturating_sub(u64::from(name.ago_ms) * 1_000),
+                            );
+                        }
+                    }
                     // As pai-world took it: one with touch controls off is
                     // not a call.
                     TouchEvent::TOPIC
@@ -1742,11 +1692,6 @@ pub fn run(
         }
         hearing.tick(now);
         let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
-        if let Ok(mut typed) = told.typed.lock() {
-            for waits in typed.drain(..) {
-                let _ = waits.id.send(hearing.typed(waits.start_us, &waits.words));
-            }
-        }
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             // Kept before it is said: its verdict may be back at once.

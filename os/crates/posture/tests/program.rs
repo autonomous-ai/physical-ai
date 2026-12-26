@@ -362,7 +362,11 @@ fn on_the_scene_clock_only_the_scenes_body_is_read() {
     while postures.len() < 5 {
         look += 1;
         let at = AT_US + look * 200_000;
-        std::fs::write(&clock, format!("{at} {}\n", 1_766_000_000_000 + look * 200)).unwrap();
+        // Renamed into place, as the virtual lamp does: a running program
+        // never reads it empty, which ends it.
+        let next = clock.with_extension("next");
+        std::fs::write(&next, format!("{at} {}\n", 1_766_000_000_000 + look * 200)).unwrap();
+        std::fs::rename(&next, &clock).unwrap();
         // The scene first, then the real body: pai-posture keeps the newest
         // of each batch, so only passing the real body over keeps it standing.
         scene_joints.publish_json(at, &standing()).unwrap();

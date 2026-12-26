@@ -2085,7 +2085,7 @@ words).
   directory is `PAI_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`),
   each file refused unless its SHA-256 is `PAI_MEMORY_SEMANTIC_MODEL_SHA256`
   or `PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256`, and run from the bytes hashed.
-  The model is not in the repository. A line is padded or cut to 128 tokens;
+  The model is not in the repository. A line is run at its own length, cut to 128 tokens;
   its vector is the mean of its tokens' hidden states, unit length.
 - **Storage.** `semantic_vectors(rid, model, vector)` in the same database:
   the entry's row id, the model's tag (a vector of another model is never

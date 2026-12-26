@@ -22,8 +22,9 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Hai loại tải là của chính thân đèn, không bao giờ là tay người:
 
-- **Tải do đế tự xoay.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà đế thật sự xoay về
-  phía đích được trừ 0,25 trước khi xét tải (`left_over`, `BASE_TURNING_COST`). Tính theo tốc độ thật, không theo tốc độ
+- **Tải do đế tự xoay và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
+  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với đầu đèn chỉ trừ khi
+  đi lên, ngược với trọng lượng của nó. Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
   đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
@@ -130,7 +131,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 | động tác | ở mức 1 | |
 |---|---|---|
 | `peek` | đế xoay 70 đơn vị (khoảng 6°) về một phía, đầu ngẩng 25; ra trong 0,3 giây, giữ 0,2 giây, về trong 0,35 giây | lần lượt bên này rồi bên kia |
-| `tilt` | đầu nghiêng (roll) 60 và ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; trên unit có tầm roll 1 đơn vị (của sản phẩm) chỉ thấy phần ngẩng |
+| `tilt` | đầu nghiêng (roll) 115 đơn vị, đế xoay 90 về cùng phía và đầu ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; độ nghiêng của đầu trong mọi cử chỉ được chơi trọn vẹn ở mọi mức năng lượng (từ 26/12), chỉ giữ trong tầm với và tốc độ của servo |
 | `perk_up` | đầu ngẩng 90 đơn vị; ra trong 0,4 giây, giữ 0,6 giây, về trong 0,5 giây | |
 | `bob` | đầu cúi nhẹ hai lần, 52 đơn vị, mỗi lần 0,4 giây | 35 cho tới 24/12: ít hơn mức servo của đầu luôn theo được |
 
@@ -418,7 +419,11 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   `person` (`body::STOP_DROPPED`).
 - **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
   động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
-- **Đèn vẫn sống:** đầu trở về tư thế của nó và hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
+- **Động tác bị dừng đứng lại ngay tại chỗ,** êm như khi tạm dừng, và giữ nguyên như thế trong 3 s ấy
+  (`Asked::just_stopped`). Sau đó đèn mới từ từ về tư thế của nó, kể cả khi `gate/hold` còn kéo dài: nó kéo dài cho tới khi
+  có người nói với đèn hoặc chạm vào đèn. Trước ngày 26/12 nó về ngay: còn chuyển động 5 đến 23 độ
+  trong khoảng một đến ba giây sau lệnh dừng.
+- **Đèn vẫn sống:** hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
   (xem dưới), đèn lại nhìn theo khuôn mặt.
   Dừng không có nghĩa là đứng đơ.
 
@@ -475,6 +480,11 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
 - **Động tác do người hay chương trình (SDK qua `pai-bridge`, máy tính đã ghép qua `pai-control`) yêu
   cầu vẫn chạy,** và vẫn được bắt đầu: lệnh giữ chỉ áp dụng cho
   hành động của chính đèn. Lệnh dừng thật thì ngắt tất cả (ở trên). Động tác an toàn cũng chạy tiếp.
+- **Nhưng khi đèn có thể vừa được bảo dừng thì tất cả đều chờ** (`why: "maybe_stop"`,
+  `Asked::maybe_stop`; 26/12): thứ người ta vừa yêu cầu chính là thứ họ có thể muốn dừng. Động tác do
+  người hay chương trình yêu cầu tạm ngừng như của chính đèn, rồi chạy tiếp từ chỗ đó khi lời nói cho
+  biết không phải lệnh dừng. Động tác được yêu cầu trong lúc ấy không bị từ chối mà bắt đầu sau đó.
+  Chỉ động tác an toàn chạy tiếp.
 - **Đầu ngừng nhìn theo khuôn mặt,** kể cả khi đang quay dở: đèn nghe "dừng" mà vẫn quay thì trông như
   không nghe thấy. Khi lệnh giữ hết, đèn quay nốt.
 - **Đèn vẫn sống:** hơi thở vẫn tiếp tục.

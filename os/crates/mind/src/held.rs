@@ -304,7 +304,7 @@ impl Held {
             Some(crate::Own {
                 ago: call.at.elapsed(),
                 theirs: false,
-                face: None,
+                by: crate::Sayer::default(),
                 text: format!("you called {}. Not done yet: {answer}", call.act),
                 cut: false,
                 as_is: true,
@@ -811,6 +811,7 @@ moving too, which makes a sound of its own. "
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            again: None,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

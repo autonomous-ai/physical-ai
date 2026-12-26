@@ -60,7 +60,7 @@ pub const SAID_LIGHT_US: u64 = 25_000_000;
 /// is no turn, so a nod while a person talks still goes.
 pub const ATTENTION_TURNS: [&str; 4] = ["called", "heard", "arrived", "speaking"];
 /// The stream's body words, as its opening offers them, the longest first.
-pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
+pub const BODY_WORDS: [&str; 5] = BodyMoveRequest::WORDS;
 /// Request ids remembered, so one said again after its turn is taken once.
 const SEEN_MOST: usize = 256;
 
@@ -420,6 +420,9 @@ struct Turn {
     /// the turn to their call ([`reflex`]).
     asked: bool,
     until_us: u64,
+    /// The length of a move the body hasn't begun yet ([`begins_later`]): it counts from its beginning
+    /// ([`Turns::began`]).
+    to_begin_us: Option<u64>,
 }
 
 /// The devices' turns.
@@ -481,6 +484,17 @@ pub struct Turns {
     voice_only: BTreeSet<String>,
     /// The pose held, which takes no turn.
     poses: Poses,
+    /// The act a person asked for that has the ring.
+    lights: Option<Lights>,
+}
+
+/// An act a person asked for has lit the ring: it keeps it until it is over, or gives it back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lights {
+    /// The line it was asked for in.
+    pub line: Option<String>,
+    /// When that ended, where it is known.
+    pub asked_us: Option<u64>,
 }
 
 /// Work for an agent, as `pai-tasks` says it on `tasks/progress`, whoever started it.
@@ -654,6 +668,36 @@ impl Turns {
                 Taken::Waits
             }
         }
+    }
+
+    /// The act a person asked for that has the ring now; none, nobody's.
+    pub fn ring_has(&mut self, lights: Option<Lights>) {
+        self.lights = lights;
+    }
+
+    /// Whether an act a person asked for keeps the ring from `request`: from a mark in the lamp's words, from an idea of its
+    /// own, and from the light for a call the act already answers. What a person asks for since goes, and so does the
+    /// light for a newer call, as the head's turn to it does ([`Self::answered_by`]).
+    fn ring_is_kept(&self, request: &ActRequest) -> bool {
+        let Some(lights) =
+            (self.lights.as_ref()).filter(|_| request.action.kind == ActionKind::Light)
+        else {
+            return false;
+        };
+        let since = |line: Option<&str>, ended: Option<u64>| {
+            let older = ended
+                .zip(lights.asked_us)
+                .is_some_and(|(its, was)| its <= was);
+            line != lights.line.as_deref() && !older
+        };
+        if request.answers_a_call() {
+            let line = request.action.args.get("line").and_then(Value::as_str);
+            return !since(line, line.and_then(|line| found(&self.lines_ended, line)));
+        }
+        let theirs = request.phrase().is_none() && by_a_person(request);
+        matches!(request.from, ActFrom::Talk | ActFrom::Thought)
+            && !request.owed()
+            && !(theirs && since(heard_line(request).as_deref(), self.line_us(request)))
     }
 
     /// `line` ended at `at_us`.
@@ -853,6 +897,9 @@ impl Turns {
     fn give(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
         let action = &request.action;
         let Some(device) = device_of(action.kind) else {
+            if self.ring_is_kept(request) {
+                return Taken::Passed("busy");
+            }
             return match self.ask(request, now_us) {
                 Some(ask) => Taken::Given(ask),
                 None => Taken::Passed("empty"),
@@ -1008,7 +1055,8 @@ impl Turns {
                 act: act_of(request, now_us),
                 rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
-                until_us: now_us.saturating_add(lasts_us(request)),
+                until_us: now_us.saturating_add(turn_us(request)),
+                to_begin_us: begins_later(request),
             },
         );
         Taken::Given(ask)
@@ -1090,6 +1138,17 @@ impl Turns {
         }
     }
 
+    /// The body plays the move `id` now (`body/now`): a length it was asked with counts from here. A lamp
+    /// that is folded stands up first, and a look of 2 s was over before it had begun.
+    pub fn began(&mut self, id: &str, now_us: u64) {
+        let turn = self.held.get_mut(&Device::Head);
+        if let Some(turn) = turn.filter(|turn| turn.act.id == id)
+            && let Some(lasts_us) = turn.to_begin_us.take()
+        {
+            turn.until_us = now_us.saturating_add(lasts_us);
+        }
+    }
+
     /// The act `act`, whose turn ran out, moves again: it has the head once more if it is free.
     fn has_again(&mut self, act: &ActRequest, now_us: u64) -> bool {
         self.held
@@ -1101,6 +1160,7 @@ impl Turns {
                 rank: rank_of(act),
                 asked: by_a_person(act),
                 until_us: now_us.saturating_add(MOVE_HOLDS_US),
+                to_begin_us: None,
             })
             .act
             .id
@@ -1365,18 +1425,25 @@ impl Turns {
         let kind = request.action.kind;
         if kind == ActionKind::Light {
             let seen = self.seen.contains(&request.id);
-            return seen.then(|| Taken::Renewed(self.ask(request, now_us)));
+            return seen.then(|| match self.ring_is_kept(request) {
+                true => Taken::Passed("seen"),
+                false => Taken::Renewed(self.ask(request, now_us)),
+            });
         }
         let device = device_of(kind)?;
-        let until = now_us.saturating_add(lasts_us(request));
         if request.pose().is_some() {
+            let until = now_us.saturating_add(lasts_us(request));
             return (self.poses.renew(request, until)).then_some(Taken::Renewed(None));
         }
         let turn = self
             .held
             .get_mut(&device)
             .filter(|turn| turn.act.id == request.id && turn.until_us > now_us)?;
-        turn.until_us = until;
+        let lasts_us = match turn.to_begin_us {
+            Some(_) => turn_us(request),
+            None => lasts_us(request),
+        };
+        turn.until_us = now_us.saturating_add(lasts_us);
         Some(Taken::Renewed(None))
     }
 
@@ -1825,6 +1892,7 @@ impl Turns {
                         rank: rank_of(&request),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
+                        to_begin_us: None,
                     },
                 );
                 return Some(ask);
@@ -1991,6 +2059,7 @@ impl Turns {
             }
             ActionKind::Feel => Some(Ask::Feel {
                 feel: pai_msgs::FeelAsk {
+                    from: Some(request.from),
                     // The step it is felt by.
                     id: Some(cause.unwrap_or_else(|| id.clone())),
                     kind: what.to_owned(),
@@ -2146,6 +2215,21 @@ fn lasts_us(request: &ActRequest) -> u64 {
         .map_or(most, |ms| ms.saturating_mul(1_000).clamp(1, most))
 }
 
+/// The length a move of the body was asked with, which counts once the body plays it ([`Turns::began`]).
+fn begins_later(request: &ActRequest) -> Option<u64> {
+    let says = request.action.args.contains_key("lasts_ms");
+    (request.action.kind == ActionKind::Body && says).then(|| lasts_us(request))
+}
+
+/// How long a request's turn holds from when it is given: as long as any move's while the body is still
+/// to begin it, else its own length.
+fn turn_us(request: &ActRequest) -> u64 {
+    match begins_later(request) {
+        Some(_) => holds_us(request.action.kind),
+        None => lasts_us(request),
+    }
+}
+
 /// How long an act of `kind` holds its turn and its claim at most: a move
 /// [`MOVE_HOLDS_US`], the rest [`HOLDS_US`].
 pub fn holds_us(kind: ActionKind) -> u64 {
@@ -2275,7 +2359,7 @@ fn heard_in(request: &ActRequest) -> Option<&str> {
 }
 
 /// The person's line a request came from, by whichever name it gives it.
-fn heard_line(request: &ActRequest) -> Option<String> {
+pub(crate) fn heard_line(request: &ActRequest) -> Option<String> {
     let line = request.action.answers.as_ref();
     line.or(request.asked_by.as_ref()).cloned()
 }
@@ -2300,7 +2384,7 @@ fn settled(
 
 /// Whether a person asked for it: it names the line, the touch or the app's
 /// ask it came from, or it's the talk that answers a line.
-fn by_a_person(request: &ActRequest) -> bool {
+pub(crate) fn by_a_person(request: &ActRequest) -> bool {
     request.asked_by.is_some() || request.action.answers.is_some()
 }
 
@@ -2628,6 +2712,10 @@ mod tests {
             .flat_map(|said| code.split(said).skip(1))
             .filter_map(|rest| rest.split_once(')'))
             .flat_map(|(said, _)| asides(said));
+        // What is passed over later, each with its word.
+        let over = code.split("passed_over").skip(1);
+        let over = over.filter_map(|rest| rest.split_once(';'));
+        let whys = whys.chain(over.flat_map(|(said, _)| asides(said)));
         // `held` gives its codes back, and they are passed over with further on.
         let (_, held) = code.split_once("fn held(").unwrap();
         let (held, _) = held.split_once("\n}\n").unwrap();
@@ -3779,13 +3867,61 @@ mod tests {
             turns.request(&app, &gate, no, 500),
             Taken::Given(_)
         ));
-        // Its turn holds what it asked, 2 s: after, the stream goes again.
+        // Its turn holds what it asked, 2 s, once the body plays it: after, the stream goes again.
         let mut turns = Turns::new();
         turns.request(&turn_to("a2", Some("arrived")), &gate, no, 0);
+        turns.began("a2", 0);
         assert!(matches!(
             turns.request(&glance, &gate, no, 2_000_000),
             Taken::Given(_)
         ));
+    }
+
+    /// Somebody comes to a folded lamp: it stands up before it looks, which takes longer than the look's
+    /// 2 s. The glance the stream asks meanwhile waits for the look, and doesn't take its place (the
+    /// virtual lamp, 26 Dec, 5 of 5: the look dropped with nothing of it played).
+    #[test]
+    fn a_looks_length_counts_from_when_the_body_plays_it() {
+        let (gate, no) = (open(), &unjudged);
+        let look = turn_to("a1", Some("arrived"));
+        let glance = |id: &str| req(id, "s1", "thought", "body", "glance");
+        let mut turns = Turns::new();
+        assert!(matches!(
+            turns.request(&look, &gate, no, 0),
+            Taken::Given(_)
+        ));
+        // Asked again while the lamp stands up, it holds on, and no other move's beginning is its own.
+        assert_eq!(
+            turns.request(&look, &gate, no, 1_000_000),
+            Taken::Renewed(None)
+        );
+        turns.began("s0-0", 1_500_000);
+        assert_eq!(
+            turns.request(&glance("s1-0"), &gate, no, 5_000_000),
+            Taken::Waits
+        );
+        // The body says it once a second, and it began once.
+        turns.began("a1", 6_700_000);
+        turns.began("a1", 7_700_000);
+        assert_eq!(
+            turns.request(&glance("s1-1"), &gate, no, 8_600_000),
+            Taken::Waits
+        );
+        assert!(turns.has_head("a1"));
+        let goes = turns.poll(&gate, no, 8_700_000);
+        assert!(
+            goes.iter()
+                .any(|(_, taken)| matches!(taken, Taken::Given(_))),
+            "{goes:?}"
+        );
+        assert!(!turns.has_head("a1"), "2 s after it began");
+        // One the body never plays and never ends lets the head go as any move does.
+        let mut turns = Turns::new();
+        turns.request(&look, &gate, no, 0);
+        turns.poll(&gate, no, MOVE_HOLDS_US - 1);
+        assert!(turns.has_head("a1"));
+        turns.poll(&gate, no, MOVE_HOLDS_US);
+        assert!(!turns.has_head("a1"));
     }
 
     /// An act that is only the voice's takes no head from what goes with the same words, and one asked
@@ -5208,8 +5344,9 @@ mod tests {
         assert!(matches!(&told[..], [(laugh, "withdrawn")] if laugh.id == "m1"));
         let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
         assert!(next.is_some_and(|next| next.id() == "m2"));
-        // Or its 2 s are over with no word of how it went.
+        // Or its 2 s are over, from when the body began it, with no word of how it went.
         let mut turns = turned();
+        turns.began("t1-0", 0);
         assert!(turns.poll(&open(), no, 1_999_999).is_empty());
         let done = turns.poll(&open(), no, 2_000_000);
         assert!(

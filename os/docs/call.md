@@ -36,7 +36,7 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `voice/line`, `robot/outcome` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
-| `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone |
+| `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
@@ -91,7 +91,8 @@ A line is called, in this order:
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
 
-3. **`for_me`**, any other line: a model is asked, once, when the line's words are in ([mind.md](mind.md),
+3. **`for_me`**, any other line: a model is asked, once, when the line's words are in, or at the pause
+   that had the same words ("At a pause", below) ([mind.md](mind.md),
    "Was it said to me?"). It is told the words, who is in view, which voice said each line (by the face seen saying it, else by the voice's number, 0.215), how the one who spoke stood to the lamp and what was
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is. How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
@@ -141,7 +142,11 @@ by a model, with the words as backup, and `pai-call` decides.
 - **And while it does, without a word, what somebody or something set going**
   (the PM's 15:46 on #12464, 23 Dec; contract 0.128): a move plays (`body/now`),
   it stands up or folds (`body/posture`), a computer that holds the body moves
-  it (`body/lease`), or a skill runs (`skills/events`). A line during it, or
+  it (`body/lease`), a skill runs (`skills/events`), or an act that a person
+  asked for, the talker marked in its words or a program began has its turn
+  (`act/now`), also one of light alone, which turns no joint. Not the lamp's
+  own idea. A look somebody asked for is none: it may be
+  held long after it got there. A line during it, or
   begun up to 1 s after, takes a stop or a pause the same way. What the body
   does by itself at rest is none of these: its breath, a small shift, following
   a face. A "stop" said then is ordinary talk. It asks nothing of the voice: it opens no window, and a line
@@ -231,12 +236,37 @@ heard and the false calls over a day.
   `cargo test --locked -p pai-mind call` from `os/`. `call/verdict`'s shape is
   held by `pai-msgs`' contract test.
 
+## At a pause
+
+The voice says the words so far of a line still open when whoever began it pauses (`hearing/line`'s
+`until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
+and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
+answer goes to the voice on `call/pause`: the line ends there, or stays open. After a "no" it is asked
+again while they stay quiet, and told how often it has waited and how long that has been. The second is kept: a line over with the
+same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
+
 ## A typed line
 
-A line typed on the lamp itself comes on `hearing/line` already called, with
-its words (`why: "typed"`, final at once, the voice's `typed_line`). It skips
-the name: `pai-call` calls it at once, for `typed`, and it opens the
-conversation as a call by name does.
+A person can type to the lamp from the page Inside the lamp. A typed line skips the name and the
+words' hearing, and everything after it is the real path: the mind answers it aloud, its acts and
+moves are asked, and the stream hears it.
+
+- **Only from the lamp itself:** `pai-mind type '{"text":"…"}'`, run as root (the page runs the running
+  mind's own program over its SSH session with `sudo -n`). It hands the line to the running mind over
+  `/run/pai-mind/typed.sock`, `0600` in the mind's own `0700` folder, and on Linux only a root peer
+  is heard. The text is 1 to 300 characters on one line.
+- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>"}`, or
+  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"paused"|"no_voice"|"not_root"}`;
+  `no_voice` when nobody is there to take it. The exit code is 0 either way.
+- **Taken once it is said on `hearing/line`,** which the mind itself does (`src/typed.rs`): final at
+  once, called for `typed`, with no `who`. `call/verdict` calls it at once, and it opens the
+  conversation as a call by name does. Nothing after that can refuse it. A muted lamp says nothing
+  there and refuses (`muted`), and so does one the keeper has paused (`paused`), which would hold the
+  answer back.
+- **Its answer** is said when the lamp is free, so typing never talks over a person.
+- **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as it
+  comes, though the lamp speaks, and is judged as a spoken one is.
+- **The journal:** `a typed line: taken` or `not taken (why)`, never the words.
 
 ## Not yet
 

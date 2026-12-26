@@ -48,8 +48,7 @@ const NAME: &str = "voice/talk";
 const STEM: &str = "pai_msgs/VoiceTalk";
 const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "root")];
 
-/// One piece handed on, a talk stopped, or a line typed on the lamp itself
-/// (`crate::typed_line`), which the process that hears says on `hearing/line`.
+/// One piece handed on, or a talk stopped.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Handed {
@@ -61,10 +60,6 @@ pub(crate) enum Handed {
     },
     Stop {
         talk: String,
-    },
-    Typed {
-        words: String,
-        start_us: u64,
     },
 }
 
@@ -84,27 +79,9 @@ impl Hand {
     /// Hands it on under `id`, within `limit`: or the refusal's code, and
     /// `unavailable` when nobody took it.
     pub(crate) fn give(&mut self, id: &str, what: &Handed, limit: Duration) -> Result<(), String> {
-        self.ask(id, what, limit).map(drop)
-    }
-
-    /// The `hearing/line` id of a line typed on the lamp, said there by now;
-    /// none when the microphones are shut. An error when nobody took it.
-    pub(crate) fn typed(
-        &mut self,
-        id: &str,
-        words: &str,
-        start_us: u64,
-    ) -> Result<Option<String>, String> {
-        const WITHIN: Duration = Duration::from_secs(1);
-        let words = words.to_owned();
-        let said = self.ask(id, &Handed::Typed { words, start_us }, WITHIN)?;
-        Ok(said["line"].as_str().map(str::to_owned))
-    }
-
-    fn ask(&mut self, id: &str, what: &Handed, limit: Duration) -> Result<Value, String> {
         let body = serde_json::to_value(what).map_err(|_| "unavailable".to_owned())?;
         match self.0.call(id, &body, limit) {
-            Ok(said) => Ok(said),
+            Ok(_) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::Other => Err(error.to_string()),
             Err(_) => Err("unavailable".to_owned()),
         }
@@ -114,7 +91,7 @@ impl Hand {
 /// The minds running now, as the bus lists them: each shows it is alive on
 /// `mind/decision` from its start, between decisions too. None when the bus
 /// can't be read, which tells nothing of them.
-fn minds(bus: &Bus) -> Option<Vec<(u32, String)>> {
+pub(crate) fn minds(bus: &Bus) -> Option<Vec<(u32, String)>> {
     let running = bus.publishers(MindDecision::TOPIC).ok()?;
     Some(running.into_iter().map(|one| (one.pid, one.boot)).collect())
 }
@@ -248,10 +225,6 @@ impl Talks {
                 self.take(piece, line.as_deref(), begins_before_us, now_us)?;
             }
             Handed::Stop { talk } => self.stop(&talk),
-            Handed::Typed { words, start_us } => {
-                let line = crate::hearing::typed_line(start_us, &words)?;
-                return Ok(json!({ "line": line }));
-            }
         }
         Ok(json!({}))
     }

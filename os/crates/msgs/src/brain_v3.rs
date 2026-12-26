@@ -848,7 +848,7 @@ impl SttUse {
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
-/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-mind` (its
+/// said to it or not. Written by `pai-voice`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
 /// (for `world/state`'s `happened` alone), `pai-attention` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp
@@ -882,6 +882,12 @@ pub struct HearingLine {
     /// was said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// On a line not final yet, at a pause: `words` are all that whoever began the line had said by
+    /// this moment, and they have said nothing since. It can be before `start_us`, when the line of a
+    /// word or two was noticed late. Said once for each pause, and again with the same moment when
+    /// another voice has spoken in the line since. [`CallPause`] answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_us: Option<u64>,
     /// How it sounded, with
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -907,6 +913,33 @@ pub struct HearingLine {
     /// 0.165): a final line with no `words`, which is not one with none in it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// Whether its words are being read a second time, and how that went (contract 0.265). Absent when nothing
+    /// follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<ReadAgain>,
+}
+
+/// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
+/// the same line said once more, so a reader waits for a message and not for a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadAgain {
+    /// It is being read again: these are the first reading's words, if it had any.
+    Coming,
+    /// These are the second reading's words, and they count.
+    Better,
+    /// It was read whole and has no words: the first reader made them of a sound.
+    None,
+    /// The second reading failed: the first words are all there is.
+    NotRead,
+}
+
+/// What the mind says of a line's second reading (contract 0.265).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgainHad {
+    /// It has how that went, so it needn't be said any more.
+    Had,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -929,6 +962,9 @@ impl HearingLine {
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
+    /// Where `pai-hear` says its lines while `pai-voice` still hears for the lamp: the same words, so it stays on
+    /// the lamp as [`Self::TOPIC`] does. It goes with the old voice.
+    pub const BESIDE: &str = "hear2/line";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -940,6 +976,11 @@ impl HearingLine {
         check_face(self.face.as_deref(), self.who)?;
         if !self.r#final && (self.sound.is_some() || self.faced) {
             return invalid("a line has its sound and faced only once it is final".into());
+        }
+        if let Some(until_us) = self.until_us
+            && (self.r#final || self.words.is_none() || until_us == 0)
+        {
+            return invalid("until_us is a moment, of an open line's words".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
@@ -957,6 +998,18 @@ impl HearingLine {
         }
         if self.words_unknown && (!self.r#final || self.words.is_some()) {
             return invalid("words_unknown is a final line's, with no words".into());
+        }
+        let fits = match self.again {
+            None => true,
+            // A line called by its name, of which the first reader made nothing, is read again too.
+            Some(ReadAgain::Coming | ReadAgain::NotRead) => !self.words_unknown,
+            Some(ReadAgain::Better) => self.words.is_some(),
+            Some(ReadAgain::None) => self.words.is_none() && !self.words_unknown,
+        };
+        if !fits || (self.again.is_some() && !self.r#final) {
+            return invalid(
+                "a second reading is of a final line, better with words, none without".into(),
+            );
         }
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
         // once, so it is said once, final, and nobody was seen saying it.
@@ -996,6 +1049,53 @@ pub enum OverWhat {
     Words,
     /// Its body moved, or a skill ran.
     Move,
+}
+
+/// Whether somebody who paused in a line still open has finished (`call/pause`), by their words so
+/// far: the answer to `hearing/line`'s `until_us`. Written by `pai-mind`; read by `pai-voice`, which
+/// ends the line there or lets it stay open. A topic of its own, for `call/verdict` says of a line
+/// whether it was called, and here that may not be known yet. While they stay quiet, a `no` may be
+/// followed by another answer on the same pause.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallPause {
+    /// The line's id, as `hearing/line` carries it.
+    pub line: String,
+    /// The pause it is of, as it came. It says nothing of a later one.
+    pub until_us: u64,
+    pub finished: Finished,
+    pub at_us: u64,
+}
+
+impl CallPause {
+    pub const TYPE: &str = "pai_msgs/CallPause";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "call/pause";
+    /// Its one writer, as the kernel names it: it ends what a person is saying.
+    pub const WRITERS: &[pai_bus::Writer] = CallVerdict::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("line", &self.line)?;
+        if self.until_us == 0 || self.at_us < self.until_us {
+            return invalid("a pause is answered after it began".into());
+        }
+        Ok(())
+    }
+}
+
+/// Whether they had finished at a pause ([`CallPause`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Finished {
+    /// What they wanted to say is said: the line ends there.
+    Yes,
+    /// They stopped in the middle of it: the line stays open.
+    No,
+    /// Nobody could be asked, or no answer came: how it sounded decides.
+    NotKnown,
 }
 
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
@@ -1051,6 +1151,10 @@ pub struct CallVerdict {
     /// typed or still open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_us: Option<u64>,
+    /// The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it
+    /// again and again, as an event may be lost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<AgainHad>,
 }
 
 impl CallVerdict {
@@ -1088,6 +1192,9 @@ impl CallVerdict {
         }
         if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {
             return invalid("only a settled verdict, or a stop, says when the line ended".into());
+        }
+        if self.again.is_some() && !self.settled {
+            return invalid("only a settled verdict has a second reading".into());
         }
         if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
             return invalid("over names each thing once".into());
@@ -1666,6 +1773,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
+        (CallPause::TOPIC, CallPause::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (
             crate::VoiceSentence::TOPIC,

@@ -1,6 +1,7 @@
 //! The talk begun beside the question "was it said to me?" (`docs/mind.md`), so that a yes costs the
 //! person no second wait. While the model is asked whom a line was said to, the talker's first ask of
-//! its own model goes out too, made of what it would be made of after the yes. It only reads: nothing
+//! its own model goes out too, made of what it would be made of after the yes. That is at a pause in the
+//! line already, where the same is asked of the words so far (`docs/call.md`). It only reads: nothing
 //! is said, done, kept or let go for it. The settled verdict decides. On a yes the answer goes on
 //! from what the model has written by then; anything else drops the call, and the journal says why.
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
@@ -11,9 +12,8 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
-    prompt_remembering, repair, rules, search, set_note, sign_in, status, tasks, timed, timers,
-    who_note, work,
+    earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
+    repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -51,8 +51,10 @@ pub(crate) struct First {
     pub person: Option<String>,
     /// The newest forget as that was read.
     pub forgot_us: u64,
-    /// Memory's numbers of the kept things it tells.
-    pub kept: Vec<u64>,
+    /// The kept things it tells, by memory's number.
+    pub kept: Vec<(u64, String)>,
+    /// What takes back each wish it tells.
+    pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -97,6 +99,15 @@ impl Held {
     }
 }
 
+/// Whose line it is, as far as its answer goes by it: memory's id of them, and what the model is told
+/// of who said it.
+type Whose = (Option<String>, &'static str);
+
+fn whose(line: &Line, world: Option<&Value>) -> Whose {
+    let told = who_note(&line.line, line.face.as_deref(), line.why, world);
+    (person_of(line, world), told)
+}
+
 /// A first ask already with the model.
 struct Begun {
     line: Line,
@@ -105,6 +116,7 @@ struct Begun {
     left: Left,
     care: String,
     own: Vec<Own>,
+    whose: Whose,
     first: First,
     pieces: mpsc::Receiver<Piece>,
 }
@@ -128,6 +140,8 @@ impl Mind {
         let (mind, id) = (Arc::clone(self), line.line.clone());
         let task = runtime.spawn(async move { mind.begun(line).await });
         if let Ok(mut begun) = self.begun.lock() {
+            // More was said since it was begun at a pause: that one answers half a line.
+            begun.retain(|begun| begun.line != id);
             begun.push_back(Beginning { line: id, task });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
@@ -141,6 +155,7 @@ impl Mind {
         let line = self.with_the_waiting(line);
         let read = self.read_for(&line).await;
         let own = read.own.clone();
+        let whose = whose(&line, read.world.as_ref());
         let left = self.look_at_left(&line);
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -153,6 +168,7 @@ impl Mind {
             left,
             care,
             own,
+            whose,
             first,
             pieces,
         }
@@ -199,13 +215,17 @@ impl Mind {
             return (self.first(line, read, &left, &care), None);
         };
         // Read again before what is left is taken: a forget read with them empties it.
-        let own = self.last_lines(&of(line)).await;
+        // The eyes may have known who it is only since: a pause can last.
+        let answering = of(line);
+        let (own, world) = tokio::join!(self.last_lines(&answering), self.world());
         let left = self.take_left(line, answer);
         let care = self.care_for(line);
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if begun.line != *line {
+        } else if !begun.line.tells_as(line) {
             Some("another_line")
+        } else if begun.whose != whose(line, world.as_ref()) {
+            Some("who_said_it")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
             Some("something_said")
         } else if begun.care != care {
@@ -334,9 +354,13 @@ impl Mind {
             .then(|| (asked, person_of(line, self.senses.world().as_ref())))
     }
 
-    /// How to answer words that may mean harm, and whether the voice's own line follows ([`care`]).
+    /// How to answer words that may mean harm, and whether the line with a place to turn follows by
+    /// itself ([`care`]). With no voice it follows an answer said aloud: one read off the
+    /// typed door, whose line nothing called, has it from the model.
     fn care_for(&self, line: &Line) -> String {
-        care::note(line.care, self.senses.care().as_ref(), true)
+        let aloud = line.why.is_some() || line.was.is_some();
+        let in_its_turn = aloud || self.senses.care().is_some();
+        care::note(line.care, Some(&self.place_told()), in_its_turn)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
@@ -376,7 +400,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&timers::told(ahead, to, *now_ms));
         }
-        if let Some(due) = self.owed_note(&line.line) {
+        if let Some(due) = self.owed_note(&line.line, to) {
             system.push_str("\n\n");
             system.push_str(&due);
         }
@@ -398,7 +422,12 @@ impl Mind {
             system.push_str(&told);
         }
         system.push_str(&learned_note(&read.learned));
-        system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
+        let answering: Vec<&str> = (line.earlier.iter())
+            .map(|earlier| earlier.line.as_str())
+            .chain([line.line.as_str()])
+            .collect();
+        let now = crate::Sayer::seen(line.face.as_deref(), world);
+        system.push_str(&self.lately(&read.own, &now, world, &answering));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
@@ -483,6 +512,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            wishes: read.remembered.takes_back(person.as_deref()),
             person,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,
