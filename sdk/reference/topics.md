@@ -6047,7 +6047,7 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `facing_lamp` | integer | — | Faces in view turned to the lamp. |
 | `someone_talking` | boolean | — | A person's line is being heard now, or ended within the last 2 s. |
 | `talking_to` | one of `lamp`, `each_other`, `unknown` | — | — |
-| `voices_recent` | integer | — | Voices heard in the last 60 s, as far as can be told: 0 none, 1 one, 2 two or more, which nothing tells since the old voice went. |
+| `voices_recent` | integer | — | Voices that said a line in the last 60 s, as far as they can be told apart (`hearing/line`'s `sound.voice`): 0 none, 1 one, 2 two or more. |
 | `lamp_last_spoke_ms_ago` | integer (may be absent) | — | How long ago the lamp's newest words ended. |
 | `lamp_last_spoke_kind` | one of `answer`, `reminder`, `greeting`, `other` (may be absent) | — | — |
 | `conversation_open` | boolean | — | A turn is under way, the 20 s window after the lamp's words is open, or a call was let out within its 15 s carry. |

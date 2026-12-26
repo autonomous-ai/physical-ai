@@ -59,8 +59,9 @@ pub struct WorldState {
     /// A person's line is being heard now, or ended within the last 2 s.
     pub someone_talking: bool,
     pub talking_to: TalkingTo,
-    /// Voices heard in the last 60 s, as far as can be told: 0 none, 1 one,
-    /// 2 two or more, which nothing tells since the old voice went.
+    /// Voices that said a line in the last 60 s, as far as they can be told
+    /// apart (`hearing/line`'s `sound.voice`): 0 none, 1 one, 2 two or more.
+    /// Two alike voices can count as one.
     pub voices_recent: u8,
     /// How long ago the lamp's newest words ended. Absent until it has
     /// spoken since pai-world began.

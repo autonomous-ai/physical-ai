@@ -309,6 +309,31 @@ fn a_call_ends_with_its_own_lines_no_and_with_no_other() {
     }
 }
 
+/// Two people talk, then one of them goes on alone: two voices for as long as the other one's last line is
+/// a minute old at most. A line too short to tell its voice makes no second one.
+#[test]
+fn two_voices_are_two_and_one_that_cant_be_told_is_none_more() {
+    let mut world = World::new();
+    let mut said = |id: u64, voice: Option<u64>, at_us: u64| {
+        let mut line = heard("and then she laughed", true, id);
+        line.sound =
+            serde_json::from_value(serde_json::json!({"for_ms": 900, "voice": voice})).ok();
+        assert!(line.sound.is_some());
+        world.heard(&line, at_us);
+        let now = world.snapshot(at_us, false);
+        assert!(now.check().is_ok(), "{now:?}");
+        now.voices_recent
+    };
+    assert_eq!(said(1, None, T0), 1);
+    assert_eq!(said(2, Some(7), T0 + S), 1);
+    assert_eq!(said(3, None, T0 + 2 * S), 1);
+    assert_eq!(said(4, Some(9), T0 + 3 * S), 2);
+    assert_eq!(said(5, Some(7), T0 + 40 * S), 2);
+    assert_eq!(said(6, Some(7), T0 + 62 * S), 2);
+    assert_eq!(said(7, Some(7), T0 + 64 * S), 1);
+    assert_eq!(world.snapshot(T0 + 125 * S, false).voices_recent, 0);
+}
+
 /// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
 /// read, in both places the moment tells it.
 #[test]

@@ -121,6 +121,8 @@ pub struct World {
     called_line: Option<String>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
+    /// Each voice that said a line lately, by its passing number (contract 0.215), and when it last did.
+    voices: Vec<(u64, u64)>,
     /// The lines said aloud that nobody has judged yet.
     pending: VecDeque<String>,
     /// The line somebody is saying, and those whose judgment the talk waits for.
@@ -339,6 +341,11 @@ impl World {
             self.heard_at = Some(at_us);
             if line.r#final {
                 self.line_heard_at = Some(at_us);
+                if let Some(voice) = line.sound.and_then(|sound| sound.voice) {
+                    let recent = |at: u64| at_us.saturating_sub(at) <= VOICES_US;
+                    (self.voices).retain(|(other, at)| *other != voice && recent(*at));
+                    self.voices.push((voice, at_us));
+                }
             }
         }
     }
@@ -545,7 +552,12 @@ impl World {
         };
         let someone_talking = self.heard_at.is_some_and(|at| fresh(at, TALKING_US))
             || self.speech_score_at.is_some_and(|at| fresh(at, TALKING_US));
-        let voices_recent = u8::from(self.line_heard_at.is_some_and(|at| fresh(at, VOICES_US)));
+        // A line whose voice nobody could tell is one of those heard, or the only one.
+        let told_apart = self.voices.iter().filter(|(_, at)| fresh(*at, VOICES_US));
+        let voices_recent = match self.line_heard_at.is_some_and(|at| fresh(at, VOICES_US)) {
+            true if told_apart.count() > 1 => 2,
+            heard => u8::from(heard),
+        };
         let nobody_long = match self.presence {
             Some((at, Some(since))) if fresh(at, PRESENCE_US) => {
                 now_us.saturating_sub(since) > CALL_CARRIES_US
