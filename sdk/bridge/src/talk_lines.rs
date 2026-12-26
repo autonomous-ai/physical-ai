@@ -19,7 +19,7 @@
 //! the mind's own word after a marked line that it is still here, it can't know
 //! better. The lamp's notes and a task's news answer no line, and are told. What
 //! the old voice had the mind word is a note by its id ([`is_note`]), told unless
-//! the newest line heard with words is a marked one.
+//! the newest line heard is a marked one or has no words.
 //!
 //! A marked line looks like one with no words on every other topic too: what the
 //! lamp does because of it, by the ids that grow from the line's, is not told,
@@ -192,7 +192,7 @@ pub struct Marks {
     /// What answers these says a sign-in's code or account: lines, and the
     /// mind's decisions.
     secret: Ids,
-    /// The newest line with words: when it began, and its id.
+    /// The newest line with words, or known to have none: when it began, and its id.
     newest: Option<(u64, String)>,
 }
 
@@ -295,12 +295,13 @@ impl Marks {
             if marked(&line) {
                 self.marked.add(&line.line);
             }
-            if line.r#final && line.words.is_none() && line.again != Some(ReadAgain::Coming) {
+            let wordless =
+                line.r#final && line.words.is_none() && line.again != Some(ReadAgain::Coming);
+            if wordless {
                 self.wordless.add(&line.line);
             }
-            // A sound with no words is no newer word of theirs, and neither is
-            // an earlier line said again.
-            if line.words.is_some()
+            // An earlier line said again is no newer one.
+            if (line.words.is_some() || wordless)
                 && (self.newest.as_ref()).is_none_or(|(start_us, _)| *start_us <= line.start_us)
             {
                 self.newest = Some((line.start_us, line.line));
@@ -378,7 +379,8 @@ impl Marks {
         match value {
             Value::Array(items) => {
                 let had = items.len();
-                items.retain(|item| !hidden(item));
+                let line = |item: &Value| item.as_str().is_some_and(|id| self.untold(id));
+                items.retain(|item| !hidden(item) && !line(item));
                 let mut took = items.len() < had;
                 for item in items {
                     took |= self.takes_out(item);
@@ -471,7 +473,7 @@ impl Marks {
     /// nothing keeps it.
     fn may_answer(&self, id: &str) -> bool {
         let held =
-            is_note(id) && (self.newest.as_ref()).is_none_or(|(_, newest)| self.marked.has(newest));
+            is_note(id) && (self.newest.as_ref()).is_none_or(|(_, newest)| self.untold(newest));
         !self.unheard(id) && !self.untold(id) && !self.secret.has(id) && !held
     }
 
@@ -776,16 +778,23 @@ mod tests {
     }
 
     #[test]
-    fn a_note_waits_while_the_newest_words_heard_are_marked() {
+    fn a_note_waits_while_the_newest_line_is_marked_or_has_no_words() {
         let note = || says("speak", json!({"answers": "voice-19b.7-0"}));
         let care = hears(json!({"care": true, "harm": true, "start_us": 5}));
         let mut sound = line(json!({"line": "l2", "start_us": 9}));
         sound.as_object_mut().unwrap().remove("words");
         let sound = (HearingLine::TOPIC, "hear", sound);
-        let parts = [care.clone(), note(), sound, note()];
+        let parts = [care.clone(), note(), sound.clone(), note()];
         assert_eq!(run(SAID, "nw", &parts), [] as [Value; 0]);
-        let later = hears(json!({"line": "l3", "start_us": 12}));
-        assert_eq!(run(SAID, "nf", &[care, later, note()]).len(), 1);
+        // One with no words alone, on both topics.
+        let plain = || hears(json!({"line": "l0", "start_us": 1}));
+        for (topic, tag) in [(SAID, "ns"), (SaidLine::TOPIC, "nl")] {
+            let parts = [plain(), sound.clone(), note()];
+            assert_eq!(run(topic, tag, &parts), [] as [Value; 0], "{topic}");
+        }
+        let later = || hears(json!({"line": "l3", "start_us": 12}));
+        assert_eq!(run(SAID, "nf", &[care, later(), note()]).len(), 1);
+        assert_eq!(run(SAID, "ng", &[sound, later(), note()]).len(), 1);
     }
 
     #[test]
@@ -1028,6 +1037,9 @@ mod tests {
             ),
             Some(json!({"all": ["t2-1"], "n": 1}))
         );
+        // A marked line's own id in a list.
+        let lines = json!({"of": ["l1", "l2"], "n": 1});
+        assert_eq!(told("a/b", lines), Some(json!({"of": ["l2"], "n": 1})));
         let _ = std::fs::remove_dir_all(root);
     }
 
