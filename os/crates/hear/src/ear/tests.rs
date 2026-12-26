@@ -492,10 +492,16 @@ fn a_pause_is_judged_by_who_reads_the_words() {
         assert!(line.is_none(), "{:?}", line.unwrap().parse::<HearingLine>());
     };
     let paused = |room: &mut Room| loop {
-        let line = room.line().expect("the words at the pause");
+        let mut line = room.line().expect("the words at the pause");
         assert!(!line.r#final, "nobody has said that it is over");
         if line.until_us.is_some() {
             assert!(line.words.is_some());
+            // No estimate service here. If the words arrived first, its
+            // absence completes this same pause before the judge replies.
+            if line.sound.is_some_and(|sound| sound.person_pending) {
+                line.sound.as_mut().unwrap().person_pending = false;
+                assert_eq!(room.line().expect("the estimate ended"), line);
+            }
             return line;
         }
     };
