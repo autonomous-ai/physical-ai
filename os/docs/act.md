@@ -74,7 +74,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **A sound with no words** (contract 0.304): `robot.sound("hm")`, a soft "hm?", or `robot.sound("breath")`, a long
     breath out. As with words it goes beside a move or now, and is left out while the voice has its turn. It isn't speech.
   `REFLEX = True` in an act's file says that the lamp does it by itself for what was done to it (`hm`, `falling_asleep`,
-  `waking`): `pai-expression` asks for it, and no mind is offered it.
+  `waking`): `pai-expression` asks for it, and no mind, agent or paired computer is offered it.
   `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
   than one move takes, 20 s, is parted, and one pose that alone is more is refused with why.
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the

@@ -2950,8 +2950,12 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-expression",
+ "pai-gate",
  "pai-ipc",
  "pai-msgs",
+ "pai-sound",
+ "pai-speak",
  "serde",
  "serde_json",
  "signal-hook",

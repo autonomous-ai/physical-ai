@@ -43,7 +43,7 @@ pub const HEAD_TAP_US: u64 = HEAD_STROKE_US;
 /// journal showed with nobody known at the lamp (#711, 2026-10-15 19:25).
 pub const HEAD_TAP_MIN_US: u64 = 120_000;
 pub const HEAD_STROKE_US: u64 = 1_000_000;
-pub const HEAD_SLEEP_US: u64 = 3_000_000;
+pub use pai_msgs::HEAD_SLEEP_US;
 /// The default gap: released acquisitions for less than this do not end a
 /// hand, because V1's TTP223 pads can pulse every 50-100 ms under a resting
 /// hand. Authored, to be set from a recording of lamp-4ace's pads (#711).

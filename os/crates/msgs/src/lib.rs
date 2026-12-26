@@ -1072,6 +1072,8 @@ pub enum OwnSound {
 impl OwnSound {
     /// What an act's script names it under, beside its words (`robot.sound`).
     pub const ARG: &str = "sound";
+    /// How long [`Self::Breath`] sounds.
+    pub const BREATH_MS: u32 = 900;
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,

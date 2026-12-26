@@ -280,9 +280,9 @@ impl ActLibrary {
     }
 
     /// The acts that move the lamp or light it, which an agent and a computer may ask for by name. One
-    /// that is only how the voice says some words has nothing to do without them.
+    /// that is only how the voice says some words has nothing to do without them, and a reflex is the lamp's own.
     pub fn moves(&self) -> impl Iterator<Item = &str> {
-        let moves = self.acts.iter().filter(|act| !act.voice_only);
+        let moves = (self.acts.iter()).filter(|act| !act.voice_only && !act.reflex);
         moves.map(|act| act.name.as_str())
     }
 

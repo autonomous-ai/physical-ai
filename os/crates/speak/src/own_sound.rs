@@ -72,7 +72,7 @@ pub fn hum(dbfs: f64) -> Vec<i16> {
 /// falling from [`SIGH_HZ`]'s first to its second, so a small speaker
 /// carries it as a creature's and not as a hiss. Never a tone that stands
 /// alone: a breath, not a beep.
-pub const BREATH_MS: u32 = 900;
+pub const BREATH_MS: u32 = OwnSound::BREATH_MS;
 /// It comes in over this, then fades over the rest.
 pub const BREATH_IN_MS: u32 = 120;
 /// The hum under it, falling a fourth, as a voice falls settling down.
