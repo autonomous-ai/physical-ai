@@ -81,7 +81,7 @@ line that asked: the asking is the yes ([0.269](contract/0.269.md)). It goes
 where the person set such work to go (`work_goes_to`), or to `on` when they said
 where. `tell` is that they asked to be told as it ends ([0.363](contract/0.363.md)):
 it is kept with the work and told with it on `tasks/progress`. The ask's id is
-the work's number: the same ask again is the same work,
+carried as `ask` on the work. Its number belongs to one `store_id`. The same ask again is the same work,
 after a restart too (`Request::Start`). One is handed over at a time; the next
 `waits_for` its `turn`, over a restart of pai-tasks too. The task stays
 queued while the worker checks the agent's readiness. The person can still
@@ -94,6 +94,32 @@ or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
 where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
 on `robot/outcome` as a goal's is.
+
+To follow one request, match its id at each step. All four times use the bus clock.
+
+| What is known | Where to look |
+| --- | --- |
+| Asked | `tasks/request.at_us` when the talk sent the request |
+| Taken by pai-tasks | `act/holds/tasks` records the id and `at_us` before dispatch |
+| Agent start confirmed | First `tasks/progress` publication with that `ask`, `status: started` and no wait for a turn. Its timestamp is when confirmation was reported. |
+| Ended or refused | `act/progress.at_us`, also kept with the end in `act/holds/tasks` |
+
+The private reply to `start_agent_task` keeps the original request in
+`was` and the first report in `now`. Both say whether the person asked to
+be told (`tell`). If they named a computer, `was.on` holds that request.
+`now.on` comes from the agent's report. A request alone cannot establish
+where a job runs. The talk matches the ask to `tasks/progress` when it
+reads the exchange again. Waiting for a turn still counts as asked.
+
+A completed job carries `effect: changed` on its end (contract 0.420).
+This describes the job's completion. A failed, refused or stopped job
+keeps its own outcome without an effect. The end carries neither the
+private snapshots nor the person's words.
+
+While a launch is in flight or being checked, the owner is still waiting
+for the agent to confirm a start. A creation key alone gives no agent to
+follow. That handoff ends as `uncertain`, with `status: unsure` for the
+person. The job may be running remotely.
 
 pai-act may ask `tasks/status`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`,
 `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route: a person's

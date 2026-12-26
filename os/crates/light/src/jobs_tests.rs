@@ -28,11 +28,11 @@ impl Fake {
     fn call(&mut self, to: &str) -> Outcome {
         match job(&json!({ "to": to }), self.shown.clone(), self.covered) {
             Job::Over(outcome) => outcome,
-            Job::Ask { light, said } => {
+            Job::Ask { light, then } => {
                 assert!(light.check().is_ok(), "{light:?}");
                 self.shown = Some(light.clone());
                 self.asked.push(light);
-                Outcome::Done(said)
+                then
             }
         }
     }
@@ -99,19 +99,20 @@ fn a_glow_over_the_light_is_ended_by_asking_for_the_persons_own_light() {
         "My light is off. The faint glow that is left shows I am still listening."
     );
     let mut top = covered(light(true, "pink", 5));
-    assert_eq!(said(brighter(&mut top)), "My light is at its brightest.");
+    assert_eq!(already(brighter(&mut top)), "My light is at its brightest.");
     let mut bottom = covered(light(true, "pink", 1));
-    assert_eq!(said(dimmer(&mut bottom)), "My light is at its dimmest.");
+    // The glow goes, and it is no dimmer than it was: not told as a step.
+    assert_eq!(already(dimmer(&mut bottom)), "My light is at its dimmest.");
     assert_eq!((top.asked.len(), bottom.asked.len()), (1, 1));
     // At either end of the warmth too (the reviewer on #1316).
     let mut warmest = covered(light(true, "orange", 3));
     assert_eq!(
-        said(warmer(&mut warmest)),
+        already(warmer(&mut warmest)),
         "My light is on, as warm as it goes, orange."
     );
     let mut coolest = covered(light(true, "white", 3));
     assert_eq!(
-        said(cooler(&mut coolest)),
+        already(cooler(&mut coolest)),
         "My light is on, as cool as it goes, white."
     );
     assert_eq!((warmest.asked.len(), coolest.asked.len()), (1, 1));

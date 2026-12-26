@@ -2569,18 +2569,18 @@ fn a_listening_answer_says_whether_it_was_for_the_lamp() {
 }
 
 #[test]
-fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
+fn a_moment_tells_the_lamps_local_time_and_date_once_the_clock_is_set() {
     use pai_local_time::LocalTime;
     // 2026-12-22 02:32 UTC, a Tuesday: 09:32 at seven hours east.
     let at = 1_797_906_720_000;
     assert_eq!(
         time_told(at, &LocalTime::Offset(7 * 60)),
-        "09:32 on Tuesday"
+        "09:32 on Tuesday 22 December 2026"
     );
-    // Across midnight the weekday follows the local day.
+    // Across midnight the date follows the local day.
     assert_eq!(
         time_told(at, &LocalTime::Offset(-3 * 60)),
-        "23:32 on Monday"
+        "23:32 on Monday 21 December 2026"
     );
     // A clock never set says nothing rather than a wrong time.
     assert_eq!(time_told(60_000, &LocalTime::Offset(0)), "");
@@ -4422,7 +4422,7 @@ fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
         "on": true, "colour": "warm", "level": 3, "whose": "lamp", "ask": "run-4-0",
         "since_us": now - 40_000_000, "drawn": true,
     }}});
-    let told = "Your light now: warm at level 3, the light you asked for, since 40 s ago.\n";
+    let told = "Your light now: warm at level 3 of 5, the light you asked for, since 40 s ago.\n";
     assert_eq!(Now::of(&world).words(now), told);
     // In words alone: the picture holds no ask's id and no monotonic time.
     let seen = view(Some(&world), Some(true));
@@ -5534,6 +5534,12 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         words.contains(&format!("{answering} {web}{rest}")),
         "{words}"
     );
+    // Two questions in one line are two look-ups: it is told what each is for (contract 0.417).
+    let both = json!({"looking": [{"line": "l-1", "since_us": 7 * S,
+        "what": ["rain London 27 December", "gold price"]}]});
+    let (both, _) = told(world(both, false), true).await;
+    let looks_up = "looking \"rain London 27 December\" and \"gold price\" up for 3 s, and tells";
+    assert!(both.contains(looks_up), "{both}");
     let stretch = "Your voice keeps the time for \"stretch\" and says it by itself, in 42 s.\n";
     assert!(words.contains(stretch), "{words}");
     assert_eq!(withheld, None);
@@ -6747,6 +6753,50 @@ async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
     until_said(&mut stream, 6_000_000, &awake()).await;
     let newest = model.asked().last().unwrap().words.clone();
     assert!(!newest.contains("looked up"), "{newest}");
+}
+
+/// A talk that tells a look-up names it by its words, and goes out with its id: the voice reads the pages
+/// by it. A look-up nobody made, or that found nothing, has none to read, and the talk goes as any other.
+#[tokio::test]
+async fn a_talk_about_a_look_up_goes_out_with_its_id() {
+    use crate::lookup::{Ask, Found, why};
+    let of = |id: &str, words: &str, came| Found {
+        at_us: 1_000_000,
+        ask: Ask {
+            id: id.into(),
+            words: words.into(),
+            withheld: false,
+        },
+        came,
+    };
+    let page = || Ok(vec!["A web page (gold.example) says: \"3,645\"".to_owned()]);
+    for (named, id) in [
+        ("gold price", Some("3-0")),
+        ("snow in Sapa", None),
+        ("silver price", None),
+    ] {
+        let talk = format!("actions:\n- talk: the price {{\"looked_up\": \"{named}\"}}\n");
+        let record = format!("{}{talk}", RECORD.split("actions:").next().unwrap());
+        let model = Scripted::new(vec![Turn::says(&[&record])]);
+        let mut stream = Stream::new(model, "opening".into());
+        let fresh = Fresh {
+            found: vec![
+                of("1-0", "gold price", page()),
+                of("2-0", "snow in Sapa", Err(why::NOTHING)),
+                of("3-0", "gold price", page()),
+            ],
+            ..Fresh::default()
+        };
+        stream.poll(1_000_000, &awake(), fresh);
+        let out = until_said(&mut stream, 2_000_000, &awake()).await;
+        let [Out::Step(step, _)] = out.as_slice() else {
+            panic!("{out:?}");
+        };
+        let talk = &step.actions[0];
+        assert_eq!((talk.kind, talk.what.as_str()), (Kind::Talk, "the price"));
+        let given = talk.args.get(pai_msgs::MindTalk::LOOKED_UP);
+        assert_eq!(given.and_then(serde_json::Value::as_str), id, "{named}");
+    }
 }
 
 /// What it asked its voice to say is told from the very next moment on, until it is said or let go:

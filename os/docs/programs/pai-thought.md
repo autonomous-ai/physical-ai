@@ -56,6 +56,10 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 ## Asks
 
+| It answers | Asked by |
+|---|---|
+| `thought/found` | `pai-mind` |
+
 | It asks | Answered by |
 |---|---|
 | `camera/glimpse` | `pai-eyes` |

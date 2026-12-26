@@ -56,6 +56,7 @@ pub(crate) struct First {
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
     pub world: Option<Value>,
+    pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
     /// The lines it is to, where they may be of more than one ([`Answer::several`]).
@@ -611,7 +612,7 @@ impl Mind {
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world);
         let open = (line.cut.as_ref())
-            .map(|cut| self.held.unheard(cut, judged.as_ref(), &speaks))
+            .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
         let stopped_us = self.senses.stopped_us();
         // Taken with it.
@@ -664,7 +665,7 @@ impl Mind {
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world);
         let open = (line.cut.as_ref())
-            .map(|cut| self.held.unheard(cut, judged.as_ref(), &speaks))
+            .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
         let held = self.held.to_tell_next(
             cut.as_deref(),
@@ -842,10 +843,28 @@ impl Mind {
             now_told.push_str("\n\n");
             now_told.push_str(&looked);
         }
-        let mut work_to_read = false;
-        if let Some(world) = world
-            && let Some(mut work) = work::of(world)
-        {
+        let mut work_read = None;
+        let shown = world.and_then(work::of);
+        let now_us = clock::now_us();
+        let pending = self
+            .tasks
+            .as_ref()
+            .map(|tasks| tasks.unanswered())
+            .unwrap_or_default();
+        let pending: Vec<_> = pending
+            .iter()
+            .filter(|ask| {
+                ask.at_us > read.forgot_us
+                    && !shown
+                        .iter()
+                        .flatten()
+                        .any(|row| row.ask.as_ref() == Some(&ask.id))
+            })
+            .collect();
+        if let (Some(world), Some(mut work)) = (world, shown) {
+            // Match the store before hiding private questions. Offer a read
+            // only for words the current speaker can see.
+            let report = (!line.is_note()).then(|| self.report_for(&work)).flatten();
             let face = crate::number_of(line.face.as_deref(), Some(world));
             let mut unverified = false;
             for job in &mut work {
@@ -864,13 +883,24 @@ impl Mind {
                     unverified = true;
                 }
             }
-            now_told.push_str("\n\n");
-            let answered = left.answered.as_ref();
-            now_told.push_str(&work::told(&work, to, clock::now_us(), answered));
+            work_read = report.filter(|_| work::to_read(&work, to));
+            if !work.is_empty() || pending.is_empty() {
+                now_told.push_str("\n\n");
+                now_told.push_str(&work::told_with_read(
+                    &work,
+                    to,
+                    now_us,
+                    left.answered.as_ref(),
+                    work_read.is_some(),
+                ));
+            }
             if unverified {
                 now_told.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
-            work_to_read = !line.is_note() && work::to_read(&work, to);
+        }
+        for ask in pending {
+            now_told.push_str("\n\n");
+            now_told.push_str(&tasks::not_known_yet(ask, to, now_us));
         }
         // A program's note can't change one.
         if !line.is_note() {
@@ -941,7 +971,7 @@ impl Mind {
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
-        if work_to_read {
+        if work_read.is_some() {
             seldom.push(work::tool());
         }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
@@ -1037,6 +1067,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            work_read,
             wishes: read.remembered.takes_back(person.as_deref()),
             person,
             several,

@@ -8819,21 +8819,25 @@ impl Engine {
     /// the app's off and on change there ([`package::turn`], #2815): true
     /// when they changed. Kept as they were when the file can't be read.
     pub fn reread_off(&mut self) -> bool {
-        let Some(file) = &self.off_file else {
-            return false;
-        };
+        self.refresh_off().unwrap_or(false)
+    }
+
+    /// None when we cannot verify the saved switches. An unchanged switch
+    /// then still has a known state in memory, but its persistence is unknown.
+    fn refresh_off(&mut self) -> Option<bool> {
+        let file = self.off_file.as_ref()?;
         match read_names(file) {
             Ok(off) if off != self.off => {
                 self.off = off;
-                true
+                Some(true)
             }
-            Ok(_) => false,
+            Ok(_) => Some(false),
             Err(error) => {
                 eprintln!(
                     "pai-skills: the skills off not read again from {}: {error}",
                     file.display()
                 );
-                false
+                None
             }
         }
     }
@@ -8877,7 +8881,7 @@ impl Engine {
         ask: &pai_msgs::SkillsTurnRequest,
         now_us: u64,
     ) -> Result<pai_msgs::SkillsTurnReply, &'static str> {
-        use pai_msgs::{SkillTurn, SkillsTurnReply};
+        use pai_msgs::{Effect, SkillSwitch, SkillTurn, SkillsTurnReply};
         for name in &ask.skills {
             let skill = (self.skills.iter().find(|skill| skill.name == *name))
                 .ok_or(SkillsTurnReply::NO_SKILL)?;
@@ -8885,32 +8889,74 @@ impl Engine {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
             }
         }
-        let mut kept = true;
-        if let Some(to) = ask.to {
-            // What the app turned since is kept: read again before writing.
-            self.reread_off();
-            let was = self.off.clone();
-            for skill in &ask.skills {
-                self.snoozed.remove(skill);
-                self.done_until.remove(skill);
-                match to {
-                    SkillTurn::Off => drop(self.off.insert(skill.clone())),
-                    SkillTurn::On => drop(self.off.remove(skill)),
-                    // One turned off for good stays off tomorrow too.
-                    SkillTurn::OffUntilTomorrow => {
-                        let until = next_morning_us(self.clock, now_us);
-                        self.snoozed.insert(skill.clone(), until);
-                    }
+        // The app may have just moved a switch, even when the person only asks how it stands.
+        let verified = self.refresh_off().is_some();
+        let states = |engine: &Self| -> BTreeMap<_, _> {
+            ask.skills
+                .iter()
+                .map(|name| (name.clone(), engine.turned(name, now_us)))
+                .collect()
+        };
+        let Some(to) = ask.to else {
+            return Ok(SkillsTurnReply {
+                skills: states(self),
+                effect: None,
+                changes: Vec::new(),
+                until_restart: false,
+            });
+        };
+        let was = states(self);
+        let mut write = false;
+        for skill in was.keys() {
+            self.snoozed.remove(skill);
+            self.done_until.remove(skill);
+            match to {
+                SkillTurn::Off => write |= self.off.insert(skill.clone()),
+                SkillTurn::On => write |= self.off.remove(skill),
+                // One turned off for good stays off tomorrow too.
+                SkillTurn::OffUntilTomorrow => {
+                    let until = next_morning_us(self.clock, now_us);
+                    self.snoozed.insert(skill.clone(), until);
                 }
             }
-            if self.off != was {
-                kept = self.keep_off();
-            }
         }
-        let stands = |name: &String| (name.clone(), self.turned(name, now_us));
+        let until_restart = write && !self.keep_off();
+        let skills = states(self);
+        let effect = if until_restart {
+            None
+        } else if was == skills {
+            Some(Effect::Already)
+        } else if was.iter().any(|(name, before)| skills[name] == *before) {
+            Some(Effect::Partly)
+        } else {
+            Some(Effect::Changed)
+        };
+        let changes = was
+            .into_iter()
+            .map(|(name, was)| {
+                let now = skills[&name];
+                // Only permanent off is stored. If one write failed, an unchanged
+                // neighbour may still be safely on disk, as read before the ask.
+                let kept = if now == SkillTurn::OffUntilTomorrow {
+                    None
+                } else if (was == SkillTurn::Off) != (now == SkillTurn::Off) {
+                    Some(!until_restart)
+                } else {
+                    (verified || (write && !until_restart)).then_some(true)
+                };
+                SkillSwitch {
+                    thing: format!("{name} skill"),
+                    was,
+                    now,
+                    kept,
+                }
+            })
+            .collect();
         Ok(SkillsTurnReply {
-            skills: ask.skills.iter().map(stands).collect(),
-            until_restart: !kept,
+            skills,
+            effect,
+            changes,
+            until_restart,
         })
     }
 

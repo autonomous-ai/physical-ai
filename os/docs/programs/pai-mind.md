@@ -127,6 +127,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/read` | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
+| `thought/found` | `pai-thought` |
 | `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests

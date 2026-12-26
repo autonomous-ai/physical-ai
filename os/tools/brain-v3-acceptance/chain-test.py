@@ -150,6 +150,16 @@ class Chain(unittest.TestCase):
         self.breaks(4, called(but(CALL, "voice/line", ask="another")), "its words go through the shared action")
         late = [(at + 5 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in CALL]
         self.breaks(4, called(late), "it begins within 4 s")
+        # Another voice begins and goes on for 5 s: the lamp waits for it, and asks again where it found no gap.
+        other = lambda for_ms, closed: (closed, "hearing/line", "hear", {"line": "l9", "final": True, "start_us": int(11.3 * S), "sound": {"for_ms": for_ms}})
+        speaks = "it begins within 4 s"
+        wrong = lambda steps: [chain.FLOWS[4][1][n][0] for n, (how, _) in enumerate(steps) if how == chain.WRONG]
+        self.assertNotIn(speaks, wrong(called(late + [other(5000, 16.3)])))
+        self.assertIn(speaks, wrong(called(late + [other(300, 16.3)])), "their line stayed open for 5 s after their last word")
+        again = CALL + [(11.4, "act/turns", "act", {"id": "d1-s0", "cause": "d1", "from": "talk", "kind": "talk", "turn": "given"}),
+                        end(11.9, "act", "d1-s0", "stopped", cause="d1", why="expired", began=False)]
+        self.assertNotIn("it speaks to its end", wrong(called(again)))
+        self.breaks(4, called(but(CALL, "act/progress", so=lambda b: b["kind"] == "speech", status="stopped", why="expired", began=False)), "it speaks to its end")
         # They went on speaking 2.5 s after it, or 5 s.
         begins = [step for step, _ in chain.FLOWS[4][1]].index("it begins within 4 s")
         silent = without(CALL, "voice/state")
@@ -215,7 +225,11 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
         due = (12.9, "act/turns", "act", {"id": "due-1-7-1-0", "cause": "due", "from": "schedule", "kind": "talk", "turn": "given"})
-        self.breaks(1, stopped(STOP + [due, (13, "voice/state", "speak", {"state": "speaking"})]))
+        told = [due, (13, "voice/state", "speak", {"state": "speaking"}),
+                (13, "mind/decision", "mind", {"id": "d7", "cause": "moment", "cause_id": "due-1-7-1-0", "said": True, "says": ["d7-s1"]}), end(14, "speak", "d7-s1", cause="d7")]
+        self.breaks(1, stopped(STOP + told))
+        # Its own words alone: what it says after them is said again.
+        self.breaks(1, stopped(STOP + told + [(14.5, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
         self.breaks(1, stopped(STOP + [(13.5, *due[1:]), (13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
 
     def test_a_stop_in_words_is_a_stop_and_no_question(self):
@@ -491,6 +505,9 @@ class Chain(unittest.TestCase):
         self.assertEqual(judged([r for r in rows if r[0] not in (10.1, 15)]), ["closed: it is asleep within a second"])
         self.assertEqual(judged(rows + [(13, "hearing/turn", "hear", {"line": "l2", "state": "speaking"})]), ["closed: nothing new is heard"])
         self.assertEqual(judged(rows + [(13, "mind/decision", "mind", {"id": "d2", "cause": "line", "said": True})]), ["closed: no line is answered"])
+        begun, back = [(at, "mind/decision", "mind", {"id": "d2", "cause": "line", "said": said, "quiet": quiet}) for at, said, quiet in ((13, True, None), (13.01, False, "cut"))]
+        self.assertEqual(judged(rows + [begun, back]), [])
+        self.assertEqual(judged(rows + [(12.9, *back[1:]), begun]), ["closed: no line is answered"])
         self.assertEqual(judged([r for r in rows if r[0] < 20] + [senses(20), muted(20.1, True), muted(21, True)]), ["opened: awake within a second, but for a person's own mute"])
         self.assertEqual(judged(rows + [muted(12), muted(12.1, True)]), ["asleep and awake once each, not to and fro"])
         own = [muted(1, chosen=True), muted(9, chosen=True)]

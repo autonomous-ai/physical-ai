@@ -3,7 +3,7 @@
 //! actors say, and judges none of it.
 use crate::brain_v3::{check_code, check_id};
 use crate::{
-    Actor, Called, HeardSound, HearingLine, Invalid, LineBy, OpenedBy, OwnLine, PersonSlot,
+    Actor, Called, Effect, HeardSound, HearingLine, Invalid, LineBy, OpenedBy, OwnLine, PersonSlot,
     RobotOutcome, Undone, Went, WorldEventKind, invalid,
 };
 use serde::{Deserialize, Serialize};
@@ -184,6 +184,9 @@ pub struct HappenedAct {
     pub who: Actor,
     pub what: String,
     pub outcome: Went,
+    /// What it changed (0.420).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<Effect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -205,6 +208,7 @@ impl From<&RobotOutcome> for HappenedAct {
             who: outcome.who,
             what: outcome.what.clone(),
             outcome: outcome.outcome,
+            effect: outcome.effect,
             why: outcome.why.clone(),
             by: outcome.by.clone(),
             by_ask: outcome.by_ask.clone(),

@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fmt, io};
 
+use time::skips::{self, Omission};
+mod deeds;
 mod installed;
 mod stored;
 
@@ -44,6 +46,9 @@ fn written_schema(state: &State) -> u32 {
 }
 
 pub const MAX_ITEMS: usize = 128;
+// Even an escaped label, its repeat, the list cursor and visibility notes
+// must fit beside these dates in a single 4080-byte tool result.
+const MAX_SKIPPED: usize = 24;
 pub const MAX_TEXT_BYTES: usize = 300;
 /// A deadline's `local` up to its minute: `2026-12-25T15:00`.
 const LOCAL_MINUTE: usize = 16;
@@ -223,10 +228,20 @@ struct Item {
     missed: Option<Missed>,
     id: u64,
     text: Content,
+    /// When the original timer was set. A change creates a replacement,
+    /// whose own creation time still measures its new duration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first_set_unix_ms: Option<i64>,
     created_unix_ms: i64,
     request_id: String,
+    // Keep the ordinary deadline readable on a downgrade. The next
+    // non-skipped occurrence is derived on load and after each change.
     #[serde(deserialize_with = "stored::deadline")]
     deadline: Deadline,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    skipped: Vec<Omission>,
+    #[serde(skip)]
+    after_skip: Option<Deadline>,
     #[serde(default, deserialize_with = "stored::snooze")]
     snooze: Option<Deadline>,
     delivery: u64,
@@ -257,8 +272,32 @@ impl Item {
         guessed && elapsed.is_some_and(|elapsed| elapsed.boot_id != now.boot_id)
     }
 
+    fn valid_skips(&self) -> bool {
+        self.skipped.is_empty()
+            || (self.skipped.len() <= MAX_SKIPPED
+                && self.text.spoken()
+                && self.deadline.repeat.is_some()
+                && self.skipped.iter().all(Omission::valid))
+    }
+
+    fn project(&mut self) -> Result<(), Error> {
+        self.after_skip = if self.skipped.iter().any(|s| s.includes(&self.deadline)) {
+            Some(skips::allowed(self.deadline.clone(), &self.skipped).map_err(bad_time)?)
+        } else {
+            None
+        };
+        Ok(())
+    }
+    fn series(&self) -> &Deadline {
+        self.after_skip.as_ref().unwrap_or(&self.deadline)
+    }
+    fn skip_receipt(&self, restored: bool) -> Value {
+        json!({"id": self.id, "delivery":self.delivery, "skipped":self.skipped, "restored":restored,
+            "local":self.effective().local, "due_unix_ms":self.effective().unix_ms})
+    }
+
     fn effective(&self) -> &Deadline {
-        self.snooze.as_ref().unwrap_or(&self.deadline)
+        self.snooze.as_ref().unwrap_or_else(|| self.series())
     }
 
     /// A timer: a duration from now (`set_timer`'s `After`), the only kind
@@ -557,6 +596,7 @@ impl State {
             if item.id <= last_id
                 || item.id >= self.next_id
                 || item.delivery == 0
+                || !item.valid_skips()
                 || !item.text.valid()
                 || item.missed.as_ref().is_some_and(|m| {
                     !item.text.installed()
@@ -620,6 +660,17 @@ impl State {
                         return Err(invalid());
                     }
                     json!({"id":item.id,"delivery":1,"due_unix_ms":item.deadline.unix_ms,"local":item.deadline.local})
+                }
+                Request::Skip { id, restore, .. } => {
+                    let item = self
+                        .items
+                        .iter()
+                        .find(|i| i.id == *id)
+                        .ok_or_else(invalid)?;
+                    if !*restore && item.skipped.is_empty() {
+                        return Err(invalid());
+                    }
+                    item.skip_receipt(*restore)
                 }
                 Request::Cancel { id, .. } => {
                     if *id == 0 || self.items.iter().any(|i| i.id == *id) {
@@ -1142,7 +1193,8 @@ impl<P: Persistence> Engine<P> {
         if item.snooze.is_some() || item.pending.is_none() {
             return item.effective().clone();
         }
-        time::newest_due(&item.deadline, now).unwrap_or_else(|_| item.deadline.clone())
+        time::newest_except(item.series(), now, &item.skipped)
+            .unwrap_or_else(|_| item.series().clone())
     }
 
     fn late(&self, item: &Item, now: &ClockSample) -> (bool, Option<u64>) {
@@ -1197,21 +1249,30 @@ impl<P: Persistence> Engine<P> {
             timer: item.timer(),
             text: item.text.label().to_owned(),
             due_unix_ms: shown.unix_ms,
-            due_local: shown.local,
+            due_local: shown.local.clone(),
             said_unix_ms: now.unix_ms,
             late_by_ms,
             person: item.person.clone(),
             waiting: late_by_ms.is_none_or(|ms| ms > SAID_LATE_MS),
             again: None,
         };
-        match time::next_ahead(&item.deadline, now).map_err(bad_time)? {
+        // A late delivery can already have stepped across a long omission.
+        // A snooze alone has no repeat of its own.
+        let original = if item.snooze.is_some() {
+            item.series().clone()
+        } else {
+            shown
+        };
+        match time::next_ahead(&original, now).map_err(bad_time)? {
             Some(deadline) => {
                 let item = &mut next.items[index];
                 item.delivery = item
                     .delivery
                     .checked_add(1)
                     .ok_or_else(|| err("full", "Delivery identifiers are exhausted."))?;
+                item.skipped.retain(|s| s.after(&original));
                 item.deadline = deadline;
+                item.project()?;
                 item.pending = None;
                 item.snooze = None;
                 item.snooze_guessed = false;
@@ -1240,9 +1301,12 @@ impl<P: Persistence> Engine<P> {
             "state": if item.pending.is_some() { "pending" } else if remaining.is_none() { "waiting_for_clock" } else { "scheduled" },
             "due_unix_ms": Self::shown(item, now).unix_ms, "local": Self::shown(item, now).local,
             "original_due_unix_ms": item.deadline.unix_ms,
-            "repeat": item.deadline.repeat, "snoozed": item.snooze.is_some(),
+            "repeat": item.series().repeat, "snoozed": item.snooze.is_some(),
             "remaining_ms": remaining.map(|r| r.max(0)), "late": late, "late_by_ms": late_by_ms
         });
+        if !item.skipped.is_empty() {
+            view["skipped"] = json!(item.skipped);
+        }
         if item.text.yours() {
             view["you_do_it"] = json!(true);
         }
@@ -1257,9 +1321,17 @@ impl<P: Persistence> Engine<P> {
         if item.wake {
             view["wake"] = json!(true);
         }
-        let set = time::set_at(item.created_unix_ms, now, &self.zone).ok();
+        let set = time::set_at(
+            item.first_set_unix_ms.unwrap_or(item.created_unix_ms),
+            now,
+            &self.zone,
+        )
+        .ok();
         // When exactly, for the voice's adapter to tell the same timer
         // asked for twice in a moment (29e7's ids 8 and 9).
+        if let Some(first) = item.first_set_unix_ms {
+            view["first_set_unix_ms"] = json!(first);
+        }
         view["set_unix_ms"] = json!(item.created_unix_ms);
         view["set_local"] = json!(set.as_ref().map(|(local, _)| local));
         view["set_day"] = json!(set.as_ref().map(|(_, day)| day));
@@ -1362,9 +1434,11 @@ impl<P: Persistence> Engine<P> {
             },
             text: item.text.label().to_owned(),
             person: item.person.clone(),
+            first_set_unix_ms: item.first_set_unix_ms,
             set_unix_ms: item.created_unix_ms,
             due_unix_ms: item.effective().unix_ms,
             due_local: item.effective().local.chars().take(LOCAL_MINUTE).collect(),
+            left_out: item.skipped.iter().map(Omission::days).collect(),
             again: item.deadline.repeat.is_some(),
             yours: item.text.yours(),
         });
@@ -1385,6 +1459,16 @@ impl<P: Persistence> Engine<P> {
         request: Request,
         now: &ClockSample,
         with_setter: bool,
+    ) -> Result<Value, Error> {
+        self.read_replacing(request, now, with_setter, None)
+    }
+
+    fn read_replacing(
+        &mut self,
+        request: Request,
+        now: &ClockSample,
+        with_setter: bool,
+        first_set_unix_ms: Option<i64>,
     ) -> Result<Value, Error> {
         // `ListSet` is `List` whose items also say when each was set.
         // With an asker, only the items that line may see (#4527's P2).
@@ -1714,8 +1798,11 @@ impl<P: Persistence> Engine<P> {
                     id,
                     text: content,
                     missed: None,
+                    first_set_unix_ms,
                     created_unix_ms: now.unix_ms,
                     request_id: guard.request_id.clone(),
+                    skipped: Vec::new(),
+                    after_skip: None,
                     deadline: deadline.clone(),
                     snooze: None,
                     delivery: 1,
@@ -1725,6 +1812,89 @@ impl<P: Persistence> Engine<P> {
                     snooze_guessed: false,
                 });
                 json!({"id":id,"delivery":1,"due_unix_ms":deadline.unix_ms,"local":deadline.local})
+            }
+            Request::Skip {
+                id,
+                restore,
+                day,
+                through,
+                time,
+                asker,
+                ..
+            } => {
+                let index = find_for(&next, *id, asker.as_ref())?;
+                let item = &mut next.items[index];
+                if !item.text.spoken() || item.deadline.repeat.is_none() {
+                    return Err(err("not_series", "Choose a repeating reminder."));
+                }
+                let shown = Self::shown(item, now);
+                let unchanged = || {
+                    self.reply(json!({"id":id,"delivery":item.delivery,"skipped":false,
+                    "local":shown.local,"due_unix_ms":shown.unix_ms}))
+                };
+                let before = item.effective().clone();
+                if *restore {
+                    if through.is_some() || time.is_some() {
+                        return Err(bad_time("one day"));
+                    }
+                    let Some((remaining, ordinary)) =
+                        skips::restore(&item.deadline, &item.skipped, now, day)
+                            .map_err(bad_time)?
+                    else {
+                        return Ok(unchanged());
+                    };
+                    item.skipped = remaining;
+                    // Advance only a past skipped base. Keep any delivery
+                    // already due, and let project apply the remaining skips.
+                    if item.deadline.unix_ms <= now.unix_ms && item.series().unix_ms > now.unix_ms {
+                        item.deadline = ordinary;
+                    }
+                } else {
+                    let first = if item.snooze.is_some() {
+                        item.series()
+                    } else {
+                        &shown
+                    };
+                    let Some((omission, takes_current)) = Omission::resolve(
+                        first,
+                        item.snooze.as_ref(),
+                        now,
+                        day,
+                        through.as_deref(),
+                        time.as_deref(),
+                    )
+                    .map_err(bad_time)?
+                    else {
+                        return Ok(unchanged());
+                    };
+                    if item.skipped.contains(&omission) {
+                        return Ok(unchanged());
+                    }
+                    if takes_current {
+                        if item.snooze.is_some() {
+                            item.deadline = time::next_ahead(first, now)
+                                .map_err(bad_time)?
+                                .ok_or_else(|| bad_time("series"))?;
+                        } else if item.pending.is_some() {
+                            item.deadline = shown;
+                        }
+                        item.snooze = None;
+                        item.snooze_guessed = false;
+                    }
+                    item.skipped.push(omission);
+                }
+                if item.skipped.len() > MAX_SKIPPED {
+                    return Err(err("skips_full", "No more dates fit beside this reminder."));
+                }
+                item.project()?;
+                if item.effective() != &before {
+                    item.delivery = item
+                        .delivery
+                        .checked_add(1)
+                        .ok_or_else(|| err("full", "Delivery identifiers are exhausted."))?;
+                    item.pending = None;
+                }
+                item.skip_receipt(*restore)
             }
             Request::Cancel { id, asker, .. } => {
                 // Just said: ended for good, never said again (C68).

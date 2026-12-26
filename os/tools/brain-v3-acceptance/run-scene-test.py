@@ -287,6 +287,21 @@ class Runs(Bench):
         self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
         self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
 
+    def test_the_first_hearing_cannot_spend_a_made_skills_only_pick(self):
+        code, said = self.go("made-skills", "--seed", "1")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        turns = json.loads(slurp(os.path.join(folder, "made.thought.json")))["turns"]
+        cases = json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]
+        self.assertEqual(len(cases), 5)
+        for case in cases:
+            pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
+            self.assertFalse(pick.get("again"))
+            words = json.dumps(case["words"])
+            self.assertNotIn(pick["when"], "they said: " + words)
+            self.assertNotIn(pick["when"], "they said to you: " + words)
+            self.assertIn(pick["when"], "heard in the room: " + words)
+
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2)
