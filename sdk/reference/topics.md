@@ -5229,6 +5229,7 @@ Example values (made up from the type, not from a lamp):
       "kind": "timer",
       "text": "example",
       "person": "example",
+      "first_set_unix_ms": 1,
       "set_unix_ms": 1,
       "due_unix_ms": 1,
       "due_local": "example",
@@ -9484,7 +9485,8 @@ A timer, reminder or skill still to come (contracts 0.189 and 0.329).
 | `kind` | one of `timer`, `reminder`, `skill` | — | — |
 | `text` | string | — | The person's own words for a timer or reminder, or the name of a scheduled skill. |
 | `person` | string (may be absent) | — | Memory's id of who set it (`crate::known::is_person_id`). |
-| `set_unix_ms` | integer | ms since 1970 | — |
+| `first_set_unix_ms` | integer (may be absent) | ms since 1970 | When a timer was first set, if a change replaced it. |
+| `set_unix_ms` | integer | ms since 1970 | When this item was set, including a replacement. |
 | `due_unix_ms` | integer | ms since 1970 | When it comes next, a snooze counted. |
 | `due_local` | string | — | The same on the lamp's own wall clock and calendar: `2026-12-25T15:00`. |
 | `again` | boolean (may be absent) | — | It comes again after that. |
