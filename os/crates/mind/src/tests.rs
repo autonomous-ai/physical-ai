@@ -20496,7 +20496,7 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
         let question = &thinks.asked()[0].words;
         for told in [
             "\n1. \"",
-            "says to the lamp: \"You can talk to me again.\"\n",
+            "says to the robot: \"You can talk to me again.\"\n",
         ] {
             assert!(question.contains(told), "{question}");
         }

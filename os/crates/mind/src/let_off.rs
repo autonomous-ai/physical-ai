@@ -10,6 +10,9 @@
 //! - **It thinks before it answers,** on the thinking's model: without that it ended 11 wishes at 96 everyday lines,
 //!   with it none, and saw 26 let-offs of 30 in place of 22 (Bench M2 (b)). It takes 6 s, 16 s nine times in ten.
 //!   Nobody waits for the words, and the answer counts for its own line, whatever was said since.
+//! - **What it is about** is told in its first words: a robot at home, and no riddle. "The lamp they live with" was
+//!   taken for one with a genie in it, and what they said for a trick to be seen through. It thought on until its room
+//!   was up in 12 of 216, and in five of eight where the day's date stood in the question.
 //! - **Only this once** is an answer of its own, and changes nothing.
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
