@@ -286,15 +286,15 @@ lamp also says once when the opt-in is turned off.
   > stretch, what you're working on at the desk, and if you're
   > celebrating. I keep none of the pictures.
   >
-  > On, with both: the same, then "…and now and then how you're sitting,
-  > so I can remind you to sit back. I keep none of the pictures."
+  > On, with both: "I'll glance over now and then, to see if you eat, drink, take a break, yawn,
+  > stretch or celebrate, how you sit, and what you're working on. I don't keep the pictures."
 
   The posture line is **awaiting the PM's wording**: the proposed clause
   is "…and now and then how you're sitting, so I can remind you to sit
   back." It is one constant, `said_back::POSTURE_ON_LINE`. The more
-  doings' lines (`said_back::MORE_ON_LINE`, `POSTURE_MORE_ON_LINE`) name
+  doings' line (`said_back::MORE_ON_LINE`) names
   everything the lamp then reads, the first builder's condition on #6543,
-  and await the PM's wording too.
+  and awaits the PM's wording too. The one with both (`POSTURE_MORE_ON_LINE`) is the PM's (26 Dec 2026).
 
   - Once the voice has begun a line (`{"event":"begun"}`) it counts as
     said, and what it said is kept in `pai-seen`'s own state folder
