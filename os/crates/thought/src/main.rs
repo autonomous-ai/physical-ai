@@ -900,7 +900,6 @@ fn run(args: Args) -> Result<(), String> {
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
         back.stamp_monotonic_clock();
-        listening.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -1502,7 +1501,6 @@ fn run(args: Args) -> Result<(), String> {
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
                 let _ = acts.alive();
-                let _ = listening.alive();
                 alive_us = Some(now);
             }
         }
