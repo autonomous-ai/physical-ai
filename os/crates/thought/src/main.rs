@@ -880,6 +880,8 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
                 {
+                    let heard = outcome.heard_when_cut();
+                    fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
                     outcome_told(&outcome, &run, now, &mut fresh);
                 }
             }
@@ -903,6 +905,8 @@ fn run(args: Args) -> Result<(), String> {
                     let mut line = line;
                     if is_secret(&line, &secrets) {
                         line.text = pai_mind::sign_in::UNTOLD.to_owned();
+                        // None of these words is what was heard.
+                        line.ask = None;
                     }
                     fresh.said.push(stream::Said::told(&line, now));
                 }
