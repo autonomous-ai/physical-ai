@@ -2043,7 +2043,8 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, line: &Line, answer: &mut Answer) -> &'static str {
-        let (first, mut begun) = self.first_of(line, answer).await;
+        let answered = self.their_answer(turn, line, answer).await;
+        let (first, mut begun) = self.first_of(line, answered, answer).await;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
         answer.telling.leave_out(first.unwritten);
@@ -2698,11 +2699,7 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK
-                        | tasks::START_SKILL
-                        | tasks::STOP_TASK
-                        | tasks::ANSWER_AGENT
-                        | sign_in::SIGN_IN
+                    tasks::START_TASK | tasks::START_SKILL | tasks::STOP_TASK | sign_in::SIGN_IN
                 )
             {
                 let ask = answer.ask_id(at);
@@ -2883,6 +2880,24 @@ impl Mind {
     /// [`tasks::START_TASK`] and [`tasks::START_SKILL`] start work, [`tasks::STOP_TASK`] stops it.
     /// Each ask carries its id, its cause (this line) and a claim at the person's priority, as the
     /// other acts' do.
+    /// An ask about work, for `line` of `person`.
+    fn task_ask(&self, id: String, line: &Line, person: Option<String>) -> TaskAsk {
+        let (now, clock_id) = self.actors.clock();
+        TaskAsk {
+            id,
+            cause: Some(line.line.clone()),
+            line_us: line.was.as_ref().and_then(|was| was.ended_us),
+            person,
+            on: None,
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Person,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        }
+    }
+
     async fn task_call(
         &self,
         tasks: &Arc<dyn Tasks>,
@@ -2892,20 +2907,7 @@ impl Mind {
         answer: &mut Answer,
     ) -> (Option<Act>, Value) {
         let person = person_of(line, self.senses.world().as_ref());
-        let (now, clock_id) = self.actors.clock();
-        let mut ask = TaskAsk {
-            id,
-            cause: Some(line.line.clone()),
-            line_us: line.was.as_ref().and_then(|was| was.ended_us),
-            person: person.clone(),
-            on: None,
-            claim: pai_msgs::Claim {
-                source: "pai-mind".to_owned(),
-                priority: pai_msgs::Priority::Person,
-                clock_id,
-                until_us: now.saturating_add(acts::CLAIM_US),
-            },
-        };
+        let mut ask = self.task_ask(id, line, person.clone());
         let tasks = tasks.clone();
         if call.name == sign_in::SIGN_IN {
             let open = self.senses.world().as_ref().and_then(sign_in::of);
@@ -2934,21 +2936,6 @@ impl Mind {
             };
             let told = sign_in::answered(&said);
             return (Some(Act::new("tasks", "sign_in", Some(setting))), told);
-        }
-        if call.name == tasks::ANSWER_AGENT {
-            let said = self.answer_agent(&tasks, call, &ask, line).await;
-            let setting = said.as_ref().err().map(|(why, _)| tasks::short_code(why));
-            let told = match &setting {
-                None => serde_json::json!({"ok": true, "now": tasks::AGENT_HAS_IT}),
-                Some(why) => match said.err().and_then(|(_, ask)| ask) {
-                    Some(ask) => {
-                        serde_json::json!({"ok": false, "ask": ask, "now": tasks::NOT_HEARD})
-                    }
-                    None => serde_json::json!({"ok": false, "why": why}),
-                },
-            };
-            let setting = setting.unwrap_or_else(|| "accepted".to_owned());
-            return (Some(Act::new("tasks", "answer", Some(setting))), told);
         }
         if call.name == tasks::STOP_TASK {
             // A number that is none is never taken as "the only one going".
@@ -3040,62 +3027,78 @@ impl Mind {
         (Some(Act::new("tasks", verb, Some(setting))), told)
     }
 
-    /// What they said in `line` brought to the agent whose question it answers. The words go as they
-    /// were heard, and whether they were a yes the model is asked by itself ([`tasks::WAS_YES`]): with
-    /// no clear yes it was none.
-    async fn answer_agent(
+    /// What `line` is to the question an agent of theirs waits with, the last they were asked, by a
+    /// question of its own ([`tasks::WHAT_THEY_SAID`]); and an answer brought to that agent, word for
+    /// word as it was heard, before the talk says anything of it.
+    async fn their_answer(
         &self,
-        tasks: &Arc<dyn Tasks>,
-        call: &Call,
-        ask: &TaskAsk,
+        turn: u64,
         line: &Line,
-    ) -> Result<(), (String, Option<String>)> {
-        let not = |why: &str| (why.to_owned(), None);
-        let world = self.senses.world().unwrap_or_default();
-        let to = match self.senses.private_room() {
-            true => timers::To::Room,
-            false => timers::To::One(ask.person.as_deref()),
-        };
-        let work = work::waits_for(work::of(&world).unwrap_or_default(), to);
-        let task = call.args["task"].as_u64();
-        let work = (work.into_iter().find(|work| Some(work.id) == task))
-            .ok_or_else(|| not("nothing_waits"))?;
+        answer: &mut Answer,
+    ) -> Option<work::Answered> {
+        let tasks = self.tasks.clone()?;
+        if line.is_note() || !line.worded() {
+            return None;
+        }
+        let world = self.senses.world()?;
+        let person = person_of(line, Some(&world));
+        let ask = self.task_ask(answer.ask_id(0), line, person.clone());
+        let private = self.senses.private_room();
+        let mut work = work::of(&world)?;
         // A line from before the question reached them answers something else.
-        if !self.asked_them(&work, ask.line_us) {
-            return Err(not("not_asked_yet"));
-        }
-        let words = line.all_words();
-        let word = work.asks.unwrap_or_default();
+        work.retain(|work| {
+            owed::may_answer(work, person.as_deref(), &world, private)
+                && self.asked_them(work, ask.line_us)
+        });
+        let work = work.into_iter().max_by_key(|work| work.asks)?;
+        let word = work.asks?;
         let (actors, senses, of) = (self.actors.clone(), self.senses.clone(), work.clone());
-        let read = move || {
-            let question = owed::whole_word(actors.as_ref(), &of, word).or(of.note);
-            let question = question.ok_or_else(|| "nothing_waits".to_owned())?;
+        let read = tokio::task::spawn_blocking(move || {
             let since = Duration::from_micros(clock::now_us().saturating_sub(word));
-            Ok((question, owed::heard_since(&senses.own_lines(), since)))
-        };
-        let (question, heard) = blocking(read).await.map_err(|why| (why, None))?;
-        if heard.is_empty() {
-            return Err(("not_asked_yet".to_owned(), Some(question)));
-        }
+            let heard = owed::heard_last(&senses.own_lines(), since)?;
+            let question = owed::whole_word(actors.as_ref(), &of, word).or(of.note);
+            question.map(|question| (question, heard))
+        });
+        let (question, heard) = read.await.ok().flatten()?;
+        let words = line.all_words();
         let quoted = |words: &str| words.trim().replace('"', "'");
         let judged = format!(
-            "Your question: \"{}\"\nThey heard you say: \"{}\"\nThey said: \"{}\"",
+            "The question: \"{}\"\nThey last heard you say: \"{}\"\nThey said next: \"{}\"",
             quoted(&question),
             quoted(&heard),
             quoted(&words)
         );
-        let yes = Ask::line(tasks::WAS_YES, &judged, Vec::new());
-        let yes = match for_me::one_word(&*self.model, yes).await {
-            Ok(word) => word.eq_ignore_ascii_case("yes"),
+        let judged = Ask::line(tasks::WHAT_THEY_SAID, &judged, Vec::new());
+        let what = match for_me::one_word(&*self.model, judged).await {
+            Ok(what) => what,
             Err(why) => {
-                eprintln!("pai-mind: whether it was a yes isn't known: {}", why.0);
-                false
+                eprintln!(
+                    "pai-mind: whether work {} has its answer isn't known: {}",
+                    work.id, why.0
+                );
+                return None;
             }
         };
-        let (tasks, ask) = (tasks.clone(), ask.clone());
-        let to = serde_json::json!({"task": work.id, "word": work.asks, "yes": yes});
+        let told = tasks::answered(&what)?;
+        // They said more: that line has these words too, and is asked about whole.
+        if self.newest.load(Ordering::SeqCst) != turn {
+            return None;
+        }
+        let to = serde_json::json!({"task": work.id, "word": word,
+            "yes": what.eq_ignore_ascii_case("yes")});
         let brought = blocking(move || tasks.answer(&ask, to, &words)).await;
-        brought.map_err(|why| (why, None))
+        let why = brought.err().map(|why| tasks::short_code(&why));
+        let setting = why.clone().unwrap_or_else(|| "accepted".to_owned());
+        answer.called += 1;
+        answer.acts.push(Act::new("tasks", "answer", Some(setting)));
+        Some(work::Answered {
+            id: work.id,
+            told: if why.is_none() {
+                told
+            } else {
+                tasks::NOT_BROUGHT
+            },
+        })
     }
 
     async fn skills(&self) -> Value {

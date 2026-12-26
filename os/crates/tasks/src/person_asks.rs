@@ -37,7 +37,8 @@ type Said = Result<Value, &'static str>;
 
 impl Asks {
     /// The agent of work `id` asks `question` at `now_us`. Only of work somebody asked for aloud:
-    /// of any other there is nobody to ask. One question at a time.
+    /// of any other there is nobody to ask. One question at a time; the same asked again is the one
+    /// that waits, as its asker may have started again meanwhile.
     pub fn ask(&mut self, now: &TasksProgress, id: u64, question: &str, now_us: u64) -> Said {
         let question = question.trim();
         if question.is_empty() {
@@ -49,8 +50,11 @@ impl Asks {
             return Err("nobody_to_ask");
         }
         let waits = |asked: &Asked| asked.answer.is_none() && asked.stands(now_us);
-        if self.0.get(&id).is_some_and(waits) {
-            return Err("asked_already");
+        if let Some(asked) = self.0.get(&id).filter(|asked| waits(asked)) {
+            return match asked.question == question {
+                true => Ok(json!({"id": id, "word": asked.word})),
+                false => Err("asked_already"),
+            };
         }
         let word = now_us.max(1);
         let asked = Asked {
@@ -152,6 +156,11 @@ mod tests {
         let long = format!("{} Shall I send it?", "Dear Ben, thank you. ".repeat(20));
         assert_eq!(
             asks.ask(&now("started"), 7, &long, 100).unwrap()["word"],
+            100
+        );
+        // The same asked again, by one that started again, is the one that waits.
+        assert_eq!(
+            asks.ask(&now("started"), 7, &long, 101).unwrap()["word"],
             100
         );
         assert_eq!(

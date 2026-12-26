@@ -271,9 +271,10 @@ that work is done, failed or waits is said. `tasks/progress` has at most 300 cha
 (`tasks/get_observation`, contract [0.312](contract/0.312.md)) before it is told. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 
 **What an agent asks them** (`ask_person`, contract [0.312](contract/0.312.md)) is told in the same way, and only to whoever gave the work: while
-another is there and they aren't, it waits. While it waits, the talk has `answer_agent {task}`: their line goes to the agent as it was heard, by `pai-act`, with
-whether it was a yes, which the model is asked by itself, beside the words of the lamp's that they heard since the question came: a yes to its first
-words is none to the rest. With nothing heard it goes nowhere, and the talk is given the question to ask.
+another is there and they aren't, it waits. Once they have heard it, their next line is looked at for the answer before the talk says anything
+(`their_answer`), by a question of its own to the model (`they_said.md`): is it a yes, a no, a change, an answer or something else? It is given the last they
+heard the lamp say, so a yes to something it asked since, or to a question's first words, is none. An answer goes to the agent word for word, by `pai-act`, and
+the talk is told what it was.
 
 ## Its rules
 

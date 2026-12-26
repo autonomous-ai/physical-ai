@@ -30,22 +30,39 @@ pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now 
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
 
-/// What the person said to the question their work waits with, brought to its agent (contract 0.312).
-pub const ANSWER_AGENT: &str = "answer_agent";
-/// What the talk is told once the agent has it.
-pub const AGENT_HAS_IT: &str = "Your agent has what they said, and goes on with it. You are told when \
-                                it is over.";
-/// What the talk is told of an answer to words that didn't ask it yet: `ask` is the question.
-pub const NOT_HEARD: &str =
-    "They haven't heard the question yet, so nothing is done. Ask them it, whole.";
-/// Was it a yes? A question of its own, with nothing else to do: a model that had to answer, choose a
-/// function and judge the words all at once took a doubt for a yes (5 of 20, and with this question 0
-/// of 60; core-loop-m2 on #12964, 26 Dec). It goes by what they heard of the lamp, as they say yes to
-/// that and to nothing it had yet to say.
-pub(crate) const WAS_YES: &str = "You had something to ask somebody. You are given your question, the \
-words of yours that they heard, and what they said next. Did they say yes to all of it? Answer with one \
-word: yes or no. A question about it, a doubt, something they want changed first or another subject isn't \
-a yes. Neither is a yes to words that hadn't told them all of the question yet.";
+/// What somebody's next line is to the question their agent waits with. A question of its own, with
+/// nothing else to do: a talk that had to answer, choose a function and remember that the agent hears
+/// nothing said "Okay, sending it now!" and called nothing (4 of 10), and never brought a no; asked so,
+/// 110 of 110 were right (core-loop-m2 on #12964, 26 Dec). It goes by the last they
+/// heard of the lamp: a yes to something it asked since is none to this.
+pub(crate) const WHAT_THEY_SAID: &str = include_str!("they_said.md");
+
+/// What the talk is told of work whose question they have just answered with `word`
+/// ([`WHAT_THEY_SAID`]), once the agent has it. None for a word that answers nothing.
+pub(crate) fn answered(word: &str) -> Option<&'static str> {
+    Some(match word.to_ascii_lowercase().as_str() {
+        "yes" => {
+            "they have just answered its question with a yes. Your agent has it and is doing it now: it \
+             isn't done yet, and you are told when it is"
+        }
+        "no" => {
+            "they have just answered its question with a no. Your agent has it and doesn't do it, and \
+             you are told when it is over"
+        }
+        "change" => {
+            "they have just answered its question: they want it, but something about it different. Your \
+             agent has it and sees to that first: it isn't done yet, and you are told how it goes on"
+        }
+        "answer" => {
+            "they have just answered its question. Your agent has it and goes on with it, and you are \
+             told when it is over"
+        }
+        _ => return None,
+    })
+}
+/// What the talk is told when that didn't get to the agent.
+pub(crate) const NOT_BROUGHT: &str = "they have just answered its question, and your agent couldn't be \
+given that. Tell them";
 
 /// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
 /// picture or thought back, none does: the model is told [`ASK_FIRST`], and their yes is a line of its
@@ -133,18 +150,6 @@ pub fn tools() -> Vec<Value> {
     ]
 }
 
-/// Offered while work of theirs waits for their answer.
-pub fn answer_tool() -> Value {
-    function(
-        ANSWER_AGENT,
-        "Your agent waits with a question for them: bring it what they have just said, word for word. \
-         Call it when they have just answered that question, whatever the answer is, a no or a change \
-         too. When they ask about it first, answer them, and it goes on waiting.",
-        json!({"type": "object", "properties": {"task": {"type": "integer",
-            "description": "The number of the work that waits."}}, "required": ["task"]}),
-    )
-}
-
 /// A skill the lamp's agent does by its page (contract 0.200), as `skills/brief` lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paged {
@@ -222,7 +227,7 @@ pub fn every_tool() -> Vec<Value> {
     };
     (tools().into_iter())
         .chain(skill_tool(&[any]))
-        .chain([crate::sign_in::tool(), answer_tool()])
+        .chain([crate::sign_in::tool()])
         .collect()
 }
 

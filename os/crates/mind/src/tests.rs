@@ -6021,17 +6021,19 @@ async fn work_is_stopped_once_the_person_has_said_which() {
 }
 
 /// "Shall I send it?" is the agent's question. What the person says to it goes to the agent word for
-/// word, with whether it was a yes by a question of its own; a line from before they were asked, or of
-/// somebody else, brings none, and with nothing waiting there is no such function.
+/// word, before the talk says anything, and the talk is told what it was. A line from before they were
+/// asked, of somebody else, or about something else brings none.
 #[tokio::test]
 async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
-    use crate::tasks::ANSWER_AGENT;
     const ANA: &str = "p-0123456789abcdef";
-    /// The work, who is there, and what the lamp said since: what was heard of it, and what wasn't.
+    const BEN: &str = "p-00000000000000bb";
+    /// The work, who is there, what the lamp said since: what was heard of it and what wasn't, whether
+    /// that was cut, and whether the room is private.
     struct Asks(
         Value,
         &'static str,
         Option<(&'static str, &'static str)>,
+        bool,
         bool,
     );
     impl Senses for Asks {
@@ -6043,6 +6045,9 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
+        }
+        fn private_room(&self) -> bool {
+            self.4
         }
         fn own_lines(&self) -> Vec<Own> {
             let mut own = Aware(None).own_lines();
@@ -6057,61 +6062,195 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
     let work = |more: Value| {
         let mut work = json!({"id": 7, "status": "started", "line_us": 1, "person": ANA,
             "goal": "answer Ben's mail", "waits_for": "person", "asks": 5,
-            "note": "To Ben: I'll be there at ten. Shall I send it?"});
+            "note": "Shall I send it?"});
         work.as_object_mut()
             .unwrap()
             .extend(more.as_object().unwrap().clone());
         work
     };
-    let call = || Turn::says(&[]).calling(ANSWER_AGENT, json!({"task": 7}));
-    let last = || Turn::says(&["It's on its way."]);
     let all = Some(("Shall I tell Ben you'll be there at ten?", ""));
     let begun = Some(("Ben", "'s mail: shall I tell him you'll be there at ten?"));
-    for (work, who, heard, judged, brought) in [
-        (work(json!({})), ANA, all, Some("yes"), Some(true)),
-        (work(json!({})), ANA, all, Some("No."), Some(false)),
-        (work(json!({})), ANA, begun, Some("no"), Some(false)),
-        // Cut, and nobody knows where; or nothing said since: they were asked nothing.
+    // Cut, and nobody knows where.
+    let cut = Some(("Shall I send it?", ""));
+    let took: Result<(), String> = Ok(());
+    for (work, who, heard, private, judged, took, brought, told) in [
         (
             work(json!({})),
             ANA,
-            Some(("Shall I send it?", "")),
-            None,
-            None,
+            all,
+            false,
+            Some("yes"),
+            &took,
+            Some(true),
+            "with a yes",
         ),
-        (work(json!({})), ANA, None, None, None),
-        (work(json!({"untold": 5})), ANA, all, None, None),
-        (work(json!({})), "p-00000000000000bb", all, None, None),
+        (
+            work(json!({})),
+            ANA,
+            all,
+            true,
+            Some("Yes."),
+            &took,
+            Some(true),
+            "with a yes",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
+            Some("no"),
+            &took,
+            Some(false),
+            "with a no",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
+            Some("change"),
+            &took,
+            Some(false),
+            "about it different",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
+            Some("answer"),
+            &took,
+            Some(false),
+            "goes on with it",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            begun,
+            false,
+            Some("other"),
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        // Nobody knows what it was; and one the agent isn't there to have.
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
+            Some("hm"),
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
+            Some("yes"),
+            &Err("away".to_owned()),
+            Some(true),
+            "couldn't be given that",
+        ),
+        // They were asked nothing.
+        (
+            work(json!({})),
+            ANA,
+            cut,
+            false,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            None,
+            false,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"untold": 5})),
+            ANA,
+            all,
+            false,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        // It is Ana's to answer, in a private room too.
+        (
+            work(json!({})),
+            BEN,
+            all,
+            false,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({})),
+            BEN,
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
     ] {
-        let handed = Handed::answering(Ok(()));
+        let handed = Handed::answering(took.clone());
         let turns = [
-            Some(call()),
             judged.map(|word| Turn::says(&[word])),
-            Some(last()),
+            Some(Turn::says(&["All right."])),
         ];
         let model = Scripted::new(turns.into_iter().flatten().collect());
         let mind = Mind::with_tasks(
             model.clone(),
-            Arc::new(Asks(work, who, heard, heard != all)),
+            Arc::new(Asks(
+                work,
+                who,
+                heard,
+                heard.is_some() && heard != all,
+                private,
+            )),
             Arc::new(Kept::default()),
             Stage::none(),
             handed.clone(),
         );
-        hear(&mind, said_by("l-1", "Yes, send it.", Some(0))).await;
-        let asked = model.asked();
-        let offered = asked[0].tools.contains(&ANSWER_AGENT.to_owned());
-        assert_eq!(offered, who == ANA);
+        let done = hear(&mind, said_by("l-1", "Yes, send it.", Some(0))).await;
         let asks = handed.asks();
         let to = |yes: bool| json!({"task": 7, "word": 5, "yes": yes});
         assert_eq!(
-            asks.first().map(|ask| (ask.0, ask.2.clone())),
-            brought.map(|yes| ("answer", format!("{} Yes, send it.", to(yes)))),
+            asks.iter()
+                .map(|ask| (ask.0, ask.2.clone()))
+                .collect::<Vec<_>>(),
+            Vec::from_iter(brought.map(|yes| ("answer", format!("{} Yes, send it.", to(yes))))),
         );
-        if brought.is_some() {
-            assert!(asked[1].system.contains("Did they say yes to all of it"));
-            let given = asked[1].messages.last().unwrap().to_string();
+        let acts: Vec<_> = done.0.acts.iter().map(|act| act.verb.clone()).collect();
+        assert_eq!(acts, Vec::from_iter(brought.map(|_| "answer".to_owned())));
+        let asked = model.asked();
+        assert_eq!(asked.len(), 1 + usize::from(judged.is_some()));
+        let talk = &asked.last().unwrap().system;
+        assert!(talk.contains(told), "{told}: {talk}");
+        assert_eq!(
+            talk.contains("just answered its question"),
+            brought.is_some()
+        );
+        if judged.is_some() {
+            assert_eq!(asked[0].system, crate::tasks::WHAT_THEY_SAID);
+            let given = asked[0].messages.last().unwrap().to_string();
             assert!(given.contains("Shall I send it?"), "{given}");
-            // The yes is to what they heard, and that is told apart from what was to be asked.
+            // It is to what they heard, and that is told apart from what was to be asked.
             let (heard, unheard) = heard.unwrap();
             assert!(
                 given.contains(&format!("heard you say: \\\"{heard}\\\"")),

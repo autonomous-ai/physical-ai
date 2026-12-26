@@ -76,6 +76,8 @@ struct Left {
     held: Option<Held>,
     /// The work going, when somebody was asked which to stop, and who says this line.
     which: Option<(tasks::AskedWhich, Option<String>)>,
+    /// The question of their agent's that this line has just answered.
+    answered: Option<work::Answered>,
 }
 
 /// What the line is told of the last answer.
@@ -226,10 +228,11 @@ impl Mind {
     }
 
     /// The first ask of the model for `line`, and its pieces when it was begun beside the question
-    /// and nothing it was told has changed since.
+    /// and nothing it was told has changed since. It is told that `line` has `answered` their agent.
     pub(crate) async fn first_of(
         &self,
         line: &Line,
+        answered: Option<work::Answered>,
         answer: &mut Answer,
     ) -> (First, Option<mpsc::Receiver<Piece>>) {
         let begun = match self.take_begun(&line.line) {
@@ -241,7 +244,8 @@ impl Mind {
         };
         let Some(begun) = begun else {
             let read = self.read_for(line).await;
-            let left = self.take_left(line, answer);
+            let mut left = self.take_left(line, answer);
+            left.answered = answered;
             let care = self.care_for(line);
             return (self.first(line, read, &left, &care), None);
         };
@@ -249,7 +253,8 @@ impl Mind {
         // The eyes may have known who it is only since: a pause can last.
         let answering = of(line);
         let (own, world) = tokio::join!(self.last_lines(&answering), self.world());
-        let left = self.take_left(line, answer);
+        let mut left = self.take_left(line, answer);
+        left.answered = answered;
         let care = self.care_for(line);
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
@@ -355,7 +360,12 @@ impl Mind {
         {
             *asked = None;
         }
-        Left { which, cut, held }
+        Left {
+            which,
+            cut,
+            held,
+            answered: None,
+        }
     }
 
     /// The same, only looked at.
@@ -376,6 +386,7 @@ impl Mind {
             which: self.asked_which(line),
             cut: cut.is_some(),
             held: Held::of(held, unheard),
+            answered: None,
         }
     }
 
@@ -446,7 +457,8 @@ impl Mind {
         }
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
-            system.push_str(&work::told(&work, to, clock::now_us()));
+            let answered = left.answered.as_ref();
+            system.push_str(&work::told(&work, to, clock::now_us(), answered));
         }
         // A program's note can't change one.
         if !line.is_note() {
@@ -541,10 +553,6 @@ impl Mind {
                 tools.extend(tasks::tools());
                 tools.push(sign_in::tool());
                 tools.extend(tasks::skill_tool(&read.paged));
-                let work = world.and_then(work::of).unwrap_or_default();
-                if !work::waits_for(work, to).is_empty() {
-                    tools.push(tasks::answer_tool());
-                }
             }
         }
         let words = if line.worded() {

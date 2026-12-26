@@ -467,7 +467,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "44d912d688b73806457941c879b61a458f7002a034e00840b7d835aba7ac737a",
+            "0c9f991f63b52f2f8b163530a69e243954e3f83d415bb3a4067e5cc8a0385f6c",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

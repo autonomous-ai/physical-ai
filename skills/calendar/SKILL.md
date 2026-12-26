@@ -1,6 +1,6 @@
 ---
 name: calendar
-description: Someone asks what is in their calendar, such as today, tomorrow, on a date, or when something is.
+description: Someone asks what is in their calendar, or when something of theirs is, such as the dentist, a flight or a meeting, today, tomorrow or on a date.
 ---
 
 # Calendar
