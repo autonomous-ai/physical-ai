@@ -783,8 +783,8 @@ impl Call {
     }
 
     /// A line that is no reply begins at `at_us` (`voice/line`), said for `ask`: a hello, a remark, a
-    /// skill's words. `voice/state` never shows it as speech, so that a computer's hold on the body
-    /// outlives its own say; its outcome tells where it ended ([`Self::said`]). A line with no ask has
+    /// skill's words. `voice/state` shows it as speech only once it sounds, and an older voice never does;
+    /// its outcome tells where it ended ([`Self::said`]). A line with no ask has
     /// no end told, so nothing is kept of it but that the one before is over.
     pub fn unshown(&mut self, ask: Option<&str>, at_us: u64) {
         self.unshown_ended(at_us);

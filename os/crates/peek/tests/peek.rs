@@ -294,12 +294,7 @@ fn every_view_reads_only_and_answers_only_get() {
     eyes_say(&mut diagnostics, "open");
     let mut state = rig.publisher(VoiceState::TOPIC, &VoiceState::declaration(), "voice");
     state
-        .publish_json(
-            1,
-            &VoiceState {
-                state: pai_msgs::Voice::Listening,
-            },
-        )
+        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
         .unwrap();
     rig.until("/bus", "eyes ok, camera open");
     rig.until("/cam.svg", "class=\"face\"");

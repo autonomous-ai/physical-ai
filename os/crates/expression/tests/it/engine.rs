@@ -131,9 +131,7 @@ fn a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
     for input in [
         Input::VoiceState {
             stamp: stamp(0, 1),
-            value: VoiceState {
-                state: Voice::Listening,
-            },
+            value: VoiceState::of(Voice::Listening),
         },
         Input::Name {
             stamp: stamp(0, 1),

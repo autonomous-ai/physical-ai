@@ -1143,12 +1143,8 @@ impl StartingState {
                 // run says it.
                 loop {
                     crate::bus_out::loud(
-                        state.publish_json(
-                            pai_ipc::monotonic_us(),
-                            &VoiceState {
-                                state: Voice::Resting,
-                            },
-                        ),
+                        state
+                            .publish_json(pai_ipc::monotonic_us(), &VoiceState::of(Voice::Resting)),
                         state.topic(),
                     );
                     for _ in 0..10 {
@@ -1236,12 +1232,7 @@ impl WaitHealth {
     fn say_resting(&mut self, now_us: u64) {
         if let Some(state) = &mut self.state {
             crate::bus_out::loud(
-                state.publish_json(
-                    now_us,
-                    &VoiceState {
-                        state: Voice::Resting,
-                    },
-                ),
+                state.publish_json(now_us, &VoiceState::of(Voice::Resting)),
                 state.topic(),
             );
         }
@@ -1366,7 +1357,7 @@ pub struct BusOut {
     /// `voice/link`: the signal a watcher of the lamp's reachability uses
     /// (#830, `robot/online`), published whenever the bus is on.
     link: Option<Publisher>,
-    last: Option<(Voice, u64)>,
+    last: Option<(VoiceState, u64)>,
     /// When the voice last said how it is, and since when its link to the
     /// speech service has been down.
     reported_at_us: Option<u64>,
@@ -1524,9 +1515,13 @@ impl BusOut {
     }
 
     /// The phase of the turn that owns the lamp, or none between turns.
+    /// `remark`: the words that sound answer nobody ([`VoiceState::remark`]).
     /// Call every tick: it publishes on a change and once a second.
-    pub fn state(&mut self, phase: Option<RingPhase>, now_us: u64) {
-        let state = voice_of(phase);
+    pub fn state(&mut self, phase: Option<RingPhase>, remark: bool, now_us: u64) {
+        let state = VoiceState {
+            state: voice_of(phase),
+            remark: remark && phase == Some(RingPhase::Speaking),
+        };
         if self
             .last
             .is_some_and(|(told, at)| told == state && now_us.saturating_sub(at) < REPEAT_US)
@@ -1534,10 +1529,7 @@ impl BusOut {
             return;
         }
         self.last = Some((state, now_us));
-        crate::bus_out::loud(
-            self.state.publish_json(now_us, &VoiceState { state }),
-            self.state.topic(),
-        );
+        crate::bus_out::loud(self.state.publish_json(now_us, &state), self.state.topic());
         RUN_SAYS_STATE.store(true, std::sync::atomic::Ordering::Release);
         // The two streams are silent between things said, for longer than
         // the bus's lease: without this their subscribers are told, each
@@ -2662,7 +2654,7 @@ mod tests {
             (Some(RingPhase::Speaking), 2_099_999),
             (Some(RingPhase::Speaking), 2_100_000),
         ] {
-            out.state(phase, at_us);
+            out.state(phase, false, at_us);
             while let Some(message) = watch.recv(Duration::from_millis(30)).unwrap() {
                 said.push((message.parse::<VoiceState>().unwrap().state, at_us));
             }
@@ -2949,12 +2941,7 @@ mod tests {
         assert_eq!(look_until(&mut taps, now + 400_000, now + 500_000), None);
         // Pressed while the lamp spoke: it stopped it, and is no call.
         voice
-            .publish_json(
-                1,
-                &VoiceState {
-                    state: Voice::Speaking,
-                },
-            )
+            .publish_json(1, &VoiceState::of(Voice::Speaking))
             .unwrap();
         assert_eq!(look_until(&mut taps, now + 500_000, now + 600_000), None);
         let stopping = test_button_press(now + 600_000, 150_000, 3);
@@ -3006,12 +2993,7 @@ mod tests {
         };
         // Speaking when the hand arrives: the tap is no call.
         voice
-            .publish_json(
-                1,
-                &VoiceState {
-                    state: Voice::Speaking,
-                },
-            )
+            .publish_json(1, &VoiceState::of(Voice::Speaking))
             .unwrap();
         assert_eq!(look_until(&mut taps, now - 600_000, now - 500_000), None);
         says.publish_json(1, &tap_from(now - 450_000, 1)).unwrap();
@@ -3019,12 +3001,7 @@ mod tests {
         assert_eq!(look_until(&mut taps, now, now + 200_000), None);
         // Quiet, a tap a second later is a call.
         voice
-            .publish_json(
-                2,
-                &VoiceState {
-                    state: Voice::Listening,
-                },
-            )
+            .publish_json(2, &VoiceState::of(Voice::Listening))
             .unwrap();
         let later = tap_from(now + 1_000_000, 2);
         says.publish_json(2, &later).unwrap();
@@ -3456,7 +3433,7 @@ mod tests {
         // Nothing is said for four leases, and the state is told as it
         // would be once a second on a lamp, here every 100 ms.
         for tick in 0..12u64 {
-            out.state(None, tick * REPEAT_US);
+            out.state(None, false, tick * REPEAT_US);
             std::thread::sleep(Duration::from_millis(100));
             assert!(heard.recv(Duration::from_millis(1)).unwrap().is_none());
             assert!(!heard.source_gone(), "tick {tick}");
@@ -3527,10 +3504,10 @@ mod tests {
     fn with_nobody_listening_and_with_the_bus_gone_nothing_fails() {
         let (bus, root) = bus("gone");
         let mut out = BusOut::on(&bus).unwrap();
-        out.state(None, 0);
+        out.state(None, false, 0);
         out.heard("anyone?", true, 1);
         std::fs::remove_dir_all(&root).unwrap();
-        out.state(Some(RingPhase::Speaking), 2);
+        out.state(Some(RingPhase::Speaking), false, 2);
         out.said(1, "still talking", true, 3);
     }
 
@@ -3669,7 +3646,7 @@ mod tests {
             let mut old_voice = BusOut::on(&live).unwrap();
             let mut old_timing = ExpressionOut::on(&live, "boot", "voice-old").unwrap();
             let now = pai_ipc::monotonic_us();
-            old_voice.state(Some(RingPhase::Listening), now);
+            old_voice.state(Some(RingPhase::Listening), false, now);
             old_voice.report(true, None, now, None);
             for phase in [RingPhase::Listening, RingPhase::Waiting] {
                 old_timing.tick(crate::expression_out::tests::seen(
@@ -3746,6 +3723,7 @@ mod tests {
                 } else {
                     RingPhase::Speaking
                 }),
+                false,
                 now,
             );
             voice.report(true, None, now + step * 1_000_000, None);
