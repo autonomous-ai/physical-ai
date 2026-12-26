@@ -152,7 +152,7 @@ pub(crate) fn address(text: &str) -> Option<std::ops::Range<usize>> {
     let name = word();
     // A greeting followed straight by a sentence has no separate address.
     if name.is_empty()
-        || name == "Lamp"
+        || name.eq_ignore_ascii_case("lamp")
         || GREETINGS.contains(&name.to_lowercase().as_str())
         || (!rest.trim().is_empty()
             && !rest
@@ -214,6 +214,9 @@ mod tests {
             "Yes.",
             "Louder.",
             "Hey Lamp, call Lynn",
+            "hey lamp",
+            "HEY LAMP!",
+            "hi LaMp, call Lynn.",
             "Hey, call Lynn.",
             "Call mom.",
             "What time is it?",

@@ -12830,6 +12830,9 @@ async fn a_short_answer_starts_without_waiting_for_a_name() {
             ("Yes.", true),
             ("Louder.", true),
             ("Hey Lamp!", true),
+            ("hey lamp", true),
+            ("HEY LAMP!", true),
+            ("hi LaMp, call Lynn.", true),
             ("Hey Lynn!", false),
             ("Hey, no, the other one.", false),
         ] {
