@@ -116,7 +116,10 @@ impl Actors for Hands {
         pai_mind::acts::settings()
     }
     fn request(&self, request: &ActRequest) {
-        let _ = self.turns.send(request.clone());
+        // A mark in what it says ("[feel curious]") asks its own of the body: only a find is a turn here.
+        if request.id.starts_with("found-") {
+            let _ = self.turns.send(request.clone());
+        }
     }
     fn say(
         &self,
