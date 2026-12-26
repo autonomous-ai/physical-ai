@@ -89,6 +89,8 @@ pub struct Heard {
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
     pub sounds: Sounds,
+    /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
+    pub person_sure: Option<u8>,
 }
 
 impl Heard {
@@ -162,6 +164,7 @@ impl Heard {
             before: before.collect(),
             who,
             sounds: Sounds::default(),
+            person_sure: line.person_sure,
         })
     }
 }
@@ -311,6 +314,12 @@ pub fn told(heard: &Heard) -> String {
              only has the word in it. For anything else answer as ever.\n",
         );
     }
+    if let Some(sure) = heard.person_sure {
+        let _ = writeln!(
+            text,
+            "By the sound alone, how sure you are that a person spoke just now: {sure} of 100. Your own motors and other noise can be written down as words too."
+        );
+    }
     let who = voices.told(&heard.who);
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
     text
@@ -437,6 +446,7 @@ mod tests {
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
             sounds: Sounds::default(),
+            person_sure: None,
         }
     }
 
@@ -638,6 +648,7 @@ mod tests {
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
+            person_sure: None,
         };
         assert_eq!(
             told(&heard),
@@ -694,6 +705,25 @@ mod tests {
             assert!(added.contains(part), "{part}: {added}");
         }
         assert_eq!(with.replace(&format!("{added}\n"), ""), without);
+    }
+
+    /// "Yeah." written of the lamp's own motors (26 Dec): what the ears make of its sound is told, high or low.
+    #[test]
+    fn how_sure_the_ears_are_of_a_person_is_told_and_no_other_line_changes() {
+        let line = |person_sure| Heard {
+            person_sure,
+            ..logo()
+        };
+        let without = told(&line(None));
+        for sure in [5, 99] {
+            let with = told(&line(Some(sure)));
+            let said = format!(
+                "By the sound alone, how sure you are that a person spoke just now: {sure} of 100. \
+                 Your own motors and other noise can be written down as words too.\n"
+            );
+            assert!(with.contains(&said), "{with}");
+            assert_eq!(with.replace(&said, ""), without);
+        }
     }
 
     #[test]

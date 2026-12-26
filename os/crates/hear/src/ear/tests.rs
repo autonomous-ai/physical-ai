@@ -1,8 +1,8 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use pai_bus::Declaration;
-use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, TurnState};
+use pai_bus::{Declaration, caller::Caller, service::Server};
+use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, Somebody, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{path::PathBuf, sync::Arc, thread};
 use tokio::{
@@ -39,16 +39,18 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
                 return;
             };
             let _ = opened.send(());
-            let (mut samples, mut from) = (0, 0.0);
+            let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
-                        samples += sound.len() / 2;
-                        speech.extend(sound.iter().copied().filter(|byte| *byte != 0));
+                        // As Parakeet does: 0.12 s of each message, and the rest is dropped.
+                        let kept = &sound[..sound.len().min(3_840)];
+                        samples += kept.len() as u32 / 2;
+                        speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
-                        let to = samples as f64 / 16_000.0;
+                        let to = f64::from(samples) / 16_000.0;
                         // With the 300 ms before it and the pause after it, a knock is shorter.
                         let plain = speech.iter().all(|byte| *byte == FROM_MIC1);
                         let words = match (to - from > 0.6, plain) {
@@ -135,7 +137,10 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
-        let root = PathBuf::from(format!("/tmp/hear-{}-{name}", std::process::id()));
+        let root = PathBuf::from(format!(
+            "/Volumes/hear2build/h{}-{name}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -355,8 +360,8 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     assert_eq!(room.over().line, "run-line-2");
 }
 
-/// The mind's judge reads the lines, so it is asked at a pause: its answer ends the line and no quiet does. With the
-/// judge gone, and with no words, nobody can say, and how it sounded decides.
+/// The mind's judge reads the lines, so it is asked at a pause: its answer ends the line, and no quiet does once it
+/// said that they haven't finished. With the judge gone, and with no words, nobody can say, and how it sounded decides.
 #[test]
 fn a_pause_is_judged_by_who_reads_the_words() {
     let mut room = Room::new("pause");
@@ -387,7 +392,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     };
 
     room.hears(1_000, true);
-    room.hears(3_000, false);
+    room.hears(1_000, false);
     let first = paused(&mut room);
     says(&mut room, &first, Finished::No);
     room.hears(3_000, false);
@@ -400,7 +405,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     assert_eq!(second.words.as_deref(), Some("words words"));
     assert!(second.until_us > first.until_us);
     says(&mut room, &first, Finished::Yes);
-    room.hears(1_000, false);
+    room.hears(300, false);
     nothing(&mut room);
     says(&mut room, &second, Finished::Yes);
     assert_eq!(room.over_in_quiet().words.as_deref(), Some("words words"));
@@ -419,9 +424,16 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     room.hears(1_000, false);
     let knock = room.over_in_quiet();
     assert_eq!((knock.line.as_str(), knock.words), ("run-line-3", None));
+
+    // A judge that hangs says neither: over without it.
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    assert_eq!(paused(&mut room).line, "run-line-4");
+    room.hears(1_000, false);
+    assert_eq!(room.over().line, "run-line-4");
     // Over by its quiet, and not because the gate's word had lapsed: it hears on.
     room.hears(1_000, true);
-    assert_eq!(room.line().unwrap().line, "run-line-4");
+    assert_eq!(room.line().unwrap().line, "run-line-5");
 }
 
 /// The mind knows by its name that the open line is for the lamp: the second reading begins at the pause. They go on,
@@ -659,4 +671,82 @@ fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
     room.hears(700, false);
     let over = room.over();
     assert_eq!(over.words.as_deref(), Some("words"), "of both");
+}
+
+/// The ears are asked of each line's sound. What they say goes with its words, at the pause and at its end; without
+/// them the line goes without, and no later.
+#[test]
+fn how_sure_the_ears_are_of_a_person_goes_with_the_line() {
+    let mut room = Room::new("somebody");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    room.senses(true);
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        if line.until_us.is_some() {
+            return line;
+        }
+    };
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    assert_eq!(paused(&mut room).person_sure, None);
+    room.hears(1_000, false);
+    let over = room.over();
+    assert!(
+        over.words.is_some() && over.person_sure.is_none(),
+        "{over:?}"
+    );
+
+    let service = (Somebody::SERVICE, Somebody::TYPE);
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let ears = Server::bind_private_for_test(&bus, service.0, service.1, "test", allowed, caller);
+    let mut ears = ears.unwrap();
+    let (asks, asked) = std::sync::mpsc::channel();
+    let answers = Arc::new(AtomicBool::new(true));
+    let answer = Arc::clone(&answers);
+    thread::spawn(move || {
+        // Until the test is over.
+        while let Ok(request) = ears.recv(Duration::from_millis(20)) {
+            let Some(mut request) = request else { continue };
+            let sound = request.attachment(1 << 20).unwrap().unwrap();
+            if answer.load(Ordering::Relaxed) {
+                let sure = serde_json::json!({"sure": 0.047});
+                ears.reply(request, Ok(sure)).unwrap();
+            }
+            if asks.send(samples_of(&sound)).is_err() {
+                return;
+            }
+        }
+    });
+    let loud = |sound: Vec<i16>| sound.iter().filter(|one| **one != 0).count();
+    // The ears are asked of all of the line's own sound: so much of it is loud.
+    let speaks = |room: &mut Room, all: usize| {
+        room.hears(1_000, true);
+        room.hears(1_000, false);
+        while loud(asked.recv_timeout(Duration::from_secs(5)).unwrap()) != all {}
+        thread::sleep(Duration::from_millis(100));
+    };
+    // On a busy machine an answer can come too late for its line.
+    let over = (0..20).find_map(|_| {
+        speaks(&mut room, 16_000);
+        room.hears(1_000, false);
+        Some(room.over()).filter(|over| over.person_sure.is_some())
+    });
+    let over = over.expect("how sure they are");
+    assert!(over.words.is_some(), "it drops nothing");
+    assert_eq!(over.person_sure, Some(5));
+
+    // A person speaks over the motor, and the ears don't answer in time: what they said of the motor alone is no word
+    // on the person.
+    speaks(&mut room, 16_000);
+    answers.store(false, Ordering::Relaxed);
+    speaks(&mut room, 32_000);
+    room.hears(1_000, false);
+    let over = room.over();
+    assert_eq!((over.words.is_some(), over.person_sure), (true, None));
 }
