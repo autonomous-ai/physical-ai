@@ -2513,7 +2513,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/said`](#topic-voice-said) | `pai_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/sentence`](#topic-voice-sentence) | `pai_msgs/VoiceSentence` | event | as it happens | not seen on the lamp read | Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`… |
 | [`voice/set/reply`](#topic-voice-set-reply) | `pai_msgs/VoiceSetReply` | event | as it happens | not seen on the lamp read | What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. |
-| [`voice/set/request`](#topic-voice-set-request) | `pai_msgs/VoiceSetRequest` | event | as it happens | not seen on the lamp read | A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` |
+| [`voice/set/request`](#topic-voice-set-request) | `pai_msgs/VoiceSetRequest` | event | as it happens | not seen on the lamp read | A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` |
 | [`voice/sound`](#topic-voice-sound) | `pai_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
 | [`voice/state`](#topic-voice-state) | `pai_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody |
 | [`voice/stt`](#topic-voice-stt) | `pai_msgs/SttUse` | event | as it happens | not seen on the lamp read | A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… |
@@ -2820,7 +2820,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CameraPermit` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
 
-Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes go by `gate/senses` now, and `pai-thought` and `pai-world` still read this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
+Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes, `pai-thought` and `pai-world` go by `gate/senses` now, and `pai-bridge` still reads this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
 
 - **Published by:** Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`)
 - **Listened to by:** not said in docs/bus.md
@@ -3390,7 +3390,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceSetReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. Refused with a short code when it was not kept: `not_kept`, `not_confirmed`, `not_there`, `setup_under_way`, `they_use_a_voice_of_their_own_changed_in_the_app`
+What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. Refused with a short code when it was not kept: `not_kept`, `not_confirmed` (kept, and not said on the bus), `they_use_a_voice_of_their_own_changed_in_the_app`
 
 Fields of `VoiceSetReply` (`crates/msgs/src/setting.rs`):
 
@@ -3416,7 +3416,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceSetRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`
+A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`
 
 Fields of `VoiceSetRequest` (`crates/msgs/src/setting.rs`):
 
@@ -7483,10 +7483,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ConsentState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes
+The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, its writer's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-setup-settings.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes
 
-- **Published by:** Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder; the voice (`pai-voice serve`, `consent_out.rs`), at each change to the consent folder and once a second (onboarding.md, "The yeses on the bus")
-- **Listened to by:** pai-eyes (the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover) and pai-cloud (the skills page's desk cover, `seen_more_allowed`, #10709), from the voice's service alone
+- **Published by:** `pai-setup settings` (`consent_out.rs`), every writer's change seen by a watch on the folder; `pai-setup settings` (`consent_out.rs`), at each change to the consent folder and once a second (onboarding.md, "The yeses on the bus")
+- **Listened to by:** pai-eyes (the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover) and pai-cloud (the skills page's desk cover, `seen_more_allowed`, #10709), from `pai-setup-settings.service` alone
 
 Fields of `ConsentState` (`crates/msgs/src/consent_state.rs`):
 

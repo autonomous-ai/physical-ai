@@ -1060,9 +1060,9 @@ def first_minute_test():
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [], "answers": ANSWERS})
         r.outcome(7.0, "s1-1", "s1", who="body", what="move.look_down", took_ms=900)
-        r.add(9.0, "voice/camera_permit", {"allowed": True})
+        r.add(1.0, "gate/senses", {"open": False, "why": "slide"}).add(9.0, "gate/senses", {"open": True, "why": "open"})
         if shuts:
-            r.add(30.0, "voice/camera_permit", {"allowed": False})
+            r.add(30.0, "gate/senses", {"open": False, "why": "slide"}).add(30.5, "gate/senses", {"open": False, "why": "slide"})
         r.world(45.0)
 
         def asked(at, picture):
@@ -1441,7 +1441,7 @@ def first_minute_test():
         r = Recording().world(4.0)
         state = {"watching_desk": True, "usage_reports": True, "volume": 50, "muted": False}
         def say(at):
-            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="voice")
+            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="setup")
             r.add(at, "reports/state", {"share": state["usage_reports"], "queued": 0}, source="cloud")
             r.add(at, "speaker/volume", {"volume": state["volume"], "muted": False}, source="volume")
         say(5.0)
@@ -2664,7 +2664,8 @@ def both_know_test():
 def age_scene(sight="30 s ago you saw: a red mug", said='  - 1 s ago: "hey lamp, what was i holding?"', picture=True,
               kept='At 10:00 on Thursday:\n  - they said to you: "Hey Lamp, what was I holding?"'):
     r = Recording().world(4.0)
-    r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
+    r.add(1.0, "gate/senses", {"open": True, "why": "no_slide"}).add(20.0, "gate/senses", {"open": False, "why": "slide"})
+    r.add(45.0, "gate/senses", {"open": True, "why": "open"})
     r.add(50.0, "voice/heard", {"text": "Hey Lamp, what was I holding?"})
     seen = ask(20.0, "10:00:20")
     if picture:

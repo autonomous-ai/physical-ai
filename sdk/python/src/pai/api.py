@@ -402,7 +402,7 @@ class topics:
     voice_set_reply = Topic("voice/set/reply")
     """What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
     voice_set_request = Topic("voice/set/request")
-    """A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
+    """A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
     voice_sound = Topic("voice/sound")
     """Optional committed playout interval belonging to one matching audio generation"""
     voice_state = Topic("voice/state")

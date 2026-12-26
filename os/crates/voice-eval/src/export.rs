@@ -178,6 +178,7 @@ const PARTS: &[&str] = &[
     "pai-setup-meeting",
     "pai-setup-recover",
     "pai-setup-reset",
+    "pai-setup-settings",
     "pai-setup-wifi",
     "pai-setup-wifi-restore",
     "pai-skills",

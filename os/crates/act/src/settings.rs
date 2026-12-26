@@ -3,7 +3,7 @@
 //!
 //! - `usage_reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
 //!   once its own `reports/state` says so.
-//! - `watching_desk`, `language`, `voice`: `pai-voice`, on `voice/set`.
+//! - `watching_desk`, `language`, `voice`: `pai-setup settings`, on `voice/set`.
 //! - `work_goes_to`: `pai-tasks` ([`Work::goes_to`]).
 //! - `tell_others_i_was_here`: `pai-eyes`, for who said the line ([`crate::own_face`]).
 //!
@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 /// How long `pai-cloud` has to say the reports stopped: it looks for an ask at each turn of its
 /// loop.
 const STOPPED_WITHIN: Duration = Duration::from_secs(2);
-/// How long `pai-voice` has to keep one: it asks root's helper for a language, up to 2 s.
+/// How long `pai-setup settings` has to keep one: a few files written and synced.
 const KEPT_WITHIN: Duration = Duration::from_millis(2_500);
 /// How long `pai-skills` has: it answers within a second or says that it is busy.
 const TURNED_WITHIN: Duration = Duration::from_millis(1_500);
@@ -224,7 +224,7 @@ fn stopped(bus: &Bus) -> Option<bool> {
     Some(!state.share)
 }
 
-/// A setting `pai-voice` keeps, and what it is then.
+/// A setting `pai-setup settings` keeps, and what it is then.
 fn of_the_voice(
     bus: &Bus,
     voice: &mut Option<Client>,
@@ -401,7 +401,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `pai-voice`, played: the setting is what it kept, and one it could not keep is told so.
+    /// `pai-setup settings`, played: the setting is what it kept, and one it could not keep is told so.
     #[test]
     fn the_watching_is_what_the_voice_kept() {
         let (bus, root) = a_bus("watching");

@@ -8476,12 +8476,12 @@ builder ngày 18/11): `seen-drink`, `seen-eat`, `seen-tired` và
 và không phải kỹ năng được đẩy, nghe chủ đề này như thể tên của nó có trong
 `seen_more` khi lời đồng ý để ý bàn làm việc của chủ đèn còn đó, nhận từ
 `consent/state` như pai-seen nhận (`seen_activity` của
-`pai_msgs::ConsentState`, chỉ từ `pai-voice.service` chạy dưới root,
+`pai_msgs::ConsentState`, chỉ từ `pai-setup-settings.service` chạy dưới root,
 subscriber `skills_consent`; không có tin, tin đã hết hạn hay một lời không
 đều là tắt), được hỏi lại ở mỗi vòng của vòng lặp chính
-(`Engine::set_desk_noticing`). Vì vậy khi giọng nói im hơn 3 giây (lúc khởi
-động lại), các kỹ năng này thôi nghe cho đến tin kế tiếp của giọng nói, tin
-này bật lại trong vòng một giây sau khi giọng nói chạy. Ở đây không bao giờ đọc thư mục đồng ý;
+(`Engine::set_desk_noticing`). Vì vậy khi chương trình đó im hơn 3 giây,
+các kỹ năng này thôi nghe cho đến tin kế tiếp của nó, tin
+này bật lại trong vòng một giây sau khi nó chạy. Ở đây không bao giờ đọc thư mục đồng ý;
 danh sách kỹ năng của pai-cloud cũng nhận lời đồng ý này trên chủ đề cho ứng
 dụng (subscriber `cloud_consent`, #10709, [cloud.md](../cloud.md)). pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó

@@ -1,8 +1,8 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture,
-    ControlIntent, ControlsState, FacesAged, HandHeld, HeadPet, HearingLine, HearingTurn, Light,
+    Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
+    ControlsState, FacesAged, GateSenses, HandHeld, HeadPet, HearingLine, HearingTurn, Light,
     MindState, NameHeard, NameSaid, NearlyNamed, PatNow, RoomActivity, SaidAt, ScheduleDue,
     SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent,
     TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
@@ -216,8 +216,9 @@ impl Signals {
         self.now.mute = Some(*mute);
     }
 
-    pub fn camera(&mut self, permit: &CameraPermit, at_us: u64) {
-        self.now.camera = permit.allowed;
+    /// The gate's word: whether the lamp's senses, so its camera too, may be open.
+    pub fn camera(&mut self, senses: &GateSenses, at_us: u64) {
+        self.now.camera = senses.check().is_ok() && senses.open;
         self.camera_at = at_us;
     }
 
@@ -355,7 +356,7 @@ impl Signals {
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
-        now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));
+        now.camera &= holds(self.camera_at, us(GateSenses::LASTS));
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
         let desk = holds(self.desk_at, us(RoomActivity::LASTS));

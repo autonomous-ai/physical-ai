@@ -13,8 +13,8 @@
 //! root's helper (`pai-setup change`) on the owner's switch in the app
 //! (`"by":"app"`, `consent.set`). One copy of the
 //! names and the file's shape, read by `pai-cloud` (for the app), the
-//! helper and the voice. The folder is those writers' own store: the voice
-//! says each yes on `consent/state` ([`crate::ConsentState`]) for the
+//! helper and the voice. The folder is those writers' own store: `pai-setup
+//! settings` says each yes on `consent/state` ([`crate::ConsentState`]) for the
 //! parts that act on one (the eyes' activity read, pai-ears'
 //! classes, pai-seen's opt-in, pai-skills' faces and desk cover), which
 //! never read it. Each is
@@ -69,7 +69,7 @@ pub const REV_MOST: usize = 64;
 /// read or names no revision for it, as `pai-cloud` reads it: never equal
 /// to what a holder finds, since [`Held::revs`] first puts a fresh boundary
 /// in its place. There is no revision for "never changed": a root writer
-/// at start (the voice's storage, the change helper) puts the boundary in
+/// at start (`pai-setup settings`, the change helper) puts the boundary in
 /// place, so a lamp's first `consent.get` gives a real one.
 pub const REV_UNKNOWN: &str = "unknown";
 
@@ -747,11 +747,11 @@ pub fn reports_by_default() -> bool {
     true
 }
 
-/// The done mark of the voice's migration of earlier nos (#7767, the first
+/// The done mark of the migration of earlier nos (#7767, the first
 /// builder's c7002724376 and c7003588081), in the consent folder beside the
 /// files: written once, with [`NOTICING_BY_DEFAULT`] on, after every no a
-/// person gave before the default is kept as one (`pai-voice`'s
-/// `onboarding/storage.rs`, `keep_old_nos`). Until it is there, a missing
+/// person gave before the default is kept as one (`pai-setup settings`'
+/// `settings.rs`, `keep_old_nos`). Until it is there, a missing
 /// file is no to every reader ([`read_or`]), so a migration that never ran
 /// or failed half way leaves the lamp off, never on.
 pub const OLD_NOS_DONE: &str = "noticing-old-nos.done";

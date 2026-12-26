@@ -665,9 +665,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
     // What a step asks to know, on the host's clock as every ask is.
     let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
-    // Pictures go only while the camera may be open, as the voice says it to the eyes.
+    // Pictures go only while the camera may be open, as the gate says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
-        .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
+        .map_err(|error| format!("{}: {error}", pai_msgs::GateSenses::TOPIC))?;
     let mut permit = pai_thought::glimpse::Permit::default();
     let mut eyes_were_open = false;
     let mut seen_said = std::time::Instant::now();
@@ -1088,9 +1088,7 @@ fn run(args: Args) -> Result<(), String> {
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
-                if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
-                    permit.said(said.allowed, std::time::Instant::now());
-                }
+                permit.said(&message, &bus.now(), std::time::Instant::now());
             }
             let eyes_open = permit.open(std::time::Instant::now());
             if eyes_were_open

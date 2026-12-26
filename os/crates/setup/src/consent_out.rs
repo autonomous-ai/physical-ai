@@ -1,27 +1,24 @@
 //! The lamp's yeses said on the bus (`consent/state`,
-//! `pai_msgs::ConsentState`, the owner's topic rule): the voice is the one
-//! always-running process that writes the consent folder
-//! (`pai_msgs::consent::FOLDER`), so it says each consent there as
-//! `pai_msgs::consent::allowed` reads it, at once on a change and every
-//! second, each message good for three. Its readers (the eyes, pai-ears,
-//! pai-seen and pai-skills) take it from this service alone and never
-//! read the folder.
+//! `pai_msgs::ConsentState`): the settings' program of setup
+//! ([`crate::settings`]) says each consent kept in the consent folder
+//! (`pai_msgs::consent::FOLDER`) as `pai_msgs::consent::allowed` reads it, at
+//! once on a change and every second, each message good for three. Its
+//! readers take it from this service alone and never read the folder.
 //!
-//! Root's one-shot helper (`pai-setup change`, the app's `consent.set`)
-//! writes the same folder, holding it as the voice does
-//! (`pai_msgs::consent::hold`), and asks nothing of the voice. So the voice
-//! watches the folder itself: on Linux an inotify watch wakes this thread at
-//! once on any change to a file in it, whoever made it (a write, a rename
-//! into place, a removal, a mode change), and the folder is read again then
-//! and before each second's message. Off Linux, or while the folder is not
-//! there to watch, it is read every [`POLL`]. Reading it is three files of
-//! at most 4 KiB, a few microseconds.
+//! Others write the folder too, holding it (`pai_msgs::consent::hold`): the
+//! change helper for the app (`pai-setup change`) and, while it is there, the
+//! voice for its own spoken yes, stop and forget. They ask nothing of this
+//! program: on Linux an inotify watch wakes this thread at once on any change
+//! to a file in the folder, whoever made it (a write, a rename into place, a
+//! removal, a mode change), and the folder is read again then and before each
+//! second's message. Off Linux, or while the folder is not there to watch, it
+//! is read every [`POLL`]. Reading it is three files of at most 4 KiB, a few
+//! microseconds.
 //!
 //! A change is said [`TIMES`] times, [`AGAIN_AFTER`] apart, so one lost on a
 //! full queue is not waited out for a second. Nothing is ever waited on: a
-//! send is one datagram to each reader. A voice that stops says nothing
-//! more, and every reader takes every consent for no once the last message
-//! runs out, within 3 s.
+//! send is one datagram to each reader. Once this program stops, every reader
+//! takes every consent for no as the last message runs out, within 3 s.
 use pai_msgs::ConsentState;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -46,33 +43,6 @@ pub struct ConsentOut {
 }
 
 impl ConsentOut {
-    /// With `PAI_BUS=on` (the product's), the consent folder said on the
-    /// lamp's bus (`PAI_BUS_ROOT`, else `/run/pai-bus`) with the voice's
-    /// own `PAI_NOTICING_BY_DEFAULT`. Without the bus nothing is said, and
-    /// every reader takes every consent for no.
-    pub fn from_environment() -> Option<Self> {
-        if pai_env::var(crate::bus_out::ENVIRONMENT).as_deref() != Ok("on") {
-            return None;
-        }
-        let started = pai_bus::Bus::from_environment().and_then(|bus| {
-            Self::start(
-                bus,
-                PathBuf::from(pai_msgs::consent::FOLDER),
-                pai_msgs::consent::noticing_by_default(),
-            )
-        });
-        match started {
-            Ok(out) => Some(out),
-            Err(error) => {
-                eprintln!(
-                    "pai-voice: the lamp's yeses can't be said on {}: {error}; every reader takes them for no",
-                    ConsentState::TOPIC
-                );
-                None
-            }
-        }
-    }
-
     /// `folder` said on `bus`, a missing file read as `by_default`
     /// (`pai_msgs::consent::read_or`), from a thread of its own.
     pub fn start(bus: pai_bus::Bus, folder: PathBuf, by_default: bool) -> io::Result<Self> {
@@ -87,6 +57,11 @@ impl ConsentOut {
             stop,
             thread: Some(thread),
         })
+    }
+
+    /// The thread is over, which it never is by itself.
+    pub fn over(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
     }
 }
 
@@ -113,7 +88,7 @@ impl Out {
             match bus.publisher_declared(
                 ConsentState::TOPIC,
                 &ConsentState::declaration(),
-                crate::bus_out::SOURCE,
+                crate::settings::SOURCE,
             ) {
                 Ok(mut publisher) => {
                     // Stamped on this boot's monotonic clock, which a step
@@ -125,7 +100,7 @@ impl Out {
                 Err(error) => {
                     if !std::mem::replace(&mut self.told, true) {
                         eprintln!(
-                            "pai-voice: the lamp's yeses can't be said on {}: {error}; tried again each second",
+                            "pai-setup: settings: the lamp's yeses can't be said on {}: {error}; tried again each second",
                             ConsentState::TOPIC
                         );
                     }
@@ -138,7 +113,7 @@ impl Out {
             && !std::mem::replace(&mut self.told, true)
         {
             eprintln!(
-                "pai-voice: the lamp's yeses on {}: {error}",
+                "pai-setup: settings: the lamp's yeses on {}: {error}",
                 ConsentState::TOPIC
             );
         }
@@ -347,11 +322,17 @@ mod tests {
             .as_secs()
     }
 
-    /// The voice says what the folder holds at once, a change by either
-    /// writer within 200 ms (the voice's own spoken yes, through its
-    /// storage; root's helper's app yes and its off, through the same
-    /// `consent::Held` calls `pai-setup change` makes), and the same again
-    /// every second while nothing changes.
+    /// A yes to face expressions given at the lamp.
+    fn spoken_yes(room: &Room) {
+        let held = consent::hold(&room.folder).unwrap();
+        held.keep_yes(consent::FACE_EXPRESSIONS, unix_s(), consent::BY_VOICE)
+            .unwrap();
+    }
+
+    /// What the folder holds is said at once, a change by any writer within
+    /// 200 ms (a yes given at the lamp; the app's yes and its off, through
+    /// the same `consent::Held` calls `pai-setup change` makes), and the same
+    /// again every second while nothing changes.
     #[test]
     fn a_change_by_either_writer_is_said_at_once_and_every_second_after() {
         let room = Room::new("writers");
@@ -365,16 +346,15 @@ mod tests {
         )
         .expect("said at start");
         assert!(first.face_expressions.gone && !first.room_sounds.allowed);
-        // The voice's own writer: a spoken yes to face expressions.
-        let face = consent::file_in(&room.folder, consent::FACE_EXPRESSIONS).unwrap();
-        crate::consent_kept::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None).unwrap();
+        // A yes given at the lamp.
+        spoken_yes(&room);
         let (state, took) = until(
             &mut listen,
             consent::FACE_EXPRESSIONS,
             true,
             Duration::from_secs(2),
         )
-        .expect("the voice's yes");
+        .expect("the yes at the lamp");
         assert!(took < Duration::from_millis(200), "{took:?}");
         assert_eq!(
             state.face_expressions.by.as_deref(),
@@ -395,7 +375,7 @@ mod tests {
         .expect("the app's yes");
         assert!(took < Duration::from_millis(200), "{took:?}");
         assert_eq!(state.seen_activity.by.as_deref(), Some(consent::BY_APP));
-        assert!(state.face_expressions.allowed, "the voice's yes stands");
+        assert!(state.face_expressions.allowed, "the yes at the lamp stands");
         let held = consent::hold(&room.folder).unwrap();
         held.take_back(consent::SEEN_ACTIVITY).unwrap();
         drop(held);
@@ -462,10 +442,10 @@ mod tests {
         );
     }
 
-    /// The default's yes (#7767) as the voice reads it: no file is a yes
+    /// The default's yes (#7767): no file is a yes
     /// only with the switch on and the old nos kept; a kept no stays no.
     #[test]
-    fn the_default_is_the_voices_own_reading() {
+    fn the_default_is_read_as_every_reader_reads_it() {
         let room = Room::new("default");
         let mut listen = room.listen();
         let _out = ConsentOut::start(room.bus.clone(), room.folder.clone(), true).unwrap();
@@ -501,10 +481,10 @@ mod tests {
 
     /// The end-to-end time of a no, from the writer's change to a reader's
     /// gate (`pai_msgs::ConsentFollow`, as the eyes, pai-ears, pai-seen
-    /// and pai-skills hold it): within 1 s, as a stopped voice is no
+    /// and pai-skills hold it): within 1 s, as a stopped program is no
     /// within 3 s.
     #[test]
-    fn a_no_reaches_a_reader_within_a_second_and_a_stopped_voice_within_three() {
+    fn a_no_reaches_a_reader_within_a_second_and_a_stopped_writer_within_three() {
         let room = Room::new("end");
         let reader = pai_msgs::ConsentFollow::hear(room.listen()).unwrap();
         let out = ConsentOut::start(room.bus.clone(), room.folder.clone(), false).unwrap();
@@ -516,8 +496,7 @@ mod tests {
             }
             began.elapsed()
         };
-        let face = consent::file_in(&room.folder, consent::FACE_EXPRESSIONS).unwrap();
-        crate::consent_kept::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None).unwrap();
+        spoken_yes(&room);
         let yes = wait_for(true, Duration::from_secs(2));
         let held = consent::hold(&room.folder).unwrap();
         held.take_back(consent::FACE_EXPRESSIONS).unwrap();
@@ -525,13 +504,13 @@ mod tests {
         let no = wait_for(false, Duration::from_secs(1));
         eprintln!("consent end to end: a yes in {yes:?}, a no in {no:?}");
         assert!(no < Duration::from_millis(500), "{no:?}");
-        // The voice stops while the yes stands: every reader says no within
+        // The program stops while the yes stands: every reader says no within
         // 3 s of its last message.
-        crate::consent_kept::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None).unwrap();
+        spoken_yes(&room);
         wait_for(true, Duration::from_secs(2));
         drop(out);
         let gone = wait_for(false, Duration::from_millis(3_500));
-        eprintln!("consent end to end: the voice stopped, no in {gone:?}");
+        eprintln!("consent end to end: the program stopped, no in {gone:?}");
         assert!(gone <= Duration::from_millis(3_200), "{gone:?}");
     }
 }

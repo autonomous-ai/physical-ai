@@ -394,7 +394,7 @@ export declare const topics: {
   readonly voice_sentence: Topic<"voice/sentence", VoiceSentence>;
   /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   readonly voice_set_reply: Topic<"voice/set/reply", VoiceSetReply>;
-  /** A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
+  /** A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
   readonly voice_set_request: Topic<"voice/set/request", VoiceSetRequest>;
   /** Optional committed playout interval belonging to one matching audio generation */
   readonly voice_sound: Topic<"voice/sound", VoiceSound>;
@@ -1463,7 +1463,7 @@ export type VoiceSentence = { request: number; at: number; characters: number; f
 /** `voice/set`'s answer, once the setting is kept. */
 export type VoiceSetReply = { value: string; changed: boolean; note?: string | null };
 
-/** One of the settings `pai-voice` keeps, asked for a person's line (`voice/set`, contract 0.167). */
+/** One of the settings `pai-setup settings` keeps, asked for a person's line (`voice/set`, contract 0.167). */
 export type VoiceSetRequest = { line: string; name: string; value: string };
 
 /** An actual committed playout interval belonging to exactly one generation of a resumable Voice turn. */

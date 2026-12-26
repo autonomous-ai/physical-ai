@@ -4838,7 +4838,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             T0,
             json!({"score": 0.5, "ago_ms": 80}),
         )
-        .feed(Input::Camera, "voice", T0, json!({"allowed": true}))
+        .feed(Input::Camera, "gate", T0, json!({"open": true}))
         .feed(
             Input::BodyNow,
             "body",
@@ -4889,6 +4889,15 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         assert_eq!(left["people"][0]["track"], "f2");
         assert_eq!(left["focus"], json!({"track": "f2", "why": "heard"}));
     }
+
+    // The gate's shut, and a word of it that can't be read, close the camera at once.
+    for shut in [json!({"open": false, "why": "slide"}), json!({"open": 1})] {
+        run.feed(Input::Camera, "gate", T0 + MS, json!({"open": true}))
+            .feed(Input::Camera, "gate", T0 + 2 * MS, shut.clone());
+        let now = run.world.view(T0 + 2 * MS, false).signals.unwrap();
+        assert!(!now.camera, "{shut}");
+    }
+    run.feed(Input::Camera, "gate", T0 + 3 * MS, json!({"open": true}));
 
     run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
