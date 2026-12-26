@@ -229,7 +229,7 @@ fn run(args: Args) -> Result<(), String> {
     let scene = args.clock.is_some().then_some(&bus);
     for told_on in [Some(&asks), scene].into_iter().flatten() {
         if let Err(error) = pai_mind::outcomes::read(told_on, Arc::clone(&outcomes)) {
-            eprintln!("pai-mind: robot/outcome not read: {error}");
+            eprintln!("pai-mind: act/progress not read: {error}");
         }
         if let Err(error) = pai_mind::outcomes::read_works(told_on, Arc::clone(&outcomes)) {
             eprintln!("pai-mind: tasks/progress not read: {error}");

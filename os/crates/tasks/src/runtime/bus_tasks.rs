@@ -1,6 +1,6 @@
 //! Additive bus front end. Only the owner mutates the store. No worker
 //! or agent is awaited on the bus thread. Each `tasks/run` goal ends with
-//! one `robot/outcome` (`docs/brain-v3-contract.md`), its `ask` the goal's
+//! one end on `act/progress` (`docs/brain-v3-contract.md`), its `ask` the goal's
 //! call id: refused is `dropped`, then `did`, `cut` or `failed` as it ends.
 use super::*;
 use crate::{
@@ -220,6 +220,7 @@ fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) 
         outcome: went,
         // A completed job changed from asked to done. Its words stay with the job.
         effect: (went == Went::Did && ask.task.is_some()).then_some(pai_msgs::Effect::Changed),
+        changes: Vec::new(),
         why,
         by: None,
         by_ask: None,

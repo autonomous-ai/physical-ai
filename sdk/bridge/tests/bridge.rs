@@ -734,8 +734,8 @@ impl Drop for RealWorld {
 async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
         ActNow, ActProgress, ActRequest, ActTurn, AppCall, AppCalled, GateHold, HearingLine,
-        HearingTurn, MindDecision, MindTurn, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed,
-        Speech, VoiceNow, VoicePhrase, VoiceState, WorldEvent, WorldState,
+        HearingTurn, MindDecision, MindTurn, SaidLine, SpeakerPlay, SpeakerPlayed, Speech,
+        VoiceNow, VoicePhrase, VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -767,7 +767,6 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         (ActTurn::TOPIC, ActTurn::declaration(), "act"),
         (ActProgress::TOPIC, ActProgress::declaration(), "act"),
         (ActNow::TOPIC, ActNow::declaration(), "act"),
-        (RobotOutcome::TOPIC, RobotOutcome::declaration(), "act"),
         (GateHold::TOPIC, GateHold::declaration(), "gate"),
     ] {
         if real && part == pai_world::PUBLISHER {
@@ -884,11 +883,6 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             (
                 ActProgress::TOPIC,
                 json!({"id": "t1-1", "status": "done", "kind": "body", "what": "nod", "at_us": 9}),
-            ),
-            (
-                RobotOutcome::TOPIC,
-                json!({"ask": "t1-0", "cause": "t1", "who": "voice", "what": "say", "outcome": "did",
-                    "at_us": 9, "took_ms": 5}),
             ),
             (
                 WorldEvent::TOPIC,
@@ -1020,7 +1014,6 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
         "apps/call",
         "apps/called",
         "mind/decision",
-        "robot/outcome",
         "speaker/played",
         "voice/line",
         "voice/phrase",
@@ -1948,7 +1941,7 @@ async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
     assert_eq!(asked().source(), Some("program:x"));
 
     // A program that leaves while its line waits: the line is taken back.
-    let mut ends = lamp.bus.subscribe("robot/outcome", "test").unwrap();
+    let mut ends = pai_ipc::act_ends::ends(&lamp.bus, "test").unwrap();
     let held = tokio::time::timeout(
         Duration::from_millis(400),
         client.call("voice/say", json!({"text": "Later"})),

@@ -28,9 +28,9 @@
 //! again after each renewal while it stays hidden ([`Requests::outranked`]).
 //!
 //! An ask with an `id` ends once, however it goes ([`Requests::ends`]): the
-//! contract's one `robot/outcome` for each (`docs/light.md`, "How an ask
+//! contract's one end on `act/progress` for each (`docs/light.md`, "How an ask
 //! ends"). Another `id` from an asker is a new ask, and a new claim.
-use pai_msgs::{Light, LightOutranked, LightRequest, Priority, Went, is_id};
+use pai_msgs::{Light, LightOutranked, LightOwner, LightRequest, Priority, Went, is_id};
 use std::collections::VecDeque;
 
 /// At most this many askers are kept at once, given way or not; another is
@@ -94,7 +94,7 @@ pub fn standing(request: &LightRequest) -> u8 {
 /// renewing one is never told of it twice.
 const MOST_ENDED: usize = 64;
 
-/// How an ask with an `id` ended, for its one `robot/outcome`.
+/// How an ask with an `id` ended, for its one end on `act/progress`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct End {
     pub id: String,
@@ -494,11 +494,18 @@ impl Requests {
     /// Where the request shown at `now_us` is held, if one holds and has
     /// not given way.
     fn shown_at(&self, now_us: u64) -> Option<usize> {
+        self.shown_of(now_us, |_| true)
+    }
+
+    /// The same, of those that are `one`.
+    fn shown_of(&self, now_us: u64, one: impl Fn(&LightRequest) -> bool) -> Option<usize> {
         self.held
             .iter()
             .enumerate()
             .filter(|(_, held)| {
-                held.request.claim.holds_at(&self.clock_id, now_us) && !self.given_way(held)
+                held.request.claim.holds_at(&self.clock_id, now_us)
+                    && !self.given_way(held)
+                    && one(&held.request)
             })
             .max_by_key(|(_, held)| (standing(&held.request), held.order))
             .map(|(at, _)| at)
@@ -507,6 +514,14 @@ impl Requests {
     /// The request shown at `now_us`, if one holds and has not given way.
     pub fn shown(&self, now_us: u64) -> Option<&LightRequest> {
         self.shown_at(now_us).map(|at| &self.held[at].request)
+    }
+
+    /// The light shown at `now_us` over the person's own, under the lamp's sign that it was called or thinks: the sign
+    /// goes by itself, and nobody means it by the lamp's light ([`LightOwner::is_a_sign`]).
+    pub fn over_theirs(&self, now_us: u64) -> Option<&Light> {
+        let light = |request: &LightRequest| !LightOwner::is_a_sign(&request.claim.source);
+        let at = self.shown_of(now_us, light)?;
+        Some(&self.held[at].request.light)
     }
 
     /// While `still`, the light an act or a program plays on the ring stands as it is, whatever that
@@ -1113,6 +1128,22 @@ mod tests {
 
     fn drew(requests: &mut Requests, source: &str, colour: &str) {
         requests.reached(source, &Light::new(true, colour, 3).unwrap());
+    }
+
+    /// The sign that it was called shows over all, and the light under it is the one that is over theirs.
+    #[test]
+    fn a_sign_is_no_light_over_theirs() {
+        let mut requests = Requests::new(BOOT);
+        let sign = request("expression-called", Priority::Conversation, 9 * S, "white");
+        requests.take(sign, S, false);
+        assert!(requests.shown(S).is_some());
+        assert_eq!(requests.over_theirs(S), None);
+        let skill = request("skill:x", Priority::Skill, 9 * S, "red");
+        let red = skill.light.clone();
+        requests.take(skill, S, false);
+        let shown = requests.shown(S).unwrap();
+        assert_eq!(shown.claim.source, "expression-called");
+        assert_eq!(requests.over_theirs(S), Some(&red));
     }
 
     /// Renewed under its `id`, it is one ask: nothing is told until its

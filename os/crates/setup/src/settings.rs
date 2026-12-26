@@ -133,6 +133,15 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
     })?;
     Ok(VoiceSetReply {
         value: if on { "on" } else { "off" }.to_owned(),
+        was: Some(
+            match was {
+                [true, true] => "on",
+                [false, false] => "off",
+                [true, false] => "on for what they do, off for their faces",
+                [false, true] => "on for their faces, off for what they do",
+            }
+            .to_owned(),
+        ),
         changed: if on {
             was != [true; 2]
         } else {
@@ -150,9 +159,16 @@ fn pace(language: &Path, own: Option<&str>, value: &str) -> Kept {
         return Err("this_voice_cannot_change_speed");
     }
     let path = language.with_file_name(pai_msgs::SPEECH_SPEED_FILE);
-    let changed = change::keep_line(&path, Some(value)).map_err(|_| "not_kept")?;
+    // Nothing kept is the voice's own pace.
+    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    let was = (pai_msgs::SPEECH_SPEEDS.into_iter())
+        .find(|speed| *speed == kept.trim())
+        .unwrap_or("normal");
+    change::keep_line(&path, Some(value)).map_err(|_| "not_kept")?;
+    let changed = was != value;
     Ok(VoiceSetReply {
         changed,
+        was: Some(was.to_owned()),
         value: value.to_owned(),
         note: changed.then(|| "you speak at this pace from the next line on".to_owned()),
     })
@@ -178,6 +194,7 @@ fn speak(bus: &Bus, config: &Config, name: &str, value: &str) -> Kept {
     };
     let kept = |changed: bool| VoiceSetReply {
         value: value.to_owned(),
+        was: now.clone(),
         changed,
         note: changed.then(|| "you speak with it from your next line on".to_owned()),
     };

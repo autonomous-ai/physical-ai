@@ -64,9 +64,10 @@ impl Kept {
             .ok()
             .filter(|ask| ask.check().is_ok())
             .ok_or("bad_request")?;
-        let (changed, note) = if ask.name == pai_msgs::WATCHING_DESK {
+        let (was, note) = if ask.name == pai_msgs::WATCHING_DESK {
             let on = ask.value == "on";
-            (std::mem::replace(&mut self.watching, on) != on, None)
+            let was = std::mem::replace(&mut self.watching, on);
+            (if was { "on" } else { "off" }, None)
         } else {
             let speech = self.speech.as_mut().ok_or("not_kept")?;
             if ask.name == pai_msgs::SPEECH_SPEED {
@@ -74,10 +75,11 @@ impl Kept {
                     .into_iter()
                     .find(|&s| s == ask.value)
                     .ok_or("bad_request")?;
-                let changed = std::mem::replace(&mut speech.speed, speed) != speed;
+                let was = std::mem::replace(&mut speech.speed, speed);
                 return Ok(json!(VoiceSetReply {
                     value: ask.value,
-                    changed,
+                    was: Some(was.to_owned()),
+                    changed: was != speed,
                     note: None
                 }));
             }
@@ -90,14 +92,15 @@ impl Kept {
                 .iter()
                 .find(|(name, _)| *name == ask.value)
                 .ok_or("not_kept")?;
-            let changed = std::mem::replace(kept, now) != now;
+            let was = std::mem::replace(kept, now);
             // As setup says it.
             let note = "you begin with it in a few seconds, once you have finished speaking";
-            (changed, changed.then(|| note.to_owned()))
+            (was, (was != now).then(|| note.to_owned()))
         };
         Ok(json!(VoiceSetReply {
+            changed: was != ask.value,
+            was: Some(was.to_owned()),
             value: ask.value,
-            changed,
             note,
         }))
     }
@@ -245,11 +248,10 @@ mod tests {
         let mut kept = Kept::FIRST;
         assert!(kept.consents().seen_activity.allowed && kept.sends().share);
         let off = ask(pai_msgs::WATCHING_DESK, "off");
-        assert_eq!(kept.set(&off), Ok(json!({"value": "off", "changed": true})));
-        assert_eq!(
-            kept.set(&off),
-            Ok(json!({"value": "off", "changed": false}))
-        );
+        for (was, changed) in [("on", true), ("off", false)] {
+            let told = json!({"value": "off", "was": was, "changed": changed});
+            assert_eq!(kept.set(&off), Ok(told));
+        }
         let consents = kept.consents();
         assert!(!consents.seen_activity.allowed && consents.seen_activity.no);
         consents.check().unwrap();
@@ -289,7 +291,7 @@ mod tests {
         );
         assert_eq!(
             kept.set(&ask(pai_msgs::LANGUAGE, "es")),
-            Ok(json!({"value": "es", "changed": false}))
+            Ok(json!({"value": "es", "was": "es", "changed": false}))
         );
         assert_eq!(kept.speech.unwrap().voice, first.voice);
         kept.set(&ask(pai_msgs::VOICE, "Brian")).unwrap();

@@ -1601,7 +1601,7 @@ pub struct SaidLine {
     pub scope: Option<LineScope>,
     /// The Brain v3 ask this line says, when the voice took it as one
     /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
-    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// ends that ask with its own end on `act/progress`, so no reader tells
     /// another for the line. An id ([`is_id`]); absent for every other line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
@@ -2052,6 +2052,22 @@ impl Light {
 
     pub fn is_colour(name: &str) -> bool {
         Self::COLOURS.contains(&name)
+    }
+
+    /// It as a model is told it, before and after a change ([`Change`]): one that is off with the light it comes
+    /// on as.
+    pub fn in_words(&self) -> String {
+        let shows = format!(
+            "{} at level {} of {}",
+            self.colour,
+            self.level,
+            Self::BRIGHTEST
+        );
+        if self.on {
+            shows
+        } else {
+            format!("off, {shows} when it is on")
+        }
     }
 
     /// The colour is one of the ten and the level from 1 to 5, whether the

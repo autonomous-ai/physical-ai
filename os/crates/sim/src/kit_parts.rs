@@ -148,7 +148,7 @@ pub const LIGHT_PROGRAM: &str = "pai-light";
 
 /// The real pai-light on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
 /// otherwise the line that says the lamp runs without it. It reads `light/command` and `light/request` and says
-/// `light/show`, which the stand-in ring draws (`ring.rs`). In a scene only its `robot/outcome` is on the scene's clock:
+/// `light/show`, which the stand-in ring draws (`ring.rs`). In a scene only its `act/progress` is on the scene's clock:
 /// every claim on a light is on the host's. It takes no private service and names no caller, so it needs no row in the parts' table.
 pub fn light(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     let program = bin.join(LIGHT_PROGRAM);
