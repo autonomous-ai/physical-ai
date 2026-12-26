@@ -176,7 +176,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(called(CALL + [ask, turn, end(15, "act", "t9-0")])[6][1], "it speaks too")
         # Hours later, with no line in between: a hello, and no second answer.
         later = lambda m, at: (at, *m[1:])
-        case = {"from": 10 * S, "to": 11 * S, "until": 9100 * S, "words": "Hey Lamp, what day is it?", "id": ""}
+        case = {"from": 10 * S, "to": 11 * S, "until": 9100 * S, "words": "Hey Lamp, what day is it?", "spoken": [10 * S], "id": ""}
         self.assertEqual(chain.follow(4, bus(CALL + [later(ask, 9000), later(turn, 9000), end(9003, "act", "t9-0"), world(9010)]), case)[6][0], chain.RIGHT)
         self.assertEqual(chain.follow(4, bus(CALL + [later(ask, 20), later(turn, 20), end(23, "act", "t9-0"), world(9010)]), case)[6][0], chain.WRONG)
         # What the shared action passed over was never a second answer.
