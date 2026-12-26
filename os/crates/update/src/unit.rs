@@ -273,7 +273,7 @@ mod tests {
     /// Actions' light cap of 24.
     #[test]
     fn the_product_ring_ceiling_is_the_day_default_within_the_contract() {
-        let exec = include_str!("../../../deploy/product/pai-voice.service")
+        let exec = include_str!("../../../crates/voice/pai-voice.service")
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
@@ -315,7 +315,7 @@ mod tests {
 
     #[test]
     fn the_product_voice_sets_whom_it_answers_and_its_clock() {
-        let product = include_str!("../../../deploy/product/pai-voice.service");
+        let product = include_str!("../../../crates/voice/pai-voice.service");
         for name in WHO_IT_ANSWERS {
             let value = environment(product, name);
             assert!(value.is_some(), "the product voice unit sets no {name}");

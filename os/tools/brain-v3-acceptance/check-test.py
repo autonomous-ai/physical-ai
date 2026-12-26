@@ -1727,6 +1727,53 @@ def first_minute_test():
     expect("sleep-muted: no steps while muted fails", muted(every_s=200.0).run("sleep-muted"), 1, "FAIL thinks-muted")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
+    def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):
+        r = Recording().world(4.0).add(5.0, "gate/senses", {"open": True})
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, go to sleep.", "finished": True})
+        said = lambda: r.outcome(18.0, "d1-1", "l1", took_ms=2000)
+        if muted is None or muted > 18:
+            said()
+        if muted:
+            r.add(muted, "gate/muted", {"muted": True, "reason": reason}).add(muted + 0.1, "gate/senses", {"open": False, "why": "muted"})
+        if muted and muted < 18:
+            said()
+        if woken:
+            r.add(35.0, "gate/muted", {"muted": False}).add(35.1, "gate/senses", {"open": True})
+        r.add(38.0, "voice/heard", {"text": "Hey Lamp, what's the time?", "finished": True})
+        if answered:
+            r.outcome(41.0, "d2-1", "l2", took_ms=1000)
+        return r.run("told-to-sleep")
+    expect("told-to-sleep: passes", told_to_sleep(), 0, "PASS sleeps-after")
+    expect("told-to-sleep: muted over its own good night fails", told_to_sleep(muted=17.0), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: never muted fails", told_to_sleep(muted=None), 1, "FAIL senses-shut")
+    expect("told-to-sleep: a plain mute fails", told_to_sleep(reason=None), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: a hand that doesn't wake it fails", told_to_sleep(woken=False), 1, "FAIL a-hand-wakes-it")
+    expect("told-to-sleep: deaf afterwards fails", told_to_sleep(answered=False), 1, "FAIL answers-again")
+
+    def slide_sleeps(reason="sleep", opened=True, settles=True, leaks=False, lies=True, rises=True):
+        r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False}).add(5.1, "gate/senses", {"open": True})
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, what's the time?", "finished": True}).outcome(17.0, "d1-1", "l1", took_ms=1000)
+        r.add(25.0, "gate/muted", {"muted": True, "reason": reason}).add(25.1, "gate/senses", {"open": False, "why": "slide"})
+        r.add(24.0, "body/posture", {"stand": "standing"})
+        r.add(26.0, "expression/state", {"asleep": settles})
+        if lies:
+            r.add(30.0, "body/posture", {"stand": "folded"})
+        if leaks:
+            r.add(30.0, "gate/senses", {"open": True})
+        if opened:
+            r.add(45.0, "gate/muted", {"muted": False}).add(45.1, "gate/senses", {"open": True})
+        if rises:
+            r.add(50.0, "body/posture", {"stand": "standing"})
+        r.add(55.0, "voice/heard", {"text": "Hey Lamp, what day is it?", "finished": True}).outcome(57.0, "d2-1", "l2", took_ms=1000)
+        return r.run("slide-sleeps")
+    expect("slide-sleeps: passes", slide_sleeps(), 0, "PASS settles")
+    expect("slide-sleeps: shut but not asleep fails", slide_sleeps(reason=None), 1, "FAIL asleep")
+    expect("slide-sleeps: open and still asleep fails", slide_sleeps(opened=False), 1, "FAIL awake-again")
+    expect("slide-sleeps: a feeling that stays awake fails", slide_sleeps(settles=False), 1, "FAIL settles")
+    expect("slide-sleeps: a body left standing fails", slide_sleeps(lies=False), 1, "FAIL lies-down")
+    expect("slide-sleeps: a body that never gets up fails", slide_sleeps(rises=False), 1, "FAIL gets-up")
+    expect("slide-sleeps: a sense open meanwhile fails", slide_sleeps(leaks=True), 1, "FAIL senses-shut")
+
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
     step(r, 5.4, "s2", actions=[("body", "look"), ("talk", "greet him, one word")])
@@ -2670,7 +2717,7 @@ def mind_talk_test():
 
 def both_know_test():
     said, answer = "Goodness, what was that bang?", "Something banged, and I had a peek."
-    def run(noticed=True, spoke=True, did=True, line=True, answered=True, peek=True):
+    def run(noticed=True, spoke=True, did=True, line=True, answered=True, peek=True, peeked="you did peek"):
         r = Recording().world(4.0).add(20.0, "world/events", {"kind": "sudden_sound"})
         r.add(24.0, "voice/line", {"ask": "s1-1", "text": said, "by": "skill", "source": "exact"}, source="voice")
         if peek:
@@ -2678,13 +2725,15 @@ def both_know_test():
         r.add(36.0, "voice/heard", {"text": "Hey Lamp, what was that noise?"})
         r.add(36.0, "voice/line", {"text": "Hey Lamp, what was that noise?", "by": "person"}, source="voice")
         r.add(39.0, "voice/line", {"ask": "r1", "text": answer, "by": "lamp", "source": "reply"}, source="voice")
-        moment = " ".join(["there was a sudden sound 16 s ago"] * noticed + [f'you said: "{said}"'] * spoke + ['{"act":"move.peek"}'] * did)
+        moment = " ".join(["there was a sudden sound 16 s ago"] * noticed + [f'you said: "{said}"'] * spoke + [peeked] * did)
         def sent(at, told, last):
             return {"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": told}, {"role": "user", "content": last}]}}
         told = " ".join(['he said: "hey lamp, what was that noise?"'] * line + [f'you said: "{answer}"'] * answered)
         r.files = {"mind.jsonl": stream_asked([sent(37.0, moment, "what was that noise?")]), "thought.jsonl": stream_asked([sent(42.0, told, "nothing new")])}
         return r.world(55.0).run("mind-both-know", "--asked", "{dir}/mind.jsonl", "--thought-asked", "{dir}/thought.jsonl")
     expect("mind-both-know: each half knows, passes", run(), 0, "PASS think-knows-the-answer")
+    expect("mind-both-know: the peek told as the body's move, passes", run(peeked='{"act":"move.peek"}'), 0, "PASS talk-knows-did")
+    expect("mind-both-know: another act told fails", run(peeked="you did peekaboo"), 1, "FAIL talk-knows-did")
     expect("mind-both-know: the bang not told fails", run(noticed=False), 1, "FAIL talk-knows-noticed")
     expect("mind-both-know: its own remark not told fails", run(spoke=False), 1, "FAIL talk-knows-said")
     expect("mind-both-know: its own peek not told fails", run(did=False), 1, "FAIL talk-knows-did")
@@ -2759,9 +2808,9 @@ def restarts_test():
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
     def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking"):
-        r = Recording().world(4.0).add(10.0, "voice/mute", {"muted": False})
-        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "voice/mute", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
-                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "voice/mute", {"muted": False}, 0),
+        r = Recording().world(4.0).add(10.0, "gate/muted", {"muted": False})
+        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "gate/muted", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
+                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "gate/muted", {"muted": False}, 0),
                                      (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": talks}, 0),
                                      (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
             r.add(at, name, said)
@@ -2994,11 +3043,11 @@ def made_new_lamp_test():
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
-        r.add(10.0, "voice/mute", {"muted": False})
+        r.add(10.0, "gate/muted", {"muted": False})
         r.add(10.0, "gate/senses", {"open": True})
         for start, end in mutes:
-            r.add(start, "voice/mute", {"muted": True})
-            r.add(end, "voice/mute", {"muted": False})
+            r.add(start, "gate/muted", {"muted": True})
+            r.add(end, "gate/muted", {"muted": False})
         if shut:
             r.add(shut, "gate/senses", {"open": False, "why": "muted"})
         if slip:

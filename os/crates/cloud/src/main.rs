@@ -282,7 +282,7 @@ fn main() -> ExitCode {
     let beat_bus = bus.clone();
     // The energy kept with the character words, said for the body (#6893).
     let energy_bus = bus.clone();
-    // The app's voice preview, asked of the voice's `voice/say` action.
+    // The app's voice preview, asked of `pai-act`.
     let say_bus = bus.clone();
     let alerts_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // A made skill sent to the Skills Store (fourteen-P13), with the skills

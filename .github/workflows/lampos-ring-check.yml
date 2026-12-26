@@ -1,0 +1,40 @@
+name: lampOS ring check
+
+# Every light of the lamp's ring once, by the real pai-light under its real unit, with no pai-voice, on a device that is
+# no ring and writes down what it is given (os/tools/ring-check), and the waking face it takes the ring from at each start. Run on branches named light/ring-check* and by hand.
+on:
+  push:
+    branches: ['light/ring-check*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  every-light:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo timeout -k 10 180 apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config \
+            clang libclang-dev libasound2-dev libfuse3-dev
+          sudo modprobe cuse || { sudo apt-get install -y linux-modules-extra-azure && sudo modprobe cuse; }
+      - working-directory: os
+        run: |
+          cargo build --locked -p pai-light --bin pai-light --example every_light
+          cargo build --locked -p pai-setup --bin pai-setup
+          gcc -O2 -Wall -Wextra tools/ring-check/ring_device.c -o /tmp/ring_device $(pkg-config --cflags --libs fuse3)
+      - working-directory: os
+        run: sudo bash tools/ring-check/run.sh target/debug /tmp/ring_device
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: /tmp/tmp.*/film
+      - if: always()
+        run: sudo journalctl -u pai-light -u pai-gate -u pai-sound -u rest -u ring_device -u pai-waking --no-pager | tail -120

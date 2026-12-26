@@ -1,0 +1,688 @@
+//! The program's one loop: what is asked on `speak/say` is made into sound, goes to `pai-sound` on
+//! `speaker/play`, and ends as `speaker/played` tells.
+use crate::{
+    desk::{Desk, Outcome, Tell, of_a_talk},
+    door::{self, Read},
+    recording,
+    service::{Fault, Provider, Service, Setting},
+    voices::{Made, Making, News, runtime},
+};
+use pai_bus::{
+    Bus, Message, Notice, Publisher, Subscriber, Writer,
+    action::{Outcome as Result_, Server},
+    monotonic_us, ready_or,
+};
+use pai_ipc::act_ends::ActEnds;
+use pai_msgs::{
+    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
+    HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
+    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
+};
+use serde_json::json;
+use std::{
+    collections::HashMap,
+    io,
+    path::PathBuf,
+    sync::{Arc, mpsc},
+    thread,
+    time::Duration,
+};
+use tokio::runtime::Handle;
+
+/// The name it has on the bus.
+pub const NAME: &str = "speak";
+/// The action it serves. `voice/say` is the old voice's until this takes its place.
+pub const SAY: &str = pai_msgs::SAY_ACTION;
+const TYPE: &str = pai_msgs::SAY_TYPE;
+/// Who may ask, as the kernel names them: `pai-act`, for everybody who has something to say, and `pai-mind`, the words of
+/// a talk that `pai-act` has given its turn.
+const CALLERS: &[Writer] = &[
+    Writer::new("pai-act.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
+];
+/// Between two looks at the sound that comes, while something is said.
+const STEP: Duration = Duration::from_millis(10);
+/// Between two looks while nothing is.
+const REST: Duration = Duration::from_millis(100);
+
+/// What it reads.
+pub struct Doors {
+    pub goals: Server,
+    pub played: Subscriber,
+    pub stops: Subscriber,
+    pub hold: Subscriber,
+    pub senses: Subscriber,
+    pub turns: Subscriber,
+    pub verdicts: Subscriber,
+    pub decisions: Subscriber,
+}
+
+impl Doors {
+    /// Each from its writers alone, as the kernel names them.
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            goals: Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?,
+            played: bus.subscribe_from(
+                SpeakerPlayed::TOPIC,
+                NAME,
+                SpeakerPlayed::TYPE,
+                SpeakerPlayed::WRITERS,
+            )?,
+            stops: bus.subscribe_from(
+                ActRequest::TOPIC,
+                NAME,
+                ActRequest::TYPE,
+                GateStop::WRITERS,
+            )?,
+            hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
+            senses: bus.subscribe_from(
+                GateSenses::TOPIC,
+                NAME,
+                GateSenses::TYPE,
+                GateSenses::WRITERS,
+            )?,
+            turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
+            verdicts: bus.subscribe_from(
+                CallVerdict::TOPIC,
+                NAME,
+                CallVerdict::TYPE,
+                CallVerdict::WRITERS,
+            )?,
+            decisions: bus.subscribe_from(
+                MindDecision::TOPIC,
+                NAME,
+                MindDecision::TYPE,
+                MindDecision::WRITERS,
+            )?,
+        })
+    }
+}
+
+/// An ask that is open.
+struct Open {
+    /// Its goal, as the action server names it.
+    goal: String,
+    /// None for a recording: its sound is read, not made.
+    making: Option<Making>,
+    /// The first voice that couldn't say it.
+    passed: Option<(Provider, Fault)>,
+    /// Something goes with its phrases, so their end is told too.
+    marked: bool,
+}
+
+pub struct Serve {
+    doors: Doors,
+    desk: Desk,
+    open: HashMap<String, Open>,
+    /// The folders whose recordings it plays.
+    recordings: Vec<PathBuf>,
+    /// `pai-sound` has let go of what one that ran before had said and not ended.
+    begun: bool,
+    /// When `pai-sound` last told something, or was last handed something: until this passes, what it was handed is
+    /// under way.
+    under_way_until: u64,
+    /// Whose voice it speaks in now.
+    voices: Box<dyn Fn() -> Vec<Setting>>,
+    services: Vec<(Setting, Arc<Service>)>,
+    on: Handle,
+    news: (mpsc::Sender<News>, mpsc::Receiver<News>),
+    play: Publisher,
+    phrases: Publisher,
+    sayings: Publisher,
+    ends: ActEnds,
+    lines: Publisher,
+    now: Publisher,
+    /// The line it answered as `voice/now` was last said, and when that was.
+    answered: Option<(Option<String>, u64)>,
+    state: Publisher,
+    /// The state told last, and when.
+    told: Option<(VoiceState, u64)>,
+    bus: Bus,
+    /// Until when the newest hold and the newest turn stand, if nobody says them again.
+    hold_until: Option<u64>,
+    /// Until when the gate's word that the senses are shut is good.
+    shut_until: Option<u64>,
+    turn_until: Option<u64>,
+    /// The voice that couldn't say the last answer, though it was to be its first.
+    passed: Option<(Provider, Fault)>,
+}
+
+/// The end of what holds for `long` from now.
+fn lasts(long: Duration) -> u64 {
+    monotonic_us() + long.as_micros() as u64
+}
+
+/// By when `pai-sound` has told more of what it plays: it does so all the while, and what it told last holds this long.
+fn tells_by() -> u64 {
+    let holds = SpeakerPlayed::declaration().lifespan_ms.unwrap_or_default();
+    lasts(Duration::from_millis(holds))
+}
+
+/// The messages that wait on `subscriber`.
+fn waiting(subscriber: &mut Subscriber) -> impl Iterator<Item = Message> + '_ {
+    std::iter::from_fn(|| subscriber.recv(Duration::ZERO).ok().flatten())
+}
+
+impl Serve {
+    pub fn on(
+        bus: &Bus,
+        doors: Doors,
+        voices: impl Fn() -> Vec<Setting> + 'static,
+    ) -> io::Result<Self> {
+        Ok(Self {
+            doors,
+            desk: Desk::default(),
+            open: HashMap::new(),
+            voices: Box::new(voices),
+            services: Vec::new(),
+            on: runtime()?,
+            news: mpsc::channel(),
+            play: bus.publisher_declared(SpeakerPlay::TOPIC, &SpeakerPlay::declaration(), NAME)?,
+            phrases: bus.publisher_declared(
+                VoicePhrase::TOPIC,
+                &VoicePhrase::declaration(),
+                NAME,
+            )?,
+            sayings: bus.publisher_declared(
+                VoiceSaying::TOPIC,
+                &VoiceSaying::declaration(),
+                NAME,
+            )?,
+            ends: ActEnds::on(bus, NAME)?,
+            lines: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), NAME)?,
+            now: bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), NAME)?,
+            answered: None,
+            state: bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), NAME)?,
+            told: None,
+            bus: bus.clone(),
+            hold_until: None,
+            shut_until: None,
+            turn_until: None,
+            passed: None,
+            recordings: Vec::new(),
+            begun: false,
+            under_way_until: 0,
+        })
+    }
+
+    /// The folders whose recordings it plays; none without.
+    pub fn playing(mut self, folders: Vec<PathBuf>) -> Self {
+        self.recordings = folders;
+        self
+    }
+
+    /// How it is, for `diagnostics`: which voice was set and couldn't speak in the last answer, so that
+    /// a person whose own key is refused can be told.
+    pub fn is(&self) -> Diagnostic {
+        let Some((provider, why)) = self.passed else {
+            return Diagnostic::ok(NAME);
+        };
+        let is = Diagnostic::new(Level::Warn, NAME, "a voice can't speak; the next one does")
+            .with("voice", format!("{provider:?}").to_lowercase());
+        match why {
+            Fault::Refused(status) => is.with("refused", status),
+            why => is.with("failed", format!("{why:?}").to_lowercase()),
+        }
+    }
+
+    /// One look at all that came, and what follows from it.
+    pub fn step(&mut self) -> io::Result<()> {
+        let most = if self.open.is_empty() { REST } else { STEP };
+        let doors = &self.doors;
+        ready_or(
+            [
+                &doors.played,
+                &doors.stops,
+                &doors.hold,
+                &doors.senses,
+                &doors.turns,
+                &doors.verdicts,
+                &doors.decisions,
+            ],
+            Some(doors.goals.goal_fd()),
+            most,
+        )?;
+        for message in waiting(&mut self.doors.stops) {
+            if let Some(stop) = GateStop::read(&message).filter(|stop| stop.fresh(monotonic_us())) {
+                self.desk.stop(&stop);
+            }
+        }
+        self.holds();
+        self.hears();
+        self.asked()?;
+        for News { ask, nth, made } in self.news.1.try_iter() {
+            let Some(talk) = self.desk.words(&ask) else {
+                continue;
+            };
+            match made {
+                Made::Sound(samples) => talk.sound(nth, &samples),
+                Made::Whole => {
+                    talk.sounded(nth);
+                    let words = self.open.get(&ask).filter(|open| open.making.is_some());
+                    self.passed = words.map_or(self.passed, |open| open.passed);
+                }
+                Made::Passed(voice, why) => {
+                    eprintln!(
+                        "pai-speak: {voice:?} can't say it ({why:?}); the next voice is asked"
+                    );
+                    if let Some(open) = self.open.get_mut(&ask) {
+                        open.passed.get_or_insert((voice, why));
+                    }
+                }
+                Made::Lost(why) => {
+                    eprintln!("pai-speak: {ask}: a part of it has no sound ({why:?})");
+                    talk.lost(nth);
+                }
+            }
+        }
+        for message in waiting(&mut self.doors.played) {
+            if let Ok(played) = message.parse::<SpeakerPlayed>()
+                && played.check().is_ok()
+            {
+                self.begun |= played.of.is_none();
+                self.under_way_until = tells_by();
+                self.desk.played(&played);
+            }
+        }
+        self.make();
+        self.sound()?;
+        self.told()?;
+        self.says_now()?;
+        self.says_state()
+    }
+
+    fn asked(&mut self) -> io::Result<()> {
+        while let Some(cancel) = self.doors.goals.recv_cancel(Duration::ZERO)? {
+            let ask = self
+                .open
+                .iter()
+                .find(|(_, open)| open.goal == cancel.goal_id);
+            if let Some((ask, _)) = ask {
+                self.desk.cancel(ask);
+            }
+        }
+        while let Some(goal) = self.doors.goals.recv_goal(Duration::ZERO)? {
+            let goals = &mut self.doors.goals;
+            match door::read(&goal, monotonic_us()) {
+                Ok(Read::More(piece)) => match self.desk.more(piece) {
+                    Ok(()) => {
+                        let id = goals.accept(goal)?;
+                        goals.finish(&id, Result_::Succeeded, &json!({"outcome": "taken"}))?;
+                    }
+                    Err(why) => goals.refuse(goal, why)?,
+                },
+                Ok(Read::First(ask, piece)) => {
+                    let (id, marked) = (ask.id.clone(), !piece.marks.is_empty());
+                    let voices = match ask.voice.as_deref() {
+                        None => Ok(self.voices()),
+                        Some(name) => self.named(name),
+                    };
+                    let taken = voices.and_then(|voices| {
+                        self.desk.ask(*ask, piece)?;
+                        Ok(voices)
+                    });
+                    let goals = &mut self.doors.goals;
+                    match taken {
+                        Ok(voices) => {
+                            let goal = goals.accept(goal)?;
+                            let making =
+                                Making::new(&id, voices, self.news.0.clone(), self.on.clone());
+                            self.takes(id, goal, Some(making), marked);
+                        }
+                        Err(why) => goals.refuse(goal, why)?,
+                    }
+                }
+                Ok(Read::Play(ask, file)) => {
+                    let id = ask.id.clone();
+                    match self.desk.play(*ask) {
+                        Ok(()) => {
+                            let goal = goals.accept(goal)?;
+                            self.read(&id, file)?;
+                            self.takes(id, goal, None, false);
+                        }
+                        Err(why) => goals.refuse(goal, why)?,
+                    }
+                }
+                Err(why) => goals.refuse(goal, why)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// The services of the voices as they are set now. One that is set as before stays, with its
+    /// open connection.
+    fn voices(&mut self) -> Arc<Vec<Arc<Service>>> {
+        let mut now = Vec::new();
+        for setting in (self.voices)() {
+            let kept = self.services.iter().find(|(was, _)| *was == setting);
+            let service = match kept {
+                Some((_, service)) => service.clone(),
+                None => match Service::new(setting.clone()) {
+                    Ok(service) => Arc::new(service),
+                    Err(why) => {
+                        eprintln!("pai-speak: a voice can't be asked ({why:?})");
+                        continue;
+                    }
+                },
+            };
+            now.push((setting, service));
+        }
+        self.services = now;
+        let services = self.services.iter();
+        Arc::new(services.map(|(_, service)| service.clone()).collect())
+    }
+
+    /// The lamp's own service in another of its voices, and nobody in its stead: it is asked to be
+    /// heard in that voice.
+    fn named(&self, voice: &str) -> Result<Arc<Vec<Arc<Service>>>, &'static str> {
+        let own = (self.voices)().pop();
+        let own = own.filter(|own| own.provider == Provider::ElevenLabs);
+        let mut setting = own.ok_or("no_such_voice")?;
+        voice.clone_into(&mut setting.voice);
+        let service = Service::new(setting).map_err(|_| "no_such_voice")?;
+        Ok(Arc::new(vec![Arc::new(service)]))
+    }
+
+    /// Ask for the sound of every part that has its words.
+    fn takes(&mut self, id: String, goal: String, making: Option<Making>, marked: bool) {
+        self.open.entry(id).or_insert(Open {
+            goal,
+            making,
+            passed: None,
+            marked,
+        });
+    }
+
+    /// The recording's sound, read beside this loop: a slow disk makes no gap in what sounds now.
+    fn read(&self, ask: &str, file: PathBuf) -> io::Result<()> {
+        let (ask, news) = (ask.to_owned(), self.news.0.clone());
+        let folders = self.recordings.clone();
+        thread::Builder::new()
+            .name("speak-recording".to_owned())
+            .spawn(move || {
+                let made = match recording::read(&file, &folders) {
+                    Ok(samples) => vec![Made::Sound(samples), Made::Whole],
+                    Err(why) => {
+                        eprintln!("pai-speak: {ask}: its recording can't be read ({why})");
+                        vec![Made::Lost(Fault::NoSound)]
+                    }
+                };
+                for made in made {
+                    // Nobody reads it any more: the program ends.
+                    let _ = news.send(News {
+                        ask: ask.clone(),
+                        nth: 0,
+                        made,
+                    });
+                }
+            })?;
+        Ok(())
+    }
+
+    fn make(&mut self) {
+        for (ask, open) in &mut self.open {
+            if let Some(talk) = self.desk.words(ask) {
+                while let Some((nth, words)) = talk.to_ask() {
+                    if let Some(making) = &mut open.making {
+                        making.make(nth, words);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Hand the speaker what is due of the ask that sounds.
+    fn sound(&mut self) -> io::Result<()> {
+        let nothing_told = monotonic_us() >= self.under_way_until;
+        if !self.begun {
+            if !nothing_told {
+                return Ok(());
+            }
+            // One that died in the middle of an ask left it without an end, and what comes after it would
+            // wait behind it for ever. Said until it is answered; with no `pai-sound` there is none.
+            let all = SpeakerPlay {
+                drop: true,
+                ..SpeakerPlay::default()
+            };
+            let sent =
+                (self.play).publish_bytes(monotonic_us(), Audio::ENCODING, &all.block(&[])?)?;
+            if sent.delivered + sent.dropped > 0 {
+                self.under_way_until = tells_by();
+                return Ok(());
+            }
+        }
+        let Some(talk) = self.desk.sounding() else {
+            return Ok(());
+        };
+        let mut handed = false;
+        while let Some(block) = talk.way.due() {
+            let payload = block.header.block(&block.samples)?;
+            let sent = self
+                .play
+                .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)?;
+            if sent.delivered == 0 {
+                if sent.dropped == 0 {
+                    talk.way.nobody();
+                }
+                return Ok(());
+            }
+            talk.way.taken(block);
+            handed = true;
+        }
+        if nothing_told
+            && !handed
+            && let Some(block) = talk.way.again()
+        {
+            let payload = block.header.block(&block.samples)?;
+            self.play
+                .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)?;
+            handed = true;
+        }
+        if handed {
+            self.under_way_until = tells_by();
+        }
+        Ok(())
+    }
+
+    /// What the gate holds. One that says nothing any more holds nothing.
+    fn holds(&mut self) {
+        for message in waiting(&mut self.doors.hold) {
+            let hold = message.parse::<GateHold>().ok();
+            if let Some(hold) = hold.filter(|hold| hold.check().is_ok()) {
+                self.hold_until = Some(lasts(GateHold::LASTS));
+                self.desk.hold(Some(hold));
+            }
+        }
+        if self
+            .hold_until
+            .take_if(|by| *by <= monotonic_us())
+            .is_some()
+        {
+            self.desk.hold(None);
+        }
+        for message in waiting(&mut self.doors.senses) {
+            if let Ok(senses) = message.parse::<GateSenses>() {
+                self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
+            }
+        }
+        self.shut_until.take_if(|by| *by <= monotonic_us());
+        if self.shut_until.is_some() {
+            self.desk.shut();
+        }
+    }
+
+    /// Who talks, and to whom. A turn that nobody renews is over, and nobody hears where no hearing is.
+    fn hears(&mut self) {
+        for message in waiting(&mut self.doors.turns) {
+            let turn = message.parse::<HearingTurn>().ok();
+            if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
+                let open = turn.state != TurnState::Ended;
+                self.turn_until = open.then(|| lasts(HearingTurn::LASTS));
+                self.desk.talks(Some(turn));
+            }
+        }
+        let lapsed = self
+            .turn_until
+            .take_if(|by| *by <= monotonic_us())
+            .is_some();
+        if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
+            self.desk.talks(None);
+        }
+        for message in waiting(&mut self.doors.verdicts) {
+            let verdict = message.parse::<CallVerdict>().ok();
+            if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
+                self.desk.judged(&verdict);
+            }
+        }
+        for message in waiting(&mut self.doors.decisions) {
+            let decision = message.parse::<MindDecision>().ok();
+            if let Some(decision) = decision.filter(|decision| decision.check().is_ok()) {
+                self.desk.decided(&decision);
+            }
+        }
+        if (self.doors.decisions.notices()).contains(&Notice::SourceGone) {
+            self.desk.mind_gone();
+        }
+    }
+
+    /// Which person's line it answers, as that changes and once a second. While it is said the mind
+    /// knows that its answer is on its way, however long that takes, and takes nothing back.
+    fn says_now(&mut self) -> io::Result<()> {
+        let now_us = monotonic_us();
+        let answers = self.desk.answers();
+        let every = VoiceNow::EVERY.as_micros() as u64;
+        let said = (self.answered.as_ref())
+            .is_some_and(|(line, at)| line.as_deref() == answers && now_us < at + every);
+        if !said {
+            let answers = answers.map(str::to_owned);
+            self.answered = Some((answers.clone(), now_us));
+            let now = VoiceNow {
+                answers,
+                at_us: now_us,
+            };
+            self.now.publish_json(now_us, &now)?;
+        }
+        Ok(())
+    }
+
+    /// Whether it speaks, or thinks of what to say: as that changes, and once a second.
+    fn says_state(&mut self) -> io::Result<()> {
+        let now_us = monotonic_us();
+        let state = self.desk.state();
+        let state = VoiceState {
+            state,
+            remark: state == Voice::Speaking && self.desk.remarks(),
+        };
+        let again = |(told, at): (VoiceState, u64)| {
+            told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3
+        };
+        if self.told.is_none_or(again) {
+            self.told = Some((state, now_us));
+            // The mind shows itself on this topic also while it has nothing to say.
+            let minds = self.bus.publishers(MindDecision::TOPIC)?;
+            self.desk.is_judged(!minds.is_empty());
+            self.state.publish_json(now_us, &state)?;
+        }
+        Ok(())
+    }
+
+    fn told(&mut self) -> io::Result<()> {
+        let now_us = monotonic_us();
+        for tell in self.desk.tell(now_us) {
+            match tell {
+                Tell::Begun { ask, at_us } => {
+                    let Some(open) = self.open.get(&ask.id) else {
+                        continue;
+                    };
+                    if let Some(line) = ask.line.as_ref().filter(|line| !of_a_talk(line)) {
+                        self.lines.publish_json(now_us, line)?;
+                    }
+                    let begun = json!({"event": "begun", "at_us": at_us});
+                    self.doors.goals.feedback(&open.goal, &begun)?;
+                    let took_ms = at_us.saturating_sub(ask.asked_us) / 1_000;
+                    let ids = (ask.id.as_str(), ask.cause.as_deref());
+                    let started =
+                        ActProgress::started(ids, Actor::Voice, "say".to_owned(), at_us, took_ms);
+                    if let Some(started) = started {
+                        self.ends.goes_on(&started)?;
+                    }
+                }
+                Tell::Phrase { ask, mark, at_us } => {
+                    self.phrase(ask, Some(mark), at_us, None)?;
+                }
+                Tell::Saying(saying) => {
+                    self.sayings.publish_json(now_us, &saying)?;
+                }
+                Tell::Over(end) => self.over(*end, now_us)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn phrase(
+        &mut self,
+        of: String,
+        mark: Option<String>,
+        at_us: u64,
+        ended: Option<PhrasesEnd>,
+    ) -> io::Result<()> {
+        let phrase = VoicePhrase {
+            of,
+            mark,
+            at_us,
+            ended,
+        };
+        self.phrases.publish_json(monotonic_us(), &phrase).map(drop)
+    }
+
+    fn over(&mut self, end: Outcome, now_us: u64) -> io::Result<()> {
+        let id = end.ask.id.clone();
+        let Some(open) = self.open.remove(&id) else {
+            return Ok(());
+        };
+        // Nobody heard a talk that ended before it began.
+        let heard = matches!(end.outcome, Went::Did | Went::Cut) || end.heard > 0;
+        let line = end
+            .ask
+            .line
+            .as_ref()
+            .filter(|line| of_a_talk(line) && heard);
+        if let Some(line) = line.filter(|line| !line.text.trim().is_empty()) {
+            self.lines.publish_json(now_us, line)?;
+        }
+        if open.marked {
+            let how = if end.outcome == Went::Did {
+                PhrasesEnd::Done
+            } else {
+                PhrasesEnd::Cut
+            };
+            self.phrase(id.clone(), None, now_us, Some(how))?;
+        }
+        let (result, outcome) = match (end.outcome, end.why) {
+            (Went::Did, _) => (Result_::Succeeded, "spoken"),
+            (_, Some("cancelled")) => (Result_::Cancelled, "cancelled"),
+            (_, Some("expired")) => (Result_::Failed, "expired"),
+            (Went::Failed, _) => (Result_::Failed, "unavailable"),
+            _ => (Result_::Failed, "dropped"),
+        };
+        self.doors
+            .goals
+            .finish(&open.goal, result, &json!({"outcome": outcome}))?;
+        let told = RobotOutcome {
+            ask: id,
+            cause: end.ask.cause,
+            who: Actor::Voice,
+            what: "say".to_owned(),
+            outcome: end.outcome,
+            why: end.why.map(str::to_owned),
+            by: end.by,
+            by_ask: None,
+            from: None,
+            at_us: now_us,
+            took_ms: now_us.saturating_sub(end.ask.asked_us) / 1_000,
+            undone: Vec::new(),
+            heard: Some(end.heard),
+        };
+        self.ends.tell(now_us, &told)
+    }
+}

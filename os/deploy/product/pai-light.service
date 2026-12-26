@@ -1,14 +1,19 @@
-# lampOS light: which light the ring shows at rest. It takes the person's own light on light/command
-# and every light asked for that lapses on light/request, and says the one shown on light/show and
-# whose is not on light/outranked (docs/light.md, docs/brain-v3.md). The voice draws it. It reads two
-# topics and publishes two, with no ring, servo, camera, microphone or speaker of its own, and keeps
-# nothing on disk. While it is down the voice still takes the person's light, and no other.
+# lampOS light: which light the ring shows, and the one program that draws it (docs/light.md). It takes the
+# person's own light and every light asked for that lapses, says the one shown on light/show and whose is not on
+# light/outranked, and draws the lamp's face: at rest, in a talk, asleep, with the slide closed. It has no servo,
+# camera, microphone or speaker, and keeps the person's light over a restart. While it is down the ring is dark.
 [Unit]
 Description=lampOS light (pai-light)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target
+# Each start of it opens the ring like an eye (#2848): the waking face shows until this has its first light, so a
+# restart from the app, an update and a crash all look like a lamp that wakes. The ring is asked of it on a socket.
+Wants=pai-waking.service
+After=pai-waking.service
+# The ring has one writer: a trial beside the old voice is one or the other.
+Conflicts=pai-voice.service
 # Started again for as long as it takes (docs/keeper.md, "Restart limits"): the lamp gives no light while it is gone.
 StartLimitIntervalSec=0
 
@@ -17,10 +22,11 @@ Type=simple
 User=pai
 Group=pai
 Slice=pai-parts.slice
-# No Nice, as pai-actions: a person asking for their light waits on this program, during a turn too.
+# No Nice: a person asking for their light waits on this program, during a turn too.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/light/current/pai-light --bus-root /run/pai-bus
+# 30: the most a channel of a face may be.
+ExecStart=/opt/pai/light/current/pai-light --bus-root /run/pai-bus --draws 30
 Restart=on-failure
 # A skill's light is gone while this is down: back within seconds, not ten.
 RestartSec=1s
@@ -33,6 +39,33 @@ ProtectSystem=strict
 ReadWritePaths=/run/pai-bus
 ProtectHome=yes
 PrivateTmp=yes
+# Three things it opens are root's: the ring's device (/dev/spidev3.0), the folder the person's light and the privacy
+# light's look are kept in, and the waking face's socket. It stays pai, so that whoever believes only pai-light.service
+# as pai still does, and none of the three changes owner.
+AmbientCapabilities=CAP_DAC_OVERRIDE
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+# With that right it could read everybody's memory, keys and accounts. So these folders are empty to it, a new one in
+# them too, but for what it uses.
+TemporaryFileSystem=/etc:ro /run:ro /var/lib:ro /var/log:ro
+BindPaths=/run/pai-bus /var/lib/pai/light -/run/pai-waking
+BindReadOnlyPaths=-/etc/ld.so.cache -/etc/passwd -/etc/group -/etc/localtime
+# Of the devices, the ring's alone.
+DevicePolicy=closed
+DeviceAllow=/dev/spidev3.0 rw
+RestrictAddressFamilies=AF_UNIX
+# What the ring shows.
+Environment=PAI_RING_EYE=strong
+Environment=PAI_RING_ASLEEP=on
+Environment=PAI_RING_UPDATE=on
+Environment=PAI_HEAD_TOUCH=on
+Environment=PAI_LIGHT_REQUESTS=on
+Environment=PAI_LIGHT_KEEP=on
+Environment=PAI_OUTPUT_CAPS=on
+Environment=PAI_PRIVACY_CONTROLS=on
+Environment=PAI_PRIVACY_LIGHT=on
+Environment=PAI_SHUTDOWN=on
+Environment=PAI_RESET_OPENS_SETUP=on
+Environment=PAI_UNPLUG=on
 
 [Install]
 WantedBy=pai.target

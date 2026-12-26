@@ -372,7 +372,7 @@ function stopAfter(t0, until){
 function renderBar(t){
   const from = t - WINDOW_MS, out = [];
   // "Hey Lamp" answered within 3 s
-  const calls = (M.topics.get("name/heard") || []).filter(x => x[0] > from && x[0] <= t);
+  const calls = (M.topics.get("name/heard") || []).filter(x => x[0] > from && x[0] <= t && (x[1].score || 0) >= 0.9);
   const callMs = [], missed = [];
   let lastCall = -1e15;
   for (const [at] of calls){

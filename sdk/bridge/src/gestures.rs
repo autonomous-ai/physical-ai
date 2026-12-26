@@ -1,20 +1,26 @@
 //! A program's gestures and own moves: what it sends on `body/mood` is asked of `pai-act`
-//! (`act/ask`, kind `body`, as `computer`), so the lamp's one order holds them beside a talk, a
-//! person's ask and a stop. They play and are told as before:
+//! (`act/ask`, as `computer`), so the lamp's one order holds them beside a talk, a person's ask and
+//! a stop: a gesture as the library's act of that name, a move of the program's own as it drew it.
+//! They are told as before:
 //!
 //! - one at a time: one asked while another still plays is told `dropped`, as the body dropped it;
 //! - one `pai-act` refuses is told `dropped`, on `body/gesture`, where the program waits for it;
-//! - nine clips are `pai-act`'s under other names (the body's v1 moves): asked under those, and told
-//!   under the program's own;
-//! - a gesture is asked at level 1, the clip as the body's own gesture plays it, and at the
-//!   program's priority, else `conversation`, as the body takes a gesture that names none.
+//! - nine gestures are the library's under other names (v1's): asked under those, and told under the
+//!   program's own;
+//! - an act is asked for its moves alone, as the ring is the program's own to light;
+//! - it may have several moves: the gesture is told `began` with the first and `over` when the act is
+//!   done, once each, or `dropped`, with why, when something ended it before ([`follow`]);
+//! - each is asked at the program's priority, else `conversation`, as the body takes a gesture that
+//!   names none.
 //!
-//! A mood, a gesture `pai-act` has no name for, and everything on a lamp with no `pai-act` go to the
-//! body as sent.
-use pai_bus::Bus;
+//! A mood, a gesture the library has no act for, and everything on a lamp with no `pai-act` go to
+//! the body as sent.
+use crate::dance::{Held, LOOK};
+use pai_bus::{Bus, Subscriber};
 use pai_ipc::act_ask::{self, NotDone};
 use pai_msgs::{
-    ActFrom, ActNow, ActRequest, ActionKind, BodyMoveRequest, Claim, Drawn, DrawnMove, StepAction,
+    ActFrom, ActNow, ActProgress, ActRequest, ActSort, ActStatus, ActionKind, BodyMoveRequest,
+    Claim, Drawn, DrawnMove, StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -27,19 +33,20 @@ use std::{
 const SOURCE: &str = "bridge";
 /// The name it reads `act/now` under.
 const WATCHER: &str = "bridge_gesture";
+/// Why a gesture was dropped whose end `pai-act` never said.
+const GONE: &str = "pai-act has it no longer";
 /// Whose `body/gesture` calls a move asked through `pai-act`, unless a paired computer's.
 const ACTS: &str = "pai-act";
 /// The longest an ask is waited for, as a part waits for another's act.
 const WITHIN: Duration = Duration::from_secs(2);
-/// The body's gestures `pai-act` knows by the same name.
-const SAME: [&str; 14] = [
+/// The gestures that are the library's acts by the same name.
+const SAME: [&str; 13] = [
     "nod",
     "headshake",
     "greeting",
     "laugh",
     "shy",
     "stretching",
-    "idle",
     "acknowledge",
     "curious",
     "confused",
@@ -48,7 +55,7 @@ const SAME: [&str; 14] = [
     "scanning",
     "listening",
 ];
-/// The body's gestures `pai-act` knows by another: the program's name, and `pai-act`'s.
+/// The gestures that are the library's by another: the program's name, and the act's.
 const RENAMED: [(&str, &str); 9] = [
     ("happy", "happy_wiggle"),
     ("caring", "sad"),
@@ -65,7 +72,9 @@ const RENAMED: [(&str, &str); 9] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Playing {
     program: String,
-    bodys: String,
+    /// The name the body tells it by, for a move of the program's own. None for an act, which is
+    /// followed by its ask ([`follow`]).
+    bodys: Option<String>,
     /// The `source` the program named, told back on the word of its own move.
     asker: Option<String>,
     /// A move of the same name had the head as this one was asked: its end comes first.
@@ -93,7 +102,7 @@ impl Book {
         let Ok(Value::Object(mut event)) = serde_json::from_slice(payload) else {
             return;
         };
-        if event.get("name").and_then(Value::as_str) != Some(playing.bodys.as_str()) {
+        if playing.bodys.is_none() || event["name"].as_str() != playing.bodys.as_deref() {
             return;
         }
         event.insert("name".into(), json!(playing.program));
@@ -136,6 +145,8 @@ fn has_the_head(bus: &Bus, name: &str) -> bool {
 /// What a `body/mood` request asks `pai-act` to play.
 struct Asked {
     playing: Playing,
+    /// The act of the library, or the program's own move by its name.
+    what: String,
     args: BTreeMap<String, Value>,
     drawn: Option<DrawnMove>,
 }
@@ -160,15 +171,15 @@ fn asked(request: &Map<String, Value>) -> Option<Asked> {
         ActRequest::PRIORITY.to_owned(),
         priority.unwrap_or_else(|| json!("conversation")),
     );
-    let (program, bodys, drawn) = match (request.get("gesture"), request.get("move")) {
+    let (program, what, drawn) = match (request.get("gesture"), request.get("move")) {
         (Some(Value::String(name)), None) => {
-            let bodys = RENAMED
+            let act = RENAMED
                 .iter()
                 .find(|(program, _)| program == name)
-                .map(|(_, bodys)| *bodys)
+                .map(|(_, act)| *act)
                 .or_else(|| SAME.contains(&name.as_str()).then_some(name.as_str()))?;
-            args.insert("level".into(), json!(1));
-            (name.clone(), bodys.to_owned(), None)
+            args.insert(ActRequest::MOVES_ALONE.to_owned(), json!(true));
+            (name.clone(), act.to_owned(), None)
         }
         (None, Some(Value::Object(own))) => {
             let name = own.get("name")?.as_str()?;
@@ -188,7 +199,7 @@ fn asked(request: &Map<String, Value>) -> Option<Asked> {
     Some(Asked {
         playing: Playing {
             program,
-            bodys,
+            bodys: drawn.is_some().then(|| what.clone()),
             asker: request
                 .get("source")
                 .and_then(Value::as_str)
@@ -196,6 +207,7 @@ fn asked(request: &Map<String, Value>) -> Option<Asked> {
             others: false,
             done: false,
         },
+        what,
         args,
         drawn,
     })
@@ -211,8 +223,11 @@ fn act(asked: &Asked) -> ActRequest {
         withheld: None,
         forgot_us: None,
         action: StepAction {
-            kind: ActionKind::Body,
-            what: asked.playing.bodys.clone(),
+            kind: match asked.drawn {
+                Some(_) => ActionKind::Body,
+                None => ActionKind::Act,
+            },
+            what: asked.what.clone(),
             answers: None,
             args: asked.args.clone(),
         },
@@ -233,6 +248,54 @@ fn dropped(name: &str, why: Option<String>) -> Vec<u8> {
         event["why"] = json!(format!("dropped: {why}"));
     }
     event.to_string().into_bytes()
+}
+
+/// What [`follow`] listens to, from before the act is asked.
+fn listening(bus: &Bus) -> std::io::Result<(Subscriber, Held)> {
+    let progress = bus.subscribe(ActProgress::TOPIC, WATCHER)?;
+    Ok((progress, Held::new(bus.subscribe(ActNow::TOPIC, WATCHER)?)))
+}
+
+/// Tells how the act `id` goes, as a gesture is told: it begins with its first move that does, and is
+/// over once the act is done; one stopped before, or of which nothing moved, was dropped, for that
+/// reason. So was one that `pai-act` has no longer and never said the end of, as when it went away.
+fn follow(
+    mut progress: Subscriber,
+    mut held: Held,
+    id: &str,
+    mut tell: impl FnMut(&str, Option<String>),
+) {
+    let (mut began, mut there) = (false, true);
+    loop {
+        // Its end may be said just after `act/now` has let it go: one more look then.
+        there = there && held.still(id, Duration::ZERO);
+        let mut wait = LOOK;
+        while let Ok(Some(message)) = progress.recv(wait) {
+            wait = Duration::ZERO;
+            let Ok(act) = serde_json::from_slice::<ActProgress>(&message.payload) else {
+                continue;
+            };
+            let moves = act.kind == ActSort::Move && act.status == ActStatus::Started;
+            if !began && moves && act.cause.as_deref() == Some(id) {
+                began = true;
+                tell("began", None);
+            }
+            if act.id != id {
+                continue;
+            }
+            match act.status {
+                ActStatus::Waits | ActStatus::Started => {}
+                ActStatus::Done if began => return tell("over", None),
+                ActStatus::Done | ActStatus::Failed | ActStatus::Stopped => {
+                    let missed = act.undone.first().map(|step| step.why.clone());
+                    return tell("dropped", act.why.or(missed));
+                }
+            }
+        }
+        if !there {
+            return tell("dropped", Some(GONE.to_owned()));
+        }
+    }
 }
 
 /// `body/mood` for `request`; `None` when it is for the body as sent.
@@ -257,12 +320,24 @@ pub(crate) async fn call(
             feed.say(dropped(&asked.playing.program, None));
             return sent;
         }
+        let bodys = asked.playing.bodys.as_deref();
         *playing = Some(Playing {
-            others: has_the_head(&shared.config.bus, &asked.playing.bodys),
+            others: bodys.is_some_and(|name| has_the_head(&shared.config.bus, name)),
             ..asked.playing.clone()
         });
     }
+    let progress = match asked.playing.bodys {
+        Some(_) => None,
+        None => match listening(&shared.config.bus) {
+            Ok(listening) => Some(listening),
+            Err(why) => {
+                *shared.gestures.playing() = None;
+                return Err(format!("act/progress, act/now: {why}"));
+            }
+        },
+    };
     let request = act(&asked);
+    let id = request.id.clone();
     let root = shared.config.bus.root().to_path_buf();
     let done =
         tokio::task::spawn_blocking(move || act_ask::request(&root, SOURCE, &request, WITHIN))
@@ -271,6 +346,21 @@ pub(crate) async fn call(
         // Given, or it may have been: the body's word on it frees the place.
         Ok(Ok(()) | Err(NotDone::Unknown)) => {
             let (shared, program) = (shared.clone(), asked.playing.program);
+            if let Some((progress, held)) = progress {
+                tokio::task::spawn_blocking(move || {
+                    follow(progress, held, &id, |state, why| {
+                        feed.say(match state {
+                            // Busy is dropped with no word of why, as below.
+                            "dropped" => dropped(&program, why.filter(|why| why != "busy")),
+                            _ => json!({"name": program, "state": state})
+                                .to_string()
+                                .into_bytes(),
+                        });
+                    });
+                    *shared.gestures.playing() = None;
+                });
+                return sent;
+            }
             tokio::spawn(async move {
                 // The feed is held until its end, so that it is renamed and heard.
                 let _feed = feed;
@@ -322,35 +412,122 @@ async fn ended(mut heard: tokio::sync::broadcast::Receiver<Arc<crate::feeds::Fra
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     fn asks(request: Value) -> Option<Asked> {
         asked(request.as_object().unwrap())
     }
 
     #[test]
-    fn a_gesture_is_asked_at_level_one_under_pai_acts_name_and_told_under_its_own() {
+    fn a_gesture_is_asked_as_the_librarys_act_and_a_computers() {
         let nod = asks(json!({"gesture": "nod", "source": "skill:a"})).unwrap();
         assert_eq!(
             json!(nod.args),
-            json!({"source": "skill:a", "priority": "conversation", "level": 1})
+            json!({"source": "skill:a", "priority": "conversation", "moves_alone": true})
         );
         let request = act(&nod);
         assert_eq!(request.check(), Ok(()));
+        assert_eq!(request.action.kind, ActionKind::Act);
         assert_eq!((request.from, request.asked_by), (ActFrom::Computer, None));
         let dance = asks(json!({"gesture": "dance_jazz", "priority": "skill"})).unwrap();
-        assert_eq!(dance.playing.bodys, "music_jazz");
+        assert_eq!(dance.what, "music_jazz");
         assert_eq!(dance.args["priority"], "skill");
         let lamps = asks(json!({"gesture": "nod", "source": "agent:7"})).unwrap();
         assert_eq!(lamps.args["source"], "kit:agent:7");
+        // A move of the body's own of that name is somebody else's.
         let book = Book::default();
         *book.playing() = Some(dance.playing);
-        let mut told = br#"{"name":"music_jazz","state":"began"}"#.to_vec();
-        book.told(&mut told);
-        let told: Value = serde_json::from_slice(&told).unwrap();
-        assert_eq!(told, json!({"name": "dance_jazz", "state": "began"}));
-        let mut other = br#"{"name":"nod","state":"over"}"#.to_vec();
+        let word = br#"{"name":"music_jazz","state":"over"}"#;
+        let mut other = word.to_vec();
         book.told(&mut other);
-        assert_eq!(other, br#"{"name":"nod","state":"over"}"#);
+        assert_eq!(other, word);
+    }
+
+    /// The contract: `body/gesture` says began and over once each under the program's name, however
+    /// many moves the act has; one that never moved is dropped, with why.
+    #[test]
+    fn an_act_is_told_as_one_gesture() {
+        let root = std::env::temp_dir().join(format!("follow-{}", std::process::id()));
+        let bus = Bus::new(root.clone()).unwrap();
+        let of = |id: &str, cause: &str, kind: &str, status: &str| {
+            json!({"id": id, "cause": cause, "kind": kind, "status": status, "what": "act.nod",
+                "at_us": 1, "took_ms": 1})
+        };
+        let ends = |status: &str, more: Value| {
+            // A program's ask has no cause.
+            let mut end = json!({"id": "g1", "kind": "move", "status": status, "what": "act.nod",
+                "at_us": 1, "took_ms": 1});
+            let more = more.as_object().unwrap().clone();
+            end.as_object_mut().unwrap().extend(more);
+            end
+        };
+        let piece = |id: &str, status: &str| of(id, "g1", "move", status);
+        let told = |words: Vec<Value>| {
+            let (progress, held) = listening(&bus).unwrap();
+            let mut says = bus
+                .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
+                .unwrap();
+            for word in words {
+                serde_json::from_value::<ActProgress>(word.clone()).unwrap();
+                says.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
+            }
+            let mut told = Vec::new();
+            follow(progress, held, "g1", |state, why| {
+                told.push((state.to_owned(), why))
+            });
+            told
+        };
+        let word = |state: &str| (state.to_owned(), None);
+        let two = vec![
+            of("o1", "o1", "move", "started"),
+            of("act-1-0", "g1", "light", "started"),
+            piece("act-1-1", "started"),
+            piece("act-1-1", "done"),
+            of("o1", "o1", "move", "done"),
+            piece("act-1-2", "started"),
+            piece("act-1-2", "done"),
+            ends("done", json!({})),
+        ];
+        assert_eq!(told(two), [word("began"), word("over")]);
+        // Stopped in the middle it is dropped, and refused before it moved.
+        let cut = json!({"why": "stopped"});
+        let stopped = vec![piece("act-1-0", "started"), ends("stopped", cut)];
+        let dropped = ("dropped".to_owned(), Some("stopped".to_owned()));
+        assert_eq!(told(stopped), [word("began"), dropped]);
+        let held = json!({"why": "held", "began": false});
+        let refused = vec![ends("started", json!({})), ends("stopped", held)];
+        assert_eq!(told(refused), [("dropped".into(), Some("held".into()))]);
+
+        // `pai-act` gone in the middle, or begun anew without it: no end comes, and it was dropped.
+        let gone = || ("dropped".to_owned(), Some(GONE.to_owned()));
+        assert_eq!(
+            told(vec![piece("act-1-0", "started")]),
+            [word("began"), gone()]
+        );
+        let mut now = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        let (progress, held) = listening(&bus).unwrap();
+        for has in [
+            json!({"id": "g1", "from": "computer", "what": "nod", "since_us": 1}),
+            Value::Null,
+        ] {
+            let queue = |now: Value| json!({"now": now, "waiting": []});
+            let word = json!({"head": queue(has.clone()), "voice": queue(Value::Null),
+                "skills": queue(Value::Null), "posture": null});
+            serde_json::from_value::<ActNow>(word.clone()).unwrap();
+            now.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
+        }
+        let (mut words, since) = (Vec::new(), Instant::now());
+        follow(progress, held, "g1", |state, why| {
+            words.push((state.to_owned(), why))
+        });
+        assert_eq!(words, [gone()]);
+        assert!(
+            since.elapsed() < ActNow::LASTS,
+            "by the word, not by the silence"
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -361,7 +538,7 @@ mod tests {
             book.told(&mut payload);
             serde_json::from_slice::<Value>(&payload).unwrap()
         };
-        let drop = json!({"name": "happy_wiggle", "state": "dropped", "source": "pai-act",
+        let drop = json!({"name": "mine", "state": "dropped", "source": "pai-act",
             "why": "dropped: held by a hand"});
         let plays = |request: Value, others| {
             let asked = asks(request).unwrap();
@@ -370,14 +547,16 @@ mod tests {
                 ..asked.playing
             });
         };
-        let named = json!({"gesture": "happy", "source": "skill:hello"});
+        let own =
+            json!({"name": "mine", "step_ms": 600, "frames": [[0, 0, 0, 0, 0], [10, 0, 0, 0, 0]]});
+        let named = json!({"move": own, "source": "skill:hello"});
 
         plays(named.clone(), false);
         // A paired computer's move of the name keeps its own.
-        let paired = json!({"name": "happy_wiggle", "state": "dropped", "source": "control:c"});
+        let paired = json!({"name": "mine", "state": "dropped", "source": "control:c"});
         assert_eq!(told(&book, paired)["source"], "control:c");
         let heard = told(&book, drop.clone());
-        assert_eq!(heard["name"], "happy");
+        assert_eq!(heard["name"], "mine");
         assert_eq!(heard["source"], "skill:hello");
         // Its end is told: the next word of the name is another's.
         assert_eq!(told(&book, drop.clone())["source"], "pai-act");
@@ -385,22 +564,23 @@ mod tests {
         // The lamp's own of the name had the head: it goes first, and then the program's.
         plays(named, true);
         assert_eq!(told(&book, drop.clone())["source"], "pai-act");
-        let began = json!({"name": "happy_wiggle", "state": "began"});
+        let began = json!({"name": "mine", "state": "began"});
         assert_eq!(
             told(&book, began),
-            json!({"name": "happy", "state": "began"})
+            json!({"name": "mine", "state": "began"})
         );
         assert_eq!(told(&book, drop.clone())["source"], "skill:hello");
 
         // One that named nobody gets the body's word as it is.
-        plays(json!({"gesture": "happy"}), false);
+        plays(json!({"move": own}), false);
         assert_eq!(told(&book, drop)["source"], "pai-act");
     }
 
     #[test]
-    fn every_name_it_asks_is_one_pai_act_knows() {
-        for name in SAME.iter().chain(RENAMED.iter().map(|(_, bodys)| bodys)) {
-            assert!(BodyMoveRequest::NAMED.contains(name), "{name}");
+    fn every_gesture_it_asks_has_its_act() {
+        let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../os/acts/acts");
+        for name in SAME.iter().chain(RENAMED.iter().map(|(_, act)| act)) {
+            assert!(acts.join(format!("{name}.py")).is_file(), "{name}");
         }
     }
 
@@ -410,11 +590,12 @@ mod tests {
         let own = json!({"name": "mine", "step_ms": 600, "frames": frames});
         let asked = asks(json!({"move": own})).unwrap();
         assert_eq!(act(&asked).check(), Ok(()));
-        assert!(asked.drawn.is_some() && !asked.args.contains_key("level"));
+        assert!(asked.drawn.is_some() && !asked.args.contains_key(ActRequest::MOVES_ALONE));
         for straight in [
             json!({"mood": "listening", "level": 100}),
             json!({"gesture": "thinking"}),
             json!({"gesture": "bob"}),
+            json!({"gesture": "idle"}),
             json!({"gesture": "nod", "replace": true}),
             json!({"move": {"name": "nod", "step_ms": 600, "frames": frames}}),
             json!({"move": {"name": "mine", "step_ms": 600, "frames": []}}),

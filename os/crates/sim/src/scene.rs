@@ -72,11 +72,8 @@
 //!   then on, its pose with each look. No pose is said before the first.
 //!   A scene with neither word passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
-//! - `mute`, `unmute`: the voice's mute, as a long press of the button
-//!   does it: `voice/mute`, at once and every second, from the scene's start
-//!   on. The stand-in voice says none meanwhile ([`Clock::says_the_mute`]), so
-//!   the topic keeps one writer, and `pai-gate` takes it as the voice's. A
-//!   `say` while muted is heard by nobody
+//! - `mute`, `unmute`: a person's mute, and its lift, asked of `pai-gate` as
+//!   the button's (`gate/mute`). A `say` while muted is heard by nobody
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -104,10 +101,10 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
-    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, VoiceMute,
+    Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
+    JointLimits, JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
+    SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
+    StoodUp, StopHeard, SuddenSound,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -288,26 +285,6 @@ impl Clock {
         self.path.with_file_name("scene-press")
     }
 
-    /// Whether a scene that mutes says `voice/mute` now, in place of the stand-in voice.
-    pub fn says_the_mute(&self) -> bool {
-        self.mute_path().exists()
-    }
-
-    /// Leaves beside the clock whether the scene says `voice/mute`, for [`Self::says_the_mute`].
-    fn leave_mute(&self, says: bool) -> io::Result<()> {
-        if says {
-            return fs::write(self.mute_path(), "");
-        }
-        match fs::remove_file(self.mute_path()) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
-    }
-
-    fn mute_path(&self) -> PathBuf {
-        self.path.with_extension("mute")
-    }
-
     fn slide_path(&self) -> PathBuf {
         self.path.with_file_name("scene-slide")
     }
@@ -411,7 +388,7 @@ pub enum Act {
     LampStands(bool),
     /// The lamp's privacy slide, moved.
     Slide(Slide),
-    /// The voice muted (true), as a long press of the button does it, or open again.
+    /// Muted (true) by a person's hand, or open again.
     Mute(bool),
     /// The base's button pressed for a moment, which is a stop.
     Press,
@@ -765,8 +742,8 @@ struct Out {
     sudden: Option<Publisher>,
     /// The camera, only for a scene with a `camera` word.
     camera: Option<Camera>,
-    /// `voice/mute`, made at the first `mute` or `unmute`.
-    mute: Option<Publisher>,
+    /// Who asks the gate for a mute, made at the first `mute` or `unmute`.
+    mute: Option<pai_controls::mute_ask::Asker>,
 }
 
 impl Out {
@@ -1231,7 +1208,6 @@ pub fn play_with(
     let mut limits_said: Option<u64> = None;
     // Muted or not once a scene says so, and when it was last said: on change and every second, as the voice says it.
     let mut muted: Option<bool> = None;
-    let mut mute_said: Option<(u64, bool)> = None;
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
     loop {
@@ -1249,7 +1225,7 @@ pub fn play_with(
                 }
                 Act::Another(here) => person.another = *here,
                 Act::Sit => person.sat_us = Some(now_us),
-                // As the voice: a muted lamp hears no line.
+                // A muted lamp hears no line.
                 Act::Say(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
@@ -1304,8 +1280,10 @@ pub fn play_with(
                 Act::Say(text) => {
                     if calls_the_lamp(text) {
                         let heard = NameHeard {
+                            hearing: 0,
                             score: 0.95,
                             ago_ms: 400,
+                            rising: false,
                         };
                         out.name.publish_json(now_us, &heard)?;
                         played.names += 1;
@@ -1399,11 +1377,17 @@ pub fn play_with(
                 }
                 Act::Mute(on) => {
                     if out.mute.is_none() {
-                        out.mute = Some(stamped(bus.publisher_declared(
-                            VoiceMute::TOPIC,
-                            &VoiceMute::declaration(),
-                            "voice",
-                        ))?);
+                        // Served on the host's clock, as every ask is.
+                        let hosts = Bus::new(bus.root())?;
+                        out.mute = Some(pai_controls::mute_ask::Asker::start(&hosts)?);
+                    }
+                    if let Some(gate) = &out.mute {
+                        gate.ask(GateMuteRequest {
+                            muted: *on,
+                            reason: None,
+                            muted_by: on.then_some(MutedBy::Button),
+                            by: GateMuteBy::Button,
+                        });
                     }
                     muted = Some(*on);
                 }
@@ -1415,19 +1399,6 @@ pub fn play_with(
                 }
                 Act::End => {}
             }
-        }
-        if let (Some(on), Some(mute)) = (muted, out.mute.as_mut())
-            && mute_said.is_none_or(|(at, was)| was != on || now_us.saturating_sub(at) >= 1_000_000)
-        {
-            let said = VoiceMute {
-                muted: on,
-                reason: None,
-                muted_by: on.then_some(MutedBy::Button),
-                control: false,
-                hears_name: false,
-            };
-            mute.publish_json(now_us, &said)?;
-            mute_said = Some((now_us, on));
         }
         // The real body's pose before the look, so that a place in the room is seen from where the head points now.
         if let (Some(real), Some(body)) = (real_body.as_mut(), out.body.as_mut()) {
@@ -1749,7 +1720,7 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
-/// Whether the scene mutes (`mute`, `unmute`): it says the mute as the voice does.
+/// Whether the scene mutes (`mute`, `unmute`).
 fn mutes(events: &[Event]) -> bool {
     events.iter().any(|event| matches!(event.act, Act::Mute(_)))
 }
@@ -1777,7 +1748,7 @@ fn passed(events: &[Event], at: Duration) -> Duration {
 /// virtual lamp that attaches to that clock reads the scene's time.
 pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     let text = fs::read_to_string(file)?;
-    let mut events = parse(&text).map_err(io::Error::other)?;
+    let events = parse(&text).map_err(io::Error::other)?;
     let root = crate::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
     fs::create_dir_all(&root)?;
     let clock = match Clock::attach(&clock_path(dir)) {
@@ -1785,21 +1756,16 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
-    // The schedule takes a reminder only from pai-voice, and pai-gate a mute: a
+    // The schedule takes a reminder only from pai-voice, and pai-gate a mute from pai-controls: a
     // scene with either goes in the parts' table as that part (units.rs), as it
     // must on Linux, where a process pai-sim did not start is in no row and is
     // refused.
-    let mutes = mutes(&events);
-    if mutes {
-        let open = Event {
-            at: Duration::ZERO,
-            act: Act::Mute(false),
-        };
-        events.insert(0, open);
-    }
-    clock.leave_mute(mutes)?;
-    if mutes || sets_a_reminder(&events) {
+    if sets_a_reminder(&events) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
+    }
+    if mutes(&events) {
+        let button = &GateMuteRequest::CALLERS[0];
+        crate::units::standing_in_too(&fs::canonicalize(&root)?, button.unit, button.user)?;
     }
     // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
     if events
@@ -1841,7 +1807,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         real_body: Some(Bus::new(&root)?),
         camera: Some(Bus::new(&root)?),
     };
-    let played = play_with(&events, &clock, &bus, &options, |at| {
+    play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
@@ -1850,9 +1816,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             wait_for(&clock, due, began, speed);
         }
         true
-    });
-    clock.leave_mute(false)?;
-    played
+    })
 }
 
 /// Waits for the next look, `due` after `began`. At real speed the clock goes on meanwhile, so that what is told by it (how
@@ -2001,10 +1965,11 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// `mute` puts the voice's mute on `voice/mute`, as the button's long press does, said at once and each second; a line said
-    /// then is on no topic, and one after `unmute` is.
+    /// `mute` and `unmute` ask the gate, as the button does; a line said while muted is on no topic, and one after
+    /// `unmute` is.
     #[test]
-    fn a_muted_scene_says_so_each_second_and_hears_no_line() {
+    fn a_muted_scene_asks_the_gate_and_hears_no_line() {
+        use pai_bus::service::{Server, Writer};
         let dir = folder("mute");
         let events = parse(
             "0 arrive\n0:01 mute\n0:02 say hello there\n0:04 unmute\n0:05 say thanks\n0:06 end\n",
@@ -2012,75 +1977,38 @@ mod tests {
         .unwrap();
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
-        let mut mutes = bus
-            .subscribe_typed(VoiceMute::TOPIC, "scene_test", VoiceMute::TYPE)
-            .unwrap();
+        let mut gate = Server::bind_private(
+            &Bus::new(dir.join("bus")).unwrap(),
+            GateMuteRequest::SERVICE,
+            GateMuteRequest::STEM,
+            "gate",
+            &[Writer::same_user()],
+        )
+        .unwrap();
         let mut heard = bus
             .subscribe_typed(Speech::TOPICS[0], "scene_test", Speech::TYPE)
             .unwrap();
-        let (mut told, mut lines) = (Vec::new(), Vec::new());
-        play_with(&events, &clock, &bus, &Options::default(), |_| {
-            while let Some(said) = mutes.recv(Duration::ZERO).unwrap() {
-                let mute: VoiceMute = said.parse().unwrap();
-                assert!(mute.check().is_ok());
-                assert_eq!(mute.muted_by, mute.muted.then_some(MutedBy::Button));
-                told.push((said.header.at_us / 1_000_000 - 1, mute.muted));
+        let (mut asked, mut lines) = (Vec::new(), Vec::new());
+        let mut serve = |within: Duration| {
+            while let Some(request) = gate.recv(within).unwrap() {
+                let ask: GateMuteRequest = serde_json::from_value(request.body.clone()).unwrap();
+                assert_eq!((ask.by, ask.check()), (GateMuteBy::Button, Ok(())));
+                asked.push(ask.muted);
+                let kept = serde_json::json!({"muted": ask.muted, "kept": true});
+                gate.reply(request, Ok(kept)).unwrap();
             }
+        };
+        play_with(&events, &clock, &bus, &Options::default(), |_| {
+            serve(Duration::from_millis(20));
             while let Some(said) = heard.recv(Duration::ZERO).unwrap() {
                 lines.push(said.parse::<Speech>().unwrap().text);
             }
             true
         })
         .unwrap();
-        assert_eq!(
-            told,
-            [
-                (1, true),
-                (2, true),
-                (3, true),
-                (4, false),
-                (5, false),
-                (6, false)
-            ]
-        );
+        serve(Duration::from_millis(500));
+        assert_eq!(asked, [true, false]);
         assert_eq!(lines, ["thanks"]);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    /// A scene that mutes says so from its start, open, and the stand-in voice's word on it rests till the scene is over.
-    #[test]
-    fn a_scene_that_mutes_is_the_one_that_says_the_mute() {
-        let dir = folder("mute-run");
-        let clock = make_clock(&dir).unwrap();
-        let root =
-            crate::real_voice::bus_root(&dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
-        fs::create_dir_all(&root).unwrap();
-        let mut mutes = clock
-            .bus(&root)
-            .unwrap()
-            .subscribe_typed(VoiceMute::TOPIC, "scene_test", VoiceMute::TYPE)
-            .unwrap();
-        let file = dir.join("one.scene");
-        fs::write(&file, "0 arrive\n0:03 mute\n0:05 unmute\n0:06 end\n").unwrap();
-        let watched = Clock::attach(&clock_path(&dir)).unwrap();
-        let done = std::sync::atomic::AtomicBool::new(false);
-        let (mut said, mut its_own) = (Vec::new(), false);
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let played = run(&file, &dir, Some(4.0));
-                done.store(true, std::sync::atomic::Ordering::SeqCst);
-                played.unwrap();
-            });
-            while !done.load(std::sync::atomic::Ordering::SeqCst) {
-                its_own |= watched.says_the_mute();
-                while let Some(one) = mutes.recv(Duration::from_millis(5)).unwrap() {
-                    said.push(one.parse::<VoiceMute>().unwrap().muted);
-                }
-            }
-        });
-        said.dedup();
-        assert_eq!(said, [false, true, false]);
-        assert!(its_own && !watched.says_the_mute());
         let _ = fs::remove_dir_all(&dir);
     }
 

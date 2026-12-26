@@ -1579,7 +1579,7 @@ fn controls_runs_at_real_time_priority_above_the_voice() {
             .unwrap()
     }
     let controls = include_str!("../../../../deploy/product/pai-controls.service");
-    let voice = include_str!("../../../../deploy/product/pai-voice.service");
+    let voice = include_str!("../../../../crates/voice/pai-voice.service");
     assert_eq!(setting(controls, "CPUSchedulingPolicy="), Some("rr"));
     assert_eq!(priority(controls), 30);
     // The hand's strip worker must not fall below the voice's priority.

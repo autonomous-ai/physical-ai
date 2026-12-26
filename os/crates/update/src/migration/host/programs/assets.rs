@@ -50,6 +50,17 @@ const VOICE: [&str; 2] = [
     "709822d9631a408d00a7539d434531b6f3f1cb2d3e88bbab3274b5c2c4c602c4",
 ];
 
+/// Where the old OS has what is at `path` below the parts now: one program heard and spoke there.
+fn legacy_path(path: &str) -> String {
+    let old = [
+        ("hear/current/", "voice/current/"),
+        ("speak/notices/", "voice/notices/"),
+    ];
+    old.iter()
+        .find_map(|(new, old)| Some(format!("{old}{}", path.strip_prefix(new)?)))
+        .unwrap_or_else(|| path.to_owned())
+}
+
 // A legacy model is read from where the old updater laid it out. Any other
 // layout is the old OS's own and is never judged: the same signed bytes are
 // read from its model store by digest, still hashed while they are copied.
@@ -80,6 +91,7 @@ fn legacy_source(
         .path
         .strip_prefix(manifest::MODELS_ROOT)
         .ok_or_else(|| invalid(FOREIGN))?;
+    let path = legacy_path(path);
     let (parent, _) = path.rsplit_once('/').ok_or_else(|| invalid(FOREIGN))?;
     let mut dir = destination(opt, "lampOS", false)?;
     for component in parent.split('/') {
@@ -142,9 +154,8 @@ pub(in crate::migration) fn check_models(root: &Path, models: &[manifest::Model]
     };
     let mut errors = Vec::new();
     for model in models {
-        let legacy = model
-            .path
-            .replacen(manifest::MODELS_ROOT, "/opt/lampOS/", 1);
+        let path = model.path.strip_prefix(manifest::MODELS_ROOT);
+        let legacy = format!("/opt/lampOS/{}", legacy_path(path.unwrap_or(&model.path)));
         let Some((_, name)) = model.path.rsplit_once('/') else {
             errors.push(format!("legacy model {legacy}: {FOREIGN}"));
             continue;
@@ -307,6 +318,11 @@ mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink, path::PathBuf};
 
+    /// Where the old OS had what is at `rel` below the parts now.
+    fn old_at(old: &Path, rel: &str) -> PathBuf {
+        old.join(legacy_path(rel))
+    }
+
     fn stock(voice: &str) -> (tempfile::TempDir, PathBuf, PathBuf, Manifest) {
         let (tmp, root, files, mut build) = super::super::tests::fixture();
         let old = root.join("opt/lampOS");
@@ -315,7 +331,7 @@ mod tests {
         build.models = install::models().unwrap();
         assert_eq!(build.models.len(), 21);
         for m in &mut build.models {
-            let path = old.join(m.path.strip_prefix(manifest::MODELS_ROOT).unwrap());
+            let path = old_at(&old, m.path.strip_prefix(manifest::MODELS_ROOT).unwrap());
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, &m.path).unwrap();
             fs::set_permissions(&path, Permissions::from_mode(0o644)).unwrap();
@@ -350,13 +366,13 @@ mod tests {
             let hash = &build
                 .files
                 .iter()
-                .find(|f| f.name == "pai-voice")
+                .find(|f| f.name == "pai-hear")
                 .unwrap()
                 .sha256;
             stage(&root, &build, &files).unwrap();
             verify(&root, &build).unwrap();
             assert_eq!(
-                fs::read_link(new.join("voice/current")).unwrap(),
+                fs::read_link(new.join("hear/current")).unwrap(),
                 Path::new(hash)
             );
             for model in &build.models {
@@ -365,17 +381,17 @@ mod tests {
                 let meta = file.symlink_metadata().unwrap();
                 assert!(meta.is_file());
                 assert_eq!(meta.mode() & 0o7777, 0o644);
-                assert_ne!(meta.ino(), old.join(rel).metadata().unwrap().ino());
+                assert_ne!(meta.ino(), old_at(&old, rel).metadata().unwrap().ino());
                 assert_eq!(fs::read(&file).unwrap(), model.path.as_bytes());
-                if let Some(name) = rel.strip_prefix("voice/current/") {
+                if let Some(name) = rel.strip_prefix("hear/current/") {
                     assert_eq!(
                         file.canonicalize().unwrap(),
-                        new.join("voice").join(hash).join(name)
+                        new.join("hear").join(hash).join(name)
                     );
                 }
             }
             // A cut while publishing parts must not split a model from its owner.
-            fs::rename(new.join("voice"), new.join(".programs-17/voice")).unwrap();
+            fs::rename(new.join("hear"), new.join(".programs-17/hear")).unwrap();
             stage(&root, &build, &files).unwrap();
             fs::write(new.join("name/models/melspectrogram.onnx"), b"bad").unwrap();
             assert!(verify(&root, &build).is_err());
@@ -388,8 +404,11 @@ mod tests {
             );
             for model in &build.models {
                 assert_eq!(
-                    fs::read(old.join(model.path.strip_prefix(manifest::MODELS_ROOT).unwrap()))
-                        .unwrap(),
+                    fs::read(old_at(
+                        &old,
+                        model.path.strip_prefix(manifest::MODELS_ROOT).unwrap()
+                    ))
+                    .unwrap(),
                     model.path.as_bytes()
                 );
             }
@@ -438,9 +457,9 @@ mod tests {
             fs::create_dir_all(&store).unwrap();
             for model in &build.models {
                 let rel = model.path.strip_prefix(manifest::MODELS_ROOT).unwrap();
-                let file = old.join(rel);
+                let file = old_at(&old, rel);
                 fs::hard_link(&file, store.join(&model.sha256)).unwrap();
-                if let Some(name) = rel.strip_prefix("voice/current/") {
+                if let Some(name) = rel.strip_prefix("hear/current/") {
                     fs::hard_link(&file, before.join(name)).unwrap();
                 }
                 assert!(file.metadata().unwrap().nlink() >= 2);
@@ -452,7 +471,7 @@ mod tests {
                 let copy = root.join("opt/pai").join(rel).metadata().unwrap();
                 assert_eq!(copy.nlink(), 1);
                 assert_eq!(copy.mode() & 0o7777, 0o644);
-                assert!(old.join(rel).metadata().unwrap().nlink() >= 2);
+                assert!(old_at(&old, rel).metadata().unwrap().nlink() >= 2);
             }
             restore(&root, &build).unwrap();
         }
@@ -468,7 +487,7 @@ mod tests {
         let mut links = Vec::new();
         for model in &build.models {
             let rel = model.path.strip_prefix(manifest::MODELS_ROOT).unwrap();
-            let file = old.join(rel);
+            let file = old_at(&old, rel);
             let entry = store.join(&model.sha256);
             if rel.split('/').any(|part| part == unit::CURRENT) {
                 fs::hard_link(&file, &entry).unwrap();
@@ -585,7 +604,7 @@ mod tests {
         for cleanup in [false, true] {
             reserve(&anchor(&base).unwrap(), &parts, ".copy-17", &claim).unwrap();
             fs::write(
-                pending.join("voice/current/libonnxruntime.so.1.30.0"),
+                pending.join("hear/current/libonnxruntime.so.1.30.0"),
                 b"partial",
             )
             .unwrap();

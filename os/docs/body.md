@@ -1522,17 +1522,9 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   health says `seated: the elbow sat down hot twice in an hour; it stands
   again by itself once it reads under 50 for 5 min, or when its head is
   held a second` (`Glimpse::seat_rests`).
-- **A seat says one line** (the seat's cooling, `src/seat_say.rs`).
-  As a seat begins, pai-body asks the voice's say service, as a goal on
-  its `voice/say` bus action (`seat_say::ask_on_bus`, which takes
-  `pai-body.service` as `pai`; `"exact": true`, no longer on `say.sock`) for
-  one fixed line, said in the owner's language (`language::FIXED_LINES`):
-  "I'm a bit warm, so I'll rest a little while." only when it will stand by
-  itself, and "I need a rest. Hold my head a second when you'd like me
-  up." otherwise. Never in the quiet hours (`pai_local_time::quiet_hours`),
-  where the seated pose says it; the say service refuses it while muted or
-  paused. Asked on a thread of its own, so the body's step never waits;
-  the outcome goes to the journal. Nothing more is said until it stands.
+- **A seat says no line of its own.** That it sits, why, and what brings it up again is on its health, and the mind is
+  told it in those words (`world/state`'s `self.unwell`, contract 0.321). Until 26 December it asked the voice for one of
+  two fixed lines.
 - **Each sit-down says why** (#7281). The journal says `sat down: {why}`
   (e.g. `elbow_pitch at 69 degrees`) as it happens, not only in the exit
   report, and the fold line says `it sat down hot` when one was for heat.
@@ -2340,8 +2332,9 @@ drop-in.
 
 ## Turning to a call
 
-With `--look-at-name on` the body reads `name/heard` on the bus
-([name.md](name.md)): the lamp's name, heard, subscribed to as `body`
+With `--look-at-name on` the body reads `call/verdict` on the bus: a line
+`pai-mind` says was for the lamp. The first sign of its name turns the head
+by `pai-attention` ([contract 0.342](contract/0.342.md)). It is subscribed to as `body`
 whether or not `PAI_BUS` is on; a bus it cannot use is said once in its
 log and no call is taken. On unless given `off` (the product passes
 `--look-at-name on`); off, a call changes nothing the body writes (test

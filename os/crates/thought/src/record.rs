@@ -253,6 +253,20 @@ pub const MOVES: [&str; 12] = [
     "bob",
 ];
 
+/// `opening` with the examples' acts that there are (`act/library`): an example that did one that was
+/// taken out would teach it to ask for what isn't there. The rest of such an example stays.
+pub fn taught(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
+    let is_there = |line: &&str| {
+        let Some(name) = line.strip_prefix("- act: ") else {
+            return true;
+        };
+        // The form's own line says what may stand there.
+        name.contains([' ', '.']) || acts.acts.iter().any(|act| act.name == name)
+    };
+    let lines: Vec<&str> = opening.lines().filter(is_there).collect();
+    lines.join("\n")
+}
+
 /// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`.
 fn act_name(what: &str) -> String {
     what.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())

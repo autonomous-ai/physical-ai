@@ -11,6 +11,7 @@ pub mod glow;
 pub mod held;
 pub mod local_time;
 pub mod moves;
+pub mod new_voice;
 pub mod notice;
 pub mod replay;
 pub mod runtime;

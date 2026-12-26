@@ -435,38 +435,23 @@ mod tests {
             found.iter().any(|name| name == "PAI_SKILL_UPLOAD"),
             "{found:?}"
         );
-        // The agent writes a skill. The voice has no writer of its own.
-        let (_, voice) = crate::install::PRODUCT
-            .iter()
-            .find(|(name, _)| *name == "pai-voice.service")
-            .unwrap();
-        let voice = switches(voice);
-        assert!(!voice.iter().any(|name| name == "PAI_MAKE_SKILL"));
-        // On in the product's voice: only faces at the desk are people at
-        // the lamp (the a0ae name-forget report, 2 Nov).
-        assert!(voice.iter().any(|name| name == "PAI_FACES_AT_DESK_ONLY"));
         // On in the product's eyes (the owner's yes, 8 Dec): another face in
         // a known person's place let go, and a name only on a closer match.
         for switch in ["PAI_FACE_MISMATCH_LETS_GO", "PAI_FACE_STRICT_MATCH"] {
             assert_eq!(environment(eyes).get(switch), Some("on"), "{switch}");
         }
-        // Linked services (Queue #4710): on in all three units; the unit passes no
+        // Linked services (Queue #4710): on in both units; the unit passes no
         // `--enable`, so a drop-in's `PAI_SERVICES=off` still stops it.
         let (_, services) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "pai-services.service")
             .unwrap();
         assert!(switches(services).iter().any(|name| name == "PAI_SERVICES"));
-        for unit in ["pai-cloud.service", "pai-voice.service"] {
-            let (_, text) = crate::install::PRODUCT
-                .iter()
-                .find(|(name, _)| *name == unit)
-                .unwrap();
-            assert!(
-                switches(text).iter().any(|name| name == "PAI_SERVICES"),
-                "{unit}"
-            );
-        }
+        let (_, cloud) = crate::install::PRODUCT
+            .iter()
+            .find(|(name, _)| *name == "pai-cloud.service")
+            .unwrap();
+        assert!(switches(cloud).iter().any(|name| name == "PAI_SERVICES"));
         assert!(
             services
                 .lines()

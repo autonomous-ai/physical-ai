@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn the_ceiling_is_the_products() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         let said = unit
             .split_whitespace()
             .skip_while(|word| *word != "--ring-channel-ceiling")

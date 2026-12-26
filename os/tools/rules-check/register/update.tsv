@@ -20,3 +20,4 @@ update/quiet.rs SPEECH	plumbing	the two topics that carry words, and their types
 update/refusal.rs GENERATED	plumbing	the old product's units that no list of its files names, so a refusal can name them; from main
 update/refusal.rs NAMES	plumbing	which name a refused update gives for each error line; it says what stopped it and decides nothing; from main
 update/rollout.rs ROLLOUT_LEVEL	plumbing	the first updater that knows a staged release's signature
+update/unit/activation.rs SUCCEEDED	plumbing	Which unit took the place of one whose name went, for the move from the old system.

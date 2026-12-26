@@ -13,7 +13,7 @@ Description=lampOS skills (pai-skills)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target pai-voice.service pai-body.service pai-actions.service
+After=local-fs.target pai-speak.service pai-body.service pai-actions.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 

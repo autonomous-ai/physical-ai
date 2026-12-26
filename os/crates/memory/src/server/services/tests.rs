@@ -966,6 +966,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     faced: false,
                     start_us: 1,
                     until_us: None,
+                    person_sure: None,
                     words: None,
                     sound: None,
                     opened: None,

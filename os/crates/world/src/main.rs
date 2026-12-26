@@ -2,7 +2,7 @@
 //! and says it on `world/state`, at once on a change and once a second
 //! (`docs/world.md`, #9154). It runs until SIGTERM or SIGINT, and then says
 //! that it stops on purpose.
-use pai_bus::{Bus, kernel_boot_id, monotonic_us};
+use pai_bus::{Bus, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
 use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
 use pai_world::contract::WorldEvent;
@@ -74,11 +74,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // clock"). Every stamp, every judging of one and the quiet hours follow
     // them.
     let on_desk = clock.is_some();
-    let (now, boot): (Now, Option<String>) = match clock {
-        None => (
-            Arc::new(|| (monotonic_us(), unix_ms())),
-            kernel_boot_id().map(str::to_owned),
-        ),
+    let now: Now = match clock {
+        None => Arc::new(|| (monotonic_us(), unix_ms())),
         Some((file, boot)) => {
             let Some(first) = FileClock::read(&file) else {
                 return Err(std::io::Error::new(
@@ -97,7 +94,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             bus = bus
                 .clocks(move || wall.now().1, move || monotonic.now().0)
                 .boot_id(Some(&boot));
-            (Arc::new(move || reading.now()), Some(boot))
+            Arc::new(move || reading.now())
         }
     };
     let zone = LocalTime::zone(zone)?;
@@ -152,13 +149,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let mut said_at: Option<u64> = None;
     // Reads that went wrong, as of the report before.
     let mut trouble_said = 0;
-    // The clock a slide reading's lease runs on, as the voice's reader
-    // checks it. Without it no reading is taken, and the slide stays
-    // unknown.
-    let boot = boot.as_deref();
-    if boot.is_none() {
-        eprintln!("pai-world: this boot's id cannot be read: the slide is never told");
-    }
     eprintln!(
         "pai-world: started, {} topics read, world/state said on change and once a second; world/events and robot/outcome as they come",
         ears.len()
@@ -173,14 +163,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         if ready.is_none() || all_at.elapsed() >= bus.looks_every() {
             (ready, all_at) = (None, Instant::now());
         }
-        look_on(
-            &mut world,
-            &mut ears,
-            ready.as_ref(),
-            boot,
-            &mut counts,
-            &*now,
-        );
+        look_on(&mut world, &mut ears, ready.as_ref(), &mut counts, &*now);
         eyes.tell(&mut world);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));

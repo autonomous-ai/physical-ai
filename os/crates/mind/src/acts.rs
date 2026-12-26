@@ -174,6 +174,10 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 /// which says it to every program.
 pub const STOP: &str = "stop";
 
+/// A person's "go to sleep", by the one list's name (`pai_msgs::RobotTool`): asked of `pai-gate`
+/// once the answer has been said ([`crate::aloud`]).
+pub const GO_TO_SLEEP: &str = "go_to_sleep";
+
 /// The function an act of the library is asked by.
 pub const ACT: &str = "act";
 
@@ -221,6 +225,11 @@ pub const GATE_ASK_STOP: Service = Service {
 };
 /// Everything about them forgotten (contract 0.297).
 pub use crate::forget_me::{FORGET_ME, FORGET_SESSIONS};
+pub const GATE_MUTE: Service = Service {
+    name: pai_msgs::GateMuteRequest::SERVICE,
+    stem: pai_msgs::GateMuteRequest::STEM,
+    private: true,
+};
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
 /// A skill turned off or on (contract 0.296).
@@ -243,6 +252,7 @@ pub fn is_a_persons(name: &str) -> bool {
         REMEMBER_FACE,
         FORGET_FACE,
         KEEP_PHOTO_FACE,
+        GO_TO_SLEEP,
         TURN_SKILLS,
         crate::app_phrases::START_APP,
         crate::tasks::START_TASK,
@@ -616,8 +626,11 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     if acts.acts.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != ACT);
     }
-    let look = pai_msgs::RobotTool::named(LOOK);
-    tools.extend(look.and_then(|look| look.declared(pai_msgs::ToolCaller::Talk)));
+    tools.extend(
+        [LOOK, GO_TO_SLEEP].into_iter().filter_map(|name| {
+            pai_msgs::RobotTool::named(name)?.declared(pai_msgs::ToolCaller::Talk)
+        }),
+    );
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -666,6 +679,7 @@ fn fixed(name: &str) -> bool {
             | FORGET_ME
             | SET_POSE
             | STOP
+            | GO_TO_SLEEP
     )
 }
 
@@ -687,11 +701,11 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
-/// a stop or a look at what is there.
+/// a stop, a sleep or a look at what is there.
 pub fn is_harmless_twice(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | SET_POSE | STOP | crate::see::NAME | crate::remembered::RECALL
+        ACT | LOOK | SET_POSE | STOP | GO_TO_SLEEP | crate::see::NAME | crate::remembered::RECALL
     )
 }
 
@@ -807,6 +821,19 @@ pub fn stop(actors: &dyn Actors, line: &str, said_us: u64, ask: &str) -> Value {
         Ok(_) => json!({"ok": true, "state": "done"}),
         Err(why) => not_taken(&why),
     }
+}
+
+/// The lamp put to sleep, as a person asked: the gate shuts the senses until a hand lifts it. Asked
+/// again under the same id if it didn't answer. An `Err` is a short code why it stays awake.
+pub fn sleep(actors: &dyn Actors, ask: &str) -> Result<(), String> {
+    let body = json!(pai_msgs::GateMuteRequest {
+        muted: true,
+        reason: Some(pai_msgs::MuteReason::Sleep),
+        muted_by: Some(pai_msgs::MutedBy::Sleep),
+        by: pai_msgs::GateMuteBy::Said,
+    });
+    let asked = || actors.ask(GATE_MUTE, ask, &body);
+    asked().or_else(|_| asked()).map(drop)
 }
 
 /// One call the model made: the ask it becomes, its act for the decision, and what the model is
@@ -1081,7 +1108,7 @@ fn servers(service: Service) -> &'static [Writer] {
         ACT
     } else if service == SCHEDULE_CALL {
         pai_schedule::client::SERVER
-    } else if service == GATE_ASK_STOP {
+    } else if [GATE_ASK_STOP, GATE_MUTE].contains(&service) {
         GATE
     } else if service == WORK_TOLD || service == FORGET_SESSIONS {
         pai_msgs::TasksProgress::WRITERS
@@ -1098,8 +1125,8 @@ impl BusActors {
             // How the words went is told on `robot/outcome` and `act/progress`: no result is read here.
             let client = pai_bus::action::Client::asking_private(
                 &self.bus,
-                "voice/say",
-                "pai_msgs/Say",
+                pai_msgs::SAY_ACTION,
+                pai_msgs::SAY_TYPE,
                 crate::bus_door::SOURCE,
             )
             .map_err(|error| code(&error))?;
@@ -1188,6 +1215,7 @@ impl BusActors {
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
+            "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             "tasks/forget_sessions" => {
                 private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)

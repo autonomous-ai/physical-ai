@@ -8,6 +8,7 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`look`](#look) | talk, thinking, agent | with what came of it |
 | [`light`](#light) | talk, thinking, agent | as it begins |
 | [`stop`](#stop) | talk, thinking, agent | with what came of it |
+| [`go_to_sleep`](#go_to_sleep) | talk | as it begins |
 | [`see`](#see) | talk, thinking, agent | with what came of it |
 | [`remember_face`](#remember_face) | talk | with what came of it |
 | [`forget_face`](#forget_face) | talk | with what came of it |
@@ -32,13 +33,13 @@ For talk and thinking:
 
 Make one or more of your own moves, in order. stand, lower and sit set your height.
 
-- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+- `moves`: a list of object.
 
 For agent:
 
-Make one or more of your own moves, in order. stand, lower and sit set your height; stand is the height a person asked you to have, when one did.
+Make one or more of your own moves, in order, each with its light. stand, lower and sit set your height; stand is the height a person asked you to have, when one did. The others are the moves status tells with of: moves.
 
-- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+- `moves`: a list of object.
 
 ## `look`
 
@@ -89,6 +90,14 @@ End what you say and do, or a piece of work.
 For thinking and agent:
 
 End what you asked for yourself.
+
+It takes nothing.
+
+## `go_to_sleep`
+
+Done by `pai-gate`.
+
+Go to sleep yourself, because somebody tells you to, in whatever words. Only this puts you to sleep: call it before you say a word about it. With words alone you stay awake, and go on hearing and seeing. How they wake you comes back with it: tell them so in your good night.
 
 It takes nothing.
 
@@ -232,9 +241,17 @@ Hand over a skill, or longer work: research, writing, code.
 
 Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
 
+For talk and thinking:
+
 Look up what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about you and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.
 
 - `of`: `accounts`, `computer`, `usage_reports`, `settings`. accounts: their linked accounts; computer: their computers and the agents on them; usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, volume, voice, language.
+
+For agent:
+
+Look up the moves you can make, and what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about you and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.
+
+- `of`: `accounts`, `computer`, `usage_reports`, `settings`, `moves`. accounts: their linked accounts; computer: their computers and the agents on them; usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, volume, voice, language; moves: the names move takes.
 
 ## `set_setting`
 
