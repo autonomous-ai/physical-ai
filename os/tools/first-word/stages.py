@@ -16,7 +16,7 @@ def rows(R,t):
             except ValueError: continue
             if r.get("payload_b64"): yield r["header"]["at_unix_ms"],json.loads(base64.b64decode(r["payload_b64"]))
 def q(x,p): x=sorted(x); return x[min(len(x)-1,int(p*len(x)))] if x else None
-E={};F={};V={};D={};Y=[];S=[];K={};span=[]
+E={};F={};V={};D={};A={};N0={};Y=[];S=[];K={};span=[]
 for R in sys.argv[1].split(","):
     ts=[]
     for t,m in rows(R,"hearing_turn"):
@@ -28,13 +28,15 @@ for R in sys.argv[1].split(","):
     for t,m in rows(R,"call_verdict"):
         if m.get("settled"): V.setdefault(m["line"],(t,(m.get("called") or {}).get("open"),(m.get("called") or {}).get("why")))
     for t,m in rows(R,"mind_decision"):
-        if m.get("cause")=="line" and m.get("said"): D.setdefault(m["cause_id"],t)
+        if m.get("cause")=="line" and m.get("said"): D.setdefault(m["cause_id"],t); N0.setdefault(m["cause_id"],m["id"])
+    for t,m in rows(R,"robot_outcome"):
+        if m.get("who")=="voice" and m.get("what")=="say" and (m["outcome"]=="did" or (m.get("heard") or 0)>0): A.setdefault(m["cause"],[]).append(t-(m.get("took_ms") or 0))
     was=None
     for t,m in rows(R,"voice_state"):
         if m["state"]=="speaking" and was!="speaking": S.append(t)
         was=m["state"]
     span.append((min(ts),max(ts)))
-S.sort(); out=[]; skip=collections.Counter()
+S.sort(); lost=[]; out=[]; skip=collections.Counter()
 for L in sys.argv[2].split(","):
     for l in open(L):
         c=json.loads(l)
@@ -45,11 +47,14 @@ for L in sys.argv[2].split(","):
             if not own: skip["no line taken for the lamp"]+=1; continue
             k=max(own,key=lambda k:E[k]); t=E[k]; d=D.get(k); i0=bisect.bisect_left(S,max(e-200,t-200)); sp=S[i0] if i0<len(S) and S[i0]<z+3000 else None
             if t<e-300: skip["line ended before the last word"]+=1; continue
-            if not sp or not d: skip["no word of an answer"]+=1; continue
+            if not d: skip["no word of an answer"]+=1; continue
+            if N0[k] not in A: skip["answer ready, never heard"]+=1; lost.append(c["id"]); continue
+            if not sp: skip["no sound found"]+=1; continue
             out.append((os.path.basename(os.path.dirname(L)),c["id"],t-e,max(F.get(k,t),V[k][0])-t,d-max(F.get(k,t),V[k][0]),sp-d,sp-e,V[k][2]))
 N=["last word -> line over","line over -> words and yes","-> the talk has its answer","-> first sound","ALL"]
 for n,i in zip(N,range(2,7)):
     x=[o[i] for o in out]; print(f"{n:30} middle {q(x,.5):5} 25: {q(x,.25):5} 75: {q(x,.75):5} 90: {q(x,.9):5}")
 print(len(out),"calls; within 4 s",sum(o[6]<=4000 for o in out),"| left out",dict(skip))
+print("answer ready, never heard:",lost)
 print("slowest:",[(o[1],o[2:7],o[7]) for o in sorted(out,key=lambda o:-o[6])[:10]])
 if len(sys.argv)>3: json.dump(out,open(sys.argv[3],"w"))
