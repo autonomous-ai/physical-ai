@@ -4,6 +4,6 @@
  "row": "pai-attention",
  "scene": "made-attention",
  "machines": 3,
- "plays_each": 10,
- "first_seed": 1
+ "plays_each": 15,
+ "first_seed": 31
 }

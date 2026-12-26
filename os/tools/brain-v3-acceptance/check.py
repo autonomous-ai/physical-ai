@@ -5303,23 +5303,26 @@ def scene_made_attention(messages, report, args, requests):
             if not turns:
                 wrong.append("no turn or glance from attention")
     else:
-        two = next((m for m in looks if len(faces(m)) == 2), None)
-        # The scene supplies eyes/known for this face. WorldPerson.known
-        # instead uses the nearest face's familiarity score (world/src/view.rs).
-        track = "another0" if case["side"] == "right" else "scene0"
+        track = "scene0" if case["alone"] else "another0"
         known = [m for m in events(messages, "known") if m.payload.get("ref") == track]
-        identified = [m for m in on(messages, "world/state") if len(m.payload.get("people") or []) == 2
-                      and any(p.get("track") == track and p.get("person") for p in m.payload["people"])]
-        if not two or not known or not identified:
-            wrong.append("missing pair or familiar face")
+        identified = [m for m in on(messages, "world/state")
+                      if any(p.get("track") == track and p.get("person") for p in m.payload.get("people") or [])]
+        def looking(m):
+            return any(f.get("id") == track and f.get("facing") for f in faces(m))
+        first = next((m for m in looks if looking(m)), None)
+        done = next((m for m in looks if first and m.recv_us > first.recv_us and not looking(m)), None)
+        if not first or not done or not known or not identified:
+            wrong.append("missing arrival, end of look or recognition")
         else:
-            # The familiar face enters at x=.70 (right) or x=0 (centre).
-            right = case["side"] == "right"
-            new = [g for g in gazes if 0 <= g.recv_us - two.recv_us <= 6_000_000 and aimed(g)
-                   and (g.payload["face"]["x"] > .35) == right]
-            report.say("INFO", "arrival", f"two {two.n}, known {known[0].n}, new gaze {ns(new[:2])}, stranger away {case['away']}")
+            def on_new(g):
+                return aimed(g) and (case["alone"] or g.payload["face"]["x"] > .35)
+            new = [g for g in gazes if first.recv_us <= g.recv_us < done.recv_us and on_new(g)]
+            late = [g for g in gazes if g.recv_us >= done.recv_us + 9_000_000 and on_new(g)]
+            report.say("INFO", "arrival", f"first {first.n}, known {known[0].n}, looks {ns(new[:2])}, done {done.n}, late {ns(late[-2:])}")
             if not new:
-                wrong.append("no glance at the familiar arrival")
+                wrong.append("no glance at the familiar visitor")
+            elif late and not any(done.recv_us < g.recv_us < late[-1].recv_us and not on_new(g) for g in gazes):
+                wrong.append("kept following after the visitor looked away")
     one_case(report, f"{kind} | {n}", wrong, "noticed and aimed appropriately")
 
 

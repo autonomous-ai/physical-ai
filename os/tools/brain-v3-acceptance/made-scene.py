@@ -640,40 +640,49 @@ def arrivals(draw):
 
 
 def attention(seed):
-    """Isolate the attention program. No talk, look or gesture supplied by a model."""
+    """45 fresh moments for the 4-m attention program. The models supply no moves."""
     n = int(seed)
-    i, which = divmod(n - 1, 3)
-    when = 11 + i * .6
-    kind = ("leaves in view", "sound without a face", "familiar arrival")[which]
-    case = dict(kind=kind, number=n)
-    events = []
-    if which == 0:
-        side = ("left there", "right there", "", "left", "right", "left stays", "right stays", "", "left there", "right there")[i]
-        events.append((3, ("arrive " + side).strip()))
-        if i % 2:
-            events.append((5, "sit"))
-        events.append((when, "leave"))
-        case["side"] = side or "centre"
-    elif which == 1:
-        # The ears give no bearing. Five knocks, five voices with no words.
+    i, group = divmod(n - 31, 3)
+    t = 11.2 + .4 * i
+    side = ("left" if i % 2 == 0 else "right")
+    kind = ("leaves in view", "sound without a face", "familiar arrival")[group]
+    case = dict(kind=kind, number=n, side=side)
+    if group == 0:
+        # World-anchored target. The face moves across the picture as the head turns.
+        events = [(3, f"arrive {side} there")]
+        if i % 3 == 1:
+            events.append((6, "sit"))
+        elif i % 3 == 2:
+            events.append((4.4, "known " + ANA))
+        events += [(t, "leave"), (t + 10, "end")]
+    elif group == 1:
+        # Neither input has a bearing field.
         case["noise"] = "voice" if i % 2 else "knock"
+        case.pop("side")
         if i % 2:
-            events.append((when, "sound " + at(when + .6 + i * .2)))
+            events = [(t, "sound " + at(t + .6 + .2 * ((i + 1) // 2)))]
         else:
-            events.append((when, "knock"))
-            if i in (2, 6):
-                events.append((when + .6, "knock"))
+            events = [(t, "knock")]
+            if i in (2, 8, 12):
+                events.append((t + .4 + .1 * i, "knock"))
+        events.append((t + 10, "end"))
     else:
-        # No one talking. Either face can be the newcomer. Recognition follows the picture.
-        big = i in (1, 3, 5)
-        case.update(side="centre" if big else "right", away=i >= 6)
-        if big:
-            events += [(3, "another arrives"), (when, "arrive"), (when + .6, "known " + ANA)]
+        # The newcomer looks over for several seconds, then gets on with their
+        # work or leaves. Leave ten seconds to catch a head that keeps staring.
+        back = t + 4.8 + .4 * (i % 5)
+        alone = i < 5
+        case.update(alone=alone, away=i >= 10)
+        if alone:
+            events = [(t, f"arrive {side} there"), (t + .6, "known " + ANA), (back, "look away")]
         else:
-            events += [(3, "arrive"), (when, "another arrives"), (when + .6, "another known " + ANA)]
+            case["side"] = "right"
+            events = [(3, "arrive")]
             if case["away"]:
-                events.append((when - 1, "look away"))
-    events.append((when + 10, "end"))
+                events.append((t - 1, "look away"))
+            events += [(t, "another arrives"), (t + .6, "another known " + ANA), (back, "another leaves")]
+            if case["away"]:
+                events.append((back, "look back"))
+        events.append((back + 10, "end"))
     return events, [{"again": True, "say": "Okay."}], [case], None, [
         {"again": True, "first_ms": 500, "every_ms": 5, "say": "thought: paying attention\nactions: nothing"}]
 
