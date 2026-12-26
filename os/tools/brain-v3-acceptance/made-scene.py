@@ -544,6 +544,27 @@ def stops(draw):
     return events, turns, cases
 
 
+QUESTIONS = (("how tall is the Eiffel Tower", "Three hundred and thirty meters."), ("what is the capital of Peru", "Lima."),
+             ("how many legs has a spider", "Eight."), ("who painted the Mona Lisa", "Leonardo da Vinci."),
+             ("what is seven times eight", "Fifty six."), ("which planet is the biggest", "Jupiter."),
+             ("how far is the moon", "About three hundred and eighty thousand kilometers."), ("what do bees make", "Honey."))
+
+
+def beside(draw):
+    """Five questions, each with another voice in the room that begins before the answer is ready and goes on for 3 to 20 s: the lamp lets it
+    finish, and then the answer is said, whole and once. No word of it can be made out, so nobody takes it for the lamp's."""
+    lasts, asks = [3, 7, 10, 14, 20], draw.sample(QUESTIONS, 5)
+    draw.shuffle(lasts)
+    events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 13.0
+    for (question, answer), long in zip(asks, lasts):
+        after = draw.choice((0.1, 0.3, 0.5))
+        events += [(now, f"say Hey Lamp, {question}?"), (now + after, f"sound {at(now + after + long)}")]
+        turns.append({"when": question, "first_ms": 700, "say": answer})
+        cases.append({"question": question, "answer": answer, "sound_s": long, "after_s": after})
+        now += after + long + 14
+    return events + [(now, "end")], turns, cases
+
+
 def touches(draw):
     """Eight times a hand is laid on the lamp's head: three times early or late in an answer, once twice in one, twice at rest with somebody
     at the desk, once from the side with nobody in view, and once while it is muted."""
@@ -796,7 +817,7 @@ def arrivals(draw):
 
 
 KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):

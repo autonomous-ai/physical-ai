@@ -401,11 +401,31 @@ fn someone_talks(bus: &Bus) -> bool {
         .is_some_and(|view| view["someone_talking"] == true)
 }
 
+/// Whether another line than `answers` is open, or over with words and not judged yet: `pai-speak` lets whoever
+/// says it finish (`Desk::quiet`).
+fn anothers_line(bus: &Bus, answers: &str) -> bool {
+    let turn = (bus.latest(HearingTurn::TOPIC).ok().flatten())
+        .and_then(|told| Some((told.expired, told.parse::<HearingTurn>().ok()?)));
+    let Some((lapsed, turn)) = turn.filter(|(_, turn)| turn.line != answers) else {
+        return false;
+    };
+    match turn.state {
+        TurnState::GoesOn => false,
+        TurnState::Ended => {
+            let judged = (bus.latest(CallVerdict::TOPIC).ok().flatten())
+                .and_then(|told| told.parse::<CallVerdict>().ok())
+                .is_some_and(|verdict| verdict.settled && verdict.line == turn.line);
+            !lapsed && turn.words != Some(false) && !judged
+        }
+        _ => !lapsed,
+    }
+}
+
 /// The voice's turn once it is `ready`, one line at a time; none when `cancelled` first.
 fn its_turn<'a>(
     turn: &'a Mutex<()>,
     cancelled: &AtomicBool,
-    ready: impl Fn() -> bool,
+    mut ready: impl FnMut() -> bool,
 ) -> Option<std::sync::MutexGuard<'a, ()>> {
     loop {
         if cancelled.load(Ordering::SeqCst) {
@@ -441,10 +461,9 @@ fn uttered(
     }
 }
 
-/// Says a talk whose last piece is in, once its turn comes. An answer's time to
-/// start is not judged here: the real voice begins with the first piece,
-/// which came in time. A remark waits for its moment as an exact line does
-/// ([`speak`]), until it is too late to begin.
+/// Says a talk whose last piece is in, once its turn comes. As `pai-speak` does, it begins none while somebody
+/// else's line is open or nobody knows yet for whom it was, and ends one unheard that had no moment to begin
+/// by its time. A remark waits for its moment as an exact line does ([`speak`]) too.
 fn speak_talk(
     talk: &Talk,
     ask: Option<&Ask>,
@@ -465,11 +484,15 @@ fn speak_talk(
     let turn = Arc::clone(&locked(&voices.state).turn);
     let late = || (talk.start_by).is_some_and(|by| pai_ipc::monotonic_us() >= by);
     let quiet = its_moment(ask, voices);
-    let ready = || !talk.remark || late() || quiet();
+    let mut moment = false;
+    let ready = || {
+        moment = !anothers_line(&voices.bus, &talk.line) && (!talk.remark || quiet());
+        moment || late()
+    };
     let Some(_turn) = its_turn(&turn, cancelled, ready) else {
         return not_begun("cancelled", Some(0));
     };
-    if talk.remark && late() {
+    if !moment {
         return not_begun("expired", Some(0));
     }
     let mut topics = locked(&voices.talks);
