@@ -438,6 +438,7 @@ mod tests {
             "attention",
             "learn",
             "posture",
+            "setup",
             "tasks",
         ];
         assert_eq!(here(), core);
@@ -483,6 +484,10 @@ mod tests {
             "name",
             "controls",
             "ears",
+            "eyes",
+            "memory",
+            "schedule",
+            "light",
         ] {
             let text = read(unit);
             let has = |line: &str| text.lines().any(|had| had == line);

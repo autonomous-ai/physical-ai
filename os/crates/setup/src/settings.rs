@@ -50,7 +50,10 @@ pub fn run(bus: &Bus, config: &Config, by_default: bool) -> io::Result<()> {
         pai_msgs::WATCHING_DESK => watch(&config.consent, by_default, value == "on"),
         _ => speak(bus, config, name, value),
     };
+    // `pai-health` misses it: without the yeses the lamp looks at nobody.
+    let mut well = pai_ipc::well::Well::on(bus, SOURCE)?;
     while !yeses.over() {
+        well.turn();
         if let Some(call) = asks.recv(WAIT)? {
             let answer = answered(&call.body, &keep);
             if let Err(error) = asks.reply(call, answer) {

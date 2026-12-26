@@ -22,8 +22,8 @@ ConditionPathExists=/var/lib/lampos-update/state.json
 # A41), so the app's first system.info as the lamp starts never says `en` for want of it.
 After=network-online.target pai-actions.service pai-setup-language.service
 Wants=network-online.target
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): the app can't reach the lamp while it is gone.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

@@ -329,7 +329,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
         }
         "product/pai-light.service" => {
-            Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
+            Some("f60ca64e5b6b8083250e4fc3c49f8ead0ef4976608bbe4a1fd187f45f5505a5a")
         }
         "product/pai-learn.service" => {
             Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
@@ -430,7 +430,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // unit and its replacement.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "a5b3ad5c2067dfdd4196a2039afe8fb5717708115634e4c00d3cff14ec066a48",
+            "21a2a67d480a1187f22ca9ed9ddaf5bbe70b264d2add97575e1caaee09b22ade",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -1113,7 +1113,22 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "product/pai-health.service",
         " --expect air",
-        " --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light",
+        " --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light --expect setup",
+    ),
+    (
+        "product/pai-eyes.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody is seen while they are gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-schedule.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): no reminder comes while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): the app can't reach the lamp while it is gone.\nStartLimitIntervalSec=0\n",
     ),
 ];
 
