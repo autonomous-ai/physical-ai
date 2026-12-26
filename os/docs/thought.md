@@ -735,6 +735,10 @@ reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
 reminder as soon as it guessed that the time was over.
 
+**Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean
+they might harm themselves. Your body keeps still beside them.` Told with each moment as long as `pai-mind`'s care hold holds, and the
+rows of such a step have no words (`withheld`: `care`).
+
 ## `thought/step`
 
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per

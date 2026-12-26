@@ -416,6 +416,39 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
+/// That somebody is in need is passed on for as long as the talk says so and lives, and is no skill's to
+/// know (contract 0.339).
+#[test]
+fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let says = |run: &mut Replay, at: u64, in_need_us: Option<u64>| {
+        run.feed(
+            Input::Talk,
+            "mind",
+            at,
+            json!({"at_us": at, "in_need_us": in_need_us}),
+        );
+    };
+    let told = |run: &mut Replay, at: u64| {
+        run.world.view(at, false).signals.unwrap().in_need_us == Some(5)
+    };
+    assert!(!told(&mut run, T0));
+    says(&mut run, T0, Some(5));
+    assert!(told(&mut run, T0) && told(&mut run, T0 + 3 * s));
+    assert!(!told(&mut run, T0 + 3 * s + MS), "the mind is gone");
+    says(&mut run, T0 + 4 * s, Some(5));
+    let bytes = serde_json::to_vec(&run.world.view(T0 + 4 * s, false)).unwrap();
+    let left = pai_msgs::WorldView::for_skills("world/state", &bytes);
+    assert!(
+        !String::from_utf8(left.to_vec())
+            .unwrap()
+            .contains("in_need")
+    );
+    says(&mut run, T0 + 5 * s, None);
+    assert!(!told(&mut run, T0 + 5 * s));
+}
+
 /// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
 /// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
 #[test]
