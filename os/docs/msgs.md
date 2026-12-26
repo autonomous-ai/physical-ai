@@ -315,14 +315,14 @@ the coordinated opt-in across Controls, Voice and Ears.
 
 `privacy_topics()` declares two new topics, separate from the original
 seventeen. Only Voice's selected privacy worker publishes `voice/privacy`;
-only Voice's service run as root writes `voice/camera_permit`, and the eyes take it from nobody else
+only Voice's service run as root writes `voice/camera_permit`, and its readers take it from nobody else
 (`CameraPermit::WRITERS`, checked by the kernel's naming of each sender:
 [bus.md](bus.md), "Writers checked").
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `MicrophonePrivacy` | `voice/privacy` | latest | 10 / 50 ms | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
-| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
+| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes go by `gate/senses` now, and `pai-thought` and `pai-world` still read this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
 
 Version 1 of `pai_msgs/MicrophonePrivacy` carries a publication `ClockStamp`,
 16-character hexadecimal Bus `session_id`, 32-character hexadecimal
@@ -769,7 +769,7 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `WorldEvent` | `world/events` | event | none / none | `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in [world.md](world.md)), `at_us`, `ref` (null when none). Each also shows in the kept state |
 | `WorldDoing` | `world/doing` | latest | 1 s / 3 s | What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when cleared), `sure` (0 to 1), `since_s`. Written by `pai-world` while `humans/doing_now` is fresh (15 s at most) and the seen-activity yes holds, cleared at once when either ends. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`) |
 | `WorldHappened` | in `world/state`, as `happened` | | | What happened, each once and in order, with the words (contract 0.149): `n`, the last number given, `picture.at_us`, when the newest picture was taken, and `entries`, at most 64, each `{n, kind, at_us, since_us, ref}` with `heard`, `judged`, `said` or `went` as its kind says. It stays on the lamp |
-| `GateSenses` | `gate/senses` | latest | 1 s / 3 s | Whether the senses may take anything in: `open`, `why` (always when shut) |
+| `GateSenses` | `gate/senses` | latest | 500 ms / 1.5 s | Whether the senses may take anything in: `open`, `why` (always when shut) |
 | `GateHold` | `gate/hold` | latest | 1 s / 3 s | What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hold), `why` (always when any; `maybe_stop` with `move`: the lamp may have been told to stop, contract 0.67). Readers ask `holds(act, output)`: only the lamp's own acts are ever held; what is owed or a person asked never is, and every act the mind calls in answer to a person's line is a person's (contract 0.9) |
 | `GateStop` | `act/request` (0.151) | event | said once / 3 s held | A person's stop, as `pai-gate` alone asks it, an `ActRequest` of kind `stop` (`GateStop::asks`, `GateStop::of`; contract 0.57): `id`, `by` (`said`: a line `pai-mind` judged a stop; `touch`: a press the controls read as one), `at_us` (when the gate took it), `said_us` (0.122: when the person asked, never later). Every actor ends what it has under way, and `pai-body` stops the motors on it at once, from `pai-gate.service` alone (`GateStop::WRITERS`); `gate/hold` holds `all` for 3 s after it |
 | `GateAskStopRequest` | `gate/ask_stop/request` | event | none / none | The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. `line`, and `said_us`, when that line ended. Private, as it names who may ask; no words |
