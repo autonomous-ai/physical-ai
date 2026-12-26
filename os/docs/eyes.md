@@ -1748,8 +1748,11 @@ this room" until someone asks to be recognised.
   voice could keep one beside the faces, for sending a mail in the owner's name
   ([same-voice.md](same-voice.md)). Nothing makes one or goes by one since only
   `pai-mind` answers, so the eyes remove `owner-voice.json` and
-  `owner-voice.json.new` as they start (`who::clear_old_voice_print`), and the
-  journal says so once.
+  `owner-voice.json.new` (`old_print.rs`), and the journal says so once. They
+  wait until the build is on the lamp to stay: `lamp-update` said the end of a
+  round that came while they ran, with this build switched to or already right
+  (`update/status`). Before that the lamp may still go back to one that reads
+  the print. Without such a file they don't read that topic.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/pai-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with

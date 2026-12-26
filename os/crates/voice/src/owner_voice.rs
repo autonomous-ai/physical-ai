@@ -1431,7 +1431,7 @@ mod tests {
         let allowed = [
             deployed,
             // The eyes clear what an earlier build left.
-            "crates/eyes/src/who.rs",
+            "crates/eyes/src/old_print.rs",
             "crates/voice/src/owner_voice.rs",
             "crates/setup/fixtures/reset-plan-product.json",
             "crates/setup/fixtures/reset-plan-example.json",

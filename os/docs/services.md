@@ -251,7 +251,7 @@ Wiped:
   service is forgotten.
 - **The owner's voice print** (`/var/lib/pai-eyes/owner-voice.json`,
   same-voice.md, "The owner's voice print") is no token. Nothing makes one or
-  goes by one any more, and the eyes remove an old one as they start; the reset
+  goes by one any more, and the eyes remove an old one once the update is final; the reset
   plan still names it.
 - **Factory reset:** `/var/lib/pai-services` is one of the reset plan's
   paths (`crates/setup/fixtures/reset-plan-product.json`, hash added to

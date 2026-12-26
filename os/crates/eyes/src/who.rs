@@ -552,22 +552,6 @@ pub(crate) enum RepairStep {
     SyncDirectory,
 }
 
-/// The print of the owner's voice that the old voice kept beside the faces, and its half-written copy:
-/// gone, and whether there was one. It was for sending a mail in the owner's name. Nothing makes one or
-/// goes by one since only `pai-mind` answers, and nothing that forgets a person could tell of it, so it
-/// isn't kept.
-pub fn clear_old_voice_print(people: &Path) -> io::Result<bool> {
-    let mut there = false;
-    for name in ["owner-voice.json", "owner-voice.json.new"] {
-        match std::fs::remove_file(people.with_file_name(name)) {
-            Ok(()) => there = true,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(there)
-}
-
 /// The people the lamp was asked to remember, in one file of mode 0600.
 pub struct People {
     path: PathBuf,
@@ -3805,24 +3789,6 @@ fn valid(people: &[Person]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_old_print_of_a_voice_goes_and_the_faces_stay() {
-        let people = file("old-voice-print");
-        let folder = people.parent().unwrap();
-        assert!(!clear_old_voice_print(&people).unwrap(), "none there");
-        for name in ["people.json", "owner-voice.json", "owner-voice.json.new"] {
-            std::fs::write(folder.join(name), "{}").unwrap();
-        }
-        assert!(clear_old_voice_print(&people).unwrap());
-        let left: Vec<_> = std::fs::read_dir(folder).unwrap().collect();
-        assert_eq!(left.len(), 1);
-        assert!(people.exists());
-        assert!(!clear_old_voice_print(&people).unwrap(), "gone already");
-        // One that can't be removed is said.
-        std::fs::create_dir(folder.join("owner-voice.json")).unwrap();
-        assert!(clear_old_voice_print(&people).is_err());
-    }
 
     #[test]
     fn a_remember_kept_is_recognised_at_the_next_look_and_then_every_two_seconds() {
