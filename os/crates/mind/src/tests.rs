@@ -9748,10 +9748,15 @@ async fn a_long_answer_is_said_whole_in_pieces_until_it_is_cut() {
 
 /// A story of three sentences, told in a room where a person's tea is ready as its first one ends.
 fn a_story_with_the_tea_ready(beside: bool) -> (InARoom, &'static str, &'static str) {
-    a_story_told(beside, false)
+    a_story_told(beside, false, None)
 }
 
-fn a_story_told(beside: bool, cut_by_them: bool) -> (InARoom, &'static str, &'static str) {
+/// The same: `cut_by_them` in the moment it makes room, `then` is the model's next turn.
+fn a_story_told(
+    beside: bool,
+    cut_by_them: bool,
+    then: Option<Turn>,
+) -> (InARoom, &'static str, &'static str) {
     let (first, rest) = (
         "The boat left the harbour. ",
         "[nod] It sailed all night. Then a whale sang.",
@@ -9769,7 +9774,8 @@ fn a_story_told(beside: bool, cut_by_them: bool) -> (InARoom, &'static str, &'st
         heard: Some(22),
         ..Stage::default()
     });
-    let model = Scripted::new(vec![Turn::says(&[first, rest])]);
+    let told = std::iter::once(Turn::says(&[first, rest]));
+    let model = Scripted::new(told.chain(then).collect());
     let (room, kept) = (Arc::new(room), Arc::new(Kept::default()));
     let mind = Mind::new(model.clone(), room.clone(), kept.clone(), stage.clone());
     ((mind, model, room, stage, kept), first, rest)
@@ -9824,6 +9830,45 @@ async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
     assert!(just_said.whole && just_said.text.ends_with("a whale sang."));
 }
 
+/// What the story made room for may be the lamp's own to say, "I'm being updated": its words are found
+/// and said while the story waits, which a remark isn't while an answer is said (contract 0.314).
+#[tokio::test]
+async fn a_part_of_the_lamp_says_its_own_in_the_room_a_story_made() {
+    let own = Turn::says(&["I'm being updated, back soon."]);
+    let ((mind, _, room, stage, _), ..) = a_story_told(true, false, Some(own));
+    let asked: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "update-7-1", "what": "you are being updated"}))
+            .unwrap();
+    let part = async {
+        while stage.said.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert!(mind.speaking_aloud(), "the story is being said");
+        while stage.unsaid.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let told = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+        assert!(told.said, "{:?}", told.quiet);
+        assert_eq!(stage.said.lock().unwrap().len(), 2);
+        room.beside.store(false, Ordering::SeqCst);
+    };
+    let story = mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2));
+    let (heard, ()) = tokio::join!(story, part);
+    assert!(heard.expect("answered").decision.said);
+    let said = stage.said.lock().unwrap().clone();
+    let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
+    assert_eq!(
+        words[1..],
+        [
+            "I'm being updated, back soon.",
+            "It sailed all night. Then a whale sang."
+        ]
+    );
+    assert_eq!(mind.making_room.load(Ordering::SeqCst), 0);
+    assert!(!mind.speaking_aloud());
+}
+
 /// An answer to words that may mean harm is said in one: the tea waits for its end.
 #[tokio::test]
 async fn an_answer_to_words_of_harm_makes_no_room() {
@@ -9852,7 +9897,8 @@ async fn an_answer_that_a_place_to_turn_is_to_follow_makes_no_room() {
     assert_eq!(said[0].1.matches(&place).count(), 1, "{said:?}");
 }
 
-/// What waits is what a person asked for in another way than the line answered now. `act/now` shows that
+/// What waits is what a person asked for in another way than the line answered now, or what a part of the
+/// lamp has to say. `act/now` shows that
 /// line's answer too, under the line's own id, and one the lamp still owes an answer: neither waits.
 #[test]
 fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
@@ -9897,6 +9943,13 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     assert!(!beside("h-1.2-3", &part, &[&remark]));
     assert!(beside("h-1.2-3", &story, &[&tea]));
     assert!(beside("h-1.2-3", &tea, &[]), "it is being told");
+    // A part of the lamp has something to say: by who asks, as nobody's line asked for it.
+    let update = ActHeld {
+        from: ActFrom::Part,
+        ..held("update-7-1", None)
+    };
+    assert!(beside("h-1.2-3", &story, &[&update]));
+    assert!(beside("h-1.2-3", &update, &[]), "it is being told");
     let owed = held("h-1.2-9", Some("h-1.2-9"));
     assert!(!beside("h-1.2-9", &owed, &[]));
 }
@@ -9984,7 +10037,7 @@ async fn a_story_that_made_room_ends_with_a_newer_line_and_else_goes_on() {
     assert_eq!((cut.heard, cut.unheard), (22, false));
 
     // So it does when they cut it in the moment it made room.
-    let ((mind, _, _, stage, _), ..) = a_story_told(true, true);
+    let ((mind, _, _, stage, _), ..) = a_story_told(true, true, None);
     mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2))
         .await;
     assert_eq!(stage.said.lock().unwrap().len(), 1);

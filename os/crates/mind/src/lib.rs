@@ -921,7 +921,8 @@ pub trait Senses: Send + Sync + 'static {
         Vec::new()
     }
     /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it,
-    /// by `pai-act`'s word (`act/now`): never by default, or once it is gone.
+    /// or what a part of the lamp has to say (`from: "part"`: "I'm being updated"), by `pai-act`'s word
+    /// (`act/now`): never by default, or once it is gone.
     fn asked_beside(&self, _line: &str) -> bool {
         false
     }
@@ -1024,6 +1025,8 @@ pub struct Mind {
     newest_start: AtomicU64,
     /// How many answers are being said by the mind's own asks ([`aloud`]).
     aloud: AtomicU64,
+    /// How many of those have made room for what waited, and say nothing until it is over.
+    making_room: AtomicU64,
     /// One of those at a time.
     aloud_turn: tokio::sync::Mutex<()>,
     /// The lines with no answer heard yet.
@@ -1520,6 +1523,7 @@ impl Mind {
             newest: AtomicU64::new(0),
             newest_start: AtomicU64::new(0),
             aloud: AtomicU64::new(0),
+            making_room: AtomicU64::new(0),
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
