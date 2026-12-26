@@ -188,7 +188,7 @@ pub struct HeadFelt {
     pub since_us: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AtDesk {
     pub state: Activity,
     /// Since when, to the second the eyes give it in.
