@@ -335,7 +335,8 @@ fn a_gate_that_says_nothing_any_more_is_shut() {
     let message = room.lines.recv(Duration::from_secs(5)).unwrap().unwrap();
     let over: HearingLine = message.parse().unwrap();
     assert!(over.r#final && over.words.is_none());
-    assert!(since.elapsed() > Duration::from_millis(2_000));
+    assert!(since.elapsed() > Duration::from_millis(700));
+    assert!(since.elapsed() < Duration::from_millis(2_500));
 }
 
 #[test]

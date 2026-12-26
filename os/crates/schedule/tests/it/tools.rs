@@ -471,6 +471,54 @@ fn a_one_time_reminder_moved_with_no_day_stays_on_its_date() {
     );
 }
 
+/// Set for after midnight and moved to this evening, it needs its day said: without one it stays on its
+/// date and comes a day late (the virtual lamp, 26 Dec). So the tool asks for the day: while it could be
+/// left out, the talk's model gave it in 0 of 20 such moves; asked for, in 19 of 20.
+#[test]
+fn one_set_for_after_midnight_is_moved_to_this_evening_by_its_day() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let date = |told: &Value| told["result"]["local"].as_str().unwrap()[..10].to_owned();
+    let zone = "Asia/Ho_Chi_Minh";
+    let today = date(&actions.call(
+        "set_reminder",
+        json!({"text":"Lock up","time":"23:00","day":"today","zone":zone}),
+    ));
+    let set = actions.call(
+        "set_reminder",
+        json!({"text":"Drink water","time":"00:28","zone":zone}),
+    );
+    assert_ne!(date(&set), today, "{set}");
+    let stays = actions.call(
+        "move_reminder",
+        json!({"text":"drink water","time":"23:29"}),
+    );
+    assert_eq!(date(&stays), date(&set), "no day: its own date, {stays}");
+    let comes = actions.call(
+        "move_reminder",
+        json!({"text":"drink water","time":"23:29","day":"today"}),
+    );
+    assert_eq!(date(&comes), today, "{comes}");
+    let told = catalog()
+        .into_iter()
+        .find(|tool| tool.name == "move_reminder")
+        .and_then(|tool| tool.parameters)
+        .unwrap();
+    assert_eq!(told["required"], json!(["time", "day"]));
+    // For one that repeats the day changes nothing.
+    actions.call(
+        "repeat_reminder",
+        json!({"text":"Plants","time":"08:00","every":"daily","zone":zone}),
+    );
+    let daily = actions.call(
+        "move_reminder",
+        json!({"text":"plants","time":"07:30","day":"today"}),
+    );
+    assert_eq!(daily["result"]["moved"], true, "{daily}");
+    assert_eq!(daily["result"]["repeat"], "daily", "{daily}");
+    assert_eq!(daily["result"]["clock"], "07:30", "{daily}");
+}
+
 /// #8840: a weekly reminder moved by its id keeps its weekday and its zone.
 #[test]
 fn a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone() {
@@ -587,6 +635,26 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     );
     let list = setup.call("list_reminders", json!({}));
     assert_eq!(texts(&list), ["Go home", "Go home"], "both stay: {list}");
+}
+
+/// "Set a tea timer.", "Remind me to call my mum.": the call may come without a length or a time, so
+/// none is made up, and what comes back says to ask for it.
+#[test]
+fn a_timer_without_a_length_or_a_reminder_without_a_time_is_not_set_and_asks_for_it() {
+    let script = Script::new(vec![]);
+    let actions = script.actions();
+    for (name, code, ask) in [
+        ("set_timer", "no_length", "for how long"),
+        ("set_reminder", "no_time", "what time"),
+    ] {
+        let reply = actions.call(name, json!({"text": "tea"}));
+        assert_eq!(
+            (&reply["ok"], &reply["code"]),
+            (&json!(false), &json!(code))
+        );
+        let told = reply["error"].as_str().unwrap();
+        assert!(told.contains("is set") && told.contains(ask), "{told}");
+    }
 }
 
 #[test]

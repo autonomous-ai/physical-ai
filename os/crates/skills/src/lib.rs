@@ -10499,8 +10499,12 @@ impl Engine {
         if topic == Speech::TOPICS[0]
             && let Some(text) = value["text"].as_str()
         {
-            self.heard
-                .piece(text, value["finished"].as_bool().unwrap_or(true), now_us);
+            self.heard.piece(
+                value["request"].as_u64(),
+                text,
+                value["finished"].as_bool().unwrap_or(true),
+                now_us,
+            );
         }
         let lifespan_us = expires_ms
             .or((topic == Faces::TOPIC).then_some(FACE_LIFESPAN_MS))
@@ -12248,16 +12252,22 @@ struct Heard {
     at_us: Option<u64>,
     /// Its newest piece was the last: the next begins another.
     finished: bool,
+    /// Which line it is of, when the piece said: each piece of one has all its words so far.
+    line: Option<u64>,
 }
 
 impl Heard {
     /// A piece: added to what was heard, which begins again after a piece
     /// that finished it, or after one that waited more than 20 s for more.
-    fn piece(&mut self, text: &str, finished: bool, now_us: u64) {
+    fn piece(&mut self, line: Option<u64>, text: &str, finished: bool, now_us: u64) {
         let stale = self
             .at_us
             .is_some_and(|at| now_us.saturating_sub(at) > HEARD_WITHIN_US);
-        if self.finished || stale || self.began_us.is_none() {
+        let same = line.is_some() && self.line == line;
+        self.line = line;
+        if same {
+            self.text.clear();
+        } else if self.finished || stale || self.began_us.is_none() {
             self.text.clear();
             self.finished = false;
             self.began_us = Some(now_us);

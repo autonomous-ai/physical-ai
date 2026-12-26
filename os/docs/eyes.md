@@ -126,44 +126,43 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
 
 ## When the camera is open
 
-Only while the voice service says so. `pai-voice serve`, when
-`PAI_EYES_PERMIT_SOCKET` is set (the product sets `voice/camera_permit`),
-says yes on the bus's `voice/camera_permit` (`pai_msgs::CameraPermit`,
-`{"allowed":true}`) twice a second while the microphone is permitted, and no
-(`{"allowed":false}`) once, at once, when it is not
-(`crates/voice/src/body_link.rs`, `EyesLink`). The eyes open the camera on
-the first yes and close it on a no or when no yes has come for 1.5 s. A mute
-(the switch, the button or a head put to sleep) tells the eyes no at once, as
-the voice's conversation ends and before anything is written about it, and so
-does any other end of that conversation (a fault, a stop): the camera closes
-on the mute, not 1.0 to 1.5 s after it (#1802). The no is a datagram to the
-eyes' subscriber that the voice never waits on, said at once and again twice,
-10 ms apart, from a thread of the voice's own, so one lost on a full queue
-still closes the camera at once; a yes said meanwhile
-stops the repeats, so no no ever follows a newer yes. With no
-eyes listening it is nothing. The journal marks it with `pai-voice: the eyes are
-told no at once: software mute` (or `head sleep`, `physical mute (privacy
-event)`, `physical mute (privacy gate)`), and the eyes' own `pai-eyes:
-camera closed: not permitted` marks the camera shut. A voice service killed
-outright says nothing, and the eyes close on the 1.5 s. The rule is the same
-as for its ears: the camera may look exactly while the microphone may
-listen.
+Only while the gate says so. `pai-gate` says on `gate/senses`
+(`pai_msgs::GateSenses`) whether the lamp's senses may take anything in: at
+once on a change, a shut three times 20 ms apart, and twice a second. The eyes
+open the camera on the first `open` and close it on a shut, or when the gate has
+said nothing for 1.5 s, the life of its word (`GateSenses::LASTS`;
+[brain-v3-contract.md](brain-v3-contract.md), "A person's
+mute, and what the senses may take"). What shuts the gate is the privacy
+slide, a slide that can't be read, a person's mute and a lamp put to sleep.
+A word of the gate's that can't be read is a shut. The eyes' `pai-eyes: camera
+closed: not permitted` marks the camera shut in the journal.
 
-Until #10152 the grant came as datagrams on the eyes' own socket,
-`/run/pai-eyes/permit.sock` (`{"camera":true}`, `{"camera":false}`), under the same check; the owner's strict rule puts
-all vision data on bus topics (#10152 c7726864919), so the socket is gone. A
-unit from before it still passes `--permit-socket` to the eyes, which is
-taken once and ignored, and still sets `PAI_EYES_PERMIT_SOCKET` to the
-socket's path, which the voice takes as before for "given eyes" and says once
-it no longer uses. The eyes subscribe as they start; after a start the camera
-opens with the voice's next yes, within 0.5 s. No unit in the
-repository names the socket (`no_unit_names_the_permit_socket`).
+Until 26 December 2026 the voice gave this grant on `voice/camera_permit`,
+from its own reading and the gate's. It still says that topic for its readers
+left (`pai-thought`, `pai-world`, `pai-bridge`). What is different now:
 
-**Only the voice service is heard there.** Any part in the bus's group
+- A voice that stops or starts again no longer closes the camera.
+- A gap in the microphone's sound no longer closes it: that is no privacy.
+- A gate that dies closes it after 1.5 s, as the voice's silence did. One stopped
+  on purpose says shut as it goes (`gate_stopping`). A slide closed within the
+  1.5 s after a crash is not seen: the voice read it itself.
+- With the controls gone, so that nobody reads the slide, the gate shuts after
+  1 s. The voice's own reading ran out after 50 ms.
+- On a lamp whose slide the voice alone reads (`PAI_PRIVACY_CONTROLS` unset) the
+  gate says `slide_elsewhere`, so the camera stays shut. No product lamp is one.
+
+Before #10152 the grant came as datagrams on the eyes' own socket,
+`/run/pai-eyes/permit.sock`. A unit from before it still passes
+`--permit-socket` to the eyes, which is taken once and ignored. The eyes
+subscribe as they start; after a start the camera opens with the gate's next
+word, within half a second. No unit in the repository names the socket
+(`no_unit_names_the_permit_socket`).
+
+**Only the gate is heard there.** Any part in the bus's group
 (`pai`: pai-skills, pai-cloud, pai-tasks' agents and the rest) and
 root can publish on any topic, so the eyes take the grant from its one
-writer only: they subscribe with `pai_msgs::CameraPermit::WRITERS`,
-`pai-voice.service` run as root (`pai_bus::Bus::subscribe_from`,
+writer only: they subscribe with `pai_msgs::GateSenses::WRITERS`,
+`pai-gate.service` run as `pai` (`pai_bus::Bus::subscribe_from`,
 [bus.md](bus.md), "Writers checked"). The kernel names each datagram's
 sender. The subscriber's socket passes credentials from before it is bound
 (`SO_PASSCRED`, `pai_bus::caller::bind_passing_credentials`), and each
@@ -178,7 +177,7 @@ up to 16 senders) is said once, by the bus in the eyes' journal, with
 numbers and a unit name only, never what it sent:
 
 ```
-pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: this reader takes pai-voice.service as root alone (1 refused so far)
+pai-bus: gate/senses: a message from pai-skills.service as uid 990 refused: this reader takes pai-gate.service as pai alone (1 refused so far)
 ```
 
 The topic's kept file (`latest`), which any group member can write, is never
@@ -186,23 +185,24 @@ read by the eyes: a grant comes only as a datagram. There is no switch:
 every lamp has the check, as it had on the socket (#10556). The check reads
 one small file in `/proc` per datagram, about two a second. Credentials are
 attached when the datagram is sent, but the unit is read when it is
-received. A voice that says no and is gone before the eyes read it names no
-unit, so that no is dropped and the camera closes on the 1.5 s. Only a stop
-that ends the process that fast can do this; a mute leaves the voice
-running. The eyes' unit must not hide other users' processes
+received. A gate that says shut and is gone before the eyes read it names no
+unit, so that word is dropped and the camera closes on the 1.5 s. So a gate that
+is stopped says its shut three times and stays 20 ms after each; a mute leaves
+the gate running. The eyes' unit must not hide other users' processes
 (`ProtectProc=invisible`), or no sender would be named and the camera would
 never open. Off Linux no sender is named, so nothing is heard. The simulator
 and the virtual lamp don't run pai-eyes; their stand-in eyes
-(`crates/sim/src/eyes.rs`) subscribe to `voice/camera_permit` with no writer
+(`crates/sim/src/eyes.rs`) subscribe to `gate/senses` with no writer
 list, since one user runs the whole virtual lamp. Tests name the sender
 themselves (`Bus::subscribe_from_naming`).
 
-From the voice's send to the eyes' permit changing, a yes or a no takes
+From the grant's send to the eyes' permit changing, measured on
+`voice/camera_permit`, a yes or a no took
 about 50 µs at p50 and 120 to 150 µs at p95 on the topic, against the
 socket's 12 to 22 µs and 30 to 110 µs (Linux in a container on an M-series
 Mac, release builds, 3 rounds of 500 each, `permit::tests::grant_latency`, a
 bench run by hand; #10152). The topic adds its header, the publisher's look
-at `subs/` (with each yes, as the voice says one every 0.5 s) and the
+at `subs/` and the
 subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
 eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
 kit's.
@@ -259,13 +259,13 @@ together after it)
 (`pace::tests`).
 
 **The camera still closes at once.** The sleep is the camera grant's own
-wait (`permit::Permit::wait`). Any grant the voice gives (a yes or a
-no), on `voice/camera_permit`, the one way a grant comes, ends
+wait (`permit::Permit::wait`). Any word of the gate (an open or a
+shut), on `gate/senses`, the one way a grant comes, ends
 it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
 it is heard, not at the sleep's end; and the sleep never outlasts the
-permission (`permit::Permit::remaining`), so one that runs out (the voice
+permission (`permit::Permit::remaining`), so one that runs out (the gate
 gone) closes the camera on time
-(`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`,
+(`permit::tests::the_loops_sleep_ends_when_the_gate_takes_the_camera_back`,
 `services::tests::a_no_on_the_service_ends_the_loops_sleep_at_once`).
 
 **What it costs:**
@@ -425,7 +425,7 @@ KiB at an asked side), marked it with the ask's id and kept it in
 - `{"look_full":ID}`, which a voice from before #10242 sent on the eyes'
   permit socket, asks nothing: that voice gets no still, and its look says
   the eye was shut. The socket itself is gone since #10152 (the grant is
-  `voice/camera_permit`, "When the camera is open").
+  `gate/senses`, "When the camera is open").
 - Nothing is written to `/run/pai-eyes/look.jpg` or
   `/run/pai-eyes/full-look.jpg`, and the full look's journal lines ("a
   full look: W by H, N bytes, the head waited for N ms, made in N ms", "no
@@ -3600,7 +3600,7 @@ product.
   every turn), never the bus. A no stops the counting at once: from that
   turn nothing is counted, written or said, and `humans/familiar` says
   `null` once, so mood and the world drop the level now, not after its
-  5 s. A yes lasts 3 s from its stamp, as the camera's grant does
+  5 s. A yes lasts 3 s from its stamp, as the camera's grant lasts 1.5 s
   (`permit::given_at`): a `pai-seen` that stopped or failed lets visits go
   within 3 s, and a yes that waited behind a newer no never undoes it.
   The numbers already kept stay as they are while off ("forget my face"
@@ -3963,7 +3963,7 @@ when `someone` or `someone_now` changes, each good for 3 s
 is at least 0.10 of the picture tall by its own height, before the
 picture's edge cuts it (`away::face_counts`): a far face it is
 unsure of, as the empty desk's evenings found them, is nobody; a voice is
-any line on `voice/heard`, which the eyes
+any line with words on `hearing/line`, which the eyes
 subscribe to as `eyes_presence`, timed by when the voice heard it. A sure
 body in view (both shoulders, `bodies::sure`) on `humans/bodies/tracked`,
 the eyes' own runs read back off the bus as `eyes_presence`, holds someone
@@ -4413,10 +4413,28 @@ and it is never said.
   89.4%, and the three-way call `false` of a face looking at the lamp on 16
   of its 483 looks (12 voted at once). Only the gaze's numbers and the vote are kept; no point,
   picture or angle is said or written.
-- **Who reads it.** Not the voice yet: its said-to-me rule reads no
-  `looking` (`speaking_faces`), so no line is held on it and every verdict
-  is as before (second-voice.md). A line held on it is its own later
-  change, measured per line on a lamp against both voice goals: laid over
+- **Who reads it.** A line's `faced` (`FacedLooks`, contract 0.141): one
+  look with the eyes on the lamp, from 1 s before the line to its end,
+  and where the eyes weren't read, the head's `facing`. Counted on the
+  same 180 photos, with the voice's 1,396 recorded line lengths laid over
+  them (lamp-vision-evals `data/look-at-lamp-20261215/scripts/faced_lines.py`):
+
+  | A line said while they | by the head alone | by the eyes, else the head |
+  |---|---|---|
+  | look at the lamp: `faced` | 99.7% | 99.2% (96.9% with the gaze model) |
+  | look away: `faced` all the same | 96.0% | 26.2% (28.4% with it) |
+
+  Photos on a display, not people: a person's eyes move within a line, and
+  that is still to be counted at a lamp.
+- **The world view** goes by the same (`Face::turned_to_lamp`): `facing_lamp`,
+  `people[].facing`, and `facing` and `facing_away` on `world/events`. So does
+  the question "was it said to the lamp?" (`pai-mind`), which reads those. Of
+  392 invented lines, in two rounds (core-loop-m2, #12964, 26 Dec), it left alone 169 of 192 lines
+  said to others (142 by the head), and took 188 of 200 said to the lamp for
+  its own (197 by the head): the 9 more were said with the eyes elsewhere.
+- **Who else.** The voice's said-to-me rule reads no
+  `looking` (`speaking_faces`), so no line is held on it (second-voice.md).
+  Measured per line, laid over
   lamp-6baf's photo stretches, real lines up to 6.7 s long would be held
   as looking away on 3.5% of those said looking at the lamp and 82% of
   those said looking away, with the hold on two or more looks read `false`
@@ -4596,7 +4614,7 @@ with the known face's id the eyes give with the name
   read open and shut only while shut looks are in the window.
 - **Only while a line is heard (`PAI_EYES_SPEAKING_HEARD=on`; off unless
   set, on in the product since #9157's switch-on).** With `PAI_BUS=on` the eyes subscribe to
-  the voice's lines (`voice/heard`) and keep `mesh::Heard`: for the speaking
+  the voice's lines (`hearing/line`) and keep `mesh::Heard`: for the speaking
   read a line is heard from its first words until 2 s after it is finished,
   and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
   a line whose end was lost stops counting at once, not after the mesh
@@ -4608,7 +4626,7 @@ with the known face's id the eyes give with the name
   sends no piece to come late), and the voice restarting or its topic going
   silent clears it. It needs
   `PAI_EYES_SPEAKING=on` and `PAI_BUS=on` (without either it is said once
-  at start and nothing changes), and a `voice/heard` the eyes cannot read is
+  at start and nothing changes), and a `hearing/line` the eyes cannot read is
   said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
   reads `no` (`not_heard`), whichever read gave it. While one is heard, a
   meshed window is `yes` when the look-to-look score says so or the lips
@@ -4638,7 +4656,7 @@ with the known face's id the eyes give with the name
   ([row-10098-lines.txt](verification/attention-live-20261210/product-path-20261211/row-10098-lines.txt)).
   - **The voice's own detector too (`PAI_EYES_HEARD_ACTIVITY=on`;
     on in the product since #9157's switch-on).** The product voice
-    says a line on `voice/heard` only once it is finished (lamp-6baf, 9 Dec:
+    says a line on `hearing/line` only once it is finished (lamp-6baf, 9 Dec:
     430 of 430 messages in two look runs, no piece), so the gate above would
     open after the words. With this on as well, each `speaking` mark of a
     request on `voice/activity` opens its line (`Heard::activity`), for the
@@ -4648,7 +4666,7 @@ with the known face's id the eyes give with the name
     the voice can give a late transcript the next turn's number), and the
     voice restarting clears the finished requests with the line. A
     `voice/activity` the eyes cannot read is said once, and the lines come
-    from `voice/heard` alone.
+    from `hearing/line` alone.
   - **HEARD_SPAN with the Light-ASD veto (`PAI_EYES_SPEAKING_SPAN=on`;
     on in the product since #9157's switch-on).** The climb's best rule so far, live. The
     voice's line by its speech marks (`Heard::span`) runs from a request's
@@ -4708,7 +4726,7 @@ with the known face's id the eyes give with the name
     `the_spans_start_is_the_earlier_of_the_two_sources`,
     `both_sources_on_do_not_clobber_each_other`.
     With the eyes' own detector on, the look's own thread reads neither
-    `voice/heard` nor `voice/activity`, so `Heard`'s voice line is never fed
+    `hearing/line` nor `voice/activity`, so `Heard`'s voice line is never fed
     there: with `PAI_EYES_HEARD_ACTIVITY` on, as SPAN's voice line needs, the
     detector's thread, which reads every `voice/activity` mark, keeps the
     voice's lines too (`Spans::voice_line_mark`: each request's from its first
@@ -4883,7 +4901,7 @@ with the known face's id the eyes give with the name
   product since #9157's switch-on, its model named at the path
   `models.json` places it).**
   The line gate above opens on the
-  eyes' own spans of speech sound instead of `voice/heard`
+  eyes' own spans of speech sound instead of `hearing/line`
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
   and SHA-256, at `/opt/pai/eyes/models/silero_vad_16k_op15.onnx` or
   `PAI_EYES_SPEECH_OWN_MODEL`), computed here from the file's own numbers
@@ -4924,7 +4942,7 @@ with the known face's id the eyes give with the name
   0.2 s past that window's end (`GAP_US`, after which the detector's thread
   ends it anyway), so a look asked while the talk goes on is in the line and
   one in a pause is not until the talk comes back. A model or bus that
-  cannot be had is said once and the gate reads `voice/heard`, as without
+  cannot be had is said once and the gate reads `hearing/line`, as without
   the switch. The sound is in memory only, at most 160 ms of it at a time
   (the windows waiting for their burst of 4 and the samples not yet in a
   window, in a buffer of 2,560 samples; one 32 ms window before #10240),
@@ -5963,10 +5981,10 @@ outlast the 1.5 s permission, or the permission can be taken back while it
 blocks: so the permission is checked again as soon as the open returns, and a
 camera opened without it is closed at once, before any frame is read, kept or
 published. A blocked open is not interrupted; it is closed when it returns.
-The voice's grant (`voice/camera_permit`) is heard all the while by a thread
+The gate's grant (`gate/senses`) is heard all the while by a thread
 of its own (`crates/eyes/src/permit.rs`), whose subscriber passes over every
-datagram not from `pai-voice.service` run as root ("When the camera is
-open"). Each yes counts from when the voice gave it, by its header's stamp
+datagram not from `pai-gate.service` run as `pai` ("When the camera is
+open"). Each yes counts from when the gate gave it, by its header's stamp
 on this boot's monotonic clock (`permit::given_at`; from its arrival for a
 header that names no such clock), not from when it arrived or the eyes read
 it: a yes that waited in a queue has aged all that while, and a renewal that

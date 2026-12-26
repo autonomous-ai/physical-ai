@@ -16248,9 +16248,9 @@ light = { colour = "green", level = 3, for = "20s" }
         let messages: [(&str, serde_json::Value); 7] = [
             (
                 pai_msgs::VoiceState::TOPIC,
-                json(serde_json::to_value(pai_msgs::VoiceState {
-                    state: pai_msgs::Voice::Resting,
-                })),
+                json(serde_json::to_value(pai_msgs::VoiceState::of(
+                    pai_msgs::Voice::Resting,
+                ))),
             ),
             (
                 pai_msgs::RoomPresence::TOPIC,
