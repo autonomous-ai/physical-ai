@@ -5164,8 +5164,8 @@ def scene_made_gate(messages, report, args, requests):
 
 
 def mutes_told(messages):
-    """The mute as this build tells it: `voice/mute`, or the gate alone where the voice has given it up (0.274)."""
-    return on(messages, "voice/mute") or on(messages, "gate/muted")
+    """The mute as this build tells it: the gate's (0.274), or the voice's before it. Beside the gate the voice goes on saying "not muted"."""
+    return on(messages, "gate/muted") or on(messages, "voice/mute")
 
 
 def mutes_judged(messages, report, cases, restarts=False):
