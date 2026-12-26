@@ -14,6 +14,7 @@ fn ask(id: &str) -> Ask {
         asked_us: S,
         by_us: 5 * S,
         waits: false,
+        own: false,
         line: None,
         voice: None,
         gives_way: false,
@@ -449,6 +450,44 @@ fn an_answer_lets_whoever_goes_on_finish() {
     room.desk.talks(of_line("l-1", TurnState::Pausing, None));
     room.desk.ask(answer("a"), line("t-a")).unwrap();
     assert_eq!(room.steps(3), ["a: begun"]);
+}
+
+/// Handed over as somebody begins to speak, a remark of the lamp's own waits. It isn't said between their line and its
+/// answer, nor is the rest of one; if they spoke to somebody else it is. A program's line stays, and goes behind an answer asked by then.
+#[test]
+fn its_own_remark_never_goes_before_the_answer_somebody_waits_for() {
+    let own = |id: &str| Ask {
+        own: true,
+        ..waits(id)
+    };
+    for for_it in [false, true] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.ask(own("a"), line("t-a")).unwrap();
+        room.desk.ask(own("b"), line("t-b")).unwrap();
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        assert!(room.steps(10).is_empty());
+        room.desk.judged(&verdict("l-1", for_it));
+        let told = room.steps(160);
+        if for_it {
+            let over = ["a", "b"].map(|id| format!("{id}: Dropped user_interrupted person 0"));
+            assert_eq!(told, over);
+        } else {
+            let said = ["a: begun", "a: Did - - 8", "b: begun", "b: Did - - 8"];
+            assert_eq!(told, said);
+        }
+    }
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.ask(waits("tea"), line("t-t")).unwrap();
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    let told = room.steps(160);
+    assert_eq!(told[..2], ["a: begun", "a: Did - - 8"]);
+    assert_eq!(told[2..], ["tea: begun", "tea: Did - - 8"]);
 }
 
 /// The mind's own answer to `l-1`: its cause is what the mind decided, and the line is named beside it.
