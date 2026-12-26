@@ -30,6 +30,9 @@ pub struct MemoryToday {
     pub day: String,
     /// The day's page as written, or its newest lines; empty when nothing is on it.
     pub text: String,
+    /// Earlier notes on this day did not fit before the first one shown.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub earlier: bool,
     /// What somebody asked of it from then on, when nobody could tell who, until it is taken back.
     #[serde(default)]
     pub asked: Vec<Asked>,
@@ -51,6 +54,9 @@ pub struct WeekDay {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryWeek {
     pub days: Vec<WeekDay>,
+    /// Earlier notes in these seven days did not fit, possibly entire days.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub earlier: bool,
     /// The newest forget's mark, as [`crate::MemoryPages`] has it: this was said after that forget
     /// and is without what went. A reader that kept something made from an earlier one lets it go
     /// when this differs, so a forget it was busy or down for reaches it too.
@@ -93,6 +99,9 @@ pub struct MemoryOfPerson {
     pub may_have_set_up: bool,
     /// What is known of them, at most [`ABOUT_LINES`] and [`ABOUT_BYTES`]; empty for nothing.
     pub about: String,
+    /// Older notes did not fit in `about`. Its routines are separate from those dated notes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub about_earlier: bool,
     /// The newest week the night wrote of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub week: Option<Chapter>,
@@ -357,6 +366,7 @@ mod tests {
     #[test]
     fn a_week_is_whole_days_oldest_first() {
         let week = |days: &[&str]| MemoryWeek {
+            earlier: false,
             days: days
                 .iter()
                 .map(|day| WeekDay {

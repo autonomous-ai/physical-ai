@@ -31,18 +31,50 @@ pub struct Remembered {
     pub today: Option<MemoryToday>,
 }
 
+/// A note carries its local minute on the line itself. With an older page
+/// that doesn't give a minute, the day alone is known.
+fn first_shown(day: &str, notes: &str) -> String {
+    let stamp = notes
+        .lines()
+        .find_map(|line| line.strip_prefix("- "))
+        .and_then(|line| line.split_whitespace().next());
+    match stamp {
+        Some(time)
+            if matches!(
+                time.as_bytes(),
+                [b'0'..=b'2', b'0'..=b'9', b':', b'0'..=b'5', b'0'..=b'9']
+            ) && time < "24:00" =>
+        {
+            format!("{day} at {time}")
+        }
+        _ => day.to_owned(),
+    }
+}
+
 impl Remembered {
     /// As the model is told it; empty for a lamp that remembers nothing yet.
     pub fn told(&self) -> String {
         let mut text = String::new();
-        let days = self.week.iter().flat_map(|week| &week.days);
-        let days: Vec<String> = days
-            .filter(|day| !day.text.trim().is_empty())
-            .map(|day| format!("{}:\n{}", day.day, day.text.trim()))
-            .collect();
-        if !days.is_empty() {
-            text.push_str("\n\nThe last days, as you wrote them down:\n");
-            text.push_str(&days.join("\n"));
+        if let Some(week) = &self.week {
+            let mut days = week
+                .days
+                .iter()
+                .filter(|d| !d.text.trim().is_empty())
+                .peekable();
+            if let Some(first) = days.peek() {
+                if week.earlier {
+                    let from = first_shown(&first.day, &first.text);
+                    text.push_str(&format!(
+                        "\n\nThe first note shown from the last days is from {from}. \
+                         Earlier notes are missing here. The {RECALL} tool can look up exchanges by date."
+                    ));
+                } else {
+                    text.push_str("\n\nThe last days, as you wrote them down:");
+                }
+                for day in days {
+                    text.push_str(&format!("\n{}:\n{}", day.day, day.text.trim()));
+                }
+            }
         }
         if let Some(person) = self.person.as_ref().filter(|one| !one.nothing_known()) {
             text.push_str("\n\nWho is with you now, from before");
@@ -62,7 +94,15 @@ impl Remembered {
             .filter(|today| !today.text.trim().is_empty())
         {
             // A kept topic can outlive midnight, even while the clock is unset.
-            text.push_str(&format!("\n\nYour notes for {} so far:\n", today.day));
+            if today.earlier {
+                let from = first_shown(&today.day, &today.text);
+                text.push_str(&format!(
+                    "\n\nYour notes shown here start on {from}. Earlier notes for this day are missing here. \
+                     The {RECALL} tool can look up exchanges by date.\n"
+                ));
+            } else {
+                text.push_str(&format!("\n\nYour notes for {} so far:\n", today.day));
+            }
             text.push_str(today.text.trim());
         }
         text.push_str(&self.asked());
@@ -110,8 +150,13 @@ impl Remembered {
         if let Some(now) = now {
             let start = now - pai_msgs::memory_told::WEEK_DAYS as i64;
             if let Some(week) = &mut self.week {
-                week.days
-                    .retain(|d| day_of(&d.day).is_some_and(|day| (start..now).contains(&day)));
+                let keep = |d: &pai_msgs::WeekDay| {
+                    day_of(&d.day).is_some_and(|day| (start..now).contains(&day))
+                };
+                // The missing notes came before the oldest retained page. When that
+                // page ages out they no longer belong to this week either.
+                week.earlier &= week.days.first().is_some_and(keep);
+                week.days.retain(keep);
             }
             if let Some(page) = &mut self.today
                 && day_of(&page.day).is_some_and(|day| !(start..=now).contains(&day))
@@ -447,6 +492,57 @@ mod tests {
             assert!(told.contains("speak softly"));
             assert_eq!(all.takes_back(None).len(), if holds { 2 } else { 1 });
         }
+    }
+
+    #[test]
+    fn a_day_with_its_heading_keeps_the_first_minutes_stamp() {
+        let day = "2026-12-24";
+        assert_eq!(
+            first_shown(day, "# 2026-12-24\n\n- 05:03 tea"),
+            "2026-12-24 at 05:03"
+        );
+        assert_eq!(first_shown(day, "- an old note without a clock"), day);
+        assert_eq!(first_shown(day, "- 25:00 invalid"), day);
+    }
+
+    #[test]
+    fn a_shortened_page_says_where_it_starts_and_does_not_expose_a_profile() {
+        let mut pages = Remembered {
+            week: Some(MemoryWeek {
+                days: vec![WeekDay {
+                    day: "2026-12-24".into(),
+                    text: "- 19:10 rain".into(),
+                }],
+                earlier: true,
+                ..Default::default()
+            }),
+            today: Some(MemoryToday {
+                day: "2026-12-25".into(),
+                text: "- 04:03 light on\n- 05:11 kettle".into(),
+                earlier: true,
+                ..Default::default()
+            }),
+            person: Some(MemoryOfPerson {
+                about: "a mixed profile".into(),
+                about_earlier: true,
+                ..Default::default()
+            }),
+        };
+        let told = pages.told();
+        assert!(told.contains("2026-12-25 at 04:03"), "{told}");
+        assert!(told.contains("2026-12-24 at 19:10"), "{told}");
+        assert_eq!(told.matches("Earlier notes").count(), 2);
+        assert!(!told.contains("mixed profile"));
+        assert!(!told.contains("so far"));
+        // The completed day supersedes the partial draft after midnight.
+        pages.week.as_mut().unwrap().days.push(WeekDay {
+            day: "2026-12-25".into(),
+            text: "- 03:00 full day".into(),
+        });
+        let after = pages.on_day(day_of("2026-12-26")).told();
+        assert!(!after.contains("04:03"));
+        assert!(after.contains("full day"));
+        assert_eq!(after.matches("Earlier notes").count(), 1);
     }
 
     #[test]

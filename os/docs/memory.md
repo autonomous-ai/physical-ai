@@ -467,12 +467,18 @@ With `--bus-root`, memory says what it holds for the mind to have before it
 wrote it, and what they asked). Everything longer stays in memory, and
 `memory/recall` finds it.
 
+The newest whole notes fit in 8 KiB for today and 8 KiB for the previous seven
+days together. If older notes fall outside a view, it carries `earlier: true`.
+That includes a whole day left out of the week. Losing just a heading leaves
+the flag absent. The same fields reach the talk on the topics and in the
+private read. The full pages on disk are unchanged.
+
 Every part of a `memory/page` reply for `told` carries the same `forgot`
 mark, including the empty day and week when the clock is unset. Marks are
 compared for equality. They do not give a time or an order.
 
 - **`about`** holds their routines whole, then the notes, in 60 lines and 2 KiB.
-  When that is too long, the oldest notes give way. Who they are is `pai-learn`'s
+  When older notes give way, `about_earlier` is true. Who they are is `pai-learn`'s
   list alone (contract [0.287](contract/0.287.md)), so nobody is told it twice,
   in two wordings.
 - **`last`** (contract 0.245) is the newest of what they and the lamp said to each

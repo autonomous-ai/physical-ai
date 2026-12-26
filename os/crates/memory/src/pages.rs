@@ -28,7 +28,7 @@ pub use pai_msgs::memory_note::one_line;
 use pai_msgs::memory_note::turns;
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
-use pai_msgs::{MemoryPages, PageCounts, WeekDay, memory_told};
+use pai_msgs::{MemoryPages, MemoryWeek, PageCounts, WeekDay, memory_told};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -583,29 +583,48 @@ impl Pages {
         })
     }
 
-    /// The pages of the [`memory_told::WEEK_DAYS`] before the day of `now_unix_ms` that have one
-    /// (`memory/week`): the newest days whole first, within [`memory_told::WEEK_BYTES`] together,
-    /// and of the one that no longer fits its newest whole lines.
-    pub fn week(&self, now_unix_ms: u64) -> io::Result<Vec<WeekDay>> {
+    /// The newest whole notes and whether any older note is missing, from one
+    /// read. A heading alone falling off the front doesn't lose a note.
+    pub(crate) fn notes(&self, day: &str, room: usize) -> io::Result<(String, bool)> {
+        let page = read_page(&self.day_file(day))?;
+        if page.len() <= room {
+            return Ok((page, false));
+        }
+        let mut start = page.len();
+        for line in page.split_inclusive('\n').rev() {
+            if page.len() - start + line.len() > room {
+                break;
+            }
+            start -= line.len();
+        }
+        let (left, shown) = page.split_at(start);
+        let earlier = left.lines().any(|line| line.starts_with("- "));
+        Ok((shown.to_owned(), earlier))
+    }
+
+    /// The last seven completed days share one budget. Keep looking when
+    /// it fits exactly: only a real note left out makes the week partial.
+    pub(crate) fn week(&self, now_unix_ms: u64, forgot: String) -> io::Result<MemoryWeek> {
         let today = self.local.day(now_unix_ms);
         let mut room = memory_told::WEEK_BYTES;
-        let mut days = Vec::new();
+        let mut week = MemoryWeek {
+            forgot,
+            ..Default::default()
+        };
         for back in 1..=memory_told::WEEK_DAYS as i64 {
             let day = day_name(today - back);
-            let text = read_page(&self.day_file(&day))?;
-            if text.trim().is_empty() {
-                continue;
+            let (text, earlier) = self.notes(&day, room)?;
+            if !text.trim().is_empty() {
+                room -= text.len();
+                week.days.push(WeekDay { day, text });
             }
-            let whole = text.len() <= room;
-            let text = memory_page::newest_within(&text, room);
-            room -= text.len();
-            days.push(WeekDay { day, text });
-            if !whole {
+            if earlier {
+                week.earlier = true;
                 break;
             }
         }
-        days.reverse();
-        Ok(days)
+        week.days.reverse();
+        Ok(week)
     }
 
     /// Everybody who has a page, by the name it is kept under.

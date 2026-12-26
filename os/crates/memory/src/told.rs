@@ -165,9 +165,7 @@ impl ToldOut {
                 let (name, declared) = (MemoryToday::TOPIC, MemoryToday::declaration());
                 say(&self.bus, name, &declared, &mut self.today, now, at)
             });
-            let week = pages.week(now_unix_ms).and_then(|days| {
-                let forgot = forgot.clone();
-                let now = MemoryWeek { days, forgot };
+            let week = pages.week(now_unix_ms, forgot.clone()).and_then(|now| {
                 let (name, declared) = (MemoryWeek::TOPIC, MemoryWeek::declaration());
                 say(&self.bus, name, &declared, &mut self.week, now, at)
             });
@@ -401,10 +399,7 @@ pub fn now(
             forgot: forgot.clone(),
             ..today(pages, store, now_unix_ms)?
         },
-        week: MemoryWeek {
-            days: pages.week(now_unix_ms)?,
-            forgot,
-        },
+        week: pages.week(now_unix_ms, forgot)?,
     })
 }
 
@@ -435,10 +430,12 @@ fn today(
     store: &mut (impl Memory + ?Sized),
     now_unix_ms: u64,
 ) -> io::Result<MemoryToday> {
-    let page = pages.answer(&pai_msgs::memory_page::Page::Today, now_unix_ms)?;
+    let day = pages.day_name(now_unix_ms);
+    let (text, earlier) = pages.notes(&day, pai_msgs::memory_page::MOST_BYTES)?;
     Ok(MemoryToday {
-        day: pages.day_name(now_unix_ms),
-        text: page.text,
+        day,
+        text,
+        earlier,
         asked: asked(store, None, now_unix_ms)?,
         ..MemoryToday::default()
     })
@@ -502,8 +499,10 @@ fn person(
     }
     page.push_str(&pages.page_of(id)?);
     let written = store.written_of(id)?;
+    let (about, about_earlier) = about(&page);
     let known = MemoryOfPerson {
-        about: about(&page),
+        about,
+        about_earlier,
         week: written.week,
         last: written.last,
         owner,
@@ -519,7 +518,7 @@ fn person(
 
 /// A person's page within a profile's bound: their routines first and whole, then the notes. When it
 /// is too long, the oldest notes give way. Who they are is `pai-learn`'s list alone (contract 0.287).
-pub fn about(page: &str) -> String {
+fn about(page: &str) -> (String, bool) {
     let mut head = String::new();
     let usual = routines::of_page(page);
     if !usual.is_empty() {
@@ -558,7 +557,7 @@ pub fn about(page: &str) -> String {
         out.push_str(note);
         out.push('\n');
     }
-    out.trim_end().to_owned()
+    (out.trim_end().to_owned(), newest.len() < notes.len())
 }
 
 #[cfg(test)]
