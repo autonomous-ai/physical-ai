@@ -102,7 +102,7 @@
 //! [`LOOK_EVERY`] (faces and, while someone is in view, `eyes/near`),
 //! `room/presence` and `room/activity` once a second and at once when they
 //! change. Played as fast as it can go, ten minutes take a few seconds.
-use pai_bus::service::{Request, Server};
+use pai_bus::service::{Client, Request, Server};
 use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
@@ -1521,7 +1521,7 @@ pub fn play_with(
                         let round = now_us / 1_000;
                         update.publish_json(now_us, &updater(*asked, round))?;
                         if let Some(Telling { id, .. }) = out.telling.take() {
-                            let _ = ask_act(bus, format!("{id}-back"), Some(&id), now_us);
+                            let _ = ask_act(bus, format!("{id}-back"), Some(&id));
                         }
                         if *asked == Some(UpdateRound::ASKED_NOW) {
                             let goes = bus.subscribe_typed(
@@ -1538,7 +1538,7 @@ pub fn play_with(
                                 bus.subscribe_typed(VoiceState::TOPIC, "scene", VoiceState::TYPE)?;
                             let id = format!("update-{round}-1");
                             out.telling = Some(Telling {
-                                refused: ask_act(bus, id.clone(), None, now_us),
+                                refused: ask_act(bus, id.clone(), None),
                                 id,
                                 goes,
                                 ends,
@@ -1568,12 +1568,7 @@ pub fn play_with(
         {
             update.publish_json(now_us, &updater(None, 0))?;
             if telling.status.is_none() {
-                let _ = ask_act(
-                    bus,
-                    format!("{}-back", telling.id),
-                    Some(&telling.id),
-                    now_us,
-                );
+                let _ = ask_act(bus, format!("{}-back", telling.id), Some(&telling.id));
             }
         }
         // The real body's pose before the look, so that a place in the room is seen from where the head points now.
@@ -1907,15 +1902,11 @@ fn updater(asked: Option<&str>, began: u64) -> Value {
     json!({"running": null, "now": now, "last": null, "round": round})
 }
 
-/// Asks `pai-act` as the updater does (`pai_ipc::speak`), on the scene's clock: a line of its own words, or
-/// `back`, the line it takes back. The play waits for no answer: whether it was refused comes back.
-fn ask_act(
-    bus: &Bus,
-    id: String,
-    back: Option<&str>,
-    now_us: u64,
-) -> std::sync::mpsc::Receiver<bool> {
+/// Asks `pai-act` as the updater does (`pai_ipc::speak`), on the host's clock, by which every ask is taken: a line of
+/// its own words, or `back`, the line it takes back. The play waits for no answer: whether it was refused comes back.
+fn ask_act(bus: &Bus, id: String, back: Option<&str>) -> std::sync::mpsc::Receiver<bool> {
     let words = pai_msgs::update_line::UPDATING_NOW;
+    let now_us = pai_ipc::monotonic_us();
     let mut args = json!({ActRequest::SOURCE: "part:update"});
     if back.is_none() {
         args[ActRequest::BEGINS_BY] = json!(now_us + 2 * UPDATE_MOMENT_US);
@@ -1928,10 +1919,11 @@ fn ask_act(
         ask["piece"] = json!({"talk": id, "n": 1, "text": words, "ended": "whole"});
     }
     let (tell, refused) = std::sync::mpsc::channel();
-    let bus = bus.clone();
+    let root = bus.root().to_owned();
     std::thread::spawn(move || {
         let (service, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
-        let answer = pai_bus::service::Client::new_private(&bus, service, stem, "update")
+        let answer = Bus::new(&root)
+            .and_then(|hosts| Client::new_private(&hosts, service, stem, "update"))
             .and_then(|mut act| act.call(&id, &ask, ACT_ANSWERS_WITHIN));
         if let Err(error) = &answer {
             eprintln!("pai-sim: the updater's ask: {error}");
@@ -2342,7 +2334,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// A `pai-act` for the updater's asks.
+    /// A `pai-act` for the updater's asks, on the host's clock as the lamp's is.
     fn an_act(bus: &Bus) -> pai_bus::service::Server {
         use pai_bus::service::{Caller, Server, Writer};
         let unit = ActAskReply::UPDATER;
@@ -2353,7 +2345,8 @@ mod tests {
         };
         let (service, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
         let allowed = [Writer::new(unit, "root")];
-        Server::bind_private_for_test(bus, service, stem, "act", &allowed, caller).unwrap()
+        let hosts = Bus::new(bus.root()).unwrap();
+        Server::bind_private_for_test(&hosts, service, stem, "act", &allowed, caller).unwrap()
     }
 
     /// The asks that came to it, each taken, the first within `wait`.
