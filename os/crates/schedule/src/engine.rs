@@ -1709,7 +1709,8 @@ impl<P: Persistence> Engine<P> {
                             .map(|(when, _)| when);
                         return Some(json!({
                             "id":item.id, "delivery":missed.delivery, "skill":item.text.label(),
-                            "person":item.person, "missed":true, "local":local, "why":missed.blocked,
+                            "person":item.person, "missed":true, "installed":item.text.installed(),
+                            "local":local, "why":missed.blocked,
                             "late_by_ms":now.unix_ms.saturating_sub(missed.unix_ms).max(0)
                         }));
                     }

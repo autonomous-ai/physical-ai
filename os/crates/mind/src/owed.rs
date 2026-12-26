@@ -869,7 +869,9 @@ impl Mind {
                 continue;
             }
             if !self.owes(&begins) {
-                let theirs = missed || there == Some(true);
+                // Only the lamp's own installed schedule has a public name.
+                // A missing setter on a personal job identifies nobody.
+                let theirs = there == Some(true) || (missed && news["installed"] == true);
                 let stands = if missed && why.is_some() {
                     "was missed because it could not start in time"
                 } else if missed {
@@ -1191,6 +1193,7 @@ mod tests {
         whole: Mutex<Option<Value>>,
         waiting_reason: Mutex<Option<String>>,
         missed: AtomicBool,
+        personal_miss: AtomicBool,
         /// The voice's newest line, and its verdict on it.
         line: Mutex<Option<pai_msgs::HearingTurn>>,
         verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
@@ -1259,7 +1262,7 @@ mod tests {
                     let why = self.0.waiting_reason.lock().unwrap();
                     let mut news = json!({"person":ANA,"id":4,"delivery":1,"skill":"agenda","why":why.as_deref().unwrap_or("agent_not_signed_in"),"local":"08:30","late_by_ms":12000});
                     if self.0.missed.load(Ordering::SeqCst) {
-                        news = json!({"person":null,"id":4,"delivery":1,"skill":"agenda","missed":true,"local":"08:30","why":*why});
+                        news = json!({"person":null,"id":4,"delivery":1,"skill":"agenda","missed":true,"installed":!self.0.personal_miss.load(Ordering::SeqCst),"local":"08:30","why":*why});
                     }
                     json!({"ok":true,"news":(!heard && body["after_id"]==0).then_some(news)})
                 }
@@ -1730,6 +1733,26 @@ mod tests {
         assert_eq!(plain(&item), "I couldn't start agenda in time.");
         item["text"] = Value::Null;
         assert_eq!(plain(&item), "I missed agenda while I was off.");
+    }
+
+    #[tokio::test]
+    async fn scheduled_skill_missed_with_no_known_setter_keeps_its_name_private() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["I missed a scheduled job."])]);
+        room.missed.store(true, Ordering::SeqCst);
+        room.personal_miss.store(true, Ordering::SeqCst);
+        let mut due = one(1);
+        due.oldest = None;
+        due.pending = 0;
+        due.missed_skill = true;
+        ana_there(&room);
+        mind.due(&due);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        let prompt = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            !prompt.contains("agenda") && prompt.contains("did not run"),
+            "{prompt}"
+        );
     }
 
     #[tokio::test]

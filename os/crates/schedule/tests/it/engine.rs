@@ -2849,6 +2849,7 @@ fn scheduled_skill_last_start_is_news_until_heard_never_a_new_job() {
         let news = &e.answer(read.clone(), &monday).unwrap()["news"];
         if !heard {
             assert_eq!(news["person"], "p-0123456789abcdef");
+            assert_eq!(news["installed"], false);
             assert_eq!(news["skill"], "agenda");
             assert_eq!(news["missed"], true);
             assert_eq!(news["late_by_ms"], monday.unix_ms - friday.unix_ms);
@@ -3366,6 +3367,7 @@ fn installed_page_blocked_until_too_late_is_missed_once_and_tomorrow_is_fresh() 
             let news = e.answer(read.clone(), &late).unwrap();
             assert_eq!(news["news"]["skill"], "agenda");
             assert_eq!(news["news"]["missed"], true);
+            assert_eq!(news["news"]["installed"], true);
             assert_eq!(news["news"]["why"], "agent_not_signed_in");
         }
         let tomorrow = now(offset + 86_400_000);
