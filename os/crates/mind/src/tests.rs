@@ -9848,6 +9848,13 @@ async fn a_part_of_the_lamp_says_its_own_in_the_room_a_story_made() {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         let by = std::time::Instant::now() + Duration::from_secs(3);
+        // The thinking's remark, asked in that moment, waits for the whole answer as ever.
+        let remark = pai_msgs::MindTalk {
+            id: "s-7-1".into(),
+            ..asked.clone()
+        };
+        let waits = mind.talk_by(mind.talk_of(&remark), by, |_| {}).await;
+        assert_eq!(waits.quiet.as_deref(), Some(quiet::SUPERSEDED));
         let told = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
         assert!(told.said, "{:?}", told.quiet);
         assert_eq!(stage.said.lock().unwrap().len(), 2);
@@ -9950,6 +9957,7 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     };
     assert!(beside("h-1.2-3", &story, &[&update]));
     assert!(beside("h-1.2-3", &update, &[]), "it is being told");
+    assert!(senses.of_a_part("update-7-1") && !senses.of_a_part("s-7-1"));
     let owed = held("h-1.2-9", Some("h-1.2-9"));
     assert!(!beside("h-1.2-9", &owed, &[]));
 }
@@ -10167,6 +10175,9 @@ impl Senses for Room {
     }
     fn asked_beside(&self, _line: &str) -> bool {
         self.beside.load(Ordering::SeqCst)
+    }
+    fn of_a_part(&self, ask: &str) -> bool {
+        self.beside.load(Ordering::SeqCst) && ask.starts_with("update-")
     }
     fn sentence_ends(&self) -> Option<(u32, Duration)> {
         *self.ends.lock().unwrap()

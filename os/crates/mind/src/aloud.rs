@@ -425,10 +425,9 @@ enum Said {
 }
 
 impl Mind {
-    /// Whether an answer is being said by [`Self::hear_aloud`]: a remark of the lamp's own waits. Not one
-    /// that has made room: what it made room for may be such a remark.
+    /// Whether an answer is being said by [`Self::hear_aloud`]: a remark of the lamp's own waits.
     pub(crate) fn speaking_aloud(&self) -> bool {
-        self.aloud.load(Ordering::SeqCst) > self.making_room.load(Ordering::SeqCst)
+        self.aloud.load(Ordering::SeqCst) > 0
     }
 
     /// Answers `line` as [`Self::hear`] does, its words said as they are written. One begun after

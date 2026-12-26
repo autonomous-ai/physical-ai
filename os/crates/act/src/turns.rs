@@ -1289,7 +1289,9 @@ impl Turns {
     /// that, and anything else of its own is passed over.
     fn wait_or_pass(&mut self, request: &ActRequest) -> Taken {
         // A mark goes with its phrase, and is never asked for.
-        if request.phrase().is_none() && by_a_person(request) {
+        // What a part has to say is owed, as what a person asked for: in its order, and no newer one or
+        // remark takes its place.
+        if request.phrase().is_none() && (by_a_person(request) || of_a_part(request)) {
             self.asked.push_back(request.clone());
             return Taken::Waits;
         }
@@ -2414,7 +2416,13 @@ fn of_a_program(request: &ActRequest) -> bool {
 
 /// A remark the lamp makes by itself, asked for by nobody.
 fn own_remark(request: &ActRequest) -> bool {
-    request.action.kind == ActionKind::Talk && request.phrase().is_none() && !by_a_person(request)
+    let talk = request.action.kind == ActionKind::Talk && request.phrase().is_none();
+    talk && !by_a_person(request) && !of_a_part(request)
+}
+
+/// What a part of the lamp has to say: "I'm being updated".
+fn of_a_part(request: &ActRequest) -> bool {
+    request.from == ActFrom::Part
 }
 
 /// A move the thinking makes by itself, asked for by nobody and marked in no words.
@@ -3658,10 +3666,8 @@ mod tests {
         );
     }
 
-    /// Somebody comes in while the lamp answers (tests-9674's `mind-arrives`): the hello waits for
-    /// the answer to end. Of two remarks only the newer waits, and the older's asker is told; a hold
-    /// that came meanwhile passes it over, told as well; a stop ends it, and its asker can take it back.
-    /// The updater's word that the lamp goes waits for an answer to end, and a mute holds it.
+    /// The updater's word that the lamp goes waits for an answer to end, a newer remark doesn't take its
+    /// place, and a mute holds it.
     #[test]
     fn the_updaters_talk_waits_for_an_answer_and_is_held_by_a_mute() {
         let talk = ActRequest::of_update(7, 3);
@@ -3673,7 +3679,12 @@ mod tests {
 
         let mut turns = Turns::new();
         turns.answering(Some(("line-2", 2)));
-        assert_eq!(turns.request(&talk, &open(), &judged, 3), Taken::Waits);
+        let own = |id: &str| req(id, id, "thought", "talk", "say hello to who came in");
+        for asked in [&own("s1-0"), &talk, &own("s2-0")] {
+            assert_eq!(turns.request(asked, &open(), &judged, 3), Taken::Waits);
+        }
+        let waits = turns.now().voice.waiting.into_iter().map(|act| act.id);
+        assert_eq!(waits.collect::<Vec<_>>(), [talk.id.as_str(), "s2-0"]);
         turns.answering(None);
         let done = turns.poll(&open(), &judged, 4);
         assert!(
@@ -3689,6 +3700,9 @@ mod tests {
         assert_eq!(held, Taken::Passed("world_holds"));
     }
 
+    /// Somebody comes in while the lamp answers (tests-9674's `mind-arrives`): the hello waits for
+    /// the answer to end. Of two remarks only the newer waits, and the older's asker is told; a hold
+    /// that came meanwhile passes it over, told as well; a stop ends it, and its asker can take it back.
     #[test]
     fn the_lamps_own_remark_waits_for_its_answer_to_end() {
         let own = |id: &str| req(id, id, "thought", "talk", "say hello to who came in");

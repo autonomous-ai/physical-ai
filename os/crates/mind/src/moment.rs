@@ -572,7 +572,7 @@ impl Mind {
         }
         // What the person is doing, on the lamp only (contract 0.5): on a call, the lamp's own
         // words wait, as a person would not talk over someone's call. It never reaches the model.
-        if let Some(why) = self.busy().await {
+        if let Some(why) = self.busy(None).await {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
@@ -717,7 +717,11 @@ impl Mind {
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
-        let busy = if due { None } else { self.busy().await };
+        let busy = if due {
+            None
+        } else {
+            self.busy(Some(&talk.id)).await
+        };
         if let Some(why) = busy {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
@@ -1294,10 +1298,21 @@ impl Mind {
         let _ = tokio::task::spawn_blocking(move || actors.unsay(&call_id, &goal)).await;
     }
 
-    /// Whether what the person is doing holds the moment: on a call, read sure enough.
-    async fn busy(&self) -> Option<&'static str> {
-        // A person's answer is being said, by asks the voice doesn't know are one answer.
-        if self.speaking_aloud() {
+    /// Whether what the person is doing holds the moment, or `talk`: on a call, read sure enough.
+    async fn busy(&self, talk: Option<&str>) -> Option<&'static str> {
+        // A person's answer is being said, by asks the voice doesn't know are one answer. Not to what it
+        // has made room for ([`Self::say_talk`]).
+        let room = self.making_room.load(Ordering::SeqCst) > 0;
+        let its = talk.filter(|_| room).map(str::to_owned);
+        let its = match its {
+            Some(talk) => {
+                let senses = self.senses.clone();
+                let part = tokio::task::spawn_blocking(move || senses.of_a_part(&talk));
+                part.await.unwrap_or(false)
+            }
+            None => false,
+        };
+        if self.speaking_aloud() && !its {
             return Some(quiet::SUPERSEDED);
         }
         let senses = self.senses.clone();

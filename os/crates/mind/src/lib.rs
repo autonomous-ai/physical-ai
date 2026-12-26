@@ -926,6 +926,11 @@ pub trait Senses: Send + Sync + 'static {
     fn asked_beside(&self, _line: &str) -> bool {
         false
     }
+    /// Whether `ask` is what a part of the lamp has to say (`from: "part"`), and has the voice's turn or
+    /// waits for it, by `pai-act`'s word (`act/now`): never by default.
+    fn of_a_part(&self, _ask: &str) -> bool {
+        false
+    }
     /// The sentence of the lamp's that sounds now: how many characters of its answer's words there
     /// are up to its end, and how long until then ([`sounding::Sounding::ends`]). None by default.
     fn sentence_ends(&self) -> Option<(u32, std::time::Duration)> {

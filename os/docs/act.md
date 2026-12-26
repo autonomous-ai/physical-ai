@@ -120,11 +120,13 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   in `what`. Waiting, it leaves its queue and ends `dropped`, `withdrawn`; a move
   under way is ended by the body. A talk or a run under way can't be yet
   (`not_carried`), nor a light or a timer already set (`over`).
-- A part of the lamp that has something to say (`from: part`) asks for a talk
+- A part of the lamp that has something to say (`from: part`, named in
+  `args.source`: `part:update`) asks for a talk
   and for nothing else, and the talker finds the words. The updater does, as a
   person's Update now is about to start the lamp again
-  (`ActRequest::of_update`), and waits for its end on `robot/outcome`. It is
-  the lamp's own remark: it waits for an answer to end, and a mute holds it.
+  (`ActRequest::of_update`), and waits for its end on `robot/outcome`. It
+  waits for an answer to end, in its order with what a person asked for, a newer
+  remark doesn't take its place, and a mute holds it.
 - A skill's step (`from: skill`) names its run as `cause`: the id of the ask
   that started it. It ranks as whoever asked for the run, which `pai-act` knows
   and the step can't say. A run keeps its own beat: its next move goes as it is

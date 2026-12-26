@@ -1268,6 +1268,11 @@ impl Senses for BusSenses {
         let mut asks = self.at_voice().into_iter();
         asks.any(|ask| part(&ask) || ask.asked_by.is_some_and(|by| !mine(&by)))
     }
+    fn of_a_part(&self, ask: &str) -> bool {
+        let part = pai_msgs::ActFrom::Part;
+        let mut asks = self.at_voice().into_iter();
+        asks.any(|held| held.id == ask && held.from == part)
+    }
     fn sentence_ends(&self) -> Option<(u32, Duration)> {
         let sounds = self.sounds.lock().ok()?;
         sounds.ends(self.bus.now().monotonic_us)

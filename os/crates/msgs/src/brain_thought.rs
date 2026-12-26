@@ -764,7 +764,7 @@ impl ActRequest {
 
     /// The updater's ask as the update a person's app asked for, `round`, is about to start the lamp
     /// again: a talk, whose words the talker finds. They asked for the update and not to be told of it,
-    /// so it is the lamp's own remark, and a mute holds it.
+    /// so nobody's line is its cause, and a mute holds it.
     pub fn of_update(round: u64, at_us: u64) -> Self {
         Self::by_update(
             format!("update-{round}-1"),
@@ -792,7 +792,7 @@ impl ActRequest {
                 kind,
                 what: what.to_owned(),
                 answers: None,
-                args: BTreeMap::new(),
+                args: BTreeMap::from([(Self::SOURCE.to_owned(), "part:update".into())]),
             },
             when: None,
             forgot_us: None,
@@ -1050,6 +1050,12 @@ impl ActRequest {
         let talks = matches!(self.action.kind, ActionKind::Talk | ActionKind::Withdraw);
         if self.from == ActFrom::Part && !talks {
             return invalid("a part has something to say, and asks for no other act".into());
+        }
+        let part = self.action.args.get(Self::SOURCE);
+        let part = part.and_then(serde_json::Value::as_str);
+        let named = part.and_then(|part| part.strip_prefix("part:"));
+        if self.from == ActFrom::Part && named.is_none_or(str::is_empty) {
+            return invalid("a part says which it is, `part:…`".into());
         }
         let agent = self.from == ActFrom::Agent;
         if agent != self.task.is_some_and(|task| task > 0) || agent != self.task.is_some() {
