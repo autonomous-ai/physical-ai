@@ -102,7 +102,7 @@ Until 25 December 2026 `pai-actions` did.
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
-- A successful named change ends with `did`. The private result and `robot/outcome`
+- A successful named change ends with `did`. The private result and the end on `act/progress`
   report the same `effect`. A confirmed change gives `changed`. A duplicate timer gives
   `already`. A request with no single match or no occurrence to change gives `nothing`.
   A replacement that might leave the old timer or reminder running too gives `partly`.
