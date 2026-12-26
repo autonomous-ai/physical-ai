@@ -520,5 +520,7 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
                 farthest = max(farthest, *(abs(count) for frame in line["drawn"]["frames"] for count in frame))
                 script.say({"id": line["id"], "went": "did"})
         assert script.run.wait(10) == 0
-    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872). `playful` goes 10.5.
-    assert farthest * 360 / 4096 >= 10
+    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872). `playful` stays as its designer
+    # drew it (the PM, 26 Dec, #12964), which is 10.5 on the axis that goes farthest.
+    seen = 10.5 if name == "playful" else 11
+    assert farthest * 360 / 4096 >= seen
