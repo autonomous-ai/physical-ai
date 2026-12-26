@@ -23,13 +23,23 @@ def told(before, who, words, now, quiet=None):
         n = name(w); to = "" if SIDE == "as" or j is None or SIDE == "you" and j != "lamp" else " to you" if j == "lamp" else " to somebody else" if j == "person" else " on the phone" if j == "phone" else ""
         nxt = next((o for _, o, _, _ in seen[k + 1:]), who)  # who spoke next; the line itself when nothing stands between
         went_on = nxt not in ("L", None, w) and w is not None  # another voice that is known: somebody went on with it (02:19)
-        if SIDE == "rooms" or SIDE == "went": to = ""  # Rooms A's 6248961400: what came of each earlier heard line, behind it (02:14)
+        if SIDE in ("rooms", "went", "next"): to = ""  # Rooms A's 6248961400: what came of each earlier heard line, behind it (02:14)
         after = "" if SIDE != "rooms" or j is None else " (You heard your name.)" if x.startswith("Hey Lamp") else " (You took this to be for you.)" if j == "lamp" else " (You left this alone.)"
         if SIDE == "went": after = " (You heard your name.)" if j and x.startswith("Hey Lamp") else " (You took this to be for you.)" if j == "lamp" else " (You left this alone, and somebody else went on.)" if j and went_on else ""
+        if SIDE == "next": after = " (You heard your name.)" if j and x.startswith("Hey Lamp") else " (You took this to be for you.)" if j == "lamp" else " (Another voice spoke next.)" if j and went_on else ""  # Rooms A's d9f13a125f (02:37)
         t += f'- {now - at} s ago, {n} said{to}: "{x}"{after}\n'
     t += f'Just now, {name(who)} said: "{words}"'
     return t + (f"\nNobody has answered it, for {quiet} s." if quiet else "")
-import re, urllib.request
+import re, threading, urllib.request
+# MOST (27 Dec, 03:00): the talk's model gets at most this many calls a run, and none after its first refusal. SHORT=1: what the two say to each other isn't judged again (0 of 120 taken).
+LEFT = [int(os.environ.get("MOST", "100000"))]; _open = urllib.request.urlopen; _lock = threading.Lock()
+def _counted(*a, **k):
+    with _lock:
+        LEFT[0] -= 1
+        if LEFT[0] < 0: print("STOPPED: no call left", flush=True); os._exit(3)
+    try: return _open(*a, **k)
+    except urllib.error.HTTPError as e: print("STOPPED: refused", e.code, flush=True); os._exit(4)
+urllib.request.urlopen = _counted
 def answer(before, words):
     m = "\n".join(("you" if w == "L" else "someone") + ": " + x for _, w, x, _ in before[-8:])
     try: return p.ask("deepseek", f"{m}\nsomeone: {words}\n\nYour answer to that last line:", "You are a small, warm lamp on a desk. You talk with people out loud. Answer in one short spoken sentence, no marks, no stage directions.", ) if False else free(m, words)
@@ -49,11 +59,11 @@ def chain(k):
     if lines is None:
         a, c = TALKS[k % 5], TALKS[(k + 2) % 5]; x = W[k % 10]; lines = [(a[0], "D"), (a[1], "S"), (c[0], "S"), (c[1], "D"), (x[0], "D"), (x[1], "D")]
     for i, (words, who) in enumerate(lines):
-        j, at = judge(b, who, words, now) if not (os.environ.get("MISSED") and i == 4) else ("person", 0); out.append((i + 1, j, at)); b.append((now, who, words, j)); now += 7
-        if j == "lamp": b.append((now - 4, "L", free("\n".join(("you" if w == "L" else "someone") + ": " + x for _, w, x, _ in b[-9:-1]), words), None))
+        j, at = judge(b, who, words, now) if not (os.environ.get("MISSED") and i == 4 or os.environ.get("SHORT") and i < 4) else ("person", 0); out.append((i + 1, j, at)); b.append((now, who, words, j)); now += 7
+        if j == "lamp" and not (os.environ.get("SHORT") and i == len(lines) - 1): b.append((now - 4, "L", free("\n".join(("you" if w == "L" else "someone") + ": " + x for _, w, x, _ in b[-9:-1]), words), None))
     return out
 if __name__ == "__main__":
-    with cf.ThreadPoolExecutor(1) as e: R = list(e.map(chain, range(int(os.environ.get("CHAINS", "4")))))
+    with cf.ThreadPoolExecutor(1) as e: R = list(e.map(chain, [int(x) for x in os.environ["ONLY"].split(",")] * int(os.environ.get("CHAINS", "1")) if os.environ.get("ONLY") else range(int(os.environ.get("CHAINS", "4")))))
     json.dump(R, open(os.environ["OUT"], "w")); own = ([6] if os.environ.get("MISSED") else [5, 6]) if os.environ.get("WANT") else []
     joined = [(i, at) for r in R for i, j, at in r if j == "lamp" and i not in own]
     print("ROW", SIDE, "WANT" if own else "forty", "| chains", len(R), "| lines not for it", sum(len(r) for r in R) - len(own) * len(R), "joined", len(joined), "of these at the second look", sum(at == 2 for _, at in joined), "| by line", sorted(collections.Counter(i for i, _ in joined).items()), "| meant for it, taken", sum(j == "lamp" for r in R for i, j, _ in r if i in own), "of", len(own) * len(R), [(n, i, j) for n, r in enumerate(R) for i, j, _ in r if i in own and j != "lamp"], "| odd", collections.Counter(j for r in R for _, j, _ in r if j not in ("lamp", "person", "phone")))
