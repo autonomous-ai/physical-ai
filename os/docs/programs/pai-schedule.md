@@ -32,7 +32,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 |---|---|---|
 | `act/progress` | event | `pai-skills`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-mind`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `schedule/next` | – | `pai-world` |
 
 ## Asks

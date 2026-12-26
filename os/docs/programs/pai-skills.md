@@ -55,7 +55,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
-| `schedule/due` | – | `pai-schedule` |
+| `schedule/due` (the design's; not seen in the code) | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `skills/folder` | – | – |
 | `skills/holds` | – | – |
