@@ -291,7 +291,7 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert_eq!(told["ok"], true);
     assert_eq!(told["result"]["light"], json!(light("warm", 2)));
     let lit = rig.calls.for_a_while().unwrap();
-    assert_eq!((lit.id.as_str(), lit.seconds), ("ask-1", 10));
+    assert_eq!((lit.id.as_str(), lit.seconds), ("ask-1", Some(10)));
     assert_eq!(
         lit.source, SOURCE,
         "the mind's, not beside its short lights"
@@ -308,6 +308,16 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     rig.until(|_, _| answer.try_recv().ok());
     let until = rig.calls.for_a_while().unwrap().until;
     assert_eq!(until, Some(jobs::Until::Someone));
+    // By who is there alone, with no time beside it.
+    let answer = rig.call(
+        "ask-3",
+        jobs::LIGHT,
+        json!({"to": "off", "until": "someone"}),
+    );
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["ok"], true);
+    let lit = rig.calls.for_a_while().unwrap();
+    assert_eq!((lit.seconds, lit.until), (None, Some(jobs::Until::Someone)));
     assert_eq!(rig.calls.for_a_while(), None);
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());

@@ -311,8 +311,6 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"to": "blue", "seconds": "ten"}),
         json!({"to": "blue", "pattern": "breathe"}),
         json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
-        // The person's own light stays, whoever is there.
-        json!({"to": "off", "until": "someone"}),
         json!({"to": "off", "seconds": 5, "until": "morning"}),
         json!({"to": "off", "seconds": 5, "until": true}),
         json!({"to": null}),
@@ -385,19 +383,24 @@ fn a_light_for_a_while_says_how_long_and_moves_only_where_it_is_seen() {
         false,
     );
     assert!(matches!(again, Job::Ask { light, .. } if light == warm));
-    for (seconds, time) in [
-        (1, "1 second"),
-        (10, "10 seconds"),
-        (60, "1 minute"),
-        (600, "10 minutes"),
-        (3600, "1 hour"),
+    for (seconds, until, time) in [
+        (Some(1), None, "for 1 second"),
+        (Some(10), None, "for 10 seconds"),
+        (Some(60), None, "for 1 minute"),
+        (Some(600), None, "for 10 minutes"),
+        (Some(3600), None, "for 1 hour"),
+        (Some(7200), Some(Until::Someone), "for 2 hours"),
+        (None, Some(Until::Someone), "until somebody comes"),
+        (None, Some(Until::Nobody), "until nobody is there"),
     ] {
-        let said = for_a_while_line(&warm, seconds);
-        assert!(
-            said.contains(&format!(" for {time}, and then as it was")),
-            "{said}"
-        );
+        let said = for_a_while_line(&warm, seconds, until);
+        let ends = format!(", {time}, and then as it was.");
+        assert!(said.ends_with(&ends), "{said}");
     }
+    // Off already, it is asked for: it is to be off for as long as nobody comes.
+    let off = json!({"to": "off", "until": "someone"});
+    let out = job(&off, Some(light(false, "warm", 2)), false);
+    assert!(matches!(out, Job::Ask { light, .. } if !light.on));
 }
 
 /// A light asked to move is seen to move: too low for it, it is raised to where it can be, and no
