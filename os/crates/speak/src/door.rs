@@ -90,9 +90,6 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     };
     if let Some(piece) = piece.as_ref().filter(|_| is_talk) {
         piece.check().map_err(|_| "invalid_piece")?;
-        if !MIND.contains(&unit) {
-            return Err("not_allowed");
-        }
         if piece.n > 1 {
             return Ok(Read::More(piece.clone()));
         }
