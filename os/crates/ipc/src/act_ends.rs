@@ -78,7 +78,7 @@ impl Holds {
             again: false,
         };
         // From here on whoever asks knows that this part keeps one.
-        kept.said()?;
+        kept.write()?;
         let kept = Arc::new(Mutex::new(kept));
         here.push(Here {
             root: bus.root().to_owned(),
