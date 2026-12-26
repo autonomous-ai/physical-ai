@@ -554,7 +554,9 @@ impl Serve {
         }
         for message in waiting(&mut self.doors.senses) {
             if let Ok(senses) = message.parse::<GateSenses>() {
-                self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
+                // A gate that begins anew is no person's mute: its words stop as its hold does.
+                let shut = !senses.open && senses.why.as_deref() != Some(GateSenses::STOPPING);
+                self.shut_until = shut.then(|| lasts(GateSenses::LASTS));
             }
         }
         self.shut_until.take_if(|by| *by <= monotonic_us());
