@@ -2371,7 +2371,7 @@ Example values (made up from the type, not from a lamp):
 What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `PAI_EYES_YAWN` was deleted). Said by the eyes with `PAI_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
 
 - **Published by:** Eyes, with `PAI_ACTIVITY=on`; the eyes, with `PAI_ACTIVITY=on`, from their looks (eyes.md)
-- **Listened to by:** `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}`, the current sitting only (#7694, skills.md)
+- **Listened to by:** `pai-world`, whose `signals.desk` and `signals.stood_up` are what a skill is told of them, and with `PAI_DESK_TIME=on` the wellbeing notes' `{sitting}`, the current sitting only (#7694, skills.md)
 
 Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 
@@ -2404,7 +2404,7 @@ Example values (made up from the type, not from a lamp):
 Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm through a glance away, or a sure body in view holding them since; but once the eyes' body runs have looked and found nobody (`away::Away::body_run`), nobody sooner, by what showed someone last (`away::Away::seen_empty_ends`): 3.5 s after a face with no sure body seen after it, 5 s after a sure body seen after the face or a voice, and only at 20 s after a body that held them alone for 3 s or in a dark picture; and a reader that acts on a leaving takes nobody only once `nobody_s` is 20 or more after someone (`HeldPresence` in Rust); `someone_now`, the same within 5 s only (`RoomPresence::NOW_WITHIN_S`), whether someone is there now (the presence goal's reading; never true while `someone` is false; absent from an older eyes'); and `nobody_s`, how long nobody has been there in whole seconds (0 while someone is), from the last face, voice or body holding them or from when the eyes began looking; and `by`, while someone is, what last showed it (`face` or `voice`; absent otherwise). A face counts only when the detector is at least 0.70 sure of it or it is at least 0.10 of the picture tall by its own height, before the picture's edge cuts it (`away::face_counts`). Said by the eyes with `PAI_PRESENCE=on`, once a second while they look and at once when `someone` or `someone_now` changes; nothing while they are not looking, so no fresh value is not known, never nobody. Read through `HeldPresence` (20 s) by pai-skills (Light out when you leave, Who was here, made skills, Keep watch), pai-seen and pai-world, as said by pai-body's fold and peek (presence.md; Messages, #1673, reads none). `presence_topics()` lists it
 
 - **Published by:** Eyes, with `PAI_PRESENCE=on`; the eyes, with `PAI_PRESENCE=on`, from their looks, `voice/heard` and `humans/bodies/tracked` (presence.md)
-- **Listened to by:** through `pai_msgs::HeldPresence` (20 s): `pai-skills` (Light out when you leave, Who was here's record #1685, made skills, Keep watch), `pai-seen`, `pai-world`, `pai-act` while no fresh `world/state` is there (0.136); as said: peek (Messages, #1673, reads none)
+- **Listened to by:** through `pai_msgs::HeldPresence` (20 s): `pai-seen`, `pai-world` (whose `here` is what a skill is told of it), `pai-act` while no fresh `world/state` is there (0.136); as said: peek (Messages, #1673, reads none)
 
 Fields of `RoomPresence` (`crates/msgs/src/presence.rs`):
 
@@ -2462,7 +2462,7 @@ Example values (made up from the type, not from a lamp):
 Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left out near the middle). It lasts 5 s (`StoodUp::LASTS`, `expires_ms`), so a reader that keeps the newest value lets it go and the next departure starts anew. Said once by the eyes with `PAI_ACTIVITY=on`. For a reader that watches them go (#1669). `activity_topics()` lists it
 
 - **Published by:** Eyes, with `PAI_ACTIVITY=on`; the eyes, with `PAI_ACTIVITY=on`, from their looks (eyes.md)
-- **Listened to by:** `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}`, the current sitting only (#7694, skills.md)
+- **Listened to by:** `pai-world`, whose `signals.desk` and `signals.stood_up` are what a skill is told of them, and with `PAI_DESK_TIME=on` the wellbeing notes' `{sitting}`, the current sitting only (#7694, skills.md)
 
 Fields of `StoodUp` (`crates/msgs/src/activity.rs`):
 

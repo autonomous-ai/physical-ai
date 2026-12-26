@@ -576,11 +576,11 @@ flowchart LR
 | `name/heard` (pai-name) | pai-body, pai-expression, pai-voice's call rules | the lamp looks up and perks up at "Hey Lamp", and the line is answered |
 | `name/rising` (pai-name) | pai-voice | after "Hey Lamp" and a pause, the voice waits up to 2 s for the question |
 | `controls/touch`, `controls/touch_state` (pai-controls, about 10 a second) | pai-expression, pai-voice's hand controls and its first walk, pai-body (standing up after its strain guard), pai-setup (the reset hold) | a touch on the head gets a reaction; a hold puts the lamp to sleep, and a tap wakes it or stops its talk; petting ends the walk's touch step |
-| `controls/state` (pai-controls, about 49 a second) | pai-voice (the privacy slide, the button), pai-skills (head-pat-wiggle) | closing the slide cuts the microphones and the camera at once; the button stops the lamp talking |
-| `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice | the lamp looks at the person; a skill speaks only with someone there |
+| `controls/state` (pai-controls, about 49 a second) | pai-voice (the privacy slide, the button) | closing the slide cuts the microphones and the camera at once; the button stops the lamp talking |
+| `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-voice, pai-world (`signals.faces`, which is what a skill is told) | the lamp looks at the person; a skill speaks only with someone there |
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |
-| `ears/classes` (pai-ears, 2 a second) | pai-skills (music-sway) | it sways to music |
-| `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-world (`signals.desk`) | a nudge to sit back, and the mind knows how long the person has been at the desk |
+| `ears/classes` (pai-ears, 2 a second) | pai-world | the mind knows that music plays |
+| `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-expression, pai-world (`signals.desk`, which is what a skill is told) | a nudge to sit back, and the mind knows how long the person has been at the desk |
 | `air/state` (pai-air) | pai-world | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
@@ -872,12 +872,12 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `cloud/model_calls` | cloud | — | events |
 | `consent/state` | setup | eyes_consent, seen_consent, skills_consent | kept value |
 | `controls/gesture` | controls | control, expression, mood, voice_hand | events |
-| `controls/pet` | — | control, skills | events |
-| `controls/state` | controls | mood, skills, voice_hand, voice_privacy | kept value |
+| `controls/pet` | — | control | events |
+| `controls/state` | controls | mood, voice_hand, voice_privacy | kept value |
 | `controls/touch` | controls | control, expression, setup, voice, voice_hand, voice_onboarding | events |
 | `controls/touch_state` | controls | expression, voice_hand | kept value |
 | `diagnostics` | actions, air, body, controls, ears, expression, eyes, health, lamp_seen, lamp_world, memory, mood, name, policy, schedule, tasks, voice, voice_keys | control, health, voice_body_ask | events |
-| `ears/classes` | ears | control, skills, world | kept value |
+| `ears/classes` | ears | control, world | kept value |
 | `ears/level` | ears | onboarding | kept value |
 | `ears/sudden` | ears | expression, mood | events |
 | `expression/body` | expression | body | kept value |
@@ -890,15 +890,15 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `eyes/near` | — | — | kept value |
 | `humans/bodies/tracked` | — | eyes_presence | kept value |
 | `humans/doing` | — | — | kept value |
-| `humans/doing_more` | — | skills | — |
+| `humans/doing_more` | — | — | — |
 | `humans/doing_now` | — | — | kept value |
 | `humans/doing_seen` | — | — | events |
-| `humans/faces/tracked` | eyes | control, expression, lamp_seen, mood, policy, skills, world | kept value |
+| `humans/faces/tracked` | eyes | control, expression, lamp_seen, mood, policy, world | kept value |
 | `humans/familiar` | eyes | mood, world | kept value |
 | `humans/gestures` | — | — | events |
 | `humans/hands/tracked` | — | control | events |
 | `humans/hands/wanted` | — | eyes_hands | kept value |
-| `humans/posture` | — | skills | — |
+| `humans/posture` | — | — | — |
 | `humans/seems` | — | mood | kept value |
 | `lamp/did` | — | — | events |
 | `lamp/health` | health | skills | kept value |
@@ -936,10 +936,10 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `robot/pause` | — | control | — |
 | `robot/selftest` | — | health | kept value |
 | `robot/shutdown_request` | — | setup | events |
-| `room/activity` | eyes | lamp_seen, skills | kept value |
+| `room/activity` | eyes | lamp_seen | kept value |
 | `room/presence` | eyes | lamp_seen, world | kept value |
 | `room/state` | voice | expression, policy, world | kept value |
-| `room/stood_up` | — | control, lamp_seen, skills | events |
+| `room/stood_up` | — | control, lamp_seen | events |
 | `schedule/due` | schedule | expression, mind, skills, thought, voice, world | kept value |
 | `seen/opt_in` | lamp_seen | eyes_visits | kept value |
 | `selftest/speaker` | — | — | kept value |
@@ -964,7 +964,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `voice/camera_permit` | voice | eyes_permit | kept value |
 | `voice/decision` | — | — | events |
 | `voice/exchange` | — | — | events |
-| `voice/heard` | voice | control, expression, mood, policy, skills, skills_reads, update, update_hermes, world | events |
+| `voice/heard` | voice | control, expression, mood, policy, update, update_hermes, world | events |
 | `voice/line` | voice | control, world | events |
 | `voice/link` | voice | — | kept value |
 | `gate/muted` | gate | body, cloud, selftest, skills, update, world | kept value |

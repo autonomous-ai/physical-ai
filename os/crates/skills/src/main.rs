@@ -1996,7 +1996,10 @@ fn serve(
                 {
                     topics.push(pai_msgs::WorldState::TOPIC.to_owned());
                 }
-                for skill in engine.skills() {
+                // One of the lamp's own is picked by the thinking anyway.
+                let installed =
+                    |skill: &&pai_skills::Skill| skill.kind != pai_skills::SkillKind::Core;
+                for skill in engine.skills().iter().filter(installed) {
                     let waits = skill.triggers.iter().map(|trigger| &trigger.topic);
                     for topic in waits.filter(|topic| pai_skills::room::untold(topic)) {
                         eprintln!(
