@@ -16,34 +16,19 @@ use std::{collections::BTreeSet, fmt, io};
 mod installed;
 mod stored;
 
-/// Optional stored metadata may be added without a bump. New enum values,
-/// required fields, larger bounds, or fields whose omission could schedule
-/// or deliver different work require a newer schema instead.
-/// 2: a reminder every so many minutes or hours (`Repeat::Every`). A store is
-/// written as 2 only while it holds one ([`written_schema`]); otherwise as 1,
-/// which a build from before reads as it always did.
-/// 3: a scheduled skill or a Monday-to-Friday repeat.
-/// 4: an installed page's own time, started only while the page is on.
-/// 5: one repeat on a list of local days.
+/// The highest `schema` this build reads. It writes 1 or 2 alone ([`written_schema`]): a lamp goes back to
+/// the build before by itself when an update fails, and one that meets a higher number than it knows sets the
+/// whole store aside, so no alarm of that lamp sounds any more. The build in people's homes reads 2, and
+/// keeps an item it can't read as it is while the others sound (`stored::read`, #1680). So what is new says
+/// so in its own item: an older build must fail to read that item, never misread it. A new enum value or
+/// another shape does; an optional field that would change what is done or when has to stand inside such a
+/// one ([`Content`] refuses a field it doesn't know). Other optional metadata may be added freely.
+/// 2: a reminder every so many minutes or hours (`Repeat::Every`).
+/// 3, 4 and 5: builds of 24 to 26 December wrote them for a skill, a page's own time and a list of days.
 const SCHEMA: u32 = 5;
 
-/// Write the oldest schema whose readers understand the whole schedule.
+/// 2 while the store holds an `every`, which the builds that read 1 would refuse whole; else 1.
 fn written_schema(state: &State) -> u32 {
-    if state
-        .items
-        .iter()
-        .any(|i| matches!(i.deadline.repeat, Some(time::Repeat::Days { .. })))
-    {
-        return 5;
-    }
-    if state.items.iter().any(|i| i.text.installed()) {
-        return 4;
-    }
-    if state.items.iter().any(|item| {
-        !item.text.spoken() || matches!(item.deadline.repeat, Some(time::Repeat::Weekdays { .. }))
-    }) {
-        return 3;
-    }
     let every = |deadline: &crate::time::Deadline| {
         matches!(deadline.repeat, Some(crate::time::Repeat::Every { .. }))
     };
