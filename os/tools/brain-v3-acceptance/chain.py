@@ -803,6 +803,8 @@ def speaks(bus, case):
     # A short "Yes?" may come as often as it is called.
     if len(words) < 6:
         return steps + [(NOTHING, "a few words" if line else "no line of it")]
+    if bus.scene:
+        return steps + [(NOTHING, "the scene's model says the same to everything")]
     before = [m for m in bus.on("voice/line", line.at_us - 60 * S, line.at_us, lambda b: b.get("by") != "person") if m is not line]
     return steps + [(WRONG, "the same words again") if any(plain(m.body.get("text") or "") == words for m in before) else by_whom([line], "voice/line")]
 
