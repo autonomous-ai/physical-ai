@@ -465,7 +465,7 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     assert_eq!((began.line.as_str(), began.r#final), ("run-line-1", false));
     room.turn_is(TurnState::Speaking, None);
     room.hears(400, false);
-    room.turn_is(TurnState::Pausing, None);
+    room.turn_is(TurnState::Pausing, Some(true));
     room.hears(400, false);
     let over = room.over();
     assert_eq!(over.line, "run-line-1");
@@ -542,7 +542,9 @@ fn a_pause_is_judged_by_who_reads_the_words() {
 
     // A knock has no words to ask about.
     room.hears(100, true);
-    room.hears(1_000, false);
+    room.hears(300, false);
+    room.turn_is(TurnState::Pausing, Some(false));
+    room.hears(700, false);
     let knock = room.over_in_quiet();
     assert_eq!((knock.line.as_str(), knock.words), ("run-line-3", None));
 

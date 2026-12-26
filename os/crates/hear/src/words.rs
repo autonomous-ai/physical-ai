@@ -65,6 +65,20 @@ impl Alternative {
     }
 }
 
+impl Heard {
+    /// The same, its times counted from `from` seconds on.
+    pub(crate) fn since(mut self, from: f64) -> Self {
+        let since = |at: &mut f64| *at = (*at - from).max(0.0);
+        since(&mut self.from);
+        since(&mut self.to);
+        for word in &mut self.each {
+            since(&mut word.from);
+            since(&mut word.to);
+        }
+        self
+    }
+}
+
 /// None for a message that carries no words of a line (`Metadata`, `SpeechStarted`, `UtteranceEnd`).
 pub fn heard(message: &str) -> Option<Heard> {
     #[derive(Deserialize)]
