@@ -20,7 +20,7 @@ impl Drop for Root {
 struct Fixture {
     server: Option<Endpoint>,
     client: Client,
-    outcomes: pai_bus::Subscriber,
+    outcomes: pai_ipc::act_ends::Ends,
     says: Says,
     bus: Bus,
     phrases: Arc<crate::phrases::Phrases>,
@@ -88,9 +88,7 @@ impl Fixture {
             },
         )
         .unwrap();
-        let outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)
-            .unwrap();
+        let outcomes = pai_ipc::act_ends::ends(&bus, "observer").unwrap();
         let (says, ask) = Says::by_hand();
         let lines = Lines {
             ask,

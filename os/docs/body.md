@@ -1379,7 +1379,7 @@ the head or the base is held to the joint's own window where it is made (`head_w
 when it is written, and that ends the whole run with the arm let go. It happened to a real lamp on 24 December, whose
 move asked the roll 4 counts past its window. A sent move any frame of which would roll the head past the window
 to either side, or bow it past, from where the head is as it begins, is dropped whole and said (`dropped: past
-this lamp's reach, its head servo's own window`; `reach` on `robot/outcome`). A joint found past its window may still come back to it, and one a hand presses past the end of its range is held at that end (`hold_at`), standing, waking or at rest.
+this lamp's reach, its head servo's own window`; `reach` on `act/progress`). A joint found past its window may still come back to it, and one a hand presses past the end of its range is held at that end (`hold_at`), standing, waking or at rest.
 Every goal written with the torque on is held to its window in one place (`bound_head`), said once each time it
 begins (`... is past its window ...: written as ...`), so the last guard no longer ends a run for a head goal past
 its window; it still does for the arm and for a count past the encoder's. After a slump, with the head's torque off,
@@ -1749,7 +1749,7 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
 - **Held while it answers (the PM's finding on #11876, 20 Dec).** While the voice thinks or speaks,
   the body holds the lamp's own fills: an acknowledge, a curious, a lively nod and the turn to a call
   that the voice asks on the mood socket as its own (`conversation`, naming no asker; a skill's, a
-  person's claim or a paired computer's is never held here) are dropped as asked, said `held: it answers` (a `robot/outcome` `dropped`, `held`). On the main
+  person's claim or a paired computer's is never held here) are dropped as asked, said `held: it answers` (an end on `act/progress` `dropped`, `held`). On the main
   test lamp a `curious` met resistance in the same second the voice cut its own answer, taking the
   motor's sound for someone speaking. A plain nod (the small nod on its own voice), a headshake for
   a no and a skill's or a person's gesture play as before (`body::held_while_answering`, test
@@ -2003,7 +2003,7 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
   no earlier than the stop (its `said_us` against the stop's, contract 0.122;
   `claims::ended_by_stop`). `body/move` carries that; what a gesture or a move on the mood
   socket or `body/request` says of it isn't believed from a program. So it ends a skill's, the body's own, the
-  conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
+  conversation's and a person's own. Only safety's plays on. Its end on `act/progress` is `cut`, why
   `stop`, by `person` (`body::STOPPED`).
 - **What waits goes,** by the same rule, and so does a gesture asked in that same step: `dropped`, why `stop`, by
   `person` (`body::STOP_DROPPED`).
@@ -2021,7 +2021,7 @@ lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop an
 ### `pai-act` gone (contract 0.151)
 
 What `pai-act` began, nobody else can end once it has died or hangs. So as `act/now` runs out (3 s,
-`act_in.rs`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `robot/outcome` `cut` or
+`act_in.rs`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `act/progress` `cut` or
 `dropped`, why `act_gone`, by nobody (`body::ACT_GONE`). Safety's plays on. It happens once each time
 `pai-act` goes, never while it isn't there yet. The lamp stays alive, and stands or folds by its own clocks.
 
@@ -5339,7 +5339,7 @@ person's stop (the stop's `at_us`) is dropped as `stop`, though it reached the b
 the stop, so nothing that was on its way plays once the lamp was told to stop. One that says when a person
 asked for it (`said_us`) goes by that instead, against the stop's own `said_us`.
 
-An ask the body refuses at its door has the reply and one `robot/outcome` too: `dropped`, with the
+An ask the body refuses at its door has the reply and one end on `act/progress` too: `dropped`, with the
 reply's `why`. The same id asked again is refused and told no second time, and a refused renewal is told by its first ask.
 
 An ask may also say which move it takes the place of, `instead`: an ask's id, or null for none. The
@@ -5368,7 +5368,7 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
   - the head inside its bounds, and the arm inside its window;
   - none farther than a gesture may take it.
 - **How it plays:** it eases in, holds 3 s, and eases back. Each pose and span is made once and kept.
-- **It is done once it is there** (`Glimpse::gesture_there`): its ease in over, nothing of the move before it, of the posture it rested in or of a lean left in the pose (within `lease::THERE_WITHIN`), the lamp read to go, and its motors there too (`aim_run::Arrival`). The head's pitch and the base are there by the lease's own measure: within `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for `REST_STOPPED_STEPS`. The arm is there within `THERE_WITHIN` of its goals and stopped for `THERE_STEPS`, or stopped anywhere for `REST_STOPPED_STEPS`, as it often rests further from its goal while it holds its weight. A look whose motors never get there is told at its end. `robot/outcome` says `did` then, so the first picture after it is the one it was asked for. The hold plays on, and `body/now` goes on naming its ask. Its end isn't told again.
+- **It is done once it is there** (`Glimpse::gesture_there`): its ease in over, nothing of the move before it, of the posture it rested in or of a lean left in the pose (within `lease::THERE_WITHIN`), the lamp read to go, and its motors there too (`aim_run::Arrival`). The head's pitch and the base are there by the lease's own measure: within `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for `REST_STOPPED_STEPS`. The arm is there within `THERE_WITHIN` of its goals and stopped for `THERE_STEPS`, or stopped anywhere for `REST_STOPPED_STEPS`, as it often rests further from its goal while it holds its weight. A look whose motors never get there is told at its end. `act/progress` says `did` then, so the first picture after it is the one it was asked for. The hold plays on, and `body/now` goes on naming its ask. Its end isn't told again.
 - **The next move needn't wait for the hold:** from that moment a newer one may take over (`blend::register`). Another whole-arm look goes straight on from where the first one holds the lamp, in one ease, when the sweep calls every pose on that way clear. If one isn't clear, or a hand or a pause comes between, the first eases out and the second is made from the pose, as before.
 - **It's made from the arm's own goals,** not from what was last written. What was last written may still have the talk's lean, the last move's lead or the posture it rests in, all of which go as the look plays. The look then ended that much off (Peter-actor on #12831: 33 and 44 counts), or `aim_desk` was refused from rest as it would tip (Builder #2, 27.7 mm). A look takes the lamp out of its posture and its breath even when its arm has nowhere to go (`has_the_arm`).
 - **The aim's grid** is made off the motor loop when the door starts (`aim_run::warm`). On M2 the first aim took 15 ms, and each after under 1 ms.
@@ -5462,7 +5462,7 @@ the eight deadlines once per step. A renewal uses the original slot, even
 when all eight are taken. It never restarts playback or adds an outcome.
 
 An accepted reply means queued. A worker handles calls and publishes
-`pai_msgs/RobotOutcome` on `robot/outcome`. Up to eight accepted asks have
+`pai_msgs/RobotOutcome` on `act/progress`. Up to eight accepted asks have
 reserved result slots. Each ends with its id and cause, `who=body`,
 `what=move.<clip>` and one of `did`, `dropped`, `failed` or `cut`. The
 winner's source appears in `by` when a claim interrupts another. Socket

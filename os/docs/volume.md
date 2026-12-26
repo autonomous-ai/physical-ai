@@ -14,7 +14,7 @@
 | `pai-bridge`, the level | `volume_level`, and nothing else | `volume/call` |
 | `pai-skills`, the night's limits | `caps_get`, `caps_put`, `caps_remove` | `volume/call` |
 
-- **A change is taken from `pai-act` alone.** It gives the change its turn and weighs what holds the lamp, and the volume then does it. Each change ends with one `robot/outcome` under its ask's id.
+- **A change is taken from `pai-act` alone.** It gives the change its turn and weighs what holds the lamp, and the volume then does it. Each change ends with one end on `act/progress` under its ask's id.
 - **Nothing is tried again.** The level is read before a change and after it, and the answer is what was read.
 - The callers use one helper, `pai_ipc::act_ask`. It keeps apart "not asked", "the part said no" and "asked, and nobody confirmed".
 
@@ -29,7 +29,7 @@
 
 `volume_level`, `volume_to`, `volume_step` and `volume_muted` are never offered to the model. They answer in numbers, `{"ok": true, "result": {"level": {"volume", "raw", "max_volume"}}}`, and a set that isn't read back within a point is not done.
 
-The model is offered the volume as one of the lamp's settings (`set_setting {name: volume, value}`, contract 0.167): `louder`, `quieter`, `mute`, `unmute` or a level from 0 to 100. `pai-act` asks it on `volume/call` too, and it answers `{"ok": true, "result": {"name": "volume", "value", "already"?, "was"?}}`: the volume now, and whether it was that before, or what it was, so that "put it back to where it was" has its number. Its `robot/outcome` is `set_setting.volume`.
+The model is offered the volume as one of the lamp's settings (`set_setting {name: volume, value}`, contract 0.167): `louder`, `quieter`, `mute`, `unmute` or a level from 0 to 100. `pai-act` asks it on `volume/call` too, and it answers `{"ok": true, "result": {"name": "volume", "value", "already"?, "was"?}}`: the volume now, and whether it was that before, or what it was, so that "put it back to where it was" has its number. Its end on `act/progress` is `set_setting.volume`.
 
 ## The control
 

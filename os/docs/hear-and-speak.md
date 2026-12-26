@@ -10,7 +10,7 @@ so that the three can be written side by side. When they do what this page says,
      speaker ◀────┘     └── speaker/played ──┐     │ hearing/turn
                   ▲                          ▼     ▼
                   └───── speaker/play ───── pai-speak ◀── voice/say ── pai-act, and who else asks
-                                  └─ voice/phrase, voice/line, voice/state, robot/outcome
+                                  └─ voice/phrase, voice/line, voice/state, act/progress
 ```
 
 Three things hold for all of them:
@@ -41,7 +41,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | It says | What |
 |---|---|
 | `speaker/play` | The sound, and "drop the rest" |
-| `voice/say`'s feedback and result, `robot/outcome` and `act/progress` with `who: voice` | Each ask ends once: whole, or cut, by whom, and how much was heard |
+| `voice/say`'s feedback and result, `act/progress` with `kind: speech` | Each ask ends once: whole, or cut, by whom, and how much was heard |
 | `voice/line` | A line said as written as it begins, a talk once it is over |
 | `voice/phrase` | Where each marked phrase sounds |
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
@@ -100,7 +100,7 @@ language), said once, as an answer to the line:
 | The same, and the lamp's account is signed out (`self.signed_out_since_us`, 0.343) | `pai-mind` | that it is, and that it has to be set up again in the app |
 | The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
 | The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
-| The words can't be made into sound | `pai-mind`, once `robot/outcome` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
+| The words can't be made into sound | `pai-mind`, once `act/progress` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
 | The internet is back, after the lamp said it was away | `pai-mind` | that it is back, if somebody is in view and nobody said anything since |
 | No mind is there | `pai-act` ([act.md](act.md#with-no-mind)) | one of those lines, to who called it |
 | Words of self-harm, with any of these | the same two | the line with a place to turn, in place of all others |

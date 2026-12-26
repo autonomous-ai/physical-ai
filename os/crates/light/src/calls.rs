@@ -330,7 +330,7 @@ impl Calls {
         }
     }
 
-    /// The answer to `request`, and the act's one end on `robot/outcome` under
+    /// The answer to `request`, and the act's one end on `act/progress` under
     /// the asker's id and cause.
     fn answer(&mut self, request: Request, outcome: &Outcome, began_us: u64, now_us: u64) {
         let to = (request.body["name"] == jobs::LIGHT)

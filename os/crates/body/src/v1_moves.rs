@@ -97,7 +97,7 @@ pub fn is_recording(clip: &Clip) -> bool {
 }
 
 /// v1's move `name` at `level` (none: [`AS_RECORDED`]), under v1's name, so
-/// its `robot/outcome` names the move as it was asked (`move.fear`, not the
+/// its `act/progress` names the move as it was asked (`move.fear`, not the
 /// clip's `move.scared`). None for any other name. Each made once and kept.
 pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;

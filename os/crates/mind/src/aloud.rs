@@ -1768,7 +1768,7 @@ impl Mind {
     }
 
     /// How the words asked as `ask` went, and how many of its characters were heard, if it is told
-    /// by `by`: by the voice (`robot/outcome`), an event that may be lost, or else by the lamp's last
+    /// by `by`: by the voice (`act/progress`), an event that may be lost, or else by the lamp's last
     /// acts in the world view, which are kept.
     async fn how_it_went(&self, ask: &str, by: Instant) -> Option<(Went, Option<u32>)> {
         let (actors, senses, ask) = (self.actors.clone(), self.senses.clone(), ask.to_owned());

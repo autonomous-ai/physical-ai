@@ -4,7 +4,7 @@
 //! A goal is a line (`text`), taken and said in its turn, one line at a time
 //! with the say socket's. A goal with a `cause` or a `claim` is a Brain v3
 //! ask (`docs/brain-v3-contract.md`, "An ask, a claim, an outcome"): checked
-//! at the door, and once taken ended with exactly one `robot/outcome` under
+//! at the door, and once taken ended with exactly one end on `act/progress` under
 //! its call id, on the bus's clock (the scene's, on a scene). A claimed ask
 //! below a claim a say holds now is refused, `outranked`, and told `dropped`
 //! by the holder. Only closed codes cross the bus: the words go on
@@ -49,7 +49,7 @@ use std::{
 /// The action's name and type, as the real voice serves it.
 pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
-/// A say's act, by name, on `robot/outcome`, as the real voice names it.
+/// A say's act, by name, on `act/progress`, as the real voice names it.
 const WHAT: &str = "say";
 /// How long the real voice's `hm` lasts (`pai-speak`, `own_sound`).
 const HM_MS: u32 = 300;
@@ -737,7 +737,7 @@ impl Door {
         };
         debug_assert!(value.check().is_ok(), "{value:?}");
         if self.outcomes.tell(at_us, &value).is_err() {
-            eprintln!("pai-sim: the stand-in voice's robot/outcome was not said");
+            eprintln!("pai-sim: the stand-in voice's act/progress was not said");
         }
     }
 }
@@ -816,7 +816,7 @@ impl Now {
 
 /// Serves `voice/say` on `asks`, forever: each line said in its turn with the
 /// say socket's, told on `voice/line` and `voice/state` as theirs are, and
-/// ended on `robot/outcome`, on `bus`. The goals are taken on `asks`, the
+/// ended on `act/progress`, on `bus`. The goals are taken on `asks`, the
 /// host's clock, as the mind sends them and every actor judges an ask
 /// (contract 0.12); only what is said follows a scene's clock on `bus`. Served
 /// on the scene's clock, an ask stamped on the host's was judged by the two

@@ -5,7 +5,7 @@
 //! subscribes, and the answer goes to the caller alone.
 //!
 //! The ask is `{"id", "cause", "what", "about"?}`: `id` is the act's own (the
-//! one `robot/outcome` names), `cause` the step's, `what` the note as the stream
+//! one end on `act/progress` names), `cause` the step's, `what` the note as the stream
 //! wrote it, and `about` memory's id for the person it is about (`owner` for the
 //! owner), or none for a note of the day. The answer is `{"taken", "why"?}`:
 //! `taken` once the line is on its page, else `why` in a short code (`full`, a
