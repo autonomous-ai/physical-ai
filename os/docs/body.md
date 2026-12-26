@@ -5170,7 +5170,9 @@ the microphones.
 ## A hand on the bus
 
 With `PAI_BUS=on`, pai-body says on `body/hand` (`pai_msgs::Hand`,
-latest, kept 1 s) whether a hand is pushing it now, with every step it
+latest, kept 1 s) whether a hand is pushing it now, and whether it waits for
+one to set it straight (`wanted`; `body/posture` then has `waits_for_hand`,
+`folded` and 0, wherever the arm lies), with every step it
 passes on (every 80 ms): `pushed` is true while a head or base joint met
 resistance and is held where it gave way, and a hand is on it. A push
 starts on a step where the joint is more than 15 counts (`HAND_MOVED`)
