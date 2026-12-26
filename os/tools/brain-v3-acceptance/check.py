@@ -1049,6 +1049,22 @@ def aims_the_focus(messages, report, speed=1.0):
                  f"{(wrong[0].payload or {}).get('face') or 'no face'}, with the focus on {tracks_at(wrong[0].at_us) or 'nobody'}")
 
 
+def talk_requests(requests):
+    """The talk's own calls. A separate check after the turn quotes both sides of the conversation."""
+    folder = os.path.join(os.path.dirname(__file__), "..", "..", "crates", "mind", "src")
+    checks = set()
+    for name in ("waits_new.md", "waits_still.md"):
+        with open(os.path.join(folder, name), encoding="utf-8") as prompt:
+            checks.add(prompt.read().strip())
+    for request in requests:
+        body = request.get("body", request)
+        messages = body.get("messages") or []
+        if (not body.get("tools") and messages and messages[0].get("role") == "system"
+                and str(messages[0].get("content")).strip() in checks):
+            continue
+        yield request
+
+
 def answered_line(messages, report, text, requests):
     """Scene 1's core, also scene 2's: the line, one decision, a spoken answer in time."""
     lines = [m for m in heard_lines(messages) if not text or text.lower() in m.payload["text"].lower()]
@@ -1071,7 +1087,7 @@ def answered_line(messages, report, text, requests):
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
         # As the person's words: the next talk's ask tells of the line again, in what was said before it.
-        sent = [r for r in requests if any(m.get("role") == "user" and line.payload["text"].lower() in request_text(m)
+        sent = [r for r in talk_requests(requests) if any(m.get("role") == "user" and line.payload["text"].lower() in request_text(m)
                                            for m in r.get("body", r).get("messages") or [])]
         report.check(len(sent) == 1, "one-model-call", f"the scripted model was asked with the line {len(sent)} time(s)")
     return line, decisions, requests
@@ -2994,8 +3010,8 @@ def scene_see_says(messages, report, args, requests):
 
 
 def scene_see_unwatched(messages, report, args, requests):
-    """Asked not to watch, it still looks once when they ask what only a picture tells, and the wish stays as it was. With the
-    camera shut it has no picture, whoever asks."""
+    """Asked not to watch, it still looks once when they ask what only a picture tells, and the wish stays as it was. Behind the
+    closed slide it neither sees nor hears: what they ask then has no picture and no answer."""
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
     heard = lambda words: [m for m in said if words in m.payload["text"].lower()]
     yes = [(m.n, (m.payload.get("seen_activity") or {}).get("allowed")) for m in on(messages, "consent/state")]
@@ -3005,8 +3021,8 @@ def scene_see_unwatched(messages, report, args, requests):
     answer = heard("mouse is black")
     first = off is not None and len(answer) == 1 and answer[0].n > yes[off][0]
     report.check(first, "looks-when-asked", f"what it saw was told {len(answer)} time(s) after the wish ({ns(answer)})")
-    shut = heard("eyes are shut")
-    report.check(len(shut) == 1, "shut-is-shut", f"with the camera shut it said so {len(shut)} time(s)")
+    after = [m for m in said if answer and m.n > answer[0].n]
+    report.check(bool(answer) and not after, "shut-is-shut", f"behind the closed slide it said {len(after)} line(s) ({ns(after)})")
     pictured = [r for r in requests or [] if has_picture(r)]
     report.check(len(pictured) == 1, "one-picture", f"{len(pictured)} ask(s) of the model with a picture, for the one question that could have one")
 

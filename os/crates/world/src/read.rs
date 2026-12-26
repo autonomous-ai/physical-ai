@@ -439,10 +439,9 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             world.mute(&v, at);
         }),
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
-        Input::Due => message.parse::<ScheduleDue>().map(|v| {
-            world.signals.due(&v);
-            world.due(&v, at);
-        }),
+        Input::Due => message
+            .parse::<ScheduleDue>()
+            .map(|v| world.signals.due(&v)),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
         Input::Gesture => message
             .parse::<BodyGesture>()

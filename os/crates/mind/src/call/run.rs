@@ -286,6 +286,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         start_us: word.from_us,
         words: word.words.clone(),
         until_us: None,
+        name_in_line: None,
         words_before_name: false,
         since_name: false,
         another_voice: false,
@@ -312,8 +313,9 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
 pub struct Asking {
     pub model: Arc<dyn Model>,
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
-    /// ([`for_me::YOURS_FIRST`]). `model` is asked all else, and this too where the sound was like a stop, as the
-    /// question has more words there, counted on that one.
+    /// ([`for_me::YOURS_FIRST`]), and of a pause at which `model` said that they hadn't finished, whether to go on waiting.
+    /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
+    /// counted on that one.
     pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
@@ -482,15 +484,21 @@ impl Asking {
             return false;
         };
         let another_voice = line.another_voice;
+        let name = line.name_in_line;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words: Vec<&str> = words.split_whitespace().collect();
-            let said = for_me::whose_words(&*model, &words, another_voice).await;
+            let said = for_me::caller_words(&*model, &words, another_voice, name).await;
             // How many words, never which.
             eprintln!(
-                "pai-call: line {line}, {} words since the name beside others{}: {} (asked, {} ms)",
+                "pai-call: line {line}, {} words {} beside others{}: {} (asked, {} ms)",
                 words.len(),
+                if name.is_some() {
+                    "in the line"
+                } else {
+                    "since the name"
+                },
                 if another_voice {
                     ", another voice by now"
                 } else {
@@ -566,7 +574,10 @@ impl Asking {
         let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
-        let (model, told) = (Arc::clone(&self.model), told.clone());
+        // The model that took whole words for the middle of a sentence went on saying so, up to 17 times in a row, and the
+        // line stayed open for 13 s (the PM on #12992, 26 Dec).
+        let again = (self.talks.as_ref()).filter(|_| !pause.waited.is_empty());
+        let (model, told) = (Arc::clone(again.unwrap_or(&self.model)), told.clone());
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
         let waited = pause.waited.clone();
@@ -1110,6 +1121,18 @@ pub fn serve(
                 mind.begin(talk, &asking.runtime);
             }
             if pause.whom_only {
+                continue;
+            }
+            if pause.finished {
+                let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
+                let said = call.finished(&line.line, until_us, quiet, Finished::Yes, now_us);
+                if let Some(said) = said {
+                    eprintln!(
+                        "pai-call: line {}: no new word, finished as before",
+                        line.line
+                    );
+                    let _ = pauses.publish_json(now_us, &said);
+                }
                 continue;
             }
             let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));

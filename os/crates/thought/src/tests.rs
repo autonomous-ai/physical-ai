@@ -3396,7 +3396,9 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
     ] {
         let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
         water.did_ms = did_ms;
-        let (model, mut stream) = Picks::stream(&["none"], &[water]);
+        let mut plan = skill("tomorrows-plan", "Their next day.", &[], false);
+        plan.did_ms = Some(100_000);
+        let (model, mut stream) = Picks::stream(&["none"], &[plan, water]);
         let view = View {
             wall_ms: Some(1_000_000),
             ..awake()
@@ -3405,7 +3407,13 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
         let told = model.asked().pop().unwrap();
         let ago = "- sip-of-water: A hint to drink. You last did it 2 min ago.\n";
         assert_eq!(told.contains(ago), told_so, "{told}");
-        assert_eq!(told.contains("You last did"), told_so, "{told}");
+        // Which of them came last is told with the moment.
+        let last = match told_so {
+            true => "\nThe last of these you did was sip-of-water, 2 min ago.\n",
+            false => "\nThe last of these you did was tomorrows-plan, 15 min ago.\n",
+        };
+        assert!(told.contains(last), "{told}");
+        assert_eq!(told.matches("The last of these").count(), 1, "{told}");
     }
 }
 
@@ -3685,6 +3693,37 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     tokio::time::sleep(Duration::from_millis(20)).await;
     let picks = picked(&mut stream, 63_000_000, &view, Fresh::default()).await;
     assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
+}
+
+/// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
+/// minutes that pass change nothing, somebody who comes does.
+#[tokio::test]
+async fn a_late_answer_counts_while_its_moment_lasts() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let seated = |people: serde_json::Value| View {
+        now: crate::stream::Now {
+            sitting: Some(1_000_000),
+            ..Default::default()
+        },
+        world: json!({ "people": people }),
+        ..awake()
+    };
+    let alone = seated(json!([{"track": "t1"}]));
+    let (model, mut stream) =
+        Picks::stream(&["sip-of-water", "none"], std::slice::from_ref(&water));
+    let _ = stream.poll(3_600_000_000, &alone, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    // Two minutes and a half on, and all is as it was.
+    let picks = picked(&mut stream, 3_750_000_000, &alone, Fresh::default()).await;
+    assert_eq!(picks.len(), 1, "{:?}", model.asked());
+
+    let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
+    let _ = stream.poll(3_600_000_000, &alone, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let two = seated(json!([{"track": "t1"}, {"track": "t2"}]));
+    let picks = picked(&mut stream, 3_602_000_000, &two, Fresh::default()).await;
+    assert!(picks.is_empty(), "{picks:?}");
+    assert_eq!(model.asked().len(), 2, "it is asked anew at once");
 }
 
 /// Of a skill with several steps it is asked which one is right now, and the act names it.

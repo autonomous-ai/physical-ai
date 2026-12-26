@@ -671,6 +671,13 @@ pub struct RunSeen {
     pub ended_unix_ms: Option<u64>,
 }
 
+/// An answer is progress even before the gateway reports the tool result.
+#[derive(Clone, Copy, Debug)]
+enum Question {
+    Waiting,
+    Returned(SystemTime),
+}
+
 #[derive(Clone, Debug)]
 struct Run {
     /// The engine whose session it is handed to.
@@ -679,6 +686,7 @@ struct Run {
     name: String,
     /// The task's number in the store, if it has one.
     work: Option<u64>,
+    question: Option<Question>,
     /// Its own agent id (a UUID), as the store follows it.
     agent: String,
     kind: TurnKind,
@@ -1218,6 +1226,7 @@ impl Direct {
             sent_at: None,
             progress: None,
             end: Some(end),
+            question: None,
             stop_asked: false,
             stop_taken: false,
             sending: false,
@@ -1386,7 +1395,8 @@ impl Direct {
             let mut session = self.session();
             let waited = session.wait(run, slice);
             let progress = session.progress(run);
-            let stuck = matches!(waited, Err(Error::TimedOut)) && self.is_stuck(progress.as_ref());
+            let stuck = matches!(waited, Err(Error::TimedOut))
+                && self.is_stuck(agent, progress.as_ref(), SystemTime::now());
             if stuck {
                 // Best effort: the run ends here whatever the abort.
                 let began = Instant::now();
@@ -1707,6 +1717,7 @@ impl Direct {
             sent_at: None,
             progress: None,
             end: None,
+            question: None,
             stop_asked: false,
             stop_taken: false,
             sending: false,
@@ -2209,10 +2220,22 @@ impl Direct {
         }
     }
 
-    /// Whether a run, its last event `progress`, is stuck: quiet past its
-    /// [`quiet_limit`] (V1's busyTTL).
-    fn is_stuck(&self, progress: Option<&Progress>) -> bool {
-        progress.is_some_and(|progress| quiet_past(self.stuck_after, progress, SystemTime::now()))
+    /// Waiting for a person isn't a silent agent. After the person answers,
+    /// count quiet from whichever happened last, their answer or a gateway event.
+    fn is_stuck(&self, agent: &str, progress: Option<&Progress>, now: SystemTime) -> bool {
+        let Some(progress) = progress else {
+            return false;
+        };
+        if !quiet_past(self.stuck_after, progress, now) {
+            return false;
+        }
+        match self.lock().find(agent).and_then(|run| run.question) {
+            Some(Question::Waiting) => false,
+            Some(Question::Returned(at)) => now
+                .duration_since(at)
+                .is_ok_and(|quiet| quiet >= quiet_limit(self.stuck_after, progress)),
+            None => true,
+        }
     }
 
     fn after_wait(&self, agent: &str, waited: Result<Outcome, Error>, progress: Option<Progress>) {
@@ -3461,6 +3484,23 @@ pub fn harness_watched(watched: &[Watched]) -> Vec<Watched> {
         .collect()
 }
 
+/// The owner of the work reports when its agent asks the person or
+/// resumes. No inference from tool names or the age of the last event.
+pub(crate) fn waiting_for_person(id: u64, waiting: bool) {
+    for direct in lamps() {
+        let mut inner = direct.lock();
+        for run in &mut inner.runs {
+            if run.work == Some(id) && run.end.is_none() {
+                run.question = Some(if waiting {
+                    Question::Waiting
+                } else {
+                    Question::Returned(SystemTime::now())
+                });
+            }
+        }
+    }
+}
+
 /// The lamp's direct session whose turn `agent` is.
 pub fn lamp_owns(agent: &str) -> Option<Arc<Direct>> {
     lamps().into_iter().find(|direct| direct.owns(agent))
@@ -3660,6 +3700,7 @@ pub fn listed_of(
         sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        question: None,
         stop_asked: false,
         stop_taken: false,
         sending: false,
@@ -3717,6 +3758,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        question: None,
         stop_asked: false,
         stop_taken: false,
         sending: false,

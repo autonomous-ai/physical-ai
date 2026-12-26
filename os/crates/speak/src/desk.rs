@@ -512,6 +512,19 @@ impl Desk {
         (asked.map(|line| (line, false))).or(owed.map(|owed| (owed.line.as_str(), true)))
     }
 
+    /// Where the answer to that line stands, while somebody speaks and it waits: what its end will tell of it if they
+    /// speak to the lamp (contract 0.405). Told only then, whoever answers them knew it too late. How many of its
+    /// characters were heard is none inside when nobody heard any of it.
+    pub fn silent(&self) -> Option<Option<u32>> {
+        let answers = |saying: &&Saying| {
+            let line = saying.ask.line.as_ref();
+            line.is_some_and(|line| line.answers.is_some())
+        };
+        let saying = self.asks.iter().find(answers)?;
+        let heard = || saying.begun.map(|_| saying.words.characters_heard());
+        (saying.ask.answers() && self.quiet(saying)).then(heard)
+    }
+
     /// The ask that sounds.
     pub fn sounds(&self) -> Option<&str> {
         self.asks.first().map(|saying| saying.ask.id.as_str())

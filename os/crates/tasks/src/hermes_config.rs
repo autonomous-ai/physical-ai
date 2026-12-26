@@ -877,11 +877,10 @@ fn robot_entry() -> Vec<String> {
             "    PYTHONPATH: {}",
             quoted(crate::skill_task::SDK_PYTHONPATH)
         ),
-        // A question to the person waits for them, as long as the run itself may.
-        format!(
-            "  timeout: {}",
-            crate::direct::STUCK_AFTER.as_secs() * u64::from(crate::direct::TOOL_QUIET_TIMES)
-        ),
+        // Hermes applies this to the entire robot server. Its MCP loop
+        // still accepts interrupts. Only the run owner can tell a tool
+        // stuck in silence from one waiting for a person (0.312).
+        "  timeout: .inf".to_owned(),
     ]
 }
 
@@ -2042,6 +2041,14 @@ skills:
         }
         let on = crate::openclaw_config::guidance(true);
         assert_eq!(on.replace(&WEB_RULES.concat(), ""), off);
+    }
+
+    #[test]
+    fn the_robot_has_no_second_deadline_while_waiting_for_the_person() {
+        let config = with_robot("mcp_servers:\n  other:\n    timeout: 60\n").unwrap();
+        assert!(config.contains("  other:\n    timeout: 60\n"));
+        assert!(config.contains("    timeout: .inf\n"));
+        assert_eq!(with_robot(&config).unwrap(), config);
     }
 
     #[test]

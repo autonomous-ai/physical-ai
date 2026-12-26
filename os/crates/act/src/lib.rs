@@ -1779,9 +1779,11 @@ impl Act {
                 .filter_map(|answer| answer.replied.known.clone()),
         );
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
-            if let Ok(act) = message.parse::<ActProgress>()
-                && let Some(outcome) = act.end()
-            {
+            let Ok(act) = message.parse::<ActProgress>() else {
+                continue;
+            };
+            self.talks.started(&act);
+            if let Some(outcome) = act.end() {
                 next.extend(self.ended_so(&outcome, &gate, now_us));
             }
         }
@@ -1826,24 +1828,8 @@ impl Act {
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
                 self.step_over(&id, Went::Dropped, Some(&replied.why), None);
             }
-            match (talk, &replied.worded) {
-                (Some(talk), Some(Worded::Unsaid)) => {
-                    self.end(talk, Went::Dropped, &replied.why, now_us);
-                }
-                // The voice has the first words, under an ask its asker doesn't know: what goes with
-                // the talk starts now.
-                (Some(talk), Some(Worded::Said(Some(_)))) => {
-                    let ask = (talk.ask.as_str(), talk.cause.as_deref());
-                    let started = ActProgress::started(
-                        ask,
-                        pai_msgs::ActSort::Speech,
-                        talk.what.clone(),
-                        now_us,
-                        0,
-                    );
-                    self.going(started, None);
-                }
-                _ => {}
+            if let (Some(talk), Some(Worded::Unsaid)) = (talk, &replied.worded) {
+                self.end(talk, Went::Dropped, &replied.why, now_us);
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {
                 self.pieces.over(&id);
@@ -1858,6 +1844,10 @@ impl Act {
                 let (_, call) = self.asking.swap_remove(at);
                 self.reply(call, answered(replied));
             }
+        }
+        // Its words go out under asks its asker doesn't know: what goes with the talk starts now.
+        for started in self.talks.heard() {
+            self.going(started, None);
         }
         for end in self.talks.over(now_us) {
             self.tell_end(&end, now_us);
@@ -2092,6 +2082,7 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         }),
         said_us: None,
         caller: None,

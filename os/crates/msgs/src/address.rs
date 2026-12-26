@@ -47,7 +47,7 @@ pub fn needs_judge(text: &str) -> bool {
 pub fn needs_judge_at(text: &str, words_before_name: bool) -> bool {
     let mut mentioned = words_before_name;
     let mut greeting = false;
-    let mut opening = true;
+    let mut opening = !words_before_name;
     let mut rest = text;
     let separator = |c: char| !c.is_alphanumeric();
     while !rest.is_empty() {
@@ -82,6 +82,7 @@ mod tests {
             "We're having lamb tonight.",
             "Look at the lamplight",
             "It is Caleb",
+            "Lamp, off.",
         ] {
             assert!(needs_judge_at(text, true), "{text}");
         }

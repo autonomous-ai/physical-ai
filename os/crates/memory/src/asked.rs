@@ -39,13 +39,18 @@ pub(crate) fn take_back(body: &Value) -> Option<Value> {
 
 /// `person`'s list in `store`, the room's when nobody is named, oldest first; none when the store
 /// couldn't read it. One whose time is past is left out. As much of it as the store gives of one scope:
-/// its newest 16 KiB.
+/// its newest 16 KiB. Everybody's talk is told the room's, so what is between the lamp and whoever
+/// asked it is there without its words ([`Asked::for_others`]).
 pub fn list(
     store: &mut (impl Memory + ?Sized),
     person: Option<&str>,
     now_unix_ms: u64,
 ) -> Option<Vec<Asked>> {
-    let all = kept(store, person, now_unix_ms)?;
+    let told = match person {
+        Some(_) => Asked::of_kept,
+        None => Asked::for_others,
+    };
+    let all = kept(store, person, now_unix_ms, told)?;
     Some(all.into_iter().map(|(_, one)| one).collect())
 }
 
@@ -55,7 +60,7 @@ pub(crate) fn rules(
     store: &mut (impl Memory + ?Sized),
     now_unix_ms: u64,
 ) -> Option<(pai_msgs::Rules, Option<u64>)> {
-    let all = kept(store, None, now_unix_ms)?;
+    let all = kept(store, None, now_unix_ms, Asked::for_others)?;
     let ends = all.iter().filter_map(|(_, one)| one.until_unix_ms).min();
     let rules = pai_msgs::Rules {
         person: Person::EVERYONE.to_owned(),
@@ -69,13 +74,17 @@ pub(crate) fn rules(
     Some((rules, ends))
 }
 
-/// [`list`], each with when it was asked before it.
+/// How a kept line is read: whole ([`Asked::of_kept`]), or as others may be told it.
+type Told = fn(u64, &str) -> Asked;
+
+/// [`list`] as `told` reads each, with when it was asked before it.
 fn kept(
     store: &mut (impl Memory + ?Sized),
     person: Option<&str>,
     now_unix_ms: u64,
+    told: Told,
 ) -> Option<Vec<(u64, Asked)>> {
-    kept_in(store, scope(person)?.as_str(), now_unix_ms)
+    kept_in(store, scope(person)?.as_str(), now_unix_ms, told)
 }
 
 /// [`kept`] of the scope `rules` ([`Person::rules`]).
@@ -83,12 +92,13 @@ fn kept_in(
     store: &mut (impl Memory + ?Sized),
     rules: &str,
     now_unix_ms: u64,
+    told: Told,
 ) -> Option<Vec<(u64, Asked)>> {
     let ask = json!({"op": "kept", "person": rules, "max_bytes": 16_384});
     let answer = store.answer(ask.to_string().as_bytes(), now_unix_ms);
     let answer: Value = serde_json::from_str(&answer.line).ok()?;
     let one = |one: &Value| {
-        let asked = Asked::of_kept(one["id"].as_u64()?, one["text"].as_str()?);
+        let asked = told(one["id"].as_u64()?, one["text"].as_str()?);
         Some((one["at_unix_ms"].as_u64()?, asked))
     };
     let all: Option<Vec<_>> = answer["entries"].as_array()?.iter().map(one).collect();
@@ -108,11 +118,11 @@ pub fn page(
 ) -> Option<Answer> {
     let mut theirs = Vec::new();
     for id in owner.map(owners_ids).unwrap_or_default() {
-        theirs.extend(kept(store, Some(&id), now_unix_ms)?);
+        theirs.extend(kept(store, Some(&id), now_unix_ms, Asked::of_kept)?);
     }
     theirs.sort_by_key(|(at_unix_ms, _)| *at_unix_ms);
     let theirs = theirs.into_iter().map(|one| (OWNER.to_owned(), one));
-    let rooms = kept(store, None, now_unix_ms)?;
+    let rooms = kept(store, None, now_unix_ms, Asked::for_others)?;
     let rooms = (rooms.into_iter()).map(|one| ("somebody here".to_owned(), one));
     let lines = theirs.chain(rooms).collect();
     Some(written(&Page::Asked, lines, name_of(owner)))
@@ -134,6 +144,7 @@ const OWNER: &str = "the person you live with";
 
 /// The page of everybody's, for a moment with nobody there (contract 0.263): each line with whose it is,
 /// the owner's without their name as on [`page`], and the others' by the name the eyes have for them.
+/// What is between the lamp and one of them stands there without its words.
 /// None when the store couldn't read one of them.
 pub fn page_of_all(
     store: &mut (impl Memory + ?Sized),
@@ -155,7 +166,7 @@ pub fn page_of_all(
             None if rules == "r-everyone" => "somebody you couldn't tell",
             None => "somebody you have no name for",
         };
-        let theirs = kept_in(store, rules, now_unix_ms)?;
+        let theirs = kept_in(store, rules, now_unix_ms, Asked::for_others)?;
         lines.extend(theirs.into_iter().map(|one| (whose.to_owned(), one)));
     }
     Some(written(&Page::AskedByAll, lines, name_of(owner)))

@@ -510,6 +510,35 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         both.contains(theirs) && both.contains("Call me the person"),
         "{both}"
     );
+    // What is between the lamp and whoever asked it: whole for them, and on no list that others are told.
+    for person in [Some(PERSON), None] {
+        let secret = Keep::of(person, NOW, "Leave out the party.").unwrap();
+        let secret = serde_json::to_value(secret.secret(true)).unwrap();
+        ask(&mut store, Operation::Remember, secret);
+    }
+    let hidden = pai_msgs::memory_asked::TO_ITSELF;
+    assert_eq!(
+        told(&mut store, Some(PERSON)).last().unwrap(),
+        "Leave out the party."
+    );
+    assert_eq!(told(&mut store, None).last().unwrap(), hidden);
+    let theirs = page(&mut store, Some(&unnamed));
+    assert_eq!(theirs.matches("Leave out the party.").count(), 1);
+    assert!(theirs.contains(&format!("- somebody here: {hidden}")));
+    let names = crate::told::Names::default();
+    let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
+    assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
+    assert!(!all.text.contains("party"));
+    // Taken back by its number, as any other.
+    for person in [Some(PERSON), None] {
+        let list = crate::asked::list(&mut store, person, NOW).unwrap();
+        let gone = ask(
+            &mut store,
+            Operation::Forget,
+            back(person, list.last().unwrap().id),
+        );
+        assert_eq!(gone["removed"], 1);
+    }
     // One for a time is told until the clock is past it, and by nobody after.
     let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
     let quiet = serde_json::to_value(quiet.until(Some(NOW + 60_000))).unwrap();
@@ -1018,6 +1047,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             .publish_json(
                 pai_ipc::monotonic_us(),
                 &HearingLine {
+                    name_in_line: None,
                     words_before_name: false,
                     since_name: false,
                     another_voice: false,

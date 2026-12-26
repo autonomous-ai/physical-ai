@@ -169,9 +169,22 @@ struct Pause {
     unwaited: bool,
     /// Its service has the question.
     taken: bool,
+    /// The words up to here, each way they were read: here, and at the pauses before that had the same.
+    read: Vec<String>,
+    /// The model said of these words that they had finished. It holds as long as no new word is read: a radio that goes on
+    /// in their line makes one pause after the other, and asked anew at each, a finished question stayed open for up to
+    /// 17 s (the PM and core-loop-m2 on #12992, 27 Dec).
+    finished: bool,
 }
 
 impl Pause {
+    /// `heard` has the words they had finished with, and none besides.
+    fn finished_with(&self, heard: &HearingLine) -> bool {
+        let words = heard.words.as_deref();
+        let same = |words| self.read.iter().any(|read| same_words(read, words));
+        self.finished && words.is_some_and(same)
+    }
+
     /// The final line can repeat the first reading while the second one is on
     /// its way. Keep the reply already begun for that second reading too.
     fn answered_words(&self, end: &HearingLine) -> bool {
@@ -203,6 +216,8 @@ pub struct AtAPause {
     pub to_whom: bool,
     /// The sound estimate caught up with the words. Nothing else is asked again.
     pub whom_only: bool,
+    /// They had finished with these very words at a pause before: that isn't asked again.
+    pub finished: bool,
 }
 
 /// Whether anybody answers a line that the model took for somebody else's.
@@ -518,6 +533,7 @@ impl Call {
                 until_us: pause.until_us,
                 waited: pause.waited.clone(),
                 to_whom,
+                finished: pause.finished,
             });
         }
         ask
@@ -579,6 +595,7 @@ impl Call {
                 let same = same_words(&words(&pause.heard), &words(heard))
                     && voice(&pause.heard) == voice(heard);
                 pause.heard = heard.clone();
+                pause.read.extend(heard.words.clone());
                 // Not asked at all yet, it is asked with these, and the answer begun on them.
                 let first = pause.waited.is_empty() && self.pauses.contains(&heard.line);
                 if !same && !first {
@@ -591,7 +608,13 @@ impl Call {
             }
             return;
         }
+        let before = (line.pause.take()).filter(|before| before.finished_with(heard));
+        let finished = before.is_some();
+        let mut read = before.map_or_else(Vec::new, |before| before.read);
+        read.extend(heard.words.clone());
         line.pause = Some(Pause {
+            read,
+            finished,
             heard: heard.clone(),
             until_us,
             listened_us: until_us.max(self.listened_us),
@@ -692,6 +715,7 @@ impl Call {
             Finished::No if nobodys => Finished::NotKnown,
             said => said,
         };
+        pause.finished = finished == Finished::Yes;
         if finished == Finished::No {
             pause.waited.push(quiet);
             if !pause.over {
@@ -1278,7 +1302,6 @@ impl Call {
             return;
         };
         let speaks = self.speaks();
-        let mut sounds = self.sounds(&heard.line);
         let line = &mut self.lines[index];
         if line.settled {
             return;
@@ -1289,6 +1312,10 @@ impl Call {
         line.ended_us.get_or_insert(now_us);
         let until_us = run::said_from(heard, now_us).1;
         line.spoke_until_us = heard.sound.map(|_| until_us);
+        // The last speech time can put the name in the next line.
+        // Compare the pause with the same evidence the final judge gets.
+        let mut sounds = self.sounds(&heard.line);
+        let line = &mut self.lines[index];
         // A voice before 0.114 says a typed line so.
         let typed = heard.called.why == Some(CalledWhy::Typed);
         line.opened = heard.opened.or(typed.then_some(OpenedBy::Typed));

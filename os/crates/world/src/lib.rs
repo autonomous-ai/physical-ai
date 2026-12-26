@@ -41,8 +41,8 @@ use std::collections::VecDeque;
 use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
     HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, PhotoAsk, ReadAgain,
-    RoomPresence, SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind,
-    TalkingTo, TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
+    RoomPresence, SaidLine, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
+    TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -63,8 +63,6 @@ pub const SEEN_US: u64 = 5_000_000;
 pub const SLIDE_US: u64 = pai_msgs::GateSenses::LASTS.as_micros() as u64;
 /// At most this many lines wait to be judged.
 const PENDING_MOST: usize = 16;
-/// A reminder due this recently makes the lamp's next words a reminder.
-pub const DUE_US: u64 = 60_000_000;
 /// A speech score this high in a fresh window is someone talking.
 pub const SPEECH_SCORE: f32 = 0.6;
 /// The lamp's own sound is still in the room this long after its words:
@@ -140,7 +138,6 @@ pub struct World {
     /// The voice's mute, and when it said it.
     mute: Option<(u64, bool)>,
     tasks_running: u16,
-    due_at: Option<u64>,
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
     signals: signals::Signals,
@@ -461,7 +458,7 @@ impl World {
             && (line.request.is_some() || line.answers.is_some())
         {
             SpokeKind::Answer
-        } else if line.request.is_none() && self.within(self.due_at, DUE_US, at_us) {
+        } else if line.own == Some(pai_msgs::OwnLine::Reminder) {
             SpokeKind::Reminder
         } else {
             SpokeKind::Other
@@ -507,13 +504,6 @@ impl World {
             })
             .count();
         self.tasks_running = u16::try_from(running).unwrap_or(u16::MAX);
-    }
-
-    /// A reminder or timer waiting to be said.
-    pub fn due(&mut self, due: &ScheduleDue, at_us: u64) {
-        if due.pending > 0 {
-            self.due_at = Some(at_us);
-        }
     }
 
     /// The ears' speech score in a fresh window: someone talking. A window
@@ -627,11 +617,6 @@ impl World {
             at_ms: now_us / 1_000,
             seq: 1,
         }
-    }
-
-    /// Whether `at` is set and within `span` before `now_us`.
-    fn within(&self, at: Option<u64>, span: u64, now_us: u64) -> bool {
-        at.is_some_and(|at| now_us.saturating_sub(at) <= span)
     }
 
     /// The lamp's words reached at least `at_us`; a kind, if one is told.

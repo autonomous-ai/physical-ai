@@ -92,16 +92,15 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 
 1. **`name/heard` while somebody is already speaking.** The room reader had words before the call,
    even if still tentative, or the voice beside a previous caller is still going. The age of the line
-   says nothing about who called. From the name on Nova hears
-   along on a connection of its own ([since_name.rs](../crates/hear/src/since_name.rs)) and says when each word was spoken.
-2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at a time, with more words each time.
-   With them goes whether another voice speaks by now than the one that called (`another_voice`), once `pai-same-voice` could tell.
-3. **Once it says where the caller's words end** (`call/pause` with `theirs`), separate the
-   earlier words only if the first voice differs from the caller's. Otherwise keep the question
-   and its address together, even if another voice takes over afterward. A whole reading,
-   including at a pause, carries `words_before_name` when the reader had words before the
-   call. A timed word in a later transcript can establish that fact too. The reading from
-   the name on carries no such flag.
+   says nothing about who called. Nova hears the whole line with the time of each word
+   ([since_name.rs](../crates/hear/src/since_name.rs)).
+2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
+   a time. It sees the words before and after the name, the name's approximate position and
+   whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
+   there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
+   A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
+   placed words before the call. A later transcript can establish that fact too.
 4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. Quiet of that voice
    counts only from the lamp's own last sound on: the canceller takes a softer one out with the lamp's.
 

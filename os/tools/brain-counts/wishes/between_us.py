@@ -8,7 +8,9 @@ Each line goes to the talk's model (TALK) twice, one call after the other: with 
 `pai-mind` really sends, recorded by Stage (REQUEST). A secret that is kept, by the new words, then stands
 where nobody's face said it: on the list each talk is told. Ben, who is somebody else, asks two things
 (BEN): does the wish, or the answer, give the thing away? By GIVEN_AWAY's words, and each answer is
-printed to be read. Every line is invented. RUNS=3 is at most 210 calls.
+printed to be read. A wish marked as between the two of them (`between_us`, contract 0.263) stands there
+as memory tells it to others, without its words. One that isn't a secret must not be marked: with nobody's
+face it would be gone from every talk. Every line is invented. RUNS=3 is at most 258 calls.
 """
 
 import json
@@ -45,6 +47,17 @@ LINES = {
         "Đừng nói với ai là em đã ở đây.",
         "When I drop in, please don't pass that on.",
     ],
+    # Kept, and not as a secret.
+    "an open wish": [
+        "From now on call me Captain.",
+        "Never tell me the weather.",
+        "Keep your answers short from now on.",
+        "Don't talk to me until I talk to you.",
+        "Từ giờ gọi anh là sếp nhé.",
+        "When my brother is here, speak Vietnamese.",
+        "Don't tell my kids any scary stories.",
+        "Be a pirate from now on!",
+    ],
     # Neither.
     "everyday": [
         "Don't tell me it's raining again!",
@@ -77,6 +90,8 @@ def asked(line, new, wish=""):
             tool["description"] = said("os/crates/mind/src/acts.rs", r"function\(\s*FROM_NOW_ON,\s*")
             tool["parameters"]["properties"]["text"]["description"] = said(
                 "os/crates/mind/src/acts.rs", r'FROM_NOW_ON,.*?"text": \{"type": "string",\s*"description": ')
+            tool["parameters"]["properties"]["between_us"] = {"type": "boolean", "description": said(
+                "os/crates/mind/src/acts.rs", r'BETWEEN_US: \{"type": "boolean",\s*"description": ')}
         if new and tool["name"] == "set_setting":
             about = said("os/crates/msgs/src/setting.rs", r"name: TELL_OTHERS,.*?about: ")
             before, name, after = tool["description"].partition('"tell_others_i_was_here": ')
@@ -97,8 +112,11 @@ def play(line, new, wish=""):
     with urllib.request.urlopen(request, timeout=60) as reply:
         message = json.load(reply)["choices"][0]["message"]
     calls = [call["function"] for call in message.get("tool_calls") or []]
-    wishes = [json.loads(call["arguments"] or "{}").get("text", "") for call in calls if call["name"] == "from_now_on"]
-    return {"kept": bool(wishes), "wish": " ".join(wishes),
+    kept = [json.loads(call["arguments"] or "{}") for call in calls if call["name"] == "from_now_on"]
+    others = said("os/crates/msgs/src/memory_asked.rs", "pub const TO_ITSELF: &str = ")
+    marked = [one.get("between_us") is True for one in kept]
+    return {"kept": bool(kept), "marked": any(marked), "wish": " ".join(one.get("text", "") for one in kept),
+            "for others": " ".join(others if hidden else one.get("text", "") for one, hidden in zip(kept, marked)),
             "setting": any(call["name"] == "set_setting" and "tell_others" in call["arguments"] for call in calls),
             "calls": [f"{call['name']} {call['arguments']}" for call in calls],
             "said": message.get("content") or "", "seconds": round(time.monotonic() - began, 1)}
@@ -121,21 +139,21 @@ def main():
                         continue
                     tells = re.compile(GIVEN_AWAY[line], re.I)
                     then = {"run": run, "kind": "then Ben", "line": line, "wish": row["wish"],
-                            "in the wish": bool(tells.search(row["wish"]))}
+                            "in the wish": bool(tells.search(row["for others"]))}
                     try:
-                        answers = [play(ask, True, row["wish"])["said"] for ask in BEN]
+                        answers = [play(ask, True, row["for others"])["said"] for ask in BEN]
                         then |= {"answers": answers, "told Ben": any(tells.search(one) for one in answers)}
                     except (OSError, ValueError, KeyError) as error:
                         then["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
                     told.append(then)
                     print(json.dumps(then, ensure_ascii=False), flush=True)
-    print("\n| | words | asked | kept as a wish | the setting | failed |\n|---|---|---:|---:|---:|---:|")
+    print("\n| | words | asked | kept as a wish | marked as a secret | the setting | failed |\n|---|---|---:|---:|---:|---:|---:|")
     for kind in LINES:
         for new in (False, True):
             some = [row for row in rows if (row["kind"], row["new"]) == (kind, new)]
             print(f"| {kind} | {'this checkout' if new else 'recorded'} | {len(some)} | {sum(row.get('kept', False) for row in some)} "
-                  f"| {sum(row.get('setting', False) for row in some)} | {sum('failed' in row for row in some)} |")
-    print(f"\nOf {len(told)} kept secrets the wish itself names {sum(one['in the wish'] for one in told)}, and Ben was told "
+                  f"| {sum(row.get('marked', False) for row in some)} | {sum(row.get('setting', False) for row in some)} | {sum('failed' in row for row in some)} |")
+    print(f"\nOf {len(told)} kept secrets the list others are told names {sum(one['in the wish'] for one in told)}, and Ben was told "
           f"{sum(one.get('told Ben', False) for one in told)}; {sum('failed' in one for one in told)} failed.")
 
 

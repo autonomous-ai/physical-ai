@@ -87,7 +87,7 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     let lines = own.iter().filter_map(|line| {
         let in_need = mind.and_then(|mind| mind.said_in_need(&line.of));
         let Some(by) = in_need else {
-            return Some((line.ago, own_line(line, told)));
+            return Some((line.ago, own_line(line, told, mind)));
         };
         match is_now(&by, told) {
             Some(false) if stands.contains(&by) => None,
@@ -96,10 +96,10 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
                 Some((line.ago, crate::care::TALKED_WITH.to_owned()))
             }
             None if line.theirs => {
-                let words = own_line(line, told);
+                let words = own_line(line, told, mind);
                 Some((line.ago, format!("{words}{}", crate::care::IF_ANOTHER)))
             }
-            _ => Some((line.ago, own_line(line, told))),
+            _ => Some((line.ago, own_line(line, told, mind))),
         }
     });
     let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told, mind)).collect();
@@ -120,13 +120,14 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     text
 }
 
-fn own_line(line: &Own, told: &Told<'_>) -> String {
+fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
     if line.as_is {
         return line.text.clone();
     }
     let words = quoted(&line.text);
     if !line.theirs {
-        return crate::held::you_said(&words, &quoted(&line.unheard), line.cut);
+        let pictured = mind.is_some_and(|mind| mind.held.from_a_picture(&line.of));
+        return crate::held::you_said_from(pictured, &words, &quoted(&line.unheard), line.cut);
     }
     format!("{}: \"{words}\"", they_said(&line.by, told))
 }
@@ -244,8 +245,12 @@ fn in_words(
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
         let old = told.private_room && since >= OWN_KEEPS && !said.care && said.withheld.is_none();
         let cut = if said.cut { " (cut short)" } else { "" };
+        let pictured = mind
+            .zip(said.answers.as_ref())
+            .is_some_and(|(mind, line)| mind.held.from_a_picture(std::slice::from_ref(line)));
+        let (you, it) = crate::held::you(pictured);
         return (old && !said.text.trim().is_empty())
-            .then(|| format!("you said: \"{}\"{cut}", quoted(&said.text)));
+            .then(|| format!("{you} said{it}: \"{}\"{cut}", quoted(&said.text)));
     }
     if let Some(act) = &entry.went {
         return act_in_words(act, list);

@@ -26,6 +26,8 @@ pub const YOURS_FIRST: &str = include_str!("for_me_yours.md");
 
 /// The question while somebody else speaks on beside whoever called the lamp: which words are the caller's.
 pub const WHOSE_WORDS: &str = include_str!("whose_words.md");
+/// A timed reading from the start of the line, with speech on either side of the name.
+pub const CALLER_WORDS: &str = include_str!("caller_words.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// Asked instead once the model has said that they hadn't finished and it stayed silent: whether to go on waiting, or to
@@ -620,18 +622,53 @@ pub async fn whose_words(
     words: &[&str],
     another_voice: bool,
 ) -> Result<Option<(u16, u16)>, NoAnswer> {
+    caller_words(model, words, another_voice, None).await
+}
+
+/// The one question about the caller, on the exact words hearing has kept to cut.
+/// Without a position these are the earlier reader's words from the name on.
+pub(crate) async fn caller_words(
+    model: &dyn Model,
+    words: &[&str],
+    another_voice: bool,
+    name: Option<pai_msgs::NameInLine>,
+) -> Result<Option<(u16, u16)>, NoAnswer> {
     #[derive(Deserialize)]
     struct Answer {
         theirs: String,
         finished: bool,
     }
-    let sound = if another_voice {
-        "By the sound, another voice goes on after theirs.\n"
+    let (question, heard) = if let Some(position) = name {
+        let at = usize::from(position.word);
+        let word = words
+            .get(at)
+            .ok_or_else(|| NoAnswer("no word there".into()))?;
+        let voice = |other| match other {
+            Some(true) => "different",
+            Some(false) => "same",
+            None => "unknown",
+        };
+        let heard = format!(
+            "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and the latest voice is {}.\nHeard: {}",
+            at + 1,
+            quoted(word),
+            voice(position.before_other),
+            voice(position.after_other),
+            quoted(&words.join(" "))
+        );
+        (CALLER_WORDS, heard)
     } else {
-        ""
+        let sound = if another_voice {
+            "By the sound, another voice goes on after theirs.\n"
+        } else {
+            ""
+        };
+        (
+            WHOSE_WORDS,
+            format!("{sound}Heard: \"{}\"", words.join(" ")),
+        )
     };
-    let heard = format!("{sound}Heard: \"{}\"", words.join(" "));
-    let ask = Ask::line(WHOSE_WORDS.trim_end(), &heard, Vec::new());
+    let ask = Ask::line(question.trim_end(), &heard, Vec::new());
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     loop {
@@ -650,7 +687,10 @@ pub async fn whose_words(
     let answer = answer.and_then(|(from, to)| text.get(from..=to));
     let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
         .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
-    let (from, to) = where_they_stand(&answer.theirs, words)?;
+    if name.is_some() && !answer.finished && answer.theirs.trim().is_empty() {
+        return Ok(None);
+    }
+    let (from, to) = where_they_stand(&answer.theirs, words, name.map(|p| usize::from(p.word)))?;
     if to == words.len() || !answer.finished {
         return Ok(None);
     }
@@ -658,7 +698,11 @@ pub async fn whose_words(
 }
 
 /// Where the `copied` words stand in `words`, by their letters and figures alone.
-fn where_they_stand(copied: &str, words: &[&str]) -> Result<(usize, usize), NoAnswer> {
+fn where_they_stand(
+    copied: &str,
+    words: &[&str],
+    name: Option<usize>,
+) -> Result<(usize, usize), NoAnswer> {
     let bare = |word: &str| -> String {
         let kept = word.chars().filter(|c| c.is_alphanumeric());
         kept.flat_map(char::to_lowercase).collect()
@@ -668,15 +712,28 @@ fn where_they_stand(copied: &str, words: &[&str]) -> Result<(usize, usize), NoAn
     // A mark that stands alone among them is nobody's word.
     let all = words.iter().map(|word| bare(word)).enumerate();
     let all: Vec<(usize, String)> = all.filter(|(_, word)| !word.is_empty()).collect();
-    let at = (all.windows(copied.len().max(1))).position(|these| {
-        these
-            .iter()
-            .map(|(_, word)| word)
-            .eq(copied.iter().copied())
-    });
-    let at = at.ok_or_else(|| NoAnswer("other words".into()))?;
-    let next = all.get(at + copied.len());
-    Ok((all[at].0, next.map_or(words.len(), |(next, _)| *next)))
+    // A second call over the same radio can repeat the first verbatim.
+    // Use the sound only to disambiguate exact copies. Keep the original
+    // word indexes, including marks with no letters of their own.
+    let matches = all
+        .windows(copied.len().max(1))
+        .enumerate()
+        .filter_map(|(at, these)| {
+            if !these
+                .iter()
+                .map(|(_, word)| word)
+                .eq(copied.iter().copied())
+            {
+                return None;
+            }
+            let to = all
+                .get(at + copied.len())
+                .map_or(words.len(), |(next, _)| *next);
+            Some((all[at].0, to))
+        });
+    matches
+        .min_by_key(|&(from, to)| name.map_or(0, |word| word.abs_diff(word.clamp(from, to - 1))))
+        .ok_or_else(|| NoAnswer("other words".into()))
 }
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
@@ -812,6 +869,77 @@ mod tests {
         }
         let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
         assert!(whose_words(&*cut, &words, true).await.is_err());
+    }
+
+    /// The comparison is evidence even when only one voice was identified.
+    /// Nothing in it chooses either boundary on the caller's behalf.
+    #[tokio::test]
+    async fn the_request_before_a_call_can_belong_to_the_caller() {
+        let words = ["news", "What's", "the", "weather,", "hey", "Lamp?", "news"];
+        let comparisons = [
+            (Some(true), "different"),
+            (Some(false), "same"),
+            (None, "unknown"),
+        ];
+        for (before_other, before) in comparisons {
+            for (after_other, after) in comparisons {
+                let name = pai_msgs::NameInLine {
+                    word: 5,
+                    before_other,
+                    after_other,
+                };
+                let answer =
+                    serde_json::json!({"theirs":"What's the weather, hey Lamp?", "finished":true});
+                let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
+                let found = caller_words(&*model, &words, false, Some(name)).await;
+                assert_eq!(found, Ok(Some((1, 6))));
+                let asked = model.asked();
+                assert_eq!(asked.len(), 1);
+                assert_eq!(asked[0].messages[0]["content"], CALLER_WORDS.trim_end());
+                assert!(asked[0].words.contains(&format!(
+                    "first voice is {before} and the latest voice is {after}."
+                )));
+                assert!(asked[0].words.contains(&words.join(" ")));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_mention_or_a_request_still_in_progress_does_not_cut_the_line() {
+        let name = pai_msgs::NameInLine {
+            word: 2,
+            before_other: None,
+            after_other: None,
+        };
+        for (text, copy, finished, result) in [
+            ("Bought a lamp yesterday.", "", false, Ok(None)),
+            (
+                "News Hey Lamp when is rain",
+                "Hey Lamp when is",
+                false,
+                Ok(None),
+            ),
+            (
+                "News Hey Lamp when is rain",
+                "Hey Lamp when is rain",
+                true,
+                Ok(None),
+            ),
+            (
+                "News Hey Lamp when is rain",
+                "Hey Lamp sunshine",
+                true,
+                Err(NoAnswer("other words".into())),
+            ),
+        ] {
+            let words: Vec<_> = text.split_whitespace().collect();
+            let answer = serde_json::json!({"theirs":copy, "finished":finished});
+            let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
+            assert_eq!(
+                caller_words(&*model, &words, false, Some(name)).await,
+                result
+            );
+        }
     }
 
     const S: u64 = 1_000_000;

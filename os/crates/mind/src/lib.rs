@@ -1018,6 +1018,12 @@ pub trait Senses: Send + Sync + 'static {
     fn answering_now(&self) -> Option<String> {
         None
     }
+    /// The line whose answer stands still while somebody speaks, and where (`voice/now`'s `silent`): none by default,
+    /// while it sounds, or where the voice doesn't say. How many of its characters were heard is none when nobody heard
+    /// any of it.
+    fn silent(&self) -> Option<(String, Option<u32>)> {
+        None
+    }
     /// Whether the voice has the answer to `line`, and it isn't over: no longer than the voice says so.
     /// One that is only owed (`voice/now`'s `owed`) is not there: the voice waits for the mind's word on
     /// it, so the mind may not wait for the voice's.
@@ -1138,6 +1144,8 @@ pub struct Mind {
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
+    /// The answer the voice has, until it is over ([`Mind::stands`]).
+    on_its_way: std::sync::Mutex<Option<aloud::OnItsWay>>,
     /// Lines kept until their second reading is over.
     readings: std::sync::Mutex<aloud::Readings>,
     /// How many lines are being answered, whoever says the words.
@@ -1508,8 +1516,7 @@ pub fn prompt_remembering(
 
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
-/// the reports again" for a stop (the main test lamp, 25 Dec). While it doesn't watch it is also told what is
-/// still so of a look they ask for: what else it is told then says that its eyes are shut.
+/// the reports again" for a stop (the main test lamp, 25 Dec).
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
@@ -1517,15 +1524,11 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
-    let mut note = format!(
+    format!(
         "\n\nYour settings now: {}. Only {} changes one.",
         each.join(", "),
         acts::SET_SETTING
-    );
-    if set.contains(&(pai_msgs::WATCHING_DESK, false)) {
-        note.push_str(see::UNWATCHED);
-    }
-    note
+    )
 }
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
@@ -1730,6 +1733,7 @@ impl Mind {
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
+            on_its_way: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
             last_say: Arc::default(),
@@ -2168,13 +2172,9 @@ impl Mind {
         };
         // Nobody talks with it in a program's note.
         let _at_it = (!line.is_note()).then(|| self.talk_begins(&line.line));
-        // No words, of a sound that cut an answer: the model says what is said now. A person who
-        // called the lamp, and whose words didn't come, is answered as any line is.
-        let wordless = !line.worded() && line.why.is_none();
-        let ended = if wordless && line.cut.is_none() {
+        // A person who called the lamp, and whose words didn't come, is answered as any line is.
+        let ended = if !line.worded() && line.why.is_none() {
             quiet::NO_WORDS
-        } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
-            self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
             self.answer(turn, &line, &mut answer).await
         };
@@ -2258,7 +2258,6 @@ impl Mind {
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
         let silent = answer.acts.is_empty()
             && !answer.heeded
-            && !(wordless && line.cut.is_some())
             && matches!(
                 quiet,
                 Some(
@@ -2537,55 +2536,6 @@ impl Mind {
             line.line
         );
         quiet::MODEL_FAILED
-    }
-
-    /// The model's choice when a sound cut the answer `cut` names and no words came of it: go on
-    /// with it, ask, or stay quiet. It gets no functions: nobody asked for anything. A model that
-    /// fails says nothing, as does an answer no longer held.
-    async fn answer_no_words(
-        &self,
-        turn: u64,
-        line: &Line,
-        cut: &CutHeard,
-        answer: &mut Answer,
-    ) -> &'static str {
-        // The last lines first: they let go of an answer from before a forget.
-        let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-        // The voice tells the line before it asks, so it is here by now.
-        let heard = self.senses.heard_sound(&line.line);
-        let sound = held::sound(heard.as_ref(), line.was.as_ref());
-        let Some(asked) = self.held.for_no_words(cut, &sound) else {
-            return quiet::NO_WORDS;
-        };
-        if let Some(secret) = self.untold(&self.held.decision()) {
-            self.may_say_a_sign_in(secret, answer);
-        }
-        self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
-        answer.held = holds(world.as_ref());
-        self.talk_knows(&line.line, answer.telling.known());
-        let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
-        let now = Sayer::seen(line.face.as_deref(), world.as_ref());
-        system.push_str(&self.lately(&own, &now, world.as_ref(), &[&line.line]));
-        // That cut alone: these words may be cut in on too, and the next line is told of that one.
-        let cut = self.actors.cut(&self.spoken.recent());
-        let ended = match self
-            .round(turn, Ask::line(&system, &asked, Vec::new()), None, answer)
-            .await
-        {
-            Ok(_) => answer.stopped.unwrap_or(ended::WHOLE),
-            // Nobody asked, so there is no failure to tell a person of (contract 0.110).
-            Err(why @ (quiet::MODEL_FAILED | quiet::USAGE_LIMIT)) if !answer.said => {
-                eprintln!("pai-mind: a sound with no words: the model said nothing: {why}");
-                quiet::NO_WORDS
-            }
-            Err(code) => code,
-        };
-        // Gone on from, it is over: the next line isn't told the rest wasn't heard. After a quiet
-        // it wasn't, so that line is.
-        if let Some(cut) = cut.filter(|_| answer.said) {
-            self.spoken.told(&cut);
-        }
-        ended
     }
 
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
@@ -3420,7 +3370,11 @@ impl Mind {
             // The list it was told is of whoever said the newest line, and nobody else's.
             let takes = at.filter(|_| theirs);
             let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
-            call.args[acts::TAKES] = serde_json::json!(takes);
+            call.args[acts::TAKES] = serde_json::json!(takes.map(|(back, _)| back));
+            // What takes a secret's place is that secret still: they open it by taking it back.
+            if takes.is_some_and(|(_, secret)| *secret) {
+                call.args[acts::BETWEEN_US] = true.into();
+            }
         } else {
             call.args[acts::SPEAKER] = serde_json::json!(by);
         }
@@ -3952,7 +3906,7 @@ impl Mind {
         }
         // A place that is none is said back, never left out: the work would go elsewhere.
         if let Some(on) = given("on").filter(|_| !is_skill) {
-            ask.on = pai_msgs::GoesTo::place(&on);
+            ask.on = pai_msgs::place_named(&on);
             if ask.on.is_none() {
                 let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
                 return (None, told);
@@ -4217,7 +4171,11 @@ impl Mind {
                 } else {
                     let words: String = just.text.chars().take(OWN_CHARS).collect();
                     let words = words.replace('"', "'").replace(['\n', '\r'], " ");
-                    format!("you were saying: \"{words}\" (nobody told you yet how much was heard)")
+                    let pictured = self.held.from_a_picture(std::slice::from_ref(&just.line));
+                    let (you, it) = held::you(pictured);
+                    format!(
+                        "{you} were saying{it}: \"{words}\" (nobody told you yet how much was heard)"
+                    )
                 },
                 cut: false,
                 as_is: !just.whole,
@@ -4316,6 +4274,7 @@ impl Mind {
                 let told = see::told(&seen.glimpse, line.said_us(), there, world.as_ref());
                 let bytes = seen.jpeg.len();
                 answer.pictures.insert(call.id.clone(), seen.jpeg);
+                self.held.took_a_picture(&line.line, line.said_us());
                 (told, bytes)
             }
             Ok(Err(why)) => (serde_json::json!({"ok": false, "why": why}), 0),
@@ -4491,8 +4450,9 @@ struct Answer {
     face_n: Option<u64>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
     kept: Vec<(u64, String)>,
-    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]).
-    wishes: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]), and whether that is between the
+    /// two of them.
+    wishes: Vec<(pai_msgs::memory_asked::TakeBack, bool)>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.

@@ -135,7 +135,22 @@ fn one_answer_has_all_that_the_topics_keep() {
     assert!(after.person.unwrap().nothing_known());
     // Before its clock is set a lamp has no day.
     let early = now(&lamp.pages, &mut lamp.store, None, &Names::new(), 5).unwrap();
-    assert_eq!(early, MemoryTold::default());
+    let forgot = lamp.pages.forgot();
+    assert_eq!(
+        early.today,
+        MemoryToday {
+            forgot: forgot.clone(),
+            ..MemoryToday::default()
+        }
+    );
+    assert_eq!(
+        early.week,
+        MemoryWeek {
+            forgot,
+            ..MemoryWeek::default()
+        }
+    );
+    assert_eq!(early.person, None);
 }
 
 /// Somebody new, or who only asked something of the lamp, is on no list memory tells from. Once the

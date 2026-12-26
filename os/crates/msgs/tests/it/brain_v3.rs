@@ -3814,9 +3814,9 @@ fn both_minds_ask_for_a_skill_and_the_talk_for_other_work() {
         (json!({"cause": null, "line_us": null}), false),
         (json!({"skill": null}), true),
         (json!({"skill": null, "on": "robot"}), true),
-        (json!({"skill": null, "on": "claude on computer 2"}), true),
-        (json!({"skill": null, "on": "Ana's laptop"}), false),
-        (json!({"skill": null, "on": "Office"}), false),
+        (json!({"skill": null, "on": "claude on Ana's laptop"}), true),
+        (json!({"skill": null, "on": "Robot"}), false),
+        (json!({"skill": null, "on": " "}), false),
         (json!({"on": "office"}), false),
         (json!({"skill": null, "from": "thought"}), false),
         (
