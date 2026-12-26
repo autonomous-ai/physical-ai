@@ -212,6 +212,35 @@ fn today_and_the_week_are_said_once_a_change_and_turn_with_the_day() {
     );
 }
 
+/// The night's writing that fails once is still to tell: else the talk has the old day's page until
+/// something else of memory changes.
+#[test]
+fn a_day_that_could_not_be_told_at_midnight_is_told_at_the_next_look() {
+    let mut lamp = Lamp::new("midnight");
+    lamp.pages.note(NOW, "the first coffee").unwrap();
+    lamp.tell(NOW);
+    let next = NOW + DAY_MS;
+    // A page that can't be read, for the first look alone.
+    let days = lamp.dir.join("memory").join(crate::pages::DIR).join("days");
+    let page = days.join("2026-12-23.md");
+    fs::create_dir(&page).unwrap();
+    assert!(lamp.told.to_tell(&lamp.pages, next));
+    let told = lamp.told.tell(&lamp.pages, &mut lamp.store, next);
+    assert!(told.is_err());
+    assert_eq!(
+        lamp.said(MemoryToday::TOPIC).unwrap().1["day"],
+        "2026-12-22"
+    );
+    fs::remove_dir(&page).unwrap();
+    assert!(lamp.told.to_tell(&lamp.pages, next), "it is still owed");
+    lamp.tell(next);
+    assert_eq!(
+        lamp.said(MemoryToday::TOPIC).unwrap().1["day"],
+        "2026-12-23"
+    );
+    assert!(!lamp.told.to_tell(&lamp.pages, next), "and told once");
+}
+
 #[test]
 fn a_long_week_keeps_its_newest_days() {
     let lamp = Lamp::new("long");
@@ -312,11 +341,11 @@ fn every_topic_says_the_newest_forgets_mark() {
 #[test]
 fn a_clock_not_set_yet_has_no_day() {
     let mut lamp = Lamp::new("unset");
-    assert!(!lamp.told.day_turned(&lamp.pages, 1_000));
+    assert!(!lamp.told.to_tell(&lamp.pages, 1_000));
     lamp.tell(1_000);
     assert_eq!(lamp.said(MemoryToday::TOPIC), None);
     assert_eq!(lamp.said(MemoryWeek::TOPIC), None);
-    assert!(lamp.told.day_turned(&lamp.pages, NOW), "it is set now");
+    assert!(lamp.told.to_tell(&lamp.pages, NOW), "it is set now");
 }
 
 #[test]
@@ -632,8 +661,8 @@ fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     wish(&mut lamp, None, Some(end));
     lamp.tell(NOW);
     assert!(page(&mut lamp, end - 1).contains("Keep the light on."));
-    assert!(!lamp.told.day_turned(&lamp.pages, end - 1));
-    assert!(lamp.told.day_turned(&lamp.pages, end));
+    assert!(!lamp.told.to_tell(&lamp.pages, end - 1));
+    assert!(lamp.told.to_tell(&lamp.pages, end));
     assert_eq!(page(&mut lamp, end), "");
 
     lamp.ask(

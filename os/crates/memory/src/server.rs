@@ -148,7 +148,7 @@ enum Ready {
 }
 
 /// How long the loop waits for somebody before it looks at the day: at midnight another page is
-/// today's, with no ask to say so. After an ask it looks at once ([`Server::day_turned`]).
+/// today's, with no ask to say so. After an ask it looks at once ([`Server::to_tell`]).
 const DAY_LOOKED_AT: Duration = Duration::from_secs(60);
 
 /// The store's asks that change nothing of what is told (`crate::told`) but a person's last lines
@@ -429,7 +429,7 @@ impl Server {
     }
 
     /// After an ask, and after its answer: all that is known when it may have changed (`changes`),
-    /// another day began or the eyes have come up since memory did; else, when a person's line was kept, that person's topic alone.
+    /// something of it is still to tell or the eyes have come up since memory did; else, when a person's line was kept, that person's topic alone.
     fn tell_after(
         &mut self,
         changes: bool,
@@ -442,7 +442,7 @@ impl Server {
             .told
             .as_mut()
             .is_some_and(crate::told::ToldOut::eyes_came);
-        if changes || eyes_came || self.day_turned(now_unix_ms) {
+        if changes || eyes_came || self.to_tell(now_unix_ms) {
             self.tell_what_is_known(store, now_unix_ms, log);
         } else if let (Some(id), Some(told), Some(pages)) =
             (spoke, self.told.as_mut(), self.pages.as_ref())
@@ -452,13 +452,13 @@ impl Server {
         }
     }
 
-    /// Whether another page is today's than the one last told: looked at after every ask, since a
-    /// busy lamp may have no minute without one ([`DAY_LOOKED_AT`]).
-    fn day_turned(&self, now_unix_ms: u64) -> bool {
+    /// Whether another page is today's than the one last told, or the last look could not tell it all:
+    /// looked at after every ask, since a busy lamp may have no minute without one ([`DAY_LOOKED_AT`]).
+    fn to_tell(&self, now_unix_ms: u64) -> bool {
         self.told
             .as_ref()
             .zip(self.pages.as_ref())
-            .is_some_and(|(told, pages)| told.day_turned(pages, now_unix_ms))
+            .is_some_and(|(told, pages)| told.to_tell(pages, now_unix_ms))
     }
 
     /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on

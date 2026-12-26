@@ -49,6 +49,8 @@ pub struct ToldOut {
     followed: BTreeSet<String>,
     /// The day of the last look, none while the clock wasn't set.
     day: Option<String>,
+    /// Something of the last look could not be read or said: it is still to tell.
+    owing: bool,
     /// The bus the eyes answer on, on the host's clock.
     eyes: PathBuf,
     /// As the eyes last said it.
@@ -93,6 +95,7 @@ impl ToldOut {
             people,
             followed: BTreeSet::new(),
             day: None,
+            owing: false,
             eyes: root.to_owned(),
             names: Names::new(),
             owner: None,
@@ -100,12 +103,14 @@ impl ToldOut {
         })
     }
 
-    /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's, or
-    /// past the end of a wish that `memory/rules` was told with.
-    pub fn day_turned(&self, pages: &Pages, now_unix_ms: u64) -> bool {
-        now_unix_ms >= CLOCK_SET_UNIX_MS
-            && (self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
-                || self.rules_end.is_some_and(|end| end <= now_unix_ms))
+    /// Whether there is something to tell at `now_unix_ms` with no ask to say so: the last look could not
+    /// tell it all, it is another day than it was then, so another page is today's, or it is past the end
+    /// of a wish that `memory/rules` was told with.
+    pub fn to_tell(&self, pages: &Pages, now_unix_ms: u64) -> bool {
+        self.owing
+            || now_unix_ms >= CLOCK_SET_UNIX_MS
+                && (self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+                    || self.rules_end.is_some_and(|end| end <= now_unix_ms))
     }
 
     /// The same, asked again when `id` isn't among them: they may have met since.
@@ -129,8 +134,19 @@ impl ToldOut {
     }
 
     /// Says each topic that is no longer what `pages` and `store` hold at `now_unix_ms`. One that
-    /// can't be read or said is tried again at the next call, and the rest are said.
+    /// can't be read or said is still to tell ([`Self::to_tell`]), and the rest are said.
     pub fn tell(
+        &mut self,
+        pages: &Pages,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+    ) -> io::Result<()> {
+        let told = self.tell_all(pages, store, now_unix_ms);
+        self.owing = told.is_err();
+        told
+    }
+
+    fn tell_all(
         &mut self,
         pages: &Pages,
         store: &mut (impl Memory + ?Sized),
@@ -234,6 +250,18 @@ impl ToldOut {
     /// kept, which changes nothing else that is told. The eyes are asked only for somebody who has
     /// no name yet, as they may have met since.
     pub fn tell_of(
+        &mut self,
+        id: &str,
+        pages: &Pages,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+    ) -> io::Result<()> {
+        let told = self.tell_one(id, pages, store, now_unix_ms);
+        self.owing |= told.is_err();
+        told
+    }
+
+    fn tell_one(
         &mut self,
         id: &str,
         pages: &Pages,
