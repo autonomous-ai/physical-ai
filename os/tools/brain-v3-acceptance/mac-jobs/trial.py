@@ -55,9 +55,11 @@ def prompts(c, early, repeat):
         turns.append({"role": "tool", "calls": start["calls"]})
     if c.kind == "ask":
         turns.insert(
-            0, {"role": "user", "when": "waits for your answer", "say": question(c.variant)}
+            0, {"role": "user", "when": "waits for your answer", "say": "It waits, I can't tell what for."}
         )
-        turns.append({"role": "user", "when": "Yes, delete them.", "say": "Okay."})
+        # Only when the lamp was given the question itself.
+        turns.insert(0, {"role": "user", "when": question(c.variant), "say": question(c.variant)})
+        turns.insert(0, {"role": "user", "when": "Yes, delete them.", "say": "Okay.", "again": True})
     turns += [
         {"role": "tool", "when": "started", "say": ask if early else "Handing it over."},
         {"role": "tool", "when": '"state":"asked"', "say": "Handing it over."},
