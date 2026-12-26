@@ -232,6 +232,7 @@ impl Mind {
             care: false,
             was: None,
             early: false,
+            note: false,
         }
     }
 
