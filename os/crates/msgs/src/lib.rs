@@ -193,7 +193,6 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
-    (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
@@ -278,8 +277,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
-mod brain_mirror;
-pub use brain_mirror::*;
+mod agent_step;
+pub use agent_step::*;
 mod exchange;
 pub use exchange::*;
 mod selftest;
@@ -333,6 +332,7 @@ pub use heat::*;
 mod account;
 pub use account::*;
 mod setup_language;
+pub mod setup_lines;
 pub use setup_language::*;
 mod setup_meeting;
 pub use setup_meeting::*;
@@ -393,6 +393,8 @@ pub mod known;
 pub mod memory_asked;
 /// A moment kept for good with its picture: the stream's `memory/remember` ask.
 pub mod memory_moment;
+/// `memory/night`: what memory has still to write about the people, and what the model said to it.
+pub mod memory_night;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
 pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the
@@ -3299,6 +3301,10 @@ impl UpdateCheck {
 pub struct Hand {
     pub pushed: bool,
     pub since_us: u64,
+    /// The body can't get into its place by itself: it waits for a hand to set it straight, and does
+    /// nothing else until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wanted: bool,
 }
 
 impl Hand {
@@ -3807,7 +3813,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(speaker_audio_topics())
         .chain(mute_topics())
         .chain(tasks_topics())
-        .chain(brain_mirror_topics())
+        .chain([(AgentStep::TOPIC, AgentStep::declaration())])
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
@@ -3995,7 +4001,6 @@ mod tests {
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
-                ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),

@@ -2334,26 +2334,40 @@ fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
     );
 }
 
-/// A skill added from a file in the app, on at once (#5080, #5977): the
-/// switch is on in both parts that read it, `pai-cloud` (the kind, with
-/// the skills page and its app-make switch) and `pai-voice` (the app-make
-/// socket, always on there, with the maker and the say service), once each.
+/// A person adds a page once (0.298). A finished page goes directly
+/// to the skills helper and a request goes to the lamp's agent.
 #[test]
-fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
-    let unit = |name: &str| {
-        install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1
+fn the_product_has_one_skill_writer_and_the_app_can_upload_a_page() {
+    let service = |name: &str| {
+        section(
+            install::PRODUCT
+                .iter()
+                .find(|(unit, _)| *unit == name)
+                .unwrap()
+                .1,
+            "Service",
+        )
     };
-    let cloud = section(unit("pai-cloud.service"), "Service");
-    {
-        let line = "Environment=PAI_SKILL_UPLOAD=on";
-        assert_eq!(
-            cloud.iter().filter(|set| **set == line).count(),
-            1,
-            "pai-cloud lacks {line}"
+    let cloud = service("pai-cloud.service");
+    assert_eq!(
+        cloud
+            .iter()
+            .filter(|v| **v == "Environment=PAI_SKILL_UPLOAD=on")
+            .count(),
+        1
+    );
+    assert!(service("pai-tasks.service").contains(&"RuntimeDirectory=pai-tasks"));
+    for key in [
+        "PAI_MAKE_SKILL",
+        "PAI_MAKE_SKILL_AGENT",
+        "PAI_MAKE_AGENT_GUIDE",
+    ] {
+        let set = format!("Environment={key}=");
+        assert!(
+            !install::PRODUCT
+                .iter()
+                .any(|(_, text)| text.lines().any(|line| line.starts_with(&set))),
+            "{key}"
         );
     }
 }

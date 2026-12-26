@@ -27,7 +27,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 | It reads | For |
 |---|---|
-| `speak/say` (it serves it; `pai-act`, `pai-mind`, `pai-body`, `pai-cloud`, `pai-control`, `pai-seen`, `pai-skills`, `pai-bridge` for people's programs, and setup's units ask) | The words: a line, or a talk in pieces as they are written, with marks; or a recording by its file, which needs no network |
+| `speak/say` (it serves it; `pai-act` asks, and `pai-mind` with the words of a talk `pai-act` gave its turn; nobody else may) | The words: a line, a talk in pieces as they are written, with marks, or a recording by its file. What a skill, a paired computer, set-up, the eyes or the app has to say comes through `pai-act` |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
 | `gate/senses` | The slide is shut or a person muted the lamp: what nobody has heard yet stays silent (`shut`) |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
@@ -162,7 +162,7 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 - **`voice/playout` is the same fact with a number the old voice gave.** Its readers (`pai-expression`, `pai-stop`,
   `pai-world`) move to `speaker/played`, and it goes. `pai-stop` and `pai-name` read both (0.292).
 - **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
-  They are asked on `voice/say` today, and they need the voice's turn as words do.
+  A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
 
 ## What else the old voice does
 

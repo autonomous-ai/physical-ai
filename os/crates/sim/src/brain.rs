@@ -486,6 +486,31 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
     })
 }
 
+/// What the lamp learns about the people, and its nights (`docs/learn.md`).
+pub const LEARN_PROGRAM: &str = "pai-learn";
+
+/// `--learn FILE`: `pai-learn` on the lamp's bus, its model as the settings file FILE names it. A lamp without the flag has none,
+/// so that no scene's scripted model is asked for a list.
+pub fn learn(bin: &Path, bus_root: &Path, args: &[String]) -> Option<Result<Part, String>> {
+    let file = args.iter().position(|arg| arg == "--learn")? + 1;
+    let Some(config) = args.get(file) else {
+        return Some(Err("--learn names no settings file".to_owned()));
+    };
+    let program = bin.join(LEARN_PROGRAM);
+    if !program.is_file() {
+        return Some(Err(format!(
+            "no {LEARN_PROGRAM} beside pai-sim: nothing is learned, and no night is written"
+        )));
+    }
+    let bus = bus_root.display().to_string();
+    Some(Ok(Part {
+        name: LEARN_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus, "--second-config", config]),
+        env: &[],
+    }))
+}
+
 /// The voice's second-route settings file, from its prepared settings.
 pub fn voice_second_config(set: &[(String, String)]) -> Option<PathBuf> {
     set.iter()

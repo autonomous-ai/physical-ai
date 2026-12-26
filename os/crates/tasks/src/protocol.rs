@@ -165,9 +165,13 @@ pub enum Request {
     /// a fresh request id. Answered `{"id","stop"}`: `stopped`,
     /// `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or
     /// `not_running` (`docs/tasks.md`, "A person's stop of a running task").
+    /// `wait_ms` is how long whoever asks can wait for the answer: told by then, or `unconfirmed`,
+    /// and a job on a computer that is closed later is told as news (contract 0.333).
     Stop {
         guard: Guard,
         id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wait_ms: Option<u64>,
     },
     Observe {
         guard: Guard,

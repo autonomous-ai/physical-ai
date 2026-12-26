@@ -73,8 +73,18 @@ pub struct Record {
 }
 
 impl Record {
-    /// Itself as `gate/muted` says it.
-    pub fn says(&self) -> pai_msgs::VoiceMute {
+    /// Itself as `gate/muted` says it. With the slide closed the lamp is asleep, whoever muted it or
+    /// nobody: that is the slide's to say, so nothing of it is kept. A person's plain mute stays one.
+    pub fn says(&self, slide_closed: bool) -> pai_msgs::VoiceMute {
+        if slide_closed && (self.sleep || !self.persons()) {
+            return pai_msgs::VoiceMute {
+                muted: true,
+                reason: Some(pai_msgs::MuteReason::Sleep),
+                muted_by: Some(pai_msgs::MutedBy::Sleep),
+                control: self.muted && self.control,
+                hears_name: false,
+            };
+        }
         let by = |by: &String| serde_json::from_value(serde_json::json!(by)).ok();
         let muted_by = self.muted_by.as_ref().and_then(by);
         pai_msgs::VoiceMute {
@@ -133,6 +143,15 @@ impl Record {
                 }
             }
         }
+    }
+
+    /// This one once the slide is opened, if that changes it: a sleep is over, whoever asked for it.
+    pub fn opened(&self, at_ms: u64) -> Option<Record> {
+        (self.muted && self.sleep).then(|| Record {
+            by: "slide".into(),
+            at_ms,
+            ..Record::open()
+        })
     }
 
     /// Muted by a person, and not by a paired computer alone, which gives no `muted_by`.

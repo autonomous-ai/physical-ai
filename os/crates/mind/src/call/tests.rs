@@ -143,6 +143,41 @@ fn a_line_nothing_calls_is_asked_about_and_settled_by_the_answer() {
     }
 }
 
+/// A sound starts the turn at once. The spelling question holds only
+/// the settled verdict, even when the judge cannot answer it.
+#[test]
+fn a_name_by_sound_starts_at_once_and_keeps_its_verdict() {
+    for said in [Answer::ByName, Answer::ForTheLamp, Answer::NobodyKnows] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.99, 100 * S);
+        let early = take(&mut call, 101 * S);
+        assert_eq!(early[0].kind, Some(CallKind::Start));
+        words(&mut call, "l-1", "Hey Lynn.", 102 * S);
+        assert!(call.take_for_talk(102 * S, |_| true).is_empty());
+        assert!(call.take(103 * S).is_empty());
+        answer(&mut call, "l-1", said);
+        let settled = settled_of(&mut call, 104 * S);
+        assert_eq!(settled.called.why, Some(CalledWhy::Name));
+        assert!(call.take(105 * S).is_empty());
+    }
+}
+
+/// The judge sees the actual addressee before the talk gets a line.
+#[test]
+fn another_persons_name_is_not_a_call_to_the_lamp() {
+    let words = "Hey Lynn, can you pass me that?";
+    let heard = final_line("l-1", words, 100 * S);
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.words(&heard, 102 * S);
+    take(&mut call, 102 * S);
+    answer(&mut call, "l-1", Answer::NotForIt);
+    let verdict = settled_of(&mut call, 103 * S);
+    assert_eq!(crate::aloud::ours(&verdict), None);
+    assert_eq!(heard.words.as_deref(), Some(words));
+}
+
 /// The lamp's words a moment ago, a line over them, a call just before: each is for the model to
 /// weigh, and none calls a line or keeps one from being asked about.
 #[test]
@@ -889,10 +924,10 @@ fn a_stop_counts_however_often_the_lamp_was_told_to_wait() {
     }
 }
 
-/// Only the model heard a stop, in a sound that cut an answer and had no word in it: it was a
-/// click, and the pause is over, whether its line had begun or not. The settled verdict then says
-/// neither stop nor pause, which has the mind go on with the answer. Where the sound could not be
-/// read, or cut no answer, or the model named its word, the stop stands.
+/// Only the model heard a stop, in a sound that had no word in it: it was a click, whether its line
+/// had begun or not, and whether it cut an answer (the old voice says so) or not. The settled verdict
+/// then says neither stop nor pause, which has the mind go on with the answer. Where the sound could
+/// not be read, or the model named its word, the stop stands.
 #[test]
 fn a_stop_heard_in_a_sound_with_no_words_was_none() {
     let kind = |line_first: bool, word: Option<CallKind>, cut_answer, words_unknown| {
@@ -918,10 +953,11 @@ fn a_stop_heard_in_a_sound_with_no_words_was_none() {
     };
     let pause = Some(CallKind::Pause);
     for line_first in [true, false] {
-        assert_eq!(kind(line_first, None, true, false), None);
-        assert_eq!(kind(line_first, None, true, true), pause);
-        assert_eq!(kind(line_first, None, false, false), pause);
-        assert_eq!(kind(line_first, pause, true, false), pause);
+        for cut_answer in [true, false] {
+            assert_eq!(kind(line_first, None, cut_answer, false), None);
+            assert_eq!(kind(line_first, None, cut_answer, true), pause);
+            assert_eq!(kind(line_first, pause, cut_answer, false), pause);
+        }
     }
 }
 
@@ -1694,6 +1730,30 @@ fn a_radio_that_goes_on_is_not_the_one_who_paused() {
     assert_eq!(again.len(), 1);
     assert_eq!(again[0].waited, [QUIET], "it is told that it waited");
     assert!(!again[0].to_whom);
+}
+
+/// Beside a radio the line's own pause is asked about first, and then what the asker said alone: they
+/// had stopped before that pause. The pause told last is the one asked about, whichever was earlier.
+#[test]
+fn the_askers_own_words_are_asked_about_though_they_stopped_before_the_last_pause() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let both = "before noon Hey Lamp, why is the sky blue? In the";
+    at_a_pause(&mut call, "l-1", both, 104 * S);
+    assert_eq!(asked_at_pauses(&mut call, 104 * S), [(104 * S, true)]);
+    let theirs = "Hey Lamp, why is the sky blue?";
+    at_a_pause(&mut call, "l-1", theirs, 103 * S);
+    let ask = call.pauses_to_ask();
+    assert_eq!(ask.len(), 1);
+    assert_eq!(ask[0].until_us, 103 * S);
+    assert_eq!(ask[0].line.words.as_deref(), Some(theirs));
+    // The answer to the pause before it says nothing any more.
+    let of = |call: &mut Call, until_us| {
+        call.finished("l-1", until_us, QUIET, Finished::Yes, 105 * S)
+            .map(|told| told.until_us)
+    };
+    assert_eq!(of(&mut call, 104 * S), None);
+    assert_eq!(of(&mut call, 103 * S), Some(103 * S));
 }
 
 /// The model gave nothing the last time, so the voice is told at once that nobody knows, while it is

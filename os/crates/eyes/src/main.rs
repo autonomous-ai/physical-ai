@@ -1464,6 +1464,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         Some((model, people_path)) => {
             let recogniser = Recogniser::load(model)?;
             let people = People::open(people_path.clone())?;
+            let cleared = pai_bus::Bus::from_environment()
+                .and_then(|bus| pai_eyes::old_print::clear_once_it_stays(&bus, people_path));
+            if let Err(error) = cleared {
+                eprintln!(
+                    "pai-eyes: the old print of the owner's voice stays for now: {}",
+                    error.kind()
+                );
+            }
             // Visitor naming permission (#1997): those who said yes, as they are now.
             let mut known_now = pai_eyes::known_now::KnownNow::default();
             known_now.keep_tellable(&people.tellable());
@@ -3015,7 +3023,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         // Four looks a second with a face, or while a computer wants a hand
         // followed (pai-control lets a hand go after a second unheard).
-        // A first sight's two looks come quicker still, so an arrival turns
+        // A first sight's looks come quicker still, so an arrival turns
         // the head within a second (`pace::FirstSight`).
         let every = first_sight.every(
             if face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR)
@@ -3026,6 +3034,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 GLANCE_EVERY
             },
         );
+        // Check a new track at the first-sight pace even if somebody else
+        // is already here. Once matched, the usual cadence takes over.
+        let every = if bus_out.as_ref().is_some_and(|bus| bus.confirming()) {
+            every.min(pai_eyes::pace::FIRST_SIGHT_EVERY)
+        } else {
+            every
+        };
         // PAI_EYES_ASD_LOOK_WAITS: while pai-npu reads for Light-ASD, a due
         // look waits (frames keep being read), up to `npu::ASD_LOOK_WAIT` past due.
         let look_waits_now = pai_eyes::npu::asd_look_waits(asd_look_waits, next_look.as_ref());

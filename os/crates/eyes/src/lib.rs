@@ -64,6 +64,7 @@ pub mod latest;
 pub mod look_decode;
 pub mod mesh;
 pub mod npu;
+pub mod old_print;
 pub mod others;
 pub mod own_speech;
 pub mod pace;

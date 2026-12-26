@@ -839,6 +839,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | Topic | Published by | Read by | Kind |
 |---|---|---|---|
 | `account/state` | cloud | — | kept value |
+| `agent/step` | cloud, skills, tasks | Robot Monitor | events |
 | `air/state` | air | control, mood | kept value |
 | `apps/call` | — | control | events |
 | `apps/called` | — | mind, voice | events |
@@ -862,15 +863,8 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `body/mood_command` | — | body | — |
 | `body/stand_asked` | — | — | kept value |
 | `body/unplug_state` | — | — | kept value |
-| `brain/calls` | skills, tasks | — | events |
-| `brain/config` | tasks | — | kept value |
-| `brain/cut` | tasks | — | events |
-| `brain/reply` | tasks | — | events |
-| `brain/run` | tasks | — | events |
-| `brain/turn` | tasks | — | events |
 | `camera/image` | eyes | — | kept value |
 | `character/energy` | cloud | — | kept value |
-| `cloud/model_calls` | cloud | — | events |
 | `consent/state` | setup | eyes_consent, seen_consent, skills_consent | kept value |
 | `controls/gesture` | controls | control, expression, mood, voice_hand | events |
 | `controls/pet` | — | control, skills | events |
@@ -887,7 +881,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `expression/rest_state` | expression | — | kept value |
 | `expression/sleep_claim` | — | — | kept value |
 | `expression/state` | expression | lamp_seen, skills | kept value |
-| `eyes/light` | eyes | — | kept value |
+| `eyes/light` | eyes | world | kept value |
 | `eyes/near` | — | — | kept value |
 | `humans/bodies/tracked` | — | eyes_presence | kept value |
 | `humans/doing` | — | — | kept value |
@@ -953,7 +947,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `speaker/audio` | — | — | events |
 | `speaker/state` | actions | — | kept value |
 | `speaker/volume` | — | control | kept value |
-| `tasks/approvals` | tasks | — | events |
 | `tasks/engines` | tasks | — | kept value |
 | `tasks/status` | tasks | control, skills, voice, world | kept value |
 | `tasks/step` | — | control | — |

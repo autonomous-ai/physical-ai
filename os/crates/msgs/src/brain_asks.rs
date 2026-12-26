@@ -257,10 +257,9 @@ pub struct MindTalk {
 }
 
 impl MindTalk {
-    /// The most bytes of `what`: a step's own bound on an action's text
-    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
-    /// is one the mind takes.
-    pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
+    /// The most bytes of `what`: as many as a skill's note may have, and more than a step writes
+    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk that may be asked is one the mind takes.
+    pub const WHAT_MOST: usize = TalkPiece::MOST_BYTES;
     /// How the lamp feels saying it, in one word.
     pub const FEELING: &str = "feeling";
     /// The moves that would go with it, by name.
@@ -702,6 +701,22 @@ impl BodyMoveRequest {
         Self::FELT[5],
         Self::FELT[6],
     ];
+    /// Whether `name` is the body's own word: how it stands and sits, its looks, and its head's small
+    /// turns. They go by where the lamp stands and who is there, which no file can hold. Every other
+    /// move is an act of the library (`act/library`), asked for by its name there.
+    pub fn is_own(name: &str) -> bool {
+        [
+            Self::STAND,
+            Self::FOLD,
+            Self::SHIFT,
+            "glance",
+            "turn away",
+            "look",
+        ]
+        .contains(&name)
+            || (Self::NAMED.contains(&name)
+                && (name.starts_with("look_") || name.starts_with("aim_")))
+    }
     /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
     /// feeling each and asked by `pai-expression`. No model is offered them: it names the
     /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.

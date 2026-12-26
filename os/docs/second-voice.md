@@ -5319,55 +5319,9 @@ set; #2135's row, the first builder on #1722, 20 Oct 10:37), the change
     Speech is about 0.5 s of an answer's 2.5 s, and the chat's first event
     (about 1.6 s) is where time is to be won.
 
-### One nightly pass through the relay (`probe-tools --nightly`)
+### The observation pass over a past day (`probe-tools --observe`)
 
-`pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly`
-(`second_provider/probe/nightly.rs`) runs the memory's nightly pass
-(`PAI_MEMORY_NIGHTLY`, memory.md "The nightly pass", its runner adapted
-from the Tiers night, #5000) once a run for a made-up person on a made-up
-day of 12 lines, through the second route's relay (`deepseek_base_url`,
-the relay's own credential), with the night's own bounds. With
-`PAI_NIGHTLY_MEMORY` set to a pai-memory binary that has the nightly ops,
-it runs that binary on a fresh folder of its own, made 0700 whatever the
-umask (pai-memory refuses a store folder others can enter; C108 on
-lamp-06c1, 10 Nov: under the default umask the folder was 755 and the probe
-ran only with `umask 077`), and prints Days' accepted
-and dropped counts per kind and the drop reasons; without it, what the
-model proposed per kind. `PAI_MEMORY_NIGHTLY_PATTERNS` and
-`PAI_MEMORY_NIGHTLY_FEELINGS` are read as the voice reads them. Counts
-only: never the character, a key, a URL or what the model said.
-
-**A past day, on a scratch copy of a memory.** `pai-voice probe-tools
-PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day
-YYYY-MM-DD] [--chapters --week MONDAY]` (at least `--day` or the week)
-runs the voice's own night (`nightly::Night`: its prepare, prompt, relay
-call, apply and bounds) against the pai-memory already listening on
-`--socket`, for a known person's past day. Its `nightly_apply` and
-`weekly_apply` write into the memory at `--socket`, so that must be a
-scratch pai-memory started on a staged copy of a store, never the lamp's
-live memory (`PAI_MEMORY_SOCKET`): it applies nights that have already
-passed, so on the live memory what it keeps would land in a real person's
-memory, dated as now, beside what the lamp's own nights kept. For that
-day, their day is noted and the night's clock set to the next day's 03:30
-local (the lamp's zone), nobody talking and the slide open, so the pass runs
-as it would have that night. With `--chapters
---week MONDAY` it then makes that week's chapter as on the first night
-after it (that Monday 03:30 a week on), from the nightly items already
-kept; run the week's days first. One line a look: Days' accepted and
-dropped counts per kind and reasons, or the chapter kept or not, with the
-job ids it prepared (`n12`, `w3`), then `ended NoWork`; never a word of
-the day. Days keeps its own clock, so it still refuses a day after today
-or a week not yet over, and what it keeps is dated as now. Without these
-options the probe runs the made-up day as above. A kit on the lamp,
-against a scratch memory:
-
-```
-pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
-  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
-  --day 2026-11-25 --chapters --week 2026-11-23
-```
-
-**The observation pass over a past day.** `pai-voice probe-tools
+`pai-voice probe-tools
 PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day
 YYYY-MM-DD` runs the voice's per-conversation observation pass
 (`PAI_MEMORY_OBSERVE`, memory.md "Kept without being asked") over a known

@@ -61,14 +61,6 @@ pub const OWN_UNIT: &str = "lamp-update.service";
 pub const VOICE_UNIT: &str = "lamp-voice.service";
 /// The unit that says on `voice/state` whether the lamp is in a talk, without the old voice.
 const SPEAKS: &str = "pai-speak.service";
-/// The units a talk goes through without the old voice, each of which ends it as it restarts: what
-/// hears, what answers, and what says and plays it.
-const TALK_UNITS: [&str; 4] = [
-    "pai-hear.service",
-    "pai-mind.service",
-    SPEAKS,
-    "pai-sound.service",
-];
 /// Recovery: enabled by a round that adds it, never watched, started once
 /// after a round's watch passed.
 pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
@@ -3113,17 +3105,24 @@ impl Run<'_, '_> {
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
         let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
-        let said_by = [voice.to_owned(), SPEAKS.to_owned()];
-        self.world
-            .systemd
-            .states(&said_by)
-            .map(|states| {
-                states.iter().any(|state| {
-                    said_by.contains(&state.unit)
-                        && !matches!(state.active.as_str(), "inactive" | "failed" | "")
-                })
-            })
-            .unwrap_or(true)
+        self.one_runs(&[voice, SPEAKS]).unwrap_or(true)
+    }
+
+    /// Whether a talk goes through several programs, as it does without the old voice. Not known
+    /// counts as yes.
+    fn talk_in_parts(&mut self) -> bool {
+        let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
+        !self.one_runs(&[voice]).unwrap_or(false)
+    }
+
+    /// Whether any of `units` runs; None when systemd doesn't say.
+    fn one_runs(&mut self, units: &[&str]) -> Option<bool> {
+        let units: Vec<String> = units.iter().map(|unit| (*unit).to_owned()).collect();
+        let states = self.world.systemd.states(&units).ok()?;
+        Some(states.iter().any(|state| {
+            units.contains(&state.unit)
+                && !matches!(state.active.as_str(), "inactive" | "failed" | "")
+        }))
     }
 
     /// Waits for `long` of quiet, at most `within`. Ok, or why not. With
@@ -3184,18 +3183,15 @@ impl Run<'_, '_> {
     /// `install::SECOND` at `install::SECOND_PATH`, as `install` writes its
     /// private settings (`install::settings_with_mode`, 0600, the same
     /// records): written when missing or still install's own and not the
-    /// build's, and a lamp's own kept. Only when the build's voice unit
+    /// build's, and a lamp's own kept. Only when a unit of the build
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            (matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                || TALK_UNITS.contains(&change.unit.as_str()))
-                && (unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
-                    == Some(crate::install::SECOND_PATH)
-                    || change.after.lines().any(|line| {
-                        line.strip_prefix("LoadCredential=second:")
-                            == Some(crate::install::SECOND_PATH)
-                    }))
+            unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
+                == Some(crate::install::SECOND_PATH)
+                || change.after.lines().any(|line| {
+                    line.strip_prefix("LoadCredential=second:") == Some(crate::install::SECOND_PATH)
+                })
         });
         if !named {
             return Ok(());
@@ -4307,14 +4303,11 @@ impl Run<'_, '_> {
             }
             _ => false,
         };
-        // Without the old voice a talk goes through several parts. The quiet moment is judged once,
-        // before the first part of the round restarts, and they all restart in it.
-        let ends_a_talk = |back: &Back| {
-            TALK_UNITS.contains(&back.unit.as_str())
-                && back.was_active
-                && !unrestarted.contains(&back.unit)
-        };
-        if voice_at.is_none() && backs.iter().any(ends_a_talk) {
+        // Without the old voice a talk goes through several parts, and one more can be added. So the
+        // quiet moment is judged once, before the first part restarts, whichever it is, and they all
+        // restart in it.
+        let restarts = |back: &Back| back.was_active && !unrestarted.contains(&back.unit);
+        if voice_at.is_none() && backs.iter().any(restarts) && self.talk_in_parts() {
             self.listen(Duration::ZERO);
             if let Err(why) =
                 self.wait_quiet(self.quiet_needed(), self.config.quiet_wait, false, false)
@@ -4938,7 +4931,9 @@ impl Run<'_, '_> {
 
     /// The units written back, then those restarted on the new build
     /// restarted again in the saved old units' startup dependency order.
-    /// Voice waits for two turns' gap unless it is what failed. Every unit
+    /// Voice waits for two turns' gap unless it is what failed. Without the old
+    /// voice what failed comes first and at once, and the others together in
+    /// such a gap. Every unit
     /// is tried, whatever happens to one, and parts are restarted even when
     /// a file could not be put back. An invalid ordering is refused before
     /// any restoration write, retaining the journal and its recovery prefix.
@@ -4950,7 +4945,7 @@ impl Run<'_, '_> {
         failed: Option<&str>,
         pins: &BTreeMap<String, String>,
     ) -> (Result<(), String>, String, bool) {
-        let again = match self.restore_order(backs) {
+        let mut again = match self.restore_order(backs) {
             Ok(again) => again,
             Err(why) => return (Err(why), String::new(), false),
         };
@@ -4968,7 +4963,11 @@ impl Run<'_, '_> {
         };
         troubles.extend(skills.err());
         let mut watches = Vec::new();
-        let mut talk_judged = failed.is_some_and(|unit| TALK_UNITS.contains(&unit));
+        let mut talk_judged = !self.talk_in_parts();
+        if !talk_judged {
+            // A part that is broken never waits behind one that is well: it is put back first, by itself.
+            again.sort_by_key(|back| failed != Some(back.unit.as_str()));
+        }
         for back in again {
             // Recovery's journal truthfully retains was_active, even when
             // Setup completed while fetching. Recheck its restored product
@@ -4982,11 +4981,10 @@ impl Run<'_, '_> {
             }
             let voice = matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
                 && failed != Some(back.unit.as_str());
-            // The parts of a talk are put back in one quiet moment. With one of them failed there is
-            // no talk to cut.
-            let talk = TALK_UNITS.contains(&back.unit.as_str())
-                && !std::mem::replace(&mut talk_judged, true);
-            if voice || talk {
+            // Without the old voice the parts that are well are put back together, in one quiet moment.
+            let first =
+                failed != Some(back.unit.as_str()) && !std::mem::replace(&mut talk_judged, true);
+            if voice || first {
                 // A voice that is well is not cut off mid-sentence.
                 self.listen(Duration::ZERO);
                 let within = self.config.quiet_wait;

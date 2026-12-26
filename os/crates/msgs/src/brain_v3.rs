@@ -332,6 +332,10 @@ pub struct BodyPosture {
     /// and moved isn't felt by the body as a hand, so it isn't said here.
     #[serde(default)]
     pub by_hand: bool,
+    /// It lies as it fell or was left, and waits for a hand to set it straight (`body/hand`'s `wanted`):
+    /// it neither stands nor moves until then. Its `stand` is `folded` meanwhile, its `share` 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 impl BodyPosture {
@@ -1658,7 +1662,7 @@ pub enum MindCause {
 
 /// One act the mind asked for: the actor, the verb, and a closed setting:
 /// one short code, as every act's is. A tasks act (`prepare`, `run`,
-/// `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code, and never its target
+/// `stop`, `cancel`, `sign_in`, `make_skill`, `remove_skill`) says `accepted` or its refusal's code, and never its target
 /// (contract 0.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindAct {
@@ -1670,7 +1674,15 @@ pub struct MindAct {
 
 impl MindAct {
     /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
-    pub const TASK_VERBS: [&str; 5] = ["prepare", "run", "stop", "cancel", "sign_in"];
+    pub const TASK_VERBS: [&str; 7] = [
+        "prepare",
+        "run",
+        "stop",
+        "cancel",
+        "sign_in",
+        "make_skill",
+        "remove_skill",
+    ];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;
