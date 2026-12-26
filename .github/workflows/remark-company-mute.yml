@@ -1,0 +1,37 @@
+name: A question stays open across a quiet desk
+on:
+  push:
+    branches: [customize/remark-company-mute]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Check the mute on its own ten times
+        run: |
+          for n in {1..10}; do
+            cargo test --locked -p pai-mind --lib -- call::run::tests::a_mute_ends_the_question_and_the_talk_beside_it --exact
+          done
+      - name: Mind tests
+        run: timeout 13m cargo test --locked -p pai-mind --lib -- --test-threads=2
+      - name: Formatting
+        if: success() || failure()
+        run: cargo fmt --check -p pai-mind
+      - name: Lints
+        if: success() || failure()
+        run: cargo clippy --locked -p pai-mind --all-targets --message-format=short -- -D warnings
