@@ -132,7 +132,7 @@ The voice also keeps its own stop by words until this one is shown on a lamp.
 The product owner's design (the PM on #12464, 23 Dec 09:34): each is heard
 by a model, with the words as backup, and `pai-call` decides.
 
-- **While the lamp speaks**, and a stop also while it is paused. At any
+- **While the lamp speaks**. At any
   other time "stop" and "wait" are ordinary words. **"While it speaks" means the
   line began over its words,** not only that it speaks when the model hears the
   word: the voice cuts its words at the person's first sound, so by the end of
@@ -189,16 +189,15 @@ by a model, with the words as backup, and `pai-call` decides.
   words. A stop the model heard up to 3 s before them is that line's, so the model that is
   asked about one odd word ("Top.") is told of it.
 - **Only `pai-call` turns a pause into a stop,** by the line's words or the model's. A stop word
-  that asks nothing, the lamp neither speaking, moving nor running a skill, or
-  paused already, is said in the journal.
+  that asks nothing, the lamp neither speaking, moving nor running a skill, is said in the journal.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
   answered. `pai-gate` asks a stop on `act/request`; the pause is the talker's.
 - **The newest verdict on a line stands.** A line over the lamp's words is
   stopped as its word is heard. If its words then ask
   more ("stop, what time is it?"), or the model was wrong, it is
   judged as any other line.
-- A line whose words are only "wait" again keeps the pause: it gets a verdict of
-  kind `pause` of its own, and no answer.
+- **Nothing here remembers that the lamp was told to wait** (0.308): a "wait" ends its words. Whom a "wait"
+  or a "go on" was for with the lamp quiet, the model says, as of any line.
 
 **The lamp's own voice** can set the model off when a story has "stop" or
 "wait" in it. Nothing here tells that apart: it is for `pai-stop` to measure.

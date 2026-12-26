@@ -187,12 +187,8 @@ struct Line {
     /// Who opened it, when its words are read (contract 0.114): typed on the
     /// lamp itself, by a hand or by a paired computer, it is for the lamp.
     opened: Option<OpenedBy>,
-    /// Begun while the lamp's words were paused.
-    in_a_pause: bool,
     /// The stop or pause heard in it so far.
     asked: Option<CallKind>,
-    /// It was asked of the lamp's words, not of its body or a skill alone.
-    asked_of_words: bool,
     /// That pause was a hearing that couldn't say "stop" from "wait", and
     /// its words haven't told yet.
     unsure: bool,
@@ -242,8 +238,6 @@ pub struct Call {
     speaking_seen_us: Option<u64>,
     /// When the speech going on began.
     speech_began_us: Option<u64>,
-    /// When the lamp was last told to pause, until it speaks again or stops.
-    paused_us: Option<u64>,
     /// When its body last moved or a skill last ran.
     acted_us: Option<u64>,
     /// The last stop or pause a model heard before its line had begun.
@@ -295,9 +289,7 @@ impl Call {
             answer: None,
             opening: asked::Opening::default(),
             opened: None,
-            in_a_pause: self.paused_us.is_some(),
             asked: asked.map(|heard| heard.kind),
-            asked_of_words: asked.is_some_and(|heard| heard.of_words),
             unsure: asked.is_some_and(|heard| heard.unsure),
             stop_at_us: asked.map(|heard| heard.at_us),
             called: None,
@@ -478,7 +470,7 @@ impl Call {
 
     /// A stop or a pause heard by the model (`stop/heard`), read at `now_us`.
     /// Only over what `pai-stop` says the lamp was at, in a line begun over its
-    /// words or a move, or a stop while it is paused: at any other time they are
+    /// words or a move: at any other time they are
     /// ordinary words. A line that only sounded like one is judged as any
     /// other: talk in the room beside the lamp is not for it. The
     /// line's start counts, not only the voice's state now: the voice cuts
@@ -497,13 +489,7 @@ impl Call {
         let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
         let acts = over.r#move || open.is_some_and(|index| self.lines[index].over_a_move);
         let over = over.words || open.is_some_and(|index| self.lines[index].over_words);
-        let wanted = match kind {
-            CallKind::Stop => over || acts || self.paused_us.is_some(),
-            CallKind::Pause if over => self.paused_us.is_none(),
-            CallKind::Pause => acts,
-            CallKind::Start => false,
-        };
-        if !wanted {
+        if !over && !acts {
             return false;
         }
         match open {
@@ -511,7 +497,7 @@ impl Call {
                 let line = &mut self.lines[index];
                 line.unsure = unsure && (line.unsure || line.asked.is_none());
                 line.stop_at_us = Some(now_us);
-                self.ask(index, kind, over, now_us);
+                self.ask(index, kind, now_us);
             }
             None => {
                 self.before_a_line = Some(BeforeALine {
@@ -520,7 +506,6 @@ impl Call {
                     of_words: over,
                     at_us: now_us,
                 });
-                self.pause_words(kind, over, now_us);
                 if !unsure {
                     self.say(String::new(), now_us, kind, now_us);
                 }
@@ -627,24 +612,15 @@ impl Call {
                     && self
                         .speech_began_us
                         .is_some_and(|began_us| began_us > line.start_us);
-                let wanted = match kind {
-                    // A stop just after its words, the lamp quiet, has nothing
-                    // to ask (the owner's third, 23 Dec: 11 s after the second).
-                    CallKind::Stop => {
-                        line.over_words
-                            || line.over_a_move
-                            || line.in_a_pause
-                            || self.words_ended_us.is_some_and(|ended_us| {
-                                line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
-                            })
-                    }
-                    // "Wait" said in a pause keeps it: quiet, not an "okay".
-                    _ if self.paused_us.is_some() => line.in_a_pause || line.over_a_move,
-                    _ => line.over_words || line.over_a_move,
-                };
-                let of_words = line.over_words || line.in_a_pause;
+                // A stop just after its words, the lamp quiet, has nothing to ask (the owner's
+                // third, 23 Dec: 11 s after the second).
+                let just_after = self.words_ended_us.is_some_and(|ended_us| {
+                    line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
+                });
+                let wanted =
+                    line.over_words || line.over_a_move || kind == CallKind::Stop && just_after;
                 if wanted && !new_speech {
-                    self.ask(index, kind, of_words, now_us);
+                    self.ask(index, kind, now_us);
                 }
             }
             (None, None) => line.opening = asked::opening(words),
@@ -674,34 +650,21 @@ impl Call {
             Some(Answer::NobodyKnows) if line.stop_at_us.is_some() => CallKind::Pause,
             _ => return,
         };
-        let of_words = line.over_words || line.in_a_pause;
-        self.ask(index, kind, of_words, now_us);
+        self.ask(index, kind, now_us);
     }
 
     /// The line at `index` asked for a stop or a pause: said at once, once,
     /// though a stop still counts after a pause ("wait, stop").
-    fn ask(&mut self, index: usize, kind: CallKind, of_words: bool, now_us: u64) {
+    fn ask(&mut self, index: usize, kind: CallKind, now_us: u64) {
         let line = &mut self.lines[index];
         if line.asked == Some(kind) || line.asked == Some(CallKind::Stop) {
             return;
         }
         line.asked = Some(kind);
-        line.asked_of_words |= of_words;
         line.judged = true;
         let (id, start_us, unsure) = (line.id.clone(), line.start_us, line.unsure);
-        self.pause_words(kind, of_words, now_us);
         if !unsure {
             self.say(id, start_us, kind, now_us);
-        }
-    }
-
-    /// A pause of the lamp's words runs from now, and a stop ends one. A
-    /// pause of its body alone leaves its words as they were.
-    fn pause_words(&mut self, kind: CallKind, of_words: bool, now_us: u64) {
-        match kind {
-            CallKind::Pause if of_words => self.paused_us = Some(now_us),
-            CallKind::Pause => {}
-            _ => self.paused_us = None,
         }
     }
 
@@ -775,9 +738,6 @@ impl Call {
         line.asked = None;
         line.unsure = false;
         line.judged = false;
-        if line.asked_of_words {
-            self.paused_us = None;
-        }
     }
 
     /// A tap of the head or a press of the main button (`controls/touch`),
@@ -811,7 +771,6 @@ impl Call {
             // It says one thing at a time: a line it said before this is over.
             self.unshown = None;
             self.speech_began_us = Some(at_us);
-            self.paused_us = None;
         }
         if self.speaking {
             self.speaking_seen_us = Some(at_us);
@@ -829,7 +788,6 @@ impl Call {
         if let Some(ask) = ask {
             self.unshown = Some(ask.to_owned());
             self.speech_began_us = Some(at_us);
-            self.paused_us = None;
         }
     }
 
@@ -1090,7 +1048,7 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
     let start = (called.open && line.named).then_some(CallKind::Start);
     // Facts for the model that answers the line, once it is over.
     let mut over = Vec::new();
-    if settled && (line.over_words || line.in_a_pause) {
+    if settled && line.over_words {
         over.push(OverWhat::Words);
     }
     if settled && line.over_a_move {
