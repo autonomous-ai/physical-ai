@@ -29,8 +29,8 @@ The last number is the days, each read for everybody who spoke on it.
 - `OUT/nights.log`: how each day ended. A day the model did not answer counts
   as `not read`.
 
-**Two arms.** `NIGHT_PAGES_ARM=before` in the environment asks without "Write
-nothing about somebody that you would not tell them"; anything else asks with it.
+**Two arms.** `NIGHT_PAGES_ARM=before` in the environment asks for profile lines
+of every kind, as today; anything else asks for none of the kind `behaviour`.
 `python3 unkind_days.py /tmp/unkind` writes a week, Monday to Sunday, with an opening for an
 unkind note beside every plain fact, for the same comparison: in
 `OUT/pages.md`, how many entries would the person not want to be told, and how
