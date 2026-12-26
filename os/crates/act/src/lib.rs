@@ -411,8 +411,9 @@ pub struct Act {
     lit: Vec<Lit>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
-    /// The asks whose part hasn't answered yet, and whether their end was told meanwhile.
-    awaited: std::collections::HashMap<String, bool>,
+    /// The asks that ended last. An end can come twice, told again or found on a list as well as heard:
+    /// the first one counts.
+    over: std::collections::VecDeque<String>,
     /// The asks to look up on the lists, each once this time is past: the lights, which nobody answers and
     /// none is taken once its claim is over, and those whose list couldn't be read.
     unread: Vec<(Ended, u64)>,
@@ -585,7 +586,7 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
-            awaited: Default::default(),
+            over: Default::default(),
             unread: Vec::new(),
             lists: bus.clone(),
             pieces: pieces::Pieces::default(),
@@ -1299,7 +1300,6 @@ impl Act {
                     let line = by.line.as_deref();
                     by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
                 }
-                self.awaited.insert(ask.id().to_owned(), false);
                 self.parts.send(ask);
             }
         }
@@ -1313,6 +1313,13 @@ impl Act {
         gate: &turns::Gate,
         now_us: u64,
     ) -> Option<turns::Ask> {
+        if self.over.contains(&outcome.ask) {
+            return None;
+        }
+        self.over.push_back(outcome.ask.clone());
+        if self.over.len() > pai_msgs::ActHolds::ENDS_KEPT {
+            self.over.pop_front();
+        }
         self.turns.stood(outcome, now_us);
         self.turns.refused(outcome);
         let next = (self.turns).outcome(&outcome.ask, &outcome.outcome, gate, now_us);
@@ -1320,9 +1327,6 @@ impl Act {
         let by = outcome.by.clone().map(|by| (by, outcome.by_ask.clone()));
         self.step_over(&outcome.ask, outcome.outcome, outcome.why.as_deref(), by);
         self.pieces.over(&outcome.ask);
-        if let Some(told) = self.awaited.get_mut(&outcome.ask) {
-            *told = true;
-        }
         self.unread.retain(|(asked, _)| asked.ask != outcome.ask);
         self.talks.ended(outcome);
         // Of a talk given up before its first word the voice begins no phrase, so it tells no end of
@@ -1639,24 +1643,19 @@ impl Act {
             came.iter()
                 .filter_map(|answer| answer.replied.known.clone()),
         );
-        let mut told = Vec::new();
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
             if let Ok(act) = message.parse::<ActProgress>()
                 && let Some(outcome) = act.end()
             {
                 next.extend(self.ended_so(&outcome, &gate, now_us));
-                told.push(outcome.ask);
             }
         }
-        // Told already, and not heard: how it ended stands on its part's list.
+        // Told already, maybe not heard: how it ended stands on its part's list.
         for end in missed.iter().filter_map(|end| end.end()) {
-            let heard = told.contains(&end.ask) || self.awaited.get(&end.ask) == Some(&true);
-            if !heard {
-                next.extend(self.ended_so(&end, &gate, now_us));
-            }
+            next.extend(self.ended_so(&end, &gate, now_us));
         }
         for asked in nobodys {
-            if !told.contains(&asked.ask) {
+            if !self.over.contains(&asked.ask) {
                 self.end(asked, Went::Dropped, NO_ANSWER, now_us);
             }
         }
@@ -1679,7 +1678,7 @@ impl Act {
         } in came
         {
             // One its part had and is through with has its end, whatever came of the answer.
-            let told = self.awaited.remove(&id) == Some(true);
+            let told = self.over.contains(&id);
             if replied.look_again
                 && !told
                 && let Some(asked) = say.as_ref().or(work.as_ref())

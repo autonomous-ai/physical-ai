@@ -811,6 +811,8 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     for (ask, cause, what, went, why) in [
         ("act-7-0", "d-1-0", "move.drawn", "dropped", "busy"),
         ("d-1-0", "l-1", "act.dance_529", "failed", "script"),
+        // Told twice (contract 0.336).
+        ("d-1-0", "l-1", "act.dance_529", "failed", "script"),
     ] {
         let mut end = told("body", ask, Some(cause), what, went, at);
         end["why"] = json!(why);
@@ -834,7 +836,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     )
     .unwrap();
     crate::read::look_on(&mut world, &mut ears, Some(&ready), None, &mut counts, &now);
-    assert_eq!((counts.received, counts.unreadable), (3, 0));
+    assert_eq!((counts.received, counts.unreadable), (4, 0));
     let lamp = world.view(at, false).lamp.unwrap();
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.dance_529"]);

@@ -350,6 +350,11 @@ impl Grown {
     /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        // An end can be told twice (contract 0.336), and it is one act.
+        let mut told = self.last.iter().chain(&self.passed);
+        if told.any(|act| act.ask == outcome.ask) {
+            return;
+        }
         // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
         let of_an_act = outcome.cause.as_ref();
         if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {

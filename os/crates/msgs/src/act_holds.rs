@@ -46,24 +46,31 @@ impl ActHolds {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
     }
 
-    /// Whether its end is still to come.
+    /// Whether it is open: how it ends isn't known yet.
     pub fn has(&self, id: &str) -> bool {
-        self.asks.iter().any(|ask| ask.id == id) || self.telling.iter().any(|end| end.id == id)
+        self.asks.iter().any(|ask| ask.id == id)
     }
 
-    /// The end told of `id`, for as long as it is kept.
+    /// How `id` ended, for as long as it is kept, told or about to be.
     pub fn end_of(&self, id: &str) -> Option<&ActProgress> {
-        self.ended.iter().rev().find(|end| end.id == id)
+        let mut ends = self.ended.iter().chain(&self.telling);
+        ends.find(|end| end.id == id)
     }
 
-    /// `end` is how its ask ended, to be told next.
+    /// `end` is how its ask ended, to be told next. The first end of an ask counts.
     pub fn ends(&mut self, end: ActProgress) {
         self.asks.retain(|ask| ask.id != end.id);
-        self.telling.retain(|told| told.id != end.id);
-        self.telling.push(end);
+        if !self.telling.iter().any(|first| first.id == end.id) {
+            self.telling.push(end);
+        }
+        // So many can't be told only while the bus is broken. The oldest is still found.
+        if self.telling.len() > Self::ENDS_KEPT {
+            let oldest = self.telling[0].id.clone();
+            self.told(&oldest);
+        }
     }
 
-    /// The end of `id` is told. The first one of an ask counts.
+    /// The end of `id` is told.
     pub fn told(&mut self, id: &str) {
         let Some(at) = self.telling.iter().position(|end| end.id == id) else {
             return;
