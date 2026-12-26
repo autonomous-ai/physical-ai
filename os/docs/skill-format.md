@@ -59,6 +59,11 @@ model"); a longer one is left out with a journal line, and the skill loads as wi
 In a skill without a function, `when` is the one sentence its moment is picked by, at most 300 bytes:
 the whole moment and what lets it wait, in words ("Once an evening, when somebody ..."). `pai-thought`
 is told it in place of the description and the triggers ([0.326](contract/0.326.md)).
+It can lean only on what that question is told: the day and the time, who is there, for how long and after how
+long away, sitting, their head down or leaned in, how they sat, seen drinking, eating or at a screen, just stood
+up, what was said, music, how the air feels, the lamp's own light and health, its day so far, and what they asked
+of it. Nobody tells it the weather, the room's warmth or an entry of the calendar: a sentence that needs one of
+those is not picked, or now and then picked wrongly.
 
 **A made skill's `SKILL.md`** (#8157; made by the lamp's agent with
 code of its own, never a built-in, Store or pushed skill's) has three more

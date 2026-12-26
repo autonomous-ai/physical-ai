@@ -755,14 +755,18 @@ Which skill runs by itself, and when, is one question (contract 0.326), a short 
 
 Its asks and answers are in the day's record with the cause `skills`. In the journal: `pai-thought: ID: the skill NAME fits this moment`.
 
-Counted on Qwen in the lamp's own words, 26 Dec, sixteen moments (six with a skill whose moment it is), each skill's own sentence being the key:
+Counted on Qwen, 26 Dec, on twenty moments written by somebody else, who kept the key until the answers were posted (four rounds, one moment left out, as nobody tells the lamp the room's warmth):
 
-| Way | The right skill at its moment | Moments with a wrong one |
-|---|---:|---:|
-| all skills on the list, no thinking | 1 of 24 | 0 of 64 |
-| without those only a person's word starts | 8 of 24 | 1 of 64 |
-| and asked "has the moment one of them is for just come?" | 13 of 24 | 2 of 64 |
-| **and it thinks first (as built)** | **16 of 18** | **4 of 48** |
+| | |
+|---|---:|
+| its moment has come (nine): the right skill | 30 of 36 |
+| … none | 3 of 36 |
+| … no answer in time | 3 of 36 |
+| nobody's moment (ten): a wrong skill | 4 of 40, all in one: a coat for rain that nobody had told it of |
+| `light-out`, asked each minute with nobody there (eight spells, twice): out at 10 min | 14 of 16, never before |
+| `light-out` where the light should stay (ten, three rounds): left alone | 30 of 30 |
+
+A line in the question that what it isn't told it doesn't know was tried for the coat and left out: it mended that one only in part, and elsewhere more questions went without an answer.
 
 Without a fact it can't choose well: "have you eaten" needs when they last ate, which the world tells.
 
