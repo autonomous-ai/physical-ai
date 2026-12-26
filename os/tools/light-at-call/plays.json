@@ -1,4 +1,42 @@
-{"build": "703a2d75f4ee414c8854ddd19bebbfafc51eebc3", "machines": [
- {"name": "1", "build_run": 51866730912, "lamps": ["m0", "m1"], "apart": 7},
- {"name": "2", "build_run": 51866730912, "lamps": ["m2", "m3"], "apart": 7},
- {"name": "3", "build_run": 51866730912, "lamps": ["m4", "m5"], "apart": 7}]}
+{
+ "build": "703a2d75f4ee414c8854ddd19bebbfafc51eebc3",
+ "machines": [
+  {
+   "name": "h1",
+   "build_run": 51866730912,
+   "lamps": [
+    "h0",
+    "h3",
+    "h6",
+    "h9",
+    "h12",
+    "h15"
+   ],
+   "apart": 45
+  },
+  {
+   "name": "h2",
+   "build_run": 51866730912,
+   "lamps": [
+    "h1",
+    "h4",
+    "h7",
+    "h10",
+    "h13"
+   ],
+   "apart": 45
+  },
+  {
+   "name": "h3",
+   "build_run": 51866730912,
+   "lamps": [
+    "h2",
+    "h5",
+    "h8",
+    "h11",
+    "h14"
+   ],
+   "apart": 45
+  }
+ ]
+}
