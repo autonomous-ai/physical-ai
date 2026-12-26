@@ -32,7 +32,7 @@ use pai_msgs::memory_asked::{Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
 use pai_msgs::{
     ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
-    StepAction,
+    StepAction, TaskWords,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -279,6 +279,12 @@ pub const WORK_TOLD: Service = Service {
     stem: "pai_msgs/TasksWorkTold",
     private: true,
 };
+/// `pai-tasks`: the whole words of one piece of work, for telling them (`crate::work`).
+pub const WORK_READ: Service = Service {
+    name: TaskWords::SERVICE,
+    stem: TaskWords::TYPE,
+    private: true,
+};
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -410,6 +416,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::see::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL
+                        | crate::work::READ
                         | crate::time::THERE
                 )
                 || matches!(
@@ -710,12 +717,25 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
-/// a stop, a sleep or a look at what is there.
+/// a stop, a sleep, a look at what is there or a read of what is known.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(
-        name,
-        ACT | LOOK | SET_POSE | STOP | GO_TO_SLEEP | crate::see::NAME | crate::remembered::RECALL
-    )
+    is_a_move(name)
+        || matches!(
+            name,
+            STOP | GO_TO_SLEEP
+                | crate::see::NAME
+                | crate::remembered::RECALL
+                | crate::time::THERE
+                | crate::status::NAME
+                | crate::work::READ
+                | pai_msgs::timer_tool::LIST
+        )
+}
+
+/// Whether a call moves the body, where everybody sees it: an act by its name, a dance among them, a
+/// height, a turn of the head.
+pub fn is_a_move(name: &str) -> bool {
+    matches!(name, ACT | LOOK | SET_POSE)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -1144,7 +1164,7 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if [GATE_ASK_STOP, GATE_MUTE].contains(&service) {
         GATE
-    } else if service == WORK_TOLD || service == FORGET_SESSIONS {
+    } else if [WORK_TOLD, WORK_READ, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1251,6 +1271,7 @@ impl BusActors {
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/read" => private(bus, "tasks/read", WORK_READ.stem, service),
             "tasks/forget_sessions" => {
                 private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)
             }

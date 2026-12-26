@@ -80,6 +80,8 @@ pub struct Service<G: PinReader, S: StripReader> {
     shutdown_requests: Option<Publisher>,
     diagnostic: Publisher,
     last_report_us: Option<u64>,
+    /// The failed publishes the last report had counted ([`Counts::unsaid`]).
+    reported_errors: u64,
     pub counts: Counts,
     pub gpio_accepted: u64,
     pub strip_accepted: u64,
@@ -363,6 +365,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 "controls",
             )?,
             last_report_us: None,
+            reported_errors: 0,
             counts: Counts::default(),
             gpio_accepted: 0,
             strip_accepted: 0,
@@ -746,42 +749,44 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 .as_ref()
                 .map(crate::record::Recorder::stats)
                 .unwrap_or_default();
-            let report = Diagnostic::new(
-                if ready && self.counts.publish_errors == 0 && !recording.failed {
-                    Level::Ok
-                } else {
-                    Level::Error
-                },
-                "controls",
-                if ready {
-                    "touch evidence published; owner application is not verified"
-                } else {
-                    "a configured touch source is unavailable; other sources continue"
-                },
-            )
-            .with("touch_enabled", output.state.enabled)
-            .with("gpio_accepted", self.gpio_accepted)
-            .with("strip_accepted", self.strip_accepted)
-            .with(
-                "last_strip_error",
-                self.last_strip_error.as_deref().unwrap_or("none"),
-            )
-            .with(
-                "last_gpio_error",
-                self.last_gpio_error.as_deref().unwrap_or("none"),
-            )
-            .with("rejected", self.counts.rejected)
-            .with("reader_errors", self.counts.reader_errors)
-            .with("publish_errors", self.counts.publish_errors)
-            .with("dropped", self.counts.dropped)
-            .with("longest_step_us", self.counts.longest_step_us)
-            .with("longest_gap_us", self.pace.longest_gap_us)
-            .with("long_gaps", self.pace.long_gaps)
-            .with("slow_steps", self.pace.slow_steps)
-            .with("record_dropped", recording.dropped)
-            .with("record_failed", recording.failed)
-            .with("physical_stop_verified", false)
-            .with("capture_permission", "not_owned");
+            let unsaid = self.counts.unsaid(self.reported_errors);
+            self.reported_errors = self.counts.publish_errors;
+            let (level, message) = match &unsaid {
+                _ if !ready => (
+                    Level::Error,
+                    "a configured touch source is unavailable; other sources continue",
+                ),
+                Some(unsaid) => (Level::Error, unsaid.as_str()),
+                None if recording.failed => (Level::Error, "its recording failed"),
+                None => (
+                    Level::Ok,
+                    "touch evidence published; owner application is not verified",
+                ),
+            };
+            let report = Diagnostic::new(level, "controls", message)
+                .with("touch_enabled", output.state.enabled)
+                .with("gpio_accepted", self.gpio_accepted)
+                .with("strip_accepted", self.strip_accepted)
+                .with(
+                    "last_strip_error",
+                    self.last_strip_error.as_deref().unwrap_or("none"),
+                )
+                .with(
+                    "last_gpio_error",
+                    self.last_gpio_error.as_deref().unwrap_or("none"),
+                )
+                .with("rejected", self.counts.rejected)
+                .with("reader_errors", self.counts.reader_errors)
+                .with("publish_errors", self.counts.publish_errors)
+                .with("dropped", self.counts.dropped)
+                .with("longest_step_us", self.counts.longest_step_us)
+                .with("longest_gap_us", self.pace.longest_gap_us)
+                .with("long_gaps", self.pace.long_gaps)
+                .with("slow_steps", self.pace.slow_steps)
+                .with("record_dropped", recording.dropped)
+                .with("record_failed", recording.failed)
+                .with("physical_stop_verified", false)
+                .with("capture_permission", "not_owned");
             let report = if let Some(privacy) = privacy {
                 report
                     .with("privacy_muted", format!("{:?}", privacy.muted))
@@ -833,7 +838,10 @@ fn account(counts: &mut Counts, result: io::Result<Published>) {
             counts.published += 1;
             counts.dropped += published.dropped as u64;
         }
-        Err(_) => counts.publish_errors += 1,
+        Err(error) => {
+            counts.publish_errors += 1;
+            counts.last_publish_error = Some(error.to_string());
+        }
     }
 }
 

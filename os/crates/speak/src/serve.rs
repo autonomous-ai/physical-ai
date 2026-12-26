@@ -17,7 +17,8 @@ use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
+    SpeakerPlayed, TurnState, Voice, VoiceMute, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    Went,
 };
 use serde_json::json;
 use std::{
@@ -53,6 +54,7 @@ pub struct Doors {
     pub stops: Subscriber,
     pub hold: Subscriber,
     pub senses: Subscriber,
+    pub mute: Subscriber,
     pub turns: Subscriber,
     pub verdicts: Subscriber,
     pub decisions: Subscriber,
@@ -81,6 +83,12 @@ impl Doors {
                 NAME,
                 GateSenses::TYPE,
                 GateSenses::WRITERS,
+            )?,
+            mute: bus.subscribe_from(
+                VoiceMute::GATE_TOPIC,
+                NAME,
+                VoiceMute::TYPE,
+                VoiceMute::GATE_WRITERS,
             )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             verdicts: bus.subscribe_from(
@@ -186,7 +194,7 @@ impl Serve {
         doors: Doors,
         voices: impl Fn() -> Vec<Setting> + 'static,
     ) -> io::Result<Self> {
-        Ok(Self {
+        let mut serve = Self {
             doors,
             desk: Desk::default(),
             open: HashMap::new(),
@@ -222,7 +230,11 @@ impl Serve {
             kept: None,
             begun: false,
             under_way_until: 0,
-        })
+        };
+        // Before the first ask is taken: whoever waits for the end of what the last voice had learns by
+        // it that nobody will tell.
+        serve.says_now()?;
+        Ok(serve)
     }
 
     /// The folders whose recordings it plays; none without.
@@ -288,6 +300,7 @@ impl Serve {
                 &doors.stops,
                 &doors.hold,
                 &doors.senses,
+                &doors.mute,
                 &doors.turns,
                 &doors.verdicts,
                 &doors.decisions,
@@ -563,8 +576,13 @@ impl Serve {
                 // A gate that stops says nothing of a mute, neither yes nor no.
                 if senses.why.as_deref() != Some(GateSenses::STOPPING) {
                     self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
-                    self.muted = senses.shut_by_a_person();
                 }
+            }
+        }
+        // Whether a person shut it is on `gate/muted`, a closed slide too, also while a fault shuts the senses.
+        for message in waiting(&mut self.doors.mute) {
+            if let Ok(mute) = message.parse::<VoiceMute>() {
+                self.muted = mute.muted;
             }
         }
         self.shut_until.take_if(|by| *by <= monotonic_us());

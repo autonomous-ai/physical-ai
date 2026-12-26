@@ -731,6 +731,7 @@ look". `Your voice is answering "will it rain in London tomorrow?": it has been 
 finds.` The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
 stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
 `asks them something back`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
+or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
 reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a

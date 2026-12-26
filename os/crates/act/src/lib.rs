@@ -67,9 +67,6 @@ pub const SOURCE: &str = "pai-act";
 /// How it names itself on the bus, as a publisher and a caller: a bus name
 /// is `[a-z][a-z0-9_]`.
 pub const BUS_NAME: &str = "act";
-/// How sure `pai-name` is when a line with its name is the lamp's, while no mind judges it: the same as
-/// the mind's own (`LEAST_SCORE`).
-const ITS_NAME: f32 = 0.9;
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
@@ -1454,6 +1451,7 @@ impl Act {
                 .map(|(_, scopes)| GateHold {
                     scopes: scopes.clone(),
                     why: None,
+                    word_us: None,
                 }),
             world_holds: self
                 .world_at
@@ -1531,7 +1529,7 @@ impl Act {
             // Once for each hearing, as soon as it is surely the name: it is told again as it gets
             // surer (contract 0.342), and a second time would be taken for the next line's.
             if let Ok(name) = message.parse::<pai_msgs::NameHeard>()
-                && name.score >= ITS_NAME
+                && name.score >= pai_msgs::NameHeard::ITS_NAME
                 && (name.hearing == 0 || name.hearing != self.named)
             {
                 self.named = name.hearing;
@@ -2129,12 +2127,36 @@ fn the_kits_program_may(request: &ActRequest) -> bool {
         && request.action.answers.is_none()
 }
 
+/// What a developer's program may have said: its own words, all of them and as they are written, by
+/// when they begin at the latest, and the same taken back. No priority, no recording, no mark.
+fn a_program_may_say(request: &ActRequest) -> bool {
+    let whole = |piece: &pai_msgs::TalkPiece| {
+        piece.n == 1 && piece.ended == Some(pai_msgs::AnswerEnd::Whole) && piece.marks.is_empty()
+    };
+    let words = match request.action.kind {
+        ActionKind::Talk => request.piece.as_ref().is_some_and(whole),
+        ActionKind::Withdraw => request.piece.is_none(),
+        _ => false,
+    };
+    let known = [ActRequest::SOURCE, ActRequest::BEGINS_BY];
+    request.from == pai_msgs::ActFrom::Program
+        && words
+        && (request.action.args.keys()).all(|key| known.contains(&key.as_str()))
+        && request.asked_by.is_none()
+        && request.action.answers.is_none()
+        && request.when.is_none()
+        && request.drawn.is_none()
+        && request.work.is_none()
+}
+
 /// Whether `unit` may ask `request`: the developer kit its few, and a program's whole line for the
 /// schedule from the developer kit alone. No unit is named off a lamp.
 fn its_asker_may(unit: Option<&str>, request: &ActRequest) -> bool {
     match unit {
         None => true,
-        Some(KIT) => the_kit_may(request) || the_kits_program_may(request),
+        Some(KIT) => {
+            the_kit_may(request) || the_kits_program_may(request) || a_program_may_say(request)
+        }
         Some(_) => {
             request.action.kind != ActionKind::Call
                 || request.action.what != pai_msgs::Actor::SCHEDULE_CHANGE
@@ -2895,13 +2917,9 @@ fn judged(message: &pai_bus::Message) -> Option<pai_msgs::CallVerdict> {
 
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
 /// which sets what it asks by itself, and the stream hears the same line and may ask it too. One only
-/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec. A program's note
-/// asks for none.
+/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec.
 fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
-    use pai_msgs::CalledWhy;
-    called.is_some_and(|(why, at_us)| {
-        why != CalledWhy::Computer && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
-    })
+    called.is_some_and(|(_, at_us)| request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US)
 }
 
 /// The stream's timers: those just asked, and those set and still running.
@@ -3574,6 +3592,50 @@ mod tests {
         assert_eq!(taken, pinned);
     }
 
+    /// A developer's program has its own words said and takes them back, and nothing beside them; no
+    /// other unit asks as one.
+    #[test]
+    fn a_programs_own_words_are_all_it_has_said() {
+        let asked = |change: &dyn Fn(&mut Value)| {
+            let mut ask = json!({"id": "k1", "at_us": 1, "from": "program",
+                "action": {"kind": "talk", "what": "say",
+                    "args": {"source": "program:x", "start_before_us": 9}},
+                "piece": {"talk": "k1", "n": 1, "text": "Hi.", "ended": "whole"}});
+            change(&mut ask);
+            let request: ActRequest = serde_json::from_value(ask).unwrap();
+            request.check().is_ok()
+                && ActAskReply::may_ask(Some(KIT), request.from)
+                && its_asker_may(Some(KIT), &request)
+        };
+        assert!(asked(&|_| ()));
+        assert!(asked(&|ask| {
+            ask["action"]["kind"] = json!("withdraw");
+            ask["piece"] = Value::Null;
+        }));
+        let changes: [&dyn Fn(&mut Value); 9] = [
+            &|ask| ask["action"]["args"]["priority"] = json!("safety"),
+            &|ask| ask["action"]["args"]["file"] = json!("/tmp/x.wav"),
+            &|ask| ask["action"]["args"]["source"] = json!("skill:smoke"),
+            &|ask| ask["action"]["args"]["source"] = json!("part:reset"),
+            &|ask| ask["action"]["kind"] = json!("act"),
+            &|ask| ask["piece"] = Value::Null,
+            &|ask| ask["piece"]["ended"] = Value::Null,
+            &|ask| ask["asked_by"] = json!("line-1"),
+            &|ask| ask["action"]["answers"] = json!("line-1"),
+        ];
+        for (n, change) in changes.iter().enumerate() {
+            assert!(!asked(change), "change {n}");
+        }
+        for other in [
+            "pai-control.service",
+            "pai-skills.service",
+            "pai-setup.service",
+        ] {
+            let program = pai_msgs::ActFrom::Program;
+            assert!(!ActAskReply::may_ask(Some(other), program), "{other}");
+        }
+    }
+
     /// A program's whole line for the schedule comes from the bridge alone; the app and a paired
     /// computer have the timers' own names.
     #[test]
@@ -4191,8 +4253,8 @@ mod tests {
             (Some((CalledWhy::Name, 17_000_000)), true),
             (Some((CalledWhy::Window, 17_000_000)), true),
             (Some((CalledWhy::Name, 4_000_000)), false),
-            // A program's note, which asks no timer.
-            (Some((CalledWhy::Computer, 17_000_000)), false),
+            // A person's, in a turn a computer opened.
+            (Some((CalledWhy::Computer, 17_000_000)), true),
         ] {
             assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
         }
@@ -4337,6 +4399,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4664,6 +4727,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4754,6 +4818,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -4867,6 +4932,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5369,6 +5435,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5475,6 +5542,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: scope.map(str::to_owned).into_iter().collect(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
@@ -5565,6 +5633,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: Vec::new(),
                 why: None,
+                word_us: None,
             }),
             ..turns::Gate::default()
         };
