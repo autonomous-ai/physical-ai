@@ -1,7 +1,7 @@
 //! The eyes' bus services for who is there: `eyes/who` and `eyes/known`, bound
 //! here and answered by the camera loop alone, which owns who is known
 //! (`main.rs`), and `eyes/photo`. The camera's permission is no service: it
-//! comes on `voice/camera_permit` alone ([`crate::permit`]).
+//! comes on `gate/senses` alone ([`crate::permit`]).
 use crate::{
     bus_out,
     who::Ask,
@@ -284,7 +284,7 @@ mod tests {
         Header, Now,
         service::{Caller, Client},
     };
-    use pai_msgs::CameraPermit;
+    use pai_msgs::GateSenses;
     const WAIT: Duration = Duration::from_secs(2);
     fn voice() -> Caller {
         Caller {
@@ -294,9 +294,9 @@ mod tests {
         }
     }
 
-    /// The voice's grant as `voice/camera_permit` brings it: whether it was taken.
-    fn grant(permit: &Permit, allowed: bool, header: &Header, now: &Now<'_>) -> bool {
-        permit.apply(CameraPermit { allowed }, header, now, Instant::now())
+    /// The gate's word as `gate/senses` brings it: whether it was taken.
+    fn grant(permit: &Permit, open: bool, header: &Header, now: &Now<'_>) -> bool {
+        permit.apply(open, header, now, Instant::now())
     }
 
     /// A photo in parts on `eyes/photo`: each part answered with what is
@@ -373,10 +373,10 @@ mod tests {
             boot_id: Some("boot"),
         };
         let mut header = Header {
-            topic: CameraPermit::TOPIC.into(),
+            topic: GateSenses::TOPIC.into(),
             kind: pai_bus::Kind::Latest,
             enc: pai_bus::JSON.into(),
-            type_name: Some(CameraPermit::TYPE.into()),
+            type_name: Some(GateSenses::TYPE.into()),
             source: "voice".into(),
             boot: "0123456789abcdef".into(),
             seq: 1,
@@ -405,10 +405,10 @@ mod tests {
             boot_id: Some("boot"),
         };
         let mut header = Header {
-            topic: CameraPermit::TOPIC.into(),
+            topic: GateSenses::TOPIC.into(),
             kind: pai_bus::Kind::Latest,
             enc: pai_bus::JSON.into(),
-            type_name: Some(CameraPermit::TYPE.into()),
+            type_name: Some(GateSenses::TYPE.into()),
             source: "voice".into(),
             boot: "0123456789abcdef".into(),
             seq: 1,
@@ -503,10 +503,10 @@ mod tests {
         let give = |allowed| {
             let now = bus.now();
             let header = Header {
-                topic: CameraPermit::TOPIC.into(),
+                topic: GateSenses::TOPIC.into(),
                 kind: pai_bus::Kind::Latest,
                 enc: pai_bus::JSON.into(),
-                type_name: Some(CameraPermit::TYPE.into()),
+                type_name: Some(GateSenses::TYPE.into()),
                 source: "voice".into(),
                 boot: "0123456789abcdef".into(),
                 seq: 1,

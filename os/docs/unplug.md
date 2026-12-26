@@ -126,7 +126,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    (`OFF_YES_WAIT`) for a spoken yes, the lamp's one spoken yes
    (`first_stand::is_yes`, as the first stand's, body.md): a short line
    opening with yes, heard 1.5 s or more after the ask's words ended (never
-   their echo), in a room that isn't busy (`room/state`). The first finished
+   their echo), in a room that isn't busy (`world/state`'s `room`). The first finished
    line after the ask decides; any other words, a busy room, no line within
    the wait, or an owner's language other than English (the yes is heard by
    English words only) are no yes: Skills says `stay` and stands up, as a

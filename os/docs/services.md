@@ -177,7 +177,7 @@ switch, and the voice then declares no services' functions.
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
-On the bus `pai-services` answers two things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)). `services/read`: one read, with the same limits as on the tools' socket, asked by `pai-mind` alone, which is given what can be read now on `services/offered` ([0.273](contract/0.273.md)). In the private room whoever speaks is answered; without it nobody is.
+On the bus `pai-services` answers one thing, `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)). In the private room whoever speaks is told; without it nobody is.
 
 `pai-services` has two doors under `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Each takes one JSON line and
@@ -1987,7 +1987,7 @@ publishes, every 250 ms:
 | Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |
 | That face is the owner's known face | The eyes' answer to `{"known":true}` on the bus's `eyes/who` (pai-skills' own bus root, #10152; fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
-| No voice heard in the last minute | Each line on `voice/heard`, marked as it comes by a thread of `pai-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
+| No voice heard in the last minute | Each line with words on `hearing/line`, marked as it comes by a thread of `pai-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
 
 In the private room (`PAI_PRIVATE_ROOM=on`, set in the product's
 `pai-skills.service` and read as the voice reads it,

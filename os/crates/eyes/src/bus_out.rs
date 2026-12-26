@@ -15,7 +15,7 @@
 //! With `PAI_PRESENCE=on` as well (#1677), whether anyone is at the lamp,
 //! on `room/presence` ([`crate::away`]): the faces of each look that count
 //! (sure or near, [`crate::away::face_counts`]), the voice's lines on
-//! `voice/heard` and a sure body on `humans/bodies/tracked`
+//! `hearing/line` and a sure body on `humans/bodies/tracked`
 //! ([`crate::bodies::sure`], holding someone a face or voice showed), said
 //! once a second while the eyes look.
 use crate::{
@@ -27,8 +27,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Bodies, Diagnostic, Face, Faces, FacesAged, FamiliarLevel, HumanDoingNow, HumanFamiliar, Level,
-    RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    Bodies, CallVerdict, Diagnostic, Face, Faces, FacesAged, FamiliarLevel, HearingLine,
+    HumanDoingNow, HumanFamiliar, Level, RoomActivity, RoomPresence, StoodUp,
 };
 use serde::Serialize;
 use std::{collections::VecDeque, io, time::Duration};
@@ -40,7 +40,7 @@ pub const ENVIRONMENT: &str = "PAI_BUS";
 pub const PRESENCE_ENVIRONMENT: &str = "PAI_PRESENCE";
 /// Where the eyes read which voice counts as someone (#1677's part 2):
 /// `addressed`, only a turn the voice answered as said to the lamp
-/// (`voice/turn`); otherwise every line heard (`voice/heard`).
+/// (`voice/turn`); otherwise every line heard (`hearing/line`).
 pub const PRESENCE_VOICE_ENVIRONMENT: &str = "PAI_PRESENCE_VOICE";
 
 /// Where the eyes read whether to say what the person at the desk is doing
@@ -619,7 +619,7 @@ struct ActivityOut {
 /// `room/presence`, what it is judged from, and the voice's lines.
 struct Presence {
     out: Publisher,
-    /// The voice's lines on `voice/heard`, or with `addressed` its answered
+    /// The voice's lines on `hearing/line`, or with `addressed` its answered
     /// turns on `voice/turn`.
     heard: Subscriber,
     addressed: bool,
@@ -830,7 +830,7 @@ impl BusOut {
     }
 
     /// Also say whether anyone is at the lamp, on `room/presence`, from the
-    /// faces of each look and the voice's lines on `voice/heard` (#1677), or
+    /// faces of each look and the voice's lines on `hearing/line` (#1677), or
     /// with `PAI_PRESENCE_VOICE=addressed` only its answered turns.
     pub fn say_presence(&mut self, bus: &Bus) -> io::Result<()> {
         let addressed =
@@ -844,9 +844,9 @@ impl BusOut {
             bus.publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), SOURCE)?;
         out.expires_after(Some(RoomPresence::LASTS));
         let heard = if addressed {
-            bus.subscribe_typed(VoiceTurn::TOPIC, "eyes_presence", VoiceTurn::TYPE)?
+            bus.subscribe_typed(CallVerdict::TOPIC, "eyes_presence", CallVerdict::TYPE)?
         } else {
-            bus.subscribe_typed(Speech::TOPICS[0], "eyes_presence", Speech::TYPE)?
+            bus.subscribe_typed(HearingLine::TOPIC, "eyes_presence", HearingLine::TYPE)?
         };
         let bodies = bus.subscribe_typed(Bodies::TOPIC, "eyes_presence", Bodies::TYPE)?;
         self.presence = Some(Presence {
@@ -940,7 +940,7 @@ impl BusOut {
     }
 
     /// `PAI_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
-    /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
+    /// eyes could not read `hearing/line` (`speaking::Mouths::drop_heard`).
     pub fn drop_speaking_heard(&mut self) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.drop_heard();
@@ -1139,10 +1139,12 @@ impl BusOut {
             // With `addressed`, only a turn answered as said to the lamp, at
             // its verdict: chatter it held back is nobody.
             while let Ok(Some(line)) = presence.heard.recv(Duration::ZERO) {
-                let counts = !presence.addressed
-                    || line
-                        .parse::<VoiceTurn>()
-                        .is_ok_and(|turn| turn.verdict == TurnVerdict::Answered);
+                let counts = if presence.addressed {
+                    (line.parse::<CallVerdict>())
+                        .is_ok_and(|verdict| verdict.said_aloud_to_the_lamp())
+                } else {
+                    (line.parse::<HearingLine>()).is_ok_and(|line| line.said_aloud().is_some())
+                };
                 if counts {
                     presence.away.heard(line.header.at_us.min(now_us));
                 }
@@ -1859,6 +1861,17 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    use serde_json::json;
+
+    fn heard_line(words: &str) -> serde_json::Value {
+        json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": 1,
+            "words": words, "opened": "person"})
+    }
+
+    fn verdict(called: serde_json::Value) -> serde_json::Value {
+        json!({"line": "l-1", "called": called, "waited_ms": 0, "at_us": 1, "settled": true})
+    }
+
     /// #1677: with presence on, each look and the voice's lines make
     /// `room/presence`, said once a second, good for three, and nothing once
     /// the looks stop.
@@ -1872,7 +1885,7 @@ mod tests {
             .subscribe_typed(RoomPresence::TOPIC, "test", RoomPresence::TYPE)
             .unwrap();
         let mut voice = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
         let mut out = BusOut::on(&bus).unwrap();
         let mut said = Vec::new();
@@ -1899,15 +1912,7 @@ mod tests {
         }
         // A voice heard at 26.5 s (the bus stamps the words when heard).
         voice
-            .publish_json(
-                26 * s + s / 2,
-                &Speech {
-                    text: "where are my keys".into(),
-                    finished: true,
-                    locale: None,
-                    request: None,
-                },
-            )
+            .publish_json(26 * s + s / 2, &heard_line("where are my keys"))
             .unwrap();
         out.saw(&[], &[], PICTURE, 27 * s);
         out.tick(27 * s);
@@ -1970,10 +1975,10 @@ mod tests {
             .subscribe_typed(RoomPresence::TOPIC, "test", RoomPresence::TYPE)
             .unwrap();
         let mut turns = bus
-            .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
             .unwrap();
         let mut heard = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
         let mut out = BusOut::on(&bus).unwrap();
         out.say_presence_by(&bus, true).unwrap();
@@ -1988,36 +1993,40 @@ mod tests {
         };
         look(&mut out, s, &mut last);
         // Chatter: a line heard, and a turn held back as not said to it.
-        let line = Speech {
-            text: "did you see the match".into(),
-            finished: true,
-            locale: None,
-            request: None,
-        };
+        let line = heard_line("did you see the match");
         heard.publish_json(2 * s, &line).unwrap();
-        let held = VoiceTurn {
-            request: 7,
-            verdict: TurnVerdict::HeldBack,
-        };
+        let held = verdict(json!({"open": false}));
         turns.publish_json(3 * s, &held).unwrap();
         look(&mut out, 4 * s, &mut last);
         assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
+        // Sent by a computer, or typed: said to it, and by nobody in the room.
+        for why in ["computer", "typed"] {
+            let sent = verdict(json!({"open": true, "why": why}));
+            turns.publish_json(4 * s, &sent).unwrap();
+            look(&mut out, 4 * s + s / 2, &mut last);
+            assert_eq!(last.map(|now| now.someone), Some(false), "{why}: {last:?}");
+        }
         // Said to the lamp: someone, by voice.
-        let answered = VoiceTurn {
-            request: 8,
-            verdict: TurnVerdict::Answered,
-        };
+        let answered = verdict(json!({"open": true, "why": "for_me"}));
         turns.publish_json(5 * s, &answered).unwrap();
         look(&mut out, 6 * s, &mut last);
-        assert_eq!(
-            last,
-            Some(RoomPresence {
-                someone: true,
-                someone_now: Some(true),
-                nobody_s: 0,
-                by: Some(pai_msgs::SeenBy::Voice),
-            })
-        );
+        let by_voice = Some(RoomPresence {
+            someone: true,
+            someone_now: Some(true),
+            nobody_s: 0,
+            by: Some(pai_msgs::SeenBy::Voice),
+        });
+        assert_eq!(last, by_voice);
+        // A minute later nobody is, until somebody out of its sight says "stop".
+        for at in 7..90 {
+            look(&mut out, at * s, &mut last);
+        }
+        assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
+        let mut stop = verdict(json!({"open": false}));
+        stop["kind"] = json!("stop");
+        turns.publish_json(90 * s, &stop).unwrap();
+        look(&mut out, 91 * s, &mut last);
+        assert_eq!(last, by_voice);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

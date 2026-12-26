@@ -571,7 +571,14 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
         ..judged(line, kind, at_us)
     };
     let pause = Some(CallKind::Pause);
-    let body = (vec!["move".to_owned()], Some("maybe_stop".to_owned()));
+    let known = |line: &str, at_us: u64| CallVerdict {
+        settled: true,
+        ..judged(line, None, at_us)
+    };
+    let body = (
+        vec!["move".to_owned(), "speak".to_owned()],
+        Some("maybe_stop".to_owned()),
+    );
     let heard = |line: &str| {
         let mut gate = read_unmuted();
         assert_eq!(gate.verdict(&unsure(line, pause, 10 * S), 10 * S), None);
@@ -584,9 +591,12 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
     gate.verdict(&unsure("line-1", pause, 10 * S), 10 * S + 500_000);
     assert_eq!(held(&gate, 10 * S + HOLDS_US - 1), body);
     assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
-    // "Wait": lifted at once, and not held by the hearing read again.
+    // Its words are read and the model is asked about them: that lifts nothing yet.
     let mut gate = heard("line-1");
     assert_eq!(gate.verdict(&judged("line-1", None, 11 * S), 11 * S), None);
+    assert_eq!(held(&gate, 11 * S), body);
+    // No stop: lifted at once, and not held by the hearing read again.
+    assert_eq!(gate.verdict(&known("line-1", 11 * S), 11 * S), None);
     assert_eq!(held(&gate, 11 * S), (vec![], None));
     gate.verdict(&unsure("line-1", pause, 10 * S), 10 * S + 900_000);
     assert_eq!(held(&gate, 11 * S), (vec![], None));
@@ -603,9 +613,9 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
     gate.verdict(&judged("line-1", None, 10 * S + 50_000), 10 * S + 50_000);
     assert_eq!(held(&gate, 10 * S + 50_000), body);
     gate.verdict(&unsure("line-2", None, 10 * S + 100_000), 10 * S + 100_000);
-    gate.verdict(&judged("line-1", None, 10 * S + 200_000), 10 * S + 200_000);
+    gate.verdict(&known("line-1", 10 * S + 200_000), 10 * S + 200_000);
     assert_eq!(held(&gate, 10 * S + 200_000), body);
-    gate.verdict(&judged("line-2", None, 11 * S), 11 * S);
+    gate.verdict(&known("line-2", 11 * S), 11 * S);
     assert_eq!(held(&gate, 11 * S), (vec![], None));
     // A pause whose word was told holds no body.
     let mut gate = read_unmuted();
@@ -614,14 +624,14 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
 }
 
 #[test]
-fn a_stop_holds_everything_and_a_maybe_the_body_alone() {
+fn a_stop_holds_everything_and_a_maybe_its_moves_and_words() {
     let mut gate = read_unmuted();
     assert!(
         gate.verdict(&judged("line-1", Some(CallKind::Stop), 10 * S), 10 * S)
             .is_some()
     );
     assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
-    // One that may be a stop holds the body.
+    // One that may be a stop holds what it would do and say by itself.
     let maybe = CallVerdict {
         unsure: true,
         ..judged("line-2", Some(CallKind::Pause), 14 * S)
@@ -629,7 +639,10 @@ fn a_stop_holds_everything_and_a_maybe_the_body_alone() {
     assert_eq!(gate.verdict(&maybe, 14 * S), None);
     assert_eq!(
         held(&gate, 14 * S),
-        (vec!["move".to_owned()], Some("maybe_stop".to_owned()))
+        (
+            vec!["move".to_owned(), "speak".to_owned()],
+            Some("maybe_stop".to_owned())
+        )
     );
 }
 
@@ -695,7 +708,7 @@ fn a_settled_pause_ends_the_hold_of_an_unsure_one() {
     let mut unsure = judged("line-1", pause, 10 * S);
     unsure.unsure = true;
     assert_eq!(gate.verdict(&unsure, 10 * S), None);
-    assert_eq!(held(&gate, 10 * S).0, vec!["move".to_owned()]);
+    assert_eq!(held(&gate, 10 * S).0, ["move", "speak"]);
     let mut settled = judged("line-1", pause, 10 * S + 1_000);
     settled.settled = true;
     assert_eq!(gate.verdict(&settled, 10 * S + 1_000), None);
