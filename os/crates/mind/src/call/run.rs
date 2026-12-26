@@ -506,7 +506,8 @@ pub fn serve(
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
-    let mut heard_seq = 0;
+    // `pai-hear` was there at the last look.
+    let mut listens = false;
     let mut trouble_said = 0;
     eprintln!("pai-call: started, call/verdict said once for each line");
     while !stop.load(Ordering::Relaxed) {
@@ -763,22 +764,27 @@ pub fn serve(
         any |= take(&mut heard, &mut counts, |message| {
             match message.parse::<HearingHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
-                    // Its count begins again with the program: the lines it had open are lost with it.
-                    if message.header.seq < heard_seq {
-                        call.nobody_listens(now_us);
+                    // The lines it had open are lost with the program that began again.
+                    if message.publisher_restarted {
+                        let open = heard.line.as_ref().map(|line| line.id.as_str());
+                        call.nobody_listens(open, now_us);
+                        call.lines_lost(open, now_us);
                     }
-                    heard_seq = message.header.seq;
                     if let Some(line) = &heard.line {
                         call.turn(&line.id, TurnState::Speaking, line.start_us);
                     }
                     call.listened(heard.until_us);
+                    listens = true;
                     true
                 }
                 _ => false,
             }
         });
         if heard.source_gone() {
-            call.nobody_listens(now_us);
+            call.nobody_listens(None, now_us);
+            if std::mem::take(&mut listens) {
+                call.lines_lost(None, now_us);
+            }
         }
         any |= take(&mut holds, &mut counts, |message| {
             match message.parse::<GateHold>() {
