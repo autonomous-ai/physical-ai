@@ -50,6 +50,29 @@ impl Mind {
         };
         note_with(own, &told, Some(self))
     }
+
+    /// The same, of what came less than `since` ago.
+    pub(crate) fn lately_since(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+        since: Duration,
+    ) -> String {
+        let own: Vec<Own> = own.iter().filter(|own| own.ago < since).cloned().collect();
+        let now_us = crate::clock::now_us();
+        let since_us = u64::try_from(since.as_micros()).unwrap_or(u64::MAX);
+        let told = Told {
+            now: Some(now),
+            world,
+            answering: &[],
+            // Nothing from before then, as nothing from before a forget.
+            forgot_us: now_us.saturating_sub(since_us).max(self.senses.forgot_us()),
+            private_room: self.senses.private_room(),
+            now_us,
+        };
+        note_with(&own, &told, Some(self))
+    }
 }
 
 /// The list, oldest first. Empty when there is nothing in it.
@@ -136,7 +159,7 @@ fn is_now(who: &Sayer, told: &Told<'_>) -> Option<bool> {
     who.is(told.now?, told.world)
 }
 
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words: String = words.trim().chars().take(OWN_CHARS).collect();
     words.replace('"', "'").replace(['\n', '\r'], " ")
 }

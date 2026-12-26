@@ -322,11 +322,14 @@ pub enum WorkStatus {
     Stopped,
 }
 
-/// Whom started work waits for.
+/// What started work waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitsFor {
+    /// An answer of the person's.
     Person,
+    /// Its turn to be handed over: `pai-tasks` has it, and it hasn't begun.
+    Turn,
 }
 
 /// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
@@ -342,9 +345,8 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
     /// The ask that started it, by which its asker knows that it began and
-    /// what became of it: `tasks/request`'s id for a skill, else the
-    /// `tasks/run` goal's, which is the `act/ask`'s (contract 0.217). None
-    /// for work from a program that names none.
+    /// what became of it: `tasks/request`'s id, else the `tasks/run` goal's.
+    /// None for work from a program that names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
@@ -362,6 +364,10 @@ pub struct TaskWork {
     /// when nobody could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// Where it is done, as `status` names the place: [`crate::ROBOT`] or a computer
+    /// ([`crate::computers()`]). Absent when that computer is paired no more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
     /// What it is for, in the words it was started with. Absent once the
     /// person had everything forgotten, as `person` and `note` are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -382,6 +388,10 @@ pub struct TaskWork {
     /// nothing to tell, and for work nobody asked for aloud.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<u64>,
+    /// They asked to be told as it ends ([`TasksRequest::tell`]): its news is then an
+    /// answer to them, which waits for less than news nobody asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
 }
 
 impl TaskWork {
@@ -499,8 +509,14 @@ pub struct TasksRequest {
     pub at_us: u64,
     /// The mind that asks: [`ActFrom::Talk`] or [`ActFrom::Thought`].
     pub from: ActFrom,
-    pub skill: String,
-    /// What the skill is for: the person's words, or the thinking's own.
+    /// The skill to run. With none it is other work, for a person's line alone, from the talk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    /// Where they said that work is to be done ([`crate::GoesTo::place`]); with none it goes where their
+    /// work goes. A skill is done on the robot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// What it is for: the person's words, or the thinking's own.
     pub words: String,
     /// The line a person asked for it in; none when the lamp starts it by
     /// itself. `pai-tasks` weighs the thinking's by `call/verdict`.
@@ -512,6 +528,9 @@ pub struct TasksRequest {
     /// Memory's id of who said it ([`crate::known::is_person_id`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// They asked in that line to be told as it ends (contract 0.363).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
 }
 
 impl TasksRequest {
@@ -532,17 +551,27 @@ impl TasksRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         let ids = [Some(&self.id), self.cause.as_ref()];
-        let no_line = self.cause.is_none() && (self.line_us.is_some() || self.person.is_some());
+        let no_line =
+            self.cause.is_none() && (self.line_us.is_some() || self.person.is_some() || self.tell);
         let person = self.person.as_deref();
+        // The line that asks for work is its yes.
+        let whose = match self.skill.as_deref() {
+            Some(skill) => crate::is_skill(skill),
+            None => self.from == ActFrom::Talk && self.cause.is_some(),
+        };
+        let place = self.on.as_deref().is_none_or(|on| {
+            self.skill.is_none() && crate::GoesTo::place(on).as_deref() == Some(on)
+        });
         if !ids.into_iter().flatten().all(|id| crate::is_id(id))
             || !matches!(self.from, ActFrom::Talk | ActFrom::Thought)
-            || !crate::is_skill(&self.skill)
+            || !whose
+            || !place
             || self.words.trim().is_empty()
             || no_line
             || person.is_some_and(|id| !crate::known::is_person_id(id))
         {
             return Err(Invalid(
-                "tasks/request: an id, a mind, a skill, its words, or who asked in no line".into(),
+                "tasks/request: an id, a mind, its words, a skill or a person's line, a place, or who asked in no line".into(),
             ));
         }
         Ok(())
@@ -729,4 +758,28 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
         (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
     ]
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// Only a person's line can have asked to be told as the work ends; left out, nothing is said of it.
+    #[test]
+    fn only_a_line_asks_to_be_told() {
+        let ask = |cause: Value, tell: bool| {
+            let mut ask = json!({"id": "d-1-a1", "at_us": 1, "from": "talk", "skill": "look-for-things",
+                "words": "Where are my keys?", "cause": cause});
+            if tell {
+                ask["tell"] = json!(true);
+            }
+            serde_json::from_value::<TasksRequest>(ask).unwrap()
+        };
+        assert!(ask(json!("l-1"), true).check().is_ok());
+        assert!(ask(Value::Null, true).check().is_err());
+        let plain = ask(Value::Null, false);
+        assert!(plain.check().is_ok());
+        assert!(json!(plain).get("tell").is_none());
+    }
 }

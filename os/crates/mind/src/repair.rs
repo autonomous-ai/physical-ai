@@ -3,15 +3,14 @@
 //!
 //! - The mind keeps the decisions whose words went out ([`Spoken`]), the newest [`SPOKEN`], each
 //!   for [`CUT_HEARD`].
-//! - The voice ends those words with a `robot/outcome` (the mind's own say, or the reply the voice
-//!   said for a line, which pai-world ends). One that is `cut` by the person
+//! - The voice ends those words on `act/progress`. An end that is `cut` by the person
 //!   ([`cut_by_the_person`]) marks its decision cut.
 //! - The next line within [`CUT_HEARD`] of a cut decision is given [`CUT_NOTE`], once: the person
 //!   may not have heard the rest, and what they say now comes first. Once the voice has told how
 //!   much was heard, it is given what was heard and what was not instead ([`crate::held`]).
 //!
 //! Not yet: a `repair` decision of the mind's own when the cut leaves no words in a quiet room
-//! (test 120), and where the words were cut (the voice doesn't tell it on `robot/outcome`).
+//! (test 120).
 use pai_msgs::{Actor, RobotOutcome, Went};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -24,8 +23,6 @@ pub const CUT_HEARD: Duration = Duration::from_secs(20);
 pub const SPOKEN: usize = 8;
 /// The voice's `by` for a person's cut-in on a say (`crates/voice/src/say/action/ask.rs`).
 pub const BY_THE_PERSON: &str = "person";
-/// pai-world's act for a reply the voice said (`crates/world/src/outcome.rs`).
-pub const REPLY: &str = "reply";
 
 /// The note the model is given beside the line that follows a cut-in.
 pub const CUT_NOTE: &str = "(For you to know, not to answer: the person cut in on your last answer before it ended, so they may not have heard the rest of it. Answer what they say now. Repeat what was cut only if they ask for it, and then briefly.)";
@@ -58,16 +55,12 @@ pub fn takes_back(words: &str) -> bool {
         })
 }
 
-/// Whether `outcome` ends the voice's words cut by the person: a say the person cut in on, or a
-/// reply that stopped before its end. A cut by a higher claim or the asker's own cancel names
-/// that source instead, and is no person's.
+/// Whether `outcome` ends the voice's words cut by the person. A cut by a higher claim or the asker's
+/// own cancel names that source instead, and is no person's.
 pub fn cut_by_the_person(outcome: &RobotOutcome) -> bool {
     outcome.who == Actor::Voice
         && outcome.outcome == Went::Cut
-        && match outcome.by.as_deref() {
-            Some(by) => by == BY_THE_PERSON,
-            None => outcome.what == REPLY,
-        }
+        && outcome.by.as_deref() == Some(BY_THE_PERSON)
 }
 
 /// The decisions whose words went out, and when.
@@ -133,25 +126,18 @@ mod tests {
 
     #[test]
     fn only_the_voice_cut_by_the_person_is_a_cut_in() {
-        // A say the person cut in on, and a reply that stopped.
+        // A say the person cut in on.
         assert!(cut_by_the_person(&ended(
             Actor::Voice,
             "say.mind",
             Went::Cut,
             Some("person")
         )));
-        assert!(cut_by_the_person(&ended(
-            Actor::Voice,
-            "reply",
-            Went::Cut,
-            None
-        )));
         // A higher claim's cut, the mind's own cancel, words said whole, another actor's cut.
         for outcome in [
             ended(Actor::Voice, "say.mind", Went::Cut, Some("skill:reminders")),
             ended(Actor::Voice, "say.mind", Went::Cut, Some("pai-mind")),
             ended(Actor::Voice, "say.mind", Went::Cut, None),
-            ended(Actor::Voice, "reply", Went::Did, None),
             ended(Actor::Body, "move.nod", Went::Cut, Some("person")),
         ] {
             assert!(!cut_by_the_person(&outcome), "{outcome:?}");

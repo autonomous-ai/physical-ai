@@ -233,7 +233,6 @@ fn act(asked: &Asked) -> ActRequest {
         },
         when: None,
         drawn: asked.drawn.clone().map(Drawn::Move),
-        work: None,
         piece: None,
         said_us: None,
         caller: None,

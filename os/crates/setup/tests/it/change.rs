@@ -1417,10 +1417,6 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
         change::beside_language(&own, "energy"),
         std::path::Path::new(pai_msgs::chosen_voice::ENERGY_FILE)
     );
-    assert!(
-        include_str!("../../../../crates/voice/pai-voice.service")
-            .contains("Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n")
-    );
     let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");
     assert!(unit.contains(
         "ExecStart=/opt/pai/setup/current/pai-setup change --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable\n"

@@ -8,7 +8,7 @@ use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
 use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
+use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -117,7 +117,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         .collect::<std::io::Result<Vec<_>>>()?;
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
-    let mut outcomes = pai_ipc::act_ends::ActEnds::on(&bus, OUTCOMES)?;
     // What the person at the desk is doing, for pai-mind alone (contract
     // 0.5): it stays on the lamp and no skill reads it.
     let mut doing_out =
@@ -135,7 +134,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         for publisher in [&mut out, &mut doing_out, &mut events, &mut diagnostics] {
             publisher.stamp_monotonic_clock();
         }
-        outcomes.stamp_monotonic_clock();
     }
     let mut world = World::new();
     // What happened is told from this start on: a forget may have come since an earlier one. Its
@@ -150,7 +148,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // Reads that went wrong, as of the report before.
     let mut trouble_said = 0;
     eprintln!(
-        "pai-world: started, {} topics read, world/state said on change and once a second; world/events and robot/outcome as they come",
+        "pai-world: started, {} topics read, world/state said on change and once a second; world/events as they come",
         ears.len()
     );
     // Whose a face is, by memory's id: asked of the eyes, never on a topic.
@@ -169,12 +167,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         let quiet = quiet_hours(zone.minute_of_day(wall));
         let into_today_s = u64::from(zone.minute_of_day(wall)) * 60 + wall / 1_000 % 60;
         world.today(now.saturating_sub(into_today_s * 1_000_000));
-        // How each act went, then the moment, then the news in it: a
+        // The moment, then the news in it: a
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.
-        for outcome in world.take_outcomes() {
-            let _ = outcomes.tell(now, &outcome);
-        }
         let view = world.view(now, quiet);
         if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
             && doing.check().is_ok()

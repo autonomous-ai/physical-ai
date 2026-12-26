@@ -4,7 +4,7 @@
 use crate::acts::{LOOK, SOURCE, new_id};
 use pai_bus::{Bus, Subscriber, service::Calls};
 use pai_msgs::{
-    ActNow, Actor, AnswerOver, HearingLine, HearingOpen, MindDecision, ReadAgain, RobotOutcome,
+    ActNow, ActProgress, ActSort, AnswerOver, HearingLine, HearingOpen, MindDecision, ReadAgain,
     Went,
 };
 use serde_json::{Value, json};
@@ -99,7 +99,7 @@ impl Door {
         Ok(Turn {
             lines: bus.subscribe_typed(HearingLine::TOPIC, SOURCE, HearingLine::TYPE)?,
             decisions: bus.subscribe_typed(MindDecision::TOPIC, SOURCE, MindDecision::TYPE)?,
-            ends: bus.subscribe_typed(RobotOutcome::TOPIC, SOURCE, RobotOutcome::TYPE)?,
+            ends: pai_ipc::act_ends::subscribe(bus, SOURCE)?,
             went: HashMap::new(),
             door: self.clone(),
         })
@@ -188,8 +188,9 @@ impl Turn {
                 Err(_) => return dropped("the mind is gone"),
             };
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
-                if let Ok(end) = message.parse::<RobotOutcome>()
-                    && end.who == Actor::Voice
+                if let Ok(told) = message.parse::<ActProgress>()
+                    && told.kind == ActSort::Speech
+                    && let Some(end) = told.end()
                     && let Some(cause) = end.cause
                 {
                     self.went.insert(cause, (end.outcome, end.why));
@@ -313,7 +314,7 @@ pub(crate) mod tests {
             let tells = [
                 (HearingLine::TOPIC, HearingLine::declaration()),
                 (MindDecision::TOPIC, MindDecision::declaration()),
-                (RobotOutcome::TOPIC, RobotOutcome::declaration()),
+                (ActProgress::TOPIC, ActProgress::declaration()),
             ]
             .map(|(topic, of)| bus.publisher_declared(topic, &of, "test").unwrap());
             let mut lamp = Self {
@@ -366,11 +367,13 @@ pub(crate) mod tests {
             for_ms
         }
 
-        fn tell(&mut self, which: usize, said: Value) {
+        fn tell(&mut self, which: usize, mut said: Value) {
             let whole = match which {
                 0 => serde_json::from_value::<HearingLine>(said.clone()).map(drop),
                 1 => serde_json::from_value::<MindDecision>(said.clone()).map(drop),
-                _ => serde_json::from_value::<RobotOutcome>(said.clone()).map(drop),
+                _ => serde_json::from_value::<pai_msgs::RobotOutcome>(said.clone()).map(|end| {
+                    said = serde_json::to_value(ActProgress::of(&end).unwrap()).unwrap();
+                }),
             };
             whole.expect("as the contract has it");
             let at_us = pai_bus::monotonic_us();

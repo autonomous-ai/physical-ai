@@ -224,6 +224,7 @@ mod tests {
             let now = ActHeld {
                 id: "a-1".into(),
                 from,
+                kind: None,
                 asked_by: None,
                 cause: None,
                 what: Some(what.into()),
@@ -340,6 +341,7 @@ mod tests {
                     now: Some(ActHeld {
                         id: "a-1".into(),
                         from,
+                        kind: None,
                         asked_by: asked_by.map(str::to_owned),
                         cause: None,
                         what: what.map(str::to_owned),

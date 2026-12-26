@@ -7,16 +7,16 @@
 //!   `pai-posture` (#11807). Each part takes its own action from the stream's step: there is no choice between them.
 //!
 //! With the real voice (`--real-voice=second` on the team's relay key or the developer's own keys) the voice hears the lines and says the answers. With no
-//! key, the stand-in's lines are said by [`hear_lines`], in a process of its own that the parts' table names as `pai-voice`: so
+//! key, the stand-in's lines are said by [`hear_lines`], in a process of its own that the parts' table names as `pai-hear`: so
 //! `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-mind` settles as called is answered by the mind, spoken on
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
-    ActRequest, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces,
-    GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
-    StopBy, TurnState, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, WordMark,
-    WorldView,
+    ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
+    Faces, GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy,
+    LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
+    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
+    VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -30,12 +30,6 @@ use std::{
 
 /// The switch that starts the Brain v3 programs beside the lamp.
 pub const FLAG: &str = "--brain";
-/// The voice's chat route that hands a final line to a local agent (pai-voice's `PAI_SECOND_CHAT`).
-pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
-/// Where the voice's local agent is (pai-voice's `PAI_SECOND_AGENT_URL`).
-pub const AGENT_URL_ENVIRONMENT: &str = "PAI_SECOND_AGENT_URL";
-/// The mind's answers on the lamp's own bus, as pai-voice names them (`second_config::TALKS_ON_THE_BUS`).
-pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
 pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
@@ -65,8 +59,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
 pub const SKILLS_PROGRAM: &str = "pai-skills";
-/// The voice's setting that names its second route's settings file, which the mind reads for its model (`--second-config`).
-pub const VOICE_SECOND_CONFIG: &str = "PAI_VOICE_SECOND_CONFIG";
 /// The scripted model the mind is given with no voice key, unless `--mind-script FILE` names another.
 const DEFAULT_SCRIPT: &str = include_str!("../../model-standin/scripts/desk.json");
 /// Whether `--brain` was given.
@@ -153,24 +145,6 @@ pub fn on_scene_clock(name: &str, args: &mut Vec<String>, clock: Option<&Path>) 
     }
 }
 
-/// The voice's settings for the hand-over to the mind, over its route's own chat: `pai-mind` answers, and speech to
-/// text and text to speech stay the route's.
-pub fn voice_environment() -> Vec<(String, String)> {
-    vec![
-        (CHAT_ENVIRONMENT.to_owned(), "agent".to_owned()),
-        (
-            AGENT_URL_ENVIRONMENT.to_owned(),
-            TALKS_ON_THE_BUS.to_owned(),
-        ),
-    ]
-}
-
-/// The voice's prepared settings with the hand-over put in place of its chat route (one value each).
-pub fn hand_voice_to_mind(set: &mut Vec<(String, String)>) {
-    set.retain(|(name, _)| name != CHAT_ENVIRONMENT && name != AGENT_URL_ENVIRONMENT);
-    set.extend(voice_environment());
-}
-
 /// One program to start beside the lamp.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Part {
@@ -252,22 +226,22 @@ pub struct Model {
     _asked: Option<pai_model_standin::Standin>,
 }
 
-/// The mind's model. With a real voice, the voice's own second-route settings (`voice_second_config`: the relay's chat or the
-/// developer's own DeepSeek, and the voice's private copy of the key), so the mind asks what the voice would have asked. With none, the scripted model on a free
+/// The mind's model. With a real voice, the settings it has too (`voice_settings`: the relay, and the run's private copy of the
+/// key). With none, the scripted model on a free
 /// loopback port (`script`, else the stand-in's desk script), and beside it the one asked whom a line was said to (`asked`,
 /// else [`DEFAULT_ASKED_SCRIPT`]), with its token in `DIR/brain/model.token` (0600), every request
 /// in `DIR/brain/model.asked.jsonl`, and a settings file for it in `DIR/brain/second.json`.
 pub fn model(
     dir: &Path,
-    voice_second_config: Option<&Path>,
+    voice_settings: Option<&Path>,
     script: Option<&Path>,
     asked: Option<&Path>,
     clock: Option<&Path>,
 ) -> io::Result<Model> {
-    if let Some(path) = voice_second_config {
+    if let Some(path) = voice_settings {
         return Ok(Model {
             second_config: path.to_owned(),
-            told: "the voice's own fast model, on the voice's key".to_owned(),
+            told: "the relay's, on your relay key".to_owned(),
             scripted: None,
             asked: None,
             _standin: None,
@@ -546,13 +520,6 @@ pub fn learn(bin: &Path, bus_root: &Path, args: &[String]) -> Option<Result<Part
         args: words(&["--bus-root", &bus, "--second-config", config]),
         env: &[],
     }))
-}
-
-/// The voice's second-route settings file, from its prepared settings.
-pub fn voice_second_config(set: &[(String, String)]) -> Option<PathBuf> {
-    set.iter()
-        .find(|(name, _)| name == VOICE_SECOND_CONFIG)
-        .map(|(_, value)| PathBuf::from(value))
 }
 
 /// `--mind-script FILE`: the scripted model's script for a lamp with no voice key.
@@ -912,7 +879,7 @@ impl Mouths {
     }
 
     /// The one face whose mouth moved in a line, with its place in the newest look (nearest first), none when no face's or
-    /// more than one's did or it is out of view: as the real voice has it (`hearing::who_said`, held to it by a test). A line in a scene may be one moment, so the second before it counts, as for its `faced`.
+    /// more than one's did or it is out of view: as the real hearing has it. A line in a scene may be one moment, so the second before it counts, as for its `faced`.
     fn one_during(&self, start_us: u64, end_us: u64) -> Option<(PersonSlot, String)> {
         let from = start_us.saturating_sub(FACED_BEFORE_US);
         let mut spoke = self
@@ -932,7 +899,7 @@ impl Mouths {
     }
 }
 
-/// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.
+/// A whole line as the real voice says it on `hearing/line` (`pai-hear`), with its words and what called it.
 /// The stand-ins hear no sound; whose face said it is the caller's to add ([`Mouths`]).
 /// `faced`: whether someone was turned to the lamp as it was said, by the looks the sim's faces were read by.
 pub fn heard_line(
@@ -943,6 +910,8 @@ pub fn heard_line(
     at_us: u64,
 ) -> HearingLine {
     HearingLine {
+        since_name: false,
+        another_voice: false,
         line,
         r#final: true,
         called,
@@ -993,10 +962,10 @@ pub(crate) struct Sound {
 
 impl Sound {
     pub fn on(bus: &Bus) -> io::Result<Self> {
-        let sentence = VoiceSentence::declaration();
-        let mut sentences = bus.publisher_declared(VoiceSentence::TOPIC, &sentence, "voice")?;
-        let play = VoicePlayout::declaration();
-        let mut plays = bus.publisher_declared(VoicePlayout::TOPIC, &play, "voice")?;
+        let sentence = VoiceSaying::declaration();
+        let mut sentences = bus.publisher_declared(VoiceSaying::TOPIC, &sentence, "voice")?;
+        let play = SpeakerPlayed::declaration();
+        let mut plays = bus.publisher_declared(SpeakerPlayed::TOPIC, &play, "voice")?;
         sentences.stamp_monotonic_clock();
         plays.stamp_monotonic_clock();
         Ok(Self { sentences, plays })
@@ -1036,11 +1005,13 @@ pub(crate) fn say_answer(
     let mut begun_us = bus.now().monotonic_us;
     let (speech, begins) = std::sync::mpsc::channel::<PhraseCue>();
     let (sounds, sounding) = std::sync::mpsc::channel::<PhraseCue>();
+    // The sound of an answer nobody asked for by a number has one of its own.
+    let sound_of = ask.map_or_else(|| format!("sim-{request}"), str::to_owned);
     let spoken = std::thread::scope(|scope| {
         if !marks.is_empty() {
             scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
         }
-        scope.spawn(|| tell_sound(bus, words, request, sounding, sound));
+        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound));
         let mut on_begun = || {
             begun_us = bus.now().monotonic_us;
             let _ = said.publish_json(begun_us, &begun);
@@ -1093,6 +1064,7 @@ pub(crate) fn marks_of_trimmed(answer: &Answer) -> Vec<WordMark> {
         id: mark.id.clone(),
         at: mark.at.saturating_sub(before),
         voice: None,
+        holds: mark.holds,
     };
     answer.marks.iter().map(less).collect()
 }
@@ -1167,12 +1139,12 @@ fn sentences(words: &str) -> Vec<(u32, u32)> {
     found
 }
 
-/// Tells where each sentence of `words` lies in their sound (`voice/sentence`), and that sound as it plays
-/// (`voice/playout`), as the real voice does, at the pace a line with no speech engine is said.
+/// Tells where each sentence of `words` lies in the sound of the ask `of` (`voice/saying`), and that sound as it plays
+/// (`speaker/played`), as `pai-speak` and `pai-sound` do, at the pace a line with no speech engine is said.
 fn tell_sound(
     bus: &Bus,
     words: &str,
-    request: u64,
+    of: &str,
     cues: std::sync::mpsc::Receiver<PhraseCue>,
     sound: &mut Sound,
 ) {
@@ -1181,42 +1153,39 @@ fn tell_sound(
     };
     let from_us = begun_us + SOUND_AFTER_US;
     let lasts_us = phrase_after_us(words.chars().count() as u32);
+    let samples = |us: u64| us * u64::from(Audio::SPEAKER_SAMPLE_RATE) / 1_000_000;
     let mut told_us = 0;
-    let mut sequence = 0;
     while told_us < lasts_us {
         let now_us = bus.now().monotonic_us;
         // A little ahead, as sound handed to a speaker is.
         while told_us < lasts_us && from_us + told_us <= now_us + PLAYS_US {
             let end_us = (told_us + PLAYS_US).min(lasts_us);
-            let piece = VoicePlayout {
-                stamp: pai_msgs::ClockStamp {
-                    clock_id: "sim".into(),
-                    at_us: now_us,
-                    sequence,
-                },
-                session_id: "sim-voice".into(),
-                turn: request,
-                request,
+            let piece = SpeakerPlayed {
+                of: Some(of.to_owned()),
+                from: samples(told_us),
+                to: samples(end_us),
                 start_us: from_us + told_us,
                 end_us: from_us + end_us,
                 level: 0.5,
+                coming: Vec::new(),
+                ended: None,
             };
             let _ = sound.plays.publish_json(now_us, &piece);
             if told_us == 0 {
                 // Its sound is made at once, so each is told with its end.
                 for (at, characters) in sentences(words) {
-                    let sentence = VoiceSentence {
-                        request,
+                    let its = words.chars().skip(at as usize);
+                    let sentence = VoiceSaying {
+                        of: of.to_owned(),
                         at,
-                        characters,
-                        from_ms: phrase_after_us(at) / 1_000,
-                        to_ms: Some(phrase_after_us(at + characters) / 1_000),
+                        words: its.take(characters as usize).collect(),
+                        from: samples(phrase_after_us(at)),
+                        to: Some(samples(phrase_after_us(at + characters))),
                     };
                     let _ = sound.sentences.publish_json(now_us, &sentence);
                 }
             }
             told_us = end_us;
-            sequence += 1;
         }
         match cues.recv_timeout(Duration::from_millis(10)) {
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -1253,14 +1222,17 @@ pub struct Answer {
 pub const HEAR_LINES: &str = "hear-lines";
 
 /// [`hear_lines`] as a process of its own, on the lamp's bus at `bus_root`, and on a scene's clock when it is given one. Who reads
-/// a person's words takes them only from pai-voice, so it goes in the parts' table as that part (units.rs) before it says anything.
+/// a person's words takes them only from who hears them, so it goes in the parts' table as pai-hear (units.rs) before it says anything.
 /// pai-sim's own process can't: it has one name there, its pai-tasks stand-in's.
 pub fn run_hear_lines(
     bus_root: &Path,
     say_socket: &Path,
     scene_clock: Option<&Path>,
 ) -> io::Result<()> {
-    crate::units::started_outside(bus_root, std::process::id(), "pai-voice")?;
+    crate::units::started_outside(bus_root, std::process::id(), "pai-hear")?;
+    for (unit, user) in crate::units::THE_VOICE {
+        crate::units::standing_in_too(bus_root, unit, user)?;
+    }
     let bus = match scene_clock {
         Some(clock) => crate::scene::Clock::attach(clock)?.bus(bus_root)?,
         None => Bus::new(bus_root)?,
@@ -1302,8 +1274,7 @@ mod tests {
         let seen = look(&[("f1", 0.4, "yes"), ("f2", 0.9, "no")]);
         mouths.look(&seen, 10 * S);
         let (who, face) = mouths.one_during(10 * S, 11 * S).unwrap();
-        let real = pai_voice::hearing::who_said(&["f1".into()], Some(&seen)).unwrap();
-        assert_eq!((who, &face), (real.at, &real.face), "as the real voice");
+        assert_eq!(face, "f1", "the one whose mouth moves");
         assert_eq!(who, 1, "the nearer face is first");
         let called = Called {
             open: false,
@@ -1337,6 +1308,7 @@ mod tests {
             id: id.to_owned(),
             at,
             voice: None,
+            holds: false,
         };
         let answer = Answer {
             words: " Ha! Okay.".to_owned(),
@@ -1394,8 +1366,8 @@ mod tests {
         assert_eq!(sentences(""), []);
         let bus = Bus::new(folder("sentences")).unwrap();
         let on = |topic: &str, kind: &str| bus.subscribe_typed(topic, "test", kind).unwrap();
-        let mut told = on(VoiceSentence::TOPIC, VoiceSentence::TYPE);
-        let mut plays = on(VoicePlayout::TOPIC, VoicePlayout::TYPE);
+        let mut told = on(VoiceSaying::TOPIC, VoiceSaying::TYPE);
+        let mut plays = on(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE);
         let mut sound = Sound::on(&bus).unwrap();
         let (cue, cues) = std::sync::mpsc::channel();
         // Its sound begins as if it had been asked for a second ago.
@@ -1405,31 +1377,43 @@ mod tests {
         let pieces = std::thread::scope(|scope| {
             // Each piece is taken as it comes: it is good for a fifth of a second.
             let hears = scope.spawn(|| {
-                let mut pieces = Vec::<VoicePlayout>::new();
+                let mut pieces = Vec::<SpeakerPlayed>::new();
                 while let Some(message) = plays.recv(Duration::from_millis(500)).unwrap() {
                     pieces.push(message.parse().unwrap());
                 }
                 pieces
             });
-            scope.spawn(|| tell_sound(&bus, words, 7, cues, &mut sound));
+            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &mut sound));
             std::thread::sleep(Duration::from_millis(300));
             cue.send(PhraseCue::Over(false)).unwrap();
             hears.join().unwrap()
         });
         let mut lie = Vec::new();
         while let Some(message) = told.recv(Duration::from_millis(50)).unwrap() {
-            let one: VoiceSentence = message.parse().unwrap();
+            let one: VoiceSaying = message.parse().unwrap();
             one.check().unwrap();
-            lie.push((one.request, one.at, one.characters, one.from_ms, one.to_ms));
+            assert_eq!(one.of, "a-7");
+            lie.push((one.at, one.words, one.from / 24, one.to.map(|to| to / 24)));
         }
         assert_eq!(
             lie,
-            [(7, 0, 14, 0, Some(980)), (7, 14, 36, 980, Some(3_500))]
+            [
+                (0, "One two three.".to_owned(), 0, Some(980)),
+                (
+                    14,
+                    " Four five six seven eight nine ten.".to_owned(),
+                    980,
+                    Some(3_500)
+                ),
+            ]
         );
         let mut until_us = begun_us + SOUND_AFTER_US;
         for piece in pieces {
             piece.check().unwrap();
-            assert_eq!((piece.request, piece.start_us), (7, until_us));
+            assert_eq!(
+                (piece.of.as_deref(), piece.start_us),
+                (Some("a-7"), until_us)
+            );
             until_us = piece.end_us;
         }
         let played_us = until_us - begun_us - SOUND_AFTER_US;
@@ -1979,32 +1963,6 @@ mod tests {
     }
 
     #[test]
-    fn the_voices_chat_route_is_replaced_by_the_hand_over_once() {
-        let mut set = vec![
-            ("PAI_VOICE_ROUTE".to_owned(), "second".to_owned()),
-            (CHAT_ENVIRONMENT.to_owned(), "deepseek".to_owned()),
-        ];
-        hand_voice_to_mind(&mut set);
-        hand_voice_to_mind(&mut set);
-        let chat: Vec<_> = set.iter().filter(|(n, _)| n == CHAT_ENVIRONMENT).collect();
-        assert_eq!(chat, [&(CHAT_ENVIRONMENT.to_owned(), "agent".to_owned())]);
-        let url: Vec<_> = set
-            .iter()
-            .filter(|(n, _)| n == AGENT_URL_ENVIRONMENT)
-            .collect();
-        assert_eq!(url.len(), 1);
-        assert_eq!(url[0].1, TALKS_ON_THE_BUS);
-        // The very word the voice takes for it.
-        let voice = include_str!("../../voice/src/second_config.rs");
-        let taken = format!("pub const TALKS_ON_THE_BUS: &str = \"{TALKS_ON_THE_BUS}\";");
-        assert!(voice.contains(&taken));
-        assert!(
-            set.iter()
-                .any(|(n, v)| n == "PAI_VOICE_ROUTE" && v == "second")
-        );
-    }
-
-    #[test]
     fn the_mind_starts_as_its_unit_does_only_when_its_binary_is_there() {
         let dir = folder("parts");
         let address: SocketAddr = "127.0.0.1:18454".parse().unwrap();
@@ -2042,16 +2000,10 @@ mod tests {
 
     #[test]
     fn with_a_real_voice_the_mind_reads_the_voices_own_settings() {
-        let set = vec![
-            ("PAI_VOICE_ROUTE".to_owned(), "second".to_owned()),
-            (VOICE_SECOND_CONFIG.to_owned(), "/k/second.json".to_owned()),
-        ];
-        let path = voice_second_config(&set).unwrap();
         let dir = folder("voice-model");
-        let model = model(&dir, Some(&path), None, None, None).unwrap();
+        let model = model(&dir, Some(Path::new("/k/second.json")), None, None, None).unwrap();
         assert_eq!(model.second_config, Path::new("/k/second.json"));
         assert!(!dir.join("brain").exists(), "no stand-in, no files");
-        assert!(voice_second_config(&set[..1]).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

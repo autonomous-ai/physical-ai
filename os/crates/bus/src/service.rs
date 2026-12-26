@@ -663,6 +663,8 @@ pub struct Server {
     fixture: Option<Caller>,
     pending: Vec<Pending>,
     kept: VecDeque<(Key, Outcome)>,
+    /// When a private service's callers were last looked through, by their folder's own time.
+    callers_changed: Option<(i64, i64)>,
 }
 
 impl AsFd for Server {
@@ -801,6 +803,7 @@ impl Server {
             fixture: None,
             pending: Vec::new(),
             kept: VecDeque::new(),
+            callers_changed: None,
         })
     }
 
@@ -872,22 +875,25 @@ impl Server {
         // it, if it names it, and that part is listed by unit and user.
         // Its request then says that unit, as a lamp's kernel would: a server
         // that judges an ask by its caller's unit (`body/move`) judges the
-        // same here.
+        // same here. One that stands in for several parts is each of them, as
+        // for a topic's reader ([`crate::writers`]).
         #[cfg(feature = "sim-paths")]
         let (allowed, kernel) = {
             let mut kernel = kernel;
-            let part = kernel
-                .as_ref()
-                .filter(|_| !allowed)
-                .and_then(|caller| crate::sim_units::named(self.bus.root(), caller.pid))
-                .filter(|(unit, user)| {
-                    self.named
-                        .iter()
-                        .any(|(listed, as_user)| listed == unit && as_user == user)
-                });
+            let part = kernel.as_ref().filter(|_| !allowed).and_then(|caller| {
+                let (root, pid) = (self.bus.root(), caller.pid);
+                let first = crate::sim_units::named(root, pid);
+                let is = |unit: &str, user: &str| {
+                    first
+                        .as_ref()
+                        .is_some_and(|(its, as_user)| its == unit && as_user == user)
+                        || crate::sim_units::stands_for(root, pid, unit, user)
+                };
+                self.named.iter().find(|(unit, user)| is(unit, user))
+            });
             let named = part.is_some();
             if let (Some(caller), Some((unit, _))) = (&mut kernel, part) {
-                caller.unit = Some(unit);
+                caller.unit = Some((*unit).to_owned());
             }
             (allowed || named, kernel)
         };
@@ -897,6 +903,17 @@ impl Server {
             };
             let path = self.bus.root().join(self.replies.topic()).join("subs");
             let dir = Held::open(self.bus.root(), &path)?;
+            // Each answer here goes straight to its caller, so no publish looks through the readers.
+            // A caller that was killed leaves its socket: cleared once somebody has come or gone since.
+            if self.callers_changed.is_none() || dir.changed_at().ok() != self.callers_changed {
+                self.callers_changed = dir.changed().ok().flatten();
+                // Only the finished name: a caller that comes binds another first.
+                for (left, _) in dir.names().unwrap_or_default() {
+                    if left.ends_with(".sock") {
+                        crate::subscribe::cleared_at(&dir, &left);
+                    }
+                }
+            }
             let name = reply_name(pid, &header.boot);
             let target = socket()?;
             let Ok(id) = dir.connect(&target, &name) else {

@@ -25,8 +25,8 @@ const TRACE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 const TRACE_LINE_LIMIT: usize = 65_536;
 /// The speaker's prime: accepted silence before the first block.
 const PRIME_FRAMES: usize = 480;
-/// What the voice's capture-clocked ring holds before the prime: its target
-/// less the prime (`LEAD_FRAMES` in `crates/voice/src/reference.rs`).
+/// What the recorded capture-clocked ring holds before the prime: its target
+/// less the prime.
 const LEAD_FRAMES: usize = TARGET_FRAMES - PRIME_FRAMES;
 const MAX_RECORDS: usize = 120_000;
 const MAX_SEGMENTS: usize = 128;
@@ -955,9 +955,7 @@ struct Completed {
     linear: bool,
 }
 
-/// The voice's capture-clocked reference, rebuilt from what the recording
-/// kept: `ReferenceAssembly::capture_clocked`, `prime`, `accept` and
-/// `render_for_capture` in `crates/voice/src/reference.rs`.
+/// The capture-clocked reference, rebuilt from what the recording kept.
 struct ClockReplay {
     resampler: Resampler,
     controller: Controller,

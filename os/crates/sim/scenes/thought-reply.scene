@@ -2,7 +2,7 @@
 # something out of the blue, I answer... lamp doesn't hear me?"): the stream's step on the arrival greets him, the talker
 # words it, and about 5 s after the line ends he answers with no "Hey Lamp". The model is asked whom the line was said to (scripted:
 # `model-standin/scripts/asked.json`), `pai-mind` calls it, and it is answered. Run it with `pai-sim run DIR --brain --thought-script thought-talk.thought.json
-# --mind-script thought-reply.model.json`. The real `pai-voice` (#12596) isn't on the virtual lamp: this holds `pai-mind`'s
+# --mind-script thought-reply.model.json`. The real `pai-speak` isn't on the virtual lamp: this holds `pai-mind`'s
 # question and the virtual lamp's hearing, not the voice's own.
 0:05 arrive
 0:08 sit

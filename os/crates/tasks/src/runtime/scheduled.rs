@@ -135,12 +135,14 @@ fn offer(
         id: request_id.clone(),
         from: ActFrom::Talk,
         at_us: pai_bus::monotonic_us(),
-        skill: skill.to_owned(),
+        skill: Some(skill.to_owned()),
+        on: None,
         words: words.to_owned(),
         cause: Some(cause.to_owned()),
         // The original line may predate this boot. This run starts now.
         line_us: None,
         person,
+        tell: false,
     };
     request.check().ok()?;
     let result = if reply["work"]["at_its_time"] == true {
@@ -194,7 +196,7 @@ impl LocalRuns {
             None => ActRequest::scheduled_skill(
                 pai_ipc::call_id::call_id("due"),
                 work.cause.clone().ok_or("missing_cause")?,
-                work.skill.clone(),
+                work.skill.clone().ok_or("missing_skill")?,
                 work.at_us,
             ),
         };
@@ -291,11 +293,13 @@ mod tests {
             id: "first".into(),
             from: ActFrom::Talk,
             at_us: 1_000,
-            skill: "night-light".into(),
+            skill: Some("night-light".into()),
+            on: None,
             words: "Run the scheduled skill night-light.".into(),
             cause: Some("installed-1-1".into()),
             line_us: None,
             person: None,
+            tell: false,
         };
         let mut sent = Vec::new();
         for reply in [

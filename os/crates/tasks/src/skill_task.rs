@@ -253,7 +253,7 @@ pub const SERVICE_GRANTS: &[&str] = &[
 pub const NET_SWITCH: &str = "PAI_TASK_NET";
 /// The switch for a run granted [`NET_GRANT`] on a gateway agent
 /// (OpenClaw, #7742; `on` exactly, off unless set, on in the product's
-/// pai-tasks and pai-voice): with it and [`NET_SWITCH`] on, such a run
+/// pai-tasks): with it and [`NET_SWITCH`] on, such a run
 /// gets its own egress socket as a Hermes run's, and the skill-start
 /// launcher's fence holds its script in a network of its own with a relay
 /// to that socket alone ([`crate::gateway::FENCE_NET_EDITS`]). Off, it is
@@ -262,8 +262,7 @@ pub const GATEWAY_NET_SWITCH: &str = "PAI_TASK_NET_GATEWAY";
 /// The task grant that gives the run the public web: never pai-control's own,
 /// so never in a one-run token; checked by the owner's yes as any grant.
 pub const NET_GRANT: &str = "net";
-/// An agent skill's `run` (`pai_voice::upload_agent::INSTRUCTIONS`,
-/// `PAI_UPLOAD_TO_AGENT`): a file added in the app, kept whole, which
+/// An agent skill's `run` (`PAI_UPLOAD_TO_AGENT`): a file added in the app, kept whole, which
 /// Hermes follows rather than runs.
 pub const AGENT_INSTRUCTIONS: &str = "scripts/SKILL.md";
 /// Said when a run that must have a fresh home of its own (an agent
@@ -1005,7 +1004,7 @@ pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the 
 /// pai-skills reads its answer as holding only when it starts with
 /// `holds:` (`pai_skills::task::HOLDS_HEAD`, said without it); any other
 /// words are judged ([`HOLDS_FIELD`]) and never told unasked otherwise. A
-/// lone dash (the brief a make writes, `pai_voice::make_no_cannot::SCRIPT`)
+/// lone dash (as the brief a make writes asks)
 /// says it surely doesn't hold now, and clears the watch's told mark; so a
 /// run that couldn't tell (no reading, a rate limit) says so in words with
 /// no head, which leave the mark as it is (the third read's P2: a dash for

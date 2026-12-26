@@ -32,7 +32,7 @@
 //! `lamp-update harness-install` writes the same
 //! after it installs (crates/update/src/harness_install/launcher.rs).
 //!
-//! On a dev or beta lamp, whose updater follows the pai-voice feed, the
+//! On a dev or beta lamp, whose updater follows the lamp-voice feed, the
 //! hold is lifted (#6300, (B)): the file is written without it,
 //! no Harness command is given it, and the launcher's preamble is taken out,
 //! so Harness's own updater runs and these lamps are the canary for its
@@ -429,11 +429,11 @@ pub fn pin_at_start(hold: HarnessHold, home: Option<&Path>) -> String {
     if hold == HarnessHold::Lifted {
         return match unpin_launcher(&launcher, &data) {
             Ok(Launcher::Written) => format!(
-                "tasks: Harness's launcher unpinned (the pai-voice feed's canary, #6300): {}",
+                "tasks: Harness's launcher unpinned (the lamp-voice feed's canary, #6300): {}",
                 launcher.display()
             ),
             Ok(Launcher::Kept) => format!(
-                "tasks: Harness's launcher not pinned (the pai-voice feed's canary, #6300): {}",
+                "tasks: Harness's launcher not pinned (the lamp-voice feed's canary, #6300): {}",
                 launcher.display()
             ),
             Ok(Launcher::Missing) => format!(
@@ -630,7 +630,7 @@ mod tests {
     // Older units still use these GitHub feeds instead of the product CDN.
     /// Stable feed on an earlier product unit.
     const STABLE_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
-    /// The same on a dev or beta lamp, the pai-voice feed: the canary.
+    /// The same on a dev or beta lamp, the lamp-voice feed: the canary.
     const CANARY_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
     /// A feed of neither: a local channel folder.
     const OTHER_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url file:///var/tmp/lampos-channel/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
@@ -1233,7 +1233,7 @@ mod tests {
         )
     }
 
-    /// Stable, and any feed but pai-voice or one not read, keeps every
+    /// Stable, and any feed but lamp-voice or one not read, keeps every
     /// writer of the hold exactly as before #6300 (#6283's line is
     /// untouched): the file says it, Harness is given it, the launcher is
     /// pinned, from an unpinned launcher or a pinned one.
@@ -1261,7 +1261,7 @@ mod tests {
         }
     }
 
-    /// A dev or beta lamp (the pai-voice feed) lifts the hold in every
+    /// A dev or beta lamp (the lamp-voice feed) lifts the hold in every
     /// writer: the file without it (said changed where it held, so a
     /// running daemon is started again), no `ADAPTER_UPDATE_DISABLE` given,
     /// and the launcher's preamble taken out, its `exec` line kept.

@@ -113,8 +113,6 @@ export declare const topics: {
   readonly devices_answer: Topic<"devices/answer", DevicesAnswer>;
   /** One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`. */
   readonly devices_ask: Topic<"devices/ask", DevicesAsk>;
-  /** A device's own news from the cloud (`hydrate.sip`, `desk.height`): `device_id`, `device_type` (`desk` or `hydrate`), `event`, `at` and a small `data`. */
-  readonly devices_event: Topic<"devices/event", DevicesEvent>;
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   readonly diagnostics: Topic<"diagnostics", Diagnostic>;
   /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles… */
@@ -145,6 +143,8 @@ export declare const topics: {
   readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   readonly gate_hold: Topic<"gate/hold", GateHold>;
+  /** What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less */
+  readonly gate_may_say: Topic<"gate/may_say", GateMaySay>;
   /** `muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying. */
   readonly gate_mute_reply: Topic<"gate/mute/reply", GateMuteReply>;
   /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */
@@ -153,7 +153,7 @@ export declare const topics: {
   readonly gate_muted: Topic<"gate/muted", VoiceMute>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
+  /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `re`… */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
   readonly humans_bodies_tracked: Topic<"humans/bodies/tracked", Bodies>;
@@ -207,7 +207,7 @@ export declare const topics: {
   readonly memory_forgot_one: Topic<"memory/forgot_one", MemoryForgotOne>;
   /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   readonly memory_pages: Topic<"memory/pages", MemoryPages>;
-  /** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever… */
+  /** What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. */
   readonly memory_rules: Topic<"memory/rules", Rules>;
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
   readonly messages_out: Topic<"messages/out", MessageOut>;
@@ -322,7 +322,7 @@ export declare const topics: {
   readonly speaker_state: Topic<"speaker/state", SpeakerState>;
   /** The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. */
   readonly speaker_volume: Topic<"speaker/volume", SpeakerVolume>;
-  /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator… */
+  /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-sound --speaker bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator plays it. */
   readonly speaker1_play: Topic<"speaker1/play", { audio: Audio; pcm_b64: string }>;
   /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… */
   readonly stop_heard: Topic<"stop/heard", StopHeard>;
@@ -388,8 +388,6 @@ export declare const topics: {
   readonly voice_turn: Topic<"voice/turn", VoiceTurn>;
   /** One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans… */
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
-  /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
-  readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
   /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). */
   readonly world_events: Topic<"world/events", WorldEvent>;
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
@@ -408,6 +406,8 @@ export declare const topics: {
   readonly attention_addressed: Topic<"attention/addressed", unknown>;
   /** No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does. */
   readonly brain_events: Topic<"brain/events", unknown>;
+  /** No longer sent: nothing on the robot sent it, and nothing replaces it. */
+  readonly devices_event: Topic<"devices/event", unknown>;
   /** No longer sent: read light/drawn for the light the ring is showing. */
   readonly expression_light: Topic<"expression/light", unknown>;
   /** No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */
@@ -438,6 +438,8 @@ export declare const topics: {
   readonly voice_remarked: Topic<"voice/remarked", unknown>;
   /** No longer sent: the voice's own counts are not told to programs. */
   readonly voice_turn_accounting: Topic<"voice/turn_accounting", unknown>;
+  /** No longer sent: take the time from voice/heard to the first speaker/played after it. */
+  readonly voice_turn_time: Topic<"voice/turn_time", unknown>;
 };
 
 export declare const services: {
@@ -502,7 +504,7 @@ export type ActAskReply = { turn: string; behind?: string | null; why?: string |
 export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part" | "program";
 
 /** One act that holds a device, or waits for it. */
-export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
+export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
 
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
@@ -514,7 +516,7 @@ export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: 
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
 
 /** What kind of act it is. */
-export type ActSort = "speech" | "move" | "light" | "timer" | "setting";
+export type ActSort = "speech" | "move" | "light" | "timer" | "setting" | "skill" | "work";
 
 /** How an act stands. */
 export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";
@@ -744,9 +746,6 @@ export type DevicesAnswer = { req_id: string } & DeviceAnswer;
 /** One question or command, by the id its answer comes back under. */
 export type DevicesAsk = { req_id: string } & DeviceAsk;
 
-/** A device's own news: `hydrate.sip` `{ml, today_ml, sips_today}`, `desk.height` `{height_cm}`. */
-export type DevicesEvent = { device_id: string; device_type: DeviceType; event: string; at: string; data: unknown };
-
 /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };
 
@@ -857,6 +856,9 @@ export type GateAskStopRequest = { line: string; said_us: number };
 
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null; word_us?: number | null; told_to_wait?: ToldToWait | null };
+
+/** What the lamp may say now (`gate/may_say`, contract 0.367), written by `pai-gate`. */
+export type GateMaySay = { may: MaySay; ends_before_us?: number | null };
 
 /** Who asks for a mute or its lift on `gate/mute`. */
 export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
@@ -1023,6 +1025,9 @@ export type LogLevel = "debug" | "info" | "warn" | "error" | "fatal";
 /** What a computer is taking through the lamp, for `RingMark`. */
 export type MarkKind = "camera" | "microphone" | "speaker";
 
+/** What the lamp may say, least first. */
+export type MaySay = "nothing" | "set" | "all";
+
 /** Whether memory holds a recall for the line now open (`memory/ahead`, contract 0.5): kept, from `pai-memory`, for `pai-mind`. */
 export type MemoryAhead = { line?: string | null; known: boolean; state: AheadState; entries: number; took_ms?: number | null; at_us: number };
 
@@ -1182,7 +1187,7 @@ export type Room = "unknown" | "quiet" | "busy";
 export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number; left_by?: Side | null };
 
 /** Someone at the lamp, or nobody for how long, as the eyes judge it. */
-export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; by?: SeenBy | null };
+export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; seen_empty?: boolean; by?: SeenBy | null };
 
 /** How loud the room is at the lamp now (`ears/level`): the last 100 ms of the room microphone against the room's own quiet, in dBFS. */
 export type RoomSound = { level_db: number; floor_db?: number | null; own_voice: boolean };
@@ -1396,7 +1401,7 @@ export type TouchState = { stamp: ClockStamp; session_id: string; enabled: boole
 export type TurnRecord = { turn: number; at_min: number; heard_to_first_sound_ms?: number | null; cut_ins?: number | null; tool_calls: number; tool_timeouts: number; tool_errors: number; outcome: Outcome; words_heard?: number | null; words_said?: number | null; heard_wrongly: boolean; name_missed: boolean; held_then_repeated: boolean; failed: Array<FailedCall>; proofs: Array<doctor_Proof>; route: Route; build: number; epoch?: number; seq?: number; admission?: doctor_Admission; origin?: Origin; terminal?: Terminal; provider_wrote?: Evidence; local_wrote?: Evidence; provider_audio?: Evidence; settled?: Evidence; provider_complete?: Evidence; playback_gaps?: number | null; build_id?: string | null; clock_set?: Evidence; cases_truncated?: number; proofs_truncated?: number; signals_measured?: boolean };
 
 /** Where a person's line is. */
-export type TurnState = "speaking" | "pausing" | "ended" | "resumed";
+export type TurnState = "speaking" | "pausing" | "ended" | "resumed" | "goes_on";
 
 /** What the voice made of a turn: answered, or its answer held back as not said to the lamp. */
 export type TurnVerdict = "answered" | "held_back";
@@ -1486,9 +1491,6 @@ export type VoiceTone = { request: number; arousal: number; sure: number; valenc
 
 /** The voice's verdict on a turn (`voice/turn`, #1155), once a turn, as it is reached: whether the lamp answers it or holds its answer back. */
 export type VoiceTurn = { request: number; verdict: TurnVerdict };
-
-/** One answer's wait (`voice/turn_time`, #6256 F8): from when the voice decided the person had finished to its answer's first audio, in whole milliseconds. */
-export type VoiceTurnTime = { after_ms: number };
 
 /** How an act ended. */
 export type Went = "did" | "dropped" | "failed" | "cut";

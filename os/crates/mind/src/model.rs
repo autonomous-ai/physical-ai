@@ -61,10 +61,20 @@ impl Ask {
     }
 }
 
+/// What is called when a service has taken a question ([`Model::ask_telling`]).
+pub type Taken = Arc<dyn Fn() + Send + Sync>;
+
 /// The model: asked once a round, the answer's text and calls out as they are written.
 pub trait Model: Send + Sync + 'static {
     /// Starts the ask on the current runtime and gives its pieces.
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece>;
+
+    /// The same, and `taken` is called as the service says that it has the question, before a word of its answer: what
+    /// tells a slow model from one that isn't there. One that can't say so has it as it is asked.
+    fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
+        taken();
+        self.ask(ask)
+    }
 
     /// The model that would answer now, by its name, for the record of what was asked and for who asks
     /// which it is ([`crate::status::runs_on`]). Empty when there is none to name.
@@ -900,6 +910,10 @@ impl Model for ChatModel {
     }
 
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+        self.ask_telling(ask, Arc::new(|| {}))
+    }
+
+    fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
         let (tx, rx) = mpsc::channel(64);
         let own = self.clone();
         tokio::spawn(async move {
@@ -912,6 +926,7 @@ impl Model for ChatModel {
             let response = match head {
                 Ok(response) if response.status().is_success() => {
                     model.used();
+                    taken();
                     response
                 }
                 Ok(response) => {

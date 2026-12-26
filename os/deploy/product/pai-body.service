@@ -66,13 +66,8 @@ Environment=PAI_UNPLUG=on
 # The lamp's own reach map holds a pose that would leave it (#7513's switch-on, docs/switches.md; no map file: one line, the body as before).
 # A computer's move takes 90% of the hardware's range on the joints the map holds, only under it (#7513's switch-on; the same line in pai-control).
 EnvironmentFile=/etc/pai/body/lamp.env
-# --reach 220,80,1,250 (piece Q, 23 Dec: the range): the head's pitch 220 up and 80 down, Tuning::REACH_CAP's (150 and 15
-# before); folded every pitch goal is still held to the lamp's --pitch-window, stood up to its servo's own range. Roll 1
-# (folded, lamp-4ace's head was blocked rolling, never looked into) and yaw 250 (every lamp's, the SDKs') unchanged.
-# --speed 800 and --servo-acceleration 150 (piece Q, 23 Dec: the lively body), each Tuning's cap: level 5's pace, PASS on
-# lamp-52e6 (row-6893h), the head's roll still at ROLL_SPEED 300; V1 ran its servos at acceleration 254, and a cap there made
-# its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:
-# --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): Expression's offsets, the mood poses and gaze moves reach the head at this
+# The base speed leaves each energy level its own pace, from 300 to 800 counts/s.
+# --speed 300 at level 1. Expression's offsets, the mood poses and gaze moves reach the head at this
 # rate, with the software acceleration six times it (720 -> 1800 counts/s^2); leans keep their 1.5 s and the arm's stand
 # and fold follow --stand-seconds. Measured on lamp-4ace through one spoken answer each, body/joint_states read 10 times
 # a second: at 120, 2 head swings of 2 degrees or more (its posture only); at 300, 6 of 3 to 7 degrees (the nods).
@@ -82,7 +77,7 @@ EnvironmentFile=/etc/pai/body/lamp.env
 # 120.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/body/current/pai-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/pai-locks/motor --mood-socket /run/pai-body/mood.sock --gaze-socket /run/pai-body/gaze.sock --lease-socket /run/pai-body/lease.sock --reach 220,80,1,250 --speed 800 --servo-speed 1000 --servo-acceleration 150 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle off --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
+ExecStart=/opt/pai/body/current/pai-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/pai-locks/motor --mood-socket /run/pai-body/mood.sock --gaze-socket /run/pai-body/gaze.sock --lease-socket /run/pai-body/lease.sock --reach 150,15,1,250 --speed 300 --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle off --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
 Restart=on-failure
 RestartSec=15s
 KillMode=mixed

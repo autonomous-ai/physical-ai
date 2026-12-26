@@ -32,9 +32,7 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 
 [dev-dependencies]
 pai-bus = { path = "../bus", features = ["test-seam"] }
-# What it must sound like, until the old voice is gone.
 pai-sound = { path = "../sound" }
-pai-voice = { path = "../voice" }
 tempfile = "3"
 
 [lints]

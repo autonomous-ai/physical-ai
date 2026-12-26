@@ -740,8 +740,8 @@ pub fn zone_known(zone: &str, zoneinfo: &Path) -> bool {
         && &magic == b"TZif"
 }
 
-/// The languages the lamp speaks (#4473, fr #8381, da #9703, es #10520), as the voice reads them
-/// (`crates/voice/src/language.rs`).
+/// The languages the lamp speaks (#4473, fr #8381, da #9703, es #10520), as pai-control
+/// reads them (`crates/control/src/language.rs`).
 pub const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Why a language is refused: the app shows it.

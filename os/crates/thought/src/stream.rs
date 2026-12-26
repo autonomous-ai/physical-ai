@@ -194,6 +194,8 @@ pub enum OwedFrom {
     Web,
     /// Its agent works on it (`tasks/progress`).
     Agent,
+    /// It is asked for and waits its turn: nobody has begun with it (contract 0.217).
+    Turn,
     /// Its agent has said something while the work stands so, and they weren't told it yet: they may be out
     /// of the room.
     AgentSaid(pai_msgs::WorkStatus),
@@ -228,7 +230,10 @@ impl Owed {
     /// it had answered one of these itself, and wrongly (on the lamp, 26 Dec). A skill's is told as the
     /// lamp's own doing ([`Stream::under_way`]).
     fn of_the_agent(view: &View) -> impl Iterator<Item = Self> + '_ {
-        use pai_msgs::{WaitsFor::Person, WorkStatus::Started};
+        use pai_msgs::{
+            WaitsFor::{Person, Turn},
+            WorkStatus::Started,
+        };
         let works = (view.works.iter()).flat_map(|works| &works.tasks);
         works
             .filter(|work| work.skill.is_none())
@@ -241,6 +246,7 @@ impl Owed {
                     words,
                     since_us: work.line_us,
                     from: match (work.untold, work.waits_for) {
+                        (_, Some(Turn)) => OwedFrom::Turn,
                         (Some(_), Some(Person)) => OwedFrom::Question,
                         (Some(_), None) => OwedFrom::AgentSaid(work.status),
                         (None, Some(Person)) => OwedFrom::TheirAnswer,
@@ -269,6 +275,10 @@ impl Owed {
                 "your agent is still at it, for {long} now, and your voice tells them itself what comes \
                  of it"
             ),
+            OwedFrom::Turn => format!(
+                "it was asked for {long} ago and hasn't begun, as it waits its turn, and your voice tells \
+                 them itself what comes of it"
+            ),
             // How the work stands: told only that there is something for them, it called work that still
             // went on ready (the test lamp, 26 Dec).
             OwedFrom::AgentSaid(status) => {
@@ -280,11 +290,11 @@ impl Owed {
                     Unsure => "whether your agent began with it isn't known",
                     Stopped => "it was stopped",
                 };
-                format!("{stands}, and your voice tells them itself as soon as they are there")
+                format!("{stands}, and your voice tells them itself as soon as they are there, and says hello to them with it")
             }
             OwedFrom::Question => {
                 "your agent asks them something back, and your voice asks them that itself as soon as \
-                 they are there"
+                 they are there, and says hello to them with it"
                     .to_owned()
             }
             OwedFrom::TheirAnswer => {
@@ -325,8 +335,7 @@ pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
 }
 
 /// What the thinking is told while a timer or a reminder is due and not heard yet.
-const DUE_NOW: &str =
-    "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.\n";
+const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -487,6 +496,8 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
+    /// The lines among them that open with the lamp's own name, whatever word was written for it.
+    pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
     pub answered: Vec<(String, Became)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
@@ -545,6 +556,8 @@ impl Fresh {
             && !verdict.line.is_empty()
             && (verdict.settled || verdict.called.open)
         {
+            self.named
+                .extend(verdict.name_confirmed.then(|| verdict.line.clone()));
             self.called.push((verdict.line, verdict.called));
         }
     }
@@ -790,7 +803,7 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
 /// That somebody has just left the desk and after how long (`signals.stood_up`, there for the few seconds
 /// in which it happens), and how the air feels: a skill may be for them. The talk has the air among its
 /// own facts already, so these two stand in the skill question alone (contract 0.326).
-fn of_the_desk(view: &View, now_us: u64) -> String {
+fn of_the_desk(view: &View, now_us: u64, readings: bool) -> String {
     let mut text = String::new();
     if let Some(sat_s) = view.world["signals"]["stood_up"]["sitting_s"].as_u64() {
         let long = pai_mind::now::for_how_long(sat_s.saturating_mul(1_000_000));
@@ -800,27 +813,49 @@ fn of_the_desk(view: &View, now_us: u64) -> String {
     }
     if let Ok(air) = serde_json::from_value(view.world["air"].clone()) {
         text.push_str(&how_the_air_is(&air, now_us));
+        // A fresh number is useful when asking, but is not itself a reason to ask again.
+        if readings {
+            if let Some(ppm) = air.co2_ppm {
+                text.push_str(&format!("CO₂: {ppm} ppm.\n"));
+            }
+            if let Some(pm) = air.pm2_5_ug_m3 {
+                text.push_str(&format!("PM2.5: {pm} µg/m³"));
+                if let Some(times) = air.pm2_5_times_dust_mark {
+                    let comparison = pai_mind::now::dust_comparison(f64::from(times));
+                    text.push_str(&format!(" ({comparison})"));
+                }
+                text.push_str(".\n");
+            }
+        }
     }
     text
 }
 
-/// How the air feels, and for how long, once it was heard to turn. Nothing while the sensor can't say.
+/// These are independent judgments by the sensor. Only the CO₂ band has a duration.
 fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
-    use pai_msgs::AirFeel;
+    use pai_msgs::{AirDust, AirFeel};
     let feel = match air.feel {
-        AirFeel::Fresh => "fresh",
-        AirFeel::Fine => "fine",
-        AirFeel::Stuffy => "stuffy",
-        AirFeel::VeryStuffy => "very stuffy",
-        AirFeel::Unknown => return String::new(),
+        AirFeel::Fresh => Some("not stuffy"),
+        AirFeel::Fine => Some("fine"),
+        AirFeel::Stuffy => Some("stuffy"),
+        AirFeel::VeryStuffy => Some("very stuffy"),
+        AirFeel::Unknown => None,
     };
-    match air.since_us {
-        Some(since) => format!(
-            "The air has been {feel} for {}.\n",
-            pai_mind::now::for_how_long(now_us.saturating_sub(since))
-        ),
-        None => format!("The air is {feel}.\n"),
+    let mut text = String::new();
+    if let Some(feel) = feel {
+        text.push_str(&format!("Stuffiness from CO₂: {feel}"));
+        if let Some(since) = air.since_us {
+            let long = pai_mind::now::for_how_long(now_us.saturating_sub(since));
+            text.push_str(&format!(" for {long}"));
+        }
+        text.push_str(".\n");
     }
+    match air.dust {
+        Some(AirDust::Dusty) => text.push_str("The air is dusty.\n"),
+        Some(AirDust::NotElevated) => text.push_str("Fine dust is not elevated.\n"),
+        None => {}
+    }
+    text
 }
 
 /// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
@@ -969,7 +1004,6 @@ impl Fit {
             withheld: self.withheld,
             forgot_us: Some(self.forgot_us),
             drawn: None,
-            work: None,
             piece: None,
             said_us: None,
             caller: None,
@@ -983,11 +1017,13 @@ impl Fit {
             id: self.ask(),
             at_us: self.asked_us,
             from: pai_msgs::ActFrom::Thought,
-            skill: self.skill.name.clone(),
+            skill: Some(self.skill.name.clone()),
+            on: None,
             words: self.skill.does.clone(),
             cause: None,
             line_us: None,
             person: None,
+            tell: false,
         })
     }
 }
@@ -1474,6 +1510,8 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    /// The lines that open with the lamp's own name, as `call/verdict` said ([`Fresh::named`]).
+    named: Vec<String>,
     /// What became of lines said to the lamp, by their ids ([`Fresh::answered`]).
     answered: Vec<(String, Became)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
@@ -1606,6 +1644,7 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
+            named: Vec::new(),
             answered: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
@@ -1674,6 +1713,13 @@ impl Stream {
                     Ok(Value::Object(mut fields)) => {
                         if let Some(called) = called {
                             fields.insert("called".to_owned(), called);
+                        }
+                        let id = self.line_ids.get(n);
+                        if id.is_some_and(|id| self.named.contains(id))
+                            && let Some(words) = fields.get("words").and_then(Value::as_str)
+                        {
+                            let words = pai_mind::call::addressed(words, true).into_owned();
+                            fields.insert("words".to_owned(), words.into());
                         }
                         // The talk is given every called line, and does what it asks.
                         if fields
@@ -1986,13 +2032,14 @@ impl Stream {
         };
         let mut told = Vec::new();
         self.starting.retain(|start| {
-            let began = (works.tasks.iter()).any(|work| work.ask.as_ref() == Some(&start.ask));
-            let went = match began {
-                true => format!("began, {}, your ask", start.skill),
-                false if works.since_us > Some(start.at_us) => {
+            let work = (works.tasks.iter()).find(|work| work.ask.as_ref() == Some(&start.ask));
+            let went = match work {
+                Some(work) if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => return true,
+                Some(_) => format!("began, {}, your ask", start.skill),
+                None if works.since_us > Some(start.at_us) => {
                     "dropped, lost in a restart, your ask".to_owned()
                 }
-                false => return true,
+                None => return true,
             };
             told.push(Did {
                 at_us: now_us,
@@ -2025,6 +2072,7 @@ impl Stream {
         let going = (view.works.iter())
             .flat_map(|works| &works.tasks)
             .filter(|work| work.status == pai_msgs::WorkStatus::Started)
+            .filter(|work| work.waits_for != Some(pai_msgs::WaitsFor::Turn))
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;
                 let since = for_how_long(now_us.saturating_sub(work.line_us));
@@ -2505,7 +2553,7 @@ impl Stream {
             text.push('\n');
         }
         text.push_str(&view.now.words(now_us));
-        text.push_str(&of_the_desk(view, now_us));
+        text.push_str(&of_the_desk(view, now_us, true));
         text.push_str(&as_they_sit(view, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -2575,7 +2623,7 @@ impl Stream {
             view.due,
             view.asked,
             now.words(now_us),
-            of_the_desk(view, now_us),
+            of_the_desk(view, now_us, false),
             unwell,
             self.under_way(view, minute)
         )
@@ -2904,6 +2952,8 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        self.named.append(&mut fresh.named);
+        keep_newest(&mut self.named, MOST_KEPT);
         for (line, answered) in std::mem::take(&mut fresh.answered) {
             // That it was a stop stands: its decision says only that nothing was said.
             if self.answered.contains(&(line.clone(), Became::Stop)) {
@@ -2997,6 +3047,8 @@ impl Stream {
                 && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
             {
                 heard.to_lamp = Some(called.open);
+                let named = self.named.contains(&heard.line);
+                heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
             }
         }
         self.keep_to_room();
@@ -3487,7 +3539,6 @@ fn ask(
         withheld: step.withheld,
         forgot_us: step.forgot_us,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,
@@ -3548,11 +3599,13 @@ pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequ
             id: format!("{}-{n}", step.id),
             at_us,
             from: pai_msgs::ActFrom::Thought,
-            skill: skill.to_owned(),
+            skill: Some(skill.to_owned()),
+            on: None,
             words: action.what.clone(),
             cause: action.answers.clone(),
             line_us: None,
             person: None,
+            tell: false,
         })
         .collect()
 }
@@ -3627,7 +3680,10 @@ fn about(
 /// owner, 24 Dec, #12831 c8029674363), which hears the same line, answers it and does what they
 /// asked. Asked here too, a person had two answers, and the stream asked its own again at each new
 /// line. A line is said to the lamp when the step says so (`for me`), or `pai-call` does
-/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody.
+/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody. But it
+/// may be judged the lamp's after the step: what it would say goes on with that line
+/// ([`pai_msgs::MindTalk::HEARD`]), or it came behind the talk's answer as an idea of its own (8 of 19
+/// remarks beside an answer on the main test lamp, 26 Dec, #12992).
 fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
@@ -3638,10 +3694,17 @@ fn its_own(
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
-        let line = action.answers.take();
-        let Some(line) = line.filter(|line| for_me || called(line)) else {
+        let Some(line) = action.answers.take() else {
             return true;
         };
+        if !for_me && !called(&line) {
+            // It may yet be judged the lamp's: whoever says this will know.
+            if action.kind == record::Kind::Talk {
+                let heard = pai_msgs::MindTalk::HEARD.to_owned();
+                action.args.insert(heard, Value::from(line));
+            }
+            return true;
+        }
         theirs.extend(written);
         talks.extend((action.kind == record::Kind::Talk).then(|| What::Left {
             what: action.what.clone(),

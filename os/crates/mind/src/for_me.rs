@@ -9,11 +9,13 @@
 //!
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
-use crate::model::{Ask, Model, Piece};
+use crate::model::{Ask, Model, Piece, Taken};
 use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::Duration;
+use tokio::sync::mpsc;
 
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
@@ -31,6 +33,8 @@ const OR_NOBODY: [(&str, &str); 2] = [
     ),
 ];
 
+/// The question while somebody else speaks on beside whoever called the lamp: which words are the caller's.
+pub const WHOSE_WORDS: &str = include_str!("whose_words.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// Asked instead once the model has said that they hadn't finished and it stayed silent: whether to go on waiting, or to
@@ -55,6 +59,8 @@ pub enum Who {
 /// Something said before the line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Before {
+    /// The world's event number. A line's age changes between pause and final.
+    pub event: u64,
     pub ago_s: u64,
     pub who: Who,
     pub words: String,
@@ -108,7 +114,103 @@ pub struct Heard {
     pub saying: Option<String>,
 }
 
+/// Room evidence for a provisional verdict. Keep neither the words of earlier
+/// lines nor their changing ages. The world numbers each event once.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Room {
+    who: Who,
+    turned: Option<Turned>,
+    view: View,
+    sounds: Sounds,
+    before: Vec<(u64, Who)>,
+    words: String,
+    saying: Option<String>,
+    person_sure: Option<u8>,
+    oldest: Option<u64>,
+    forgot_us: Option<u64>,
+}
+
+impl Sounds {
+    /// The value in the addressee question, in hundredths.
+    fn near_percent(self) -> Option<f32> {
+        self.nearly.map(|score| (score * 100.0).round())
+    }
+}
+
+impl Room {
+    pub(crate) fn asked_with(&self, words: &str) -> bool {
+        crate::aloud::same_words(&self.words, words)
+    }
+
+    /// Only the shared window and new speech count. A head turn can evict
+    /// an old utterance from a full list without changing the conversation.
+    pub(crate) fn still_applies(&self, now: &Self, same_source: bool) -> bool {
+        let gone = self
+            .before
+            .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
+        self.forgot_us == now.forgot_us
+            && self.asked_with(&now.words)
+            && self.person_sure == now.person_sure
+            && self.saying == now.saying
+            && self.turned == now.turned
+            && self.view == now.view
+            && self.sounds.stop == now.sounds.stop
+            && self.sounds.near_percent() == now.sounds.near_percent()
+            && self.same_speakers(gone, now, same_source)
+    }
+
+    /// The judge knows voice A and B, never the tracking IDs.
+    fn same_speakers(&self, gone: usize, now: &Self, same_source: bool) -> bool {
+        let shared = &self.before[gone..];
+        if shared.len() != now.before.len() {
+            return false;
+        }
+        if self.who == now.who && shared == now.before {
+            return true;
+        }
+        let (mut old, mut new) = (Voices::default(), Voices::default());
+        // An expired line may have been the only link from a voice to
+        // its face. Compare the remaining conversation alone then. If
+        // the source itself changed, also check whether it switched
+        // away from (or back to) the speaker of an expired line.
+        if !same_source {
+            for (_, who) in &self.before[..gone] {
+                old.told(who);
+                new.told(who);
+            }
+        }
+        for ((event, who), (other, speaker)) in shared.iter().zip(&now.before) {
+            if event != other || old.told(who) != new.told(speaker) {
+                return false;
+            }
+        }
+        old.told(&self.who) == new.told(&now.who)
+    }
+}
+
 impl Heard {
+    pub(crate) fn room(&self, world: &WorldView) -> Room {
+        let list = world.happened.as_ref();
+        Room {
+            oldest: list
+                .and_then(|list| list.entries.first())
+                .map(|entry| entry.n),
+            forgot_us: list.and_then(|list| list.forgot_us),
+            who: self.who.clone(),
+            words: self.words.clone(),
+            saying: self.saying.clone(),
+            person_sure: self.person_sure,
+            turned: self.turned,
+            view: self.view,
+            sounds: self.sounds,
+            before: self
+                .before
+                .iter()
+                .map(|line| (line.event, line.who.clone()))
+                .collect(),
+        }
+    }
+
     /// The line, over at `over_us`, with what `world/state` has of the room: all it still tells of
     /// what was said before, a line of self-harm (`care`) and the answer to it too: without them
     /// the next line of such a talk looks like one for somebody else. None without words, as nobody
@@ -132,7 +234,12 @@ impl Heard {
                 _ => return None,
             };
             let ago_s = (over_us - entry.at_us) / 1_000_000;
-            Some(Before { ago_s, who, words })
+            Some(Before {
+                event: entry.n,
+                ago_s,
+                who,
+                words,
+            })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
         let who = who_said(line.face.as_deref(), voice, world);
@@ -264,6 +371,20 @@ impl To {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoAnswer(pub String);
 
+impl NoAnswer {
+    /// It answered, with another word than those asked for.
+    const ANOTHER_WORD: &str = "another word";
+    /// It was over with no word at all.
+    const NOTHING_WRITTEN: &str = "nothing written";
+    /// It asked for an act.
+    const A_CALL: &str = "a call";
+
+    /// Whether the model answered, though with nothing that can be used: it is in reach.
+    pub fn in_reach(&self) -> bool {
+        [Self::ANOTHER_WORD, Self::NOTHING_WRITTEN, Self::A_CALL].contains(&self.0.as_str())
+    }
+}
+
 /// "voice A", "voice B" …, in the order they are first told.
 #[derive(Default)]
 struct Voices(HashMap<String, usize>);
@@ -319,8 +440,7 @@ pub fn told(heard: &Heard) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some(score) = heard.sounds.nearly {
-        let near = (score * 100.0).round();
+    if let Some(near) = heard.sounds.near_percent() {
         let sure = crate::call::LEAST_SCORE * 100.0;
         let _ = writeln!(
             text,
@@ -428,7 +548,7 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
             To::Own => heard.sounds.stop && heard.saying.is_some(),
             to => heard.sounds.stop || to.asks().is_none(),
         })
-        .ok_or_else(|| NoAnswer("another word".into()))
+        .ok_or_else(|| NoAnswer(NoAnswer::ANOTHER_WORD.into()))
 }
 
 /// Only after the call is known to be for the lamp. Asking about spelling
@@ -454,12 +574,14 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
 
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
-/// `waited`: how long it had been each time the model said that they hadn't finished.
+/// `waited`: how long it had been each time the model said that they hadn't finished. `taken` is called as its service
+/// has the question.
 pub async fn finished(
     model: &dyn Model,
     heard: &Heard,
     waited: &[Duration],
     quiet: Duration,
+    taken: Taken,
 ) -> Result<bool, NoAnswer> {
     let told = told_at_a_pause(heard, waited, quiet);
     let (question, yes, no) = if waited.is_empty() {
@@ -468,16 +590,89 @@ pub async fn finished(
         (AT_A_LONGER_PAUSE, &["done", "ask"][..], "wait")
     };
     let ask = Ask::line(question.trim_end(), &told, Vec::new());
-    match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
+    let word = first_of(model.ask_telling(ask, taken)).await?;
+    match word.to_ascii_lowercase().as_str() {
         word if yes.contains(&word) => Ok(true),
         word if word == no => Ok(false),
-        _ => Err(NoAnswer("another word".into())),
+        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     }
+}
+
+/// Which of `words`, all that was heard since the lamp's name was said while somebody else spoke on, are the caller's: from
+/// the first up to, not with, the second number. None while no others' follow, or they haven't finished. `another_voice`: by
+/// the sound somebody else than the caller speaks by now. It is told only where it was heard: with it the model found the
+/// caller's last word in 34 of 48 rows, without it in 20, and told so of one voice alone it cut 4 of 62 short (hear-m2 on
+/// #12964, 26 Dec).
+pub async fn whose_words(
+    model: &dyn Model,
+    words: &[&str],
+    another_voice: bool,
+) -> Result<Option<(u16, u16)>, NoAnswer> {
+    #[derive(Deserialize)]
+    struct Answer {
+        theirs: String,
+        finished: bool,
+    }
+    let sound = if another_voice {
+        "By the sound, another voice goes on after theirs.\n"
+    } else {
+        ""
+    };
+    let heard = format!("{sound}Heard: \"{}\"", words.join(" "));
+    let ask = Ask::line(WHOSE_WORDS.trim_end(), &heard, Vec::new());
+    let mut pieces = model.ask(ask);
+    let mut text = String::new();
+    loop {
+        match pieces.recv().await {
+            Some(Piece::Text(more)) => text.push_str(&more),
+            Some(Piece::Done) => break,
+            Some(Piece::Calls(_)) => return Err(NoAnswer("a call".into())),
+            Some(Piece::Failed(why)) => return Err(NoAnswer(why)),
+            Some(Piece::UsageLimit(_)) => {
+                return Err(NoAnswer(crate::model::USAGE_LIMIT_WHY.into()));
+            }
+            None => return Err(NoAnswer("cut".into())),
+        }
+    }
+    let answer = text.find('{').zip(text.rfind('}'));
+    let answer = answer.and_then(|(from, to)| text.get(from..=to));
+    let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
+        .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
+    let (from, to) = where_they_stand(&answer.theirs, words)?;
+    if to == words.len() || !answer.finished {
+        return Ok(None);
+    }
+    Ok(u16::try_from(from).ok().zip(u16::try_from(to).ok()))
+}
+
+/// Where the `copied` words stand in `words`, by their letters and figures alone.
+fn where_they_stand(copied: &str, words: &[&str]) -> Result<(usize, usize), NoAnswer> {
+    let bare = |word: &str| -> String {
+        let kept = word.chars().filter(|c| c.is_alphanumeric());
+        kept.flat_map(char::to_lowercase).collect()
+    };
+    let copied: Vec<String> = copied.split_whitespace().map(bare).collect();
+    let copied: Vec<&String> = copied.iter().filter(|word| !word.is_empty()).collect();
+    // A mark that stands alone among them is nobody's word.
+    let all = words.iter().map(|word| bare(word)).enumerate();
+    let all: Vec<(usize, String)> = all.filter(|(_, word)| !word.is_empty()).collect();
+    let at = (all.windows(copied.len().max(1))).position(|these| {
+        these
+            .iter()
+            .map(|(_, word)| word)
+            .eq(copied.iter().copied())
+    });
+    let at = at.ok_or_else(|| NoAnswer("other words".into()))?;
+    let next = all.get(at + copied.len());
+    Ok((all[at].0, next.map_or(words.len(), |(next, _)| *next)))
 }
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
 pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
-    let mut pieces = model.ask(ask);
+    first_of(model.ask(ask)).await
+}
+
+async fn first_of(mut pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
@@ -490,10 +685,10 @@ pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAn
             Piece::Done => {
                 return match first_word(&text, true) {
                     Some(word) => Ok(word.to_owned()),
-                    None => Err(NoAnswer("nothing written".into())),
+                    None => Err(NoAnswer(NoAnswer::NOTHING_WRITTEN.into())),
                 };
             }
-            Piece::Calls(_) => return Err(NoAnswer("a call".into())),
+            Piece::Calls(_) => return Err(NoAnswer(NoAnswer::A_CALL.into())),
             Piece::Failed(why) => return Err(NoAnswer(why)),
             Piece::UsageLimit(_) => return Err(NoAnswer(crate::model::USAGE_LIMIT_WHY.into())),
         }
@@ -505,6 +700,7 @@ pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAn
 mod tests {
     use super::*;
     use crate::model::{End, Scripted, Turn};
+    use std::sync::Arc;
 
     fn voice(id: &str) -> Who {
         Who::Voice(id.into())
@@ -512,6 +708,7 @@ mod tests {
 
     fn before(ago_s: u64, who: Who, words: &str) -> Before {
         Before {
+            event: 0,
             ago_s,
             who,
             words: words.into(),
@@ -532,6 +729,57 @@ mod tests {
             person_sure: None,
             saying: None,
         }
+    }
+
+    /// The caller's words are found by their letters, wherever they begin. Words that weren't heard, or none, are no answer.
+    #[tokio::test]
+    async fn the_copied_words_are_found_where_they_stand() {
+        let heard = "line. Hey Lamp, who wrote Hamlet? - For a third day in a row.";
+        let words: Vec<&str> = heard.split_whitespace().collect();
+        let said = |theirs: &str, finished: bool| {
+            serde_json::json!({"theirs": theirs, "finished": finished}).to_string()
+        };
+        for (copied, theirs) in [
+            ("Hey Lamp, who wrote Hamlet?", Ok(Some((1, 7)))),
+            ("hey lamp who wrote hamlet", Ok(Some((1, 7)))),
+            ("line. Hey Lamp, who wrote Hamlet?", Ok(Some((0, 7)))),
+            (heard, Ok(None)),
+            (
+                "Hey Lamp, who wrote Hamlet? For a third day in a row.",
+                Ok(None),
+            ),
+            ("Hey Lamp, who wrote Macbeth?", Err("other words")),
+            ("", Err("other words")),
+        ] {
+            for another_voice in [true, false] {
+                let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
+                let answer = whose_words(&*model, &words, another_voice).await;
+                let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
+                assert_eq!(answer, theirs, "{copied}");
+                let asked = model.asked();
+                assert_eq!(asked[0].messages[0]["content"], WHOSE_WORDS.trim_end());
+                let told = asked[0].messages[1]["content"].to_string();
+                assert_eq!(told.contains("another voice goes on"), another_voice);
+            }
+        }
+        // They stopped in the middle of it, while others talk; or it isn't the answer that was asked for.
+        let midway = said("Hey Lamp, who wrote Hamlet?", false);
+        let fenced = format!(
+            "```json\n{}\n```",
+            said("Hey Lamp, who wrote Hamlet?", true)
+        );
+        for (text, theirs) in [
+            (midway.as_str(), Ok(None)),
+            (&fenced, Ok(Some((1, 7)))),
+            ("Hey Lamp, who wrote Hamlet?", Err("no answer it can read")),
+            ("}{", Err("no answer it can read")),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&[text])]);
+            let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
+            assert_eq!(whose_words(&*model, &words, true).await, theirs, "{text}");
+        }
+        let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
+        assert!(whose_words(&*cut, &words, true).await.is_err());
     }
 
     const S: u64 = 1_000_000;
@@ -566,6 +814,59 @@ mod tests {
             "face": face, "start_us": 100 * S, "words": "Can you call me back?",
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_voice_label_may_stay_the_same_or_change_whose_question_this_answers() {
+        let room = |voice, previous, near| {
+            let mut line = line(None);
+            line.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":voice})).unwrap();
+            let world = world(
+                look(1),
+                serde_json::json!([
+                    {"kind":"heard", "at_us":80*S, "ref":"l-1",
+                     "heard":{"faced":false,"words":"When?", "sound":{"for_ms":900,"voice":previous}}}
+                ]),
+            );
+            let mut heard = Heard::of(&line, 102 * S, &world).unwrap();
+            heard.sounds.nearly = Some(near);
+            (heard.room(&world), told(&heard))
+        };
+        let (first, question) = room(3, 1, 0.581);
+        for (voice, previous, score, same) in [
+            (4, 1, 0.584, true),
+            (1, 1, 0.581, false),
+            (3, 3, 0.581, false),
+            (3, 1, 0.59, false),
+        ] {
+            let (now, prompt) = room(voice, previous, score);
+            assert_eq!(question == prompt, same);
+            assert_eq!(first.still_applies(&now, voice == 3), same);
+        }
+    }
+
+    #[test]
+    fn only_the_link_between_voice_and_face_fell_out_of_view() {
+        let previous = world(
+            look(1),
+            serde_json::json!([
+                {"kind":"heard", "at_us":80*S, "ref":"l-1",
+                 "heard":{"faced":true, "face":"f1", "words":"When?", "sound":{"for_ms":900,"voice":3}}},
+                {"kind":"sudden_sound", "at_us":82*S}
+            ]),
+        );
+        let room = |voice, view: &WorldView| {
+            let mut line = line(None);
+            line.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":voice})).unwrap();
+            Heard::of(&line, 102 * S, view).unwrap().room(view)
+        };
+        let first = room(3, &previous);
+        let mut now = previous;
+        now.happened.as_mut().unwrap().entries.remove(0);
+        assert!(first.still_applies(&room(3, &now), true));
+        assert!(!first.still_applies(&room(4, &now), false));
     }
 
     fn look(faces: usize) -> serde_json::Value {
@@ -978,9 +1279,10 @@ mod tests {
             (then, &["lamp"][..], Err("another word")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
-            let said = finished(&*model, &logo(), waited, ms(1_100)).await;
+            let said = finished(&*model, &logo(), waited, ms(1_100), Arc::new(|| {})).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");
+            assert!(said.err().is_none_or(|why| why.in_reach()), "{pieces:?}");
             let asked = &model.asked()[0];
             let (question, silence) = match waited {
                 [] => (AT_A_PAUSE, ""),
@@ -990,6 +1292,13 @@ mod tests {
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn a_model_that_broke_off_is_out_of_reach() {
+        let model = Scripted::new(vec![Turn::says(&[]).ending(End::Failed)]);
+        let why = finished(&*model, &logo(), &[], Duration::ZERO, Arc::new(|| {})).await;
+        assert!(!why.unwrap_err().in_reach());
     }
 
     #[tokio::test]

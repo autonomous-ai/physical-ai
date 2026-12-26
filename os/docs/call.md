@@ -35,7 +35,7 @@ the detector missed: the bridge.
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |
-| `voice/line`, `robot/outcome` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
+| `voice/line`, `act/progress` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
 | `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
 | `hearing/heard` | up to when `pai-hear` has decided what is in a line and what in none, and the open one: whose a stop word was, or nobody's |
@@ -259,7 +259,8 @@ heard and the false calls over a day.
 The voice says the words so far of a line still open when whoever began it pauses (`hearing/line`'s
 `until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
-answer goes to the voice on `call/pause`: the line ends there, or stays open. After a "no" it is asked
+answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
+`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. After a "no" it is asked
 again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word

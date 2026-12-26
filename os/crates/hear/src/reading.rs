@@ -2,9 +2,10 @@
 //! doesn't answer. Every line that is over gets exactly one [`Told::Read`], so nobody waits for a time.
 use crate::{
     line::Read,
-    stream::{Said, Stream},
+    since_name::SinceName,
+    stream::{Said, Service, Stream},
     whole::Whole,
-    words::Words,
+    words::{Word, Words},
 };
 use std::time::Duration;
 use tokio::{
@@ -32,9 +33,20 @@ pub enum Sound {
     Called,
     /// They went on.
     Speaks,
+    /// The lamp was called while somebody else talks: from the sample at `from` on, each word is told with its time.
+    Beside {
+        from: usize,
+        service: Service,
+    },
     /// The line is over, its last speech at `spoke` seconds of its sound.
     Over {
         spoke: f64,
+    },
+    /// The line was over at `spoke` seconds of its sound: what came after is somebody else's. Its words are these, by the
+    /// better reader, or it is read whole.
+    Another {
+        spoke: f64,
+        words: Option<String>,
     },
 }
 
@@ -42,6 +54,8 @@ pub enum Sound {
 pub enum Told {
     /// The settled words so far.
     Grew(String),
+    /// Every word since the lamp's name with its time, those too that may still change.
+    SinceName(Vec<Word>),
     /// All that was said by the pause since then; none when there are no words, or speech to text didn't tell in time.
     Paused(u64, Option<String>),
     /// What a called line's second reading, begun at the pause since then, has of it, while they still pause. It goes with
@@ -122,6 +136,7 @@ pub async fn read(
     let mut pause: Option<(u64, Rest)> = None;
     // They are quiet since a pause all of whose words are here: these are the line's words.
     let mut said_all = false;
+    let mut since_name: Option<SinceName> = None;
     let spoke = loop {
         if called && let Some(since_us) = unread.take() {
             let (whole, sound) = (whole.clone(), sound.clone());
@@ -146,6 +161,21 @@ pub async fn read(
                 let taken = match next {
                     None => return None,
                     Some(Sound::Over { spoke }) => break spoke,
+                    Some(Sound::Another { spoke, words: theirs }) => {
+                        // As many samples as were said in that time.
+                        sound.truncate((spoke * 16_000.0) as usize);
+                        if let Some(theirs) = theirs {
+                            told(Told::Whole(Read::Words(theirs)));
+                            return Some((sound, Ahead::new()));
+                        }
+                        // What the live reading has is everybody's.
+                        (live, words, ahead) = (None, Words::default(), Ahead::new());
+                        break spoke;
+                    }
+                    Some(Sound::Beside { from, service }) => {
+                        since_name = Some(SinceName::new(service, from));
+                        true
+                    }
                     Some(Sound::Called) => {
                         called = true;
                         true
@@ -172,6 +202,9 @@ pub async fn read(
                     }
                     Some(Sound::Heard(samples)) => {
                         sound.extend_from_slice(&samples);
+                        if let Some(since_name) = &mut since_name {
+                            since_name.hears(&samples);
+                        }
                         live.as_mut().is_none_or(|live| live.hear(&samples))
                     }
                 };
@@ -179,6 +212,13 @@ pub async fn read(
                     told(broke(&mut live, "speech to text takes no more sound".into()));
                 }
             }
+            words = after_the_name(&mut since_name, &sound) => match words {
+                Some(words) => told(Told::SinceName(words)),
+                None => {
+                    since_name = None;
+                    told(Told::Broke("what followed the lamp's name isn't heard".into()));
+                }
+            },
             Some(read) = ahead.join_next(), if ahead_of.is_some() => {
                 if let Ok(read) = read {
                     if let (Some(since_us), Read::Words(words)) = (ahead_of, &read.0) {
@@ -265,6 +305,14 @@ pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) 
         Ok(Some(words)) => (Read::Words(words), None),
         Ok(None) => (Read::Nothing, None),
         Err(error) => (Read::Failed, Some(error.to_string())),
+    }
+}
+
+/// The words since the lamp's name, when there are more; none when they are heard no longer. Uncalled, never.
+async fn after_the_name(since_name: &mut Option<SinceName>, sound: &[i16]) -> Option<Vec<Word>> {
+    match since_name {
+        None => std::future::pending().await,
+        Some(since_name) => since_name.said(sound).await,
     }
 }
 

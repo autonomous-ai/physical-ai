@@ -281,7 +281,6 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         // pai-world takes a moment after every look, which moves what runs
         // out by age; so does the replay, after every message it takes.
         let _ = world.view(recv_us, quiet);
-        let _ = world.take_outcomes();
         let _ = world.take_events();
     }
     notices.apply(&mut world);

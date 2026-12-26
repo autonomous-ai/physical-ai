@@ -530,6 +530,7 @@ impl TurnDetector {
             pai_msgs::Finished::Yes => Some(true),
             pai_msgs::Finished::No => Some(false),
             pai_msgs::Finished::NotKnown => None,
+            pai_msgs::Finished::Asked => return,
         };
     }
 

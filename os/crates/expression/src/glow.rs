@@ -131,7 +131,6 @@ pub(crate) fn ask(
         said_us: None,
         caller: None,
         task: None,
-        work: None,
     }
 }
 

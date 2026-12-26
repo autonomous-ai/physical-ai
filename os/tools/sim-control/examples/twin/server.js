@@ -585,7 +585,7 @@ wss.on('connection', (page) => {
   readLimits();
   // A frame over the cap (or a broken one) closes that page's socket; it must not end the twin.
   page.on('error', () => page.terminate());
-  // `voice`: whether a real pai-voice runs behind the page's speaker (`--real-voice`); without it the lamp has no voice of its own to play there.
+  // `voice`: whether the lamp's voice runs behind the page's speaker (`--real-voice`); without it the lamp has no voice of its own to play there.
   if (audioBridge) page.send(JSON.stringify({ type: 'page_audio', available: true, voice: options['page-audio-voice'] !== 'no' }));
   if (last) page.send(JSON.stringify({ type: 'state', state: last }));
   if (limits) page.send(JSON.stringify({ type: 'limits', joints: limits }));

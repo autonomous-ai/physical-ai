@@ -132,24 +132,21 @@ microphone (R6 to R8), and asks the body only for named moves, which the body bo
 
 ## Long work: started on the asking
 
-The mind hands work to the lamp's agent through the action layer (`act/ask`; `pai-act` alone asks
-`pai-tasks`: `docs/act.md`, "Work for the agent"), only when it is given a place for it
-(`Mind::with_tasks`; `pai-mind` always is). `start_agent_task {task, on?}` starts it for the line that
-asks: the asking is the yes (contract 0.269). The model is told that it has begun and where, or why it
-hasn't, and words it in its next round. A program's note is never offered it, and one that calls it
-anyway starts nothing.
+The mind asks `pai-tasks` for work and for a skill by the same one message, `tasks/request` (contract
+0.217), only when it is given a place for it (`Mind::with_tasks`; `pai-mind` always is).
+`start_agent_task {task, on?}` starts it for the line that asks: the asking is the yes (contract 0.269).
+A program's note is never offered it, and one that calls it anyway starts nothing.
 
 **The ask** has the act's id (`<decision>-a<n>`, carrying the process's start tag, so a restarted
-mind never reuses one), the line it answers as its cause, and `asked_by` that line when the person
-asked. The work goes whole in `work`. The answer is waited for as long as `pai-act` takes at most,
-and one ask's limit more.
+mind never reuses one) and the line it answers as its cause. The id is the work's number, so asking
+again under it never starts it twice. `src/outcomes.rs` waits for what comes of it: `tasks/progress`
+names the ask (begun, and where, unless it waits its turn), or its end says why it didn't begin. If `pai-tasks` began again after
+the ask and has no such work, it is asked again. If neither is known in time, the model is told just
+that, and is told of the work once it is on `tasks/progress`.
 
-pai-tasks ends every `tasks/run` goal with one `robot/outcome` (`who: "tasks"`, `what: "run"`,
-`ask` the goal's call id, `cause` the confirm's): refused is `dropped` with its code, then `did`, `cut` or
-`failed` as the task ends (`crates/tasks/src/runtime/bus_tasks.rs`). An owner's `uncertain` or
-`storage` on a confirm is `failed`, `uncertain`, as `actions/done` tells it; so is a confirm the
-owner committed whose goal could not then be taken. pai-world's bridge does not cover these: it
-reads `actions/done`, which only pai-tasks' socket requests publish.
+pai-tasks ends every ask with one end on `act/progress` (`who: "tasks"`, `what: "run"`, `ask` its id,
+`cause` its line): refused is `dropped` with its code, then `did`, `cut` or `failed` as the task ends
+(`crates/tasks/src/runtime/bus_tasks.rs`).
 
 ## The model
 

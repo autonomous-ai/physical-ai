@@ -1,7 +1,7 @@
 # Short noises right after a question (the PM on #12831, 25 Dec 18:03: 13 of 66 answers were held, as a sound began before they were
 # heard): one is over before the answer is ready, one goes on as it gets ready. Neither has a word in it, so the answer comes all
 # the same, whole and at once, with its nod. This holds `pai-mind` and `pai-act` to it; the voice here is a stand-in, so what
-# `pai-voice` itself holds back is for its own tests. Run it with `pai-sim run DIR --brain --mind-script answer-noise.model.json`.
+# `pai-speak` itself holds back is for its own tests. Run it with `pai-sim run DIR --brain --mind-script answer-noise.model.json`.
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, what is the capital of Peru?

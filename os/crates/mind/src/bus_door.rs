@@ -425,7 +425,8 @@ impl SaidLately {
             began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
-            let end = message.parse::<pai_msgs::RobotOutcome>().ok();
+            let act = message.parse::<pai_msgs::ActProgress>().ok();
+            let end = act.and_then(|act| act.end());
             let of_words = |end: &pai_msgs::RobotOutcome| {
                 end.who == pai_msgs::Actor::Voice && end.outcome == pai_msgs::Went::Cut
             };
@@ -590,38 +591,33 @@ impl Reads for Care {
     }
 }
 
-/// Where the sentence that sounds now ends, by `voice/playout` and `voice/sentence`. Each is taken as
+/// Where the sentence that sounds now ends, by `speaker/played` and `voice/saying`. Each is taken as
 /// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
 fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
-    use pai_msgs::{VoicePlayout, VoiceSentence};
+    use pai_msgs::{SpeakerPlayed, VoiceSaying};
     let sounds: Arc<Mutex<crate::sounding::Sounding>> = Arc::default();
     let on = |topic: &str, kind: &str| {
         let read = bus.subscribe_typed(topic, "mind", kind);
         read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
             .ok()
     };
-    if let Some(plays) = on(VoicePlayout::TOPIC, VoicePlayout::TYPE) {
-        keep(
-            plays,
-            "mind-playout",
-            Arc::clone(&sounds),
-            |sounds, told| {
-                let piece = told.parse::<VoicePlayout>().ok();
-                if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
-                    && let Ok(mut sounds) = sounds.lock()
-                {
-                    sounds.plays(&piece, told.gap);
-                }
-            },
-        );
+    if let Some(plays) = on(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE) {
+        keep(plays, "mind-played", Arc::clone(&sounds), |sounds, told| {
+            let piece = told.parse::<SpeakerPlayed>().ok();
+            if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
+                && let Ok(mut sounds) = sounds.lock()
+            {
+                sounds.plays(piece);
+            }
+        });
     }
-    if let Some(sentences) = on(VoiceSentence::TOPIC, VoiceSentence::TYPE) {
+    if let Some(sentences) = on(VoiceSaying::TOPIC, VoiceSaying::TYPE) {
         keep(
             sentences,
-            "mind-sentences",
+            "mind-saying",
             Arc::clone(&sounds),
             |sounds, told| {
-                let one = told.parse::<VoiceSentence>().ok();
+                let one = told.parse::<VoiceSaying>().ok();
                 if let Some(one) = one.filter(|one| one.check().is_ok())
                     && let Ok(mut sounds) = sounds.lock()
                 {
@@ -1135,6 +1131,15 @@ impl Senses for BusSenses {
         self.library.now()
     }
 
+    fn may_say(&self) -> pai_msgs::GateMaySay {
+        use pai_msgs::{GateMaySay, MaySay};
+        let gate = self.bus.latest(GateMaySay::TOPIC).ok().flatten();
+        gate.filter(|said| !said.expired)
+            .and_then(|said| said.parse::<GateMaySay>().ok())
+            .filter(|may| may.check().is_ok())
+            .unwrap_or_else(|| GateMaySay::of(MaySay::Nothing))
+    }
+
     fn open(&self) -> bool {
         use pai_msgs::GateSenses;
         let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
@@ -1627,7 +1632,9 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone(),
+                // In the model's own words, for a move the lamp may not have. No code, it is left out
+                // here, and the decision isn't lost with it: nobody would hear that it answered.
+                setting: act.setting.clone().filter(|set| pai_msgs::is_code(set)),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

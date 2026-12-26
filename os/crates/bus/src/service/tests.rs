@@ -920,6 +920,37 @@ fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table
     assert!(ended.join().unwrap().is_err());
 }
 
+/// One process that stands in for two parts (a scene that sets a reminder, as the voice, and presses the button, as the
+/// controls) is answered as either, whichever row came first, and its request says the part the server takes.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_one_that_stands_for_two_parts_is_answered_as_each() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-second.service", "pai")];
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server = Server::bind(&root.0, NAME, TY, "memory", PART).unwrap();
+    let me = std::process::id();
+    table
+        .started(me, "pai-sim-table-first.service", "pai")
+        .unwrap();
+    let refused = call(root.client(false), "as the first");
+    assert!(server.recv(WAIT).unwrap().is_none(), "not one it takes");
+    assert!(refused.join().unwrap().is_err());
+    table
+        .standing_in_too(me, "pai-sim-table-second.service", "pai")
+        .unwrap();
+    let answered = call(root.client(false), "as the second");
+    let request = server.recv(WAIT).unwrap().expect("the second part's call");
+    assert_eq!(
+        request.caller.unit.as_deref(),
+        Some("pai-sim-table-second.service")
+    );
+    server.reply(request, Ok(json!(42))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(42));
+}
+
 /// On the virtual lamp a checked public call (`body/move`) says its caller's
 /// unit too, with no kernel to name it off Linux and another caller's reply
 /// socket beside it; a pid the table doesn't name is refused.
@@ -1033,4 +1064,38 @@ fn a_caller_whose_queue_is_full_of_others_answers_gets_its_own() {
         idle.call("own", &json!("own"), WAIT).unwrap();
         stop.store(true, Ordering::Relaxed);
     });
+}
+
+/// A private answer goes to its caller alone, so nobody publishes to the others: the main test lamp's
+/// `act/ask/reply` had some 40 readers of processes long gone (#12964).
+#[test]
+fn a_private_service_clears_the_callers_that_were_killed() {
+    let root = Root::new();
+    let mut server = root.server(true);
+    let callers = root.0.root().join(NAME).join("reply/subs");
+    let (asks, silent) = (root.client(true), root.client(true));
+    let killed = |n: u32| {
+        let left = callers.join(format!("rpc.{n}.boot.sock"));
+        drop(std::os::unix::net::UnixDatagram::bind(&left).unwrap());
+        left
+    };
+    let before = killed(4_000_001);
+    // One that is about to come, before its name is whole.
+    let coming = callers.join("rpc.4000003.boot.new");
+    drop(std::os::unix::net::UnixDatagram::bind(&coming).unwrap());
+    let calling = call(asks, "a");
+    let request = server.recv(WAIT).unwrap().unwrap();
+    assert!(!before.exists() && coming.exists());
+    let there = fs::read_dir(&callers).unwrap().count();
+    assert_eq!(there, 3, "both callers stay, and the one that comes");
+    server.reply(request, Ok(json!(1))).unwrap();
+    assert_eq!(calling.join().unwrap().unwrap(), json!(1));
+
+    // One killed later goes with the next caller's first ask.
+    let later = killed(4_000_002);
+    let calling = call(silent, "b");
+    let request = server.recv(WAIT).unwrap().unwrap();
+    assert!(!later.exists());
+    server.reply(request, Ok(json!(2))).unwrap();
+    assert_eq!(calling.join().unwrap().unwrap(), json!(2));
 }

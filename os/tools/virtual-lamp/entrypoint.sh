@@ -39,12 +39,11 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" OPENBLAS_NUM_THREADS="${OPENBLAS_
 nice=(--render-nice 19)
 for arg in "$@"; do case "$arg" in --render-nice|--render-nice=*) nice=() ;; esac; done
 # The lamp's memory (what it keeps from one day to the next), when a folder is mounted at /memory (tools/virtual-lamp-docker.sh mounts ~/.lampos-virtual/memory, 0700):
-# the product's own pai-memory service runs here unmodified, with the product unit's flags (deploy/product/pai-memory.service), its records in /memory; the voice
-# is told where its socket is (pai-sim reads these two and sets the product's PAI_MEMORY_* switches for the voice, real_voice.rs `memory_environment`).
+# the product's own pai-memory service runs here unmodified, with the product unit's flags (deploy/product/pai-memory.service), its records in /memory.
 MEM=/memory
 if [ -d "$MEM" ] && [ -w "$MEM" ]; then
   mkdir -p -m 700 "$PRIV/mem"
-  export PAI_SIM_MEMORY_SOCKET="$PRIV/mem/memory.sock" PAI_SIM_MEMORY_DIR="$MEM"
+  MEMORY_SOCKET="$PRIV/mem/memory.sock"
 fi
 # `--body mujoco` (virtual-lamp-docker.sh --body mujoco): the MuJoCo body, with the python the image keeps for it.
 body=()
@@ -64,12 +63,12 @@ if [ "${#body[@]}" -gt 0 ]; then
 else
   echo "lamp-container: the camera stays closed on the plain body (a container has no camera device): start with --body mujoco for the lamp's head camera" >&2
 fi
-# The real voice (the second route a product lamp runs, on the team's one relay key): the BROWSER is the microphone and the speaker
+# The lamp's voice (on the team's one relay key): the BROWSER is the microphone and the speaker
 # (--page-audio: a container has neither), the key comes from the mounted keys folder (pai-sim keys set relay), and with no key pai-sim
 # says so in one line and the stand-in voice answers. No host sound device here: --no-speaker.
 voice=(--no-speaker)
 voice+=(--page-audio --controls --real-voice=second)
-# The voice's same-voice check (CAM++, as the product's unit sets it) fetches its model once: into the launcher's mounted folder, so it stays.
+# The eyes' models (`--faces`) are fetched once: into the launcher's mounted folder, so they stay.
 if [ -d /models ] && [ -w /models ]; then voice+=(--models /models); fi
 # The real pai-skills and pai-schedule (started below): pai-sim sets the voice's skills and schedule switches only then.
 if [ -x /usr/local/bin/pai-skills ] && [ -x /usr/local/bin/pai-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
@@ -309,9 +308,9 @@ if [ "$runsteps" = yes ]; then
 fi
 # pai-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
 # in `shadow`, a recall fused, the correction pull, about_me's 24 lines and its fact and thread lines on, as the unit has them. Not given here: --forget-socket/--forget-group pai (the app's narrow forget socket, a group this container has not).
-if [ -n "${PAI_SIM_MEMORY_SOCKET:-}" ]; then
+if [ -n "${MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( part pai-memory --dir "$MEM" --socket "$PAI_SIM_MEMORY_SOCKET" --owner-file "$PRIV/owner" --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 ) &
+  ( part pai-memory --dir "$MEM" --socket "$MEMORY_SOCKET" --owner-file "$PRIV/owner" --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 ) &
   MEMPID=$!
 fi
 # The developer kit's door (sdk/bridge: `pai` and `import pai`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer

@@ -2,7 +2,7 @@
 //! (`pai-sim run DIR --ring-film`): every frame that differs from the one
 //! before goes to `DIR/ring-film.jsonl`, for a film of the scene.
 //!
-//! The pixels come from the face `pai-voice` draws (`pai_ring_loop::ring_face`),
+//! The pixels come from the face `pai-light` draws (`pai_ring_loop::ring_face`),
 //! told what the ring's own loop tells it: the light `ring.rs` settled, its
 //! pattern, its ease and its pixels, the mood's breath and feeling, and what
 //! the voice is doing. `DIR/ring.json` stays the stand-in's plain view.
@@ -27,7 +27,7 @@ use std::time::Duration;
 
 /// The file in the lamp's folder.
 pub const FILE: &str = "ring-film.jsonl";
-/// The brightest a channel may be: the product's own (`--ring-channel-ceiling` in `pai-voice.service`; a test holds
+/// The brightest a channel may be: the product's own (`--draws` in `pai-light.service`; a test holds
 /// the two together). `ring.json` goes up to 120.
 const CEILING: u8 = 30;
 /// How long a voice's loudness is said for (`VoiceLevel`'s declaration).
@@ -203,10 +203,10 @@ mod tests {
 
     #[test]
     fn the_ceiling_is_the_products() {
-        let unit = include_str!("../../../crates/voice/pai-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-light.service");
         let said = unit
             .split_whitespace()
-            .skip_while(|word| *word != "--ring-channel-ceiling")
+            .skip_while(|word| *word != "--draws")
             .nth(1);
         assert_eq!(said, Some(CEILING.to_string().as_str()));
     }

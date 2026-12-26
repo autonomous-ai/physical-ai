@@ -8,8 +8,8 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision, Online,
-    RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest,
+    ActProgress, ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision,
+    Online, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest,
     ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
@@ -334,8 +334,11 @@ fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) -> Option<stream::D
 fn ask_start(starts: &mut Publisher, now: u64, start: &TasksRequest) -> Option<stream::Did> {
     let checked = start.check().map_err(|why| why.to_string());
     let error = ask(starts, TasksRequest::READER, now, checked, start).err()?;
-    let (topic, skill) = (TasksRequest::TOPIC, &start.skill);
-    Some(lost(topic, now, &start.id, skill, &error))
+    let (topic, what) = (
+        TasksRequest::TOPIC,
+        start.skill.as_ref().unwrap_or(&start.words),
+    );
+    Some(lost(topic, now, &start.id, what, &error))
 }
 
 /// Publishes `what` once it is `checked`; an error too when `reader`, the one that carries it out, took
@@ -432,10 +435,17 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         quiet::UNSAID => Some(
             "not said: they had heard it from you already, or it no longer fitted what was going on",
         ),
-        quiet::SUPERSEDED => Some("not said: they spoke first"),
+        quiet::THE_TALKS => Some("not said, your voice answered them"),
+        // Before its voice had the words, or while they waited there for their turn.
+        quiet::SUPERSEDED | "user_interrupted" => {
+            Some("they spoke first, so it wasn't said, and they haven't heard it")
+        }
         quiet::ON_A_CALL => Some("not said: they are on the phone"),
         // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
         "others_are_talking" => Some("not said: they are talking with each other"),
+        quiet::ASKED_BEFORE => {
+            Some("not said: you have brought this up before, and they left it open")
+        }
         _ => None,
     }
 }
@@ -447,6 +457,10 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
+        return;
+    }
+    // An end can be told twice (contract 0.336), and it is one act.
+    if fresh.did.iter().any(|did| did.ask == outcome.ask) {
         return;
     }
     let mut went = named(&outcome.outcome);
@@ -786,7 +800,8 @@ fn run(args: Args) -> Result<(), String> {
     // The routines on the person's page (the night's tidy's `## Routines`), so each moment can say
     // which is due now; they follow the page as memory gives it again.
     let mut routines = first_day.routines.clone();
-    let mut asked = first_day.timed.clone();
+    // The newest that memory answered with: what was asked for a time, and what is told alone.
+    let mut newest_day = first_day.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
     type Skills = Result<Listed, String>;
     let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
@@ -845,7 +860,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut sign_ins = subscribe(TaskSignIn::TOPIC, TaskSignIn::TYPE)?;
     let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
-    let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    let mut went = pai_ipc::act_ends::subscribe(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", ActProgress::TOPIC))?;
     // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
     let mut stops = pai_thought::stops::listen(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
@@ -1048,9 +1064,10 @@ fn run(args: Args) -> Result<(), String> {
             {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
             }
-            for message in take(&mut outcomes) {
-                if let Ok(outcome) = message.parse::<RobotOutcome>()
-                    && outcome.check().is_ok()
+            for message in take(&mut went) {
+                if let Ok(act) = message.parse::<ActProgress>()
+                    && act.check().is_ok()
+                    && let Some(outcome) = act.end()
                 {
                     let heard = outcome.heard_when_cut();
                     fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
@@ -1113,7 +1130,7 @@ fn run(args: Args) -> Result<(), String> {
                 pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
                 routines.clone_from(&day.routines);
-                asked.clone_from(&day.timed);
+                newest_day.clone_from(&day);
                 // An ask under way began before the forget: its answer is never used.
                 if let Some((_, old)) = asking.take() {
                     old.abort();
@@ -1154,7 +1171,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             // The newest count heard: one that isn't had is asked for now, and so is a list of which
             // something was asked for a time that is over by now.
-            let asked_ends = pai_thought::day::one_ended(&asked, pai_mind::clock::wall_ms());
+            let asked_ends = newest_day.one_ended(pai_mind::clock::wall_ms());
             if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
                 && asking.is_none()
                 && (pages_had.moved(&mark) || asked_ends)
@@ -1170,7 +1187,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(day) = finished.await {
                     if day.answered {
                         pages_had.has(mark);
-                        asked.clone_from(&day.timed);
+                        newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
                     }
                     // The first answer is said, pages or none, so a journal shows that memory
@@ -1301,7 +1318,7 @@ fn run(args: Args) -> Result<(), String> {
                 moments.came(&id, came);
             }
             let wall = pai_mind::clock::wall_ms();
-            view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
+            view.asked = pai_thought::day::holds(&newest_day.timed, zone.as_ref(), wall);
             view.kept = moments.told(now);
             view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())
@@ -1331,7 +1348,10 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
             }
-            stream.may_pick(&skills_told.on, day_told.as_deref());
+            // With nobody there, what each of them asked holds too: it names a skill and says nothing.
+            let day_alone = view.nobody_here.then(|| newest_day.told_alone());
+            let day_now = day_alone.as_ref().unwrap_or(&day_told);
+            stream.may_pick(&skills_told.on, day_now.as_deref());
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
@@ -1792,10 +1812,21 @@ mod tests {
                 "already_said",
                 "not said: they had heard it from you already",
             ),
-            ("superseded", "not said: they spoke first"),
+            (
+                "superseded",
+                "they spoke first, so it wasn't said, and they haven't heard it",
+            ),
+            (
+                "user_interrupted",
+                "they spoke first, so it wasn't said, and they haven't heard it",
+            ),
             (
                 "others_are_talking",
                 "not said: they are talking with each other",
+            ),
+            (
+                "asked_before",
+                "not said: you have brought this up before, and they left it open",
             ),
             ("on_a_call", "not said: they are on the phone"),
             ("late", "dropped, late, your ask"),
@@ -1814,7 +1845,11 @@ mod tests {
         }))
         .unwrap();
         danced.check().unwrap();
-        outcome_told(&danced, "run", 9, &mut fresh);
+        // Told twice, it was done once.
+        for _ in 0..2 {
+            outcome_told(&danced, "run", 9, &mut fresh);
+        }
+        assert_eq!(fresh.did.len(), 8);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

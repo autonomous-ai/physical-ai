@@ -641,6 +641,7 @@ mod tests {
                 id: id.into(),
                 at,
                 voice: None,
+                holds: false,
             };
             Ok(ChatEvent::Mark("line-7".into(), mark))
         };
@@ -715,6 +716,7 @@ mod tests {
             id: "m1".into(),
             at: 13,
             voice: Some("whispers".into()),
+            holds: false,
         };
         let events = [
             Ok(ChatEvent::Text("Come closer. ".into())),

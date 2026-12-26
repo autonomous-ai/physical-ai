@@ -7,6 +7,7 @@ fn mark(id: &str, at: u32) -> WordMark {
         id: id.into(),
         at,
         voice: None,
+        holds: false,
     }
 }
 

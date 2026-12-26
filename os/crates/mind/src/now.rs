@@ -4,6 +4,12 @@
 use pai_msgs::{DeskWork, PostureRegion};
 use serde_json::Value;
 
+/// The sensor's comparison, in the same words for the talk, thinking and skill question.
+pub fn dust_comparison(times: f64) -> String {
+    let mark = pai_msgs::AirDust::DUSTY_ABOVE;
+    format!("about {times:.1} times the {mark} µg/m³ mark")
+}
+
 /// The base heats up. Keep its two measurements separate from the room's air in
 /// both models' pictures. Only `pai-air` knows the bands (contract 0.362).
 pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
@@ -20,10 +26,9 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
         air.insert("stuffiness_from_co2".into(), stuffiness);
     }
     if let Some(times) = air.remove("pm2_5_times_dust_mark").and_then(|v| v.as_f64()) {
-        let mark = pai_msgs::AirDust::DUSTY_ABOVE;
         air.insert(
             "pm2_5_vs_dust_mark".into(),
-            Value::from(format!("about {times:.1} times the {mark} µg/m³ mark")),
+            Value::from(dust_comparison(times)),
         );
     }
     if air.contains_key("dust") {
@@ -287,6 +292,9 @@ impl Now {
                 pai_msgs::TurnState::Speaking => Some("is speaking"),
                 pai_msgs::TurnState::Pausing => Some("has paused in the middle of speaking"),
                 pai_msgs::TurnState::Resumed => Some("is speaking again after a pause"),
+                pai_msgs::TurnState::GoesOn => {
+                    Some("else, who was talking before, goes on talking")
+                }
                 pai_msgs::TurnState::Ended => None,
             };
             if let Some(what) = what {
@@ -306,14 +314,17 @@ impl Now {
         let its_own =
             |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
         if waits {
-            let needs = match self.unwell.iter().find(|one| its_own(one)) {
-                Some(body) => format!("What you need, as you would say it: {}", body.says),
-                None => {
-                    "What you need is somebody who sets you upright with their hands.".to_owned()
-                }
+            // Not that it fell, which it may not have, nor a help that the body didn't name: a hand can't
+            // stand up a lamp without its setup.
+            let why = match self.unwell.iter().find(|one| its_own(one)) {
+                Some(body) => format!(
+                    "What is wrong with you and what you need, as you would say it: {}",
+                    body.says
+                ),
+                None => "You don't yet know why or how someone can help.".to_owned(),
             };
             text.push_str(&format!(
-                "Your body lies as it fell or was left. You can't get up or move by yourself. {needs}\n"
+                "Your body is waiting for help. You can't get up or move by yourself. {why}\n"
             ));
         } else if let Some(posture) = &self.posture {
             text.push_str(&format!(

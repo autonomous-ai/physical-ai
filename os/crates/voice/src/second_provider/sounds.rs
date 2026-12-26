@@ -88,6 +88,7 @@ mod tests {
             id: format!("m{at}"),
             at,
             voice: voice.map(str::to_owned),
+            holds: false,
         }
     }
 

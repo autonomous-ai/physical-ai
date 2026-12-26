@@ -9,7 +9,7 @@
 //! - **try:** the first Try line run while the page is open: the light
 //!   turned on or to another colour since the page opened (`light/state`,
 //!   `how: "turn_blue"` for blue, else `"light"`), or a dance of the
-//!   library played to its end since (`robot/outcome`, `how: "dance"`). The lamp says [`TRY_COLOUR`]
+//!   library played to its end since (`act/progress`, `how: "dance"`). The lamp says [`TRY_COLOUR`]
 //!   with the colour set ([`COLOUR_NAMES`]), else [`TRY_DONE`], and the
 //!   page is done, once. A turn said to the lamp (`call/verdict`, open)
 //!   with no light change [`NUDGE_WAIT`] after it gets [`TRY_NUDGE`], once
@@ -35,7 +35,7 @@
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
 use pai_ipc::speak::{self, Line, Says};
-use pai_msgs::{ActNow, CallVerdict, Light, MindHearRequest, RobotOutcome, Went};
+use pai_msgs::{ActNow, ActProgress, ActStatus, CallVerdict, Light, MindHearRequest};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -130,7 +130,7 @@ pub type Key = (String, u64);
 pub struct Seen<'a> {
     /// `light/state`.
     pub light: Option<&'a Light>,
-    /// The last dance `robot/outcome` said played to its end.
+    /// The last dance `act/progress` said was played to its end.
     pub danced: Option<&'a Key>,
     /// `call/verdict`'s last line for the lamp.
     pub turn: Option<&'a Key>,
@@ -158,9 +158,7 @@ impl Heard {
     /// again on the next tick.
     fn listen(&mut self, bus: &pai_bus::Bus) {
         if self.acts.is_none() {
-            self.acts = bus
-                .subscribe_typed(RobotOutcome::TOPIC, ACTS_NAME, RobotOutcome::TYPE)
-                .ok();
+            self.acts = pai_ipc::act_ends::subscribe(bus, ACTS_NAME).ok();
         }
         if self.turns.is_none() {
             self.turns = bus
@@ -173,8 +171,9 @@ impl Heard {
     fn take_in(&mut self) {
         if let Some(acts) = self.acts.as_mut() {
             while let Ok(Some(message)) = acts.recv(Duration::ZERO) {
-                if message.parse::<RobotOutcome>().is_ok_and(|end| {
-                    end.outcome == Went::Did && end.what.strip_prefix("act.").is_some_and(is_dance)
+                if message.parse::<ActProgress>().is_ok_and(|act| {
+                    act.status == ActStatus::Done
+                        && act.what.strip_prefix("act.").is_some_and(is_dance)
                 }) {
                     self.danced = Some((message.header.boot.clone(), message.header.seq));
                 }
@@ -651,22 +650,22 @@ mod tests {
     }
 
     /// On a real bus, which keeps no last value of an end or a turn: a dance played to its end after
-    /// the page opened does it. One from before it, one cut short, a move that is no dance and a
-    /// skill's run don't. The nudge owed to the turn that asked for the dance isn't said over it.
+    /// the page opened does it. One from before it, one that only began or was cut short,
+    /// and a move that is no dance don't. The nudge owed to the turn that asked for the dance isn't said over it.
     #[test]
     fn try_hears_a_dance_on_the_bus_and_holds_its_nudge() {
         let folder = tempfile::tempdir().unwrap();
         let bus = pai_bus::Bus::new(folder.path()).unwrap();
         let ends = || {
-            bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
+            bus.publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
                 .unwrap()
         };
-        let end = |ends: &mut pai_bus::Publisher, what: &str, outcome: &str| {
-            let end = json!({"ask": "a1", "who": "body", "what": what, "outcome": outcome,
+        let end = |ends: &mut pai_bus::Publisher, what: &str, status: &str| {
+            let end = json!({"id": "a1", "kind": "move", "what": what, "status": status,
                 "at_us": 1, "took_ms": 1});
             ends.publish_json(1, &end).unwrap();
         };
-        end(&mut ends(), "act.music_waltz", "did");
+        end(&mut ends(), "act.music_waltz", "done");
         let warm = light(true, "warm");
         let mut pages = Pages::default();
         pages
@@ -695,17 +694,18 @@ mod tests {
         assert!(heard_at.is_some(), "the answered turn was not heard");
         *heard_at = Instant::now().checked_sub(NUDGE_WAIT);
         assert!(pages.due(Some(&warm), Some(&bus)).is_none());
-        for (what, outcome) in [
-            ("act.music_jazz", "cut"),
-            ("act.greeting", "did"),
-            ("act.light_show_music", "did"),
-            ("run.music_sway", "did"),
+        for (what, status) in [
+            ("act.music_jazz", "started"),
+            ("act.music_jazz", "stopped"),
+            ("act.greeting", "done"),
+            ("act.light_show_music", "done"),
+            ("move.music_sway", "done"),
         ] {
-            end(&mut ends, what, outcome);
+            end(&mut ends, what, status);
             assert!(pages.due(Some(&warm), Some(&bus)).is_none(), "{what}");
         }
 
-        end(&mut ends, "act.music_jazz", "did");
+        end(&mut ends, "act.music_jazz", "done");
         assert_eq!(
             pages.due(Some(&warm), Some(&bus)),
             Some((
@@ -714,7 +714,7 @@ mod tests {
             ))
         );
         // The page over, it listens no more.
-        assert!(bus.subscribers(RobotOutcome::TOPIC).unwrap().is_empty());
+        assert!(bus.subscribers(ActProgress::TOPIC).unwrap().is_empty());
         assert!(bus.subscribers(CallVerdict::TOPIC).unwrap().is_empty());
     }
 

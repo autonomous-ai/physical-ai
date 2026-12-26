@@ -2931,7 +2931,7 @@ const TEMPERATURE_JUMP: u8 = 3;
 /// (`TEMPERATURE_FLAP_AGREE`, within `TEMPERATURE_SETTLE` and within
 /// `TEMPERATURE_FLAP_READS`), the joint is judged on the
 /// higher of it and the good one (`Bus::judge_temperatures`), the cautious
-/// side for heat; a lone flap is a bad read, as on pai-voice. 10 takes in
+/// side for heat; a lone flap is a bad read. 10 takes in
 /// twice lamp-4ace's flap and is still far from the
 /// glitches of 60 to 150 from under 58 that lamp-52e6 reads.
 const TEMPERATURE_FLAP: u8 = 10;
@@ -3536,8 +3536,8 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
                 // unreadable stop: it holds the heat streak as a replaced
                 // read does, is judged on the higher of it and the good one,
                 // and the good reads after it on it too. A lone flap, noise
-                // or a glitch within the window, is a bad read as on
-                // pai-voice, so noise around a good one still ends the run.
+                // or a glitch within the window, is a bad read,
+                // so noise around a good one still ends the run.
                 let agreed = match self.flap[index] {
                     Some((last, agreed, _)) if read.abs_diff(last) <= TEMPERATURE_SETTLE => {
                         agreed.saturating_add(1)

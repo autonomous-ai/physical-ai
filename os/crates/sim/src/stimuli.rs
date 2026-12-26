@@ -265,6 +265,30 @@ fn tap(contact: u64, now_us: u64) -> TouchEvent {
     }
 }
 
+/// A hand laid on the head, as the real controls tell it at once: a stop for a lamp that speaks.
+pub(crate) fn laid_on(contact: u64, sequence: u64, now_us: u64) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(sequence, now_us),
+        gesture: TouchGesture::Touch,
+        when_speaking: TouchIntent::Stop,
+        when_quiet: TouchIntent::Notice,
+        when_asleep: None,
+        released_us: None,
+        active_mask: 1,
+        active_names: vec!["head".to_owned()],
+        ..tap(contact, now_us)
+    }
+}
+
+/// The same hand let go again, soon enough to be a tap.
+pub(crate) fn let_go(laid: &TouchEvent, sequence: u64, now_us: u64) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(sequence, now_us),
+        began_us: laid.began_us,
+        ..tap(laid.contact_id, now_us)
+    }
+}
+
 /// A pet just told apart: three swaps in its first 800 ms.
 fn pet(contact: u64, now_us: u64) -> HeadPet {
     HeadPet {

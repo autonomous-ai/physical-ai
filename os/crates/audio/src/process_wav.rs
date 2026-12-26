@@ -1,8 +1,8 @@
-//! One WAV through the processor the voice gives mic2 (#5540), offline.
+//! One WAV through the processor `pai-sound` gives mic2 (#5540), offline.
 //!
-//! The processor is built as `pai-voice`'s capture worker builds it
-//! (`EchoProcessor::with_reference(noise_suppression, Reference::AsGiven)`,
-//! the linear output kept only when asked). There is no speaker here, so its
+//! The processor is
+//! `EchoProcessor::with_reference(noise_suppression, Reference::AsGiven)`,
+//! the linear output kept only when asked. There is no speaker here, so its
 //! render reference is silence: two silent blocks as the speaker's prime,
 //! then one silent 10 ms render block before each 10 ms capture block, the
 //! render ahead of the capture as with the fixed margin. Nothing else stands

@@ -733,9 +733,9 @@ impl Drop for RealWorld {
 /// all that the lamp does because of it if it `answers`: each topic and message, in its order.
 async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
-        ActNow, ActProgress, ActRequest, ActTurn, GateHold, HearingLine, HearingTurn, MindDecision,
-        MindTurn, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow,
-        VoicePhrase, VoiceState, WorldEvent, WorldState,
+        ActNow, ActProgress, ActRequest, ActTurn, AppCall, AppCalled, GateHold, HearingLine,
+        HearingTurn, MindDecision, MindTurn, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed,
+        Speech, VoiceNow, VoicePhrase, VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -754,6 +754,8 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             WorldState::declaration(),
             pai_world::PUBLISHER,
         ),
+        (AppCall::TOPIC, AppCall::declaration(), "mind"),
+        (AppCalled::TOPIC, AppCalled::declaration(), "control"),
         (VoiceNow::TOPIC, VoiceNow::declaration(), "speak"),
         (VoicePhrase::TOPIC, VoicePhrase::declaration(), "speak"),
         (VoiceState::TOPIC, VoiceState::declaration(), "speak"),
@@ -809,7 +811,7 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     let idle =
         || json!({"head": {"waiting": []}, "voice": {"waiting": []}, "skills": {"waiting": []}});
     // These two are said once a second, and at once on a change.
-    say(VoiceNow::TOPIC, json!({"at_us": 1}));
+    say(VoiceNow::TOPIC, json!({"answers": null, "at_us": 1}));
     say(ActNow::TOPIC, idle());
     let mut hold = json!({"scopes": []});
     say(GateHold::TOPIC, hold.clone());
@@ -829,6 +831,10 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     say(WorldState::TOPIC, picture(3, false));
     say(WorldState::TOPIC, picture(4, true));
     if answers {
+        say(
+            VoiceNow::TOPIC,
+            json!({"answers": "l1", "owed": true, "at_us": 4}),
+        );
         let turn = json!({"id": "t1", "at_us": 4, "began_us": 4, "lines": [{"line": "l1"}]});
         say(MindTurn::TOPIC, turn);
         // The talk is asked in private: its turn is the first that names it.
@@ -848,6 +854,14 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         speaks["lamp_last_spoke_kind"] = "answer".into();
         say(WorldState::TOPIC, speaks);
         for (topic, message) in [
+            (
+                AppCall::TOPIC,
+                json!({"call": "app-1-0-1", "line": "l1", "app": "tea", "name": "steep", "args": {}}),
+            ),
+            (
+                AppCalled::TOPIC,
+                json!({"call": "app-1-0-1", "app": "tea", "result": {}}),
+            ),
             (VoiceNow::TOPIC, json!({"answers": "l1", "at_us": 6})),
             (
                 VoicePhrase::TOPIC,
@@ -889,14 +903,14 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
                 json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true, "over": "whole"}),
             ),
             (VoiceState::TOPIC, json!({"state": "resting"})),
-            (VoiceNow::TOPIC, json!({"at_us": 9})),
+            (VoiceNow::TOPIC, json!({"answers": null, "at_us": 9})),
             (ActNow::TOPIC, idle()),
         ] {
             say(topic, message);
         }
     }
     let answered = says.len();
-    says.push((VoiceNow::TOPIC, json!({"at_us": 10})));
+    says.push((VoiceNow::TOPIC, json!({"answers": null, "at_us": 10})));
     says.push((ActNow::TOPIC, idle()));
     says.push((GateHold::TOPIC, hold));
     // One after the other, by a clock of their own: a slow computer moves none past its second.
@@ -1003,6 +1017,8 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
         "act/now",
         "act/progress",
         "act/turns",
+        "apps/call",
+        "apps/called",
         "mind/decision",
         "robot/outcome",
         "speaker/played",
@@ -1012,6 +1028,9 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
     ] {
         assert!(told.iter().any(|(on, _)| on == topic), "{topic}");
     }
+    let now = (told.iter()).filter(|(on, _)| on == pai_msgs::VoiceNow::TOPIC);
+    let answers: Vec<_> = now.map(|(_, now)| &now["answers"]).collect();
+    assert!(answers.contains(&&json!("l1")), "{answers:?}");
 }
 
 /// `all` with each time and age said as there, and what is said again unchanged left out: what a

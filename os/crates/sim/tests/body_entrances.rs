@@ -432,7 +432,7 @@ fn at_the_lease_door_a_held_body_does_not_play_a_gesture_until_it_is_given_back(
 }
 
 /// `body/mood_command` on the bus takes a mood from named senders only
-/// (pai-voice, pai-skills, pai-bridge, by their units); the same mood on the
+/// (pai-speak, pai-skills, pai-bridge, by their units); the same mood on the
 /// mood socket is taken as it always was. A test is no unit, so a mood it
 /// publishes is not read, while the socket's ends a skill's unprompted
 /// gesture when a conversation begins.

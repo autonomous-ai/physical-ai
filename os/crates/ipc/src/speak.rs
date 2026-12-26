@@ -1,10 +1,10 @@
 //! What a part of the lamp has to say by itself, set-up of a new Wi-Fi: a line as it is written, or a recording. It asks
-//! `pai-act`, the one door to the lamp's voice, which has `pai-speak` say it once its turn comes. Its start comes on
-//! `act/progress` and its end on `robot/outcome`, under the ask's own id.
+//! `pai-act`, the one door to the lamp's voice, which has `pai-speak` say it once its turn comes. Its start and
+//! its end come on `act/progress`, under the ask's own id.
 use pai_bus::{Bus, Subscriber, service::Client};
 use pai_msgs::{
     ActAskReply, ActFrom, ActNow, ActProgress, ActRequest, ActStatus, ActionKind, AnswerEnd,
-    Priority, RobotOutcome, StepAction, TalkPiece, Went,
+    Priority, StepAction, TalkPiece, Went,
 };
 use serde_json::json;
 use std::{
@@ -162,7 +162,6 @@ fn request(
         when: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece,
         said_us: None,
         caller: None,
@@ -274,9 +273,8 @@ fn said(
     until: Instant,
     mut look: impl FnMut(bool) -> Look,
 ) -> io::Result<Ended> {
-    // Both are read from before the ask: neither can come unheard.
-    let mut ends = bus.subscribe_typed(RobotOutcome::TOPIC, asker, RobotOutcome::TYPE)?;
-    let mut goes = bus.subscribe_typed(ActProgress::TOPIC, asker, ActProgress::TYPE)?;
+    // Read from before the ask: nothing of it can come unheard.
+    let mut goes = crate::act_ends::subscribe(bus, asker)?;
     let mut there = There::on(bus, asker)?;
     let id = request.id.as_str();
     let within = ANSWERS_WITHIN.min(until.saturating_duration_since(Instant::now()));
@@ -289,15 +287,12 @@ fn said(
     let answered_us = crate::monotonic_us();
     let (mut begun, mut taken_back) = (false, false);
     loop {
-        // Its end is looked at first: a start told before it is read below all the same.
-        let end = ends.recv(LOOK)?;
-        let no_more_ends = end.is_none();
-        let end = end.and_then(|end| end.parse::<RobotOutcome>().ok());
-        while let Some(told) = goes.recv(Duration::ZERO)? {
-            begun |= (told.parse::<ActProgress>())
-                .is_ok_and(|told| told.id == id && told.status == ActStatus::Started);
-        }
-        if let Some(end) = end.filter(|end| end.ask == id) {
+        let told = goes.recv(LOOK)?;
+        let no_more = told.is_none();
+        let told = told.and_then(|told| told.parse::<ActProgress>().ok());
+        let told = told.filter(|told| told.id == id);
+        begun |= (told.as_ref()).is_some_and(|told| told.status == ActStatus::Started);
+        if let Some(end) = told.and_then(|told| told.end()) {
             return Ok(match (end.outcome, end.why.as_deref()) {
                 (Went::Did, _) => Ended::of(true, Ended::SPOKEN, None),
                 (Went::Cut, _) => Ended::of(true, "dropped", end.why),
@@ -305,7 +300,7 @@ fn said(
                 _ => Ended::of(begun, "dropped", end.why),
             });
         }
-        if no_more_ends && there.is_gone(id, answered_us)? {
+        if no_more && there.is_gone(id, answered_us)? {
             return Err(io::Error::new(
                 io::ErrorKind::NotConnected,
                 "pai-act went away with the line",
@@ -359,10 +354,7 @@ pub fn fake_act(
         .expect("a test's pai-act");
     let (tell, asked) = std::sync::mpsc::channel();
     let over = Instant::now() + SERVES_FOR;
-    let declared = RobotOutcome::declaration();
-    let mut ends = bus
-        .publisher_declared(RobotOutcome::TOPIC, &declared, "speak")
-        .expect("ends");
+    let mut ends = crate::act_ends::ActEnds::on(bus, "speak").expect("ends");
     let mut end = move |ask: &str, how: &str| {
         let now_us = crate::monotonic_us();
         let (outcome, why) = match how {
@@ -371,7 +363,8 @@ pub fn fake_act(
         };
         let end = json!({"ask": ask, "cause": null, "who": "voice", "what": "say", "outcome": outcome,
             "why": why, "at_us": now_us, "took_ms": 1});
-        let _ = ends.publish_json(now_us, &end);
+        let end: pai_msgs::RobotOutcome = serde_json::from_value(end).expect("an end");
+        let _ = ends.tell(now_us, &end);
     };
     std::thread::spawn(move || {
         while Instant::now() < over {
@@ -504,7 +497,7 @@ mod tests {
             let now_us = crate::monotonic_us();
             let what = "say".to_owned();
             let started =
-                ActProgress::started((&ask.id, None), pai_msgs::Actor::Voice, what, now_us, 1);
+                ActProgress::started((&ask.id, None), pai_msgs::ActSort::Speech, what, now_us, 1);
             starts.publish_json(now_us, &json!(started)).unwrap();
             std::thread::sleep(LOOK * 10);
             left.store(true, Ordering::Release);

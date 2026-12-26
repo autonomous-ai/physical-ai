@@ -1,4 +1,4 @@
-//! The real voice's speaker on the bus: pai-voice with
+//! The real voice's speaker on the bus: pai-sound with
 //! `--speaker-device bus:speaker1` (pai-sim passes it when
 //! `PAI_SIM_VOICE_SPEAKER=bus:speaker1`, Linux only) publishes what it plays on
 //! [`TOPIC`] (`speaker1/play`: `pai_msgs::Audio` header and `json+pcm`, 24 kHz mono S16LE,
@@ -35,7 +35,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The voice's played sound: `pai_msgs`' own name for it, which pai-voice
+/// The voice's played sound: `pai_msgs`' own name for it, which pai-sound
 /// publishes with `--speaker-device bus:speaker1` (#7020).
 pub const TOPIC: &str = Audio::PLAY_TOPIC;
 /// The `--speaker-device` that puts the voice's sound on the bus, and the

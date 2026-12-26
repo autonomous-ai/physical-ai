@@ -613,7 +613,7 @@ isn't answering. It may be switched off." (the cloud says `online: false`),
 "I don't know how much you've had yet."; no device, "I can't find a desk of
 yours."; no answer, "I couldn't reach the desk." or "I'm not online right
 now, so I can't reach your devices." The Hydrate never speaks unasked: these
-functions answer a question and the sips (`devices/event`) are not told.
+functions answer a question, and nothing tells the lamp of a sip.
 
 
 ### `desk_stop`, the stop (#7470 S3a)

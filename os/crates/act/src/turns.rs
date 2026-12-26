@@ -27,8 +27,8 @@
 use crate::poses::{Over, Poses};
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
-    Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, TasksProgress,
-    Went, WorkStatus, memory_note::Note, rank,
+    Drawn, DrawnLight, DrawnMove, GateHold, GateMaySay, Output, Priority, RobotOutcome, Stand,
+    TasksProgress, Went, WorkStatus, memory_note::Note, rank,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -125,8 +125,8 @@ fn priority_at(rank: u8) -> Priority {
 /// stale.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gate {
-    /// `gate/senses`' `open`.
-    pub senses_open: Option<bool>,
+    /// `gate/may_say`.
+    pub may_say: Option<GateMaySay>,
     /// `gate/hold`'s scopes.
     pub hold: Option<GateHold>,
     /// `world/state`'s holds, by scope (the mute and the slide as `speak`).
@@ -290,23 +290,17 @@ pub enum Ask {
     Note(Note),
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
-    /// Work for the lamp's agent (`pai-tasks`): `work` started, unless it is a
-    /// `stop` or a `sign_in`. `line` is the person's line that asked: the yes.
+    /// Work for the lamp's agent (`pai-tasks`) stopped, or a `sign_in`. `line` is the person's line
+    /// that asked.
     Task {
         id: String,
         line: Option<String>,
-        /// When that line ended, when that is known.
-        line_us: Option<u64>,
-        work: String,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
         sign_in: Option<SignIn>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
-        /// Where the person said this work goes.
-        on: Option<String>,
-        priority: Priority,
     },
 }
 
@@ -1190,6 +1184,7 @@ impl Turns {
         self.answer = line.map(|(line, at_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
+            kind: None,
             asked_by: Some(line.to_owned()),
             cause: None,
             what: None,
@@ -1994,6 +1989,7 @@ impl Turns {
             None => Some(ActHeld {
                 id: end.ask.clone(),
                 from: ActFrom::Talk,
+                kind: None,
                 asked_by: end.cause.clone(),
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
@@ -2253,15 +2249,9 @@ impl Turns {
                     Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
                     Some(_) => return None,
                 };
-                let work = request.work.as_deref().unwrap_or_default().trim();
-                let hands_over = stop.is_none() && sign_in.is_none();
-                (!hands_over || !work.is_empty()).then(|| Ask::Task {
+                (stop.is_some() || sign_in.is_some()).then(|| Ask::Task {
                     id,
-                    // The person's line, which is the yes `pai-tasks` asks for.
                     line: heard_line(request).or(cause),
-                    // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
-                    line_us: line_us.or(Some(request.at_us)),
-                    work: work.to_owned(),
                     stop,
                     sign_in,
                     person: action
@@ -2269,12 +2259,6 @@ impl Turns {
                         .get(ActRequest::PERSON)
                         .and_then(Value::as_str)
                         .map(str::to_owned),
-                    on: action
-                        .args
-                        .get(ActRequest::ON)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    priority,
                 })
             }
         }
@@ -2441,6 +2425,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     ActHeld {
         id: request.id.clone(),
         from: request.from,
+        kind: Some(action.kind),
         asked_by: request.asked_by.clone().or_else(|| action.answers.clone()),
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
@@ -2515,6 +2500,8 @@ pub struct Whose {
     pub file: Option<String>,
     /// The voice its words are said in, in place of the lamp's own.
     pub voice: Option<String>,
+    /// A warning, heard on a sleeping lamp too.
+    pub rings: bool,
 }
 
 impl Whose {
@@ -2542,6 +2529,7 @@ impl Whose {
             by: by.map(str::to_owned),
             file: request.file().map(str::to_owned),
             voice: request.voice().map(str::to_owned),
+            rings: request.rings(),
         })
     }
 }
@@ -2775,7 +2763,14 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if rings && hold.is_some_and(|hold| hold.holds(act, Output::Speak)) {
         return Some("held");
     }
-    pai_ipc::start_asks::held(hold, gate.senses_open, &gate.world_holds, act, output)
+    pai_ipc::start_asks::held(
+        hold,
+        gate.may_say.as_ref(),
+        request.rings(),
+        &gate.world_holds,
+        act,
+        output,
+    )
 }
 
 /// A body request's word: one of [`BODY_WORDS`] as `what` begins ("glance
@@ -2804,11 +2799,12 @@ pub fn body_word(what: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::MaySay;
     use serde_json::json;
 
     fn open() -> Gate {
         Gate {
-            senses_open: Some(true),
+            may_say: Some(GateMaySay::of(MaySay::All)),
             hold: Some(GateHold {
                 scopes: vec![],
                 why: None,
@@ -4092,7 +4088,7 @@ mod tests {
         let mut turns = answering();
         turns.answering(None);
         let quiet = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         let done = turns.poll(&quiet, &judged, 5);
@@ -5242,7 +5238,7 @@ mod tests {
             Taken::Passed("held")
         );
         let closed = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         let mut silent = req("closed", &due.id, "skill", "talk", "Time for the bus.");
@@ -5797,13 +5793,46 @@ mod tests {
             Taken::Passed("not_for_lamp")
         );
         let shut = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..quiet
         };
         assert_eq!(
             Turns::new().request(&answer("t3", "line-7"), &shut, &judged, 0),
             Taken::Passed("shut")
         );
+    }
+
+    /// On a lamp put to sleep a talk goes that a person set to sound at its time, and a warning, and no other.
+    /// Muted, those don't either. The thinking can't say that a talk is one.
+    #[test]
+    fn a_sleeping_lamp_rings_and_says_nothing_else() {
+        let due = |rings: bool, from: &str| {
+            let mut due = req("due-1", "due-1", from, "talk", "tell what is due");
+            due.asked_by = Some("due-1".into());
+            if rings {
+                due.action.args = [(ActRequest::RINGS.to_owned(), json!(true))].into();
+            }
+            due
+        };
+        let goes = |request: &ActRequest, may: MaySay| {
+            let gate = Gate {
+                may_say: Some(GateMaySay::of(may)),
+                ..open()
+            };
+            Turns::new().request(request, &gate, &unjudged, 0) != Taken::Passed("shut")
+        };
+        for (request, asleep) in [
+            (due(true, "talk"), true),
+            (due(false, "talk"), false),
+            (due(true, "thought"), false),
+            // A warning of `pai-skills`', that the air reads like smoke.
+            (due(true, "skill"), true),
+            (due(false, "skill"), false),
+        ] {
+            assert_eq!(goes(&request, MaySay::Set), asleep, "{request:?}");
+            assert!(!goes(&request, MaySay::Nothing), "{request:?}");
+            assert!(goes(&request, MaySay::All), "{request:?}");
+        }
     }
 
     /// Muted, the lamp says nobody's line, a computer's or a part's no more than its own; what a computer moves still
@@ -5820,7 +5849,7 @@ mod tests {
             line
         };
         let shut = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         let held = Gate {
@@ -6281,7 +6310,7 @@ mod tests {
             Taken::Passed("held")
         );
         let shut = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         assert_eq!(

@@ -118,24 +118,30 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
     },
-    /// A skill on the robot, begun at once (contract 0.188): what the person
-    /// asked for by name needs no yes, so there is no offer. On a trusted
-    /// route only. The task keeps the skill's name and the words; its page is
-    /// opened as the run starts ([`crate::skill_page`]).
-    Skill {
+    /// Work begun at once, asked for on `tasks/request` (contract 0.217): the
+    /// asking is the yes, so there is no offer. The guard's request id is the
+    /// ask's own: asked again under it, it is the same work and never a
+    /// second. On a trusted route only. A skill's task keeps its name and the
+    /// words; its page is opened as the run starts ([`crate::skill_page`]).
+    Start {
         guard: Guard,
-        skill: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        skill: Option<String>,
+        /// Where they said it is to be done ([`pai_msgs::GoesTo`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
         /// What they said, and what the work needs to know.
         words: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        claim: Option<pai_msgs::Claim>,
         /// As [`Self::Confirm`]'s.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line_us: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
+        /// They asked to be told as it ends ([`pai_msgs::TasksRequest::tell`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tell: bool,
     },
     /// A look at the session the person named on `target`'s computer, in
     /// their words (#6274, [`crate::harness::Cli::look_session`]), on the
@@ -328,7 +334,7 @@ impl Request {
         match self {
             Self::Prepare { guard, .. }
             | Self::Confirm { guard, .. }
-            | Self::Skill { guard, .. }
+            | Self::Start { guard, .. }
             | Self::Cancel { guard, .. }
             | Self::Stop { guard, .. }
             | Self::Observe { guard, .. }
@@ -343,7 +349,7 @@ impl Request {
         matches!(
             self,
             Self::Confirm { .. }
-                | Self::Skill { .. }
+                | Self::Start { .. }
                 | Self::Session { .. }
                 | Self::ForgetSessions {}
                 | Self::ClaimSpeech { .. }
@@ -403,7 +409,7 @@ impl Request {
             Self::WorkList { .. } => "work_list",
             Self::Prepare { .. } => "prepare",
             Self::Confirm { .. } => "confirm",
-            Self::Skill { .. } => "skill",
+            Self::Start { .. } => "start",
             Self::Session { .. } => "session",
             Self::ForgetSessions {} => "forget_sessions",
             Self::Cancel { .. } => "cancel",

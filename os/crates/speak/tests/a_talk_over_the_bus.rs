@@ -6,10 +6,11 @@ use pai_bus::{
     monotonic_us,
     service::Caller,
 };
+use pai_ipc::act_ends::{self, Where};
 use pai_msgs::{
-    ActRequest, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop, HearingTurn, LineSource,
-    MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
-    VoiceMute, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    ActRequest, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop, HearingTurn, LineSource,
+    MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState,
+    Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     keep::Keep,
@@ -392,6 +393,13 @@ fn a_talk_is_heard_and_ends_once() {
     let other = json!({"skill": "x", "text": "No.", "exact": true,
         "start_before_us": monotonic_us() + 9_000_000});
     assert_eq!(lamp.goal("c-4", other), Err("busy".to_owned()));
+    // A no is that ask's end; one to a later piece of a talk ends nothing.
+    let no = lamp.outcome();
+    assert_eq!(
+        (no.ask.as_str(), no.outcome),
+        ("c-4", pai_msgs::Went::Dropped)
+    );
+    assert_eq!(no.why.as_deref(), Some("busy"));
     let end = lamp.outcome();
     assert_eq!((end.ask.as_str(), end.heard), ("c-1", Some(14)));
     assert_eq!(end.outcome, pai_msgs::Went::Did);
@@ -521,6 +529,8 @@ fn a_named_voice_says_its_line_alone() {
     };
     let nobodys = lamp.goal("c-1", line("Nobody"));
     assert_eq!(nobodys, Err("no_such_voice".to_owned()));
+    let no = lamp.outcome();
+    assert_eq!((no.ask, no.why), ("c-1".to_owned(), nobodys.err()));
     lamp.goal("c-2", line("Rachel")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [100]);
@@ -578,30 +588,23 @@ fn the_connection_is_open_before_there_are_words() {
 }
 
 /// Muted before a line is heard, it stays silent; muted while one sounds, it ends there, and its asker is told why. A
-/// gate that stops has lifted no mute, and has muted nobody. Shut by a fault, the senses let what sounds go on.
+/// gate that is gone has lifted no mute, and has muted nobody. In a fault what sounds goes on.
 #[test]
 fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     let mut lamp = Lamp::new();
-    let declared = GateSenses::declaration();
+    let declared = GateMaySay::declaration();
     let mut gate = (lamp
         .bus
-        .publisher_declared(GateSenses::TOPIC, &declared, "gate"))
+        .publisher_declared(GateMaySay::TOPIC, &declared, "gate"))
     .unwrap();
-    let mut says = |why: Option<&str>| {
-        let senses = GateSenses {
-            open: why.is_none(),
-            why: why.map(str::to_owned),
+    let mut says = |may: MaySay, asked: bool| {
+        let now = monotonic_us();
+        let ends_before_us = asked.then_some(now);
+        let says = GateMaySay {
+            may,
+            ends_before_us,
         };
-        gate.publish_json(monotonic_us(), &senses).unwrap();
-    };
-    let declared = VoiceMute::declaration();
-    let mut mute = (lamp
-        .bus
-        .publisher_declared(VoiceMute::GATE_TOPIC, &declared, "gate"))
-    .unwrap();
-    let mut mutes = |muted: bool| {
-        let said = json!({"muted": muted});
-        mute.publish_json(monotonic_us(), &said).unwrap();
+        gate.publish_json(now, &says).unwrap();
     };
     let line =
         |text: &str| json!({"skill": "app", "text": text, "exact": true, "expires_in_ms": 9_000});
@@ -616,38 +619,24 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
         (pai_msgs::Went::Dropped, Some("shut".to_owned())),
         (pai_msgs::Went::Cut, Some("shut".to_owned())),
     );
-    mutes(true);
-    says(Some("muted"));
+    says(MaySay::Nothing, true);
     lamp.goal("c-1", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
     assert!(lamp.heard.lock().unwrap().is_empty());
-    mutes(false);
-    says(None);
+    says(MaySay::All, false);
     sounds(&mut lamp, "c-2");
-    mutes(true);
-    says(Some("muted"));
+    says(MaySay::Nothing, true);
     assert_eq!(shut(&lamp.outcome()), cut);
     // The gate begins anew, and until it says otherwise the mute stands, however long that takes.
-    says(Some(GateSenses::STOPPING));
-    thread::sleep(GateSenses::LASTS + Duration::from_millis(200));
+    thread::sleep(pai_msgs::GateSenses::LASTS + Duration::from_millis(200));
     lamp.goal("c-3", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
-    mutes(false);
-    says(None);
-    for (id, why) in [("c-4", GateSenses::STOPPING), ("c-5", "controls_gone")] {
-        sounds(&mut lamp, id);
-        says(Some(why));
-        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did, "{why}");
-    }
-    says(Some("controls_gone"));
-    lamp.goal("c-6", line("Hello.")).unwrap();
+    says(MaySay::All, false);
+    sounds(&mut lamp, "c-4");
+    says(MaySay::Set, false);
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    lamp.goal("c-5", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
-    // Muted while a fault shuts the senses, for which their one reason stays the fault.
-    says(None);
-    sounds(&mut lamp, "c-7");
-    says(Some("controls_gone"));
-    mutes(true);
-    assert_eq!(shut(&lamp.outcome()), cut);
 }
 
 /// A recording sounds as it is in its file; one that isn't there fails.
@@ -956,10 +945,20 @@ fn it_says_that_it_thinks_until_its_answer_is_heard() {
 #[test]
 fn after_it_died_in_the_middle_it_is_heard_again() {
     let mut lamp = Lamp::new();
+    let at = |lamp: &Lamp, id| act_ends::find(&lamp.bus, act_ends::VOICE, id);
+    assert_eq!(at(&lamp, "c-1"), Where::Nobody);
     lamp.goal("c-1", talk(1, "Hello. I", json!({}))).unwrap();
+    // It is written down before the yes, so whoever got none knows who has it.
+    assert_eq!(at(&lamp, "c-1"), Where::Held);
     lamp.soon(|heard| heard.contains(&2));
     lamp.dies();
+    assert_eq!(at(&lamp, "c-1"), Where::Held);
     lamp.starts();
+    let left = lamp.outcome();
+    assert_eq!(
+        (left.ask.as_str(), left.outcome, left.why.as_deref()),
+        ("c-1", pai_msgs::Went::Failed, Some(act_ends::NOT_KNOWN))
+    );
     lamp.heard.lock().unwrap().clear();
     let again = json!({"talk": "t-2", "ended": "whole"});
     lamp.goal("c-2", talk(1, "Hi.", again)).unwrap();
@@ -969,4 +968,38 @@ fn after_it_died_in_the_middle_it_is_heard_again() {
         ("c-2", pai_msgs::Went::Did)
     );
     assert!(!lamp.heard.lock().unwrap().is_empty());
+    assert!(matches!(at(&lamp, "c-2"), Where::Ended(_)));
+}
+
+/// Each no to an ask is its end, told once: at the door, and where it was written down already. A no to a
+/// later piece of a talk ends nothing. When all is over the list is empty.
+#[test]
+fn an_ask_it_says_no_to_ends_there() {
+    let mut lamp = Lamp::new();
+    let whole = json!({"ended": "whole"});
+    let first = talk(1, "Hello. I am here and I say a long line.", json!({}));
+    lamp.goal("c-1", first).unwrap();
+    let no_line = json!({"text": "Hi.", "expires_in_ms": 900});
+    let busy = json!({"text": "Hi.", "exact": true, "skill": "s",
+        "start_before_us": monotonic_us() + 9_000_000});
+    for (id, body) in [("c-2", no_line), ("c-3", busy)] {
+        let why = lamp.goal(id, body).unwrap_err();
+        let end = lamp.outcome();
+        assert_eq!((end.ask.as_str(), end.why.as_deref()), (id, Some(&*why)));
+        assert_eq!(end.outcome, pai_msgs::Went::Dropped);
+    }
+    let later = json!({"talk": "t-9", "n": 2, "text": "Nobody's."});
+    assert!(lamp.goal("c-4", later).is_err());
+    lamp.goal("c-5", talk(2, "", whole)).unwrap();
+    assert_eq!(lamp.outcome().ask, "c-1");
+    // An end is struck off once it is told.
+    let began = Instant::now();
+    loop {
+        let list = act_ends::held(&lamp.bus, NAME).unwrap().unwrap();
+        if list.asks.is_empty() && list.telling.is_empty() {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(9), "{list:?}");
+        thread::sleep(Duration::from_millis(5));
+    }
 }

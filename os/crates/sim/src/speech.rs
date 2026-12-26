@@ -1,7 +1,7 @@
-//! A local text-to-speech service for the real voice's SECOND route on a
+//! A local text-to-speech service for the lamp's voice on a
 //! desktop (sim-3-P4 step 1; the first builder on #6811, 13 Nov 18:44). It
-//! answers the OpenAI-compatible `POST {base}/audio/speech` the route already
-//! calls (`crates/voice/src/second_provider/net/tts.rs`): a JSON body with
+//! answers the OpenAI-compatible `POST {base}/audio/speech` `pai-speak`
+//! calls: a JSON body with
 //! `input` and `response_format` `pcm`, answered with 24 kHz mono S16LE PCM,
 //! streamed in chunks as the engine makes it. `model` and `voice` are read
 //! past: the host's own voice speaks.
@@ -12,8 +12,7 @@
 //!
 //! The engine here is the host's `say` (macOS), one process a line: about
 //! 0.7 s before the first bytes of a short line, measured on macOS 26 (#6811,
-//! 13 Nov 19:4x); a resident synthesizer is the next step. The real voice
-//! reaches this only once it may use a loopback service (step 3, ten's).
+//! 13 Nov 19:4x); a resident synthesizer is the next step.
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},

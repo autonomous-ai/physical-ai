@@ -70,7 +70,7 @@ impl WorldIn {
         // A line as it begins, before any word of it is known: who says it is
         // looked at, which shows them the lamp heard.
         if let Some(turn) = &signals.turn {
-            if turn.state != TurnState::Ended {
+            if turn.may_ask() {
                 attention.line_heard(&turn.line, now_us);
             } else if turn.words == Some(false) || self.said_to_it.as_ref() == Some(&turn.line) {
                 // Room sound, no words: nobody said a line. Or one to the
@@ -406,6 +406,11 @@ mod tests {
                 assert_eq!(line(over, T0), None);
             }
         }
+        // A radio that goes on beside whoever asked is nobody to look at.
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let said = json!({ "faces": faces, "turn": turn("goes_on") });
+        world.feed(&mut attention, &picture(said), T0);
+        assert_eq!(attention.focus(T0).line, None);
         // The voice goes in the middle of one: no turn is told any more.
         let (mut attention, mut world) = (Attention::new(), WorldIn::default());
         for (turn, holds) in [(Some(turn("speaking")), true), (None, false)] {
@@ -473,8 +478,10 @@ mod tests {
                 since_us: 1,
                 nobody_since_us: None,
                 heard_us: None,
+                felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                seen_empty: false,
             });
             world.feed(&mut attention, &view, now_us);
             attention.ask(now_us, "boot").is_some()
@@ -517,8 +524,10 @@ mod tests {
                     since_us: 1,
                     nobody_since_us: None,
                     heard_us: None,
+                    felt_us: None,
                     unseen_since_us: None,
                     last_sign_us: None,
+                    seen_empty: false,
                 });
                 view.people = serde_json::from_value(json!([{
                     "track": "a", "ids": ["a"], "known": false, "near": false,
@@ -608,8 +617,10 @@ mod tests {
                 since_us: 1,
                 nobody_since_us: None,
                 heard_us: None,
+                felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                seen_empty: false,
             });
             view.people = serde_json::from_value(
                 faces

@@ -17,7 +17,7 @@
 
 use pai_bus::Bus;
 use pai_eyes::camera_image::{self, CameraImage};
-use pai_msgs::{CameraPermit, GateSenses};
+use pai_msgs::GateSenses;
 use std::io::{self, Read as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -102,14 +102,6 @@ fn beside(file: &Path) -> PathBuf {
     let mut beside = file.to_path_buf().into_os_string();
     beside.push(".new");
     PathBuf::from(beside)
-}
-
-/// What the real voice is told of its eyes: that it says `voice/camera_permit` for its readers left, as the product's unit names it.
-pub fn voice_environment() -> Vec<(String, String)> {
-    vec![(
-        "PAI_EYES_PERMIT_SOCKET".to_owned(),
-        CameraPermit::TOPIC.to_owned(),
-    )]
 }
 
 /// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the gate's word (`gate/senses`) opens
@@ -503,7 +495,7 @@ mod tests {
     /// The lamp's `/run` is the product's under the lamp's folder: the eyes' file is pai-eyes' own path there; and the
     /// voice is told where its eyes' grant goes.
     #[test]
-    fn the_lamps_run_holds_the_products_path_and_the_voice_is_told_its_eyes() {
+    fn the_lamps_run_holds_the_products_path() {
         let (root, dir) = scratch("run");
         assert_eq!(image_file(&dir), dir.join("run/pai-eyes-image/camera.jpg"));
         assert_eq!(run_folder(&dir).unwrap(), dir.join(RUN));
@@ -514,13 +506,6 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o700, "{folder}");
         }
-        assert_eq!(
-            voice_environment(),
-            [(
-                pai_voice::body_link::EYES_ENVIRONMENT.to_owned(),
-                CameraPermit::TOPIC.to_owned()
-            )]
-        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

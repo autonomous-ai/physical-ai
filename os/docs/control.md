@@ -768,7 +768,7 @@ place. `gesture`,
 **A motion's `done`** (#4209). With `--bus-root`, the door asks `pai-act` for
 each `gesture`, `move`, `play` (a recorded move, sent as a `move`) and
 feeling's move (`express`), and ends it with a `done` on the request that asked
-it once its end comes (`robot/outcome`, by the ask's id). Hello's `limits` say
+it once its end comes (`act/progress`, by the ask's id). Hello's `limits` say
 `"motion_done": true`:
 
 | what became of it | `done` |

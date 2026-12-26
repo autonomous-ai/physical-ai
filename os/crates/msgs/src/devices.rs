@@ -1,10 +1,9 @@
 //! The owner's desk and Hydrate bottles, reached through the cloud (#7470):
-//! `devices/ask`, `devices/answer` and `devices/event`. The voice puts a
+//! `devices/ask` and `devices/answer`. The voice puts a
 //! question or a command on `devices/ask`; `pai-cloud` sends it up on the
 //! lamp's own cloud link (`devices.list.get`, `devices.state.get`,
 //! `devices.command`), and puts the cloud's reply on `devices/answer`, each
-//! with the `req_id` it was asked by. A device's own news (`hydrate.sip`,
-//! `desk.height`) comes down as `devices/event`.
+//! with the `req_id` it was asked by.
 //!
 //! The lamp holds no token and no address of any device: the cloud checks
 //! that the lamp's owner owns the device, and says `refused` when not. These
@@ -12,7 +11,6 @@
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::time::Duration;
 
 /// The lowest and highest height a desk is asked to go to, in centimetres
@@ -22,8 +20,6 @@ pub const DESK_CM: std::ops::RangeInclusive<u16> = 60..=132;
 pub const DEVICE_ID_BYTES: usize = 64;
 /// The most devices one list carries.
 pub const MOST_DEVICES: usize = 32;
-/// The most bytes of an event's `data`, as JSON.
-pub const EVENT_DATA_BYTES: usize = 1024;
 
 /// What the lamp asks about.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -238,49 +234,6 @@ impl DevicesAnswer {
     }
 }
 
-/// A device's own news: `hydrate.sip` `{ml, today_ml, sips_today}`,
-/// `desk.height` `{height_cm}`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DevicesEvent {
-    pub device_id: String,
-    pub device_type: DeviceType,
-    /// `hydrate.sip`, `desk.height`: letters, digits, `.`, `_`.
-    pub event: String,
-    /// When the cloud says it happened, as it said it.
-    pub at: String,
-    pub data: Value,
-}
-
-impl DevicesEvent {
-    pub const TYPE: &str = "pai_msgs/DevicesEvent";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "devices/event";
-    /// News older than this is not news.
-    pub const LASTS: Duration = Duration::from_secs(60);
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event).lasting(Self::LASTS)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        check_id("device_id", &self.device_id)?;
-        if self.event.is_empty()
-            || self.event.len() > 32
-            || !self
-                .event
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_'))
-        {
-            return Err(Invalid("event is 1..32 letters, digits, '.' or '_'".into()));
-        }
-        check_line(&self.at)?;
-        if self.data.to_string().len() > EVENT_DATA_BYTES {
-            return Err(Invalid(format!("data is at most {EVENT_DATA_BYTES} bytes")));
-        }
-        Ok(())
-    }
-}
-
 fn check_id(what: &str, id: &str) -> Result<(), Invalid> {
     if id.is_empty()
         || id.len() > DEVICE_ID_BYTES
@@ -309,7 +262,6 @@ pub fn devices_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (DevicesAsk::TOPIC, DevicesAsk::declaration()),
         (DevicesAnswer::TOPIC, DevicesAnswer::declaration()),
-        (DevicesEvent::TOPIC, DevicesEvent::declaration()),
     ]
 }
 
@@ -429,25 +381,8 @@ mod tests {
     }
 
     #[test]
-    fn an_event_is_small_and_named_plainly() {
-        let event = |name: &str, data: Value| DevicesEvent {
-            device_id: "h-1".into(),
-            device_type: DeviceType::Hydrate,
-            event: name.into(),
-            at: "2026-11-18T03:00:00Z".into(),
-            data,
-        };
-        let sip = serde_json::json!({"ml": 30, "today_ml": 250, "sips_today": 6});
-        assert_eq!(event("hydrate.sip", sip.clone()).check(), Ok(()));
-        assert!(event("", sip.clone()).check().is_err());
-        assert!(event("a b", sip).check().is_err());
-        let big = serde_json::json!({"x": "a".repeat(EVENT_DATA_BYTES)});
-        assert!(event("hydrate.sip", big).check().is_err());
-    }
-
-    #[test]
     fn every_topic_is_declared_and_asks_are_not_kept_long() {
-        assert_eq!(devices_topics().len(), 3);
+        assert_eq!(devices_topics().len(), 2);
         assert_eq!(
             DevicesAsk::declaration().lifespan(),
             Some(DevicesAsk::LASTS)

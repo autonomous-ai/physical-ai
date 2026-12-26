@@ -119,7 +119,7 @@ pub fn opening(text: &str) -> Opening {
 
 /// Only a word explicitly identified by the judge stands for the name.
 /// Keep the greeting, marks and the rest of the line verbatim.
-pub(crate) fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
+pub fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
     if !confirmed {
         return text.into();
     }

@@ -17,10 +17,9 @@
 pub const ENVIRONMENT: &str = "PAI_OWN_ELEVENLABS_URL";
 
 /// The switch's gate (#8394's P2, the first builder: the switch alone could
-/// send a person's key to any https host): the voice's switch for test
-/// addresses, pai-voice's `second_config::LOOPBACK_SERVICES_ENV`, `on`
-/// exactly. No product unit sets it or [`ENVIRONMENT`] (pai-voice's tests
-/// read every unit for both), and without it the switch is ignored, so the
+/// send a person's key to any https host): the switch for test addresses,
+/// `on` exactly. No product unit sets it or [`ENVIRONMENT`], and without
+/// it the switch is ignored, so the
 /// person's key and voice go to [`ELEVENLABS_API`] alone.
 pub const GATE: &str = "PAI_VOICE_LOOPBACK_SERVICES";
 
@@ -101,9 +100,8 @@ pub const ELEVENLABS_HOSTS: &[&str] = &[
 /// key goes to Google alone, never a relay.
 pub const GEMINI_API: &str = "https://generativelanguage.googleapis.com/v1beta";
 
-/// The Gemini speech model the voice speaks in (`pai-voice`'s
-/// `second_config::GEMINI_SPEECH_MODEL`) and the keys helper's check asks
-/// for its one word, so the two never disagree (#8754).
+/// The Gemini speech model `pai-speak` speaks in and the keys helper's
+/// check asks for its one word, so the two never disagree (#8754).
 pub const GEMINI_SPEECH_MODEL: &str = "gemini-3.8-flash-lite-tts";
 
 /// Gemini's prebuilt speech voices, as Google's speech-generation guide

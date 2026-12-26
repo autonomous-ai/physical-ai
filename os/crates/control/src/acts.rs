@@ -1,9 +1,10 @@
 //! What this door asks of `pai-act`, for an agent at its work (`crate::tools`)
 //! and for a paired computer (`crate::parts`): the ask (`act/ask`), and how the
-//! act went (`robot/outcome`, by the ask's id).
+//! act went (`act/progress`, by the ask's id).
 use pai_bus::{Bus, Subscriber, service::Calls};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActLibrary, ActNow, ActRequest, ActionKind, RobotOutcome, StepAction,
+    ActAskReply, ActFrom, ActLibrary, ActNow, ActProgress, ActRequest, ActionKind, RobotOutcome,
+    StepAction,
 };
 use serde_json::{Value, json};
 use std::{
@@ -59,7 +60,6 @@ pub fn request(
         withheld: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,
@@ -121,7 +121,7 @@ impl Acts {
     pub fn ends(&self) -> io::Result<Ends> {
         let bus = &self.bus;
         Ok(Ends {
-            outcomes: bus.subscribe_typed(RobotOutcome::TOPIC, SOURCE, RobotOutcome::TYPE)?,
+            acts: pai_ipc::act_ends::subscribe(bus, SOURCE)?,
             alive: bus.subscribe_typed(ActNow::TOPIC, SOURCE, ActNow::TYPE)?,
         })
     }
@@ -137,7 +137,7 @@ pub fn unsaid(error: &io::Error) -> &'static str {
 
 /// The ends of acts, and the word that `pai-act` is there to bring them on.
 pub struct Ends {
-    outcomes: Subscriber,
+    acts: Subscriber,
     alive: Subscriber,
 }
 
@@ -155,10 +155,11 @@ impl Ends {
         // What was said before `pai-act` answered may not have it yet.
         while let Ok(Some(_)) = self.alive.recv(Duration::ZERO) {}
         loop {
-            match self.outcomes.recv(LOOK) {
+            match self.acts.recv(LOOK) {
                 Ok(Some(message)) => {
-                    if let Ok(end) = message.parse::<RobotOutcome>()
-                        && end.ask == id
+                    if let Ok(act) = message.parse::<ActProgress>()
+                        && act.id == id
+                        && let Some(end) = act.end()
                     {
                         return Ok(end);
                     }

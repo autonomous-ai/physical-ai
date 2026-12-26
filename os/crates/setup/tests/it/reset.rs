@@ -1114,20 +1114,18 @@ const PERSON_STORES: [&str; 59] = [
     // from a clock far ahead would refuse every app yes after the reset.
     "/var/lib/pai/consent/seen-activity-mark.json",
     "/var/lib/pai/voice/schedule-delivery",
-    // Each reminder's words rendered ahead, as sound (#8708):
-    // `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside the
+    // Each reminder's words rendered ahead, as sound (#8708), inside the
     // folder above, which the plan wipes (#7771).
     "/var/lib/pai/voice/schedule-delivery/ring-clips",
-    // What each act says, as sound: `act_sounds::DIR` in crates/voice/src/act_sounds.rs, inside it too.
+    // What each act says, as sound, inside it too.
     "/var/lib/pai/voice/schedule-delivery/act-sounds",
     "/var/lib/pai/voice/first-output",
     "/run/pai-voice/thread.json",
-    // The voice's default for the task news it has told (reviewer, #817):
-    // `DEFAULT_TOLD` in crates/voice/src/task_news.rs.
+    // The voice's default for the task news it has told (reviewer, #817).
     "/var/lib/pai/voice/tasks-told",
     // Skills made by voice, kept unconfirmed (`PAI_MAKE_SKILL`, #2011): their
     // names and words come from the person's requests (the reviewer's P2-2
-    // on #2011), `made_skill::DIRECTORY` in crates/voice/src/made_skill.rs.
+    // on #2011).
     "/var/lib/pai/voice/made-skills",
     // The person's light the ring keeps with `PAI_LIGHT_KEEP=on` (#1468):
     // the folder, so a `person.json.new` a power cut left goes too.

@@ -72,7 +72,6 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | Rule | What replaces it |
 |---|---|
 | Lines that end in "?" are sorted last (`TOLD_FIRST`) | Ranking by meaning, with the same question asked twice folded into one |
-| A promise or an open thread is offered from 6 h to 14 days, once a day, 3 times at most (`FOLLOW_UP_AFTER_MS`, `FOLLOW_UP_WITHIN_MS`, `FOLLOW_UP_EVERY_MS`, `FOLLOW_UP_OFFERS`) | The stream sees it with its age and when it last asked, and decides |
 | What no read has used for 30 days is deleted (`UNUSED_DAYS`) | It is kept with its age and ranked by meaning |
 | A list of common words is taken out of a search (`TALK_WORDS`), and a search of only common words finds nothing | Ranking by meaning |
 | A search covers 14 days at most (`SPAN_DAYS`) | Any span. The answer's size is the only bound |

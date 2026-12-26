@@ -339,36 +339,6 @@ enum Extra {
         person: Who,
         session: String,
     },
-    /// #1693 (3): one open thread to ask about once (`Days::follow_up`).
-    FollowUp {
-        #[serde(default)]
-        person: Who,
-        /// #1693: an observation with an event day is asked about after
-        /// it, first (`Days::follow_up_with`). Without it, as before.
-        #[serde(default)]
-        events: bool,
-        /// #1693 (the first builder on #2602, 22 Oct 09:4x, and 13:1x for
-        /// an undated one): the one given, dated or not, is marked asked by
-        /// `follow_up_asked`, not when given (`Days::follow_up_until_asked`).
-        /// Without it, as before.
-        #[serde(default)]
-        until_asked: bool,
-    },
-    /// #1693: the lamp asked about follow-up `id`, given with `until_asked`
-    /// (`Days::follow_up_asked`).
-    FollowUpAsked {
-        #[serde(default)]
-        person: Who,
-        id: u64,
-    },
-    /// The voice's `PAI_MEMORY_EVENTS` (the first builder on #2602, 22 Oct
-    /// 22:17): the session follow-up `id` was offered in began with a
-    /// request, so the offer is taken back (`Days::follow_up_unoffered`).
-    FollowUpUnoffered {
-        #[serde(default)]
-        person: Who,
-        id: u64,
-    },
     ConversationEnd {
         #[serde(default)]
         person: Who,
@@ -1642,19 +1612,6 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
             store.session_close(&one(person)?, &session)?;
             json!({"ok":true})
         }
-        Extra::FollowUp {
-            person,
-            events,
-            until_asked,
-        } => {
-            json!({"ok":true,"follow_up":store.follow_up_until_asked(&one(person)?,events,until_asked)?})
-        }
-        Extra::FollowUpAsked { person, id } => {
-            json!({"ok":true,"asked":store.follow_up_asked(&one(person)?,id)?})
-        }
-        Extra::FollowUpUnoffered { person, id } => {
-            json!({"ok":true,"unoffered":store.follow_up_unoffered(&one(person)?,id)?})
-        }
         Extra::ConversationEnd {
             person,
             conversation,
@@ -2028,9 +1985,6 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "forget",
             "session_open",
             "session_close",
-            "follow_up",
-            "follow_up_asked",
-            "follow_up_unoffered",
             "conversation_end",
             "tidy_apply",
             "adopt",

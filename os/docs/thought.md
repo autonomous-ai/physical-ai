@@ -56,11 +56,10 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
-**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for three pages
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for four pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
-alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
 what was asked and yesterday's events just before the record. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
@@ -71,6 +70,13 @@ you live with asked of you at 14:10 on Saturday, and it holds: Say nothing to th
 2026-12-26T15:10)" (`day::holds`). In the opening alone it was gone by. It isn't kept with a moment gone
 by. One without an end stays in the opening alone: let off in soft words, it isn't always taken back,
 and told in each moment it might keep the lamp silent for good.
+
+**With nobody there, what each of them asked holds.** "Leave your light on when I go" may be a guest's,
+and it is meant for just the time when that guest isn't there. So while the world says that nobody is
+here, the question whether a skill fits (0.326) has everybody's wishes in place of the opening's, each
+with whose it is, by name where the lamp has one (`day::Day::told_alone`). That question alone has
+them, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
+another, whoever comes in meanwhile.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
@@ -165,7 +171,7 @@ with all its fields, isn't told twice.
   its steps wrote.
 
 **The lamp's own lines** (`stream::Said`) say whether they were cut short, and then tell what was heard, as the
-voice counts it (`heard` on `robot/outcome`), and apart from it what they did not hear, until the lamp has said that
+voice counts it (`heard` on `act/progress`), and apart from it what they did not hear, until the lamp has said that
 after all. They come from
 `voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
@@ -173,7 +179,7 @@ say it again (the product owner at the desk, the PM's 11:53 on #12464). They sta
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
-**The lamp's acts** (`stream::Did`, from `robot/outcome`) are in that list with how each went: `did`, `failed`,
+**The lamp's acts** (`stream::Did`, from the ends on `act/progress`) are in that list with how each went: `did`, `failed`,
 `cut` or `dropped`, why, and by whom. `your ask` says that a step of this run asked for it, and the act is
 then told in the words that step wrote (`talk ask what the noise was`); any other, a skill's or the talker's,
 by its own name. So the stream knows it is already looking at someone (the PM's 12:25 on #12464: 192 looks at
@@ -545,7 +551,7 @@ step. A `to keep:` event still takes its picture. Only `pai-learn` writes the pe
 A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
-With `until_someone` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
+With `until: "someone"` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`. How a person wrote in the app that they would like the lamp to be (`setup/character`,
@@ -570,6 +576,10 @@ an `answers`:
 - with none named, a talk answers the line that started its step, or else the newest line the
   moment told (a clock step after a failed one can tell a line again);
 - a talk in a moment that told no line is the lamp's own and answers nobody.
+
+A line may be judged the lamp's only after the step that heard it. What that step would say goes out with
+the line (`args.heard`, contract 0.233), and `pai-mind` doesn't say it once the line was said to the lamp:
+the talk answers that. The next moment tells why.
 
 `tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
 synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
@@ -737,8 +747,7 @@ blue?". It has said so far: "Blue light scatters"`. What to do about it is the m
 look". `Your voice is answering "will it rain in London tomorrow?": it has been looking it up for 3 s, and tells them itself what it
 finds.` The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
 stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
-`asks them something back`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
-or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. After these it is told that the rest stays its own: `Anything else you see
+`asks them something back`, or, while it waits its turn, `it was asked for 4 min ago and hasn't begun, as it waits its turn`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
 reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
@@ -746,7 +755,9 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
-already`, `they spoke first`, `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
+already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
+`user_interrupted`), `not said: they are on the phone`. That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
+a burning pan again in 13 of 20, so in 19 (core-loop-m2, 26 December). As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
 **Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean

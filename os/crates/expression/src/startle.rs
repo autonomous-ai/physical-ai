@@ -83,7 +83,6 @@ pub fn ask(clip: &Behaviour, heard_us: u64, now_us: u64) -> ActRequest {
         })),
         said_us: None,
         task: None,
-        work: None,
         piece: None,
         caller: None,
     }

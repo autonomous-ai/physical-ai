@@ -124,8 +124,8 @@ pub struct SelfPosture {
     /// A hand left it where it is, as `body/posture` said it (contract 0.82).
     #[serde(default)]
     pub by_hand: bool,
-    /// It lies as it fell or was left and can't get up by itself: somebody has to set it straight
-    /// (contract 0.355).
+    /// It can't get up or move by itself and waits for somebody's help (contract 0.355). What for, the
+    /// body says in `self.unwell`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits_for_hand: bool,
 }
@@ -465,8 +465,8 @@ pub struct WorldFocus {
     pub line: Option<String>,
 }
 
-/// Whether someone is at the lamp, seen (`room/presence`) or heard saying something to it, held a
-/// minute past the last sign: out of the camera's view is not a leaving, and one stay
+/// Whether someone is at the lamp, seen (`room/presence`), heard saying something to it or felt by
+/// their hand on it, held a minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
@@ -482,15 +482,24 @@ pub struct WorldHere {
     /// since someone came.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_us: Option<u64>,
+    /// With someone here: when a hand was last on the lamp with nobody in view, as in a dark room, so
+    /// that whoever it was may still be there. Absent when there was none since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt_us: Option<u64>,
     /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
     /// their first word of it on: a look away is told so too, and is no leaving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unseen_since_us: Option<u64>,
-    /// With nobody in view and nobody heard who may still be there (`heard_us`): the last sign of
-    /// anybody, seen or heard. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// With nobody in view, and nobody heard or felt who may still be there (`heard_us`, `felt_us`):
+    /// the last sign of anybody. `someone` goes on for as long as a stay is held, so whoever has to know of
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
+    /// The eyes have looked at the place since they last saw somebody and there is nobody in it
+    /// (`RoomPresence::seen_empty`, contract 0.390). `someone` false alone doesn't say so: whoever sleeps
+    /// there with their face down is no longer counted, and is there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seen_empty: bool,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says
@@ -1097,6 +1106,75 @@ impl GateSenses {
     }
 }
 
+/// What the lamp may say, least first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaySay {
+    /// Not a sound: muted, or the slide closed, or neither is known yet.
+    Nothing,
+    /// Only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning: put
+    /// to sleep, or awake with senses that a fault shuts.
+    Set,
+    All,
+}
+
+/// What the lamp may say now (`gate/may_say`, contract 0.367), written by `pai-gate`. [`GateSenses`] is
+/// what may come in; neither follows from the other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateMaySay {
+    pub may: MaySay,
+    /// When a person asked for less than before, on the host's monotonic clock, while they want it: what
+    /// was asked to be said before that ends, what is asked after it goes by [`Self::may`]. None where
+    /// nobody asked, as in a fault: what sounds goes to its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_before_us: Option<u64>,
+}
+
+impl GateMaySay {
+    pub const TYPE: &str = "pai_msgs/GateMaySay";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/may_say";
+    pub const WRITERS: &[pai_bus::Writer] = GateSenses::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(GateSenses::EVERY)
+            .lasting(GateSenses::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.ends_before_us == Some(0) {
+            return invalid("ends_before_us is 0".into());
+        }
+        if self.may == MaySay::All && self.ends_before_us.is_some() {
+            return invalid("nothing ends where all may be said".into());
+        }
+        Ok(())
+    }
+
+    /// `may`, and nobody asked for less.
+    pub fn of(may: MaySay) -> Self {
+        Self {
+            may,
+            ends_before_us: None,
+        }
+    }
+
+    /// Whether something may begin to sound. `rings`: a person set it to sound at its time.
+    pub fn lets(&self, rings: bool) -> bool {
+        match self.may {
+            MaySay::Nothing => false,
+            MaySay::Set => rings,
+            MaySay::All => true,
+        }
+    }
+
+    /// Whether what was asked at `asked_us` ends, sounding or not.
+    pub fn ends(&self, asked_us: u64) -> bool {
+        self.ends_before_us.is_some_and(|ends| asked_us < ends)
+    }
+}
+
 /// How a person asked a stop ([`GateStop`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1173,7 +1251,6 @@ impl GateStop {
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: Some(self.said()),
             caller: None,
@@ -1608,6 +1685,7 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
+        (GateMaySay::TOPIC, GateMaySay::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
         (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),
         (GateAskStopReply::TOPIC, GateAskStopReply::declaration()),

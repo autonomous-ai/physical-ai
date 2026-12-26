@@ -141,9 +141,7 @@ impl Fixture {
         fixture
     }
 
-    /// A capture-clocked recording made as the voice makes one
-    /// (`ReferenceAssembly::capture_clocked`, `prime`, `accept` and
-    /// `render_for_capture` in `crates/voice/src/reference.rs`): the ring
+    /// A capture-clocked recording: the ring
     /// starts with its lead and the prime, every packet the speaker accepts
     /// waits in it, and each capture block takes one block from it at the
     /// rate the controller asks. The speaker runs 1,000 ppm fast and every

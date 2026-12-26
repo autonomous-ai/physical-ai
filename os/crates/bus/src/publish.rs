@@ -508,6 +508,12 @@ impl Publisher {
         self.header.clock.is_some()
     }
 
+    /// Whether the topic couldn't be used at the last look at it. [`Self::publish_json`] says so as an
+    /// error only the first time, so whoever must know of each message asks here.
+    pub fn failing(&self) -> bool {
+        self.failing
+    }
+
     /// Show that this publisher is alive though it has nothing to publish.
     /// Publishing does the same, so only a publisher of a topic that can be
     /// silent for longer than the lease needs it: without it, its

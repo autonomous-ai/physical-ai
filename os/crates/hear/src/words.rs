@@ -6,11 +6,21 @@ use serde::Deserialize;
 /// a little rounding.
 const COVERED: f64 = 0.05;
 
+/// One word, and when it was said, in seconds from the stream's first sound.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Word {
+    pub word: String,
+    pub from: f64,
+    pub to: f64,
+}
+
 /// One result, in seconds from the stream's first sound.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
     /// Empty for silence.
     pub words: String,
+    /// The same one by one, from a service that says when each was said.
+    pub each: Vec<Word>,
     pub r#final: bool,
     /// The answer to a `Finalize`: every word asked for is here.
     pub asked_for: bool,
@@ -41,14 +51,40 @@ pub fn heard(message: &str) -> Option<Heard> {
     #[derive(Deserialize)]
     struct Alternative {
         transcript: String,
+        #[serde(default)]
+        words: Vec<Said>,
+    }
+    #[derive(Deserialize)]
+    struct Said {
+        word: String,
+        punctuated_word: Option<String>,
+        start: Option<f64>,
+        end: Option<f64>,
     }
     let results: Results = serde_json::from_str(message).ok()?;
     if results.kind != "Results" {
         return None;
     }
     let best = results.channel?.alternatives.into_iter().next()?;
+    let mut each = Vec::new();
+    for said in best.words {
+        // Parakeet says no time with them.
+        let (Some(from), Some(to)) = (said.start, said.end) else {
+            each.clear();
+            break;
+        };
+        // Nova may write one with a space in it ("10 AM"): whoever counts the words of a line counts two.
+        let written = said.punctuated_word.unwrap_or(said.word);
+        let words = written.split_whitespace().map(|word| Word {
+            word: word.to_owned(),
+            from,
+            to,
+        });
+        each.extend(words);
+    }
     Some(Heard {
         words: best.transcript.trim().to_owned(),
+        each,
         r#final: results.is_final,
         asked_for: results.from_finalize,
         from: results.start,
@@ -62,6 +98,9 @@ pub struct Words {
     settled: String,
     /// The newest result that may still change.
     open: String,
+    /// The words of both one by one: so many of them are settled.
+    each: Vec<Word>,
+    each_settled: usize,
     /// How far the settled words go, in seconds.
     through: f64,
 }
@@ -69,8 +108,10 @@ pub struct Words {
 impl Words {
     /// Takes the next result. Whether the settled words grew.
     pub fn add(&mut self, heard: Heard) -> bool {
+        self.each.truncate(self.each_settled);
         if !heard.r#final {
             self.open = heard.words;
+            self.each.extend(heard.each);
             return false;
         }
         self.open.clear();
@@ -86,7 +127,14 @@ impl Words {
             self.settled.push(' ');
         }
         self.settled.push_str(&heard.words);
+        self.each.extend(heard.each);
+        self.each_settled = self.each.len();
         true
+    }
+
+    /// All words so far one by one, those too that may still change. None from a service that doesn't say when each was said.
+    pub fn each(&self) -> &[Word] {
+        &self.each
     }
 
     /// The words that won't change any more; none when there are none.
@@ -160,6 +208,46 @@ mod tests {
         assert!(words.add(result("what is two plus two?", true, 1.0, 2.5)));
         assert_eq!(words.settled(), Some("Hey Lamp, what is two plus two?"));
         assert!(words.covers(2.5) && words.covers(2.54) && !words.covers(2.6));
+    }
+
+    #[test]
+    fn each_word_has_its_time_also_while_it_may_still_change() {
+        let result = |r#final: bool, said: &[(&str, f64)]| {
+            let word = |(word, from): &(&str, f64)| {
+                json!({"word": word.to_lowercase(), "punctuated_word": word,
+                "start": from, "end": from + 0.3})
+            };
+            let words: Vec<_> = said.iter().map(word).collect();
+            let all: Vec<&str> = said.iter().map(|(word, _)| *word).collect();
+            let (from, to) = (said[0].1, said[said.len() - 1].1 + 0.3);
+            let message = json!({"type": "Results", "is_final": r#final, "start": from, "duration": to - from,
+                "channel": {"alternatives": [{"transcript": all.join(" "), "words": words}]}});
+            heard(&message.to_string()).unwrap()
+        };
+        let parakeet = r#"{"type": "Results", "is_final": true, "start": 0.0, "duration": 1.0,
+            "channel": {"alternatives": [{"transcript": "Hey", "words": [{"word": "hey", "punctuated_word": "Hey"}]}]}}"#;
+        let untimed = heard(parakeet).unwrap();
+        assert_eq!((untimed.words.as_str(), untimed.each.len()), ("Hey", 0));
+        let mut words = Words::default();
+        let each = |words: &Words| -> Vec<(String, f64)> {
+            let each = words.each().iter();
+            each.map(|word| (word.word.clone(), word.from)).collect()
+        };
+        words.add(result(false, &[("Hey", 0.1), ("lamb", 0.4)]));
+        words.add(result(true, &[("Hey", 0.1), ("Lamp,", 0.4)]));
+        words.add(result(false, &[("what", 0.9)]));
+        words.add(result(false, &[("what", 0.9), ("time", 1.2)]));
+        let said = [("Hey", 0.1), ("Lamp,", 0.4), ("what", 0.9), ("time", 1.2)];
+        assert_eq!(
+            each(&words),
+            said.map(|(word, from)| (word.to_owned(), from))
+        );
+        words.add(result(true, &[("What", 0.9), ("time?", 1.2)]));
+        assert_eq!(each(&words).len(), 4);
+        assert_eq!(words.settled(), Some("Hey Lamp, What time?"));
+        // One word of Nova's may be two of a line's.
+        let at_ten = result(true, &[("At", 2.0), ("10 AM.", 2.3)]);
+        assert_eq!(at_ten.each.len(), at_ten.words.split_whitespace().count());
     }
 
     #[test]

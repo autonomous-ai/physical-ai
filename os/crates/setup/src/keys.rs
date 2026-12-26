@@ -80,8 +80,8 @@ pub const TOOLS_WITHIN: Duration = Duration::from_secs(6);
 /// The tool check's `max_tokens`: a call to a tool with no arguments, and
 /// Gemini's minimal thinking before it.
 pub const TOOLS_MAX_TOKENS: u32 = 256;
-/// The model DeepSeek's own key is asked for, as the voice asks it
-/// (`pai_voice::second_config::DEEPSEEK_MODEL`).
+/// The model DeepSeek's own key is asked for, as `pai-mind` asks it
+/// (`DEEPSEEK_MODEL` in `crates/mind/src/model.rs`).
 pub const DEEPSEEK_MODEL: &str = "deepseek-flash";
 /// The longest voice ID taken: ElevenLabs' are 20 letters and digits.
 pub const VOICE_ID_MOST: usize = 64;

@@ -47,8 +47,8 @@ pub struct Lit {
     pub light: Light,
     pub pattern: Option<LightPattern>,
     pub seconds: u64,
-    /// It ends sooner, once somebody is there.
-    pub until_someone: bool,
+    /// It ends sooner, by who is there.
+    pub until: Option<jobs::Until>,
     /// The rank `pai-act` gave its asker: a person's stands over the lamp's own ideas.
     pub priority: Priority,
     /// When a person asked for it, when that is known: a person's stop leaves it.
@@ -159,8 +159,9 @@ impl Calls {
 
     /// Answer the ask that waits, once the ring shows its light or its time is
     /// up, and take the next, at `now_us`. True when a light was asked for: it
-    /// is on `light/command`, to be settled at once.
-    pub fn look(&mut self, now_us: u64) -> bool {
+    /// is on `light/command`, to be settled at once. `lives_by` is the light held over the person's own for as
+    /// long as they are there, if there is one: a step they ask for goes from it.
+    pub fn look(&mut self, now_us: u64, lives_by: Option<Light>) -> bool {
         while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
             self.newest = Some(said);
         }
@@ -187,6 +188,11 @@ impl Calls {
             self.back = Some(request);
             return false;
         }
+        if !self.takes(&request, now_us) {
+            let failed = Outcome::Failed("This comes too late.".into());
+            self.answer(request, &failed, now_us, now_us);
+            return false;
+        }
         if request.body["name"] != jobs::LIGHT {
             let failed = Outcome::Failed("I can't do that.".into());
             self.answer(request, &failed, now_us, now_us);
@@ -198,7 +204,10 @@ impl Calls {
             self.answer(request, &failed, now_us, now_us);
             return false;
         }
-        let job = jobs::job(args, self.shown(), self.covered());
+        let shown = self.shown();
+        let covered = lives_by.is_some() || self.covered();
+        let from = lives_by.filter(|_| shown.is_some() && jobs::goes_from_what_shows(args));
+        let job = jobs::job(args, from.or(shown), covered);
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && let Some(seconds) = asked.seconds
         {
@@ -263,12 +272,30 @@ impl Calls {
             light,
             pattern,
             seconds,
-            until_someone: asked.until_someone,
+            until: asked.until,
             priority: serde_json::from_value(request.body["claim"]["priority"].clone())
                 .unwrap_or(Priority::Idle),
             said_us: request.body["said_us"].as_u64(),
         });
         self.reply(request, line);
+    }
+
+    /// A call that names its ask is the light's from here on, until its end is told. Whether its asker
+    /// still waits.
+    fn takes(&self, request: &Request, now_us: u64) -> bool {
+        let field = |name: &str| {
+            let text = request.body[name].as_str();
+            text.filter(|text| is_id(text)).map(str::to_owned)
+        };
+        let Some(id) = field("id") else { return true };
+        let ask = pai_msgs::ActHeldAsk {
+            id,
+            cause: field("cause"),
+            who: Actor::Light,
+            what: jobs::LIGHT.to_owned(),
+            at_us: now_us,
+        };
+        self.outcomes.takes(ask, request.deadline)
     }
 
     /// The ask's id, or one of this program's where it carries none, and its cause.

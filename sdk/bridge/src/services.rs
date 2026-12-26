@@ -509,8 +509,8 @@ impl Drop for Left {
     }
 }
 
-/// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in the voice's own
-/// words (`pai_voice::say::CARE_HELD`), which say nothing of what holds it.
+/// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in
+/// words which say nothing of what holds it.
 const SAY_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
 
 /// `voice/say` through `pai-act`, the one door to the lamp's voice: the words as they are written, whatever `exact`

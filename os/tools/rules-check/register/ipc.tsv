@@ -1,3 +1,5 @@
+ipc/act_ends.rs AGAIN	plumbing	how often a write or a message that failed is tried again until it is through; no behaviour hangs on it
+ipc/act_ends.rs VOICE	plumbing	the names the voice's programs publish under, so that what the voice has is looked up on the list of whichever of them runs
 ipc/day_record.rs QUEUE	plumbing	the most rows of the day's record waiting to be handed to memory
 ipc/day_record.rs SAYS	plumbing	how often lost rows are told in the journal
 ipc/day_record.rs TAKES	plumbing	the private ask's timeout

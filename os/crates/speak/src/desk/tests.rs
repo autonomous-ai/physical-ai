@@ -1,6 +1,6 @@
 use super::*;
 use crate::stand_in::Sound;
-use pai_msgs::{AnswerEnd, Called, CalledWhy};
+use pai_msgs::{AnswerEnd, Called, CalledWhy, MaySay};
 use serde_json::json;
 
 const S: u64 = 1_000_000;
@@ -12,6 +12,7 @@ fn ask(id: &str) -> Ask {
         source: Some("mind".to_owned()),
         whose: ActFor::Own,
         asked_us: S,
+        rings: false,
         by_us: 5 * S,
         waits: false,
         own: false,
@@ -254,10 +255,10 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
     room.desk.ask(ask("d"), line("t-d")).unwrap();
 }
 
-/// While the senses are shut, what waits its turn or its sound stays silent. What sounds ends if a person shut them,
-/// and goes on when they are shut by a fault. Once they are open the next one is said.
+/// Where nothing may be said, what waits its turn or its sound stays silent. What sounds ends if a person asked for quiet,
+/// and goes on in a fault. Once all may be said the next one is.
 #[test]
-fn while_the_senses_are_shut_nothing_begins_and_a_mute_ends_what_sounds() {
+fn where_nothing_may_be_said_nothing_begins_and_a_mute_ends_what_sounds() {
     for (muted, ends) in [
         (
             true,
@@ -269,11 +270,39 @@ fn while_the_senses_are_shut_nothing_begins_and_a_mute_ends_what_sounds() {
         room.desk.ask(ask("a"), line("t-a")).unwrap();
         room.steps(4);
         room.desk.ask(waits("b"), line("t-b")).unwrap();
-        room.desk.shut(muted);
+        room.desk.may_say(&GateMaySay {
+            may: MaySay::Nothing,
+            ends_before_us: muted.then_some(S + 1),
+        });
         assert_eq!(room.steps(100), ["a: begun", ends[0], ends[1]]);
         room.desk.ask(ask("c"), line("t-c")).unwrap();
         assert_eq!(room.steps(100)[3..], ["c: begun", "c: Did - - 8"]);
     }
+}
+
+/// Put to sleep, a lamp ends its story, says nothing of its own, and still rings when they asked it to.
+#[test]
+fn a_sleeping_lamp_says_only_what_was_set_to_sound() {
+    let asleep = GateMaySay {
+        may: MaySay::Set,
+        ends_before_us: Some(S + 1),
+    };
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.may_say(&asleep);
+    assert_eq!(room.steps(20), ["a: begun", "a: Cut shut pai-gate 0"]);
+    let later = |id: &str, rings: bool| Ask {
+        asked_us: S + 2,
+        rings,
+        ..ask(id)
+    };
+    room.desk.ask(later("b", false), line("t-b")).unwrap();
+    room.desk.may_say(&asleep);
+    assert_eq!(room.steps(20)[2..], ["b: Dropped shut pai-gate 0"]);
+    room.desk.ask(later("c", true), line("t-c")).unwrap();
+    room.desk.may_say(&asleep);
+    assert_eq!(room.steps(100)[3..], ["c: begun", "c: Did - - 8"]);
 }
 
 /// One that waits, and one whose words never come, are over once their time is.
@@ -452,6 +481,76 @@ fn an_answer_lets_whoever_goes_on_finish() {
     room.desk.talks(of_line("l-1", TurnState::Pausing, None));
     room.desk.ask(answer("a"), line("t-a")).unwrap();
     assert_eq!(room.steps(3), ["a: begun"]);
+}
+
+/// The answer to a person's line, as the door knows it.
+fn for_somebody(id: &str) -> Ask {
+    Ask {
+        whose: ActFor::Person,
+        ..answer(id)
+    }
+}
+
+/// Beside a radio somebody always speaks. Whoever asked is answered all the same, from the first word to the last, also
+/// in the radio's pauses and as its line ends.
+#[test]
+fn an_answer_does_not_wait_for_a_voice_that_was_there_already() {
+    let mut room = Room::new();
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(4), ["a: begun"]);
+    // The radio's line ends, its words are not read yet, and none of that stops the answer.
+    room.desk.talks(of_line("l-2", TurnState::Ended, None));
+    assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
+    assert_eq!(room.heard(), 9 * 1_600);
+}
+
+/// What a person sent from the app, or what the lamp owes, is said beside a radio, though it is no talk. What it says of its
+/// own accord isn't, though it be one: a hello said into the talk of two people.
+#[test]
+fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
+    for (whose, talk, said) in [
+        (ActFor::Person, false, true),
+        (ActFor::Owed, false, true),
+        (ActFor::Own, false, false),
+        (ActFor::Own, true, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+        let ask = if talk { answer("a") } else { ask("a") };
+        let ask = Ask {
+            whose,
+            waits: true,
+            ..ask
+        };
+        room.desk.ask(ask, line("t-a")).unwrap();
+        assert_eq!(
+            !room.steps(20).is_empty(),
+            said,
+            "{whose:?}, a talk: {talk}"
+        );
+    }
+}
+
+/// Somebody who speaks up beside the radio is waited for as ever: by a line of their own, or because the line that went
+/// on is said to be theirs now.
+#[test]
+fn an_answer_waits_for_whoever_speaks_up_beside_that_voice() {
+    for line_of_theirs in ["l-3", "l-2"] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk
+            .talks(of_line(line_of_theirs, TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        assert_eq!(room.steps(100), ["a: begun"], "{line_of_theirs}");
+        assert_eq!(room.heard(), heard, "{line_of_theirs}");
+    }
 }
 
 /// Handed over as somebody begins to speak, a remark of the lamp's own waits. It isn't said between their line and its

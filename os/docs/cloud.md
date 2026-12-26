@@ -316,11 +316,10 @@ as questions. Each ask goes on the lamp's own channel in its envelope
 `{device_id, command, data}` (`goto_height` `{value:"110"}`, 60 to 132 cm, or
 `stop`). The cloud's reply comes down as `cmd:"data"` with the same `req_id`:
 `devices.list`, `devices.state`, `devices.command.result` (`ok`, `refused` or
-`error`; `ok` means handed to the desk, not that it moved), and its news as
-`devices.event` (`hydrate.sip`; `desk.height` later). The cloud checks that the
+`error`; `ok` means handed to the desk, not that it moved). The cloud checks that the
 lamp's owner owns the device; the lamp holds no token. `pai-cloud` takes the
 asks from the voice's `devices/ask` and puts the replies on `devices/answer`
-and the news on `devices/event` ([msgs.md](msgs.md), "The devices contract"):
+([msgs.md](msgs.md), "The devices contract"):
 only a device the last list gave is asked about, a `stop` goes first and
 cancels commands still waiting (it has its own limit of 60 a minute, apart from
 the 20 of the others), an ask not answered in 8 s is answered `timeout`, one the
@@ -2449,8 +2448,9 @@ For Backend's B10 dashboard by region (a lamp in China against the rest):
 an added field under `lamp-report/1`, `metrics`, on a health report, in
 the shape Backend posted on #6256 (12 Nov, with Twelve's `mqtt` block).
 The shipped build omits `metrics`. Setting `PAI_REPORT_COUNTERS` has no
-effect. Cloud counting and setup's Wi-Fi counters are disabled, and voice
-starts without a timing publisher.
+effect: cloud counting and setup's Wi-Fi counters are disabled. How long an
+answer took is not among them (taken out on 26 December 2026, #12992: what a
+customer's lamp sends home is their yes, given for what they were told then).
 
 The example and collection rules below describe the implementation exercised
 by tests with counting enabled. Reports still require consent and pass through
@@ -2459,7 +2459,6 @@ by region.
 
 ```json
 "metrics": {
-  "voice_turn_ms": {"edges": [500,1000,1500,2000,3000,5000], "counts": [0,4,9,3,1,0,0]},
   "ota_download_s": {"edges": [30,60,120,300,600], "counts": [0,1,0,0,0,0]},
   "wifi_setup": {"attempts": 2, "ok": 1, "fail_password": 1, "fail_no_ip": 0, "fail_other": 0},
   "mqtt": {"transport": "tcp", "reconnects": 0, "tcp_fail": 0, "wss_switches": 0}
@@ -2472,7 +2471,6 @@ always there, zeros when nothing went wrong.
 
 | Block | Measured by | How it reaches `pai-cloud` |
 |---|---|---|
-| `voice_turn_ms` | `pai-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published only with an explicit bus publisher (`TurnTimeOut::on` in `turn_time_out.rs`) |
 | `ota_download_s` | `lamp-update`'s `fetching` step: its `step_started_at_unix_ms` to the next step's in the same round; a round that ends in `fetching` (a failed download) counts nothing | `update/status`, read every second with the yes (`counters::Fetching`) |
 | `wifi_setup` | `pai-setup`'s join (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (any other reason) | running totals in `/etc/pai/setup/wifi-setup.json` (0644, wiped by a factory reset), written by `wifi_counts::count` in tests. In setup, `wifi_counts::on()` returns false |
 | `mqtt` | `pai-cloud`'s own connection (`online.rs`): `transport` now (`tcp`, or `wss` while F9's bridge lives), `reconnects` (every CONNACK after the first since `pai-cloud` started), `tcp_fail` (TCP connections that never reached a CONNACK), `wss_switches` (times it went over to WSS) | in process (`Reports::link`) |
@@ -2487,12 +2485,10 @@ always there, zeros when nothing went wrong.
 - **Setup's joins wait on the lamp** until a report takes them, so a lamp
   that joined after failures tells of them; what `pai-cloud` already took
   is kept as a base, so a join is sent once.
-- **Only with the yes:** a voice wait, a reconnect or a download that comes
-  while there is no yes is not counted (the voice's waits are still taken
-  off the bus and dropped). A no deletes the counts, and setup's joins up
+- **Only with the yes:** a reconnect or a download that comes while there is
+  no yes is not counted. A no deletes the counts, and setup's joins up
   to it are never sent.
-- **Bounded:** the counts are a fixed set of numbers (21), whatever
-  happens; `voice/turn_time` is read without waiting, each second.
+- **Bounded:** the counts are a fixed set of numbers (14), whatever happens.
 
 ### How often, and how it is sent
 
@@ -3245,7 +3241,7 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
 - **try.** Done by the first Try line run after the page opened: the light
   turned on or to another colour (`light/state`; `how: "turn_blue"` for
   blue, else `"light"`), or a dance of `pai-act`'s library played to its
-  end (`robot/outcome`'s `act.NAME`, `did`; one cut short doesn't count; `how: "dance"`). A light already blue as the page
+  end (`act/progress`'s `act.NAME`, `done`; one cut short doesn't count; `how: "dance"`). A light already blue as the page
   opened isn't seen to turn blue; the dance still counts. The line names
   the colour set: "Blue it is! That's your first skill. Tap Next in the
   app." (a fixed map of the ten light colours, `warm` said "Warm white");

@@ -218,7 +218,8 @@ impl Signals {
         self.now.press = Some(press.clone());
     }
 
-    pub fn held(&mut self, state: &TouchState, at_us: u64) {
+    /// Told back: what lies on it now, in the places it feels a hand.
+    pub fn held(&mut self, state: &TouchState, at_us: u64) -> Vec<(TouchSource, Option<u64>)> {
         let heard = at_us.saturating_sub(self.held_at) <= lasts(&TouchState::declaration());
         self.held_at = at_us;
         let held = state.sources.iter();
@@ -246,6 +247,8 @@ impl Signals {
             let since_us = hand.map(|_| at_us);
             self.now.head = Some(HeadFelt { hand, since_us });
         }
+        let lies = self.now.held.iter();
+        lies.map(|hand| (hand.source, hand.contact_id)).collect()
     }
 
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
