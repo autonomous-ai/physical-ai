@@ -38,7 +38,9 @@ pub const SAMPLE_RATE: u32 = 16_000;
 /// The longest line held, in seconds of audio; older audio is let go.
 const MOST_LINE_SECONDS: usize = 60;
 /// Lines heard at once; more are refused at once.
-const MOST_AT_ONCE: usize = 4;
+const MOST_AT_ONCE: usize = 16;
+/// How much more sound brings the next result that may still change.
+const EVERY: usize = SAMPLE_RATE as usize * 2 / 5;
 /// The energy gate for `SpeechStarted`: a 20 ms frame over this RMS, after
 /// at least `QUIET_FRAMES` frames under it.
 const SPEECH_RMS: f64 = 600.0;
@@ -54,10 +56,18 @@ const IDLE_WAIT: Duration = Duration::from_secs(30);
 /// How long one write to the caller may wait for it to read.
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 
+/// The other model's path: it answers in the same shape, and says no time with its words.
+const PARAKEET: &str = "/ws/parakeet/audio/transcriptions";
+
 /// What turns a line's audio into words.
 pub trait Recognizer: Send + Sync {
     /// The words in `samples` (16 kHz mono), or why not.
     fn words(&self, samples: &[i16]) -> io::Result<String>;
+
+    /// The same one by one, each with the seconds it is said from and to. None from one that can't say.
+    fn timed(&self, _samples: &[i16]) -> io::Result<Vec<(String, f64, f64)>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The address to listen on, refused unless it is loopback.
@@ -108,7 +118,7 @@ fn refuse_busy(mut stream: TcpStream) {
 /// says it sends, and the token.
 fn admit(request: &Request, token: &str) -> Result<(), (u16, String)> {
     let path = request.uri().path();
-    if path != "/ws/audio/transcriptions" && path != "/v1/listen" {
+    if !["/ws/audio/transcriptions", PARAKEET, "/v1/listen"].contains(&path) {
         return Err((404, format!("no socket at {path}")));
     }
     let query = request.uri().query().unwrap_or("");
@@ -146,12 +156,15 @@ fn admit(request: &Request, token: &str) -> Result<(), (u16, String)> {
 }
 
 /// The opening request's check, as tungstenite asks for it.
-struct Admit<'a>(&'a str);
+struct Admit<'a>(&'a str, &'a mut bool);
 
 impl Callback for Admit<'_> {
     fn on_request(self, request: &Request, response: Response) -> Result<Response, ErrorResponse> {
         match admit(request, self.0) {
-            Ok(()) => Ok(response),
+            Ok(()) => {
+                *self.1 = request.uri().path() != PARAKEET;
+                Ok(response)
+            }
             Err((status, why)) => Err(http::Response::builder()
                 .status(status)
                 .body(Some(why))
@@ -164,12 +177,14 @@ impl Callback for Admit<'_> {
 /// the real service has them (`endpointing=300`).
 fn one(stream: TcpStream, token: &str, recognizer: &dyn Recognizer) -> io::Result<()> {
     stream.set_read_timeout(Some(OPEN_WAIT))?;
-    let mut socket = tungstenite::accept_hdr(stream, Admit(token))
+    let mut timed = true;
+    let mut socket = tungstenite::accept_hdr(stream, Admit(token, &mut timed))
         .map_err(|error| io::Error::other(format!("opening: {error}")))?;
     socket.get_ref().set_read_timeout(Some(IDLE_WAIT))?;
     // A caller that stops reading cannot hold its slot either.
     socket.get_ref().set_write_timeout(Some(WRITE_WAIT))?;
     let mut line = Line::new();
+    let mut told = 0;
     loop {
         let message = match socket.read() {
             Ok(message) => message,
@@ -196,8 +211,13 @@ fn one(stream: TcpStream, token: &str, recognizer: &dyn Recognizer) -> io::Resul
                     send(&mut socket, started)?;
                 }
                 if line.over() {
-                    let mut results = line.finish(recognizer);
+                    let mut results = line.finish(recognizer, timed);
                     results["from_finalize"] = false.into();
+                    send(&mut socket, results)?;
+                    told = line.heard;
+                } else if line.spoke && line.heard >= told + EVERY {
+                    told = line.heard;
+                    let results = line.results(recognizer, timed, false);
                     send(&mut socket, results)?;
                 }
             }
@@ -208,12 +228,12 @@ fn one(stream: TcpStream, token: &str, recognizer: &dyn Recognizer) -> io::Resul
                     .unwrap_or_default();
                 match kind.as_str() {
                     "Finalize" => {
-                        let results = line.finish(recognizer);
+                        let results = line.finish(recognizer, timed);
                         send(&mut socket, results)?;
                     }
                     "CloseStream" => {
                         if line.held() {
-                            let results = line.finish(recognizer);
+                            let results = line.finish(recognizer, timed);
                             send(&mut socket, results)?;
                         }
                         let _ = socket.close(None);
@@ -334,7 +354,15 @@ impl Line {
     }
 
     /// The line's words as the route's final `Results`, and a new line.
-    fn finish(&mut self, recognizer: &dyn Recognizer) -> serde_json::Value {
+    fn finish(&mut self, recognizer: &dyn Recognizer, timed: bool) -> serde_json::Value {
+        let results = self.results(recognizer, timed, true);
+        self.start += self.samples.len() as f64 / f64::from(SAMPLE_RATE);
+        self.samples.clear();
+        results
+    }
+
+    /// The line's words so far; when `timed`, with when each was said.
+    fn results(&self, recognizer: &dyn Recognizer, timed: bool, last: bool) -> serde_json::Value {
         let asked = Instant::now();
         let duration = self.samples.len() as f64 / f64::from(SAMPLE_RATE);
         let words = if self.samples.is_empty() {
@@ -345,22 +373,35 @@ impl Line {
                 String::new()
             })
         };
-        eprintln!(
-            "pai-sim listen: a {duration:.1} s line, words after {} ms",
-            asked.elapsed().as_millis()
-        );
-        let results = serde_json::json!({
+        if last {
+            eprintln!(
+                "pai-sim listen: a {duration:.1} s line, words after {} ms",
+                asked.elapsed().as_millis()
+            );
+        }
+        let each: Vec<_> = if timed && !words.is_empty() {
+            let each = recognizer.timed(&self.samples).unwrap_or_default();
+            each.into_iter()
+                .map(|(word, from, to)| {
+                    serde_json::json!({"word": word.to_lowercase(), "punctuated_word": word,
+                        "start": self.start + from, "end": self.start + to})
+                })
+                .collect()
+        } else {
+            words
+                .split_whitespace()
+                .map(|word| serde_json::json!({"word": word.to_lowercase(), "punctuated_word": word}))
+                .collect()
+        };
+        serde_json::json!({
             "type": "Results",
-            "is_final": true,
-            "speech_final": true,
-            "from_finalize": true,
+            "is_final": last,
+            "speech_final": last,
+            "from_finalize": last,
             "start": self.start,
             "duration": duration,
-            "channel": { "alternatives": [ { "transcript": words } ] },
-        });
-        self.start += duration;
-        self.samples.clear();
-        results
+            "channel": { "alternatives": [ { "transcript": words, "words": each } ] },
+        })
     }
 }
 

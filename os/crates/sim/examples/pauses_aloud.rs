@@ -206,10 +206,15 @@ type Saying = (Vec<f64>, Vec<(usize, String)>);
 
 impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
+        let said = self.timed(samples)?.into_iter();
+        Ok(said.map(|(word, ..)| word).collect::<Vec<_>>().join(" "))
+    }
+
+    fn timed(&self, samples: &[i16]) -> io::Result<Vec<(String, f64, f64)>> {
         let heard = loudness(samples);
         let (ask, words) = &*self.0.lock().unwrap();
         if heard.iter().all(|loud| *loud < 200.0) {
-            return Ok(String::new());
+            return Ok(Vec::new());
         }
         // Silence before the ask and after it, as far as what is heard may reach.
         let quiet = vec![0.0; heard.len()];
@@ -226,10 +231,14 @@ impl listen::Recognizer for Words {
         let said = words
             .iter()
             .filter(|(middle, _)| (at..at + heard.len()).contains(&(middle + quiet.len())));
+        // A word is some 0.2 s long.
+        let second = |block: usize| block as f64 / 50.0;
         Ok(said
-            .map(|(_, word)| word.as_str())
-            .collect::<Vec<_>>()
-            .join(" "))
+            .map(|(middle, word)| {
+                let middle = second(middle + quiet.len() - at);
+                (word.clone(), (middle - 0.1).max(0.0), middle + 0.1)
+            })
+            .collect())
     }
 }
 
@@ -272,24 +281,25 @@ fn at_a_door(
     Ok(at)
 }
 
-/// One address for the judge's two questions: at a pause it is asked for "done" or "middle", else whom a line was for.
-/// It is told how long they have been silent after each "middle". The real model let 195 of 200 whole lines go within
-/// 4 s, and half-said ones later (hear-m2): this one says "done" once it has said "middle" after 4 s.
-fn door([pause, waits, silent, whom]: [SocketAddr; 4]) -> io::Result<SocketAddr> {
+/// One address for the judge's three questions: whose words they are, whether they have finished at a pause, and else whom
+/// a line was for. At a pause it is told how long they have been silent. The real model let 195 of 200 whole lines go within
+/// 4 s, and half-said ones later (hear-m2): this one asks them after 4 s.
+fn door([pause, whose, silent, whom]: [SocketAddr; 4]) -> io::Result<SocketAddr> {
     at_a_door(move |mut asks| {
         let head = request(&mut asks)?;
         let text = String::from_utf8_lossy(&head);
         let long = text
-            .match_indices(" s you said middle")
+            .match_indices(" s by now")
             .filter_map(|(at, _)| text[..at].rsplit(' ').next()?.parse::<f64>().ok())
             .any(|quiet| quiet >= 4.0);
-        // At a longer pause the question is another one: whether to wait on, ask, or whether it was whole after all.
-        let longer = text.contains("s of silence now");
-        let to = match text.contains("middle") {
-            true if long => silent,
-            true if longer => waits,
-            true => pause,
-            false => whom,
+        let to = if text.contains("copied exactly") {
+            whose
+        } else if !text.contains("answer, ask or wait") {
+            whom
+        } else if long {
+            silent
+        } else {
+            pause
         };
         let mut model = TcpStream::connect(to)?;
         model.write_all(&head)?;
@@ -581,10 +591,23 @@ fn main() -> io::Result<()> {
     let wholes = || clips.iter().map(whole);
     // The end of a bare "Hey Lamp" goes again before the line after it, and a model reads past that.
     let again = || parts().map(|words| format!("Lamp. {words}"));
-    let done = parts()
+    let done: Vec<String> = parts()
         .chain(wholes())
         .chain(again())
         .filter(|words| words.ends_with(['.', '?', '!']))
+        .collect();
+    // Beside a voice that goes on: whose the words are, once all of an ask's are there.
+    let theirs = wholes()
+        .map(|words| {
+            let say = json!({"theirs": &words, "finished": true}).to_string();
+            json!({"holds": [words], "again": true, "first_ms": 500, "say": say})
+        })
+        .chain([json!({"again": true, "first_ms": 500, "say": "{\"theirs\": \"\", \"finished\": false}"})])
+        .collect();
+    let at_a_pause = done
+        .into_iter()
+        .map(|words| json!({"holds": [format!("{words}\"\nThen silence")], "again": true, "first_ms": 300, "say": "answer"}))
+        .chain([json!({"again": true, "first_ms": 300, "say": "wait"})])
         .collect();
     let whom = judge(
         answers(
@@ -594,10 +617,10 @@ fn main() -> io::Result<()> {
         ),
         "whom",
     )?;
-    let pause = judge(answers(done, "done", "middle"), "pause")?;
-    let silent = judge(answers(Vec::new(), "done", "done"), "silent")?;
-    let waits = judge(answers(Vec::new(), "wait", "wait"), "waits")?;
-    let asked = door([&pause, &waits, &silent, &whom].map(Standin::address))?;
+    let pause = judge(at_a_pause, "pause")?;
+    let silent = judge(answers(Vec::new(), "ask", "ask"), "silent")?;
+    let whose = judge(theirs, "whose")?;
+    let asked = door([&pause, &whose, &silent, &whom].map(Standin::address))?;
 
     // Speech to text and text to speech.
     let words = Arc::new(Mutex::new((Vec::new(), Vec::new())));
@@ -639,6 +662,7 @@ fn main() -> io::Result<()> {
         "llm_credential_file": launch.key_home.join("relay.key"),
         "deepseek_base_url": "https://model.invalid",
         "stt_base_url": format!("http://{hears_at}"),
+        "stt_model": "split",
         "tts_provider": "openai",
         "tts_base_url": format!("http://{speaks_at}"),
     });
