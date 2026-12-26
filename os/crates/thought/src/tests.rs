@@ -3203,14 +3203,42 @@ async fn an_empty_room_is_asked_about_while_a_light_burns_in_it() {
 /// `world/state` has them.
 #[tokio::test]
 async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
-    for (state, told) in [
-        ("head_down", "They have had their head down for 47 min."),
-        ("at_desk", "They have had their head up for 47 min."),
-        ("leaning_in", "They have been leaned in close for 47 min."),
+    let none = serde_json::Value::Null;
+    for (state, down, told) in [
+        (
+            "head_down",
+            none.clone(),
+            "They have had their head down for 47 min.",
+        ),
+        // Through a glance up it is one time.
+        (
+            "head_down",
+            json!({"since_us": 0}),
+            "They have had their head down for 48 min.",
+        ),
+        (
+            "at_desk",
+            none.clone(),
+            "They have had their head up for 47 min.",
+        ),
+        (
+            "at_desk",
+            json!({"since_us": 0, "until_us": 60_000_000}),
+            "They have had their head up for 47 min; before that it was down for 1 min.",
+        ),
+        (
+            "leaning_in",
+            none,
+            "They have been leaned in close for 47 min.",
+        ),
     ] {
         let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
         let (model, mut stream) = Picks::stream(&[], &[quiet]);
-        let desk = json!({"state": state, "since_us": 60_000_000, "sitting_since_us": 60_000_000});
+        let mut desk =
+            json!({"state": state, "since_us": 60_000_000, "sitting_since_us": 60_000_000});
+        if !down.is_null() {
+            desk["head_down"] = down;
+        }
         let world = json!({"signals": {"desk": desk}, "heard": {"music_playing_s": 240},
             "self": {"health": "fault_camera"}});
         let now = pai_mind::now::Now::of(&world);
@@ -3230,6 +3258,26 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
             asked.contains("A part of you isn't well: fault_camera."),
             "{asked}"
         );
+    }
+}
+
+/// That somebody is in need is told to the skill question as it is to a step, with none of the words
+/// they said: a hint about water has no place beside them.
+#[tokio::test]
+async fn that_somebody_is_in_need_is_told_to_the_skill_question() {
+    for said_us in [None, Some(60_000_000)] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[water]);
+        let world = json!({"signals": {"in_need_us": said_us}});
+        let view = View {
+            in_need_us: said_us,
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 5 * 60_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        let told = "Somebody is in need: 4 min ago they said words that may mean";
+        assert_eq!(asked.contains(told), said_us.is_some(), "{asked}");
     }
 }
 

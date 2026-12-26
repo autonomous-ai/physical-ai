@@ -741,11 +741,20 @@ fn attended(to: pai_msgs::AttendsTo, which: Option<&str>) -> String {
     }
 }
 
+/// [`IN_NEED`] with how long ago, while somebody is; empty else.
+fn in_need(view: &View, now_us: u64) -> String {
+    view.in_need_us.map_or_else(String::new, |said_us| {
+        let ago = ago(now_us.saturating_sub(said_us));
+        format!("Somebody is in need: {ago} {IN_NEED}\n")
+    })
+}
+
 /// How a skill it picked for the moment stands until what became of it is told.
 const PICKED: &str = "picked for this moment, under way";
 
-/// Whether they have their head down or are leaned in close, and since when, and for how long music has
-/// played in the room: `world/state` has both, and a skill may be for them ("once they look up").
+/// Whether they have their head down or are leaned in close, and since when, for how long it was down
+/// before they looked up, and for how long music has played in the room: `world/state` has all of it, and
+/// a skill may be for them ("once they look up").
 fn as_they_sit(view: &View, now_us: u64) -> String {
     let mut text = String::new();
     if let Some(desk) = view.now.desk {
@@ -756,8 +765,19 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
             pai_msgs::Activity::Away => None,
         };
         if let Some(is) = is {
-            let since = pai_mind::now::for_how_long(now_us.saturating_sub(desk.since_us));
-            text.push_str(&format!("They have {is} for {since}.\n"));
+            let long = |from: u64, to: u64| pai_mind::now::for_how_long(to.saturating_sub(from));
+            let down = desk.head_down;
+            // Through a glance up it is one time.
+            let since = (down.filter(|down| down.until_us.is_none()))
+                .map_or(desk.since_us, |down| down.since_us);
+            text.push_str(&format!("They have {is} for {}", long(since, now_us)));
+            if let Some((since, until)) =
+                down.and_then(|down| Some((down.since_us, down.until_us?)))
+            {
+                let was = long(since, until);
+                text.push_str(&format!("; before that it was down for {was}"));
+            }
+            text.push_str(".\n");
         }
     }
     if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
@@ -2268,10 +2288,7 @@ impl Stream {
         }
         text.push_str(&view.now.words(now_us));
         text.push_str(&self.under_way(view, now_us));
-        if let Some(said_us) = view.in_need_us {
-            let ago = ago(now_us.saturating_sub(said_us));
-            text.push_str(&format!("Somebody is in need: {ago} {IN_NEED}\n"));
-        }
+        text.push_str(&in_need(view, now_us));
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
         }
@@ -2494,6 +2511,7 @@ impl Stream {
         text.push_str(&as_they_sit(view, now_us));
         text.push_str(&own_health(view));
         text.push_str(&self.under_way(view, now_us));
+        text.push_str(&in_need(view, now_us));
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
         }
@@ -2598,7 +2616,7 @@ impl Stream {
         text.push_str(&self.facts(view, now_us));
         let since = self.conversation.until_us();
         // A line just said is in nothing else it is told.
-        let mut happened = self.happened(since, now_us, "is answering them now", &[]);
+        let mut happened = self.happened(since, now_us, ANSWERS_NOW, &[]);
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {

@@ -6497,6 +6497,38 @@ fn who_is_only_heard_is_there_no_longer_because_another_stays() {
     assert_eq!(heard.collect::<Vec<u64>>(), (3..=22).collect::<Vec<_>>());
 }
 
+/// How long somebody had their head down stays known once they look up: a glance up in between ends
+/// nothing, a longer look up does, and the next sitting begins with none of it (contract 0.378).
+#[test]
+fn how_long_a_head_was_down_is_known_once_it_is_up() {
+    let mut run = Replay::new();
+    let mut down = |at_s: u64, state: &str, for_s: u32, sitting_s: u32| {
+        let at = T0 + at_s * S;
+        let seen =
+            json!({"state": state, "for_s": for_s, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        let down = desk.unwrap().head_down?;
+        Some((
+            (down.since_us - T0) / S,
+            down.until_us.map(|until| (until - T0) / S),
+        ))
+    };
+    assert_eq!(down(300, "at_desk", 300, 300), None);
+    assert_eq!(down(340, "head_down", 0, 340), Some((340, None)));
+    assert_eq!(down(900, "head_down", 560, 900), Some((340, None)));
+    // A glance up, and back over the page.
+    assert_eq!(down(930, "at_desk", 0, 930), Some((340, Some(900))));
+    assert_eq!(down(960, "head_down", 0, 960), Some((340, None)));
+    assert_eq!(down(3_000, "head_down", 2_040, 3_000), Some((340, None)));
+    assert_eq!(down(3_060, "at_desk", 0, 3_060), Some((340, Some(3_000))));
+    // Up for longer: the next is another.
+    assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
+    // Somebody else sits down.
+    assert_eq!(down(3_400, "at_desk", 0, 0), None);
+}
+
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the
 /// eyes count in whole seconds; a count begun again is another sitting, and an empty chair has none.
 #[test]
