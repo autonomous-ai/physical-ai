@@ -242,8 +242,8 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   của câu trả lời đã được nghe trước đó và câu mới hơn không rút lại nó: khi đó
   các hành động mà lời ấy đã hứa vẫn được nhờ (bước 1).
 - **Một câu mới hơn đang nói thì giữ các hành động lại**, để người nói "đặt hẹn giờ" hai lần không
-  có hai hẹn giờ. Chúng được nhờ ngay khi giọng nói phán câu đó không phải nói với đèn
-  (`voice/turn`), hoặc câu đó kết thúc mà không có lời nào (tiếng ồn trong phòng; `words` của
+  có hai hẹn giờ. Chúng được nhờ ngay khi `call/verdict` đã chốt câu đó không phải nói với đèn
+  (theo id của câu), hoặc câu đó kết thúc mà không có lời nào (tiếng ồn trong phòng; `words` của
   `hearing/turn`, hợp đồng 0.78). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi
   nó kết thúc; quá 15 s
   thì vẫn được nhờ. **Một lượt chỉ có động tác, độ cao và lệnh dừng (`move`, `set_pose`, `stop`) không bao giờ chờ**:

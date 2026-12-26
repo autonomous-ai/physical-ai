@@ -32,10 +32,33 @@ pub struct Judged {
     pub at: Instant,
 }
 
-/// The newest pause or stop, kept by the thread that reads `call/verdict`.
+/// Whom a line was said to, as its settled `call/verdict` has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaidTo {
+    /// The lamp, and it is answered.
+    TheLamp,
+    /// The lamp, as a stop or a "wait": it gets no answer, and ends the one it was said over.
+    ToHalt,
+    /// Somebody else, or nobody.
+    Others,
+}
+
+impl SaidTo {
+    fn of(settled: &CallVerdict) -> Option<Self> {
+        Some(match settled.to_the_lamp()? {
+            true if settled.called.open => Self::TheLamp,
+            true => Self::ToHalt,
+            false => Self::Others,
+        })
+    }
+}
+
+/// The newest pause or stop, and whom the newest lines were said to, kept by the thread that reads `call/verdict`.
 #[derive(Default)]
 pub struct Calls {
     last: Mutex<Option<Judged>>,
+    /// The newest settled lines by their ids, newest last.
+    settled: Mutex<VecDeque<(String, SaidTo)>>,
     /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
     stopped_us: AtomicU64,
     /// Whether `gate/senses` last said open.
@@ -45,7 +68,7 @@ pub struct Calls {
 }
 
 impl Calls {
-    /// `verdict`, come now. A settled one repeats what was said before it, so it is passed over.
+    /// `verdict`, come now. Of a pause or a stop a settled one repeats what was said before it.
     pub fn keep(&self, verdict: &CallVerdict) {
         if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop)) {
             // When it began to be said, not when that was known: a line begun meanwhile comes after.
@@ -53,7 +76,13 @@ impl Calls {
             let began_us = verdict.at_us.saturating_sub(waited_us);
             self.stopped_us.fetch_max(began_us, Ordering::SeqCst);
         }
-        if verdict.settled {
+        if let Some(to) = SaidTo::of(verdict) {
+            if let Ok(mut settled) = self.settled.lock() {
+                settled.push_back((verdict.line.clone(), to));
+                while settled.len() > crate::LINES_KEPT {
+                    settled.pop_front();
+                }
+            }
             return;
         }
         if let Some(kind @ (CallKind::Pause | CallKind::Stop)) = verdict.kind
@@ -64,6 +93,13 @@ impl Calls {
                 at: Instant::now(),
             });
         }
+    }
+
+    /// Whom `line` was said to: none before that is settled.
+    pub fn said_to(&self, line: &str) -> Option<SaidTo> {
+        let settled = self.settled.lock().ok()?;
+        let mut newest = settled.iter().rev();
+        newest.find(|(of, _)| of == line).map(|(_, to)| *to)
     }
 
     pub fn last(&self) -> Option<Judged> {

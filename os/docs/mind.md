@@ -41,7 +41,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. Of a talk cut short, once the voice has told how much was heard (`heard` on `robot/outcome`): the words that were heard, and apart from them the ones they did not hear, until the lamp has said those after all. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked. An answer just given is told from the mind's own words until the voice has told its line (a forget lets it go when the line it answers was said before it, as "The picnic is gone" names it), with that nobody said how much was heard when nobody did. A call whose actor answered in words that it wasn't done ("Ask for it, then call this again with it.") stands among them, with that answer, until the same function is called again. The lines said to the lamp in those 10 minutes are told among them, in order (the newest 16 it answered, kept in the program, let go by the same forget), but for the line being answered; one is told as "another person, not the one speaking to you now, said" when both faces are under two people in view, as "they said" when it was the one speaking now, and as "someone said" where nobody can tell, with what "someone" is beside the list. The voice tells a line only once it is over, so a moment or a `talk` worded while an answer is still being said is told that answer too, from `world/state`'s `signals.talk` (contract 0.162), as what it is still saying, for as long as it is being answered |
 | The impulses standing (`skills/impulses`, kept) | `pai-skills` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
-| The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
+| The newest line (`hearing/turn`, kept) and whom it was said to (its settled `call/verdict`, by the line's id) | `pai-hear`; `pai-mind` itself | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
 | How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-schedule`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
@@ -290,12 +290,11 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   answer's words were heard first and the newer line doesn't take it back: then the acts those
   words promised are asked (step 1).
 - **A newer line under way holds the acts.** While the voice has a line newer than the answer's
-  that may yet be for the lamp, the answer's acts wait. The line is `hearing/turn`'s, and the
-  voice's verdict on it `voice/turn`'s (read as they come, and again as the acts wait, from a subscription made at the
-  start):
-  - **judged held back** (not said to the lamp): the acts are asked at once, as the voice then says
+  that may yet be for the lamp, the answer's acts wait. The line is `hearing/turn`'s, and whom
+  it was said to is its settled `call/verdict`'s, by the line's id (`held::Calls::said_to`, contract 0.290):
+  - **not said to the lamp**: the acts are asked at once, as the voice then says
     the answer in that line's place;
-  - **judged answered**: they wait until that line reaches the mind and supersedes them, or the
+  - **said to the lamp**, a stop and a "wait" too: they wait until that line reaches the mind and supersedes them, or the
     voice lets the answer go (a cut), so none is asked, however long the voice waited for a name;
   - **ended with no words** (room sound; `hearing/turn`'s `words`, contract 0.78): they are asked at
     once;

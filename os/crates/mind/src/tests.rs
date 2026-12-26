@@ -2351,27 +2351,47 @@ fn on_the_bus_the_talk_says_what_it_is_answering_until_a_forget() {
     }
 }
 
-/// Nobody waits on a verdict of the voice's for more of them than a reader's queue holds: the last
-/// one is still known.
+/// Nobody asks whom a line was said to for more lines than a reader's queue holds: of the last one it is still
+/// known. By its id alone, as `pai-hear` gives a line no number; a stop was said to the lamp and gets no answer; and
+/// nothing is known before it is settled.
 #[test]
 fn on_the_bus_what_came_in_a_quiet_spell_is_known_at_the_next_line() {
+    use held::SaidTo;
+    use pai_msgs::CallVerdict;
     // Far more than a queue holds, at a pace that a reader who reads as they come keeps up with.
-    const TURNS: u64 = 700;
+    const LINES: u64 = 700;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
-    let turn = pai_msgs::VoiceTurn::declaration();
-    let mut voice = bus
-        .publisher_declared(pai_msgs::VoiceTurn::TOPIC, &turn, "voice")
+    let kind = CallVerdict::declaration();
+    let mut judge = bus
+        .publisher_declared(CallVerdict::TOPIC, &kind, "mind")
         .unwrap();
-    for n in 1..=TURNS {
-        let verdict = json!({"request": n, "verdict": "answered"});
-        voice
-            .publish_json(pai_bus::monotonic_us(), &verdict)
-            .unwrap();
+    let mut says = |line: &str, more: Value| {
+        let mut verdict = json!({"line": line, "at_us": clock::now_us(), "waited_ms": 0,
+            "called": {"open": false}, "settled": true});
+        let fields = more.as_object().unwrap().clone();
+        verdict.as_object_mut().unwrap().extend(fields);
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert_eq!(verdict.check(), Ok(()));
+        judge.publish_json(clock::now_us(), &verdict).unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    for n in 1..=LINES {
+        says(&format!("l-{n}"), json!({}));
+    }
+    says("l-stop", json!({"kind": "stop"}));
+    says("l-mine", json!({"called": {"open": true, "why": "for_me"}}));
+    says("l-open", json!({"settled": false}));
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while senses.said_to("l-mine").is_none() && std::time::Instant::now() < until {
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(senses.voice_verdict(TURNS).is_some(), "the last verdict");
+    let last = format!("l-{LINES}");
+    let known = [&last, "l-stop", "l-mine", "l-open"].map(|line| senses.said_to(line));
+    let want = [SaidTo::Others, SaidTo::ToHalt, SaidTo::TheLamp].map(Some);
+    assert_eq!(known[..3], want);
+    assert_eq!(known[3], None, "not settled");
 }
 
 /// A bus of its own under a short path: a socket's path must fit a Unix socket address.
@@ -8242,23 +8262,23 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
     }
 }
 
-/// Senses as [`acting`]'s, with the voice's newest line as `hearing/turn` keeps it, and its
-/// verdict on that line, set by the test.
+/// Senses as [`acting`]'s, with the newest line as `hearing/turn` keeps it, and whom it was
+/// said to, set by the test.
 #[derive(Default)]
 struct Hearing {
     line: Mutex<Option<(pai_msgs::HearingTurn, bool)>>,
-    verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
+    said_to: Mutex<Option<held::SaidTo>>,
 }
 
 impl Hearing {
-    /// A newer line, `request` 2, in `state` since now.
+    /// A newer line in `state` since now.
     fn newer(&self, state: pai_msgs::TurnState) {
         *self.line.lock().unwrap() = Some((
             pai_msgs::HearingTurn {
                 line: "world-line-2".to_owned(),
                 state,
                 since_us: clock::now_us(),
-                request: Some(2),
+                request: None,
                 words: None,
             },
             false,
@@ -8271,9 +8291,9 @@ impl Hearing {
             turn.words = Some(false);
         }
     }
-    /// The voice's verdict on request 2.
-    fn judged(&self, verdict: pai_msgs::TurnVerdict) {
-        *self.verdict.lock().unwrap() = Some(verdict);
+    /// Whom the newer line was said to is settled.
+    fn judged(&self, to: held::SaidTo) {
+        *self.said_to.lock().unwrap() = Some(to);
     }
 }
 
@@ -8287,9 +8307,9 @@ impl Senses for Hearing {
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
         self.line.lock().unwrap().clone()
     }
-    fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
-        (request == 2)
-            .then(|| *self.verdict.lock().unwrap())
+    fn said_to(&self, line: &str) -> Option<held::SaidTo> {
+        (line == "world-line-2")
+            .then(|| *self.said_to.lock().unwrap())
             .flatten()
     }
 }
@@ -8348,7 +8368,7 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
     tokio::time::sleep(Duration::from_millis(600)).await;
     assert!(stage.asked().is_empty(), "its acts wait on the newer line");
     hearing.newer(pai_msgs::TurnState::Ended);
-    hearing.judged(pai_msgs::TurnVerdict::Answered);
+    hearing.judged(held::SaidTo::TheLamp);
     // Past the time a line with no verdict waits: an answered one still holds them.
     tokio::time::sleep(NEWER_LINE_WORDS_WITHIN + Duration::from_millis(200)).await;
     assert!(
@@ -8393,7 +8413,7 @@ async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
             tokio::time::sleep(Duration::from_millis(600)).await;
         }
         hearing.newer(pai_msgs::TurnState::Ended);
-        hearing.judged(pai_msgs::TurnVerdict::Answered);
+        hearing.judged(held::SaidTo::TheLamp);
         let next = Line {
             cut: Some(CutHeard {
                 line: "l-196".into(),
@@ -8481,7 +8501,7 @@ async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_judged_held_back()
     let (hearing_it, rx) = asked_for(&mind, "l-194").await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert!(stage.asked().is_empty());
-    hearing.judged(pai_msgs::TurnVerdict::HeldBack);
+    hearing.judged(held::SaidTo::Others);
     let judged = std::time::Instant::now();
     let (heard, rest) = rest_of(hearing_it, rx).await;
     assert!(
@@ -8524,12 +8544,13 @@ async fn an_answers_acts_are_asked_when_a_newer_line_stays_open_past_the_most_wa
 /// never the line itself, nor one lapsed or ended before.
 #[test]
 fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
-    use pai_msgs::{HearingTurn, TurnState, TurnVerdict};
+    use held::SaidTo;
+    use pai_msgs::{HearingTurn, TurnState};
     let at = |line: &str, state, since_us| HearingTurn {
         line: line.to_owned(),
         state,
         since_us,
-        request: Some(2),
+        request: None,
         words: None,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
@@ -8540,7 +8561,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         !newer_line_pending(Some(&open), None, "n", heard, now),
         "itself"
     );
-    let held = Some(TurnVerdict::HeldBack);
+    let held = Some(SaidTo::Others);
     assert!(!newer_line_pending(Some(&open), held, "l", heard, now));
     let lapsed = (at("n", TurnState::Speaking, 11_000_000), true);
     assert!(!newer_line_pending(Some(&lapsed), None, "l", heard, now));
@@ -8570,7 +8591,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         soon
     ));
     let long_ago = (at("n", TurnState::Ended, 10_500_000), true);
-    let (later, answered) = (10_500_000 + within, Some(TurnVerdict::Answered));
+    let (later, answered) = (10_500_000 + within, Some(SaidTo::TheLamp));
     assert!(!newer_line_pending(
         Some(&long_ago),
         None,

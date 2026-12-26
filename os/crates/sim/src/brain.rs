@@ -15,8 +15,8 @@ use pai_msgs::{
     ActRequest, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces,
     GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
     MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
-    StopBy, TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState,
-    VoiceTurn, WordMark, WorldView,
+    StopBy, TurnState, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, WordMark,
+    WorldView,
 };
 use serde_json::json;
 use std::{
@@ -546,8 +546,7 @@ fn words(list: &[&str]) -> Vec<String> {
 
 /// The stand-in voice's hearing, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT DIR`,
 /// the page's phrase, a scene's `say` when `bus` is on the scene's clock) is said on `hearing/turn` and `hearing/line` as the real
-/// voice says it, for `pai-mind` to judge and `pai-mind` to answer. The verdict is said again on `voice/turn` by the line's
-/// number, as the real voice does. A stop or a pause judged over the lamp's words cuts them. Runs until the bus goes.
+/// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs until the bus goes.
 pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut heard = bus.subscribe_typed(Speech::TOPICS[0], "sim_hear_lines", Speech::TYPE)?;
     let mut hearing =
@@ -559,15 +558,12 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut listened =
         bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
     listened.stamp_monotonic_clock();
-    let mut told = bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")?;
-    told.stamp_monotonic_clock();
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
     let mut controls =
         bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
     let mut pressed_us = 0;
-    // Each line's number, and the lines whose verdict hasn't come: the voice says each verdict by its line's number.
+    // Each line's number.
     let mut number = 0;
-    let mut unjudged_lines: Vec<(String, u64)> = Vec::new();
     // The line said last, still open on `hearing/turn`, and since when.
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
     // A line that has begun and whose words haven't come (a scene's `speak`).
@@ -670,22 +666,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 continue;
             };
             cut_as_judged(&verdict, now_us, say_socket);
-            if verdict.settled
-                && let Some(at) = unjudged_lines
-                    .iter()
-                    .position(|(line, _)| *line == verdict.line)
-            {
-                let (_, request) = unjudged_lines.swap_remove(at);
-                let turn = VoiceTurn {
-                    request,
-                    verdict: if verdict.called.open {
-                        TurnVerdict::Answered
-                    } else {
-                        TurnVerdict::HeldBack
-                    },
-                };
-                told.publish_json(now_us, &turn)?;
-            }
         }
         let Some(message) = message else {
             continue;
@@ -795,7 +775,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             words: None,
         };
         turns.publish_json(now_us, &turn)?;
-        unjudged_lines.extend(request.map(|request| (line.line.clone(), request)));
         open_turn = Some((turn, Instant::now()));
         hearing.publish_json(now_us, &line)?;
     }
@@ -1947,66 +1926,6 @@ mod tests {
                 });
             }
         });
-    }
-
-    /// Each line has a number on `hearing/turn`, and its verdict comes on `voice/turn` under it, as from the real voice.
-    #[test]
-    fn a_lines_verdict_is_said_under_the_lines_number() {
-        let dir = crate::test_root().join(format!("lvn-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let bus = Bus::new(dir.join("bus")).unwrap();
-        let mut turns = bus
-            .subscribe_typed(HearingTurn::TOPIC, "test_turn", HearingTurn::TYPE)
-            .unwrap();
-        let mut told = bus
-            .subscribe_typed(VoiceTurn::TOPIC, "test_told", VoiceTurn::TYPE)
-            .unwrap();
-        called_by(&bus, |words| match words {
-            "Hey Lamp, hello." => (Some(CalledWhy::Name), None),
-            _ => (None, None),
-        });
-        {
-            let (bus, say) = (bus.clone(), dir.join("say.sock"));
-            std::thread::spawn(move || hear_lines(&bus, &say));
-        }
-        let mut heard = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-            .unwrap();
-        let up_by = Instant::now() + Duration::from_secs(30);
-        while bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
-            || bus.subscribers(CallVerdict::TOPIC).unwrap().is_empty()
-        {
-            assert!(Instant::now() < up_by, "the hearing never came up");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let mut numbers = Vec::new();
-        for (words, verdict) in [
-            ("Hey Lamp, hello.", TurnVerdict::Answered),
-            ("pass me the salt", TurnVerdict::HeldBack),
-        ] {
-            let line = Speech {
-                text: words.into(),
-                finished: true,
-                locale: None,
-                request: None,
-            };
-            heard.publish_json(bus.now().monotonic_us, &line).unwrap();
-            let turn = told.recv(Duration::from_secs(30)).unwrap().unwrap();
-            let turn = turn.parse::<VoiceTurn>().unwrap();
-            assert_eq!(turn.verdict, verdict, "{words}");
-            let begun = loop {
-                let turn = turns.recv(Duration::from_secs(30)).unwrap().unwrap();
-                let turn = turn.parse::<HearingTurn>().unwrap();
-                if turn.state == TurnState::Speaking {
-                    break turn.request;
-                }
-            };
-            assert_eq!(begun, Some(turn.request), "{words}");
-            numbers.push(turn.request);
-        }
-        assert_ne!(numbers[0], numbers[1]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

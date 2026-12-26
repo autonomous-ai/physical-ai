@@ -973,9 +973,9 @@ pub trait Senses: Send + Sync + 'static {
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
         None
     }
-    /// The voice's verdict on its line `request` (`voice/turn`), once it has said one: none by
-    /// default, before it is said, or for a line with no words, which gets none.
-    fn voice_verdict(&self, _request: u64) -> Option<pai_msgs::TurnVerdict> {
+    /// Whom `line` was said to, by its settled `call/verdict`: none by default, before that is
+    /// settled, or for a line with no words, which gets none.
+    fn said_to(&self, _line: &str) -> Option<held::SaidTo> {
         None
     }
     /// The line the voice is answering now (`voice/now`): none by default, while it answers nobody,
@@ -1029,17 +1029,17 @@ pub const NEWER_LINE_WAIT_MOST: Duration = Duration::from_secs(6);
 /// How often the wait reads the voice's line again.
 const NEWER_LINE_LOOK_EVERY: Duration = Duration::from_millis(50);
 
-/// Whether the voice has a line newer than `own`, handed over at `heard_us`, that may yet turn
-/// out to have words for the lamp, at `now_us`, with the voice's `verdict` on it if it said one.
-/// Ended with no words in it (contract 0.78), or judged held back: no. Judged answered: yes, until
-/// it reaches the mind or the voice lets this answer go. Else one open now
+/// Whether there is a line newer than `own`, handed over at `heard_us`, that may yet turn
+/// out to have words for the lamp, at `now_us`; `to`: whom it was said to, once that is settled.
+/// Ended with no words in it (contract 0.78), or said to somebody else: no. Said to the lamp: yes, until
+/// it reaches the mind or ends this answer. Else one open now
 /// (renewed, not ended), or one that ended after `heard_us` less than [`NEWER_LINE_WORDS_WITHIN`]
 /// ago. The line handed over is never it: by its id when the voice
 /// handed it over under the line's own (the bus door), and by its end otherwise, which came before
 /// it was handed over.
 pub fn newer_line_pending(
     line: Option<&(pai_msgs::HearingTurn, bool)>,
-    verdict: Option<pai_msgs::TurnVerdict>,
+    to: Option<held::SaidTo>,
     own: &str,
     heard_us: u64,
     now_us: u64,
@@ -1051,9 +1051,9 @@ pub fn newer_line_pending(
     if ended && (turn.words == Some(false) || turn.since_us <= heard_us) {
         return false;
     }
-    match verdict {
-        Some(pai_msgs::TurnVerdict::HeldBack) => false,
-        Some(pai_msgs::TurnVerdict::Answered) => true,
+    match to {
+        Some(held::SaidTo::Others) => false,
+        Some(held::SaidTo::TheLamp | held::SaidTo::ToHalt) => true,
         None if ended => {
             now_us.saturating_sub(turn.since_us) < NEWER_LINE_WORDS_WITHIN.as_micros() as u64
         }
@@ -2698,13 +2698,11 @@ impl Mind {
         let mut said = false;
         let pending = || {
             let newer = self.senses.voice_line();
-            let verdict = newer
-                .as_ref()
-                .and_then(|(turn, _)| turn.request)
-                .and_then(|request| self.senses.voice_verdict(request));
+            let said_to =
+                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.senses.said_to(&turn.line);
             newer_line_pending(
                 newer.as_ref(),
-                verdict,
+                newer.as_ref().and_then(said_to),
                 &line.line,
                 line.start_us,
                 clock::now_us(),
