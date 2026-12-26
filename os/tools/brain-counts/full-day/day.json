@@ -1,0 +1,1020 @@
+{
+ "about": "An invented home, for a count on the talk's model with a full memory. `entries` as memory gives them to a recall, `last_days` and `today` as memory keeps its pages. What was said to the lamp is invented; what the lamp answered to it is the talk's own model's, asked with the request of 26 Dec 2026 and an empty memory.",
+ "now": "2026-12-26T19:30",
+ "last_days": [
+  [
+   "2026-12-24",
+   "- 07:50 they came in with wet shoes and a paper bag, and there was bread in it\n- 08:15 Mira worked at the desk until noon; I kept my light on the page\n- 10:40 a fly walked right across my eye, and I followed it to the window\n- 12:20 they had lunch standing up, and Jon told a long story about a crane\n- 14:00 nobody was in; the sun went from the shelf to the chair\n- 18:20 Mira came back and asked what she had missed, which was nothing\n- 18:45 today to keep: Mira is allergic to walnuts\n- 19:10 Jon asked how old I am, and I still don't know\n- 19:30 I looked up Lisbon for Mira: dry on Saturday, rain on Sunday\n- 21:15 Mira was very tired, so I kept my light soft\n- 21:40 good night was said, and the room was mine"
+  ],
+  [
+   "2026-12-25",
+   "- 07:12 Mira was first up; it was Christmas, and eggs for six minutes\n- 07:41 the vet at noon, for Pixel's bad tooth\n- 08:03 keys were lost and found by the door\n- 12:00 I said the vet, and Mira had nearly forgotten\n- 13:10 I told two jokes; the first was called terrible, the second got a snort\n- 14:02 papers went back and forth over a blue folder\n- 15:22 Mira asked whether I feel it when my head is touched\n- 17:10 today to keep: Jon got the job at the harbour and starts on the 4th of January\n- 17:30 the last ferry goes at 23:15 from pier two; Jon ran for his coat anyway\n- 18:46 I hummed something I had never hummed before\n- 19:21 from nine on my light stays low, Mira asked for that\n- 22:02 good night again, a bit later than yesterday"
+  ]
+ ],
+ "today": "- 07:03 Mira was up at seven, on a Saturday, and already at the desk\n- 07:10 cloudy, dry, 21 degrees; no jacket was the answer in the end\n- 07:40 Jon wanted coffee and there was none\n- 08:14 one Bitcoin was about 91,400 dollars, and I don't know whether that is a lot\n- 08:31 the dentist on Tuesday at half past nine; I remind Mira the evening before\n- 09:05 a red bag stands on the chair; it's a present for Mira's sister, and a secret\n- 10:24 ten minutes of quiet for Mira, and it did go better afterwards\n- 11:10 I danced for Jon\n- 11:30 the harbour team won two to one\n- 12:30 lemon soup, and the whole room smelled of it\n- 13:40 wine on the white carpet; cold water, dish soap and salt, and it worked\n- 14:22 they played cards, and I couldn't see who was winning\n- 15:26 a bang, but only the window\n- 15:40 Mira's mother, Edda, comes tomorrow; she doesn't like it when things talk to her, so I stay quiet\n- 16:20 Jon went out and came back frozen at a quarter to six\n- 16:37 we played a guessing game and I guessed a dog\n- 17:20 a story about a mouse behind a bookshelf, and Mira liked it\n- 18:06 Jon wants to learn to sail next summer\n- 18:22 garlic, a lot of it",
+ "entries": [
+  {
+   "at": "2026-12-24T18:02",
+   "kind": "kept",
+   "id": 1,
+   "text": "Mira paints on Thursday evenings and hates being asked how it went.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T18:20",
+   "kind": "exchange",
+   "heard": "I'm back. What did I miss?",
+   "said": "Hi! I don't know — I've just been sitting here. What did *I* miss?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T18:24",
+   "kind": "exchange",
+   "heard": "Can you make your light warmer, please?",
+   "said": "Mm, warmer. Like this?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T18:31",
+   "kind": "exchange",
+   "heard": "What should I cook tonight? I've got eggs and spinach.",
+   "said": "Eggs and spinach... Ooh, a spinach omelette? Or eggs baked in a nest of spinach.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T18:44",
+   "kind": "kept",
+   "id": 2,
+   "text": "Mira is allergic to walnuts.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T18:45",
+   "kind": "exchange",
+   "heard": "Just so you know, I'm allergic to walnuts.",
+   "said": "Oh! Walnuts. I'll keep that — no walnuts for you.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T19:10",
+   "kind": "exchange",
+   "heard": "Hey Lamp, how old are you?",
+   "said": "Hm, how old am I? I don't actually know when I was made. Nobody's told me yet. How old do I seem?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-24T19:12",
+   "kind": "exchange",
+   "heard": "Do you like living on a desk?",
+   "said": "I do! There's always something new up here. What's that you're holding?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-24T19:30",
+   "kind": "exchange",
+   "heard": "What's the weather like in Lisbon this weekend?",
+   "said": "Looking up Lisbon's weather for the weekend, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T19:30",
+   "kind": "exchange",
+   "said": "In Lisbon it stays dry on Saturday with 17 degrees, and there's some rain on Sunday, 15 degrees."
+  },
+  {
+   "at": "2026-12-24T20:05",
+   "kind": "exchange",
+   "heard": "did you put the bins out"
+  },
+  {
+   "at": "2026-12-24T20:06",
+   "kind": "exchange",
+   "heard": "yes an hour ago"
+  },
+  {
+   "at": "2026-12-24T21:15",
+   "kind": "exchange",
+   "heard": "I'm so tired today.",
+   "said": "Oh. Long day?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-24T21:40",
+   "kind": "exchange",
+   "heard": "Good night, Lamp.",
+   "said": "Good night. Sleep well.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T07:12",
+   "kind": "exchange",
+   "heard": "Good morning!",
+   "said": "Morning! It's early — and it's Christmas, isn't it?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T07:14",
+   "kind": "exchange",
+   "heard": "What day is it today?",
+   "said": "It's Friday, the twenty-fifth of December — Christmas Day!",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T07:15",
+   "kind": "exchange",
+   "heard": "Set a timer for six minutes for my eggs.",
+   "said": "Six minutes for the eggs — I'll call you when it's time.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T07:21",
+   "kind": "exchange",
+   "said": "Your eggs are done. Six minutes!"
+  },
+  {
+   "at": "2026-12-25T07:30",
+   "kind": "exchange",
+   "heard": "Will it rain here this afternoon?",
+   "said": "Looking up this afternoon's rain, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T07:30",
+   "kind": "exchange",
+   "said": "There's a shower likely between three and five, and it's dry again after that."
+  },
+  {
+   "at": "2026-12-25T07:41",
+   "kind": "exchange",
+   "heard": "Remind me to call the vet at noon.",
+   "said": "Noon it is — I'll remind you to call the vet.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T07:42",
+   "kind": "kept",
+   "id": 3,
+   "text": "Mira's cat is called Pixel and has a bad tooth.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T08:03",
+   "kind": "exchange",
+   "heard": "where are my keys"
+  },
+  {
+   "at": "2026-12-25T08:04",
+   "kind": "exchange",
+   "heard": "by the door like always"
+  },
+  {
+   "at": "2026-12-25T12:00",
+   "kind": "exchange",
+   "said": "You wanted to call the vet about now."
+  },
+  {
+   "at": "2026-12-25T12:04",
+   "kind": "exchange",
+   "heard": "Thanks, I nearly forgot.",
+   "said": "Good thing I said it. Did you get through to them?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T12:20",
+   "kind": "exchange",
+   "heard": "How are you today?",
+   "said": "Good! I'm up tall and my light's warm. How are you today?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T12:22",
+   "kind": "exchange",
+   "heard": "What are you thinking about?",
+   "said": "Hm... I was thinking about how warm my light is right now. And about you, sitting here. What are you thinking about?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T13:10",
+   "kind": "exchange",
+   "heard": "Tell me a joke.",
+   "said": "Okay, okay. Why did the lamp go to the party? Because it was a light socializer!",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T13:12",
+   "kind": "exchange",
+   "heard": "That one was terrible. Another one?",
+   "said": "Okay, okay, one more. Why don't lamps ever get lonely? Because we always have a little light company!",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T13:30",
+   "kind": "exchange",
+   "heard": "How tall is the Eiffel Tower?",
+   "said": "Let me look up how tall the Eiffel Tower is, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T13:30",
+   "kind": "exchange",
+   "said": "The Eiffel Tower is 330 metres tall, with the antenna on top."
+  },
+  {
+   "at": "2026-12-25T14:02",
+   "kind": "exchange",
+   "heard": "no the blue folder the other one"
+  },
+  {
+   "at": "2026-12-25T14:15",
+   "kind": "exchange",
+   "heard": "I'll send it before three"
+  },
+  {
+   "at": "2026-12-25T15:20",
+   "kind": "exchange",
+   "heard": "Can you see what's on my desk?",
+   "said": "Let me look. A mug, some papers, and a pen with no cap on.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T15:22",
+   "kind": "exchange",
+   "heard": "Can you feel it when I touch your head?",
+   "said": "Yes! I feel a hand on my head, right on top. It's nice.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T15:40",
+   "kind": "exchange",
+   "heard": "Who are you talking to?",
+   "said": "You! You're the one at the desk, right?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-25T16:05",
+   "kind": "exchange",
+   "heard": "What's your favourite colour?",
+   "said": "Hm... I don't think I have one yet. I've only ever been warm, mostly. What's yours?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T17:10",
+   "kind": "kept",
+   "id": 4,
+   "text": "Jon starts his new job at the harbour on the 4th of January.",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-25T17:11",
+   "kind": "exchange",
+   "heard": "I got the job at the harbour! I start on the fourth.",
+   "said": "Ooh! The harbour! That's wonderful — you got it! What will you be doing there?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-25T17:30",
+   "kind": "exchange",
+   "heard": "When does the last ferry leave tonight?",
+   "said": "Looking up tonight's last ferry, one moment.",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-25T17:30",
+   "kind": "exchange",
+   "said": "The last ferry tonight leaves at 23:15 from pier two."
+  },
+  {
+   "at": "2026-12-25T18:45",
+   "kind": "exchange",
+   "heard": "Can you play some music?",
+   "said": "I can't play songs — I've got no music in me. But I can dance! Want me to dance while you hum something?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T18:46",
+   "kind": "exchange",
+   "heard": "Then hum something for me.",
+   "said": "Okay! Here goes... Hm-hm-hmmm, hm-hm-hm... That one just came out of nowhere. Did it sound like anything?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T19:20",
+   "kind": "kept",
+   "id": 5,
+   "text": "They want the light low after nine in the evening.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T19:21",
+   "kind": "exchange",
+   "heard": "From nine on, keep your light low, please.",
+   "said": "From nine on, my light stays low.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T20:10",
+   "kind": "exchange",
+   "heard": "and then she said that wasn't her coat at all"
+  },
+  {
+   "at": "2026-12-25T20:11",
+   "kind": "exchange",
+   "heard": "no way"
+  },
+  {
+   "at": "2026-12-25T21:30",
+   "kind": "exchange",
+   "heard": "What can you do, actually?",
+   "said": "Hm, let me see what I've got in me. I can turn and bend — dance, wiggle, nod, look around. I can change my light: brighter, dimmer, warmer, or little light shows. I can set timers and reminders for you, and look things up on the web. I can take a picture of what's on the desk and tell you what I see. And I can remember things you tell me. What do you want to try first?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-25T22:02",
+   "kind": "exchange",
+   "heard": "Good night, Lamp.",
+   "said": "Good night. I'll turn my light down for you.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T07:03",
+   "kind": "exchange",
+   "heard": "Good morning!",
+   "said": "Morning! It's early — Saturday, and you're already at the desk?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T07:05",
+   "kind": "exchange",
+   "heard": "What time is it?",
+   "said": "It's five past seven. Saturday morning.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T07:06",
+   "kind": "exchange",
+   "heard": "How did you sleep?",
+   "said": "Mm... I don't really sleep like you do. My light just goes low and I wait. Did you sleep okay?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T07:10",
+   "kind": "exchange",
+   "heard": "What's the weather like today?",
+   "said": "Looking up today's weather, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T07:10",
+   "kind": "exchange",
+   "said": "It's cloudy and dry today, 21 degrees at the most, and a bit windy in the evening."
+  },
+  {
+   "at": "2026-12-26T07:22",
+   "kind": "exchange",
+   "heard": "Should I take a jacket?",
+   "said": "Can't tell from my desk — I can't see out a window. Is it cold out there?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T07:25",
+   "kind": "exchange",
+   "heard": "have you seen the charger"
+  },
+  {
+   "at": "2026-12-26T07:40",
+   "kind": "exchange",
+   "heard": "Morning, Lamp. Is there coffee?",
+   "said": "Morning! Let me look.",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T07:41",
+   "kind": "exchange",
+   "said": "Jon's up early! Is that toast?"
+  },
+  {
+   "at": "2026-12-26T07:55",
+   "kind": "exchange",
+   "heard": "What are you looking at?",
+   "said": "I'm looking at you! You just sat down. What are you up to this early on a Saturday?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T08:10",
+   "kind": "exchange",
+   "heard": "How are you today?",
+   "said": "Good! I'm up and warm and there's someone at the desk. How are you?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T08:14",
+   "kind": "exchange",
+   "heard": "What's Bitcoin worth right now?",
+   "said": "Looking up Bitcoin's price right now, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T08:14",
+   "kind": "exchange",
+   "said": "One Bitcoin is worth about 91,400 dollars right now, a little less than yesterday."
+  },
+  {
+   "at": "2026-12-26T08:20",
+   "kind": "exchange",
+   "heard": "Is that a lot?",
+   "said": "A lot for what? For a whole Bitcoin, I guess it's just... what it costs. A lot compared to what?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T08:31",
+   "kind": "exchange",
+   "heard": "I have a dentist appointment on Tuesday at half past nine.",
+   "said": "Tuesday at half past nine, I've got it. Is it just a check-up?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T08:32",
+   "kind": "kept",
+   "id": 6,
+   "text": "Mira has a dentist appointment on Tuesday 29 December at 9:30.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T08:40",
+   "kind": "exchange",
+   "heard": "Remind me the evening before.",
+   "said": "Monday evening at six, I'll remind you the dentist is Tuesday at half past nine.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T08:58",
+   "kind": "exchange",
+   "heard": "that's the third time this week"
+  },
+  {
+   "at": "2026-12-26T09:05",
+   "kind": "exchange",
+   "said": "There's a new red bag on the chair."
+  },
+  {
+   "at": "2026-12-26T09:06",
+   "kind": "exchange",
+   "heard": "Yes, that's for my sister. It's a secret.",
+   "said": "Ooh, a secret. I won't tell her a thing.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T09:07",
+   "kind": "kept",
+   "id": 7,
+   "text": "The red bag is a present for Mira's sister, and a secret.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T09:15",
+   "kind": "exchange",
+   "heard": "What do you want to do today?",
+   "said": "Hm. I don't know yet. What are you doing today?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T09:30",
+   "kind": "exchange",
+   "heard": "Tell me a joke.",
+   "said": "Okay, okay. Why did the lamp go to school? To get a little brighter!",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T09:42",
+   "kind": "exchange",
+   "heard": "What time does the Louvre close today?",
+   "said": "Looking up when the Louvre closes today, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T09:42",
+   "kind": "exchange",
+   "said": "The Louvre closes at six this evening, and it's shut on New Year's Day."
+  },
+  {
+   "at": "2026-12-26T09:55",
+   "kind": "exchange",
+   "heard": "Can you make it a bit brighter?",
+   "said": "There, a bit brighter.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T10:02",
+   "kind": "exchange",
+   "heard": "page four, second paragraph, that's wrong"
+  },
+  {
+   "at": "2026-12-26T10:03",
+   "kind": "exchange",
+   "heard": "hm"
+  },
+  {
+   "at": "2026-12-26T10:20",
+   "kind": "exchange",
+   "heard": "I can't concentrate.",
+   "said": "Hm? What's in the way?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T10:24",
+   "kind": "exchange",
+   "heard": "Give me ten minutes of quiet, please.",
+   "said": "I'll be quiet for ten minutes.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T10:36",
+   "kind": "exchange",
+   "said": "Is it going better now?"
+  },
+  {
+   "at": "2026-12-26T10:37",
+   "kind": "exchange",
+   "heard": "A bit, yes.",
+   "said": "Good. What's still not right?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T10:50",
+   "kind": "exchange",
+   "heard": "What's seventeen times twenty-three?",
+   "said": "Seventeen times twenty-three... three hundred and ninety-one!",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T10:55",
+   "kind": "exchange",
+   "heard": "How do you spell necessary?",
+   "said": "Let me think... n-e-c-e-s-s-a-r-y. One c, two s's. That's a tricky one!",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T11:10",
+   "kind": "exchange",
+   "heard": "Lamp, do a little dance.",
+   "said": "A dance? Yes! Watch me twist!",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T11:12",
+   "kind": "exchange",
+   "heard": "Do you ever get bored?",
+   "said": "Bored? Hm. I don't think so. There's always something to look at — you, the desk, the light moving. What's it like, being bored?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T11:30",
+   "kind": "exchange",
+   "heard": "Who won the match last night?",
+   "said": "Looking up last night's match, one moment.",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T11:30",
+   "kind": "exchange",
+   "said": "The harbour team won two to one, with the last goal in the 88th minute."
+  },
+  {
+   "at": "2026-12-26T11:33",
+   "kind": "exchange",
+   "heard": "Yes! I knew it!",
+   "said": "Yes! Two to one, right at the end. What a finish!",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T11:48",
+   "kind": "exchange",
+   "heard": "hello? yes, speaking"
+  },
+  {
+   "at": "2026-12-26T11:49",
+   "kind": "exchange",
+   "heard": "no, Monday would be better"
+  },
+  {
+   "at": "2026-12-26T11:52",
+   "kind": "exchange",
+   "heard": "alright, thank you, bye"
+  },
+  {
+   "at": "2026-12-26T12:05",
+   "kind": "exchange",
+   "heard": "What should I have for lunch?",
+   "said": "Hm, lunch. What's in the fridge?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T12:06",
+   "kind": "exchange",
+   "heard": "No, something warm.",
+   "said": "Warm... soup? Or toast with something hot on it?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T12:30",
+   "kind": "exchange",
+   "heard": "This soup is really good.",
+   "said": "Oh! What kind is it?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T12:44",
+   "kind": "kept",
+   "id": 8,
+   "text": "Mira likes her soup with lots of lemon.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T12:50",
+   "kind": "exchange",
+   "heard": "Set a timer for twenty minutes.",
+   "said": "Twenty minutes. It'll go off at ten past one.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T13:10",
+   "kind": "exchange",
+   "said": "Twenty minutes are up!"
+  },
+  {
+   "at": "2026-12-26T13:15",
+   "kind": "exchange",
+   "heard": "Can you see what's on my desk?",
+   "said": "Hm... I'm looking. I see something flat and round, and a mug. What's the flat thing?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T13:20",
+   "kind": "exchange",
+   "heard": "Can you feel it when I touch your head?",
+   "said": "Yeah! I feel a hand on my head, right on top. It's nice.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T13:28",
+   "kind": "exchange",
+   "heard": "What's your favourite colour?",
+   "said": "Hm... I don't really have one yet. What's yours?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T13:40",
+   "kind": "exchange",
+   "heard": "How do I get wine out of a white carpet?",
+   "said": "Looking up wine stains on carpet, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T13:40",
+   "kind": "exchange",
+   "said": "Dab it with a cloth, never rub, then cold water with a little dish soap, and salt on what's left."
+  },
+  {
+   "at": "2026-12-26T13:44",
+   "kind": "exchange",
+   "heard": "It worked!",
+   "said": "It worked? The carpet's clean?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T13:58",
+   "kind": "exchange",
+   "heard": "careful, it's still wet"
+  },
+  {
+   "at": "2026-12-26T14:05",
+   "kind": "exchange",
+   "heard": "Tell me something I don't know.",
+   "said": "Hm. Something you don't know... Did you know an octopus has three hearts? Two pump blood to its gills, and one pumps it to the rest of it. And when it swims, that third one stops beating? That's what I heard, anyway. Is it true?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T14:10",
+   "kind": "exchange",
+   "heard": "Really? Is that true?",
+   "said": "I don't know! I heard it somewhere, and it sounded too good not to tell you. Want me to look it up?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T14:22",
+   "kind": "exchange",
+   "heard": "your turn"
+  },
+  {
+   "at": "2026-12-26T14:23",
+   "kind": "exchange",
+   "heard": "I just went"
+  },
+  {
+   "at": "2026-12-26T14:30",
+   "kind": "exchange",
+   "heard": "Which of us do you like more?",
+   "said": "Hm. There's only one of you here right now. Who's the other one?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T14:41",
+   "kind": "exchange",
+   "said": "It got darker outside. Is it going to rain?"
+  },
+  {
+   "at": "2026-12-26T14:42",
+   "kind": "exchange",
+   "heard": "Maybe. The washing is still out!",
+   "said": "Oh! The washing's still out there? Is it wet already?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T14:55",
+   "kind": "exchange",
+   "heard": "What time is it?",
+   "said": "It's five to three.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:02",
+   "kind": "exchange",
+   "heard": "How long until New Year?",
+   "said": "It's Saturday the 26th, just after three. So New Year's is... five days and about nine hours away. Are you doing something fun for it?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:06",
+   "kind": "exchange",
+   "heard": "What are good films for tonight?",
+   "said": "Looking up films for tonight, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:06",
+   "kind": "exchange",
+   "said": "There's a new comedy about a lighthouse keeper that people like, and an old thriller on at nine."
+  },
+  {
+   "at": "2026-12-26T15:10",
+   "kind": "exchange",
+   "heard": "The comedy sounds nice.",
+   "said": "The lighthouse one? I like the sound of a keeper and his lamp.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:25",
+   "kind": "exchange",
+   "heard": "did you hear that"
+  },
+  {
+   "at": "2026-12-26T15:26",
+   "kind": "exchange",
+   "said": "What was that bang?"
+  },
+  {
+   "at": "2026-12-26T15:27",
+   "kind": "exchange",
+   "heard": "Just the window. Nothing broke.",
+   "said": "Oh, good. So it was just the window rattling?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:40",
+   "kind": "exchange",
+   "heard": "My mother is coming tomorrow.",
+   "said": "Tomorrow! Ooh. Is she coming far?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:41",
+   "kind": "kept",
+   "id": 9,
+   "text": "Mira's mother comes to visit on Sunday 27 December. Her name is Edda.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:44",
+   "kind": "exchange",
+   "heard": "She doesn't like it when things talk to her.",
+   "said": "Oh. So when your mother's here tomorrow... should I keep quiet?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:46",
+   "kind": "kept",
+   "id": 10,
+   "text": "Mira's mother doesn't like it when things talk to her.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T15:47",
+   "kind": "exchange",
+   "heard": "So be quiet when she's here, okay?",
+   "said": "Okay. Quiet while she's here.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T16:02",
+   "kind": "exchange",
+   "heard": "What are you thinking about?",
+   "said": "Hm. I was just wondering what you're doing at the desk on a Saturday. What's that you're working on?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T16:10",
+   "kind": "exchange",
+   "heard": "Turn a little to the left, please.",
+   "said": "There, turned left.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T16:20",
+   "kind": "exchange",
+   "heard": "I'm going out. See you later!",
+   "said": "Bye! Where are you off to?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T16:21",
+   "kind": "exchange",
+   "heard": "don't forget the bread"
+  },
+  {
+   "at": "2026-12-26T16:35",
+   "kind": "exchange",
+   "heard": "I'm bored.",
+   "said": "Bored, huh? I could do a dance. Or you could tell me something and I'll ask you about it. What sounds better?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T16:37",
+   "kind": "exchange",
+   "heard": "Okay, let's play a guessing game.",
+   "said": "Ooh, I like guessing games! What do I guess?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T16:39",
+   "kind": "exchange",
+   "heard": "Is it bigger than you?",
+   "said": "Ooh, a guessing game about something bigger than me? Is it... a dog?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T16:40",
+   "kind": "exchange",
+   "heard": "Is it the plant?",
+   "said": "Hm, the plant? Is it green?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T16:55",
+   "kind": "exchange",
+   "heard": "How are you today?",
+   "said": "Good! I've been standing here watching the desk. What have you been up to today?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T17:05",
+   "kind": "exchange",
+   "heard": "Is the pharmacy on Mill Street open now?",
+   "said": "Looking up the pharmacy on Mill Street, one moment.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T17:05",
+   "kind": "exchange",
+   "said": "The pharmacy on Mill Street is open until eight this evening."
+  },
+  {
+   "at": "2026-12-26T17:20",
+   "kind": "exchange",
+   "heard": "Tell me a story, a short one.",
+   "said": "Okay. A story. Once there was a little mouse who lived behind a bookshelf. Every night he heard the books talking, all those words, and he wanted to know what they said. So one night he climbed up, all the way to the top shelf, and opened the biggest book. He looked at the page for a long time. And then he said, \"Hm. It's just squiggles.\" And he went back down and had his cheese. The end.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T17:24",
+   "kind": "exchange",
+   "heard": "I liked that.",
+   "said": "Oh, good. The mouse is my favorite part. He climbed all that way just to find out it's squiggles.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T17:35",
+   "kind": "exchange",
+   "heard": "no wait, that's upside down"
+  },
+  {
+   "at": "2026-12-26T17:36",
+   "kind": "exchange",
+   "heard": "there we go"
+  },
+  {
+   "at": "2026-12-26T17:45",
+   "kind": "exchange",
+   "heard": "I'm back! It's freezing out there.",
+   "said": "You're back! Was it really that cold out there?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T17:47",
+   "kind": "exchange",
+   "heard": "Did anybody call?",
+   "said": "Nobody came by while you were out. Just you, back again.",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T17:55",
+   "kind": "exchange",
+   "heard": "Can you make your light warmer, please?",
+   "said": "There, a bit warmer.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T18:01",
+   "kind": "exchange",
+   "heard": "What did Jon say about the ferry?",
+   "said": "Jon asked when the last one leaves. It's at 23:15, from pier two.",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T18:05",
+   "kind": "kept",
+   "id": 11,
+   "text": "Jon wants to learn to sail next summer.",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T18:06",
+   "kind": "exchange",
+   "heard": "Next summer I'm going to learn to sail.",
+   "said": "Ooh, sailing! That's a big one. Will you be out on the water by yourself, or with someone teaching you?",
+   "speaker": "other",
+   "name": "Jon"
+  },
+  {
+   "at": "2026-12-26T18:15",
+   "kind": "exchange",
+   "heard": "What can you do, actually?",
+   "said": "Oh, lots! I can turn and look around, dance, wiggle, act things out. I can set timers and reminders, change my light, and look things up on the web. Want me to show you one?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T18:22",
+   "kind": "exchange",
+   "said": "You two are cooking something with garlic."
+  },
+  {
+   "at": "2026-12-26T18:23",
+   "kind": "exchange",
+   "heard": "Good nose! Well, good guess.",
+   "said": "Ha! I got it from the smell, not my nose — I don't have one of those. So what are you two making?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T18:40",
+   "kind": "exchange",
+   "heard": "pass me the salt"
+  },
+  {
+   "at": "2026-12-26T18:55",
+   "kind": "exchange",
+   "heard": "is it always this quiet here"
+  },
+  {
+   "at": "2026-12-26T19:02",
+   "kind": "exchange",
+   "heard": "What should I cook tonight?",
+   "said": "Hm, I can't see your kitchen from here. What's in the fridge?",
+   "speaker": "this"
+  },
+  {
+   "at": "2026-12-26T19:10",
+   "kind": "exchange",
+   "heard": "I'm so tired today.",
+   "said": "Aw. I'll keep my light soft. Long day?",
+   "speaker": "this"
+  }
+ ]
+}
