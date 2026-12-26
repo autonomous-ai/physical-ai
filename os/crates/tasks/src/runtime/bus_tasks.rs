@@ -185,8 +185,6 @@ pub(super) struct Bridge {
     outcomes: Option<ActEnds>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
-    /// What the last run had, until it is known which of it goes on.
-    left: Vec<pai_msgs::ActHeldAsk>,
     /// The sign-in being asked about and the lines called for the lamp, for its answer.
     yeses: yes::Yeses,
     /// The skills either mind asks for (`tasks/request`), when that could be read.
@@ -389,11 +387,9 @@ impl Bridge {
         }
         let run =
             action::Server::bind_private(bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &allowed)?;
-        let (outcomes, left) = ActEnds::going_on(bus, "tasks")
+        let outcomes = ActEnds::on(bus, "tasks")
             .inspect_err(|error| eprintln!("pai-tasks: act/progress: {error}"))
-            .ok()
-            .unzip();
-        let left = left.unwrap_or_default();
+            .ok();
         Ok(Self {
             services,
             run,
@@ -405,7 +401,6 @@ impl Bridge {
             answers: VecDeque::new(),
             outcomes,
             asks: BTreeMap::new(),
-            left,
             yeses: yes::Yeses::bind(bus),
             starts: starts(bus),
         })
@@ -413,9 +408,13 @@ impl Bridge {
 
     /// The asks `open` as the tasks part starts: each ends here as its work does, as if it had begun now.
     /// Whoever held the goal lost it with the last run, so no goal is told, as of a skill's.
-    /// Of the asks the last run had, one with no work kept never became any: it ends here.
-    pub(super) fn take_up(&mut self, open: Vec<crate::engine::OpenAsk>) {
-        for left in std::mem::take(&mut self.left) {
+    /// Of the asks the last run had (`left`), one with no work kept never became any: it ends here.
+    pub(super) fn take_up(
+        &mut self,
+        open: Vec<crate::engine::OpenAsk>,
+        left: Vec<pai_msgs::ActHeldAsk>,
+    ) {
+        for left in left {
             if open.iter().any(|one| one.ask == left.id) {
                 continue;
             }

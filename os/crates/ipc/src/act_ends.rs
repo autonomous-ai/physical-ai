@@ -143,19 +143,11 @@ pub struct ActEnds {
 }
 
 impl ActEnds {
-    /// Both topics declared on `bus` as `source`. What the last one of this part left open ends here.
+    /// Both topics declared on `bus` as `source`. What the last one of this part left open ends here,
+    /// unless this process has read its list already ([`Holds::on`]): then it is that reader's.
     pub fn on(bus: &Bus, source: &str) -> io::Result<Self> {
-        let (mut ends, left) = Self::going_on(bus, source)?;
-        for ask in left {
-            ends.left(bus, &ask)?;
-        }
-        Ok(ends)
-    }
-
-    /// [`Self::on`], with what the last one had left as it is: for a part whose work outlives it.
-    pub fn going_on(bus: &Bus, source: &str) -> io::Result<(Self, Vec<ActHeldAsk>)> {
         let (holds, left) = Holds::on(bus, source)?;
-        let ends = Self {
+        let mut ends = Self {
             outcome: bus.publisher_declared(
                 RobotOutcome::TOPIC,
                 &RobotOutcome::declaration(),
@@ -168,7 +160,10 @@ impl ActEnds {
             )?,
             holds,
         };
-        Ok((ends, left))
+        for ask in left {
+            ends.left(bus, &ask)?;
+        }
+        Ok(ends)
     }
 
     /// The list of what this part has, for whoever takes its asks.
@@ -346,7 +341,7 @@ mod tests {
         let voice = ActEnds::on(&bus, "voice").unwrap();
         assert_eq!(had(&bus), ["a-1", "a-3"]);
         drop(voice);
-        let _next = ActEnds::on(&bus, "body").unwrap();
+        let next = ActEnds::on(&bus, "body").unwrap();
         assert!(had(&bus).is_empty());
         let mut ended = Vec::new();
         while let Some(message) = told.recv(Duration::from_millis(50)).unwrap() {
@@ -360,8 +355,18 @@ mod tests {
             ended.push(end.ask);
         }
         assert_eq!(ended, ["a-2", "a-1", "a-3"], "each once");
-        let (_, left) = ActEnds::going_on(&bus, "body").unwrap();
-        assert!(left.is_empty());
+        // A part whose work outlives it reads its list first: no teller of its own ends what goes on.
+        drop(next);
+        let (_, first) = Holds::on(&bus, "body").unwrap();
+        assert!(first.is_empty());
+        let (holds, _) = Holds::on(&bus, "body").unwrap();
+        assert!(holds.takes(ask("a-4"), soon()).unwrap());
+        drop(holds);
+        let (_list, left) = Holds::on(&bus, "body").unwrap();
+        assert_eq!(left, [ask("a-4")]);
+        let _teller = ActEnds::on(&bus, "body").unwrap();
+        assert_eq!(had(&bus), ["a-4"]);
+        assert!(told.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 
