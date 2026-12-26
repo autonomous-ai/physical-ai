@@ -14,8 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: before, run: 51988863828, ref: cf4d8e6ff2a0b3a6b2f8a9c8c60664581303b3cf}
-          - {name: night, run: 52017563961, ref: eb1dc8d973a1e04aa9e4d156078817cd27b9ec90}
+          - {name: mended, run: 52021909347, ref: 68bf495182d929be4167b8188deb7a9beec11039}
         part: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       GH_TOKEN: ${{ github.token }}
@@ -32,32 +31,24 @@ jobs:
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         env:
-          PAI_BUS_SIM_ORDER: another:3
+          LANG: C.UTF-8
         run: |
           cat > "$RUNNER_TEMP/a.py" <<'P'
-          import sys, json, collections
+          import sys, json
           sys.path.insert(0, sys.argv[2])
           import check
           rows = check.read(sys.argv[1]); rows = rows[0] if isinstance(rows, tuple) else rows
-          ends = collections.defaultdict(list)
-          for m in rows:
-              if m.topic == 'act/progress' and m.payload.get('status') in ('done', 'failed', 'stopped'): ends[m.payload['id']].append(m)
-          calls = {m.payload['id'] for m in rows if m.topic == 'act/request' and m.payload.get('cause') == 'called'}
-          held = {m.payload['id'] for m in rows if m.topic == 'act/turns' and m.payload.get('id') in calls and m.payload.get('turn') == 'passed' and m.payload.get('why') == 'held'}
-          print('LOOK calls', len(calls), 'held', len(held), 'both', len({m.payload['id'] for m in rows if m.topic == 'act/turns' and m.payload.get('id') in held and m.payload.get('turn') == 'given'}))
-          two = {k: v for k, v in ends.items() if len(v) > 1}
-          print('LOOK rows', len(rows), 'ends', len(ends), 'twice', sorted(two))
-          SKIP = ('body/state', 'light/drawn', 'mic2', 'servo', 'aim')
-          for k, v in two.items():
+          ends = [m for m in rows if m.topic == 'act/progress' and m.payload.get('status') == 'done' and m.payload.get('changes')]
+          bad = [m for m in ends if 'another light' in str(m.payload['changes'][0].get('was'))]
+          print('LOOK ends', len(ends), 'covered', len(bad))
+          for b in bad:
               for m in rows:
-                  t = json.dumps(m.payload) if isinstance(m.payload, dict) else ''
-                  if k in t and m.topic not in ('world/state',): print('LOOK E', m.n, m.recv_us, m.source, m.topic, t[:700])
-              x, y = v[0].recv_us - 1500000, v[-1].recv_us + 300000
-              for m in rows:
-                  if x <= m.recv_us <= y and m.topic.split('/')[0] in ('gate', 'act', 'stop', 'robot', 'call', 'hearing') and isinstance(m.payload, dict):
-                      print('LOOK N', m.n, m.recv_us, m.source, m.topic, json.dumps(m.payload)[:320])
+                  if b.recv_us - 2500000 <= m.recv_us <= b.recv_us + 100000 and m.topic in ('light/request', 'light/show', 'act/progress', 'hearing/turn'):
+                      p = m.payload
+                      if m.topic == 'light/show': p = {'src': ((p.get('request') or {}).get('claim') or {}).get('source'), 'l': (p.get('request') or {}).get('light'), 'person': p.get('person')}
+                      print('LOOK N', m.recv_us - b.recv_us, m.topic, json.dumps(p)[:330])
           P
-          for k in 1 2 3 4 5; do
-            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py go-on-after-wait --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
+          for k in 1 2 3 4; do
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py light-at-its-lowest --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
             d=$(ls -dt "$HOME"/.p/rs-* | head -1); python3 -B "$RUNNER_TEMP/a.py" $d/rec.jsonl os/tools/brain-v3-acceptance
           done
