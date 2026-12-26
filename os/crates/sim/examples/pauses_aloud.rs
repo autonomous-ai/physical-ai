@@ -1109,6 +1109,31 @@ fn main() -> io::Result<()> {
         } else {
             Duration::ZERO
         }));
+        // Every answer since the ask was begun, and how it went: whoever talks behind it all is given none.
+        let ends: Vec<String> = told
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(at, topic, value)| {
+                *at >= from && *topic == "robot/outcome" && value["what"] == "say"
+            })
+            .map(|(at, _, value)| {
+                let why = value["why"].as_str().unwrap_or("-");
+                format!(
+                    "{:.2} {} {why} heard {}",
+                    after(at),
+                    value["outcome"],
+                    value["heard"]
+                )
+            })
+            .collect();
+        println!(
+            "ENDS {:3} {:7} {} {ends:?}",
+            number + 1,
+            clip.kind,
+            ends.len()
+        );
     }
     for (kind, of) in &counts {
         let times = |which: &dyn Fn(&Went) -> Option<f64>| {
