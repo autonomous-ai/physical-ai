@@ -4524,7 +4524,7 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
             r#"{"ok":false,"state":"not_done","why":"unknown_act"}"#,
             r#"{"ok":false,"state":"not_done","why":"args_not_facts"}"#,
             r#"{"ok":false,"state":"not_done","why":"unknown_function"}"#,
-            r#"{"ok":true}"#,
+            r#"{"now":"I take my coffee black","ok":true,"thing":"something you keep"}"#,
         ]
     );
     assert_eq!(
