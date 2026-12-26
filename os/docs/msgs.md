@@ -905,13 +905,9 @@ and are re-exported at the crate root; `reports_topics()` and
 | `Bodies` | `humans/bodies/tracked` | latest | none (with each look while someone may be there) / 1 s | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (pai-npu's `pose`, asked on the bus's private call `npu/body` with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, or while a sure body (both shoulders seen and apart) said within 20 s holds it, for up to 10 minutes after the last face or voice (`bodies::HOLD`, `bodies::MOST_HELD`), through `pose`'s own heat budget; nothing otherwise ([eyes.md](eyes.md), "The body in view"). `bodies_topics()` lists it |
 | `Energy` | `character/energy` | latest | 5 s / none | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `pai-cloud` from `/etc/pai/setup/energy` whatever switch is set, for the body ([chosen-voice.md](chosen-voice.md), "Energy", #6893). A setting, not a reading: no lifespan, a reader keeps the last it heard; none heard is level 1 |
 | `ReportsState` | `reports/state` | latest | 5 s / 15 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds) |
-| `VoiceTurnTime` | `voice/turn_time` | event | none / none | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` ([cloud.md](cloud.md), "Report counters") |
 
 Published by `pai-act` (`reports/request`) and
 `pai-cloud` (`reports/state`), the latter only with `PAI_REPORTS=on`.
-`pai-voice` starts without a `voice/turn_time` publisher. Tests create
-one with `TurnTimeOut::on`. The reader in `pai-cloud` is `cloud_turn_times`.
-Counting requires consent and is disabled in the shipped build (#6256 F8).
 
 ## The owner's place (not a topic)
 

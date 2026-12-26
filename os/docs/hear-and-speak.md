@@ -233,7 +233,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's, and its readers read that (contract 0.290) |
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |
-| `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
+| `voice/turn_time` | Gone (26 Dec): no customer's lamp ever sent it, and none is to without a new yes |
 | `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
 | `consent/state`, `voice/set` | `pai-setup settings`, which runs as root and keeps the files they are read from (moved, 26 Dec) |
 | `room/state` | Goes: `pai-world` judges `world/state`'s `room` itself, from `hearing/line` and `call/verdict` (contract 0.290) |

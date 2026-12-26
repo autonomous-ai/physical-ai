@@ -393,8 +393,6 @@ class topics:
     """A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155)."""
     voice_turn_record = Topic("voice/turn_record")
     """One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans…"""
-    voice_turn_time = Topic("voice/turn_time")
-    """One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, 'Report counters')"""
     world_events = Topic("world/events")
     """`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none)."""
     world_state = Topic("world/state")
@@ -445,6 +443,8 @@ class topics:
     """No longer sent: nothing on the robot sends it, and nothing replaces it."""
     voice_turn_accounting = Topic("voice/turn_accounting")
     """No longer sent: the voice's own counts are not told to programs."""
+    voice_turn_time = Topic("voice/turn_time")
+    """No longer sent: take the time from voice/heard to the first speaker/played after it."""
 
 
 class services:
