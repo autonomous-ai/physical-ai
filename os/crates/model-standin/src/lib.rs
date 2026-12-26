@@ -31,7 +31,7 @@
 //! - `holds`: and holds each of these too (any case).
 //! - `ends`: and whose last message's text ends with these (any case, any
 //!   space at its end left out).
-//! - `told`: and whose first message, what the model is told before anything, holds these words (any
+//! - `first`: and whose first message, what the model is told before anything, holds these words (any
 //!   case), so a program that asks its model two kinds of question gets each its own answer.
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
 //! - `again`: the turn fits every time. Otherwise it is used once, so a
@@ -98,8 +98,9 @@ pub struct Turn {
     pub holds: Vec<String>,
     #[serde(default)]
     pub ends: Option<String>,
+    /// Words the request's first message holds: which question it is, when one model is asked several.
     #[serde(default)]
-    pub told: Option<String>,
+    pub first: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
     #[serde(default)]
@@ -203,9 +204,9 @@ impl Turn {
             && self.when.as_deref().is_none_or(|words| last.holds(words))
             && self.holds.iter().all(|words| last.holds(words))
             && self
-                .told
+                .first
                 .as_deref()
-                .is_none_or(|words| last.told.to_lowercase().contains(&words.to_lowercase()))
+                .is_none_or(|words| last.first.to_lowercase().contains(&words.to_lowercase()))
             && self.ends.as_deref().is_none_or(|words| {
                 let text = last.text.trim_end().to_lowercase();
                 text.ends_with(&words.to_lowercase())
@@ -252,7 +253,8 @@ pub struct Asked {
 struct Last {
     role: String,
     text: String,
-    told: String,
+    /// The request's first message.
+    first: String,
 }
 
 impl Last {
@@ -271,7 +273,7 @@ impl Last {
         Self {
             role,
             text: Self::text(last),
-            told: Self::text(messages.and_then(|all| all.first())),
+            first: Self::text(messages.and_then(|all| all.first())),
         }
     }
 

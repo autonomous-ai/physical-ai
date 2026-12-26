@@ -455,7 +455,7 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
 /// answers it itself: its turns for a step, taken in their order, are never spent on it.
 fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
     let none = pai_model_standin::Turn {
-        told: Some(SKILLS_ASKED.to_owned()),
+        first: Some(SKILLS_ASKED.to_owned()),
         again: true,
         first_ms: 200,
         every_ms: 10,
@@ -463,7 +463,7 @@ fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Sc
         ..Default::default()
     };
     let (mut turns, steps): (Vec<_>, Vec<_>) =
-        (script.turns.into_iter()).partition(|turn| turn.told.is_some());
+        (script.turns.into_iter()).partition(|turn| turn.first.is_some());
     turns.push(none);
     turns.extend(steps);
     script.turns = turns;
@@ -1426,7 +1426,7 @@ mod tests {
     fn a_scene_that_picks_no_skill_is_answered_none() {
         let asked = include_str!("../../../deploy/robots/lamp/thought/fits.md");
         assert!(asked.contains(SKILLS_ASKED));
-        let script = r#"{"turns": [{"say": "a step"}, {"told": "these are your skills", "say": "welcome-back"}]}"#;
+        let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "welcome-back"}]}"#;
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
         assert_eq!(said, ["welcome-back", "none", "a step"]);

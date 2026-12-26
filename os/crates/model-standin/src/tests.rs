@@ -559,7 +559,7 @@ fn a_turn_can_ask_how_the_message_ends() {
     let last = |text: &str| Last {
         role: "user".to_owned(),
         text: text.to_owned(),
-        told: String::new(),
+        first: String::new(),
     };
     assert!(turn.fits(&last("Voice A said: \"And Tomorrow?\"\n")));
     assert!(!turn.fits(&last(
@@ -572,7 +572,7 @@ fn a_turn_can_ask_how_the_message_ends() {
 #[test]
 fn a_turn_may_ask_for_what_the_model_was_told_first() {
     let turn = Turn {
-        told: Some("These are your skills".into()),
+        first: Some("These are your skills".into()),
         ..Default::default()
     };
     let last = |told: &str| {
