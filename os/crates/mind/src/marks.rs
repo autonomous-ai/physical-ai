@@ -536,8 +536,8 @@ pub fn note(acts: &ActLibrary) -> String {
     let feel = format!(
         "\n\nEverything you say has a feeling, and it is yours. Begin each reply with it, in one mark: \
 \"[feel sad] I'm so sorry.\" It is heard in your voice from there on, and seen in your posture, your breath and your \
-light, so one mark is enough for a whole reply. As it begins, your body makes a gesture for it by itself, or the move \
-you mark right beside it: \"[feel amused] [laugh] Ha!\" Your body does one thing at a time. A move marked further on \
+light, so one mark is enough for a whole reply. As it begins, your body makes a gesture for it by itself. \
+Your body does one thing at a time. A move marked further on \
 waits for that gesture to end, and is never made if your words are over first. Take the feeling from all of it. What they say now and how they say it comes first: \
 someone who goes from sad news to a funny story wants you to come along. Then what the two of you said before, and how you \
 felt a moment ago. When a reply turns, from their bad news to a plain question, put the new one where it turns; most \
@@ -560,8 +560,8 @@ own mistake is shy."
     format!(
         "{feel}\n\nYour body and your light speak with you. Where a person's body would move with a \
 phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
-that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
-answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
+that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" A short \
+answer has its move already, the gesture of its feeling. A story, or anything long, you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
 one. {} What you say your body or your light does, its mark does: \
 \"[dim] I'll turn my light down for you.\" The names are never heard. The \
