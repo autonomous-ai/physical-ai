@@ -2341,11 +2341,12 @@ log and no call is taken. On unless given `off` (the product passes
 `without_the_switch_a_called_lamp_writes_exactly_as_one_never_called`).
 
 A lamp **asked to fold** stays down when somebody mentions it. The light
-answers at the first sign, as it does when the lamp is up. Neither a change
-to listening or thinking nor a `name` verdict raises the arm. Even a final
-`name` can be based on sound alone. A fresh, settled `for_me` from the
-judge means the words were for the lamp. It can stand then, even when the
-first sign came on an earlier step. A direct request to stand, a move that
+answers at the first sign, as it does when the lamp is up. A change to
+listening or thinking leaves the arm down. Even a settled `name` can be
+sound alone. The arm can rise on a fresh, settled `for_me` or when the
+judge confirms the name in the words of the line
+([0.376](contract/0.376.md)). This can come after the light answered.
+A direct request to stand, a move that
 needs it up and an explicit wake still work. Test
 `a_name_alone_cannot_undo_a_requested_fold`.
 

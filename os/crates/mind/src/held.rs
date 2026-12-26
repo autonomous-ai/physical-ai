@@ -840,6 +840,7 @@ moving too, which makes a sound of its own. "
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            name_confirmed: false,
             again: None,
         };
         let calls = Calls::default();

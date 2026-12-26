@@ -732,6 +732,7 @@ impl Call {
             over: Vec::new(),
             stop_sound: known.is_some_and(|known| known.stop_at_us.is_some()),
             ended_us,
+            name_confirmed: false,
             again: None,
         });
     }
@@ -981,6 +982,7 @@ impl Call {
                 over: Vec::new(),
                 stop_sound: line.stop_at_us.is_some(),
                 ended_us: None,
+                name_confirmed: false,
                 again: None,
             });
         }
@@ -1146,6 +1148,12 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         // Not while the model is asked: what the word was isn't known yet.
         stop_sound: (settled || called.open) && line.stop_at_us.is_some(),
         ended_us: line.ended_us.filter(|_| settled),
+        // The judge already knows a greeting by the final words and
+        // asks nobody then. A partial opening or sound alone cannot do it.
+        name_confirmed: settled
+            && matches!(called.why, Some(CalledWhy::ForMe | CalledWhy::Name))
+            && (line.answer == Some(Answer::ByName)
+                || (line.answer.is_none() && line.heard && !line.wordless && line.opening.names)),
         again: None,
     }
 }

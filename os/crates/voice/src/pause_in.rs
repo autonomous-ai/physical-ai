@@ -236,6 +236,7 @@ mod tests {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                name_confirmed: false,
                 again: None,
             };
             call.publish_json(at_us, &verdict).unwrap();

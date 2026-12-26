@@ -56,10 +56,9 @@ impl NameIn {
             if let Ok(verdict) = message.parse::<CallVerdict>()
                 && for_it(&verdict, self.clock.now().monotonic_us)
             {
-                // Even a settled Name can be sound alone. ForMe is the
-                // judge's answer about who the words were meant for.
+                // A settled Name can still be sound alone.
                 if verdict.settled
-                    && verdict.called.why == Some(CalledWhy::ForMe)
+                    && (verdict.called.why == Some(CalledWhy::ForMe) || verdict.name_confirmed)
                     && verdict.line != self.addressed
                 {
                     self.addressed.clone_from(&verdict.line);
@@ -115,15 +114,16 @@ mod tests {
             .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
             .unwrap();
         let now = bus.now().monotonic_us;
-        let mut read = |line: &str, why: Option<&str>, at_us: u64, settled: bool| {
-            let said: CallVerdict = serde_json::from_value(serde_json::json!({
+        let mut verdict =
+            |line: &str, why: Option<&str>, at_us: u64, settled: bool, confirmed: bool| {
+                let said: CallVerdict = serde_json::from_value(serde_json::json!({
                 "line": line, "called": { "open": why.is_some(), "why": why },
-                "waited_ms": 900, "at_us": at_us, "settled": settled
+                "waited_ms": 900, "at_us": at_us, "settled": settled, "name_confirmed": confirmed
             }))
             .unwrap();
-            mind.publish_json(at_us, &said).unwrap();
-            input.calls()
-        };
+                mind.publish_json(at_us, &said).unwrap();
+                input.calls()
+            };
         let first = Calls {
             first: true,
             addressed: false,
@@ -135,6 +135,23 @@ mod tests {
         let both = Calls {
             first: true,
             addressed: true,
+        };
+        assert_eq!(verdict("named", Some("name"), now, false, false), first);
+        assert_eq!(verdict("named", Some("name"), now, true, true), yes);
+        assert_eq!(
+            verdict("named", Some("name"), now, true, true),
+            Calls::default()
+        );
+        assert_eq!(
+            verdict("early", Some("name"), now, false, true),
+            Calls::default()
+        );
+        assert_eq!(
+            verdict("old", Some("name"), now - 2_000_000, true, true),
+            Calls::default()
+        );
+        let mut read = |line: &str, why: Option<&str>, at_us: u64, settled: bool| {
+            verdict(line, why, at_us, settled, false)
         };
         assert_eq!(read("mentioned", Some("name"), now, false), first);
         assert_eq!(read("mentioned", None, now, true), Calls::default());

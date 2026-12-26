@@ -153,12 +153,15 @@ fn a_name_by_sound_starts_at_once_and_keeps_its_verdict() {
         call.heard(0.99, 100 * S, 0);
         let early = take(&mut call, 101 * S);
         assert_eq!(early[0].kind, Some(CallKind::Start));
+        assert!(!early[0].name_confirmed);
         words(&mut call, "l-1", "Hey Lynn.", 102 * S);
         assert!(call.take_for_talk(102 * S, |_| true).is_empty());
         assert!(call.take(103 * S).is_empty());
         answer(&mut call, "l-1", said);
         let settled = settled_of(&mut call, 104 * S);
         assert_eq!(settled.called.why, Some(CalledWhy::Name));
+        assert_eq!(settled.name_confirmed, said == Answer::ByName);
+        assert_eq!(settled.check(), Ok(()));
         assert!(call.take(105 * S).is_empty());
     }
 }
@@ -1698,6 +1701,27 @@ fn the_name_in_the_words_so_far_calls_it_before_the_line_is_over() {
         let settled = settled_of(&mut call, 103 * S);
         assert_eq!(settled.called.why, Some(CalledWhy::Name));
         assert!(call.to_ask().is_empty(), "nobody has to be asked");
+    }
+}
+
+/// An early greeting can be withdrawn in the final reading. Sound still
+/// opens the line, but cannot raise an arm somebody asked to stay down.
+#[test]
+fn an_unconfirmed_opening_does_not_lift_a_folded_lamp() {
+    for last in [
+        no_words("l-1", 100 * S),
+        final_line("l-1", "The lamp is on.", 100 * S),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.99, 100 * S, 0);
+        so_far(&mut call, "l-1", "Hey Lamp,", 101 * S);
+        let early = take(&mut call, 101 * S);
+        assert!(!early[0].name_confirmed);
+        call.words(&last, 103 * S);
+        let settled = settled_of(&mut call, 103 * S);
+        assert_eq!(settled.called.why, Some(CalledWhy::Name));
+        assert!(!settled.name_confirmed);
     }
 }
 
