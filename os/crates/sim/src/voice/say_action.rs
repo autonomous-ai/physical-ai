@@ -737,6 +737,7 @@ impl Door {
             who: Actor::Voice,
             what: WHAT.into(),
             outcome,
+            effect: None,
             why,
             by: by.filter(|_| outcome != Went::Did),
             by_ask: None,

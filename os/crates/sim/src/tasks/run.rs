@@ -188,6 +188,7 @@ impl Door {
             who: Actor::Tasks,
             what: "run".to_owned(),
             outcome: went,
+            effect: None,
             why: why.filter(|why| pai_msgs::is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,

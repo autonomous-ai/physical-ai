@@ -16,7 +16,7 @@
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
 use pai_msgs::{
-    ActProgress, ActSort, ActStatus, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went,
+    ActProgress, ActSort, ActStatus, Effect, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went,
     WorkStatus,
 };
 use serde_json::Value;
@@ -414,7 +414,13 @@ pub fn told(
         }
     }
     match outcome {
-        Some(outcome) if outcome.outcome == Went::Did => taken["state"] = "done".into(),
+        Some(outcome) if outcome.outcome == Went::Did => {
+            taken["state"] = "done".into();
+            // Told where it isn't what "done" says by itself ([`crate::acts::changed`]).
+            if let Some(effect) = outcome.effect.filter(|effect| *effect != Effect::Changed) {
+                taken["effect"] = serde_json::json!(effect);
+            }
+        }
         Some(outcome) => {
             let went = match outcome.outcome {
                 Went::Did => "did",
@@ -554,6 +560,7 @@ mod tests {
             who: Actor::Body,
             what: "nod".into(),
             outcome: went,
+            effect: None,
             why: why.map(Into::into),
             by: None,
             by_ask: None,
