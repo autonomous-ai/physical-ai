@@ -601,10 +601,12 @@ impl Call {
     }
 
     /// The open lines nothing has called yet, with their words so far, to ask whether they are for the lamp: each with the
-    /// newest there are, once what was asked before is answered, and no more after a yes. Ask after each [`Call::take`].
+    /// newest there are, once what was asked before is answered, and no more after a yes, or while the judge has it for somebody
+    /// else's. Ask after each [`Call::take`].
     pub fn so_far_to_ask(&mut self) -> Vec<HearingLine> {
         let open = |line: &&mut Line| {
-            let known = line.judged || line.heard || line.asked.is_some() || line.seems;
+            let seen = line.seems || line.to_others;
+            let known = line.judged || line.heard || line.asked.is_some() || seen;
             !known && !line.so_far_asked && line.ended_us.is_none()
         };
         let mut ask = Vec::new();
@@ -618,7 +620,7 @@ impl Call {
     }
 
     /// Whether the words of `line` so far were for the lamp, as the model said by `now_us`. A yes is told, and stands until
-    /// the line is settled; anything else says nothing.
+    /// the judge knows better or the line is settled; anything else says nothing.
     pub fn answered_so_far(&mut self, line: &str, for_it: bool, now_us: u64) {
         let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
             return;
@@ -700,7 +702,8 @@ impl Call {
         others: bool,
         now_us: u64,
     ) -> Option<CallPause> {
-        let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let index = self.lines.iter().position(|known| known.id == line)?;
+        let line = &self.lines[index];
         let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us)?;
         // One that called the lamp is for the lamp, whatever was asked of its words before that.
         let others = others && !line.calls();
@@ -708,7 +711,6 @@ impl Call {
         if !known || line.heard || line.ended_us.is_some() || line.to_others == others {
             return None;
         }
-        line.to_others = others;
         // Whether they have finished is as it was said last.
         let finished = if others || pause.unwaited {
             Finished::NotKnown
@@ -719,14 +721,26 @@ impl Call {
         } else {
             Finished::NotKnown
         };
-        Some(CallPause {
+        let said = CallPause {
             line: line.id.clone(),
             until_us,
             finished,
             theirs: None,
             to_others: Some(others),
             at_us: now_us,
-        })
+        };
+        self.is_to_others(index, others, now_us);
+        Some(said)
+    }
+
+    /// It is said now that the line at `index` was for others, or that it wasn't after all. The judge knows better than what
+    /// its first words seemed: one that seemed for the lamp is told anew, and so its light goes, or comes back.
+    fn is_to_others(&mut self, index: usize, others: bool, now_us: u64) {
+        let line = &mut self.lines[index];
+        line.to_others = others;
+        if line.seems && !line.judged && !line.calls() {
+            self.more.push(verdict_on(line, false, now_us));
+        }
     }
 
     /// The lamp was called in `line` just now, whose words before that were said to others: they aren't any more
@@ -928,7 +942,9 @@ impl Call {
             self.lines[index].others = Answered::Asked;
             self.unanswered.push(unanswered);
         }
-        self.lines[index].to_others = true;
+        if !self.lines[index].to_others {
+            self.is_to_others(index, true, now_us);
+        }
     }
 
     /// A stop or a pause heard by the model (`stop/heard`), read at `now_us`.
@@ -1900,7 +1916,11 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
             && matches!(called.why, Some(CalledWhy::ForMe | CalledWhy::Name))
             && (line.answer == Some(Answer::ByName)
                 || (line.answer.is_none() && line.heard && !line.wordless && line.opening.names)),
-        seems_for_it: line.seems && !settled && !called.open && line.asked.is_none(),
+        seems_for_it: line.seems
+            && !line.to_others
+            && !settled
+            && !called.open
+            && line.asked.is_none(),
         again: None,
     }
 }

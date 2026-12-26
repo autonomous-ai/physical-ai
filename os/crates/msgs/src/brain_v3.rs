@@ -1373,8 +1373,8 @@ pub struct CallVerdict {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub name_confirmed: bool,
     /// While it is still being said, its words so far sound as if they were for the lamp (contract 0.399): a sign for the
-    /// light alone, which shows it until the line is settled. It calls nothing: `called.open` is false, and nobody acts on
-    /// it. Said once for a line. That they don't sound so is never said.
+    /// light alone, which shows it until the line is settled, or said again without it, as the judge has it for somebody else.
+    /// It calls nothing: `called.open` is false, and nobody acts on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seems_for_it: bool,
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
