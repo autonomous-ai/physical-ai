@@ -244,6 +244,8 @@ export const topics = Object.freeze({
   privacy_state: new Topic("privacy/state"),
   /** privacy/switch */
   privacy_switch: new Topic("privacy/switch"),
+  /** Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own. */
+  relay_near: new Topic("relay/near"),
   /** A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. */
   reports_request: new Topic("reports/request"),
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */

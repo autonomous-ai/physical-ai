@@ -146,6 +146,7 @@ mod tests {
             scopes: vec![scope.to_owned()],
             why: Some("asleep".to_owned()),
             word_us: None,
+            told_to_wait: None,
         }
     }
 

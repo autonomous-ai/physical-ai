@@ -13082,6 +13082,7 @@ mod tests {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
                 word_us: None,
+                told_to_wait: None,
             },
         )
         .unwrap();
@@ -13174,6 +13175,7 @@ mod tests {
                 scopes: vec!["all".into()],
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             },
         )
         .unwrap();

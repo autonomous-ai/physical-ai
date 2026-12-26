@@ -13,10 +13,7 @@ use sha2::{Digest, Sha256};
 use std::{
     fs, io,
     path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, atomic::AtomicUsize},
 };
 
 /// The folder they are kept in, each as S16LE under its words and its voice.
@@ -93,15 +90,21 @@ impl Keep {
             }
             let speaks = AtomicUsize::new(0);
             let made = match begin(&voices, &speaks, &words, &|_| ()).await {
-                Ok(begun) => whole(begun).await,
+                Ok((voice, sound, next)) => match whole((sound, next)).await {
+                    Ok(sound) => Ok((voice, sound)),
+                    Err(why) => {
+                        voice.failed(why);
+                        Err(why)
+                    }
+                },
                 Err(why) => Err(why),
             };
-            let kept = match (made, voices.get(speaks.load(Ordering::Relaxed))) {
-                (Ok(sound), Some(voice)) if !sound.is_empty() => self
-                    .put(&words, voice, &sound)
+            let kept = match made {
+                Ok((voice, sound)) if !sound.is_empty() => self
+                    .put(&words, &voice, &sound)
                     .map_err(|why| why.to_string()),
-                (Err(why), _) => Err(format!("{why:?}")),
-                _ => Err("no sound".to_owned()),
+                Ok(_) => Err("no sound".to_owned()),
+                Err(why) => Err(format!("{why:?}")),
             };
             if let Err(why) = kept {
                 eprintln!("pai-speak: a line for a time with no voice isn't kept yet ({why})");
