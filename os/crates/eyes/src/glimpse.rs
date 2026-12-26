@@ -15,7 +15,7 @@
 //!   the permission's is never given, whether or not the loop has turned. Nothing is decoded or encoded
 //!   unless the stream asks, and a frame older than
 //!   [`camera_glimpse::FRESH`] is no picture.
-//! - **GlimpseAsk not to look, it gives none** (contract 0.168): each answer needs the yes to seen
+//! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
 //!   activity as `consent/state` holds it now, so taking that yes back ends the
 //!   thinking's pictures too. No yes heard is no, as for every reader of it. One picture needs none:
 //!   the one the talk asks because a person just asked what only a picture tells (contract 0.400).
@@ -337,7 +337,7 @@ pub fn shrink(rgb: &[u8], width: usize, height: usize, longest: usize) -> (Vec<u
 mod tests {
     use super::*;
 
-    /// GlimpseAsk not to look, the lamp's thinking gets no picture (contract 0.168): only a yes to
+    /// Asked not to look, the lamp's thinking gets no picture (contract 0.168): only a yes to
     /// seen activity heard from the voice lets one go, and a no takes it away again.
     #[test]
     fn no_picture_is_given_without_the_yes_to_be_looked_at() {
