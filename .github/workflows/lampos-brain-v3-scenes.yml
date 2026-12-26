@@ -153,9 +153,11 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-      - name: setup meeting regression tests
+      - name: Check page startup, retry, interrupts and both plain handoff links
+        run: node os/tools/setup-plays/check-open.cjs
+      - name: setup library regression tests
         working-directory: os
-        run: cargo test --locked -p pai-setup --lib meeting::tests
+        run: cargo test --locked -p pai-setup --lib
 
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
