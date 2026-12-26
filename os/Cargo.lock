@@ -3381,6 +3381,7 @@ dependencies = [
  "nix 0.29.0",
  "pai-bus",
  "pai-env",
+ "pai-expression",
  "pai-ipc",
  "pai-msgs",
  "pai-ring",
@@ -3883,7 +3884,6 @@ dependencies = [
  "pai-services",
  "pai-tasks",
  "pai-update",
- "pai-voice",
  "pai-world",
  "regex",
  "ring",
@@ -4020,6 +4020,7 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-robot-file",
+ "pai-schedule",
  "pai-update",
  "reqwest",
  "rusqlite",
@@ -4184,32 +4185,6 @@ dependencies = [
  "tower-service",
  "unicode-normalization",
  "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "pai-voice-eval"
-version = "0.1.0"
-dependencies = [
- "hound",
- "pai-audio",
- "pai-expression",
- "pai-ipc",
- "pai-local-time",
- "pai-memory",
- "pai-msgs",
- "pai-observer",
- "pai-same-voice",
- "pai-skills",
- "pai-sound-fixtures",
- "pai-turn-end",
- "pai-turn-end-wire",
- "pai-turn-owner",
- "pai-voice",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
 ]
 
 [[package]]

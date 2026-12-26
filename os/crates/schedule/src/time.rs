@@ -17,9 +17,7 @@ pub const MAX_UNIX_MS: i64 = 253_402_207_200_999;
 const MAX_ID_BYTES: usize = 128;
 const MAX_ZONE_BYTES: usize = 128;
 const MAX_LOCAL_BYTES: usize = 192;
-/// The shortest and longest `every` (first builder, 2 Nov 17:4x on #4710: a
-/// lamp reminding someone every few minutes is a nag, not a companion).
-pub const MIN_EVERY_MINUTES: u32 = 15;
+/// The longest `every`, a day: longer ones are daily or weekly. The shortest is the minute it is counted in.
 pub const MAX_EVERY_MINUTES: u32 = 1440;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -60,17 +58,29 @@ pub enum When {
         #[serde(default)]
         zone: Option<String>,
     },
+    Weekdays {
+        time: String,
+        #[serde(default)]
+        zone: Option<String>,
+    },
+    Days {
+        days: Vec<Weekday>,
+        time: String,
+        #[serde(default)]
+        zone: Option<String>,
+    },
     Weekly {
         weekday: Weekday,
         time: String,
         #[serde(default)]
         zone: Option<String>,
     },
-    /// Every so many minutes or hours, never both, 15 minutes to 24 hours
+    /// Every so many minutes or hours, never both, a minute to 24 hours
     /// in all. With a window, `from` to `to` (local
     /// `HH:MM`, either order: one across midnight is fine, and equal ones are
     /// the whole day), the occurrences are the window's start and every step
-    /// after it inside it; the first after it closes is its next start.
+    /// after it up to its end, that one too: "from eight to six" is also at
+    /// six. The first after it closes is its next start.
     /// Without one, the first is a step from now, to the whole minute.
     Every {
         #[serde(default)]
@@ -147,6 +157,17 @@ pub enum Repeat {
         zone: String,
         date: String,
     },
+    Weekdays {
+        time: String,
+        zone: String,
+        date: String,
+    },
+    Days {
+        days: Vec<Weekday>,
+        time: String,
+        zone: String,
+        date: String,
+    },
     Weekly {
         weekday: Weekday,
         time: String,
@@ -193,7 +214,18 @@ impl Deadline {
         if let Some(repeat) = &self.repeat {
             let (time, zone, date, weekday) = repeat.parts();
             let date = parse_date(date)?;
-            if weekday.is_some_and(|day| day.index() != date.weekday().to_monday_zero_offset()) {
+            if let Repeat::Days { days, .. } = repeat
+                && (!valid_days(days)
+                    || !days
+                        .iter()
+                        .any(|d| d.index() == date.weekday().to_monday_zero_offset()))
+            {
+                return Err(TimeError::InvalidDeadline);
+            }
+            if weekday.is_some_and(|day| day.index() != date.weekday().to_monday_zero_offset())
+                || (matches!(repeat, Repeat::Weekdays { .. })
+                    && date.weekday().to_monday_zero_offset() >= 5)
+            {
                 return Err(TimeError::InvalidDeadline);
             }
             let time = parse_time(time)?;
@@ -201,7 +233,7 @@ impl Deadline {
                 minutes, from, to, ..
             } = repeat
             {
-                if !(MIN_EVERY_MINUTES..=MAX_EVERY_MINUTES).contains(minutes) {
+                if !(1..=MAX_EVERY_MINUTES).contains(minutes) {
                     return Err(TimeError::InvalidDeadline);
                 }
                 if let Some(window) = window(from.as_deref(), to.as_deref())
@@ -225,7 +257,11 @@ impl Deadline {
 impl Repeat {
     fn parts(&self) -> (&str, &str, &str, Option<Weekday>) {
         match self {
-            Self::Daily { time, zone, date } => (time, zone, date, None),
+            Self::Daily { time, zone, date }
+            | Self::Days {
+                time, zone, date, ..
+            }
+            | Self::Weekdays { time, zone, date } => (time, zone, date, None),
             Self::Weekly {
                 weekday,
                 time,
@@ -249,10 +285,10 @@ struct Window {
 }
 
 impl Window {
-    /// How far `time` is into the window, if it is in it.
+    /// How far `time` is into the window, if it is in it: its end is.
     fn offset(self, time: Time) -> Option<i32> {
         let offset = (minute_of_day(time) - self.from).rem_euclid(1440);
-        (offset < self.length).then_some(offset)
+        (offset <= self.length).then_some(offset)
     }
 
     fn holds(self, time: Time) -> bool {
@@ -292,7 +328,7 @@ fn every_step(at: DateTime, minutes: u32, window: Option<Window>) -> Result<Date
         return Ok(on);
     };
     let offset = window.offset(at.time()).ok_or(TimeError::InvalidDeadline)?;
-    if offset + i32::try_from(minutes).map_err(|_| TimeError::OutOfRange)? < window.length {
+    if offset + i32::try_from(minutes).map_err(|_| TimeError::OutOfRange)? <= window.length {
         return Ok(on);
     }
     // The window began `offset` minutes before `at`: its next start is a day on.
@@ -333,7 +369,7 @@ fn every_minutes(minutes: Option<u32>, hours: Option<u32>) -> Result<u32, TimeEr
         (None, Some(hours)) => hours.checked_mul(60).ok_or(TimeError::InvalidInterval)?,
         _ => return Err(TimeError::InvalidInterval),
     };
-    if !(MIN_EVERY_MINUTES..=MAX_EVERY_MINUTES).contains(&total) {
+    if !(1..=MAX_EVERY_MINUTES).contains(&total) {
         return Err(TimeError::InvalidInterval);
     }
     Ok(total)
@@ -442,7 +478,7 @@ impl fmt::Display for TimeError {
             Self::OutOfRange => "time is outside the supported range",
             Self::NonIncreasing => "calendar occurrence resolves to an earlier instant",
             Self::InvalidInterval => {
-                "repeat every 15 minutes to 24 hours, in minutes or in hours, not both"
+                "repeat every minute to 24 hours, in minutes or in hours, not both"
             }
             Self::InvalidWindow => "a window needs both from and to, each HH:MM",
         })
@@ -496,7 +532,8 @@ pub fn validate_zone(zone: &str) -> Result<(), TimeError> {
 /// establish a persisted fallback for a later boot.
 pub fn resolve(when: &When, now: &ClockSample, default_zone: &str) -> Result<Deadline, TimeError> {
     now.check()?;
-    if !now.wall_trusted {
+    // So many seconds from now need no time of day: they are counted.
+    if !now.wall_trusted && !matches!(when, When::After { .. }) {
         return Err(TimeError::UntrustedClock);
     }
     match when {
@@ -550,6 +587,14 @@ pub fn resolve(when: &When, now: &ClockSample, default_zone: &str) -> Result<Dea
         }
         When::Daily { time, zone } => {
             first_repeat(time, zone.as_deref().unwrap_or(default_zone), None, now)
+        }
+        When::Weekdays { time, zone } => {
+            let first = first_repeat(time, zone.as_deref().unwrap_or(default_zone), None, now)?;
+            on_days(first, None)
+        }
+        When::Days { time, zone, days } => {
+            let first = first_repeat(time, zone.as_deref().unwrap_or(default_zone), None, now)?;
+            on_days(first, Some(days))
         }
         When::Weekly {
             weekday,
@@ -633,6 +678,11 @@ pub fn advance(previous: &Deadline) -> Result<Option<Deadline>, TimeError> {
     let date = add_days(parse_date(date)?, if weekday.is_some() { 7 } else { 1 })?;
     let zone = named_zone(zone_name)?;
     let next = repeated_deadline(date, parse_time(time)?, &zone, weekday)?;
+    let next = match repeat {
+        Repeat::Weekdays { .. } => on_days(next, None)?,
+        Repeat::Days { days, .. } => on_days(next, Some(days))?,
+        _ => next,
+    };
     if next.unix_ms < previous.unix_ms {
         // The requested civil date always advances. A whole-day zone jump can
         // map two different dates to the same instant; retain both occurrences
@@ -665,13 +715,26 @@ pub fn remaining_ms(deadline: &Deadline, now: &ClockSample) -> Result<Option<i64
         .ok_or(TimeError::OutOfRange)
 }
 
+/// `deadline`, counted on this boot, with the wall-clock time that is.
+pub fn by_the_clock(
+    deadline: &Deadline,
+    now: &ClockSample,
+    zone: &str,
+) -> Result<Deadline, TimeError> {
+    let left = remaining_ms(deadline, now)?.ok_or(TimeError::UntrustedClock)?;
+    let unix_ms = (now.unix_ms.checked_add(left)).ok_or(TimeError::OutOfRange)?;
+    Ok(Deadline {
+        unix_ms,
+        local: timestamp(unix_ms)?.to_zoned(named_zone(zone)?).to_string(),
+        ..deadline.clone()
+    })
+}
+
 /// When an item was set, from its stored `created_unix_ms`, said in the
 /// lamp's zone `zone` as it is now: its RFC 9557 local time, and its day
 /// against `now`'s: `today`, `yesterday`, or its own `YYYY-MM-DD` (also
 /// when `now`'s wall clock is untrusted, so no day is told as today on a
-/// guess). Every Set needs a trusted wall clock ([`resolve`]), so each
-/// stored item's set time is one; a zone this build can't name is an
-/// error, told as unknown.
+/// guess). A zone this build can't name is an error, told as unknown.
 pub fn set_at(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<(String, String), TimeError> {
     let zone = named_zone(zone)?;
     let set = timestamp(unix_ms)?.to_zoned(zone.clone());
@@ -689,18 +752,41 @@ pub fn set_at(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<(String, St
     Ok((set.to_string(), day))
 }
 
-/// Whether `unix_ms` falls on a day before `now`'s in the lamp's zone
-/// `zone` (#5258, #5219: a reminder due before midnight is not said after
-/// it). None while `now`'s wall clock is not trusted: no day is told on a
-/// guess.
-pub fn earlier_day(unix_ms: i64, now: &ClockSample, zone: &str) -> Result<Option<bool>, TimeError> {
-    if !now.wall_trusted {
-        return Ok(None);
-    }
-    let zone = named_zone(zone)?;
-    let then = timestamp(unix_ms)?.to_zoned(zone.clone()).date();
-    let today = timestamp(now.unix_ms)?.to_zoned(zone).date();
-    Ok(Some(then < today))
+pub(crate) fn valid_days(days: &[Weekday]) -> bool {
+    (1..=7).contains(&days.len()) && days.iter().enumerate().all(|(i, d)| !days[..i].contains(d))
+}
+
+/// A weekday is local to the schedule's calendar. Advance civil dates,
+/// including over a change of UTC offset, never multiples of 24 hours.
+fn on_days(mut first: Deadline, days: Option<&[Weekday]>) -> Result<Deadline, TimeError> {
+    let Some(Repeat::Daily { time, zone, date }) = first.repeat.take() else {
+        return Err(TimeError::InvalidDeadline);
+    };
+    let day = parse_date(&date)?;
+    let index = day.weekday().to_monday_zero_offset();
+    let offset = match days {
+        Some(days) if valid_days(days) => days
+            .iter()
+            .map(|d| (d.index() - index).rem_euclid(7))
+            .min()
+            .ok_or(TimeError::InvalidDay)?,
+        Some(_) => return Err(TimeError::InvalidDay),
+        None if index >= 5 => 7 - index,
+        None => 0,
+    };
+    let day = add_days(day, i64::from(offset))?;
+    let actual = compatible(day, parse_time(&time)?, &named_zone(&zone)?)?;
+    let date = day.to_string();
+    let repeat = match days {
+        Some(days) => Repeat::Days {
+            days: days.to_vec(),
+            time,
+            zone,
+            date,
+        },
+        None => Repeat::Weekdays { time, zone, date },
+    };
+    deadline(actual, Some(repeat))
 }
 
 fn first_repeat(
@@ -849,6 +935,46 @@ fn named_zone(name: &str) -> Result<TimeZone, TimeError> {
         .map_err(|_| TimeError::InvalidZone)?;
     zone.iana_name().ok_or(TimeError::InvalidZone)?;
     Ok(zone)
+}
+
+/// A page uses the same civil hours and weekday names as a spoken request.
+pub fn skill_when(schedule: &pai_msgs::SkillTime) -> Result<When, TimeError> {
+    use pai_msgs::SkillTime;
+    let time = match schedule {
+        SkillTime::Daily { time }
+        | SkillTime::Weekdays { time }
+        | SkillTime::Days { time, .. }
+        | SkillTime::Weekly { time, .. } => time,
+    };
+    parse_time(time)?;
+    Ok(match schedule {
+        SkillTime::Daily { .. } => When::Daily {
+            time: time.clone(),
+            zone: None,
+        },
+        SkillTime::Weekdays { .. } => When::Weekdays {
+            time: time.clone(),
+            zone: None,
+        },
+        SkillTime::Days { days, .. } => {
+            let days: Vec<Weekday> = serde_json::from_value(serde_json::json!(days))
+                .map_err(|_| TimeError::InvalidDay)?;
+            if !valid_days(&days) {
+                return Err(TimeError::InvalidDay);
+            }
+            When::Days {
+                days,
+                time: time.clone(),
+                zone: None,
+            }
+        }
+        SkillTime::Weekly { weekday, .. } => When::Weekly {
+            weekday: serde_json::from_value(serde_json::Value::String(weekday.clone()))
+                .map_err(|_| TimeError::InvalidTime)?,
+            time: time.clone(),
+            zone: None,
+        },
+    })
 }
 
 fn parse_time(raw: &str) -> Result<Time, TimeError> {

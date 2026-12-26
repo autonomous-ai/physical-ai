@@ -609,14 +609,22 @@ impl Now {
         self.waits
             .take_if(|(_, since)| since.elapsed() >= ANSWER_WAIT);
         let waits = self.waits.as_ref().map(|(line, _)| line.as_str());
-        let answers = said.next().or(waits).map(str::to_owned);
+        let answers = said.next();
+        let owed = answers.is_none() && waits.is_some();
+        let answers = answers.or(waits).map(str::to_owned);
         let at_us = self.bus.now().monotonic_us;
         if self.told.as_ref().is_some_and(|last| {
-            last.answers == answers && at_us.saturating_sub(last.at_us) < 1_000_000
+            last.answers == answers
+                && last.owed == owed
+                && at_us.saturating_sub(last.at_us) < 1_000_000
         }) {
             return;
         }
-        let now = VoiceNow { answers, at_us };
+        let now = VoiceNow {
+            answers,
+            at_us,
+            owed,
+        };
         if self.out.publish_json(at_us, &now).is_err() {
             eprintln!("pai-sim: the line answered was not told");
         }

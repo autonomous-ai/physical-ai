@@ -12,6 +12,8 @@ use std::sync::Arc;
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
 /// The lamp's own line, thought better of: it says nothing.
 pub const QUIET: &str = "quiet";
+/// What it was told to wait in the middle of goes on: taught only beside the line that may ask for it ([`crate::held`]).
+pub const GO_ON: &str = "go_on";
 /// How a model's own thoughts begin when they come as text, and how they end.
 const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinking>")];
 /// The longest a mark or a stage direction is, in characters: past it, what opened it is only text.
@@ -26,6 +28,8 @@ pub enum Marked {
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
     Feel(String),
     Quiet,
+    /// The rest of the words a "wait" cut is said here, as it was written.
+    GoOn,
 }
 
 /// One gesture per word for the feeling there, unless the model supplied
@@ -81,6 +85,7 @@ impl Marked {
             .map(|act| Self::Act(act.name.clone()))
             .or_else(|| light().map(Self::Light))
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
+            .or_else(|| (name == GO_ON).then_some(Self::GoOn))
     }
 
     /// The gesture for a feeling at a word. Keep the held part separate, even
@@ -111,7 +116,7 @@ impl Marked {
         match self {
             Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
             Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
-            Self::Feel(_) | Self::Quiet => None,
+            Self::Feel(_) | Self::Quiet | Self::GoOn => None,
         }
     }
 
@@ -123,7 +128,7 @@ impl Marked {
             Self::Light(name) => (ActionKind::Light, *name),
             // The complete line supplies the strength once its moves are known.
             Self::Feel(name) => (ActionKind::Feel, name.as_str()),
-            Self::Quiet => return None,
+            Self::Quiet | Self::GoOn => return None,
         };
         Some(ActRequest {
             id,
@@ -388,6 +393,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Act(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
+        Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
     };
     bits.into_iter().map(write).collect()
 }

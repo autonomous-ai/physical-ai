@@ -548,7 +548,8 @@ list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as
 With `until_someone` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
-`happy_wiggle`. The opening ends with the list `pai-act` says on `act/library`, each name with what
+`happy_wiggle`. How a person wrote in the app that they would like the lamp to be (`setup/character`,
+[0.375](contract/0.375.md)) stands right after who it is, and a change of it is in the next step. The opening ends with the list `pai-act` says on `act/library`, each name with what
 it shows, and takes a newer one with no restart. The stream judges no name: `pai-act` refuses one it
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
 `fold`, `shift`, `glance` and `turn away`.
@@ -751,6 +752,35 @@ had just told was wished again and said twice (26 December).
 **Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean
 they might harm themselves. Your body keeps still beside them.` Told with each moment as long as `pai-mind`'s care hold holds, and the
 rows of such a step have no words (`withheld`: `care`).
+
+## Does a skill fit this moment
+
+Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
+
+- **What it is given:** each skill's own sentence on when it is for (`skills/brief`'s `when`), the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, that somebody is in need, how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
+- **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, and the lamp's own doing (its body, its moves, its own light) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. There is no clock behind it, no pause after a skill and no count of a day.
+- **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle; an answer that takes more than 10 s is let go.
+- **What takes a pick back:** something said while the question was out. The answer was given without those words, so it is nobody's, and the question is asked anew with them. The pick carries the time it was asked at, so a stop by a hand holds it too.
+- **A skill with several kinds** (`posture`: the neck, the trunk, the arm) is asked about once more, which one (`fits-step.md`).
+- **What becomes of a pick:** it goes the way a step's own does, on `act/request` to `pai-act`, or on `tasks/request` for a skill that an agent does by its page. Its cause is the question's id, `<step>-fits`. From then on it is told as "picked for this moment, under way", and then with what became of it, so neither the next question nor a step asks for it again. One that `pai-act` or `pai-tasks` wasn't there to take (it is starting again) is told as dropped, so it isn't "under way" for good.
+- **What lets it go:** sleep, a forget, a fresh start.
+
+Its asks and answers are in the day's record with the cause `skills`. In the journal: `pai-thought: ID: the skill NAME fits this moment`.
+
+Counted on Qwen, 26 Dec, on twenty moments written by somebody else, who kept the key until the answers were posted (four rounds, one moment left out, as nobody tells the lamp the room's warmth):
+
+| | |
+|---|---:|
+| its moment has come (nine): the right skill | 30 of 36 |
+| … none | 3 of 36 |
+| … no answer in time | 3 of 36 |
+| nobody's moment (ten): a wrong skill | 4 of 40, all in one: a coat for rain that nobody had told it of |
+| `light-out`, asked each minute with nobody there (eight spells, twice): out at 10 min | 14 of 16, never before |
+| `light-out` where the light should stay (ten, three rounds): left alone | 30 of 30 |
+
+A line in the question that what it isn't told it doesn't know was tried for the coat and left out: it mended that one only in part, and elsewhere more questions went without an answer.
+
+Without a fact it can't choose well: "have you eaten" needs when they last ate, which the world tells.
 
 ## `thought/step`
 

@@ -395,8 +395,8 @@ fn plain(why: String) -> String {
 /// ([`SPEAKS_ON_ITS_OWN_VI`]).
 const PACK_REFUSED_VI: [(&str, &str); 16] = [
     (
-        "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
-        "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+        "not packed: skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]",
+        "chưa đóng gói được: skill.toml cần một trigger, một tool hoặc [schedule] riêng và ít nhất một [[do]]",
     ),
     (
         "not packed: asks are the phrases that call the skill's tool with nothing: a skill with a tool and no choice or flag",

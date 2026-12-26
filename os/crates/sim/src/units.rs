@@ -90,6 +90,10 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-hear.service"),
     ),
     (
+        "pai-same-voice",
+        include_str!("../../../deploy/product/pai-same-voice.service"),
+    ),
+    (
         "pai-speak",
         include_str!("../../../deploy/product/pai-speak.service"),
     ),
@@ -212,11 +216,7 @@ const OTHERWISE: &[(&str, &[&str], &str)] = &[
     ),
     (
         "pai-control",
-        &[
-            "--actions-socket",
-            "--manage-socket",
-            "--apps-manage-socket",
-        ],
+        &["--manage-socket", "--apps-manage-socket"],
         "their programs are not here, or `--kit` gives them",
     ),
     (
@@ -720,7 +720,6 @@ mod tests {
         starts.sort_unstable();
         starts.dedup();
         let parts = [
-            "actions",
             "bridge",
             "expression",
             "memory",

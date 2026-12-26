@@ -19,6 +19,12 @@ use std::time::{Duration, Instant};
 const GOES_ON: &str = include_str!("guest.md");
 const CANT_WAIT: &str = include_str!("guest-wait.md");
 
+/// Beside somebody in need (contract 0.339): whether its words are of a danger in the room, and whether they
+/// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
+/// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
+const IN_DANGER: &str = include_str!("need-danger.md");
+const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
+
 /// Whom a line was said to, as the question is told it. None of what no person said.
 fn whom(to: Option<To>) -> Option<&'static str> {
     Some(match to {
@@ -113,6 +119,22 @@ impl Mind {
             began.elapsed().as_millis()
         );
         may
+    }
+
+    /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
+    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then.
+    pub(crate) async fn fits_beside_somebody_in_need(&self, words: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(words));
+        let (danger, somebody) = tokio::join!(
+            self.guest_word(IN_DANGER, means.clone(), until),
+            self.guest_word(ABOUT_SOMEBODY, means, until)
+        );
+        let fits = danger.as_deref() == Some("yes") && somebody.as_deref() == Some("no");
+        eprintln!(
+            "pai-mind: beside somebody in need its own words are {}",
+            if fits { "a danger's: said" } else { "kept" }
+        );
+        fits
     }
 
     /// The model's yes or no to one of a guest's two questions, or none by `until`.

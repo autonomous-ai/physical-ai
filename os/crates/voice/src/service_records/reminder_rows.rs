@@ -196,8 +196,11 @@ pub fn after_call(
     // A move (#8840) is the new one's set and, when the old one went, its
     // dismissal: its creator's record follows the reminder to its new time.
     // A move whose cancel failed (`old_kept`) keeps both followed.
-    if name == pai_schedule::tools::MOVE && told["status"] == "committed" {
-        if let Some(old) = told["old_id"].as_u64().filter(|_| told["moved"] == true) {
+    // A timer given another end is set anew the same way.
+    let anew = [pai_schedule::tools::MOVE, pai_schedule::tools::CHANGE_TIMER].contains(&name);
+    if anew && told["status"] == "committed" {
+        let gone = told["moved"] == true || told["changed"] == true;
+        if let Some(old) = told["old_id"].as_u64().filter(|_| gone) {
             let followed = kept::followed(|all| {
                 let at = all.iter().position(|one| one.id == old)?;
                 all.remove(at)

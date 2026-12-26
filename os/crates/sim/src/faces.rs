@@ -17,6 +17,7 @@ use pai_eyes::{
     bus_out::{self, Ids},
     faces::{Detector, Face as Found},
     mesh::{self, Mesh},
+    own_speech::Heard,
     picture::Picture,
     speaking::Mouths,
     who::{Recogniser, align},
@@ -168,7 +169,10 @@ impl Worker {
                 .is_some_and(|mouth| mouth.state == pai_msgs::SpeakingState::Yes)
         });
         if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.set_span(talks.then(|| mouths.voice_began().unwrap_or(now_us)));
+            mouths.set_heard(match talks {
+                true => Heard::Line(mouths.voice_began().unwrap_or(now_us)),
+                false => Heard::Nobody,
+            });
         }
         if let Some((recogniser, recognition)) = self.who.as_mut() {
             let heights: Vec<f32> = found
