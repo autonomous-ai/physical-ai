@@ -271,6 +271,8 @@ makes no room, nor does one that the line with a place to turn is to follow.
 of its last word (`untold`) until `tasks/work_told` gives it back. It is asked for once somebody is there to hear it, and not over
 their call. The work's own words are for whoever asked, once they are in view, or for whoever is there in a private room; else only
 that work is done, failed or waits is said. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
+That they asked to be told as it ends ("let me know when it's done") is a part of `start_agent_task` (`tell`, contract
+[0.363](contract/0.363.md)) and stays with the work.
 
 ## Its rules
 
