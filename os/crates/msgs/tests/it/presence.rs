@@ -10,6 +10,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
         someone: false,
         someone_now: None,
         nobody_s: 312,
+        seen_empty: false,
         by: None,
     };
     let text = serde_json::to_string(&away).unwrap();
@@ -32,6 +33,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
         someone: false,
         someone_now: None,
         nobody_s: 0,
+        seen_empty: false,
         by: None,
     }
     .check()
@@ -40,6 +42,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
         someone: true,
         someone_now: None,
         nobody_s: 0,
+        seen_empty: false,
         by: None,
     }
     .check()
@@ -48,6 +51,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
         someone: true,
         someone_now: None,
         nobody_s: 4,
+        seen_empty: false,
         by: None,
     };
     assert!(both.check().unwrap_err().0.contains("0 while someone is"));
@@ -57,6 +61,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
         someone: true,
         someone_now: None,
         nobody_s: 0,
+        seen_empty: false,
         by: Some(SeenBy::Face),
     };
     let text = serde_json::to_string(&face).unwrap();
@@ -75,6 +80,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
         someone: false,
         someone_now: None,
         nobody_s: 9,
+        seen_empty: false,
         by: Some(SeenBy::Face),
     };
     assert!(nobody_by.check().is_err());
@@ -87,6 +93,7 @@ fn someone_now_is_said_beside_someone_and_never_without_it() {
         someone: true,
         someone_now: Some(true),
         nobody_s: 0,
+        seen_empty: false,
         by: Some(SeenBy::Face),
     };
     let text = serde_json::to_string(&now).unwrap();
@@ -111,6 +118,7 @@ fn someone_now_is_said_beside_someone_and_never_without_it() {
         someone: false,
         someone_now: Some(true),
         nobody_s: 3,
+        seen_empty: false,
         by: None,
     };
     assert!(wrong.check().unwrap_err().0.contains("someone_now"));
@@ -152,6 +160,7 @@ fn a_reader_that_acts_on_a_leaving_holds_someone_twenty_seconds() {
         someone,
         someone_now: Some(someone),
         nobody_s,
+        seen_empty: false,
         by: someone.then_some(SeenBy::Face),
     };
     let mut held = HeldPresence::default();

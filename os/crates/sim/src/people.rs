@@ -160,6 +160,7 @@ pub fn presence_at(now_us: u64, began_us: u64, last: Option<u64>) -> RoomPresenc
             someone: true,
             someone_now,
             nobody_s: 0,
+            seen_empty: false,
             by: Some(SeenBy::Face),
         },
         _ => {
@@ -169,6 +170,7 @@ pub fn presence_at(now_us: u64, began_us: u64, last: Option<u64>) -> RoomPresenc
                 someone_now,
                 nobody_s: u32::try_from(now_us.saturating_sub(from_us) / 1_000_000)
                     .unwrap_or(u32::MAX),
+                seen_empty: false,
                 by: None,
             }
         }
@@ -193,6 +195,7 @@ mod tests {
                 someone: true,
                 someone_now: Some(true),
                 nobody_s: 0,
+                seen_empty: false,
                 by: Some(SeenBy::Face)
             }
         );
@@ -204,6 +207,7 @@ mod tests {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 21,
+                seen_empty: false,
                 by: None
             }
         );

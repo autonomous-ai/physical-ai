@@ -481,6 +481,7 @@ mod tests {
                 felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                seen_empty: false,
             });
             world.feed(&mut attention, &view, now_us);
             attention.ask(now_us, "boot").is_some()
@@ -526,6 +527,7 @@ mod tests {
                     felt_us: None,
                     unseen_since_us: None,
                     last_sign_us: None,
+                    seen_empty: false,
                 });
                 view.people = serde_json::from_value(json!([{
                     "track": "a", "ids": ["a"], "known": false, "near": false,
@@ -618,6 +620,7 @@ mod tests {
                 felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                seen_empty: false,
             });
             view.people = serde_json::from_value(
                 faces

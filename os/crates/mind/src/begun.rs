@@ -692,7 +692,7 @@ impl Mind {
         };
         if let Some((ahead, now_ms)) = &timers {
             system.push_str("\n\n");
-            system.push_str(&timers::told(ahead, to, *now_ms));
+            system.push_str(&timers::told_here(ahead, to, *now_ms, world));
         }
         if let Some(due) = self.owed_note(&line.line, to) {
             system.push_str("\n\n");

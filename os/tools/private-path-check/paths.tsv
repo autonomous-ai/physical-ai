@@ -8,7 +8,7 @@
 /run/pai-act-run	own	the folder of pai-act's own player's socket (ruled c8063983025)
 /run/pai-act-run/run.sock	own	pai-act to its own player, one connection for each act; the player runs an act's file, so it has no bus and no network (ruled c8063983025)
 /run/pai-actions	own	a folder
-/run/pai-actions/call.sock	move	calls
+/run/pai-actions/call.sock	moved	calls
 /run/pai-acts	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
 /run/pai-acts/library	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
 /run/pai-agent	own	a folder

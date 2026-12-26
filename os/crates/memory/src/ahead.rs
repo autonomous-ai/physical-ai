@@ -7,7 +7,7 @@
 //! no topic carries those (`docs/brain-v3-contract.md`), so it stays in this
 //! process: `memory/ahead` says only that it is ready, and `memory/recall`
 //! with `{"ahead": LINE}` gives what was kept for that line, privately, as
-//! any recall: to pai-voice and pai-mind alone.
+//! any recall: to pai-mind and pai-thought alone.
 //!
 //! - **A line opens** on `hearing/line`, a line id not seen before.
 //! - **Who says it:** only a person the line is placed on: `hearing/line`'s
