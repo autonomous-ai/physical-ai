@@ -1169,6 +1169,10 @@ impl Mind {
         let mut acts = Vec::new();
         let written = first.clone();
         let (words, mut marked) = marks::split(&first, &library);
+        // The body keeps still beside somebody in need: the words of a danger go without a move.
+        if in_need {
+            marked.retain(|(mark, _)| *mark == Marked::Quiet);
+        }
         // It thought better of it: taken, so the stream isn't asked for it again, and what it marked
         // without words goes at once. Left out for a talk of others, its gestures go with the words.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
