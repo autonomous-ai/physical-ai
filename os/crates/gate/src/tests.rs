@@ -597,7 +597,7 @@ fn known(until_us: u64) -> StopSettled {
     StopSettled { until_us }
 }
 
-/// A stop word heard over something to stop (contracts 0.308 and 0.331): the lamp's moves and words are
+/// A stop word heard over something to stop (contracts 0.308 and 0.340): the lamp's moves and words are
 /// held at once, no stop is said, and they stay held, however long it takes, until the mind knows what
 /// that very word was. A stop among them is said as one.
 #[test]

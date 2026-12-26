@@ -852,7 +852,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`name/nearing`](#topic-name-nearing) | `pai_msgs/NameHeard` | event | as it happens | not seen on the lamp read | The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). |
 | [`name/rising`](#topic-name-rising) | `pai_msgs/NameHeard` | event | as it happens | none in 4 s | The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. |
 | [`stop/heard`](#topic-stop-heard) | `pai_msgs/StopHeard` | event | as it happens | off on a product lamp | A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab… |
-| [`stop/settled`](#topic-stop-settled) | `pai_msgs/StopSettled` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.331): `until_us`, a `StopHeard.word_us`; 0 before any. |
+| [`stop/settled`](#topic-stop-settled) | `pai_msgs/StopSettled` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.340): `until_us`, a `StopHeard.word_us`; 0 before any. |
 
 <a id="topic-air-state"></a>
 
@@ -1800,7 +1800,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: reserved without a stop model publisher
 
-A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.331), when that was on the sound's own clock, which names the word, `word` (`stop` or `pause`), absent when the listener can't tell which, and `over` (0.308: `words`, `move`, what the lamp was at as it was heard; absent: neither). Read by `pai-gate`, which holds the motors by it, and `pai-mind`. A sign, never proof (stop-word.md)
+A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.340), when that was on the sound's own clock, which names the word, `word` (`stop` or `pause`), absent when the listener can't tell which, and `over` (0.308: `words`, `move`, what the lamp was at as it was heard; absent: neither). Read by `pai-gate`, which holds the motors by it, and `pai-mind`. A sign, never proof (stop-word.md)
 
 - **Published by:** `pai-stop`: "stop", "wait" or "hold on" heard in `mic2/audio`, never one the lamp is saying itself (stop-word.md)
 - **Listened to by:** `pai-gate`, which holds the lamp at once; `pai-mind`, which says by the words what it was
@@ -1811,7 +1811,7 @@ Fields of `StopHeard` (`crates/msgs/src/lib.rs`):
 |---|---|---|---|
 | `score` | number | 0 to 1 | How sure the listener was, from 0 to 1, at that step. |
 | `ago_ms` | integer | ms | How long before this was sent the score reached the bar, in milliseconds. |
-| `word_us` | integer | µs | Which word it is (contract 0.331): when it had been heard, on the clock of the sound it was heard in, as `hearing/heard` counts too. |
+| `word_us` | integer | µs | Which word it is (contract 0.340): when it had been heard, on the clock of the sound it was heard in, as `hearing/heard` counts too. |
 | `word` | one of `stop`, `pause` (may be absent) | — | Which was said, when the listener can tell. |
 | `over` | object of `words` and `move`, true or false (may be absent) | — | What the lamp was at as it was said, or a moment before. Absent: neither, and there was nothing to stop. |
 
@@ -1832,7 +1832,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StopSettled` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.331): `until_us`, a `StopHeard.word_us`; 0 before any. Read by `pai-gate`, which holds the lamp for a word until this has reached it
+Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.340): `until_us`, a `StopHeard.word_us`; 0 before any. Read by `pai-gate`, which holds the lamp for a word until this has reached it
 
 Fields of `StopSettled` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6801,7 +6801,7 @@ Topics no group above takes.
 | [`gate/mute/request`](#topic-gate-mute-request) | `pai_msgs/GateMuteRequest` | event | as it happens | not seen on the lamp read | The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… |
 | [`gate/muted`](#topic-gate-muted) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
 | [`gate/senses`](#topic-gate-senses) | `pai_msgs/GateSenses` | latest | at least every 500 ms; each good for 1.5 s | not seen on the lamp read | Whether the senses may take anything in: `open`, `why` (always when shut) |
-| [`hearing/heard`](#topic-hearing-heard) | `pai_msgs/HearingHeard` | latest | at least every 100 ms; each good for 1 s | not seen on the lamp read | Up to which moment `pai-hear` has decided about what it hears (0.331): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. |
+| [`hearing/heard`](#topic-hearing-heard) | `pai_msgs/HearingHeard` | latest | at least every 100 ms; each good for 1 s | not seen on the lamp read | Up to which moment `pai-hear` has decided about what it hears (0.340): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. |
 | [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (t… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… |
@@ -7634,7 +7634,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/GateHold` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hold), `why` (always when any; `maybe_stop` with `move`: the lamp may have been told to stop, contract 0.67 and 0.308), and then `word_us`, the newest word it holds for (0.331). Readers ask `holds(act, output)`: only the lamp's own acts are ever held; what is owed or a person asked never is, and every act the mind calls in answer to a person's line is a person's (contract 0.9)
+What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hold), `why` (always when any; `maybe_stop` with `move`: the lamp may have been told to stop, contract 0.67 and 0.308), and then `word_us`, the newest word it holds for (0.340). Readers ask `holds(act, output)`: only the lamp's own acts are ever held; what is owed or a person asked never is, and every act the mind calls in answer to a person's line is a person's (contract 0.9)
 
 Fields of `GateHold` (`crates/msgs/src/brain_world.rs`):
 
@@ -7642,7 +7642,7 @@ Fields of `GateHold` (`crates/msgs/src/brain_world.rs`):
 |---|---|---|---|
 | `scopes` | list of string | — | What is held, by `GateScope`'s names (`own`, `speak`, `move`, `light`, `all`); none when nothing is. |
 | `why` | string (may be absent) | — | Why, as a short code; always given when anything is held. |
-| `word_us` | integer (may be absent) | µs | With `maybe_stop`, the newest word it holds for (`StopHeard.word_us`, contract 0.331), until `stop/settled` has reached it. |
+| `word_us` | integer (may be absent) | µs | With `maybe_stop`, the newest word it holds for (`StopHeard.word_us`, contract 0.340), until `stop/settled` has reached it. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7767,7 +7767,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingHeard` v1 · **Kind** latest · **Rate** at least every 100 ms; each good for 1 s · **Seen** not seen on the lamp read
 
-Up to which moment `pai-hear` has decided about what it hears (0.331): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. What sounded before then is in a line that has begun, or in none
+Up to which moment `pai-hear` has decided about what it hears (0.340): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. What sounded before then is in a line that has begun, or in none
 
 Fields of `HearingHeard` (`crates/msgs/src/brain_v3.rs`):
 

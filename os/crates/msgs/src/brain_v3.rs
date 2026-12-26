@@ -723,7 +723,7 @@ impl HearingTurn {
     }
 }
 
-/// Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.331): what
+/// Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.340): what
 /// sounded before then belongs to a line that has begun, or to none. So whoever heard something in the
 /// same sound knows, without waiting, that nobody spoke. It reaches the end of all the sound there was
 /// once no more comes: a mute, the slide, a microphone that is gone.
@@ -1170,7 +1170,7 @@ impl CallPause {
     }
 }
 
-/// Up to where `pai-mind` knows what every stop word heard was (`stop/settled`, contract 0.331): a stop,
+/// Up to where `pai-mind` knows what every stop word heard was (`stop/settled`, contract 0.340): a stop,
 /// a "wait", or neither. Read by `pai-gate`, which holds the lamp for a word until this has reached it.
 /// A state, said again and again: one lost holds nobody, and two words in a row need no counting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1249,13 +1249,13 @@ pub struct CallVerdict {
     /// began (contract 0.122), and this verdict says what it was. One said
     /// while the model is asked about the line hasn't it. A fact for the model
     /// that answers, which judges by the words. `pai-gate` goes by
-    /// `stop/settled` (contract 0.331).
+    /// `stop/settled` (contract 0.340).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stop_sound: bool,
     /// With `settled`, or on a stop (contract 0.122): when the line ended, the
     /// time of a stop asked in it. Absent when its end isn't known, as for one
     /// typed or still open. A stop with no line, as nobody could judge the word heard, has the word's own
-    /// time here (contract 0.331).
+    /// time here (contract 0.340).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_us: Option<u64>,
     /// The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it
