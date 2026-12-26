@@ -432,6 +432,8 @@ pub mod memory_person;
 pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
+/// `thought/found`: the pages of the thinking's own look-up, for the voice that tells them.
+pub mod thought_found;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;

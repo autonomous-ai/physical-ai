@@ -568,9 +568,22 @@ def still_says(was, now):
     return was == now and (had == has or had["face"] is None and had["number"] is None)
 
 
+def tells_its_end(was, now):
+    """Whether `now` is `was` with the end of the lamp's words put to it, once (`said.ended`): when they were cut, by whom, and of an announcement, told whole
+    as it began, no more words than were heard (`os/docs/world.md`)."""
+    before, after = was.get("said") or {}, now.get("said") or {}
+    if before.get("ended") or not after.get("ended") or not after.get("cut"):
+        return False
+    rest = lambda entry: ({k: v for k, v in entry.items() if k not in ("said", "at_us", "since_us")},
+                          {k: v for k, v in entry["said"].items() if k not in ("text", "cut", "ended")})
+    whole, left = before.get("text") or "", after.get("text") or ""
+    return rest(was) == rest(now) and (whole == left if before.get("cut") else whole.startswith(left))
+
+
 def happened_once(messages, report):
     """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
-    end is on it once, with the words it had, and an entry keeps its number and what it says (`still_says`)."""
+    end is on it once, with the words it had, and an entry keeps its number and what it says (`still_says`), but for a line's better reading and the end of
+    the lamp's own words (`tells_its_end`)."""
     lists = [(m, m.payload) for m in on(messages, "world/happened")]
     views = [m for m in on(messages, "world/state") if m.source == WORLD]
     lists += [(m, m.payload["happened"]) for m in views if m.payload.get("happened")]
@@ -578,14 +591,23 @@ def happened_once(messages, report):
         if views:
             report.check(False, "happened-once", "`pai-world` says the world and no list of what happened in it")
         return
-    told, changed, unordered = {}, set(), []
+    told, changed, unordered, ended_later = {}, set(), [], set()
+    # A line read once more, whole: its words are put right under the same number (`os/docs/world.md`).
+    read_again = {m.payload.get("line") for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")}
+    def reads_better(was, now):
+        words = ("words", "words_unknown", "sound", "care")
+        same = lambda entry: {**entry, "heard": {k: v for k, v in (entry.get("heard") or {}).items() if k not in words}}
+        return now.get("ref") in read_again and still_says(same(was), same(now))
     for m, listed in lists:
         entries = listed.get("entries") or []
         numbers = [e.get("n", 0) for e in entries]
         if numbers != sorted(set(numbers)) or (numbers and listed.get("n", 0) < numbers[-1]):
             unordered.append(m)
         for e in entries:
-            if not still_says(told.get(e.get("n"), e), e):
+            before = told.get(e.get("n"), e)
+            if tells_its_end(before, e):
+                ended_later.add(e.get("ref"))
+            elif not still_says(before, e) and not reads_better(before, e):
                 changed.add(e.get("n"))
             told[e.get("n")] = e
     report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
@@ -612,7 +634,11 @@ def happened_once(messages, report):
             key = (m.payload.get("ask"), m.payload["text"].strip())
             spoken[key] = spoken.get(key, 0) + 1
     for (ask, text), times in spoken.items():
-        there = sum(1 for ref, s in said if ref == ask and s.get("text") == text)
+        there = sum(1 for ref, s in said if ref == ask and (s.get("text") == text or ask in ended_later and text.startswith(s.get("text") or text)))
+        # Cut before one whole word of it was heard, there is nothing to quote: its end alone stays.
+        cut = next((m.payload for m in on(messages, "robot/outcome") if ask and m.payload.get("ask") == ask and m.payload.get("outcome") == "cut"), {})
+        if not there and cut.get("heard") is not None and cut["heard"] < len(text.split()[0]):
+            continue
         if there != times:
             wrong.append(f"what the lamp said {times} time(s) is there {there}")
     # The end of a cut answer comes before its words, and gives way to them (World, #12831 c8054479675): it isn't there twice
@@ -650,8 +676,10 @@ def happened_once(messages, report):
                                                           or p.get("who") == "skills" and what == "say" and lines_of.get(p.get("ask"), set()) & set(went)
                                                           or what == "say" and p.get("ask") in went_with)
         # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
-        # can't say. Words that tell their own end (`ended`) leave none for it.
-        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("ended") for ref, s in said):
+        # can't say. Words that tell their own end (`ended`) leave none for it, but where the words were told first: then the end is put to
+        # them and has a number of its own too, for whoever had read them already.
+        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and (
+                p.get("ask") in ended_later or not any(ref == p.get("ask") and s.get("ended") for ref, s in said)):
             continue
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
@@ -1228,6 +1256,10 @@ def scene_asked_while_writing(messages, report, args, requests):
         line = heard[at].payload.get("line")
         answers = [m for m in said if m.payload.get("answers") == line]
         report.check(bool(answers), f"{name}-answered", f"the {name} line, heard at n={heard[at].n}, has {len(answers)} answer(s) ({ns(answers)})")
+    # Those that wait stand in the talk before the newest, each once.
+    said_to_it = [(m.payload.get("words") or "").lower() for m in heard[:3]]
+    twice = [r for r in requests or [] for t in texts(r, newest=True) if any(w and t.count(w) > 1 for w in said_to_it)]
+    report.check(not twice, "each-told-once", f"{len(twice)} request(s) have a line twice")
 
 
 def scene_light_at_its_lowest(messages, report, args, requests):
@@ -6411,7 +6443,11 @@ def scene_made_skills(messages, report, args, requests):
         wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
         last = next(texts(asks[-1]), "") if asks else ""
         told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
-        if told is None or "you last did it" not in told:
+        # Older recordings have a whole-run receipt. With parts, a finished
+        # gesture or a light alone doesn't tell the next pick that we spoke.
+        ran = told and ("speech completed" in told.split("last run ", 1)[1]
+                        if "last run " in told else "you last did it" in told)
+        if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
     more = [m for m in said if id(m) not in own]

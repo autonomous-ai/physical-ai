@@ -100,7 +100,7 @@ fn from_here(minutes: i32) -> String {
 /// The time paragraph for a line asked at `unix_ms` in `zone`.
 pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
     format!(
-        "\n\nThe time\nIt is {}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        "\n\nThe time\nIt is {}. Your clock read this as you were asked: when someone asks the time here or the date, or how long until something, answer from it.",
         said(zone, unix_ms)
     )
 }
@@ -234,14 +234,20 @@ pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
 /// tools, so it never carries this (Pipeline's P2 on #11984).
 pub const REMINDERS_FIRST: &str = " For their own timers or reminders, call list_reminders first and count from when it says each is due.";
 
-/// The time paragraph for a line's call: [`REMINDERS_FIRST`] added when the call offers
-/// `list_reminders` and the paragraph tells a time.
+/// What a line's call adds, as [`THERE`] is always offered with it: of which place the time above is. Told as "the time"
+/// alone it was the time in Tokyo too, once a talk was of Tokyo: "What time is it there right now?" got the time here, 10 of
+/// 10, and whether it was a good time to ring them was never looked up, 0 of 30. With this and an example in
+/// [`crate::PERSONA`] 150 of 150 asked [`THERE`], and 0 of 30 that were about the time here (27 Dec, #12992).
+pub const ELSEWHERE: &str = " What time it is in another place it doesn't tell you: the_time does.";
+
+/// The time paragraph for a line's call: [`ELSEWHERE`], and [`REMINDERS_FIRST`] when the call offers
+/// `list_reminders`, added when the paragraph tells a time.
 pub fn for_a_line(told: String, reminders: bool) -> String {
-    if reminders && told != TOLD_UNSET {
-        told + REMINDERS_FIRST
-    } else {
-        told
+    if told == TOLD_UNSET {
+        return told;
     }
+    let reminders = if reminders { REMINDERS_FIRST } else { "" };
+    told + ELSEWHERE + reminders
 }
 
 /// The moment `local` names in `zone`: `YYYY-MM-DDTHH:MM`, as a model writes a day and time.
@@ -296,6 +302,13 @@ pub fn at(zone: &LocalTime, unix_ms: u64) -> String {
     let minute = zone.minute_of_day(unix_ms);
     let day = DAYS[zone.day(unix_ms).rem_euclid(7) as usize];
     format!("{:02}:{:02} on {day}", minute / 60, minute % 60)
+}
+
+/// The same with its date: "09:32 on Tuesday 22 December 2026".
+pub fn dated(zone: &LocalTime, unix_ms: u64) -> String {
+    let (year, month, date) = civil(zone.day(unix_ms));
+    let month = MONTHS[month - 1];
+    format!("{} {date} {month} {year}", at(zone, unix_ms))
 }
 
 /// The lamp's zone and wall clock now, as [`told_now`] reads them: `None` when the kernel says
@@ -606,15 +619,17 @@ mod tests {
     }
 
     #[test]
-    fn a_lines_call_counts_reminders_only_when_it_can_list_them() {
+    fn a_lines_call_is_told_where_another_places_time_and_its_reminders_are_asked() {
         let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
         let plain = told(&zone, 1_797_769_920_000);
         assert!(!plain.contains("list_reminders"));
         assert!(plain.ends_with("answer from it."));
-        assert_eq!(for_a_line(plain.clone(), false), plain);
+        assert!(plain.contains("the time here") && !plain.contains(THERE));
+        assert!(ELSEWHERE.contains(THERE));
+        assert_eq!(for_a_line(plain.clone(), false), plain.clone() + ELSEWHERE);
         assert_eq!(
             for_a_line(plain.clone(), true),
-            plain.clone() + REMINDERS_FIRST
+            plain + ELSEWHERE + REMINDERS_FIRST
         );
         assert_eq!(for_a_line(TOLD_UNSET.to_owned(), true), TOLD_UNSET);
     }

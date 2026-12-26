@@ -735,7 +735,6 @@ impl Act {
         self.look_at_library(now_us);
         let gate = self.gate(now_us);
         self.play(&gate, now_us);
-        self.ask_what_waited(&gate, now_us);
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
                 // A talk's words, and whose a reminder is, come on `act/ask`, which is private,
@@ -797,6 +796,8 @@ impl Act {
                 }
             }
         }
+        // After the door: what is taken back in this turn never goes.
+        self.ask_what_waited(&gate, now_us);
         let known = |line: &str| self.lines.called(line).is_some();
         for (request, passed) in self.timers.due(self.called, known, now_us) {
             let taken = match passed {
@@ -1024,16 +1025,18 @@ impl Act {
             return;
         }
         if let Some(task) = request.task {
+            // First of all, as the word of its work may have come with it.
+            if request.action.kind == ActionKind::Withdraw
+                && self.unwait(task, &request.action.what, now_us)
+            {
+                self.tell(&request, "given", None, now_us);
+                self.reply(call, given());
+                return;
+            }
             self.read_works(now_us);
             // What came before it goes before it.
             self.ask_what_waited(gate, now_us);
-            if request.action.kind == ActionKind::Withdraw {
-                if self.unwait(task, &request.action.what, now_us) {
-                    self.tell(&request, "given", None, now_us);
-                    self.reply(call, given());
-                    return;
-                }
-            } else if self.turns.work_unsaid(&request) {
+            if request.action.kind != ActionKind::Withdraw && self.turns.work_unsaid(&request) {
                 self.unsaid.push((call, request));
                 return;
             }
@@ -3951,7 +3954,15 @@ mod tests {
         let given = Some(("given".to_owned(), None));
         let refused = |why: &str| Some(("refused".to_owned(), Some(why.to_owned())));
         let long = Duration::from_secs(5);
-        let mut works = works_on(&bus);
+        let declared = TasksProgress::declaration();
+        let mut out = (bus.publisher_declared(TasksProgress::TOPIC, &declared, "tasks")).unwrap();
+        let mut says = |task: u64, line_us: u64| {
+            let said = json!({"store_id": "a".repeat(32), "tasks": [
+                {"id": task, "status": "started", "line_us": line_us, "cause": "line-1"}]});
+            out.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+        };
+        let (topic, kind) = (pai_msgs::ActTurn::TOPIC, pai_msgs::ActTurn::TYPE);
+        let mut turns = bus.subscribe_typed(topic, "test", kind).unwrap();
 
         let blue = ask("c1", 7, "light", "blue", long);
         take(&mut act);
@@ -3964,7 +3975,7 @@ mod tests {
         assert_eq!(back.join().unwrap(), given);
         assert_eq!(gone.join().unwrap(), refused("withdrawn"));
         // The word comes, and the next ask in the same turn: the light is the newer one's.
-        works("started");
+        says(7, 1);
         let red = ask("c4", 7, "light", "red", long);
         take(&mut act);
         assert_eq!(lit(&act), ["c4"]);
@@ -3975,11 +3986,35 @@ mod tests {
             (given.clone(), given.clone())
         );
 
+        // The word and the taking back in one turn, by the act's id or by its work's number: it never goes.
+        for (id, back, task, what) in [("d1", "d2", 11, "d1"), ("d3", "d4", 12, "12")] {
+            let gone = ask(id, task, "light", "green", long);
+            take(&mut act);
+            assert_eq!(act.unsaid.len(), 1);
+            let back = ask(back, task, "withdraw", what, long);
+            let call = act.door.recv(long).unwrap().unwrap();
+            says(task, 1);
+            // The turn that finds both.
+            act.knocked = Some(call);
+            act.poll(pai_ipc::monotonic_us());
+            assert_eq!(gone.join().unwrap(), refused("withdrawn"));
+            assert_eq!(back.join().unwrap(), given);
+            assert!(!lit(&act).contains(&id.to_owned()));
+        }
+        let mut told = Vec::new();
+        while let Some(turn) = turns.recv(Duration::ZERO).unwrap() {
+            let turn: pai_msgs::ActTurn = turn.parse().unwrap();
+            if turn.kind == ActionKind::Light && turn.turn == "given" {
+                told.push(turn.id);
+            }
+        }
+        assert_eq!(told, ["c1", "c4"]);
+
         // Work that a word said since doesn't name: there is none.
         let nobodys = ask("c5", 8, "light", "blue", long);
         take(&mut act);
         assert_eq!(act.unsaid.len(), 1);
-        works("started");
+        says(7, 1);
         act.poll(pai_ipc::monotonic_us());
         assert_eq!(nobodys.join().unwrap(), refused("unknown_work"));
         // A stop said meanwhile is weighed by when the work was asked for, once that is known.
@@ -3987,15 +4022,14 @@ mod tests {
         take(&mut act);
         let now = pai_ipc::monotonic_us();
         act.turns.stop(now, now);
-        let said = json!({"store_id": "a".repeat(32), "tasks": [
-            {"id": 9, "status": "started", "line_us": now - 1, "cause": "line-1"}]});
-        act.turns.works_are(serde_json::from_value(said).unwrap());
+        says(9, now - 1);
         act.poll(pai_ipc::monotonic_us());
         assert_eq!(stopped.join().unwrap(), refused("stopped"));
         // Nobody says it: no longer than its asker waits.
         let late = ask("c7", 10, "light", "blue", Duration::from_millis(200));
         take(&mut act);
         assert_eq!(late.join().unwrap(), None);
+        thread::sleep(Duration::from_millis(50));
         act.poll(pai_ipc::monotonic_us());
         assert!(act.unsaid.is_empty() && !lit(&act).contains(&"c7".to_owned()));
         let _ = std::fs::remove_dir_all(&root);
@@ -4152,6 +4186,7 @@ mod tests {
             "volume_up",
             "cancel_reminder",
             "change_timer",
+            "skip_reminder",
             "move_reminder",
             "repeat_reminder",
             "set_reminder",

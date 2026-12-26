@@ -184,6 +184,8 @@ pub struct Owed {
     /// Since when its voice looks it up, or its agent works on it.
     pub since_us: u64,
     pub from: OwedFrom,
+    /// What its voice looks up for it (contract 0.417), so that the rest of what they asked isn't taken for forgotten.
+    pub what: Vec<String>,
     /// They asked in a care turn.
     pub care: bool,
 }
@@ -221,6 +223,7 @@ impl Owed {
                     words,
                     since_us: look.since_us,
                     from: OwedFrom::Web,
+                    what: look.what,
                     care,
                 }
             })
@@ -253,6 +256,7 @@ impl Owed {
                         (None, Some(Person)) => OwedFrom::TheirAnswer,
                         (None, None) => OwedFrom::Agent,
                     },
+                    what: Vec::new(),
                     care,
                 })
             })
@@ -270,7 +274,14 @@ impl Owed {
         };
         let how = match self.from {
             OwedFrom::Web => {
-                format!("it has been looking it up for {long}, and tells them itself what it finds")
+                let what: Vec<String> = (self.what.iter())
+                    .map(|what| format!("\"{}\"", quoted(what)))
+                    .collect();
+                let what = match what.is_empty() {
+                    true => "it".to_owned(),
+                    false => what.join(" and "),
+                };
+                format!("it has been looking {what} up for {long}, and tells them itself what it finds")
             }
             OwedFrom::Agent => format!(
                 "your agent is still at it, for {long} now, and your voice tells them itself what comes \
@@ -381,7 +392,7 @@ pub struct View {
     /// When a scheduled call finished and the local time it was for. Gone as soon
     /// as World has a sign of someone since then.
     pub rang: Option<(u64, String)>,
-    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
+    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday 22 December 2026"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
@@ -429,12 +440,14 @@ impl View {
 /// never set (a lamp up before the network), and a time told would be wrong.
 const CLOCK_SET_MS: u64 = 1_735_689_600_000;
 
-/// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
+/// The lamp's local time at `unix_ms` in `zone`, as each moment and each entry of the history tells
+/// it: "09:32 on Tuesday 22 December 2026". With the weekday alone no search of its own said which day
+/// it is, two of seven asked for 2024, and a page of more than a week had two Mondays (27 Dec, #12992).
 /// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
 /// otherwise, and a routine "around 9:30 on weekdays" needs both.
 pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
     match clock(unix_ms, zone) {
-        Some(_) => pai_mind::time::at(zone, unix_ms),
+        Some(_) => pai_mind::time::dated(zone, unix_ms),
         None => String::new(),
     }
 }
@@ -705,6 +718,16 @@ enum What {
         what: String,
         line: String,
     },
+}
+
+/// The id of the newest look-up in `past` with these words that found something.
+fn found_by(past: &std::collections::VecDeque<Happening>, words: &str) -> Option<String> {
+    past.iter().rev().find_map(|past| match &past.what {
+        What::Found(found) if found.came.is_ok() && found.ask.words.trim() == words.trim() => {
+            Some(found.ask.id.clone())
+        }
+        _ => None,
+    })
 }
 
 /// What one line of a moment or of the history tells, and when it was.
@@ -3408,6 +3431,14 @@ impl Stream {
                                 return true;
                             }
                             action.args.remove(pai_msgs::MindTalk::RANG_US);
+                            // By its words the model names a look-up, by its id the voice finds it. One
+                            // that found nothing, or that nobody made, has no pages to tell.
+                            let looked_up = pai_msgs::MindTalk::LOOKED_UP;
+                            let named = action.args.remove(looked_up);
+                            let named = named.as_ref().and_then(Value::as_str);
+                            if let Some(id) = named.and_then(|words| found_by(&self.past, words)) {
+                                action.args.insert(looked_up.into(), json!(id));
+                            }
                             if action.what != pai_msgs::MindTalk::WAKE_AGAIN {
                                 return true;
                             }

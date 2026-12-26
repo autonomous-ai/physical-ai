@@ -86,6 +86,7 @@ impl Mind {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let theirs = before.is_some();
         let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
             .chain([message("assistant", said)])
             .collect();
@@ -93,12 +94,52 @@ impl Mind {
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
         // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
         // of it as its words are.
-        let did = match self.untold(&said.of) {
+        let mut did = match self.untold(&said.of) {
             Some(_) => Vec::new(),
             None => self.held.did_for(&said.of),
         };
+        // To somebody else it is told that it was done, and not what another's wish was.
+        if !theirs {
+            // A job has its own check by ask and requester below.
+            did.iter_mut()
+                .filter(|(call, _)| call.name != crate::tasks::START_TASK)
+                .for_each(|(_, result)| crate::acts::unworded(result));
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
+            if did
+                .iter()
+                .any(|(call, _)| call.name == crate::tasks::START_TASK)
+            {
+                let jobs = world
+                    .and_then(|w| self.current_work(w).or_else(|| crate::work::of(w)))
+                    .unwrap_or_default();
+                let to = if self.senses.private_room() {
+                    crate::timers::To::Room
+                } else {
+                    crate::timers::To::One(now.person.as_deref())
+                };
+                let asker = before
+                    .filter(|line| line.of.iter().any(|id| said.of.contains(id)))
+                    .and_then(|line| line.by.person.as_deref());
+                for (call, result) in &mut did {
+                    if call.name != crate::tasks::START_TASK {
+                        continue;
+                    }
+                    if let Some(change) = crate::work::job_change(result, &jobs, to, asker) {
+                        *result = change;
+                    } else {
+                        // The call must stay beside the promise, even at an unnamed
+                        // speaker's "Thanks!". Neither side may repeat the private work.
+                        call.args = json!({});
+                        *result = if result["ask"].is_string() {
+                            json!({"state":"asked"})
+                        } else {
+                            json!({"ok":false})
+                        };
+                    }
+                }
+            }
             let calls = did.iter().enumerate().map(|(at, (call, _))| {
                 json!({"id": id(at), "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()}})

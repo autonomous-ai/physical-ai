@@ -102,7 +102,7 @@ impl Mind {
         let asked = (acts::KEEP_PHOTO_FACE, WHETHER, whose);
         match self.their_yes(call, asked, turn, answer) {
             Yes::Said => None,
-            Yes::Already => Some(asked_first::done_already()),
+            Yes::Already(told) => Some(told),
             Yes::Cut => Some(acts::not_taken(crate::rules::why::CUT)),
             Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => Some(asked_first::ask_first(WHETHER)),
         }
