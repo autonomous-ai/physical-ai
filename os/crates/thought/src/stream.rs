@@ -2575,6 +2575,11 @@ impl Stream {
         // words only while still kept, and only after the step which tells them as news.
         if let Some(said) = self.spoke_us
             && self.addressed_us.is_none_or(|reply| reply < said)
+            // A later line may itself be the answer. Silence and an unknown addressee differ.
+            && !self.past.iter().any(|past| {
+                matches!(&past.what, What::Heard(line)
+                    if line.at_us >= said && line.to_lamp.is_none() && !line.text.trim().is_empty())
+            })
         {
             let last = self.past.iter().rev().find_map(|past| match &past.what {
                 What::Said(line)

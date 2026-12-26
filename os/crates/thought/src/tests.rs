@@ -4971,7 +4971,7 @@ async fn the_lamp_is_told_it_spoke_last() {
         }],
         ..Fresh::default()
     };
-    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     // Each moment is told as its step starts, the last one's answer in.
     let mut told = async |now_us: u64, fresh: Fresh| {
@@ -5002,9 +5002,21 @@ async fn the_lamp_is_told_it_spoke_last() {
         last.as_deref(),
         Some(r#"You said 23 s ago: "Is it nearly done?" — nobody has answered you yet."#)
     );
-    let mut radio = worded(30_000_000, "Here is the news");
-    radio.heard[0].to_lamp = Some(false);
-    assert!(told(30_000_000, radio).await.is_some());
+    // The lamp does not know yet. Even a later step without a verdict stays silent about it.
+    let radio = worded(30_000_000, "Here is the news");
+    assert_eq!(told(30_000_000, radio).await, None);
+    assert_eq!(told(45_000_000, Fresh::default()).await, None);
+    let elsewhere = Fresh {
+        called: vec![(
+            "line-30000000".into(),
+            pai_msgs::Called {
+                open: false,
+                why: None,
+            },
+        )],
+        ..Fresh::default()
+    };
+    assert!(told(60_000_000, elsewhere).await.is_some());
     let later = told(304_000_000, Fresh::default()).await.unwrap();
     assert!(later.contains("Is it nearly done?"), "{later}");
     let mut reply = worded(305_000_000, "nearly");
