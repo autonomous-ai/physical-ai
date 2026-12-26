@@ -753,7 +753,7 @@ def thought_test():
     step(r, 200.0, "s9", cause="clock")
     asks = [ask(10.0 * i, "a moment", messages=2 + i) for i in range(1, 10)]
     summary = {"scene_us": int(100 * S), "body": {"messages": [
-        {"role": "system", "content": "You keep the lamp's page for today. Write the day so far in at most..."},
+        {"role": "system", "content": "You keep the lamp's page. Write what was in at most..."},
         {"role": "user", "content": "the older exchanges"}]}}
     asks += [summary, ask(150.0, "a moment", messages=3)]
     r.files = {"thought.jsonl": stream_asked(asks)}

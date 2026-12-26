@@ -97,9 +97,10 @@ pub const DEFAULT_OPENING: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/record.md"),
 );
 
-const SUMMARY_SYSTEM: &str = "You keep the lamp's page for today. Write the day so far in at most \
-150 words: who was here, what happened, what was said and done, what is still owed. Plain \
-sentences, only what the moments say, no record lines.";
+const SUMMARY_SYSTEM: &str = "You keep the lamp's page. Write what was in at most 150 words: who was \
+here, what happened, what was said and done, what is still owed. Name the day of each thing, and in \
+place of \"today\" or \"tomorrow\" the day it is. Plain sentences, only what the moments say, no record \
+lines.";
 
 /// The cause's name, as `thought/step` writes it.
 pub fn cause_name(cause: Cause) -> &'static str {
@@ -1088,11 +1089,31 @@ impl Fit {
     }
 }
 
-/// The conversation: the opening, the day so far, and an entry for each thing that happened since.
+/// What was before the history, in the model's own words, and from when to when. Told as "the day so far"
+/// it was still that on the next morning: the day's calendar was taken for read in 9 of 30, and "tomorrow"
+/// stayed tomorrow in 9 of 10 (27 Dec).
+#[derive(Clone, Debug)]
+struct Page {
+    text: String,
+    from: String,
+    until: String,
+}
+
+impl Page {
+    fn told(&self) -> String {
+        let when = match self.from.is_empty() || self.until.is_empty() {
+            true => String::new(),
+            false => format!(", from {} to {}", self.from, self.until),
+        };
+        format!("Your page of what was{when}:\n{}", self.text)
+    }
+}
+
+/// The conversation: the opening, the page of what was, and an entry for each thing that happened since.
 #[derive(Clone, Debug)]
 pub struct Conversation {
     opening: String,
-    summary: Option<String>,
+    summary: Option<Page>,
     history: Vec<Entry>,
 }
 
@@ -1173,7 +1194,7 @@ impl Conversation {
 
     fn system(&self) -> String {
         match &self.summary {
-            Some(summary) => format!("{}\n\nThe day so far:\n{summary}", self.opening),
+            Some(page) => format!("{}\n\n{}", self.opening, page.told()),
             None => self.opening.clone(),
         }
     }
@@ -1251,15 +1272,14 @@ impl Conversation {
     }
 
     pub fn summary(&self) -> Option<&str> {
-        self.summary.as_deref()
+        self.summary.as_ref().map(|page| page.text.as_str())
     }
 
     /// The request that writes the day so far from the entries `older`, the first of the history.
     pub fn summary_ask(&self, older: &[(String, String)]) -> Ask {
         let mut text = String::new();
-        if let Some(summary) = &self.summary {
-            text.push_str("Earlier today:\n");
-            text.push_str(summary);
+        if let Some(page) = &self.summary {
+            text.push_str(&page.told());
             text.push_str("\n\n");
         }
         for (line, answer) in older {
@@ -1280,8 +1300,19 @@ impl Conversation {
     /// The day so far, in place of the first `older` exchanges.
     pub fn swap(&mut self, summary: String, older: usize) {
         let older = older.min(self.history.len());
-        self.history.drain(..older);
-        self.summary = Some(summary);
+        let gone: Vec<Entry> = self.history.drain(..older).collect();
+        let (first, last) = (gone.first(), gone.last());
+        let had = self.summary.take();
+        let from = had.as_ref().map(|page| page.from.clone());
+        self.summary = Some(Page {
+            text: summary,
+            from: from
+                .unwrap_or_else(|| first.map_or_else(String::new, |entry| entry.when.0.clone())),
+            until: last.map_or_else(
+                || had.map_or_else(String::new, |page| page.until),
+                |entry| entry.when.1.clone(),
+            ),
+        });
     }
 }
 
@@ -2797,8 +2828,8 @@ impl Stream {
             return;
         }
         let mut text = String::new();
-        if let Some(summary) = &self.conversation.summary {
-            text.push_str(&format!("The day so far:\n{summary}\n\n"));
+        if let Some(page) = &self.conversation.summary {
+            text.push_str(&format!("{}\n\n", page.told()));
         }
         let day = self.history();
         if !day.is_empty() {

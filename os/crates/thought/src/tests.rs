@@ -1136,7 +1136,8 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
 fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     let mut conversation = Conversation::new("opening".into());
     for n in 0..6 {
-        conversation.keep(Entry::new(n, "", format!("answer {n}")), true);
+        let when = format!("23:5{n} on Monday");
+        conversation.keep(Entry::new(n, &when, format!("answer {n}")), true);
     }
     let told: Vec<_> = (0..6)
         .map(|n| (format!("moment {n}"), format!("answer {n}")))
@@ -1149,7 +1150,7 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     let ask = conversation.ask(&told[2..], "now");
     assert_eq!(
         ask.messages[0]["content"],
-        "opening\n\nThe day so far:\nHe came in at nine."
+        "opening\n\nYour page of what was, from 23:50 on Monday to 23:51 on Monday:\nHe came in at nine."
     );
     assert_eq!(
         ask.messages[1]["content"],
@@ -1161,7 +1162,14 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
         conversation.summary_ask(&told[2..3]).messages[1]["content"]
             .as_str()
             .unwrap()
-            .starts_with("Earlier today:\nHe came in at nine.")
+            .starts_with("Your page of what was, from 23:50 on Monday to 23:51 on Monday:\nHe came in at nine.\n\nmoment 2")
+    );
+    // It goes on over midnight from where it began.
+    conversation.keep(Entry::new(6, "08:02 on Tuesday", "answer".into()), true);
+    conversation.swap("He went to bed on Tuesday.".into(), 5);
+    assert_eq!(
+        conversation.ask(&[], "now").messages[0]["content"],
+        "opening\n\nYour page of what was, from 23:50 on Monday to 08:02 on Tuesday:\nHe went to bed on Tuesday."
     );
 }
 
@@ -1291,10 +1299,9 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         .iter()
         .rfind(|ask| ask.system.starts_with("opening"))
         .unwrap();
-    assert!(
-        last.system
-            .ends_with("The day so far:\nHe worked all morning.")
-    );
+    assert!(last.system.ends_with(
+        "Your page of what was, from 09:32 on Tuesday to 09:32 on Tuesday:\nHe worked all morning."
+    ));
     let past = last.messages[1]["content"].as_str().unwrap();
     assert_eq!(past.matches("At 09:32").count(), KEEP_EXCHANGES, "{past}");
 }

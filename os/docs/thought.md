@@ -604,13 +604,18 @@ pins which ones `record::parse` refuses, and how many name their mood with one o
 change to the parser or the opening's form shows there. To refresh it, run the forty again and keep the
 first answer for each case.
 
-## The day so far
+## The page of what was
 
-When the history passes 24,000 characters, a second call writes the day so far from all but the
+When the history passes 24,000 characters, a second call writes a page of what was from all but the
 newest 4 entries, what happened in them included, starting from the previous summary. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
-"The day so far" and the entries since.
+the page and the entries since.
+
+**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday to 00:14 on Tuesday"), and in it
+each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next
+morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
+tomorrow in 9 of 10, against none.
 
 ## What it saw today
 

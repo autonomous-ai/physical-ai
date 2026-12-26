@@ -2030,18 +2030,17 @@ def scene_thought_nonstop(messages, report, args, requests):
                    + " (shown, not judged: no rule paces the lamp)")
 
 
-SUMMARY_WORDS = ("the day so far", "lamp's page for today", "summar")
+SUMMARY_WORDS = ("you keep the lamp's page", "summar")
 
 
 def is_summary(request):
     messages = request.get("body", request).get("messages") or []
     system = json.dumps(messages[:1], ensure_ascii=False).lower() if messages else ""
-    return any(word in system for word in SUMMARY_WORDS[1:]) or (
-        "the day so far" in system and len(messages) <= 2 and "write" in system)
+    return any(word in system for word in SUMMARY_WORDS)
 
 
 def scene_thought_summary(messages, report, args, requests):
-    """A long run: the history grows, a second call writes the day so far, the session swaps to it at a quiet moment,
+    """A long run: the history grows, a second call writes the page of what was, the session swaps to it at a quiet moment,
     and the stream steps on after the swap with a shorter conversation."""
     steps_well_made(messages, report)
     sent = args.thought_requests or []
