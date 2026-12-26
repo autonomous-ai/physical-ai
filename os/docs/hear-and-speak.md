@@ -219,14 +219,14 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | The night's work on its memory | `fd83542c4f` | 7-f | Builder #2 |
 | "Forget everything about me" | `stage/forget-me` `080ec3e4be` | 7-f | Stage |
 | The town set in the app | `13d56335e1` | 6-a | Look-up |
-| Who the owner of a new lamp is | none known here | no | Welcome |
+| Who the owner of a new lamp is | `welcome/set-up-by` `f85530ea7b` | no | Welcome |
 | The yeses to camera and memory, and the settings | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
 | A hand on its head stops its talk | `hearing-dec-22/three-on-4m` `69c7133eb5` | 7-f | Hearing |
 | Its own words are no name and no "stop" | `hearing-dec-22/speak-starts` `525b5125bc` | 7-f | Hearing |
 | Drawing the ring, the eye that opens at a start, its two warnings, offline | `light/in-the-product` `62fa52780e` | 7-f | Light |
 | Its head and lights know that it listens or thinks | `light/on-trial-2` `dad6aa227b` | 7-f | Light |
 | What it says when something fails; `robot/online` | `brain-loop/never-silent-trial` `a89e9f07a2` | 7-f | Brain Loop |
-| What it needs when its body is stuck | none yet | no | Arena |
+| What it needs when its body is stuck | `mirror/arena-help-seven` `8e118f0d5d` | no | Arena |
 | What other programs have it say: setup, a computer, a skill | `mirror/one-door-6` `1d92c8a3f7` | 7-f | Mirror PM |
 | The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line | `hearing-dec-22/their-lines-through-act` | 7-f | Hearing, Bus |
 | "Speak Spanish", "use another voice": hearing in that language | `90d900d20e` | 7-f | Radio |
@@ -236,7 +236,7 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | 7-f | World, and Hearing in the swap |
 | A paired computer's turn (`turn.start`) | `mirror/turn-on-build-7` `cb738be3dc` | 7-f | Hear 2, Mirror PM |
 | A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | 7-f | Hear 2 |
-| The nearest server, in all three programs | `bench-m2/near-on-7g` `3714be650c` | no | Bench M2 |
+| The nearest server, in all three programs | `bench-m2/near-on-7g` `ef46be02d7` | no | Bench M2 |
 | The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | `echo/speaker-check-in-sound` `d03ff5da1c` | 7-f | Echo |
 | The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | 7-h | Hearing |
 | A `pai-speak` that dies in mid-sentence | `hearing-dec-22/speak-starts` `525b5125bc` | 7-f | Hearing |
@@ -244,8 +244,8 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | No program is given up on, and a missing one is told | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
 | Its own voice begins no line; the volume's folder | `hearing-dec-22/not-known-is-nobody` `468522361e` | 7-f | Hearing |
 | Every word whole; is there a person in the sound | `hear-2/three-on-6` `ed9c3631f6` | 7-f | Hear 2, Sounds |
-| A line is one voice's words: the radio beside somebody, a second person | `hear-2/whose-voice` `c9a815aed1`, `radio/whose-words` `94893aa925` | no | Hear 2, Radio |
-| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/for-build-7-b` `86f1cc37a8` | no | World |
+| A line is one voice's words: the radio beside somebody, a second person | `hear-2/hearing-on-7` `a352ee5cf9`; the radio: `radio/whose-words` | no | Hear 2, Radio |
+| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/where-they-went` `f22a27c8d6` | no | World |
 | What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined-2` | 7-f | the laptop team |
 | What people's own programs have it say | `blue/voice-say-7e` `46713df917` | no | the laptop team |
 | The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | `brain-loop/in-need-7g` `e5cb02ad84` | no | Brain Loop |
@@ -255,11 +255,11 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0036615509` | 7-f | Hearing |
 | The character somebody wrote for it in the app (`/etc/pai/setup/character`) | `mood-2/character-from-the-app` `c373e1a900` | no | Mood 2 |
 | Which model and which agent it runs on, when asked | `stage/what-it-runs-on` `d246847af0` | no | Stage |
-| That two or more voices spoke in the last minute (`voices_recent`) | `world/for-build-7-b` `86f1cc37a8` | no | World |
+| That two or more voices spoke in the last minute (`voices_recent`) | `world/where-they-went` `f22a27c8d6` | no | World |
 | How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `ec70dcf77c` (0.362) | no | the Playground's results |
-| Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | in `bus/all-ends` `9fb3c5d8bf`; alone `bus/what-is-not-well-7` `c2c55eb492` (0.321) | no | Bus |
+| Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | `bus/what-is-not-well-7` `c2c55eb492` | no | Bus |
 | What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | with "Mail and calendar" above | no | Builder 2b |
-| How a feeling sounds, in its sentence | `hearing-dec-22/for-build-7-feeling` `b38ac7879e` | no | Mood 2, Hearing |
+| How a feeling sounds, in its sentence | `hearing-dec-22/for-build-7-feeling` `8719830d49` | no | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | none yet | no | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7-f | Builder #2 |
 | The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | none yet | no | Brain Loop, Bus |
