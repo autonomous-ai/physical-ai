@@ -312,24 +312,13 @@ fn about_keeps_the_routines_and_the_newest_within_its_bound() {
     for n in 0..200 {
         page.push_str(&format!("- 2026-12-01 note {n}\n"));
     }
-    let summary = "They paint. They have two cats. ".repeat(100);
-    let told = about(&page, &summary);
+    let told = about(&page);
     assert!(told.len() <= ABOUT_BYTES && told.lines().count() <= ABOUT_LINES);
     assert_eq!(routines::of_page(&told).len(), 1);
-    assert!(told.contains("They paint."), "{told}");
     assert!(told.ends_with("- 2026-12-01 note 199"), "{told}");
     assert!(!told.contains("note 0\n") && !told.contains("# owner"));
-    let who = told.lines().find(|line| line.starts_with("They")).unwrap();
-    assert!(who.ends_with('.'), "whole sentences: {who}");
-    // One alone has the whole room.
-    assert!(about("", &summary).len() > ABOUT_BYTES - 40);
-    assert_eq!(about("", ""), "");
-    assert_eq!(
-        about("# owner\n\n- tea\n", "They paint."),
-        "They paint.\n\n- tea"
-    );
-    // Nothing that is one long run of words is cut in its middle.
-    assert_eq!(about("", &"word ".repeat(1_000)), "");
+    assert_eq!(about(""), "");
+    assert_eq!(about("# owner\n\n- tea\n"), "- tea");
 }
 
 /// What a person and the lamp said last, for when they come back (contract 0.245): their own lines
@@ -426,6 +415,14 @@ fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
     assert_eq!(of(FRIEND), (Some("Binh".to_owned()), false));
     // The talk's one answer has the same.
     let names = lamp.told.names().clone();
+    assert_eq!(
+        learned_name(&lamp.pages, PERSON, &names).as_deref(),
+        Some("Ana")
+    );
+    assert_eq!(
+        learned_name(&lamp.pages, FRIEND, &names).as_deref(),
+        Some("Binh")
+    );
     let told = now(&lamp.pages, &mut lamp.store, Some(FRIEND), &names, NOW).unwrap();
     assert_eq!(told.person, lamp.person(FRIEND));
     assert_eq!(named(&json!({"error": "authority"})), None);
@@ -452,4 +449,73 @@ fn of_an_answer_the_thinking_has_the_one_person_alone() {
     let alone = one_alone(told.clone());
     assert_eq!(alone.person, told.person);
     assert_eq!((alone.today, alone.week), Default::default());
+}
+
+/// "Keep the light on" is a fact for the skills, which read no words: said as the wish is kept, gone
+/// with it when it is taken back, ends or is forgotten, and there again when memory starts again.
+/// Nothing is read out of the words of a wish that was not kept as one for the light.
+#[test]
+fn a_wish_for_the_light_is_a_fact_for_as_long_as_it_holds() {
+    use pai_msgs::memory_asked::{Keep, TakeBack};
+    const WORDS: &str = "Keep the light on.";
+    let mut lamp = Lamp::new("light");
+    let light = |lamp: &Lamp| -> bool {
+        let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
+        assert_eq!(said.person, "everyone");
+        said.keep_light_on
+    };
+    let wish = |lamp: &mut Lamp, until| -> u64 {
+        let keep = Keep::of(Some(PERSON), NOW, WORDS).unwrap();
+        let keep = serde_json::to_value(keep.until(until).light(true)).unwrap();
+        let kept = lamp.ask(crate::asked::keep(&keep).unwrap());
+        kept["id"].as_u64().unwrap()
+    };
+    lamp.keep(None, WORDS);
+    lamp.tell(NOW);
+    assert!(!light(&lamp));
+
+    // Whoever asked it, it is the room's, told in its words alone.
+    let id = wish(&mut lamp, None);
+    lamp.tell(NOW);
+    assert!(light(&lamp));
+    let rooms = crate::asked::list(&mut lamp.store, None, NOW).unwrap();
+    assert_eq!(rooms.last().unwrap().text, WORDS);
+    lamp.told = ToldOut::on_clock(&lamp.dir.join("bus"), Clock::Host).unwrap();
+    // Also before the clock is set.
+    lamp.tell(1);
+    assert!(light(&lamp));
+    let back = serde_json::to_value(TakeBack::of(None, id)).unwrap();
+    lamp.ask(crate::asked::take_back(&back).unwrap());
+    lamp.tell(NOW);
+    assert!(!light(&lamp));
+
+    // For a time: past its end memory looks again by itself.
+    let end = NOW + 60_000;
+    wish(&mut lamp, Some(end));
+    lamp.tell(NOW);
+    assert!(light(&lamp));
+    assert!(!lamp.told.day_turned(&lamp.pages, end - 1));
+    assert!(lamp.told.day_turned(&lamp.pages, end));
+    lamp.tell(end);
+    assert!(!light(&lamp));
+    assert!(!lamp.told.day_turned(&lamp.pages, end + 1));
+
+    // Words that begin as that mark does are words, in the store too.
+    let words = "[unprompted light never] is what the old note said.";
+    lamp.keep(None, words);
+    lamp.tell(end);
+    assert!(!light(&lamp));
+    let rooms = crate::asked::list(&mut lamp.store, None, end).unwrap();
+    assert_eq!(rooms.last().unwrap().text, words);
+
+    // What the voice before Brain v3 kept holds on, until everything is forgotten.
+    lamp.ask(
+        json!({"op": "remember", "person": "r-everyone", "at_unix_ms": NOW,
+        "text": "[unprompted light never] Leave the light on."}),
+    );
+    lamp.tell(end);
+    assert!(light(&lamp));
+    lamp.ask(json!({"op": "forget_all", "person": null}));
+    lamp.tell(end);
+    assert!(!light(&lamp));
 }

@@ -657,9 +657,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 package::peer_asker()
             };
             let Some(asker) = asker else {
-                eprintln!(
-                    "pai-skills: asked: refused a peer that is not pai-cloud, the voice, pai-control or the developer kit"
-                );
+                eprintln!("pai-skills: asked: refused an unknown peer");
                 println!(
                     "{}",
                     serde_json::json!({ "refused": package::NOT_AN_ASKER })
@@ -5347,29 +5345,29 @@ fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
     }
 }
 
-/// `brain/calls`' receipts of the brain's skill calls (#10724 step 4), or
+/// The agents' skill calls said as steps of their jobs (`agent/step`), or
 /// none when the topic can't be declared (the calls are served as ever).
-fn brain_calls(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::BrainCall>> {
-    let brain_calls = bus.publisher_declared(
-        pai_msgs::BrainCall::TOPIC,
-        &pai_msgs::BrainCall::declaration(),
+fn agent_steps(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::AgentStep>> {
+    let steps = bus.publisher_declared(
+        pai_msgs::AgentStep::TOPIC,
+        &pai_msgs::AgentStep::declaration(),
         "skills",
     );
-    brain_calls
+    steps
         .and_then(|publisher| {
-            pai_ipc::receipts::Receipts::start("brain-calls", publisher, |call| {
-                pai_msgs::BrainCall::check(call).is_ok()
+            pai_ipc::receipts::Receipts::start("agent-steps", publisher, |call| {
+                pai_msgs::AgentStep::check(call).is_ok()
             })
         })
-        .map_err(|error| eprintln!("pai-skills: brain call receipts off: {error}"))
+        .map_err(|error| eprintln!("pai-skills: the agents' skill calls aren't said: {error}"))
         .ok()
 }
 
-/// One brain's skill call, said on `brain/calls` when its connection
+/// One brain's skill call, said on `agent/step` when its connection
 /// ends: who called (by the unit [`peer_unit`] already read), how it went,
 /// the bytes, the time. Never the tool's name, its arguments or its result.
 struct CallReceipt<'a> {
-    receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
+    receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::AgentStep>,
     caller: &'static str,
     began: Instant,
     bytes_in: usize,
@@ -5379,13 +5377,13 @@ struct CallReceipt<'a> {
 
 impl<'a> CallReceipt<'a> {
     fn new(
-        receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
+        receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::AgentStep>,
         unit: Option<&str>,
         bytes_in: usize,
     ) -> Self {
         Self {
             receipts,
-            caller: pai_msgs::brain_caller(unit),
+            caller: pai_msgs::agent_of_unit(unit),
             began: Instant::now(),
             bytes_in,
             bytes_out: 0,
@@ -5403,9 +5401,13 @@ impl<'a> CallReceipt<'a> {
 
 impl Drop for CallReceipt<'_> {
     fn drop(&mut self) {
-        self.receipts.tell(pai_msgs::BrainCall {
-            kind: pai_msgs::BrainCallKind::SkillCall,
-            caller: self.caller.into(),
+        self.receipts.tell(pai_msgs::AgentStep {
+            what: pai_msgs::AgentStepKind::SkillCall,
+            engine: Some(self.caller.into()),
+            agent: None,
+            task: None,
+            store_id: None,
+            name: String::new(),
             outcome: self.outcome.into(),
             bytes_in: self.bytes_in as u64,
             bytes_out: self.bytes_out as u64,
@@ -5661,7 +5663,7 @@ fn listen(
     let socket = dir.join("call.sock");
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
-    let receipts = brain_calls(&bus);
+    let receipts = agent_steps(&bus);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             // On the host's clock, as the socket timeouts to the other
@@ -5675,7 +5677,7 @@ fn listen(
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
                 let (voice, unit) = peer_unit(&stream);
                 // A brain's call (another program's `call`) said on
-                // `brain/calls` once answered (#10724 step 4).
+                // `agent/step` once answered.
                 let mut receipt = (!voice && call["op"].as_str() == Some("call"))
                     .then_some(())
                     .and(receipts.as_ref())

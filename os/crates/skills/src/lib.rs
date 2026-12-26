@@ -173,15 +173,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
 /// on the bus), shown by the owner's dev monitor only. `tasks/engines`
-/// is the fifth (#10724): the engines' readiness is the owner's brain state. The
-/// brain's mirrors (#10724) are the rest: `brain/turn`, `brain/reply` and
-/// `brain/run` (a run's phases and its tools' names, the same kind of data as
-/// `tasks/step`), and a skill's own `do.task` publishes all three, so a skill
-/// triggered by them would be triggered by its own runs. So are the receipts
-/// of what a skill's runs make: its start and its tool calls (`brain/calls`),
-/// its brain's model calls (`cloud/model_calls`), stops (`brain/cut`) and
-/// approvals (`tasks/approvals`); and `brain/config`, the brain's setup by
-/// its files, is no skill's business. `humans/seems` is the fifteenth (#1671):
+/// is the fifth (#10724): the engines' readiness is the owner's brain state.
+/// `agent/step` is what an agent's job does (contract 0.340), the same kind of data as
+/// `tasks/step`, and a skill's own `do.task` makes such steps, so a skill
+/// triggered by them would be triggered by its own runs. `humans/seems` (#1671):
 /// how the near face seems is read on the lamp for Mood, and a skill can send
 /// what it reads off the lamp. `humans/doing_now` is the sixteenth (#10529), for
 /// the same reason: what the person at the desk is doing, as the lamp's own
@@ -207,7 +202,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
 /// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 37] = [
+pub const NEVER_READ: [&str; 30] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -217,14 +212,7 @@ pub const NEVER_READ: [&str; 37] = [
     "robot/did",
     "voice/exchange",
     "tasks/engines",
-    pai_msgs::BrainTurn::TOPIC,
-    pai_msgs::BrainReply::TOPIC,
-    pai_msgs::BrainRun::TOPIC,
-    pai_msgs::BrainCall::TOPIC,
-    pai_msgs::BrainCut::TOPIC,
-    pai_msgs::TaskApproval::TOPIC,
-    pai_msgs::ModelCall::TOPIC,
-    pai_msgs::BrainConfig::TOPIC,
+    pai_msgs::AgentStep::TOPIC,
     "humans/seems",
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,

@@ -1,3 +1,5 @@
 cloud/lamp.rs ANSWERED_WITHIN	plumbing	how long the app's ask waits for its answer, in place of SHOWN_WITHIN; decides nothing about the light
 cloud/lamp.rs VOLUME_WAIT	plumbing	how long the app waits for the answer to a change of the volume
-cloud/onboarding_page.rs ANSWERS_WITHIN	plumbing	how long the voice or the mind may take to say whether it takes a line; decides nothing about it
+cloud/onboarding_page.rs ANSWERS_WITHIN	plumbing	how long the mind may take to say whether it takes a line; decides nothing about it
+cloud/onboarding_page.rs SAY_WAITS	signal	a line that names the page the app shows is late once the page is gone: 30 s, as before under another name
+cloud/settings.rs PREVIEW_BEGINS_WITHIN	plumbing	a person at the app waits for the voice they pressed: past 15 s the app says that the lamp is busy, as before under another name

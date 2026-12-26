@@ -36,9 +36,9 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `mic1/audio` | – | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 
 From the hardware: microphone 1.
 
@@ -46,16 +46,16 @@ From the hardware: microphone 1.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `ears/classes` | – | `pai-control`, `pai-skills`, `pai-world` |
+| `ears/classes` | – | `pai-skills`, `pai-world` |
 | `ears/level` | – | `pai-voice` |
 | `ears/sudden` | – | `pai-world` |
-| `mic1/audio` | – | `pai-control`, `pai-name`, `pai-voice` |
+| `mic1/audio` | – | `pai-control`, `pai-hear`, `pai-name`, `pai-sound`, `pai-voice` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `ears/somebody` | no program |
+| `ears/somebody` | `pai-hear` |
 
 ## Its code and tests
 

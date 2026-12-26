@@ -1,5 +1,5 @@
 //! What the lamp remembers, said as it changes (#12831, `pai_msgs::memory_told`): `memory/today`,
-//! `memory/week` and a topic for each person. Made again from the pages and the store after every
+//! `memory/week`, `memory/rules` and a topic for each person. Made again from the pages and the store after every
 //! ask that may have changed them, a forget among them, so nothing is kept here but what was last
 //! said. Said once a change, and once at the start.
 use crate::ahead::Clock;
@@ -7,7 +7,9 @@ use crate::pages::{CLOCK_SET_UNIX_MS, Pages};
 use crate::server::Memory;
 use pai_bus::{Bus, Declaration, Publisher};
 use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES, MemoryTold};
-use pai_msgs::{Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
+use pai_msgs::{
+    Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, Rules, known, routines,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,11 +19,9 @@ use std::path::{Path, PathBuf};
 /// Memory's source on the bus.
 const SOURCE: &str = "memory";
 
-/// What the store has of a person for their topic: what the night wrote, and their last lines ([`Memory::written_of`]).
+/// What the store has of a person for their topic: the week the night wrote, and their last lines ([`Memory::written_of`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Written {
-    /// Who they are, in a few sentences.
-    pub summary: String,
     /// Their newest week.
     pub week: Option<Chapter>,
     /// The newest lines between them and the lamp, oldest first.
@@ -40,6 +40,9 @@ pub struct ToldOut {
     clock: Clock,
     today: Option<Said<MemoryToday>>,
     week: Option<Said<MemoryWeek>>,
+    rules: Option<Said<Rules>>,
+    /// When one of the room's wishes next ends by the clock alone.
+    rules_end: Option<u64>,
     people: BTreeMap<String, Option<Said<MemoryOfPerson>>>,
     /// Those the talk follows: said also while nothing is known of them, so that a later start of
     /// memory finds their topic and goes on with it.
@@ -83,6 +86,8 @@ impl ToldOut {
             clock,
             today: None,
             week: None,
+            rules: None,
+            rules_end: None,
             people,
             followed: BTreeSet::new(),
             day: None,
@@ -92,9 +97,12 @@ impl ToldOut {
         })
     }
 
-    /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's.
+    /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's, or
+    /// past the end of a wish that `memory/rules` was told with.
     pub fn day_turned(&self, pages: &Pages, now_unix_ms: u64) -> bool {
-        now_unix_ms >= CLOCK_SET_UNIX_MS && self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+        now_unix_ms >= CLOCK_SET_UNIX_MS
+            && (self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+                || self.rules_end.is_some_and(|end| end <= now_unix_ms))
     }
 
     /// Everybody the eyes have a name for, as they last said it.
@@ -138,6 +146,7 @@ impl ToldOut {
             });
             failed = today.and(week);
         }
+        failed = failed.and(self.tell_rules(store, now_unix_ms, at));
         self.ask_the_eyes();
         let owner = owner_of(pages, &self.names);
         match known_people(pages, store, now_unix_ms) {
@@ -164,6 +173,21 @@ impl ToldOut {
             failed = failed.and(told);
         }
         failed
+    }
+
+    /// Says `memory/rules`, also before the clock is set: the light may go out before then.
+    fn tell_rules(
+        &mut self,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+        at_us: u64,
+    ) -> io::Result<()> {
+        let (now, end) = crate::asked::rules(store, now_unix_ms)
+            .ok_or_else(|| io::Error::other("the room's wishes could not be read"))?;
+        let (name, declared) = (Rules::TOPIC, Rules::declaration());
+        say(&self.bus, name, &declared, &mut self.rules, now, at_us)?;
+        self.rules_end = end;
+        Ok(())
     }
 
     /// Asks the eyes for everybody's name: whether they said them. Eyes that don't answer have told
@@ -247,6 +271,13 @@ pub(crate) fn who_is<'a>(
     let own = owner.filter(|(owner, _)| owner == id);
     let name = own.map(|(_, name)| name).or_else(|| names.get(id));
     (name.map(String::as_str), own.is_some())
+}
+
+/// The speaker's name for their own learned page, even before their first list exists.
+/// Use the same identity mapping as the person topic, without exposing the rest of the profile.
+pub(crate) fn learned_name(pages: &Pages, id: &str, names: &Names) -> Option<String> {
+    let owner = owner_of(pages, names);
+    who_is(id, owner.as_ref(), names).0.map(str::to_owned)
 }
 
 /// All of it as it is at `now_unix_ms`, `who`'s too when asked for: read as the topics' are, and
@@ -383,7 +414,7 @@ fn person(
     page.push_str(&pages.page_of(id)?);
     let written = store.written_of(id)?;
     let known = MemoryOfPerson {
-        about: about(&page, &written.summary),
+        about: about(&page),
         week: written.week,
         last: written.last,
         owner,
@@ -397,10 +428,9 @@ fn person(
     })
 }
 
-/// A person's page and summary within a profile's bound: their routines first and whole, then who
-/// they are, then the notes. When it is too long, the end of the summary and the oldest notes give
-/// way, neither to less than half of the room when the other needs more.
-pub fn about(page: &str, summary: &str) -> String {
+/// A person's page within a profile's bound: their routines first and whole, then the notes. When it
+/// is too long, the oldest notes give way. Who they are is `pai-learn`'s list alone (contract 0.287).
+pub fn about(page: &str) -> String {
     let mut head = String::new();
     let usual = routines::of_page(page);
     if !usual.is_empty() {
@@ -421,18 +451,7 @@ pub fn about(page: &str, summary: &str) -> String {
             !line.is_empty() && !line.starts_with('#') && routines::Routine::parse(line).is_none()
         })
         .collect();
-    let room = ABOUT_BYTES - head.len();
-    let needed: usize = notes.iter().map(|note| note.len() + 1).sum();
     let mut out = head;
-    // Its line end, and one empty line after it.
-    let summary = sentences(
-        summary,
-        (room / 2).max(room.saturating_sub(needed)).max(2) - 2,
-    );
-    if !summary.is_empty() {
-        out.push_str(&summary);
-        out.push_str("\n\n");
-    }
     let mut bytes = ABOUT_BYTES - out.len();
     let lines = ABOUT_LINES - out.lines().count();
     let newest: Vec<&str> = notes
@@ -451,20 +470,6 @@ pub fn about(page: &str, summary: &str) -> String {
         out.push('\n');
     }
     out.trim_end().to_owned()
-}
-
-/// `text` on one line, or as many of its first whole sentences as fit in `most` bytes.
-fn sentences(text: &str, most: usize) -> String {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if text.len() <= most {
-        return text;
-    }
-    let end = text
-        .char_indices()
-        .take_while(|(at, _)| *at < most)
-        .filter(|(at, c)| matches!(c, '.' | '!' | '?') && text[at + 1..].starts_with(' '))
-        .last();
-    end.map_or_else(String::new, |(at, _)| text[..=at].to_owned())
 }
 
 #[cfg(test)]

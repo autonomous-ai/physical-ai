@@ -234,11 +234,10 @@ it showed "not set", and none has since.
   `pai-health serve --online on`, which already runs and already hears every
   part's `diagnostics`: online while the voice's fresh report says its link
   is `ready` or `connecting`, offline when it says `down` (past the voice's
-  5 s grace), with `down_for_s`; unknown while no voice reports, and while
-  it says `closed` (waiting with its microphones off, #1371). Once a
-  second. No probe of its own and no new process. Off unless set.
-  With no `pai-voice` no part has such a link: then the idle probe's own
-  answer (`--reach-probe on`) is it, `from: reach`.
+  5 s grace), with `down_for_s`. While no part says how its link is, as
+  without the old voice or while that says `closed` (waiting with its
+  microphones off, #1371), it is what the probe below found, from `reach`,
+  and unknown without one. Once a second. Off unless set.
 
 ## The relay is not the internet
 

@@ -220,3 +220,55 @@ test("an act's end is taken once, a started act is under way, and a skill's run 
   m.add(["m", "memory/forgot", T + 1000, {}, 1]);
   assert.equal(m.over.length + m.started.size, 0);
 });
+
+test("an agent's job is told from its hand-over to its end, with where its seconds went", () => {
+  const of = (at, what, more) => msg("agent/step", at, Object.assign({ what, outcome: "ok", bytes_in: 0, bytes_out: 0, ms: 0, at_unix_ms: at }, more));
+  const h = { engine: "hermes", agent: "a1" };
+  const items = [
+    of(T, "handed", { ...h, name: "spoken", outcome: "accepted", ms: 200 }),
+    of(T + 100, "doing", { ...h, outcome: "thinking" }),
+    of(T + 2100, "model_call", { name: "chat", ms: 2000 }),
+    of(T + 2200, "doing", { ...h, name: "service_read", outcome: "started" }),
+    of(T + 3000, "doing", { ...h, name: "service_read", outcome: "finished" }),
+    of(T + 3100, "asked_leave", { engine: "hermes", outcome: "deny" }),
+    of(T + 5200, "ended", { ...h, name: "spoken", outcome: "answered", ms: 5200 }),
+    of(T + 5250, "model_call", { name: "chat", ms: 1500 }),            // said once its last byte is written, so a little after the end
+    of(T + 9000, "model_call", { name: "search", ms: 300, outcome: "http_429" }),
+  ];
+  const { jobs, untold } = made(items).jobs(T + 9999);
+  assert.equal(jobs.length, 1);
+  const j = jobs[0];
+  assert.deepEqual([j.engine, j.made_for, j.from, j.end, j.outcome], ["hermes", "spoken", T - 200, T + 5200, "answered"]);
+  assert.deepEqual(j.did.map(d => [d.what, d.ms, d.good]),
+    [["asked the model", 2000, true], ["service_read", 800, true], ["asked for leave", 0, false], ["asked the model", 1500, true]]);
+  assert.deepEqual(untold.map(d => [d.what, d.good]), [["searched the web", false]]);
+  // As it stood in the middle of it.
+  const then = made(items).jobs(T + 2500).jobs[0];
+  assert.deepEqual([then.end, then.did[1].what, then.did[1].ms], [null, "service_read", null]);
+  // Two at once: whose a call of the model is isn't known, and it is said so.
+  const two = made([of(T, "handed", { ...h, outcome: "accepted" }), of(T + 1, "handed", { engine: "hermes", agent: "a2", outcome: "accepted" }), of(T + 900, "model_call", { name: "chat", ms: 800 })]).jobs(T + 1000);
+  assert.deepEqual([two.jobs.length, two.untold.length, two.jobs[0].did.length], [2, 1, 0]);
+});
+
+test("two jobs handed to computers at once are told apart by their tasks, and so are two of one agent", () => {
+  const of = (at, what, task, more) => msg("agent/step", at, Object.assign({ what, engine: "harness", outcome: "ok", ms: 0, task, store_id: "s" }, more));
+  const { jobs } = made([
+    of(T, "handed", 1, { name: "new" }), of(T + 1000, "handed", 2, { name: "new" }), of(T + 2000, "handed", 3, { name: "new" }),
+    of(T + 3000, "doing", 2, { agent: "c2", outcome: "started" }), of(T + 4000, "doing", 1, { agent: "c1", outcome: "started" }),
+    of(T + 5000, "ended", 3, { agent: "c3", outcome: "done" }), of(T + 6000, "ended", 1, { agent: "c1", outcome: "done" }),
+    of(T + 7000, "handed", 4, { agent: "c2", name: "reply" }), of(T + 8000, "ended", 4, { agent: "c2", outcome: "done" }),
+  ]).jobs(T + 9000);
+  assert.deepEqual(jobs.map(j => [j.task, j.id, j.from, j.end]),
+    [[4, "c2", T + 7000, T + 8000], [3, "c3", T + 2000, T + 5000], [2, "c2", T + 1000, null], [1, "c1", T, T + 6000]]);
+});
+
+test("a computer's job gets its id once it runs, and a stop is not a second job", () => {
+  const of = (at, what, more) => msg("agent/step", at, Object.assign({ what, engine: "harness", outcome: "ok", ms: 0 }, more));
+  const { jobs } = made([
+    of(T, "handed", { name: "new", ms: 3000 }), of(T + 3000, "doing", { agent: "c1", outcome: "started" }), of(T + 6000, "doing", { agent: "c1", outcome: "working" }),
+    of(T + 9000, "stopped", { agent: "c1", name: "close", ms: 400 }), of(T + 9500, "ended", { agent: "c1", outcome: "stopped" }),
+    of(T + 20000, "handed", { name: "new", outcome: "timeout", ms: 5000 }),
+  ]).jobs(T + 30000);
+  assert.deepEqual(jobs.map(j => [j.id, j.from, j.end, j.outcome, j.did.map(d => d.what)]),
+    [[null, T + 15000, T + 20000, "timeout", []], ["c1", T - 3000, T + 9500, "stopped", ["stopped: close"]]]);
+});

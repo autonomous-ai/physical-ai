@@ -79,6 +79,7 @@ pub(super) struct Endpoint {
 impl Endpoint {
     pub fn start(lines: Lines) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
+        crate::bus_out::begins(&bus)?;
         let server = Server::bind_private(
             &bus,
             NAME,

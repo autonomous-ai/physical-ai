@@ -8,6 +8,7 @@
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
+//! - `forget_everything`: all of it, once they said yes ([`crate::forget_me`]).
 //! - `from_now_on`, `not_any_more`: what a person asks of the lamp from then on, and one of it taken
 //!   back (`pai_msgs::memory_asked`, contract 0.263), to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
@@ -112,6 +113,9 @@ pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
 /// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
+/// Whether a [`FROM_NOW_ON`] is that the light stays on while nobody is there: the model's to say, as
+/// the skill that lets it go out reads no words.
+const LIGHT_STAYS_ON: &str = "light_stays_on";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
 pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
@@ -173,6 +177,10 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 /// which says it to every program.
 pub const STOP: &str = "stop";
 
+/// A person's "go to sleep", by the one list's name (`pai_msgs::RobotTool`): asked of `pai-gate`
+/// once the answer has been said ([`crate::aloud`]).
+pub const GO_TO_SLEEP: &str = "go_to_sleep";
+
 /// The function an act of the library is asked by.
 pub const ACT: &str = "act";
 
@@ -203,6 +211,11 @@ pub const ACT_ASK: Service = Service {
     stem: ActAskReply::STEM,
     private: true,
 };
+pub const CHECK_OWNER: Service = Service {
+    name: "memory/recall",
+    stem: "pai_msgs/Recall",
+    private: true,
+};
 pub const MEMORY_FORGET: Service = Service {
     name: "memory/forget",
     stem: "pai_msgs/Forget",
@@ -211,6 +224,13 @@ pub const MEMORY_FORGET: Service = Service {
 pub const GATE_ASK_STOP: Service = Service {
     name: pai_msgs::GateAskStopRequest::SERVICE,
     stem: pai_msgs::GateAskStopRequest::STEM,
+    private: true,
+};
+/// Everything about them forgotten (contract 0.297).
+pub use crate::forget_me::{FORGET_ME, FORGET_SESSIONS};
+pub const GATE_MUTE: Service = Service {
+    name: pai_msgs::GateMuteRequest::SERVICE,
+    stem: pai_msgs::GateMuteRequest::STEM,
     private: true,
 };
 /// One of the lamp's settings changed (contract 0.167).
@@ -222,8 +242,12 @@ pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
 pub fn is_a_persons(name: &str) -> bool {
+    if crate::tasks::changes_skill(name) {
+        return true;
+    }
     [
         FORGET,
+        FORGET_ME,
         FROM_NOW_ON,
         NOT_ANY_MORE,
         CORRECT,
@@ -231,6 +255,7 @@ pub fn is_a_persons(name: &str) -> bool {
         REMEMBER_FACE,
         FORGET_FACE,
         KEEP_PHOTO_FACE,
+        GO_TO_SLEEP,
         TURN_SKILLS,
         crate::app_phrases::START_APP,
         crate::tasks::START_TASK,
@@ -307,6 +332,10 @@ pub trait Actors: Send + Sync + 'static {
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
     /// says how it went on `robot/outcome`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
+    /// One thing the lamp was set up with, changed: `pai-setup change`'s one line. Nowhere by default.
+    fn set_up(&self, _change: &Value) -> Result<(), String> {
+        Err("not_there".to_owned())
+    }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
@@ -365,7 +394,8 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
         .filter_map(|tool| {
             let name = tool["name"].as_str().filter(|name| named(name))?;
             let skill = catalog["skills"][name].as_str().filter(|s| named(s))?;
-            let covered = COVERED_SKILLS.contains(&skill)
+            let covered = crate::tasks::changes_skill(name)
+                || COVERED_SKILLS.contains(&skill)
                 || matches!(
                     name,
                     crate::search::NAME
@@ -556,6 +586,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
+                LIGHT_STAYS_ON: {"type": "boolean",
+                    "description": "true when what they ask is that your light stays on while nobody \
+                                    is there; left out for anything else"},
             }, "required": ["text"]}),
         ),
         function(
@@ -594,8 +627,11 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     if acts.acts.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != ACT);
     }
-    let look = pai_msgs::RobotTool::named(LOOK);
-    tools.extend(look.and_then(|look| look.declared(pai_msgs::ToolCaller::Talk)));
+    tools.extend(
+        [LOOK, GO_TO_SLEEP].into_iter().filter_map(|name| {
+            pai_msgs::RobotTool::named(name)?.declared(pai_msgs::ToolCaller::Talk)
+        }),
+    );
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -641,8 +677,10 @@ fn fixed(name: &str) -> bool {
             | NOT_ANY_MORE
             | CORRECT
             | FORGET
+            | FORGET_ME
             | SET_POSE
             | STOP
+            | GO_TO_SLEEP
     )
 }
 
@@ -664,11 +702,11 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
-/// a stop or a look at what is there.
+/// a stop, a sleep or a look at what is there.
 pub fn is_harmless_twice(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | SET_POSE | STOP | crate::see::NAME | crate::remembered::RECALL
+        ACT | LOOK | SET_POSE | STOP | GO_TO_SLEEP | crate::see::NAME | crate::remembered::RECALL
     )
 }
 
@@ -786,6 +824,19 @@ pub fn stop(actors: &dyn Actors, line: &str, said_us: u64, ask: &str) -> Value {
     }
 }
 
+/// The lamp put to sleep, as a person asked: the gate shuts the senses until a hand lifts it. Asked
+/// again under the same id if it didn't answer. An `Err` is a short code why it stays awake.
+pub fn sleep(actors: &dyn Actors, ask: &str) -> Result<(), String> {
+    let body = json!(pai_msgs::GateMuteRequest {
+        muted: true,
+        reason: Some(pai_msgs::MuteReason::Sleep),
+        muted_by: Some(pai_msgs::MutedBy::Sleep),
+        by: pai_msgs::GateMuteBy::Said,
+    });
+    let asked = || actors.ask(GATE_MUTE, ask, &body);
+    asked().or_else(|_| asked()).map(drop)
+}
+
 /// One call the model made: the ask it becomes, its act for the decision, and what the model is
 /// told. `ask` is the act's id (the decision's id and its place), `cause` the line's id.
 pub fn act(
@@ -901,14 +952,21 @@ pub fn act(
             let text = ends.map_or(text.to_owned(), |ends| format!("{text} (until {ends})"));
             let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text);
             let keep = match keep {
-                Ok(keep) => keep.until(until),
+                Ok(keep) => keep.until(until).light(call.args[LIGHT_STAYS_ON] == true),
                 Err(why) => return refused(why),
             };
-            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)));
+            if !keep.fits() {
+                return refused("too_long");
+            }
+            let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
+            // Asked in the words it already has, the new one is the old one, and stays.
+            let same = |old: &TakeBack| kept.as_ref().is_ok_and(|kept| kept["id"] == old.id);
+            let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone());
+            let stays = old.as_ref().is_ok_and(same);
+            let mut result = told(kept);
             // The one it takes the place of goes once the new one is there, so a failure loses neither.
             // A number that isn't on the list ([`TAKES`]) takes nobody's place.
-            if result["ok"] == true && !call.args["number"].is_null() {
-                let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone());
+            if result["ok"] == true && !call.args["number"].is_null() && !stays {
                 let goes = |old| told(actors.ask(MEMORY_FORGET, &format!("{ask}-n"), &json!(old)));
                 if !old.is_ok_and(|old| goes(old)["ok"] == true) {
                     result["the_old_one"] = "still_holds".into();
@@ -973,7 +1031,14 @@ pub fn act(
                         false => "unknown_setting",
                     });
                 };
-                Some(format!("{}.{value}", setting.name))
+                // A voice's or a computer's own name is no code, and one in the decision's record had
+                // the whole decision refused: nobody ever heard that it answered.
+                let set = format!("{}.{value}", setting.name);
+                Some(if pai_msgs::is_code(&set) {
+                    set
+                } else {
+                    setting.name.to_owned()
+                })
             } else {
                 closed(&call.args)
             };
@@ -1047,9 +1112,9 @@ fn servers(service: Service) -> &'static [Writer] {
         ACT
     } else if service == SCHEDULE_CALL {
         pai_schedule::client::SERVER
-    } else if service == GATE_ASK_STOP {
+    } else if [GATE_ASK_STOP, GATE_MUTE].contains(&service) {
         GATE
-    } else if service == WORK_TOLD {
+    } else if service == WORK_TOLD || service == FORGET_SESSIONS {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1150,10 +1215,15 @@ impl BusActors {
         match service.name {
             ActAskReply::SERVICE => private(bus, ActAskReply::SERVICE, ACT_ASK.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
+            "memory/recall" => private(bus, "memory/recall", CHECK_OWNER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
+            "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/forget_sessions" => {
+                private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)
+            }
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -1169,6 +1239,30 @@ fn private(bus: &Bus, name: &str, stem: &str, service: Service) -> io::Result<Cl
 #[cfg(not(target_os = "linux"))]
 fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<Client> {
     Client::new_private(bus, name, stem, crate::bus_door::SOURCE)
+}
+
+/// `pai-setup change`'s socket, for the group the mind is in
+/// (`deploy/product/pai-setup-change.socket`). The helper takes one line of the mind's and no other:
+/// the person's town, gone (`pai_setup::change::mind_asker_may`).
+const SET_UP: &str = "/run/pai-setup-change/change.sock";
+
+/// One line to the helper at `socket`, and its one answer.
+pub(crate) fn set_up_at(socket: &Path, change: &Value) -> Result<(), String> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let asked = || -> io::Result<Value> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(ASK_LIMIT))?;
+        stream.set_write_timeout(Some(ASK_LIMIT))?;
+        writeln!(stream, "{change}")?;
+        let mut answer = String::new();
+        BufReader::new(stream.take(4_096)).read_line(&mut answer)?;
+        Ok(serde_json::from_str(&answer)?)
+    };
+    match asked() {
+        Ok(answer) if answer["done"].is_object() => Ok(()),
+        Ok(_) => Err("refused".to_owned()),
+        Err(error) => Err(code(&error)),
+    }
 }
 
 /// A bus error as a short code for the model.
@@ -1212,6 +1306,10 @@ impl Actors for BusActors {
         client
             .call(call_id, body, within)
             .map_err(|error| code(&error))
+    }
+
+    fn set_up(&self, change: &Value) -> Result<(), String> {
+        set_up_at(Path::new(SET_UP), change)
     }
 
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String> {

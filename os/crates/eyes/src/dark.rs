@@ -477,9 +477,22 @@ pub const CHANGE_LEAST: f32 = 3.0;
 pub fn light_due(said: Option<(u64, f32)>, now_s: u64, luma: f32) -> bool {
     match said {
         None => true,
-        Some((at_s, last)) => {
-            now_s != at_s || (luma - last).abs() >= (CHANGE_SHARE * last).max(CHANGE_LEAST)
-        }
+        Some((at_s, last)) => now_s != at_s || really_changed(last, luma),
+    }
+}
+
+/// Whether the light moved from `last` far enough to be another.
+fn really_changed(last: f32, luma: f32) -> bool {
+    (luma - last).abs() >= (CHANGE_SHARE * last).max(CHANGE_LEAST)
+}
+
+/// Whether it is dark at `luma`, after it `was` (none until it was known). It turns only once the
+/// light is a real change past [`DARK_UNDER`].
+pub fn dark_now(was: Option<bool>, luma: f32) -> bool {
+    let under = luma < DARK_UNDER;
+    match was {
+        Some(was) if was != under && !really_changed(DARK_UNDER, luma) => was,
+        _ => under,
     }
 }
 
@@ -487,6 +500,10 @@ pub fn light_due(said: Option<(u64, f32)>, now_s: u64, luma: f32) -> bool {
 pub struct LightOut {
     out: pai_bus::Publisher,
     said: Option<(u64, f32)>,
+    dark: Option<bool>,
+    /// Whether a look was made since the camera opened. Its first picture is still coming up, black
+    /// or half as bright as the room, and tells nothing of whether it is dark.
+    looked: bool,
 }
 
 impl LightOut {
@@ -497,7 +514,12 @@ impl LightOut {
             &pai_msgs::EyesLight::declaration(),
             crate::bus_out::SOURCE,
         )?;
-        Ok(Self { out, said: None })
+        Ok(Self {
+            out,
+            said: None,
+            dark: None,
+            looked: false,
+        })
     }
 
     /// On the bus the environment names, when the eyes' bus is on
@@ -520,13 +542,16 @@ impl LightOut {
     /// A look was made at a picture of this luma, at `now_us` (monotonic),
     /// in the clock's second `now_s`: said if due.
     pub fn looked(&mut self, now_us: u64, now_s: u64, luma: f32) -> io::Result<()> {
-        if !light_due(self.said, now_s, luma) {
+        let dark = std::mem::replace(&mut self.looked, true).then(|| dark_now(self.dark, luma));
+        if dark == self.dark && !light_due(self.said, now_s, luma) {
             return Ok(());
         }
         let light = pai_msgs::EyesLight {
             luma: (luma.clamp(0.0, 255.0) * 10.0).round() / 10.0,
+            dark,
         };
         self.out.publish_json(now_us, &light)?;
+        self.dark = dark;
         self.said = Some((now_s, luma));
         Ok(())
     }
@@ -535,12 +560,51 @@ impl LightOut {
     /// the next open says its first look's light at once.
     pub fn closed(&mut self) {
         self.said = None;
+        self.dark = None;
+        self.looked = false;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_is_dark_from_a_real_change_past_the_bound_and_a_light_near_it_changes_nothing() {
+        let mut dark = None;
+        let said = [110.0, 69.0, 71.0, 60.0, 9.0, 0.4, 69.0, 71.0, 80.0, 110.0].map(|luma| {
+            dark = Some(dark_now(dark, luma));
+            dark.unwrap()
+        });
+        let (lit, dim) = (false, true);
+        assert_eq!(said, [lit, lit, lit, lit, dim, dim, dim, dim, dim, lit]);
+    }
+
+    /// The first picture of an open is black, or still coming up (48, then 96 after 80 ms, on a real
+    /// lamp in December). The second look knows, also in a room that is black.
+    #[test]
+    fn the_first_look_of_an_open_doesnt_say_whether_it_is_dark_and_the_second_does_in_a_black_room()
+    {
+        let directory =
+            std::env::temp_dir().join(format!("lamp-eyes-opens-dark-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let bus = pai_bus::Bus::new(directory.join("bus")).unwrap();
+        let mut out = LightOut::on(&bus).unwrap();
+        let mut now = pai_ipc::monotonic_us();
+        for (first, second, dark) in [(48.0, 96.0, false), (0.2, 0.3, true), (0.2, 110.0, false)] {
+            for (luma, says) in [(first, None), (second, Some(dark))] {
+                now += 330_000;
+                out.looked(now, 5_000, luma).unwrap();
+                let message = bus.latest(pai_msgs::EyesLight::TOPIC).unwrap().unwrap();
+                let light: pai_msgs::EyesLight = message.parse().unwrap();
+                assert_eq!(light.dark, says, "{first} then {second}, at {luma}");
+            }
+            out.closed();
+        }
+        drop(out);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
 
     /// A picture of one grey, `value` in each plane, the frame filling
     /// 320 by 240 of it.
@@ -1316,9 +1380,11 @@ mod tests {
         out.looked(at, 5_000, 23.46).unwrap();
         assert_eq!(said(), Some(23.5));
         out.looked(at + 200_000, 5_000, 24.0).unwrap();
+        assert_eq!(said(), Some(24.0), "whether it is dark, at once");
+        out.looked(at + 250_000, 5_000, 24.4).unwrap();
         assert_eq!(
             said(),
-            Some(23.5),
+            Some(24.0),
             "within the clock's second, a small change waits"
         );
         out.looked(at + 300_000, 5_000, 12.0).unwrap();

@@ -44,7 +44,8 @@ by a newer script is checked against its own catalogs.
 A topic in by-hand.tsv is read by a person finding a fault (`pai-bus record`,
 `pai-bus tap`), the same way and with the same rule for a row. A built-in
 skill's `[permissions] topics` (skills/*/skill.toml, beside the os folder)
-are read by pai-skills, which subscribes to what its skills name.
+count only for enabled skills shipped by install::PRODUCT_SKILLS. The
+engine supplies clock/local internally, without a bus subscription.
 
     orphans.py [--root os] [--json FILE] [--markdown FILE]
     orphans.py --check BASE.json   # fail on an orphan the base's run hasn't
@@ -907,13 +908,30 @@ def table(uses: list[Use]) -> dict[str, dict[str, dict[str, list[str]]]]:
 
 
 def skill_reads(root: Path) -> list[Use]:
-    """What the built-in skills read: pai-skills subscribes to the topics
-    each names in its `[permissions]` (`Skill::listens`), so no code says them."""
-    out = []
+    """Only count skills the scanned build puts on the lamp."""
     above = root.absolute().parent
-    for path in sorted((above / "skills").glob("*/skill.toml")):
-        named = tomllib.loads(path.read_text("utf-8")).get("permissions", {}).get("topics", [])
-        out += [Use("read", name, "pai-skills", str(path.relative_to(above))) for name in named if NAME.match(name)]
+    if not (above / "skills").is_dir():
+        return []
+    install = root / "crates/update/src/install.rs"
+    source = strip_comments(install.read_text("utf-8"))
+    shipped = re.search(r"\bconst\s+PRODUCT_SKILLS\s*:[^=]+?=\s*&\s*(\[.*?\])\s*;", source, re.S)
+    if not shipped:
+        raise ValueError(f"{install}: cannot read PRODUCT_SKILLS")
+    # Rust's list of quoted ids, including a trailing comma, is a TOML array.
+    names = tomllib.loads("skills = " + shipped[1])["skills"]
+    out = []
+    for skill in names:
+        path = above / "skills" / skill / "skill.toml"
+        # A page alone has no rule subscriptions.
+        if not path.exists() and (path.parent / "SKILL.md").is_file():
+            continue
+        manifest = tomllib.loads(path.read_text("utf-8"))
+        if not manifest.get("enabled", True):
+            continue
+        for name in manifest.get("permissions", {}).get("topics", []):
+            # The subscription loop in pai-skills excludes LOCAL_CLOCK_TOPIC.
+            if NAME.match(name) and name != "clock/local":
+                out.append(Use("read", name, "pai-skills", str(path.relative_to(above))))
     return out
 
 

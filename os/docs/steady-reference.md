@@ -16,72 +16,9 @@ While the canceller re-learns, its suppressor does the work and takes a
 person with the echo.
 
 `pai_audio::steady::SteadyReference` stands between the reference and the
-canceller and holds the echo in one place as the canceller sees it. Since 26
-December 2026 it knows the microphone's jumps beforehand, because they keep a
-beat ([below](#the-beat-26-december-2026)). `pai-sound` always uses it. In
-`pai-voice` it is off unless asked for (`--echo-reference steady`).
-
-What this page says of 14 October was measured with the follower of that day,
-which looked for the echo anew after each jump. It is gone.
-
-## The beat (26 December 2026)
-
-By Echo, on four recordings of one lamp: microphone 2 before any canceller,
-beside what the speaker was given (`tools/echo-pair`). Three have 40 "stop"s
-from another player over the story; in the fourth the lamp speaks alone.
-
-**Microphone 2 gives a block of 5.3 ms every 3.328 s. From about 40 s after it
-is opened it also takes two blocks every 5.785 s.** All four recordings agree on
-both, 0.99 of 1, and 90% of the jumps lie within 0.15 s of the beat, seen every
-0.1 s. On lamp-4ace in October the echo went from 91 to 129 ms in 23 s: seven
-such blocks, one every 3.3 s. So the beat seems to be the chip's. Raw sound of a
-second lamp has not been looked at.
-
-**What it does** (`crates/audio/src/place.rs`):
-
-- Ten times a second it compares the last 400 ms of the microphone with what
-  the speaker was given, and keeps the likeliest way through all these looks.
-  What that way says of the moment 0.9 s ago is nearly certain: right 99% of the
-  time and more.
-- The jumps on that way teach the two beats. A beat is believed from the second
-  jump on, and only while its jumps agree.
-- The place now is the certain one, less the beats up to then, plus the beats up
-  to now. So a jump is known as it comes, and also after a pause in which the
-  lamp was silent.
-- **A microphone without a beat** is followed as it is found, 0.9 s late, and
-  nothing is made up.
-
-**Real "stop"s heard / its own voice taken for one,** `pai-stop` at its bar of
-0.7 on `mic2/over_voice`:
-
-| Recording | Canceller as given | With the beat |
-|---|---:|---:|
-| volume 71, 40 "stop"s | 11 / 1 | 24 / 1 |
-| volume 35, 40 "stop"s | 29 / 0 | 33 / 0 |
-| volume 35, 40 more | 27 / 1 | 33 / 0 |
-| volume 35, the lamp alone for 205 s | – / 1 | – / 0 |
-
-Five builds that differ in small things gave 23 to 26 at volume 71, 65 to 69 of
-the 80 at 35, and 0 to 4 false ones in all four together. So more real ones is
-sure, and fewer false ones is not.
-
-**What is left of the lamp's own voice while it speaks alone:** stretches of 100 ms
-and more above −45 dBFS, a minute.
-
-| Recording | Sound | As given | Follower of October | With the beat |
-|---|---|---:|---:|---:|
-| volume 71, 145 s | `mic2/audio` | 20 | 20 | 4 |
-| volume 71, 145 s | `mic2/over_voice` | 84 | 106 | 18 |
-| volume 35, 200 s | `mic2/audio` | 10 | 16 | 4 |
-| volume 35, 200 s | `mic2/over_voice` | 61 | 95 | 29 |
-
-October's follower left more than no follower at all, which fits what was played
-on lamp-4ace that day: 35 pauses for nothing against 3.
-
-**Not shown:** a running lamp; the lamp's own voice (a Mac's voice told these
-stories); another lamp; the cost on the lamp's processor. On an M-series Mac it is
-0.025 ms for a block of 10 ms, and 0.15 to 0.35 ms for the longest: a look is
-spread over three blocks.
+canceller and holds the echo in one place as the canceller sees it. It is
+off unless asked for: `EchoProcessor::with_reference(_, Reference::Steady)`,
+and `pai-audio replay-aec … --steady-reference` over a recording.
 
 ## What exists and what we take
 
@@ -106,6 +43,11 @@ spread over three blocks.
   capture clock and keeps its ring at a steady fill. Taken: its
   interpolator, and the place in the voice where the reference meets the
   canceller.
+- **The lamp's own echo evidence** (`crate::evidence::EchoObserver`)
+  already finds where the echo lies, a quarter of a millisecond at a time,
+  in bounded integer work per block, and has been checked on the lamp's
+  recordings. Taken: a second one of it, given the reference as it comes,
+  is the follower.
 
 ## Why the echo moves, as far as the code says
 
@@ -131,16 +73,20 @@ measurements.
   ring holds about 1,200 frames and the queue at most 960, so that part is
   always zero: the hint is the capture delay alone.
 
-So the steady reference finds the echo from the sound itself, and needs
+So the steady reference follows the echo from the sound itself, and needs
 nothing from the speaker or the microphone's driver.
 
 ## What it does
 
-- [`EchoPlace`](#the-beat-26-december-2026) says how long after the newest
-  render the echo arrives.
+- A second `EchoObserver` (the follower) is given each render block as it
+  comes and each microphone block before cancellation, and reports how long
+  after the newest render the echo arrives (`EchoObserver::echo_delay`,
+  added for this).
 - Once it has found the echo, the reference is delayed so that the
-  canceller finds the echo 20 ms after it (`HOLD_FRAMES`), and that delay
-  goes with the echo.
+  canceller finds the echo 20 ms after it (`HOLD_FRAMES`). From then on the
+  delay follows the echo: a move of one analysis sample (0.25 ms, a clock's
+  drift) at once, a larger one once it has held for 5 blocks (50 ms), so
+  that a passing match a pitch period away moves nothing.
 - The delay changes by at most 2 ms a block, read through `drift`'s
   windowed-sinc interpolator. For a block or two after a step the reference
   is stretched or squeezed by up to a fifth; no sample is dropped, repeated
@@ -151,7 +97,7 @@ nothing from the speaker or the microphone's driver.
 - The delay hint given to the canceller shrinks by the delay applied. The
   canceller and the echo evidence both see the delayed reference; the
   speaker plays what it is given.
-- Bounded: rings of fixed length, no allocation after construction, no clock,
+- Bounded: a 16,384-frame ring, no allocation after construction, no clock,
   no I/O. On reset of the canceller it is reset too.
 
 ## The rig
@@ -164,8 +110,9 @@ nothing from the speaker or the microphone's driver.
 - **The speaker** plays it on a clock 98 ppm fast (as measured on
   lamp-4ace) and accepts it in 240-frame packets with two packets queued.
 - **The path**: a direct sound and four reflections over 15 ms, and a delay
-  that jumps as the microphone does: 85.6 ms, from 10 s on one block later
-  every 3.328 s, and from 40 s on two blocks earlier every 5.785 s. One scene adds a distortion that makes half of the echo not a
+  that follows the recording of 2026-10-14: 85.6 ms, then eight steps of
+  5.4 ms to 128.8 ms between 10 and 37 s, then one step back and forth every
+  3.5 s. One scene adds a distortion that makes half of the echo not a
   linear copy.
 - **The microphone** at 16 kHz on a clock 200 ppm slow (300 ppm from the
   speaker), a −63 dBFS noise floor, the echo at −14 dBFS.
@@ -183,41 +130,65 @@ much of the person it leaves while both speak and while the person is alone
 canceller that hears no lamp, so the canceller's own filtering counts as
 nothing lost); and where the echo sits as the canceller sees it.
 
-## The two measures, as given and steady
+## The two measures, before and after
 
-`cargo test --release -p pai-audio --test it steady_reference:: -- --include-ignored --nocapture`:
-the rig is deterministic; 60 s
-scenes, the first 6 s not measured. The figures are of 26 December, on an
-M-series Mac.
+`cargo test --release -p pai-audio --test it steady_reference:: -- --include-ignored --nocapture`,
+on the M2 Max (macOS) and on its Linux ARM64 virtual machine, one run each,
+the same figures to the last digit on both (the rig is deterministic); 60 s
+scenes, the first 6 s not measured.
+Before is the reference as given; after is the steady reference.
 
-| Echo | Reference | Person against echo | Echo removed | Person kept, over the lamp | Person kept, alone | Echo as the canceller sees it (ms) | Within 1 ms | Canceller's estimate (ms) |
-|---|---|---|---|---|---|---|---|---|
-| still | AsGiven | 0 dB | 45.0 dB | -3.8 dB | 0.0 dB | 36.7 to 45.2 | 24% | 28 to 40 |
-| still | AsGiven | -15 dB | 45.1 dB | -9.4 dB | 0.0 dB | 36.7 to 45.2 | 24% | 28 to 40 |
-| still | Steady | 0 dB | 47.1 dB | -3.5 dB | 0.0 dB | 20.2 to 20.5 | 100% | 12 to 16 |
-| still | Steady | -15 dB | 46.8 dB | -7.9 dB | 0.0 dB | 20.2 to 20.5 | 100% | 16 to 16 |
-| moving | AsGiven | 0 dB | 47.4 dB | -4.1 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 100 |
-| moving | AsGiven | -15 dB | 46.8 dB | -10.1 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 92 |
-| moving | Steady | 0 dB | 46.1 dB | -3.1 dB | 0.0 dB | 9.6 to 25.8 | 89% | 4 to 16 |
-| moving | Steady | -15 dB | 46.0 dB | -6.8 dB | 0.0 dB | 9.6 to 25.8 | 89% | 4 to 16 |
-| moving, half of it not linear | AsGiven | 0 dB | 44.2 dB | -4.3 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 96 |
-| moving, half of it not linear | AsGiven | -15 dB | 44.9 dB | -9.5 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 96 |
-| moving, half of it not linear | Steady | 0 dB | 44.0 dB | -3.3 dB | 0.0 dB | 9.6 to 25.8 | 89% | 0 to 16 |
-| moving, half of it not linear | Steady | -15 dB | 40.4 dB | -9.2 dB | 0.0 dB | 9.6 to 25.8 | 89% | 0 to 16 |
+| Echo | Person against the echo | Echo removed, before → after | Person kept over the lamp, before → after | Where the canceller sees the echo, before → after | Within 1 ms of where it is held, before → after | The canceller's own estimate, before → after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Still | level | 45.0 → 44.0 dB | −3.8 → −4.0 dB | 36.7–45.2 → 5.2–20.4 ms | 24% → 95% | 28–40 → 0–16 ms |
+| Still | 15 dB under | 45.1 → 41.8 dB | −9.4 → −8.1 dB | 36.7–45.2 → 5.2–20.4 ms | 24% → 95% | 28–40 → 8–16 ms |
+| Moving, as recorded | level | 46.5 → 44.6 dB | −5.9 → −3.7 dB | 36.7–87.9 → 11.4–27.7 ms | 7% → 76% | 28–84 → 0–20 ms |
+| Moving, as recorded | 15 dB under | 45.3 → 43.3 dB | −8.5 → −7.1 dB | 36.7–87.9 → 11.5–27.7 ms | 7% → 81% | 28–80 → 0–20 ms |
+| Moving, half not linear | level | 43.9 → 40.4 dB | −5.6 → −3.7 dB | 36.7–87.9 → 14.0–27.7 ms | 7% → 71% | 28–92 → 0–20 ms |
+| Moving, half not linear | 15 dB under | 44.5 → 40.8 dB | −11.0 → −8.7 dB | 36.7–87.9 → 14.0–27.7 ms | 7% → 73% | 28–96 → 0–16 ms |
 
 A person alone was kept at 0.0 dB in every scene, before and after.
 
-On this rig the canceller copes with a moving echo better than on the lamp, so
-the rig shows only that the echo stays put, and that a person over the lamp is kept
-a little better (0.3 to 3.3 dB). In the hardest scene 4.5 dB less of the echo is
-removed. What it gains on the lamp's own sound is in the recordings above.
+What it shows:
 
-The default tests (`cargo test -p pai-audio`) hold that: as given the echo moves
-over more than 40 ms; steadied it is within 1 ms of where it is held for more than
-85% of a 45 s scene (89% measured). `place.rs` tests a microphone on its beat, one
-without a beat, one that stands still, and a pause of ten seconds.
+- **The moving echo costs a person about 2 dB, and the steady reference
+  gives it back.** Over the lamp, at the person's level, 5.9 dB of the
+  person is lost as given and 3.7 dB steadied, about what a still echo
+  costs (3.8 dB). At 15 dB under, 8.5 against 7.1 dB; with half of the echo
+  not linear, 5.6 against 3.7 and 11.0 against 8.7 dB.
+- **The echo stays put.** As given it wandered over 51 ms as the canceller
+  saw it (the steps and the ring's own controller learning the clock
+  difference, which alone moves a still echo by 8.5 ms in a minute). Steadied
+  it is within 1 ms of 20 ms for 71 to 81% of the time, never more than one
+  step away; the lows of 5 to 14 ms are the seconds before the follower
+  first found the echo. The canceller's own estimate stops wandering.
+- **It costs some echo removal**: 1 to 3.5 dB less, from over 44 to over
+  40 dB, while only the lamp speaks. The canceller's suppressor clears what
+  is left there either way.
+- **Small, not the cure.** On this rig the canceller copes with a moving
+  echo better than on the lamp, where little of the echo is a linear copy
+  and the person's level against it is lower. The rig shows the direction
+  and the size of the effect, not the lamp's.
 
-## On the lamp (14 October 2026, with the follower of that day)
+The default tests (`cargo test -p pai-audio --test it steady_reference::`,
+7 s in a debug build) hold the findings without the canceller: as given the
+echo moves over more than 40 ms; steadied it is within 1 ms of where it is
+held for more than 70% of a 45 s scene (82% measured) and within one step
+for more than 97% (100% measured).
+
+**What follows a step costs.** After each 5.4 ms step the echo sits one step
+away for up to about a second: the follower has to tell the step from the
+voice's pitch period (4.9 ms at 205 Hz), and does so where the voice
+changes. Asking a moved alignment to hold for 3 blocks in place of 5 was no
+quicker (76% within 1 ms either way) and kept less of the person, so 5 was
+kept.
+
+**Its cost:** the steady reference's render and capture calls together, a
+10 ms block at a time over the moving scene, in the same test: on the M2 Max
+a median of 6 µs (99th percentile 24 µs, worst 35 µs); on the Linux ARM64
+virtual machine 12 µs (52 µs, 144 µs). Neither is the lamp.
+
+## On the lamp
 
 Wiring, for the first builder: where the capture worker makes its
 `EchoProcessor::new(noise_suppression)`, make it

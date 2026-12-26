@@ -10,7 +10,6 @@ sonora = "=0.2.0"
 serde.workspace = true
 serde_json.workspace = true
 hound.workspace = true
-rustfft = "=6.4.1"
 sha2.workspace = true
 pai-turn-owner = { path = "../turn-owner" }
 

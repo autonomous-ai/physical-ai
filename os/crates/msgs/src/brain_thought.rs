@@ -151,6 +151,21 @@ pub struct StepAction {
 impl StepAction {
     /// A [`ActionKind::Feel`]'s arg: how strongly.
     pub const STRENGTH: &str = "strength";
+    /// An [`ActionKind::Talk`]'s arg: when it is said. Absent: now.
+    pub const WHEN: &str = "when";
+    /// The one time a talk waits for: somebody turns to the lamp, or speaks to it. Until then the
+    /// stream keeps it, and lets it go if they leave first.
+    pub const TURNED: &str = "turned";
+
+    /// Whether it is a talk kept until somebody turns to the lamp ([`Self::TURNED`]).
+    pub fn waits_for_a_turn(&self) -> bool {
+        self.kind == ActionKind::Talk
+            && self
+                .args
+                .get(Self::WHEN)
+                .and_then(serde_json::Value::as_str)
+                == Some(Self::TURNED)
+    }
 
     /// How strongly a [`ActionKind::Feel`] is felt.
     pub fn strength(&self) -> Result<crate::FeltStrength, Invalid> {
@@ -790,7 +805,8 @@ pub enum ActFrom {
     Gate,
     /// An agent, or a script it runs, doing the work [`ActRequest::task`] (0.188).
     Agent,
-    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307).
+    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307); the eyes' promise and
+    /// the app's page (0.326).
     Part,
 }
 
@@ -931,6 +947,8 @@ impl ActRequest {
     /// [`Self::file`]'s place in the args, and the most bytes it has.
     pub const FILE: &str = "file";
     pub const FILE_MOST: usize = 512;
+    /// [`Self::voice`]'s place in the args.
+    pub const VOICE: &str = "voice";
 
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
@@ -957,6 +975,9 @@ impl ActRequest {
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.
     pub const SOURCE: &str = "source";
+    /// `true` on an act of the library asked for its moves alone (contract 0.347): its light and its
+    /// sounds are left out. A program's gesture is one, as the program lights the ring itself.
+    pub const MOVES_ALONE: &str = "moves_alone";
     /// `true` on a skill's light that is owed ([`Self::owed`]).
     pub const OWED: &str = "owed";
     /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
@@ -1015,6 +1036,14 @@ impl ActRequest {
             }
             _ => None,
         }
+    }
+
+    /// Whether a computer takes back everything asked in a line of its own (contract 0.335): the line
+    /// is what it withdraws, and what it was asked by.
+    pub fn ends_its_line(&self) -> bool {
+        self.from == ActFrom::Computer
+            && self.action.kind == ActionKind::Withdraw
+            && self.asked_by.as_ref() == Some(&self.action.what)
     }
 
     /// Whether it asks the body for `word`.
@@ -1086,6 +1115,12 @@ impl ActRequest {
     /// The recording a talk plays in place of words (`args.file`), of a skill's, a computer's or a part's own.
     pub fn file(&self) -> Option<&str> {
         self.action.args.get(Self::FILE)?.as_str()
+    }
+
+    /// The voice a part's words are said in, by its name, in place of the lamp's own (`args.voice`): somebody listens to
+    /// one before they choose it.
+    pub fn voice(&self) -> Option<&str> {
+        self.action.args.get(Self::VOICE)?.as_str()
     }
 
     /// The end of the work `task`, as its own door asks it: all it has under way goes back.
@@ -1183,6 +1218,13 @@ impl ActRequest {
                     "a recording is played for a skill, a computer or a part, by its whole path"
                         .into(),
                 );
+            }
+        }
+        if self.action.args.contains_key(Self::VOICE) && self.action.kind == ActionKind::Talk {
+            let one = |name| matches!(crate::chosen_voice::fit_voice(name), Ok(Some(_)));
+            if self.from != ActFrom::Part || self.piece.is_none() || !self.voice().is_some_and(one)
+            {
+                return invalid("a part's own words are said in a voice of the lamp's".into());
             }
         }
         let stop = self.action.kind == ActionKind::Stop;
@@ -1388,7 +1430,24 @@ mod tests {
             (right.source(), right.file()),
             (Some("part:wifi"), Some("/notices/lost.wav"))
         );
+        let mut hers = act(
+            "part",
+            "talk",
+            serde_json::json!({"source": "part:page", "voice": "Sarah"}),
+        );
+        let wordless = hers.clone();
+        hers.piece =
+            serde_json::from_value(serde_json::json!({"talk": "p-1", "n": 1, "text": "Hi."}))
+                .unwrap();
+        assert_eq!((hers.check(), hers.voice()), (Ok(()), Some("Sarah")));
+        let mut nobodys = hers.clone();
+        (nobodys.action.args).insert(ActRequest::VOICE.into(), "Nobody".into());
+        let mut the_minds = hers;
+        the_minds.from = ActFrom::Talk;
         for wrong in [
+            wordless,
+            nobodys,
+            the_minds,
             act("part", "body", lost.clone()),
             act("talk", "talk", lost),
             act("part", "talk", serde_json::json!({"source": "skill:tea"})),
@@ -1405,7 +1464,9 @@ mod tests {
         ] {
             assert!(wrong.check().is_err(), "{wrong:?}");
         }
-        for unit in crate::ActAskReply::PARTS {
+        for unit in
+            (crate::ActAskReply::PARTS.into_iter()).chain(["pai-seen.service", "pai-cloud.service"])
+        {
             assert!(crate::ActAskReply::may_ask(Some(unit), ActFrom::Part));
             assert!(!crate::ActAskReply::may_ask(Some(unit), ActFrom::Agent));
         }

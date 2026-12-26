@@ -238,6 +238,15 @@ enum Extra {
         #[serde(default)]
         words_first: bool,
     },
+    /// What somebody asked the lamp to remember ([`Days::keep`]).
+    Keep {
+        #[serde(default)]
+        person: Who,
+        at_unix_ms: u64,
+        text: String,
+        #[serde(default)]
+        speaker: Option<String>,
+    },
     /// A correction by the number a `with_room` recall gave
     /// (contract 0.239): the text takes the place of that kept thing, in
     /// whosever scope it is. Checked as `remember`'s `replaces`.
@@ -432,7 +441,8 @@ enum Extra {
         settle: bool,
     },
     /// Nightly pass B (#9396): the known persons' days that are over and
-    /// not yet read, ids and days only (`Days::nightly_pending`).
+    /// not yet read, ids and days only (`Days::nightly_pending`), whose week just over has no
+    /// chapter (`weeks`), and who has something newer than their summary (`about`).
     NightlyPending {},
     /// Weekly chapters (B2): a known person's items of a week over, from
     /// its Monday `week` (`Days::weekly_prepare`).
@@ -1242,7 +1252,7 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
         }),
         // The app's removal of a person: theirs and their rules scope in
         // one transaction (`Days::forget_person`). Counts only.
-        Request::ForgetPerson { person } => {
+        Request::ForgetPerson { person, said } => {
             let person = match person {
                 Who::Id(id) if pai_msgs::known::is_person_id(&id) => one(Who::Id(id))?,
                 _ => {
@@ -1252,8 +1262,17 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
                     ));
                 }
             };
+            // First, while it is still known which of the room's lines are theirs.
+            let of_the_room = match said {
+                true => store.forget_said(person.as_str())?,
+                false => 0,
+            };
             let (removed, rules) = store.forget_person(&person)?;
-            json!({"ok":true,"removed":removed,"rules":rules})
+            let mut gone = json!({"ok":true,"removed":of_the_room + removed,"rules":rules});
+            if said {
+                gone["unseen"] = store.said_unseen()?.into();
+            }
+            gone
         }
         Request::Status { person } => value(Response::Status {
             people: store.status(some(person, true)?.as_ref())?,
@@ -1591,6 +1610,14 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             }
             recalled
         }
+        Extra::Keep {
+            person,
+            at_unix_ms,
+            text,
+            speaker,
+        } => value(Response::Added {
+            id: store.keep(&one(person)?, at_unix_ms, &text, speaker.as_deref())?,
+        }),
         Extra::Correct {
             at_unix_ms,
             text,
@@ -1848,12 +1875,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             settle,
         } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings, settle)?,
         Extra::NightlyPending {} => {
-            let pending: Vec<Value> = store
-                .nightly_pending()?
+            let (days, weeks) = store.nights_owed()?;
+            let pending: Vec<Value> = days
                 .into_iter()
                 .map(|(person, day, after)| json!({"person":person,"day":day,"after_id":after}))
                 .collect();
-            json!({"ok":true,"pending":pending})
+            let weeks: Vec<Value> = weeks
+                .into_iter()
+                .map(|(person, week)| json!({"person":person,"week":week}))
+                .collect();
+            json!({"ok":true,"pending":pending,"weeks":weeks})
         }
         Extra::WeeklyPrepare { person, week } => {
             match store.weekly_prepare(&one(person)?, &week)? {
@@ -2257,6 +2288,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "said_by",
             "whose",
             "said_after",
+            "keep",
             "correct",
         ];
         const OLD: &[&str] = &[
@@ -2368,7 +2400,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             // clear an earlier failure to add a record.
             let wrote = matches!(
                 op.as_str(),
-                "append" | "remember" | "correct" | "append_linked" | "remember_app_fact"
+                "append" | "remember" | "keep" | "correct" | "append_linked" | "remember_app_fact"
             ) && response["existing"] != true;
             (response, outcome, false, wrote)
         }

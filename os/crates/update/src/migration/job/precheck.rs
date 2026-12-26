@@ -348,7 +348,7 @@ mod tests {
                         "/etc/pai/parts/body",
                         "/etc/systemd/system/pai.slice",
                         "/etc/systemd/system/pai-region.path",
-                        "/opt/pai/voice/current/pai-voice",
+                        "/opt/pai/speak/current/pai-speak",
                     ] {
                         assert!(plan.contains(name), "{name}");
                     }

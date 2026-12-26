@@ -248,6 +248,8 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
     for name in swap + new + tools + stop:
         if not NAME.fullmatch(name):
             raise Refused("not a program's name: %r" % name)
+    if "pai-light" in new and "pai-voice" not in stop:
+        raise Refused("pai-light draws the ring, which has one writer: it can't run beside pai-voice (--new-voice)")
     write_carried(root, os.path.join(artifact, CARRIED))
     names = swap + new + tools
     if len(set(names + stop)) != len(names + stop):

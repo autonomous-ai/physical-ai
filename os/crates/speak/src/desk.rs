@@ -216,16 +216,6 @@ impl Desk {
         self.asks.iter().any(|saying| saying.begun.is_some())
     }
 
-    /// Whether what sounds answers nobody: a remark of the lamp's own, or a line somebody else had it say.
-    pub fn remarks(&self) -> bool {
-        let mut begun = self.asks.iter().filter(|saying| saying.begun.is_some());
-        let answered = |saying: &Saying| {
-            let line = saying.ask.line.as_ref();
-            line.is_some_and(|line| line.answers.is_some())
-        };
-        begun.next().is_some_and(|saying| !answered(saying))
-    }
-
     /// Whether it speaks, listens, or thinks of what to say. It listens while somebody says a line to it, and thinks
     /// from that line's end until its answer is heard, or it is known that none comes.
     pub fn state(&self) -> Voice {
@@ -255,6 +245,16 @@ impl Desk {
     /// The mind that owed an answer is gone, and the answer with it.
     pub fn mind_gone(&mut self) {
         self.owed = None;
+    }
+
+    /// Whether what sounds answers nobody: a remark of the lamp's own, or a line somebody else had it say.
+    pub fn remarks(&self) -> bool {
+        let mut begun = self.asks.iter().filter(|saying| saying.begun.is_some());
+        let answered = |saying: &Saying| {
+            let line = saying.ask.line.as_ref();
+            line.is_some_and(|line| line.answers.is_some())
+        };
+        begun.next().is_some_and(|saying| !answered(saying))
     }
 
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
@@ -367,6 +367,14 @@ impl Desk {
             if self.holds(self.asks[at].ask.whose) {
                 self.asks[at].end("held", Some(GATE.to_owned()));
             }
+        }
+    }
+
+    /// The senses are shut, by the slide or because a person muted the lamp: nobody's words begin, also those that were
+    /// asked for before. What sounds already goes to its end, as `pai-act` has it.
+    pub fn shut(&mut self) {
+        for saying in self.asks.iter_mut().filter(|one| one.begun.is_none()) {
+            saying.end("shut", Some(GATE.to_owned()));
         }
     }
 

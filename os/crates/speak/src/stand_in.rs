@@ -24,6 +24,7 @@ impl Sound {
             start_us: 1,
             end_us: 1 + (to - from),
             level: 0.0,
+            coming: Vec::new(),
             ended,
         }
     }

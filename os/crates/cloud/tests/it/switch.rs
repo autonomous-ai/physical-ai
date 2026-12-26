@@ -285,19 +285,19 @@ fn the_unit_may_reach_lamp_skills_call_socket_where_lamp_skills_makes_it() {
     assert!(SKILLS.contains("--tools-dir /run/pai-skills "));
 }
 
-/// #2813: pai-cloud's unit may reach pai-voice's app-make socket, in the
-/// folder pai-voice makes for it; a lamp without it still starts (`-`).
+/// #2813: pai-cloud's unit may reach the socket a wish for a skill goes to, in pai-tasks' folder; a lamp
+/// without it still starts (`-`).
 #[test]
-fn the_unit_may_reach_lamp_voices_app_make_socket() {
+fn the_unit_may_reach_the_socket_a_wish_for_a_skill_goes_to() {
     let writable: Vec<&str> = UNIT
         .lines()
         .filter_map(|line| line.strip_prefix("ReadWritePaths="))
         .flat_map(str::split_whitespace)
         .collect();
-    assert!(writable.contains(&"-/run/pai-app-make"), "{writable:?}");
+    assert!(writable.contains(&"-/run/pai-tasks"), "{writable:?}");
     assert_eq!(
         std::path::Path::new(pai_cloud::make_skill::SOCKET).parent(),
-        Some(std::path::Path::new("/run/pai-app-make"))
+        Some(std::path::Path::new("/run/pai-tasks"))
     );
 }
 

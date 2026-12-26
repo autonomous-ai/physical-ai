@@ -27,14 +27,14 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 | It reads | For |
 |---|---|
-| `speak/say` (it serves it; `pai-act` asks, and until they have moved `pai-body`, `pai-cloud` and `pai-seen`) | The words: a line, a talk in pieces as they are written, with marks, or a recording by its file. What a skill, a paired computer or set-up has to say comes through `pai-act` |
+| `speak/say` (it serves it; `pai-act` asks, and `pai-mind` with the words of a talk `pai-act` gave its turn; nobody else may) | The words: a line, a talk in pieces as they are written, with marks, or a recording by its file. What a skill, a paired computer, set-up, the eyes or the app has to say comes through `pai-act` |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
+| `gate/senses` | The slide is shut or a person muted the lamp: what nobody has heard yet stays silent (`shut`) |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
 | `mind/decision` | A line that gets no words: it thinks no longer |
-| `speaker/played` | How much was really heard, and when |
-| `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
+| `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
 
 | It says | What |
@@ -78,6 +78,7 @@ language), said once, as an answer to the line:
 | What fails | Who says it | What |
 |---|---|---|
 | The model refuses, gives no answer in time, or fails before a word | `pai-mind` | "My thoughts are slow just now", or that it can't reach the internet, by `robot/online` |
+| The same, and the lamp's account is signed out (`self.signed_out_since_us`, 0.343) | `pai-mind` | that it is, and that it has to be set up again in the app |
 | The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
 | The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
 | The words can't be made into sound | `pai-mind`, once `robot/outcome` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
@@ -169,6 +170,7 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `from`, `to` | Which of its samples these were |
 | `start_us`, `end_us` | When they sounded, on the lamp's clock, from how much the card still had to play. When the sound leaves the loudspeaker has never been measured |
 | `level` | How loud, 0 to 1, for the ring and the body |
+| `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
 - **A lost message can't keep the lamp talking.** Each piece goes once, as the bus says whether it arrived. What
@@ -203,7 +205,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
-| `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so |
+| `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so, and `pai-act` knows by it that a voice began again |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
 | `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
@@ -224,6 +226,65 @@ programs' pages; each reader's code is read before its topic goes.
 
 This table is from the pages of the programs ([programs](programs/README.md)); each reader is checked in the code before
 its topic goes.
+
+## When the old voice may go
+
+Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
+the first build that has it. The state of 26 December, 11:45; what isn't here and turns out to be missing gets a row.
+
+| What | Head | In | Who |
+|---|---|---|---|
+| Skills that fit the moment: water, stretching, the morning's agenda | `third/skills-by-the-moment` `0f8b726338` | no | Builder 3 |
+| What was set for a time: "every weekday at half past eight" | `playground-rooms/schedule-due` `e14d1d1fef`, on HOLD | no | Rooms 16 |
+| "Make me a skill that …"; skills typed or uploaded in the app | `customize/skill-pages` `62caede552` | no | Customize |
+| A skill's own words, like "movie time"; a program's phrase, its live line | `third/program-phrases` `f5a7ff37db` | 6-b | Builder 3 |
+| Any skill on or off, by voice | `third/turn-skills` `ea3608221e` | 6-b | Builder 3 |
+| Mail and calendar: reading them; "send it", "put it in my calendar" | `second/agent-asks` `8816a19bb9`; the writing: none pushed | no | Builder 2b |
+| "Go to sleep"; mute from the button, the head, the app or a computer; the slide puts it to sleep and wakes it | `quiet-2/slide-is-sleep` `6e68778049` over `quiet-2/gate-owns-it` | no | Quiet 2 |
+| The night's work on its memory | `b2/night-in-learn-6` `f073be44f8` | no | Builder #2 |
+| "Forget everything about me" | `stage/forget-me` `080ec3e4be` | no | Stage |
+| The town set in the app | `13d56335e1` | 6-a | Look-up |
+| Who the owner of a new lamp is | none known here | no | Welcome |
+| The yeses to camera and memory, and the settings | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
+| A hand on its head stops its talk | `hearing-dec-22/three-on-4m` `69c7133eb5` | no | Hearing |
+| Its own words are no name and no "stop" | `hearing-dec-22/speak-starts` `525b5125bc` | no | Hearing |
+| Drawing the ring, the eye that opens at a start, its two warnings, offline | `light/in-the-product` `62fa52780e` | no | Light |
+| Its head and lights know that it listens or thinks | `light/on-trial-2` `dad6aa227b` | no | Light |
+| What it says when something fails; `robot/online` | `brain-loop/never-silent-trial` `a89e9f07a2` | no | Brain Loop |
+| What it needs when its body is stuck | none yet | no | Arena |
+| What other programs have it say: setup, a computer, a skill | `mirror/one-door-6` `1d92c8a3f7` | no | Mirror PM |
+| The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line, its own words are told to the mind (0.321) | `hearing-dec-22/their-lines-through-act` | no | Hearing, Bus |
+| "Speak Spanish", "use another voice": hearing in that language | `radio/hears-the-set-language` `670455030e` | no | Radio |
+| "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sounds-of-touch` `d5746e551f` | no | Touch; as acts, a new head comes |
+| "Shall I remember you?" | `welcome/photo-question-3` `6428ce3070` | no | Welcome |
+| "I'm updating" | `tests-9674/updates-by-act-6a` `6187c0c8cf` | no | tests-9674 |
+| An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | no | World, and Hearing in the swap |
+| A paired computer's turn (`turn.start`) | `hear-2/own-key-over-6` `408401f7ae`; `pai-control`'s half with Mirror PM | no | Hear 2, Mirror PM |
+| A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | no | Hear 2 |
+| The nearest server, in all three programs | `bench-m2/near-with-own-key` `ec38eb5b6e` | no | Bench M2 |
+| The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | `echo/speaker-check-in-sound` `d03ff5da1c` | no | Echo |
+| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | last | Hearing |
+| A `pai-speak` that dies in mid-sentence | `hearing-dec-22/speak-starts` `525b5125bc` | no | Hearing |
+| "Stop" with no mind there; "wait" | `fourth/stop-over-6b` `e54cf02755` | no | Builder 4 |
+| No program is given up on, and a missing one is told | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
+| Its own voice begins no line; the volume's folder | `hearing-dec-22/not-known-is-nobody` `468522361e` | no | Hearing |
+| Every word whole; is there a person in the sound | `hear-2/three-on-6` `ed9c3631f6` | no | Hear 2, Sounds |
+| A line is one voice's words: the radio beside somebody, a second person | `hear-2/whose-voice` `c9a815aed1`, `radio/heard-beside-2` `20368996c5` | no | Hear 2, Radio |
+| Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | no | World |
+| What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined` `3532199b77` | no | the laptop team |
+| What people's own programs have it say | none yet | no | the laptop team |
+| Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | none yet | no | World, Brain Loop |
+| "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | none yet; `pai-memory` says it | no | Builder #2 |
+| The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | none yet | no | Brain Loop, Bus |
+| How long its answers take, in the reports: `pai-cloud` works it out from `hearing/line` and `speaker/played` | none yet | last of all | Bus |
+| A program's note doesn't cut the lamp's answer, and after "good night" it sleeps | none yet over `quiet-2/gate-owns-it` | no | Quiet 2 |
+
+**How the last rows were found:** `os/tools/no-orphans/orphans.py`, run on this branch without the old voice's crate. 32 names then
+have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
+source; the last rows but one are facts that nobody would have carried on.
+
+Not coming back on purpose: what somebody writes to it in the app (`chat/in`; it is switched off in the product), the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
+the water bottle, talks saved to the account, and the old checks of finished words.
 
 ## The order
 

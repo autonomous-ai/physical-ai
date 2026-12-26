@@ -812,27 +812,6 @@ fn report_own_key(
     });
 }
 
-/// How the journal names where DeepSeek is asked: never a URL. With the
-/// person's own key, its host, so a changed endpoint shows in every start's
-/// line, not only the day it was set (Third's P3 on #2167).
-pub(crate) fn deepseek_where(hosted: &crate::second_config::Hosted) -> String {
-    if hosted.own_deepseek.is_some() {
-        format!(
-            "with the person's own key, at {} (PAI_OWN_KEYS)",
-            crate::second_config::host(
-                hosted
-                    .deepseek_base_url
-                    .as_deref()
-                    .unwrap_or(crate::second_config::DEEPSEEK_BASE_URL)
-            )
-        )
-    } else if hosted.deepseek_base_url.is_some() {
-        "through the relay with its credential (deepseek_base_url)".to_owned()
-    } else {
-        "on DeepSeek's own API".to_owned()
-    }
-}
-
 /// The memory's observation pass (#1693 (2)) at `base` (DeepSeek's API, or
 /// the relay's), thinking off, for its dry run (`pai-voice-eval observe-dry`,
 /// #1693 (4)).
@@ -1459,13 +1438,6 @@ pub fn serve(
             socket.clone(),
             tools.who.as_deref().map(crate::known_faces::known_of),
         );
-        // The rules' typed fact for the policy, as the Live route says it
-        // (`provider_worker`): without it `memory/rules` was never said on
-        // this route, so pai-policy's `--rules` had nothing to obey and a
-        // kept "no hello" held nothing (#5409, lamp-52e6, 5 Nov).
-        if let Some(root) = files.bus_root.as_deref().filter(|_| crate::rules::on()) {
-            crate::rules::bus_on(root, socket);
-        }
     }
     // The voice unit's credentials (`LoadCredential=`), passed to this
     // worker alone (`process.rs`).

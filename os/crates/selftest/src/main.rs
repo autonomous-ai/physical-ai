@@ -153,8 +153,7 @@ fn main() -> ExitCode {
     }));
     // The second route's files, looked at and never read for a key (#1712).
     checks.push(Box::new(voice_route::VoiceRoute {
-        unit: voice_route::UNIT.into(),
-        drop_ins: voice_route::DROP_INS.into(),
+        units: voice_route::UNITS.iter().map(PathBuf::from).collect(),
     }));
     // Only at the factory is someone there to be asked to touch.
     if arguments.occasion == Occasion::Factory {

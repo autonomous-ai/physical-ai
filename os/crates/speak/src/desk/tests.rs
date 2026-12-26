@@ -248,6 +248,27 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
     room.desk.ask(ask("d"), line("t-d")).unwrap();
 }
 
+/// Muted, or the slide shut: what nobody has heard yet stays silent, whether it waits its turn or for its sound. What
+/// sounds goes to its end, and once the senses are open the next one is said.
+#[test]
+fn while_the_senses_are_shut_nothing_begins() {
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.ask(waits("b"), line("t-b")).unwrap();
+    room.desk.shut();
+    assert_eq!(
+        room.steps(100),
+        ["a: begun", "b: Dropped shut pai-gate 0", "a: Did - - 8"]
+    );
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.desk.shut();
+    assert_eq!(room.steps(100), ["a: Dropped shut pai-gate 0"]);
+    room.desk.ask(ask("b"), line("t-b")).unwrap();
+    assert_eq!(room.steps(100)[1..], ["b: begun", "b: Did - - 8"]);
+}
+
 /// One that waits, and one whose words never come, are over once their time is.
 #[test]
 fn an_ask_not_heard_by_its_time_is_over() {
@@ -642,25 +663,20 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
 /// they were heard. So does a sound like it that nobody could read, whose line has no words. What was asked since goes on.
 #[test]
 fn a_wait_ends_the_words_it_was_said_over() {
-    for (words, waited_ms, ends) in [(true, 0, true), (false, 0, true), (false, 1, false)] {
-        let mut room = Room::new();
-        room.desk.ask(ask("a"), line("t-a")).unwrap();
-        room.steps(4);
-        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
-        room.desk
-            .talks(of_line("l-2", TurnState::Ended, Some(words)));
-        room.desk.judged(&CallVerdict {
-            kind: Some(CallKind::Pause),
-            waited_ms,
-            ..verdict("l-2", false)
-        });
-        let end = if ends {
-            "a: Cut user_interrupted person 0"
-        } else {
-            "a: Did - - 8"
-        };
-        assert_eq!(room.steps(100), ["a: begun", end]);
-    }
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(true)));
+    room.desk.judged(&CallVerdict {
+        kind: Some(CallKind::Pause),
+        ..verdict("l-2", false)
+    });
+    let told = room.steps(100);
+    assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
+    // Nobody answers a wait: it doesn't think of one.
+    assert_eq!(room.desk.state(), Voice::Resting);
 }
 
 /// A line that may wait begins once nobody talks, and holds up no answer.

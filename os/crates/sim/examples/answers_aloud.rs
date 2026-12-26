@@ -742,8 +742,10 @@ fn main() -> io::Result<()> {
                 name.publish_json(
                     pai_ipc::monotonic_us(),
                     &NameHeard {
+                        hearing: 0,
                         score: 0.97,
                         ago_ms: 500,
+                        rising: false,
                     },
                 )?;
             }

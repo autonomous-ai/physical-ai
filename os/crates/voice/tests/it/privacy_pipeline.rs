@@ -879,7 +879,7 @@ fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
         .find_map(|line| line.strip_prefix("Environment=PAI_PRIVACY_CONTROLS="));
     assert_eq!(Route::from_value(route), Some(Route::NoSlide));
     assert!(pai_ears::privacy::enabled(route));
-    let unit = include_str!("../../../../deploy/product/pai-voice.service");
+    let unit = include_str!("../../../../crates/voice/pai-voice.service");
     refuse_no_slide_without_mute(
         Route::from_value(route),
         unit.contains(" --controls-mute /var/lib/pai/voice/mute/record.json "),

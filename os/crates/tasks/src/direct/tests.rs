@@ -400,7 +400,7 @@ both_engines!(
     a_stopped_turn_whose_run_already_ended_keeps_that_end,
     a_stop_whose_abort_reply_is_lost_stays_the_persons,
     a_stalled_bus_never_holds_a_turn,
-    a_stop_is_said_on_brain_cut,
+    a_stop_is_a_step,
 );
 
 /// Scenarios of the one conversation OpenClaw keeps ([`keeps_one`]).
@@ -747,48 +747,30 @@ fn a_spoken_task_is_handed_over_and_answered(engine: Engine) {
     assert!(!seen.truncated);
 }
 
-/// The module's mirrors queue held full and never read (a bus that never
-/// takes a message), shared by every test in this binary.
-fn stalled_mirrors() -> &'static crate::brain_bus::Mirrors {
-    crate::brain_bus::test_mirrors(|| {
-        let (send, receive) = std::sync::mpsc::sync_channel(crate::brain_bus::QUEUE);
-        // Never read: the worker of a bus that never answers.
+/// This binary's queue of steps held full and never read (a bus that never takes a message), shared by
+/// every test in it.
+fn stalled_steps() -> &'static pai_ipc::receipts::Receipts<pai_msgs::AgentStep> {
+    crate::agent_steps::queue_of(|| {
+        let (send, receive) = std::sync::mpsc::sync_channel(0);
         std::mem::forget(receive);
-        let mirrors = crate::brain_bus::Mirrors::new(send);
-        while mirrors.dropped() == 0 {
-            mirrors.tell(crate::brain_bus::Mirror::Run(pai_msgs::BrainRun {
-                engine: "hermes".into(),
-                agent: "a".into(),
-                hop: pai_msgs::BrainHop::Spoken,
-                phase: "tool".into(),
-                tool: String::new(),
-                running: false,
-                tools_done: 0,
-                at_unix_ms: 0,
-            }));
-        }
-        mirrors
+        pai_ipc::receipts::Receipts::unstarted(send)
     })
 }
 
-/// #10724 step 5: each approval prompt the fence policy answers is said on
-/// `tasks/approvals`, its answer unchanged.
+/// What was told of `agent`'s job, in its order.
+fn steps_of(agent: &str) -> Vec<pai_msgs::AgentStep> {
+    let told = crate::agent_steps::TOLD.lock().unwrap();
+    let its = |step: &&pai_msgs::AgentStep| step.agent.as_deref() == Some(agent);
+    told.iter().filter(its).cloned().collect()
+}
+
+/// Each question for leave the fence policy answers is a step, its answer unchanged and its command unsaid.
 #[test]
-fn an_approval_answered_is_said_on_tasks_approvals() {
+fn leave_asked_for_is_a_step_without_its_command() {
     use pai_agent_gateway::hermes::{ApprovalRequest, Decision};
-    let mirrors = stalled_mirrors();
-    let approvals = || {
-        mirrors
-            .told
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|told| **told == ("tasks/approvals", Some("hermes".to_string())))
-            .count()
-    };
-    let before = approvals();
-    let policy = crate::brain_bus::said_policy(
-        EngineKind::Hermes,
+    let policy = crate::agent_steps::said_policy(
+        // No other test asks as this one.
+        EngineKind::Opencode,
         pai_agent_gateway::hermes::fence_policy("/usr/local/lib/pai/skill-start".into()),
         Decision::Once,
     );
@@ -801,14 +783,21 @@ fn an_approval_answered_is_said_on_tasks_approvals() {
         raw: serde_json::Value::Null,
     };
     assert_eq!(policy(&ask), Decision::Deny);
-    assert_eq!(approvals(), before + 1);
+    let told = crate::agent_steps::TOLD.lock().unwrap();
+    let asked = |step: &&pai_msgs::AgentStep| step.engine.as_deref() == Some("opencode");
+    let told: Vec<_> = told.iter().filter(asked).collect();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].what, pai_msgs::AgentStepKind::AskedLeave);
+    assert_eq!(
+        (told[0].name.as_str(), told[0].outcome.as_str()),
+        ("", "deny")
+    );
 }
 
-/// #10724 step 5: the person's stop's abort is said on `brain/cut` with
-/// its turn's agent, after the engine took it, and a stalled bus costs the
-/// stop nothing.
-fn a_stop_is_said_on_brain_cut(engine: Engine) {
-    let mirrors = stalled_mirrors();
+/// The person's stop is one step of its job, said once the engine took it, and a stalled bus costs it
+/// nothing.
+fn a_stop_is_a_step(engine: Engine) {
+    stalled_steps();
     let lamp = started(Fake::of(engine));
     let agent = running_turn(&lamp, engine, "Plan my trip");
     let began = Instant::now();
@@ -817,35 +806,26 @@ fn a_stop_is_said_on_brain_cut(engine: Engine) {
         Stop::Stopped
     );
     assert!(began.elapsed() < Duration::from_secs(5));
-    let told: Vec<&'static str> = mirrors
-        .told
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
-        .map(|(topic, _)| *topic)
-        .collect();
+    let mut told = steps_of(&agent);
+    told.retain(|step| step.what == pai_msgs::AgentStepKind::Stopped);
+    assert_eq!(told.len(), 1, "{told:?}");
     assert_eq!(
-        told.iter().filter(|topic| **topic == "brain/cut").count(),
-        1,
-        "{told:?}"
+        (told[0].name.as_str(), told[0].outcome.as_str()),
+        ("stop", "ok")
     );
 }
 
-/// #10724 step 3: the turn, its run's step and its end are each copied to
-/// the bus mirrors' queue, and a queue held full (a bus that never takes a
-/// message, the same as a slow one) costs the turn nothing: it is handed
-/// over and answered as ever, each copy dropped, never waited on.
+/// The hand-over, what the run does and its end are each a step, and a queue held full (a bus that never
+/// takes a message, the same as a slow one) costs the job nothing: it is handed over and answered as ever.
 fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
-    let mirrors = stalled_mirrors();
-    let before = mirrors.dropped();
+    use pai_msgs::AgentStepKind::{Doing, Ended, Handed};
+    let steps = stalled_steps();
+    let before = steps.dropped();
     let lamp = started(Fake::of(engine));
     until("ready", || lamp.direct.is_ready());
     let began = Instant::now();
-    let agent = joined(
-        lamp.direct
-            .spoken_launch(&launch(kind(engine), "Find a flight")),
-    );
+    let words = launch(kind(engine), "Find a flight");
+    let agent = joined(lamp.direct.launch_work(Some(12), &words));
     until("sent", || lamp.fake.state().sent.len() == 1);
     let run = lamp.fake.run_of(1);
     lamp.fake.set(&run, |progress| {
@@ -865,32 +845,24 @@ fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
         lamp.direct.observe(&agent).unwrap().state == "idle"
     });
     assert!(began.elapsed() < Duration::from_secs(5));
-    let told = || -> Vec<&'static str> {
-        mirrors
-            .told
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
-            .map(|(topic, _)| *topic)
-            .collect()
-    };
-    // This turn's own copies (other tests share the queue): its turn, its
-    // run's step and its reply, each tried and dropped. The reply's copy is
-    // told once the turn's lock is let go, just after the turn reads idle
-    // (`Direct::after_wait`), so it is waited for; a copy is listed before it is
-    // dropped, so the count is waited for too.
-    until("the reply's copy dropped", || {
-        told().contains(&"brain/reply") && mirrors.dropped() >= before + 3
+    // The end is told just after the turn reads idle (`Direct::after_wait`).
+    until("its end told and dropped", || {
+        steps_of(&agent).iter().any(|step| step.what == Ended) && steps.dropped() >= before + 3
     });
-    let told = told();
-    assert_eq!(told.first(), Some(&"brain/turn"), "{told:?}");
-    assert!(told.contains(&"brain/run"), "{told:?}");
-    assert_eq!(told.last(), Some(&"brain/reply"), "{told:?}");
-    assert_eq!(
-        told.iter().filter(|topic| **topic == "brain/reply").count(),
-        1
+    let told = steps_of(&agent);
+    let what: Vec<_> = told.iter().map(|step| step.what).collect();
+    assert_eq!((what[0], what[what.len() - 1]), (Handed, Ended), "{told:?}");
+    assert!(
+        what[1..what.len() - 1].iter().all(|what| *what == Doing),
+        "{told:?}"
     );
+    assert!(
+        told.iter().any(|step| step.name == "web_search"),
+        "{told:?}"
+    );
+    assert!(told.iter().all(|step| step.check().is_ok()), "{told:?}");
+    // Each is said as its task's, from the hand-over on: before the store knows who has it.
+    assert!(told.iter().all(|step| step.task == Some(12)), "{told:?}");
 }
 
 /// U3: "how is it going?" mid-run: the tracker (`get_progress`), the work

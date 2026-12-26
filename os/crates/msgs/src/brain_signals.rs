@@ -7,9 +7,9 @@
 use crate::brain_v3::check_id;
 use crate::invalid;
 use crate::{
-    Activity, Body, CallVerdict, ControlGesture, FacesAged, HearingLine, HearingTurn, Invalid,
-    Light, MindState, ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent,
-    TouchSource, VoiceMute,
+    Activity, Body, CallVerdict, ControlGesture, DeskWork, FacesAged, HearingLine, HearingTurn,
+    HumanPosture, Invalid, Light, MindState, ScheduleNotice, StoodUp, StopBy, StopHeard,
+    SuddenSound, TouchEvent, TouchSource, VoiceMute,
 };
 use serde::{Deserialize, Serialize};
 
@@ -32,10 +32,6 @@ pub struct WorldSignals {
     pub line: Option<HearingLine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
-    /// Something like the lamp's name, from its first sign (`name/nearing`, contract 0.259). Never
-    /// a call: the name itself is `name`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nearly_name: Option<NearlyNamed>,
     /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
@@ -120,20 +116,22 @@ pub struct SaidAt<T> {
     pub it: T,
 }
 
-/// The lamp's name (`name/rising`, then `name/heard`).
+/// Something like the lamp's name (`name/heard`), from its first sign on: the newest hearing, and
+/// how sure `pai-name` is of it so far. Whether it is a call is `pai-mind`'s to say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameSaid {
+    /// Which hearing, the same while it is told again ([`crate::NameHeard::hearing`]).
+    #[serde(default)]
+    pub hearing: u64,
+    /// When the sound was that it is so sure of.
     pub began_us: u64,
+    /// When it was told last.
     pub at_us: u64,
-    /// It was the name. False from its first sign until then, and for good after a near miss.
-    pub sure: bool,
-}
-
-/// A hearing that reached `pai-name --nearing`'s bar, whatever it became.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NearlyNamed {
-    pub began_us: u64,
-    pub at_us: u64,
+    /// 0 to 100, the surest it was so far.
+    pub sure_percent: u8,
+    /// It is still being said, and may get surer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rising: bool,
 }
 
 /// The newest stop a person asked for. What to do about it is `pai-gate`'s: it takes each `id`
@@ -172,7 +170,7 @@ pub struct HandHeld {
     pub began_us: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AtDesk {
     pub state: Activity,
     /// Since when, to the second the eyes give it in.
@@ -181,6 +179,64 @@ pub struct AtDesk {
     /// ([`crate::RoomActivity::SITTING_GAP_S`]). None while nobody sits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sitting_since_us: Option<u64>,
+    /// When whoever sat there before was last seen there, and with the chair empty, when anybody was
+    /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sat_until_us: Option<u64>,
+    /// Whether nobody had sat there today before this sitting. None while nobody sits, and when the
+    /// lamp began to look only today and has seen nobody before them: then it can't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_today: Option<bool>,
+    /// When they were last seen drinking, eating and taking a break, this sitting. None without the
+    /// owner's yes to seen activity, and while nobody looks for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<LastSeen>,
+    /// What else they were seen at since they sat down (`humans/doing_more`). None as `last_seen`, and
+    /// while `pai-seen` doesn't look for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_more: Option<SeenMore>,
+    /// How they have sat lately (`humans/posture`). None as `seen_more`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posture: Option<HumanPosture>,
+}
+
+/// When the one at the desk was last seen doing each since they sat down, none for what wasn't seen,
+/// and what work they were seen at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenMore {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yawned_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stretched_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub celebrated_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<SeenAtWork>,
+}
+
+/// Work at the desk, as a coarse kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenAtWork {
+    pub what: DeskWork,
+    /// When it was last seen.
+    pub last_us: u64,
+    /// For how long in all, as far as it was seen: `pai-seen` counts anew when they stand up for a moment.
+    pub for_s: u32,
+}
+
+/// When the one at the desk was last seen doing each (`humans/doing`), none for what wasn't seen
+/// `since_us`. The eyes look now and then, so a sip can go unseen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastSeen {
+    /// Since when they have looked for it: within a sitting too they begin again, as when somebody
+    /// stands up for a moment.
+    pub since_us: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drank_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ate_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_us: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

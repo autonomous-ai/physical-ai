@@ -815,7 +815,7 @@ The voice's processes are now named once, in
 commands (`serve`, `directed`, `directed-fixture`, `camera-inspect`,
 `worker`, and the read-only reports
 run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,
-`probe-cascade`, `probe-tools`), its worker
+`probe-cascade`), its worker
 roles
 (`capture`, `speaker`, `provider`, `second`, `camera`, `ring`, `privacy`,
 and `probe`) and its helpers

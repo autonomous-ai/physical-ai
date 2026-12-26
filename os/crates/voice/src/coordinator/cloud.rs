@@ -186,9 +186,6 @@ impl CloudRequest {
 
     pub(super) fn submitted(&mut self, command: &ProviderInput) -> io::Result<()> {
         self.validate_submission(command)?;
-        // A line handed on: its asker has a day for the nightly pass
-        // (`PAI_MEMORY_NIGHTLY`); off, one load.
-        crate::nightly::stir();
         // A line handed on stops the memory's night (`PAI_MEMORY_TIERS`).
         crate::tiers_night::stir();
         match command {

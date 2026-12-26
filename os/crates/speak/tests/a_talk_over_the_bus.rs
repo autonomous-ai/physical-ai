@@ -7,9 +7,9 @@ use pai_bus::{
     service::Caller,
 };
 use pai_msgs::{
-    ActRequest, CallVerdict, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, MindDecision,
-    RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice, VoiceNow,
-    VoicePhrase, VoiceSaying, VoiceState,
+    ActRequest, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop, HearingTurn, LineSource,
+    MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
+    VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     keep::Keep,
@@ -291,6 +291,7 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         played: typed(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
+        senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
         decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
@@ -444,7 +445,7 @@ fn a_refused_voice_is_told_and_the_next_one_speaks() {
 fn a_named_voice_says_its_line_alone() {
     let mut lamp = Lamp::speaking_at(vec![service(), service()]);
     let line = |voice: &str| {
-        json!({"skill": "app-preview", "text": "Hello.", "exact": true, "voice": voice,
+        json!({"skill": "app", "text": "Hello.", "exact": true, "voice": voice,
             "expires_in_ms": 9_000})
     };
     let nobodys = lamp.goal("c-1", line("Nobody"));
@@ -452,6 +453,36 @@ fn a_named_voice_says_its_line_alone() {
     lamp.goal("c-2", line("Rachel")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [100]);
+}
+
+/// Muted once a line was asked for and before it is heard: it stays silent, and its asker is told why.
+#[test]
+fn a_line_not_heard_yet_stays_silent_once_the_lamp_is_muted() {
+    let mut lamp = Lamp::new();
+    let declared = GateSenses::declaration();
+    let mut gate = (lamp
+        .bus
+        .publisher_declared(GateSenses::TOPIC, &declared, "gate"))
+    .unwrap();
+    let mut says = |open: bool| {
+        let senses = GateSenses {
+            open,
+            why: (!open).then(|| "muted".to_owned()),
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+    };
+    let line = || json!({"skill": "app", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
+    says(false);
+    lamp.goal("c-1", line()).unwrap();
+    let end = lamp.outcome();
+    assert_eq!(
+        (end.outcome, end.why.as_deref()),
+        (pai_msgs::Went::Dropped, Some("shut"))
+    );
+    assert!(lamp.heard.lock().unwrap().is_empty());
+    says(true);
+    lamp.goal("c-2", line()).unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
 }
 
 /// A recording sounds as it is in its file; one that isn't there fails.

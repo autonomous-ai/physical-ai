@@ -928,7 +928,6 @@ trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc t
 | Biến | Mặc định | Tác dụng | Tính là |
 |---|---|---|---|
 | `PAI_CARE_REGION` | không đặt (hoặc không phải hai chữ cái): tệp vùng chỉ tính khi ghi `CN`; nếu không, lấy nước của múi giờ đã đặt (múi giờ mặc định của ảnh hệ thống `America/New_York` chỉ tính khi chủ đèn nói tiếng Anh); nếu không có gì, đọc lời mặc định | Hai chữ cái (`US`, `VN`, …): chọn đường dây hỗ trợ của nước nào khi đèn đọc lời quan tâm (luôn bật, #7689) | cài đặt |
-| `PAI_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
 
 Các đường dẫn, socket và móc thử nghiệm (`PAI_*_SOCKET`, `LAMP_APP_SOCKET`, `PAI_*_DIR`,
 `PAI_*_FILE`, `PAI_*_TEST_*`, `PAI_BRIDGE_APPS`, `PAI_BUS`, `PAI_BUS_ROOT`, `LAMP_BUS_ROOT`, `PAI_CLOCK`) vẫn

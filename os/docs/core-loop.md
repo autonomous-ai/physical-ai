@@ -122,7 +122,7 @@ programs subscribe only while they run a step: setup also reads `hearing/line` a
 | pai-voice | `voice/state` | pai-control, pai-expression, pai-policy, pai-skills, lamp-update, setup | on change, plus a 1 s heartbeat in the source (0.4/s measured) |
 | pai-voice | `voice/said` | pai-expression, pai-policy, lamp-update | per answer |
 | pai-voice | `voice/sound`, `voice/progress`, `voice/activity` | pai-expression | per answer, 12.5/s, on change |
-| pai-voice | `voice/mute` | pai-gate | 1/s |
+| pai-voice | `voice/mute` | no program | 1/s |
 | pai-gate | `gate/muted` | pai-control, pai-bridge, pai-expression, lamp-update and the others that go by a mute | 1/s |
 | pai-voice | `voice/privacy` | pai-ears, pai-seen | 92/s |
 | pai-voice | `room/state` | pai-expression, pai-policy | 1/s |

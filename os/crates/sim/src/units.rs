@@ -78,14 +78,20 @@ const PARTS: &[(&str, &str)] = &[
         "pai-tasks",
         include_str!("../../../deploy/product/pai-tasks.service"),
     ),
+    // The old voice, which scenes of it still start (docs/hear-and-speak.md).
+    ("pai-voice", include_str!("../../voice/pai-voice.service")),
     (
-        "pai-voice",
-        include_str!("../../../deploy/product/pai-voice.service"),
+        "pai-sound",
+        include_str!("../../../deploy/product/pai-sound.service"),
     ),
-    // The three in the old voice's place (docs/hear-and-speak.md), whose units are in their crates until it goes.
-    ("pai-sound", include_str!("../../sound/pai-sound.service")),
-    ("pai-hear", include_str!("../../hear/pai-hear.service")),
-    ("pai-speak", include_str!("../../speak/pai-speak.service")),
+    (
+        "pai-hear",
+        include_str!("../../../deploy/product/pai-hear.service"),
+    ),
+    (
+        "pai-speak",
+        include_str!("../../../deploy/product/pai-speak.service"),
+    ),
     (
         "pai-world",
         include_str!("../../../deploy/product/pai-world.service"),
@@ -116,6 +122,11 @@ const PARTS: &[(&str, &str)] = &[
     (
         "pai-thought",
         include_str!("../../../deploy/product/pai-thought.service"),
+    ),
+    // What the lamp learns, and its nights: memory answers it by its unit (`--learn`).
+    (
+        "pai-learn",
+        include_str!("../../../deploy/product/pai-learn.service"),
     ),
     // The shared action layer: the parts take its asks by its name.
     (

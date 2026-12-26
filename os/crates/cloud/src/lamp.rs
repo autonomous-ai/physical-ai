@@ -6,7 +6,7 @@
 //! state and status, the network and the host from `/proc` and `/sys`. Nothing here
 //! needs root.
 use crate::answer::{Lamp, Mic, PREVIEW_HOLDS, Volume};
-use pai_bus::{Bus, Publisher, Subscriber};
+use pai_bus::{Bus, Publisher, Subscriber, service::call_id};
 use pai_ipc::{
     act_ask::{self, NotDone},
     volume_call,
@@ -15,9 +15,7 @@ use pai_msgs::{
     ActAskReply, ActFrom, ActRequest, ActionKind, ChatIn, ChatOut, Light, MessageOut, StepAction,
 };
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, UdpSocket};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -25,24 +23,6 @@ use std::time::{Duration, Instant};
 /// How long the volume may take, asked and answered.
 const VOLUME_WAIT: Duration = Duration::from_secs(2);
 const NO_VOICE: &str = "the lamp's voice is not running";
-/// A call id no other call has, this process's or an earlier one's with
-/// the same pid: a part keeps its last answers by caller and id, and a
-/// reused id would be given the old answer.
-fn call_id() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-    static STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
-    let started = STARTED.get_or_init(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos())
-    });
-    format!(
-        "cloud.{}.{started}.{}",
-        std::process::id(),
-        CALLS.fetch_add(1, Ordering::Relaxed)
-    )
-}
 /// The name `pai-cloud` asks under.
 pub const SOURCE: &str = "cloud";
 /// The only server `act/ask`'s answers are taken from.
@@ -138,7 +118,7 @@ pub struct Real {
     /// and the backend the code is handed to over HTTPS, with
     /// `PAI_TASKS_SIGN_IN_APP=on` (#5198, `crate::harness_sign_in`).
     pub harness_sign_in: Option<crate::harness_sign_in::Place>,
-    /// pai-voice's app-make socket, for a skill typed in the owner's app,
+    /// pai-tasks' skill-make socket, for a skill typed in the owner's app,
     /// with the skills page (#2813,
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,
@@ -675,7 +655,7 @@ impl Real {
         let reply = (self.places.act)(bus)
             // A call of its own each time: a drag asks again under the one ask's id, and the bus
             // answers a call id it has seen by itself.
-            .and_then(|mut act| act.call(&call_id(), &json!(request), ANSWERED_WITHIN))
+            .and_then(|mut act| act.call(&call_id(SOURCE), &json!(request), ANSWERED_WITHIN))
             .map_err(|_| NO_RING)?;
         let reply: ActAskReply =
             serde_json::from_value(reply).map_err(|_| "the lamp's light said nonsense")?;
@@ -805,33 +785,27 @@ impl Lamp for Real {
         .and_then(|result| Self::level(&result))
     }
 
-    /// The voice's say socket (`PAI_SAY_SOCKET`, else pai-voice's
-    /// default), `{"skill":"app","listen":true}` (#9036): answered at once,
-    /// `lifted` once asked.
+    /// Asked of the gate, which keeps a person's mute (`gate/mute`), as the app's: a sleep or any
+    /// other mute ends, and the privacy slide stays as it is. Refused when the lift can't be kept.
     fn clear_mute(&mut self) -> Result<(), String> {
-        let socket =
-            pai_env::var_os("PAI_SAY_SOCKET").unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
-        let mut stream =
-            UnixStream::connect(&socket).map_err(|_| "the voice is not running".to_owned())?;
-        let bound = Some(Duration::from_secs(2));
-        let _ = stream.set_write_timeout(bound);
-        let _ = stream.set_read_timeout(bound);
-        stream
-            .write_all(b"{\"skill\":\"app\",\"listen\":true}\n")
-            .map_err(|_| "the voice did not take the ask".to_owned())?;
-        let mut answer = String::new();
-        BufReader::new(stream)
-            .read_line(&mut answer)
-            .map_err(|_| "the voice did not answer".to_owned())?;
-        let outcome: Value = serde_json::from_str(answer.trim())
-            .map_err(|_| "the voice did not answer".to_owned())?;
-        match outcome["outcome"].as_str() {
-            Some("lifted") => Ok(()),
-            _ => Err(outcome["why"]
-                .as_str()
-                .unwrap_or("the voice refused it")
-                .to_owned()),
-        }
+        let bus = self.bus.as_ref().ok_or("the lamp's bus is not here")?;
+        let ask = pai_msgs::GateMuteRequest {
+            muted: false,
+            reason: None,
+            muted_by: None,
+            by: pai_msgs::GateMuteBy::App,
+        };
+        let (name, stem) = (
+            pai_msgs::GateMuteRequest::SERVICE,
+            pai_msgs::GateMuteRequest::STEM,
+        );
+        pai_bus::service::Client::new_private(bus, name, stem, SOURCE)
+            .and_then(|mut gate| gate.call(&call_id(SOURCE), &json!(ask), ANSWERED_WITHIN))
+            .map_err(|error| format!("the lamp is still muted: {error}"))
+            .and_then(|now| match now["muted"] == true {
+                true => Err("the lamp's privacy slide is closed".to_owned()),
+                false => Ok(()),
+            })
     }
 
     fn mic(&mut self) -> Result<Mic, String> {
@@ -879,14 +853,14 @@ impl Lamp for Real {
     fn set_light(&mut self, light: &Light) -> Result<Light, String> {
         self.ring.previewing = None;
         let args = json!({ "light": light });
-        self.act(&call_id(), ActionKind::Call, "light", args)?;
+        self.act(&call_id(SOURCE), ActionKind::Call, "light", args)?;
         Ok(light.clone())
     }
 
     /// A light with a claim, renewed as the finger drags.
     fn preview_light(&mut self, light: &Light) -> Result<(), String> {
         let going = (self.ring.previewing.take()).filter(|(_, at)| at.elapsed() < PREVIEW_HOLDS);
-        let id = going.map_or_else(call_id, |(id, _)| id);
+        let id = going.map_or_else(|| call_id(SOURCE), |(id, _)| id);
         let what = if light.on {
             light.colour.as_str()
         } else {
@@ -1719,6 +1693,24 @@ mod tests {
             attachments: None,
             shutdown: None,
         };
+        // A lift is the gate's to answer: with the slide closed the lamp is muted still, and says why.
+        let muted = |muted| json!({"muted": muted, "kept": true});
+        let (service, stem) = (
+            pai_msgs::GateMuteRequest::SERVICE,
+            pai_msgs::GateMuteRequest::STEM,
+        );
+        let gate = fake(
+            &bus_root,
+            (service, stem, "gate"),
+            vec![muted(false), muted(true)],
+        );
+        assert_eq!(lamp.clear_mute(), Ok(()));
+        assert_eq!(
+            lamp.clear_mute(),
+            Err("the lamp's privacy slide is closed".into())
+        );
+        let asked = json!({"muted": false, "by": "app"});
+        assert_eq!(gate.join().unwrap(), [asked.clone(), asked]);
         // A retained backup must not supply the current lamp's settings.
         let backup = places.etc.join("lampOS");
         std::fs::create_dir_all(backup.join("setup")).unwrap();

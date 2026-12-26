@@ -1,4 +1,5 @@
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
 thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
 thought/record.rs OWN	plumbing	the body's five words that are no act of the library: how it stands (stand, fold, shift) and its head's two small turns (glance, turn away). They go to the body, every other name to pai-act, which says whether the lamp has it
+thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk that waits until somebody turns to the lamp, and its short form: the form of the model's own answer, nothing a person says
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters

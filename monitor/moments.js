@@ -160,6 +160,43 @@
     between(topic, a, b) { const arr = this.all(topic); return arr.slice(lastBefore(arr, a) + 1, lastBefore(arr, b) + 1); }
     unix(us, otherwise) { return us && this.offset != null ? us / 1000 + this.offset : otherwise; }
 
+    // The agents' jobs of agent/step, the newest first: each from its hand-over to its end, with what it did in between and
+    // how long each thing took. pai-cloud and pai-skills can't tell whose a model's or a skill's call is, so one of those is
+    // in a job only while it is the one open; with several open it is kept beside them, in `untold`.
+    jobs(t) {
+      const jobs = [], untold = [], steps = [];
+      for (const [at, b] of this.all("agent/step")) if (at <= t) steps.push(Object.assign({}, b, { at, from: at - (b.ms || 0) }));
+      const open = (engine, at) => jobs.filter(j => j.from <= at && (j.end == null || j.end >= at) && (!engine || !j.engine || j.engine === engine));
+      const job = (b, more) => { const j = Object.assign({ id: b.agent || null, task: b.task || null, engine: b.engine || null, from: b.at, end: null, outcome: null, made_for: null, did: [] }, more); jobs.push(j); return j; };
+      // A computer's job has its agent's id only once it runs: until then its task's number finds it, and with none its engine
+      const same = (j, b) => !j.task || !b.task || j.task === b.task;
+      const given = b => jobs.find(j => !j.id && j.end == null && b.task && j.task === b.task);
+      const own = b => jobs.find(j => j.id === b.agent && j.end == null && same(j, b))
+        || Object.assign(given(b) || jobs.find(j => !j.id && j.engine === b.engine && j.end == null && same(j, b)) || job(b), { id: b.agent });
+      for (const b of steps) {
+        if (b.what === "handed") job(b, { from: b.from, made_for: b.name || null, end: ["accepted", "ok"].includes(b.outcome) ? null : b.at, outcome: ["accepted", "ok"].includes(b.outcome) ? null : b.outcome });
+        else if (b.agent && b.what === "ended") {
+          // Its end may come after the stop that made it: then it is that job's word, never a new job
+          const j = jobs.find(x => x.id === b.agent && x.end == null && same(x, b)) || jobs.filter(x => x.id === b.agent && same(x, b)).pop() || Object.assign(given(b) || job(b, { from: b.from }), { id: b.agent });
+          j.end = b.at; j.outcome = b.outcome;
+        }
+        else if (b.agent) {
+          const j = own(b);
+          if (b.what === "stopped") j.did.push({ what: "stopped: " + b.name, from: b.from, ms: b.ms, good: b.outcome === "ok" });
+          else if (b.name && b.outcome === "started") j.did.push({ what: b.name, from: b.at, ms: null, good: true });
+          else for (const d of j.did) if (d.ms == null) d.ms = b.at - d.from;      // it went on to something else
+        }
+      }
+      for (const b of steps) if (!b.agent && b.what !== "handed") {
+        const its = open(["other", "tasks"].includes(b.engine) ? null : b.engine, b.from);
+        const what = b.what === "model_call" ? b.name === "search" ? "searched the web" : "asked the model" : b.what === "asked_leave" ? "asked for leave" : b.what === "skill_call" ? "called a skill" : b.what === "skill_start" ? "started a skill" : plain(b.what);
+        const d = { what, from: b.from, ms: b.ms, good: !["deny", "refused", "failed", "timeout", "unanswered"].includes(b.outcome) && !/^http_/.test(b.outcome), outcome: b.outcome };
+        if (its.length === 1) its[0].did.push(d); else untold.push(d);
+      }
+      for (const j of jobs) j.did.sort((a, b) => a.from - b.from);
+      return { jobs: jobs.sort((a, b) => b.from - a.from), untold: untold.sort((a, b) => b.from - a.from) };
+    }
+
     // What became of one act: each word of pai-act's, then how it ended
     act(id) {
       const turns = (this.turns.get(id) || []).map(([at, b]) => ({ at, turn: b.turn, why: b.why || null }));

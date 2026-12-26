@@ -13,7 +13,7 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 # After the voice (its say socket says the opt-in back), and before the eyes, so seen/opt_in, whose yes the
 # eyes count visits by, is said as they start.
-After=local-fs.target network-online.target pai-voice.service
+After=local-fs.target network-online.target pai-speak.service
 Before=pai-eyes.service
 StartLimitIntervalSec=600
 StartLimitBurst=5

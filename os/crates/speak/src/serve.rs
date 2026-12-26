@@ -15,9 +15,9 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateStop,
+    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
+    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -35,15 +35,11 @@ pub const NAME: &str = "speak";
 /// The action it serves. `voice/say` is the old voice's until this takes its place.
 pub const SAY: &str = pai_msgs::SAY_ACTION;
 const TYPE: &str = pai_msgs::SAY_TYPE;
-/// Who may ask, as the kernel names them.
+/// Who may ask, as the kernel names them: `pai-act`, for everybody who has something to say, and `pai-mind`, the words of
+/// a talk that `pai-act` has given its turn.
 const CALLERS: &[Writer] = &[
-    Writer::new("pai-control.service", "pai"),
-    Writer::new("pai-cloud.service", "pai"),
-    Writer::new("pai-body.service", "pai"),
-    Writer::new("pai-skills.service", "pai"),
-    Writer::new("pai-seen.service", "pai"),
-    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-act.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
 ];
 /// Between two looks at the sound that comes, while something is said.
 const STEP: Duration = Duration::from_millis(10);
@@ -56,6 +52,7 @@ pub struct Doors {
     pub played: Subscriber,
     pub stops: Subscriber,
     pub hold: Subscriber,
+    pub senses: Subscriber,
     pub turns: Subscriber,
     pub verdicts: Subscriber,
     pub decisions: Subscriber,
@@ -79,6 +76,12 @@ impl Doors {
                 GateStop::WRITERS,
             )?,
             hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
+            senses: bus.subscribe_from(
+                GateSenses::TOPIC,
+                NAME,
+                GateSenses::TYPE,
+                GateSenses::WRITERS,
+            )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             verdicts: bus.subscribe_from(
                 CallVerdict::TOPIC,
@@ -150,6 +153,8 @@ pub struct Serve {
     bus: Bus,
     /// Until when the newest hold and the newest turn stand, if nobody says them again.
     hold_until: Option<u64>,
+    /// Until when the gate's word that the senses are shut is good.
+    shut_until: Option<u64>,
     turn_until: Option<u64>,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
@@ -204,6 +209,7 @@ impl Serve {
             told: None,
             bus: bus.clone(),
             hold_until: None,
+            shut_until: None,
             turn_until: None,
             passed: None,
             recordings: Vec::new(),
@@ -275,6 +281,7 @@ impl Serve {
                 &doors.played,
                 &doors.stops,
                 &doors.hold,
+                &doors.senses,
                 &doors.turns,
                 &doors.verdicts,
                 &doors.decisions,
@@ -545,6 +552,15 @@ impl Serve {
         {
             self.desk.hold(None);
         }
+        for message in waiting(&mut self.doors.senses) {
+            if let Ok(senses) = message.parse::<GateSenses>() {
+                self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
+            }
+        }
+        self.shut_until.take_if(|by| *by <= monotonic_us());
+        if self.shut_until.is_some() {
+            self.desk.shut();
+        }
     }
 
     /// Who talks, and to whom. A turn that nobody renews is over, and nobody hears where no hearing is.
@@ -604,9 +620,10 @@ impl Serve {
     /// Whether it speaks, or thinks of what to say: as that changes, and once a second.
     fn says_state(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
+        let state = self.desk.state();
         let state = VoiceState {
-            state: self.desk.state(),
-            remark: self.desk.remarks(),
+            state,
+            remark: state == Voice::Speaking && self.desk.remarks(),
         };
         let again = |(told, at): (VoiceState, u64)| {
             told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3

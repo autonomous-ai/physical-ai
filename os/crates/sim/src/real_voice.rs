@@ -545,9 +545,9 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
     Ok(launch(setup, &provider, &language, Vec::new()))
 }
 
-/// The product unit's switches for what the lamp keeps (deploy/product/pai-voice.service: every `PAI_MEMORY_*` line,
-/// `PAI_SECOND_MEMORY_HITS`, `PAI_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `PAI_DESK_OWNER_HOLD`, `PAI_LAMP_LINES_OWNER`,
-/// `PAI_NIGHTLY_RETRY_ONCE`, `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` and
+/// The product unit's switches for what the lamp keeps (crates/voice/pai-voice.service: every `PAI_MEMORY_*` line,
+/// `PAI_SECOND_MEMORY_HITS`, and the memory stack's (#9390) `PAI_DESK_OWNER_HOLD`, `PAI_LAMP_LINES_OWNER`,
+/// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` and
 /// `PAI_TOLD_DATES`, with `PAI_NEXT_WEEKDAY_NEXT_WEEK`), the same values, for a virtual lamp that runs the product's own pai-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `PAI_MEMORY_SOCKET` is the one line that differs: where pai-memory's socket is here.
 /// A test below reads the unit and fails when one of these differs from it.
@@ -577,14 +577,11 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_PROFILE", "on"),
     ("PAI_MEMORY_NOTE_RICH", "on"),
     ("PAI_MEMORY_NIGHTLY", "on"),
-    ("PAI_MEMORY_NIGHTLY_PATTERNS", "on"),
-    ("PAI_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("PAI_MEMORY_TIERS", "shadow"),
     ("PAI_MEMORY_SEMANTIC", "on"),
     ("PAI_MEMORY_WEEKLY_CHAPTERS", "on"),
     ("PAI_DESK_OWNER_HOLD", "on"),
     ("PAI_LAMP_LINES_OWNER", "on"),
-    ("PAI_NIGHTLY_RETRY_ONCE", "on"),
     ("PAI_REFUSED_KEEP_KEEPS_EXCHANGE", "on"),
     ("PAI_MEMORY_OBSERVE_FOLDS", "on"),
     ("PAI_MEMORY_DONE_YES_AGAIN", "on"),
@@ -593,8 +590,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_ROLE", "on"),
     ("PAI_MEMORY_HITS_TOLD", "on"),
     ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
-    ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
-    ("PAI_NIGHTLY_ANY_QUIET", "on"),
     ("PAI_MEMORY_HITS_MEANING", "on"),
 ];
 
@@ -610,7 +605,7 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
     set
 }
 
-/// The product unit's switches for handing work to the lamp's agent by voice (deploy/product/pai-voice.service: the `PAI_TASKS_*` lines that do not need Harness's own
+/// The product unit's switches for handing work to the lamp's agent by voice (crates/voice/pai-voice.service: the `PAI_TASKS_*` lines that do not need Harness's own
 /// sign-in or status), the same values, for a virtual lamp whose real pai-tasks serves `DIR/tasks` (`--tasks-outside`). `PAI_TASKS_DIR` (the
 /// folder of pai-tasks' sockets) and `PAI_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
 /// A test below reads the unit and fails when one of these differs from it.
@@ -639,7 +634,7 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
     ]
 }
 
-/// The switches of the product unit's voice for timers and reminders (deploy/product/pai-voice.service), the same values; a test reads the unit.
+/// The switches of the product unit's voice for timers and reminders (crates/voice/pai-voice.service), the same values; a test reads the unit.
 const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
     ("PAI_SCHEDULE_TOOLS", "on"),
     ("PAI_TIMER_ASKS_HOW_LONG", "on"),
@@ -687,7 +682,7 @@ pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
     ]
 }
 
-/// The product unit's switches for the voice's hearing of a call, by name: each is set as `deploy/product/pai-voice.service` has it, and one the unit no longer
+/// The product unit's switches for the voice's hearing of a call, by name: each is set as `crates/voice/pai-voice.service` has it, and one the unit no longer
 /// has (its behaviour always on) is not set. They matter only when pai-name says `name/heard`, `name/rising` and `name/near` on the bus, which the virtual lamp
 /// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
 const NAME_SWITCHES: &[&str] = &[
@@ -723,7 +718,7 @@ fn unit_environment(unit: &str) -> impl Iterator<Item = (&str, &str)> {
 
 /// How the real voice hears a call as a lamp's does: the product unit's own lines for [`NAME_SWITCHES`].
 pub fn name_environment() -> Vec<(String, String)> {
-    unit_environment(include_str!("../../../deploy/product/pai-voice.service"))
+    unit_environment(include_str!("../../../crates/voice/pai-voice.service"))
         .filter(|(name, _)| NAME_SWITCHES.contains(name))
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect()
@@ -742,7 +737,7 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             setup.bus_root.display().to_string(),
         ),
         ("PAI_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
-        // The stall ride-outs the product unit sets (`deploy/product/pai-voice.service`): a virtual lamp runs the voice as a lamp
+        // The stall ride-outs the product unit sets (`crates/voice/pai-voice.service`): a virtual lamp runs the voice as a lamp
         // does. Without them a stall of the whole voice over 50 ms (a loaded laptop, as lamp-06c1's SD flush) lapses the privacy
         // lease and ends the voice with "privacy switch unreadable"; with them it is ridden (privacy_gap.rs).
         ("PAI_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
@@ -779,7 +774,7 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             "--speaker-device".to_owned(),
             setup.speaker.to_owned(),
             // The reference (what the speaker plays, for the echo canceller) follows the capture clock, as both product units
-            // pass it (`deploy/product/pai-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
+            // pass it (`crates/voice/pai-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
             // two clocks here too, and on the default fixed margin their drift ends the voice with `ReferenceBacklog` or
             // `ReferenceLate` within a minute (seen on pai-sim: ~56 s).
             // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
@@ -2006,10 +2001,10 @@ mod tests {
     }
 
     /// A virtual lamp runs the voice the way a lamp does for these keys: the stall ride-outs and the duplex turn-taking with bounded
-    /// reference recovery are the product unit's own lines (`deploy/product/pai-voice.service`), read here so the two cannot part.
+    /// reference recovery are the product unit's own lines (`crates/voice/pai-voice.service`), read here so the two cannot part.
     #[test]
     fn the_voice_gets_the_product_units_stall_rides_and_recovery() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         let dir = folder("unit-parity");
         let run = runtime("unit-parity-runtime");
         let home = key_home(&dir, Some(run.as_os_str()));
@@ -3718,7 +3713,7 @@ mod tests {
 
     #[test]
     fn the_memory_switches_are_the_product_units_lines() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         let product: Vec<(&str, &str)> = unit
             .lines()
             .filter_map(|line| line.strip_prefix("Environment="))
@@ -3729,11 +3724,9 @@ mod tests {
                         "PAI_SECOND_MEMORY_HITS",
                         "PAI_DESK_OWNER_HOLD",
                         "PAI_LAMP_LINES_OWNER",
-                        "PAI_NIGHTLY_RETRY_ONCE",
                         "PAI_REFUSED_KEEP_KEEPS_EXCHANGE",
                         "PAI_TOLD_DATES",
                         "PAI_NEXT_WEEKDAY_NEXT_WEEK",
-                        "PAI_NIGHTLY_ANY_QUIET",
                     ]
                     .contains(name)
             })
@@ -3754,7 +3747,7 @@ mod tests {
     /// Virtual = real: the voice's call switches are the product unit's own lines, and a call switch the unit gains is not left out unseen.
     #[test]
     fn the_voices_call_switches_are_the_product_units_and_the_unit_gains_none_unseen() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         let set = name_environment();
         assert!(set.contains(&("PAI_SIMPLE_CALL".to_owned(), "on".to_owned())));
         for (key, _) in unit_environment(unit).filter(|(key, _)| {
@@ -3771,7 +3764,7 @@ mod tests {
 
     #[test]
     fn the_say_service_is_on_and_its_socket_is_the_lamp_s() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         assert!(
             unit.lines().any(|line| line == "Environment=PAI_SAY=on"),
             "the product unit's line"
@@ -3794,7 +3787,7 @@ mod tests {
 
     #[test]
     fn the_built_in_skills_are_offered_through_the_product_units_switch_and_folder() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         assert!(
             unit.lines()
                 .any(|line| line == "Environment=PAI_USE_SKILL=on"),
@@ -3811,7 +3804,7 @@ mod tests {
 
     #[test]
     fn the_schedule_switches_are_the_product_units_lines() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         for (name, value) in SCHEDULE_SWITCHES {
             assert!(
                 unit.lines()
@@ -3828,7 +3821,7 @@ mod tests {
 
     #[test]
     fn the_tasks_switches_are_the_product_units_lines() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         for (name, value) in TASKS_SWITCHES {
             assert!(
                 unit.lines().any(|line| line

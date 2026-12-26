@@ -736,6 +736,7 @@ fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
         start_us: now,
         end_us: now + 1_000_000,
         level: 0.5,
+        coming: Vec::new(),
         ended: None,
     };
     played.publish_json(monotonic_us(), &sounds).unwrap();

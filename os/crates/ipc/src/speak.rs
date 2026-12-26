@@ -30,6 +30,19 @@ pub struct Line<'a> {
     pub waits: Duration,
     /// Before every other line that waits: the lamp's last words.
     pub first: bool,
+    /// Said in this voice (`chosen_voice`), in place of the lamp's own: somebody listens to one before they choose it.
+    pub voice: Option<&'a str>,
+}
+
+/// What an asker makes of its line meanwhile ([`follow`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    /// It goes on.
+    Goes,
+    /// It is taken back. Its end comes all the same.
+    Back,
+    /// How it ends isn't needed any more.
+    Enough,
 }
 
 /// How an ask ended.
@@ -81,6 +94,9 @@ impl Line<'_> {
         if self.first {
             args.insert(ActRequest::PRIORITY.to_owned(), json!(Priority::Safety));
         }
+        if let Some(voice) = self.voice {
+            args.insert(ActRequest::VOICE.to_owned(), json!(voice));
+        }
         let piece = match self.says {
             Says::Words(words) => Some(TalkPiece {
                 talk: id.to_owned(),
@@ -97,32 +113,7 @@ impl Line<'_> {
                 None
             }
         };
-        let request = ActRequest {
-            id: id.to_owned(),
-            at_us: now_us.max(1),
-            cause: None,
-            asked_by: None,
-            from: ActFrom::Part,
-            action: StepAction {
-                kind: ActionKind::Talk,
-                what: "say".to_owned(),
-                answers: None,
-                args,
-            },
-            when: None,
-            forgot_us: None,
-            drawn: None,
-            work: None,
-            piece,
-            said_us: None,
-            caller: None,
-            task: None,
-            withheld: None,
-        };
-        let bad =
-            |invalid: pai_msgs::Invalid| io::Error::new(io::ErrorKind::InvalidInput, invalid.0);
-        request.check().map_err(bad)?;
-        Ok(request)
+        request(id, ActionKind::Talk, "say", args, piece)
     }
 
     /// Asked under `id` by the program `asker`: why `pai-act` or the voice doesn't take it, if they don't.
@@ -133,20 +124,86 @@ impl Line<'_> {
         id: &str,
         within: Duration,
     ) -> io::Result<Result<(), String>> {
-        let ask = json!(self.asked(id)?);
-        let mut act = Client::new_private(bus, ActAskReply::SERVICE, ActAskReply::STEM, asker)?;
-        let answer = act.call(id, &ask, within)?;
-        let answer: ActAskReply = serde_json::from_value(answer)?;
-        Ok(match answer.turn.as_str() {
-            "refused" => Err(answer.why.unwrap_or_default()),
-            _ => Ok(()),
-        })
+        asked_of_act(bus, asker, &self.asked(id)?, within)
     }
+
+    /// Takes the ask `of` back.
+    fn back(&self, bus: &Bus, asker: &str, of: &str) -> io::Result<Result<(), String>> {
+        let args = std::collections::BTreeMap::from([(
+            ActRequest::SOURCE.to_owned(),
+            json!(format!("part:{}", self.part)),
+        )]);
+        let id = crate::actions_call::call_id(asker);
+        let back = request(&id, ActionKind::Withdraw, of, args, None)?;
+        asked_of_act(bus, asker, &back, ANSWERS_WITHIN)
+    }
+}
+
+fn request(
+    id: &str,
+    kind: ActionKind,
+    what: &str,
+    args: std::collections::BTreeMap<String, serde_json::Value>,
+    piece: Option<TalkPiece>,
+) -> io::Result<ActRequest> {
+    let request = ActRequest {
+        id: id.to_owned(),
+        at_us: crate::monotonic_us().max(1),
+        cause: None,
+        asked_by: None,
+        from: ActFrom::Part,
+        action: StepAction {
+            kind,
+            what: what.to_owned(),
+            answers: None,
+            args,
+        },
+        when: None,
+        forgot_us: None,
+        drawn: None,
+        work: None,
+        piece,
+        said_us: None,
+        caller: None,
+        task: None,
+        withheld: None,
+    };
+    let bad = |invalid: pai_msgs::Invalid| io::Error::new(io::ErrorKind::InvalidInput, invalid.0);
+    request.check().map_err(bad)?;
+    Ok(request)
+}
+
+/// Whether `pai-act` takes it, or why not.
+fn asked_of_act(
+    bus: &Bus,
+    asker: &str,
+    request: &ActRequest,
+    within: Duration,
+) -> io::Result<Result<(), String>> {
+    let mut act = Client::new_private(bus, ActAskReply::SERVICE, ActAskReply::STEM, asker)?;
+    let answer = act.call(&request.id, &json!(request), within)?;
+    let answer: ActAskReply = serde_json::from_value(answer)?;
+    Ok(match answer.turn.as_str() {
+        "refused" => Err(answer.why.unwrap_or_default()),
+        _ => Ok(()),
+    })
 }
 
 /// `line`, asked by the program `asker`, and its end. Whoever stops waiting at `until` ends nothing: what was taken is
 /// said all the same. An error: nobody is known to have it.
 pub fn ask(bus: &Bus, asker: &str, line: &Line, until: Instant) -> io::Result<Ended> {
+    follow(bus, asker, line, until, |_| Look::Goes)
+}
+
+/// [`ask`] by one that looks after its line: `look` is asked again and again what becomes of it, and is told whether it
+/// has begun.
+pub fn follow(
+    bus: &Bus,
+    asker: &str,
+    line: &Line,
+    until: Instant,
+    mut look: impl FnMut(bool) -> Look,
+) -> io::Result<Ended> {
     // Both are read from before the ask: neither can come unheard.
     let mut ends = bus.subscribe_typed(RobotOutcome::TOPIC, asker, RobotOutcome::TYPE)?;
     let mut goes = bus.subscribe_typed(ActProgress::TOPIC, asker, ActProgress::TYPE)?;
@@ -158,7 +215,7 @@ pub fn ask(bus: &Bus, asker: &str, line: &Line, until: Instant) -> io::Result<En
     if let Err(why) = line.sent(bus, asker, &id, within)? {
         return Ok(Ended::of(false, "refused", Some(why)));
     }
-    let mut begun = false;
+    let (mut begun, mut taken_back) = (false, false);
     loop {
         // Its end is looked at first: a start told before it is read below all the same.
         let end = ends
@@ -175,6 +232,15 @@ pub fn ask(bus: &Bus, asker: &str, line: &Line, until: Instant) -> io::Result<En
                 (_, Some("late" | "expired")) => Ended::of(begun, "expired", None),
                 _ => Ended::of(begun, "dropped", end.why),
             });
+        }
+        match look(begun) {
+            Look::Enough => return Ok(Ended::of(begun, Ended::NOT_YET, None)),
+            Look::Back if !std::mem::replace(&mut taken_back, true) => {
+                if let Err(why) = line.back(bus, asker, &id)? {
+                    eprintln!("{asker}: its line isn't taken back: {why}");
+                }
+            }
+            Look::Goes | Look::Back => {}
         }
         if Instant::now() >= until {
             return Ok(Ended::of(begun, Ended::NOT_YET, None));
@@ -280,6 +346,7 @@ mod tests {
             says,
             waits: Duration::from_secs(9),
             first,
+            voice: None,
         };
         let words = line(Says::Words("Hi."), true);
         let asks = |line: &Line| ask(&bus, "setup", line, Instant::now() + Duration::from_secs(5));
@@ -291,6 +358,8 @@ mod tests {
             "refused:busy",
             "user_interrupted",
             "spoken",
+            "held",
+            "held",
         ]
         .into_iter();
         let asked = fake_act(&bus, "pai-setup-wifi@.service", move |_| {
@@ -314,6 +383,21 @@ mod tests {
             "dropped (user_interrupted)"
         );
         assert_eq!(leave(&bus, "setup", &words).unwrap(), Ok(()));
+        // The refused one, the one cut and the one left: in the lamp's own voice.
+        for _ in 0..3 {
+            assert_eq!(asked.recv().unwrap().voice(), None);
+        }
+        // Taken back while it waits, and one whose end nobody waits for.
+        let until = Instant::now() + Duration::from_secs(5);
+        let in_hers = Line {
+            voice: Some("Sarah"),
+            ..line(Says::Words("Hi."), false)
+        };
+        let back = follow(&bus, "setup", &in_hers, until, |_| Look::Back);
+        assert_eq!(back.unwrap().to_string(), "dropped (withdrawn)");
+        assert_eq!(asked.recv().unwrap().voice(), Some("Sarah"));
+        let enough = follow(&bus, "setup", &in_hers, until, |_| Look::Enough);
+        assert_eq!(enough.unwrap(), Ended::of(false, Ended::NOT_YET, None));
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -1,0 +1,22 @@
+[
+  {"kind": "known", "ask": "How many bones does a person have?"},
+  {"kind": "known", "ask": "What is the tallest mountain in the world?"},
+  {"kind": "known", "ask": "What's the capital of Australia?"},
+  {"kind": "known", "ask": "How many legs does a spider have?"},
+  {"kind": "known", "ask": "Who wrote Romeo and Juliet?"},
+  {"kind": "known", "ask": "How far is the moon?"},
+  {"kind": "known", "ask": "What's the boiling point of water?"},
+  {"kind": "known", "ask": "Which planet is the biggest?"},
+  {"kind": "known", "ask": "How many continents are there?"},
+  {"kind": "known", "ask": "Who painted the Mona Lisa?"},
+  {"kind": "known", "ask": "What's the longest river in the world?"},
+  {"kind": "known", "ask": "When did the Second World War end?"},
+  {"kind": "known", "ask": "How many days are in a leap year?"},
+  {"kind": "known", "ask": "What do bees make?"},
+  {"kind": "known", "ask": "Why is the sky blue?"},
+  {"kind": "known", "ask": "Who was the first person on the moon?"},
+  {"kind": "known", "ask": "How many strings does a guitar have?"},
+  {"kind": "known", "ask": "What's seven times eight?"},
+  {"kind": "known", "ask": "What language do they speak in Brazil?"},
+  {"kind": "known", "ask": "How fast does light travel?"}
+]

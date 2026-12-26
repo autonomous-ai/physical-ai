@@ -729,6 +729,7 @@ impl SayService {
             says: Says::Words(setup_lines::in_language(text, &self.language)),
             waits: KEPT_FOR,
             first: false,
+            voice: None,
         };
         match self.asked(|bus| speak::leave(bus, SOURCE, &line)) {
             Ok(Ok(())) => {}
@@ -769,6 +770,7 @@ impl SayService {
             says,
             waits: KEPT_FOR,
             first: false,
+            voice: None,
         };
         let until = std::time::Instant::now() + within;
         let why = match self.asked(|bus| speak::ask(bus, SOURCE, &line, until)) {
@@ -787,6 +789,7 @@ impl SayService {
             says: Says::Words(setup_lines::in_language(line, &self.language)),
             waits: within,
             first: true,
+            voice: None,
         };
         let until = std::time::Instant::now() + within;
         let ended = self

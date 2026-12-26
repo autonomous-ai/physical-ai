@@ -7374,8 +7374,8 @@ của pai-voice (`/pai.slice/pai-voice.slice/pai-voice.service`,
   đây: giọng nói tự giữ các lượt của nó theo quyền riêng tư.
 
 Mỗi `call` từ một bên không phải giọng nói (lệnh `pai-tasks skill call` của
-một brain) được báo trên `brain/calls` sau khi đã trả lời (#10724 bước 4,
-`skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
+một brain) là một bước của việc nó đang làm, được báo trên `agent/step` sau khi đã
+trả lời (`skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
 `other`), `ok`, `refused` (lệnh gọi bị từ chối, hoặc công cụ đã chạy và trả
 về lỗi), `timeout` hoặc `failed`, số byte vào và ra và số
 mili giây; không bao giờ có tên công cụ, tham số hay câu trả lời. Một hàng đợi
@@ -8428,12 +8428,9 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát c
 và vì sao, #7757), `voice/exchange` (trao đổi của một lượt với model: các
 tool theo thứ tự gọi và thời gian từng chặng, #9211),
 `tasks/engines` (độ sẵn sàng của các engine, trạng thái brain của chủ,
-#10724) cùng các bản sao của bộ não `brain/turn`, `brain/reply` và
-`brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
-năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
-những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
-các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`),
-`brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào; từ ngày
+#10724) cùng `agent/step` (một việc của agent làm những gì; chính `do.task` của một kỹ
+năng tạo ra các bước đó, nên kỹ năng bị chúng kích sẽ bị chính lượt chạy của
+mình kích), `humans/seems` (khuôn mặt gần trông thế nào; từ ngày
 24/12/2026 không còn phần nào gửi ra nữa, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
 chính đèn đọc, ở lại trên đèn, #10529), `world/doing` (cùng loại đó, do thế giới
 của Brain v3 chuyển riêng cho mind, contract 0.5), `voice/level` (người đang

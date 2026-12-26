@@ -1248,22 +1248,18 @@ impl Senses for BusSenses {
     }
 
     /// Asked anew at every line, so a forget is gone from the very next one.
-    fn learned(&self) -> Vec<String> {
+    fn learned(&self, person: &str) -> Vec<String> {
         use pai_msgs::memory_page::{Page, SERVICE, TYPE};
-        let Ok(mut held) = self.page.lock() else {
-            return Vec::new();
-        };
-        if held.is_none() {
-            *held = self.memory(SERVICE, TYPE).ok();
+        let page = Page::LearnedOf(person.to_owned());
+        let reply = lent(
+            &self.page,
+            || self.memory(SERVICE, TYPE),
+            |client| client.call(&crate::new_id("learned"), &page.ask(), RECALL_LIMIT),
+        );
+        match reply {
+            Some(Ok(reply)) => learned_lines(&reply),
+            _ => Vec::new(),
         }
-        let Some(client) = held.as_mut() else {
-            return Vec::new();
-        };
-        let id = crate::new_id("learned");
-        client
-            .call(&id, &json!({"page": Page::Learned.name()}), RECALL_LIMIT)
-            .map(|reply| learned_lines(&reply))
-            .unwrap_or_default()
     }
 
     fn own_lines(&self) -> Vec<crate::Own> {

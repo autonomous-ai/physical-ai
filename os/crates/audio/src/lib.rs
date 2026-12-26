@@ -24,7 +24,6 @@ pub mod ownership;
 pub mod pcm;
 #[cfg(unix)]
 mod pcm_types;
-pub mod place;
 pub mod playout;
 pub mod process_wav;
 pub mod qualification;
@@ -32,6 +31,7 @@ pub mod qualification;
 pub mod replay;
 #[cfg(unix)]
 pub mod soft_pcm;
+pub mod speaker_check;
 pub mod steady;
 #[cfg(unix)]
 pub mod testing;

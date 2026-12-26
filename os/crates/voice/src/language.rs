@@ -565,7 +565,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
     ),
     // A seated lamp's one line, sent by pai-body as exact words (#7281).
     (
-        pai_body::seat_say::RESTS,
+        "I'm a bit warm, so I'll rest a little while.",
         [
             "Mình hơi nóng, nên mình nghỉ một lúc nhé.",
             "ちょっと熱くなっちゃった。少し休むね。",
@@ -577,7 +577,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        pai_body::seat_say::WAITS,
+        "I need a rest. Hold my head a second when you'd like me up.",
         [
             "Mình cần nghỉ một chút. Khi nào muốn mình dậy, giữ đầu mình một giây nhé.",
             "ちょっと休ませてね。起きてほしいときは、頭を1秒おさえてね。",
@@ -1372,8 +1372,10 @@ mod tests {
         ));
         assert!(is_fixed("Hehe, that tickles."));
         // A seated lamp's lines (#7281).
-        assert!(is_fixed(pai_body::seat_say::RESTS));
-        assert!(is_fixed(pai_body::seat_say::WAITS));
+        assert!(is_fixed("I'm a bit warm, so I'll rest a little while."));
+        assert!(is_fixed(
+            "I need a rest. Hold my head a second when you'd like me up."
+        ));
         assert!(!is_fixed("My pairing check is 3 F 9 A, 0 B 2 C."));
         assert!(!is_fixed("Two new mails, from the bakery."));
     }

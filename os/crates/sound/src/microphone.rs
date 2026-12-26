@@ -4,6 +4,7 @@ use crate::{
     AGAIN, log,
     reference::{FromCard, Reference},
 };
+use pai_audio::evidence::EchoEvidence;
 use pai_audio::{
     CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, Result,
     capture::CaptureConfig,
@@ -53,6 +54,8 @@ pub struct Block {
     pub over_voice: CaptureBlock,
     /// Whether what is left in it is the lamp's own sound. None: not known, so nobody can say that a person spoke.
     pub own: Option<bool>,
+    /// What the canceller made of it. None: it wasn't in it.
+    pub echo: Option<EchoEvidence>,
     /// The sound before it is not the block before it: the microphone was closed, or lost some.
     pub begins: bool,
 }
@@ -140,9 +143,7 @@ pub fn run<D: CaptureDevice>(
     counts: &Counts,
     stop: &AtomicBool,
 ) -> Result<()> {
-    // Microphone 2 jumps, and the canceller needs its echo in one place.
-    let mut echo =
-        EchoProcessor::with_reference(false, pai_audio::Reference::Steady).with_over_voice();
+    let mut echo = EchoProcessor::new(false).with_over_voice();
     let mut reference = Reference::default();
     let mut microphone: Option<Microphone<D>> = None;
     let mut tried: Option<Instant> = None;
@@ -216,6 +217,7 @@ pub fn run<D: CaptureDevice>(
                     sound,
                     over_voice: echo.over_voice().copied().unwrap_or(sound),
                     own: echo.whose(),
+                    echo: echo.evidence(),
                     begins: false,
                 }
             }
@@ -226,6 +228,7 @@ pub fn run<D: CaptureDevice>(
                     sound: raw,
                     over_voice: raw,
                     own: reference.silent(at_us).then_some(false),
+                    echo: None,
                     begins: false,
                 }
             }

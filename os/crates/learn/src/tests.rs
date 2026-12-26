@@ -38,3 +38,15 @@ fn somebody_is_heard_once_for_each_new_line() {
     // The lamp started again, and the count with it.
     assert!(heard.hears(&world(1, &[(1, Line)])));
 }
+
+/// A dropped picture costs no line if the next picture still carries it, even when
+/// the latest event in that picture is something else.
+#[test]
+fn a_line_in_a_skipped_picture_still_breaks_the_quiet_once() {
+    use WorldEventKind::{Heard as Line, Left};
+    let mut heard = Heard::default();
+    assert!(!heard.hears(&world(1, &[(1, Line)])));
+    let after_gap = world(3, &[(1, Line), (2, Line), (3, Left)]);
+    assert!(heard.hears(&after_gap));
+    assert!(!heard.hears(&after_gap));
+}

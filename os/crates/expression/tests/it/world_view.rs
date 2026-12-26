@@ -99,7 +99,7 @@ fn what_happened_is_given_once_however_often_the_picture_is_said() {
     assert!(given(&mut world, 1_000_000, json!({})).is_empty());
     let happened = json!({
         "faces": { "at_us": 1_900_000, "faces": [], "age_ms": 80 },
-        "name": { "began_us": 1_200_000, "at_us": 1_900_000, "sure": true },
+        "name": { "began_us": 1_200_000, "at_us": 1_900_000, "sure_percent": 96 },
         "sudden": { "at_us": 1_900_000, "peak_db": -20.0, "floor_db": -50.0,
                     "loud_ms": 40, "short": true, "ago_ms": 60 },
         "own_light": { "on": true, "colour": "warm", "level": 3 },
@@ -126,14 +126,14 @@ fn what_happened_is_given_once_however_often_the_picture_is_said() {
 }
 
 /// What the first picture holds happened before this program began, and wakes
-/// nothing; the eyes' look and the person's light hold still. The name's first
-/// sign is not the name.
+/// nothing; the eyes' look and the person's light hold still. A hearing is the
+/// lamp's name once, at the moment it is sure.
 #[test]
-fn what_happened_before_the_first_picture_is_over_and_a_first_sign_is_no_name() {
+fn what_happened_before_the_first_picture_is_over_and_each_hearing_is_its_name_once() {
     let mut world = WorldIn::default();
     let old = json!({
         "faces": { "at_us": 900_000, "faces": [] },
-        "name": { "began_us": 200_000, "at_us": 900_000, "sure": true },
+        "name": { "began_us": 200_000, "at_us": 900_000, "sure_percent": 96 },
         "own_light": { "on": true, "colour": "warm", "level": 3 },
         "turn": { "line": "l1", "state": "ended", "since_us": 900_000 },
     });
@@ -142,8 +142,24 @@ fn what_happened_before_the_first_picture_is_over_and_a_first_sign_is_no_name() 
         .map(Input::topic)
         .collect();
     assert_eq!(topics, ["humans/faces/tracked", "light/command"]);
-    let rising = json!({ "name": { "began_us": 1_900_000, "at_us": 2_000_000, "sure": false } });
-    assert!(given(&mut world, 2_000_000, rising).is_empty());
+    let mut hearing = |at_us: u64, which: u64, sure: u8, rising: bool| {
+        let name = json!({ "hearing": which, "began_us": 1_900_000, "at_us": at_us, "sure_percent": sure, "rising": rising });
+        given(&mut world, at_us, json!({ "name": name })).len()
+    };
+    // The last word of the third never comes: pai-name began again, and the next is a call too.
+    let told = [
+        (2_000_000, 1, 62, true, 0),
+        (2_080_000, 1, 91, true, 1),
+        (2_160_000, 1, 97, true, 0),
+        (2_900_000, 1, 97, false, 0),
+        (4_000_000, 2, 80, false, 0),
+        (5_000_000, 3, 95, true, 1),
+        (6_000_000, 4, 70, true, 0),
+        (6_080_000, 4, 92, true, 1),
+    ];
+    for (at_us, which, sure, rising, calls) in told {
+        assert_eq!(hearing(at_us, which, sure, rising), calls, "{at_us}");
+    }
 }
 
 /// A line being said and the voice's mute go on: given with every picture, and

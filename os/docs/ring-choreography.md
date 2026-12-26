@@ -668,7 +668,7 @@ the unplug picture come first.
   it. A look is drawn only over a ring that painted its rest the frame
   before, and only after the round's end (`last.at_unix_ms`, which every
   saying of the end carries, read back after lamp-update's own restart
-  too) is kept in `/var/lib/pai/voice/update-cue`
+  too) is kept in `/var/lib/pai/light/update-cue`
   (`{"ended_at_unix_ms": N}`, written beside and renamed, by the reading
   thread, never the ring's loop). A voice started after it reads the file
   and draws nothing for that end. A file that can't be written is said in
@@ -754,7 +754,7 @@ lamp, so the voice's ring worker is again the only writer.
 
 ### The waking face (#1681)
 
-From power-on until the voice takes the ring, nothing else of a set-up lamp
+From power-on until `pai-light` takes the ring, nothing else of a set-up lamp
 lights it, often for a quarter of a minute, and a dark lamp reads as a
 broken one. So `pai-setup wake`
 (`pai-waking.service`, early at boot, only once setup's marker exists)
@@ -762,20 +762,24 @@ lights it as a creature waking: the asleep face's warm glow at the bottom
 opens slowly up the ring, as an eye opens, over 20 s, and breathes every
 6 s, never dark at the low of a breath; the bottom stays the brightest,
 and no channel is above 24. It is lit from its first frame and fades the
-rest of the way in over 1.5 s. If no voice has asked for the ring within
+rest of the way in over 1.5 s. If `pai-light` hasn't asked for the ring within
 5 minutes, it turns pale and grey over the whole ring over 3 s and
-breathes every 10 s, and stays so, still ready to be asked: a voice that
-never started. No spinner and no blink.
+breathes every 10 s, and stays so, still ready to be asked: a lamp that
+never came up. No spinner and no blink.
 
-It comes with every start of the voice, not only at power-on (#2848):
-`pai-voice.service` wants it and starts after it, so the app's Restart, an
-update round's start of the voice and a crash restart each open the ring
-like an eye again before the voice asks for it. A face still up is not
-started twice. It is outside `pai.target` and never restarted, so a stop
-of the voice leaves it alone. A voice that crash-loops shows the face at
-each try, which reads as a lamp trying to wake. Checked in a systemd 252
-container on 29 Oct (a crash restart twice, `systemctl restart
-pai.target`, `systemctl restart pai-voice.service`); not yet on a lamp.
+It comes with every start of `pai-light`, not only at power-on (#2848):
+`pai-light.service` wants it and starts after it, so the app's Restart, an
+update round's start and a crash each open the ring like an eye again before
+`pai-light` asks for it. A face still up is not started twice. It is outside
+`pai.target` and never restarted, so a stop of `pai-light` leaves it alone. A
+`pai-light` that falls again and again shows the face at each try, which reads
+as a lamp trying to wake.
+
+Its unit is `Type=exec`: systemd calls it started once its folder,
+`/run/pai-waking`, is there. `pai-light` sees of `/run` only what its unit
+shows it as it starts. Without that folder it could not ask for the ring, and
+the ring would stay with the waking face. `os/tools/ring-check` starts both
+again 20 times, with the real units.
 
 It writes through `pai_ring::waking::WakingRing`, the third writer that
 needs no permit: it can show only that face and black. The ring opens with

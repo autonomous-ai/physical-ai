@@ -10,6 +10,7 @@ pub mod microphone;
 pub mod player;
 pub mod reference;
 pub mod serve;
+pub mod speaker_check;
 pub mod virtual_lamp;
 pub mod volume;
 

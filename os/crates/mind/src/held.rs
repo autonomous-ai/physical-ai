@@ -215,6 +215,18 @@ impl Held {
         }
     }
 
+    /// What was told as not done yet ([`Held::not_done`]) is done now.
+    pub fn done(&self, line: &str, id: &str) {
+        if let Ok(mut asked) = self.asked.lock() {
+            let of_line = asked.iter_mut().filter(|asked| asked.line == line);
+            for act in of_line.flat_map(|asked| &mut asked.acts) {
+                if act.id == id {
+                    (act.not_done, act.answer) = (None, None);
+                }
+            }
+        }
+    }
+
     /// The calls whose actor answered in words that they weren't done, as the last lines have them,
     /// until the same function is called again: "They haven't told you their name. Ask for it" is
     /// still open when they say it, and told only what was said, the talker said "Got it!" and kept

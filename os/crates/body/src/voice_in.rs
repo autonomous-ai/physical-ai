@@ -91,7 +91,7 @@ mod tests {
     /// The writer is the unit as it is installed, by the user it runs as.
     #[test]
     fn the_program_that_speaks_is_named_as_its_unit_has_it() {
-        let unit = include_str!("../../speak/pai-speak.service");
+        let unit = include_str!("../../../deploy/product/pai-speak.service");
         let user = unit.lines().find_map(|line| line.strip_prefix("User="));
         let speaks = WRITERS.iter().find(|w| w.unit == "pai-speak.service");
         assert_eq!(speaks.map(|w| w.user), user);

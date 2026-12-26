@@ -5,7 +5,7 @@
 //! one JSON protocol: it subscribes to events, reads state, takes a lease on
 //! the parts it wants to drive, and asks for actions. Each action goes to the
 //! part that already does it (the body's sockets, the ring's light requests,
-//! the voice's say socket) and is held to that part's own limits; nothing
+//! the voice and the hearing on the bus) and is held to that part's own limits; nothing
 //! here can raise them.
 //!
 //! This first piece is the protocol's types and checks ([`protocol`]), who
@@ -36,6 +36,7 @@ pub mod build;
 pub mod camera;
 pub mod camera_topic;
 pub mod cert;
+pub mod computers_mute;
 pub mod feelings;
 pub mod hands;
 pub mod journal;

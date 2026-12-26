@@ -1,0 +1,17 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "is on friday", "first_ms": 400, "say": "A picnic on Friday, lovely."},
+    {"when": "forget everything about me", "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {}}]},
+    {"role": "tool", "first_ms": 300, "say": "All of it, for good?"},
+    {"when": "what time is it", "first_ms": 400, "say": "It's ten."},
+    {"when": "yes to that", "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {"yes": true}}]},
+    {"role": "tool", "first_ms": 300, "say": "Do you want me to forget everything?"},
+    {"when": "forget all you know", "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {}}]},
+    {"role": "tool", "first_ms": 300, "say": "All of it, for good?"},
+    {"when": "yes, do it", "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {"yes": true}}]},
+    {"when": "they said:", "first_ms": 300, "say": "Yes"},
+    {"role": "tool", "first_ms": 300, "say": "It's all gone. I still know your face."},
+    {"again": true, "first_ms": 300, "say": "Nothing I still have."}
+  ]
+}

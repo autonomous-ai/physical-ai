@@ -41,24 +41,11 @@ pub fn switched_on(value: Option<&str>) -> bool {
 
 /// How the lamp's parts are stopped: as the reset's plan stops them, each
 /// part named and each read back stopped ([`crate::reset::stop_and_wait`]).
-/// Stopped on its own before the rest (#3697): the voice reads the privacy
-/// switch from pai-controls, which `pai.target` stopped first while
-/// controls started after the voice; the product's voice is now after
-/// Controls, and this stays for a lamp whose units are older. A voice that
-/// loses the switch while it stops
-/// counts it a fault, and its restart guard keeps the lamp muted at the
-/// next power-on: lamp-52e6, 27 Oct, after each shutdown.
-/// The path that starts `pai.target` once the lamp is set up stops with
-/// it: left on, it started the target, and with it the voice, again while
-/// the shutdown was stopping it (lamp-52e6, 28 Oct 06:28: the voice back for
-/// 6 s between the two stops; the Reviewer-lead on #3713). A dry run starts
-/// it again with the rest of what it stopped.
-pub const VOICE_FIRST: [&str; 4] = [
-    "/usr/bin/systemctl",
-    "stop",
-    "pai-setup-done.path",
-    "pai-voice.service",
-];
+/// The path that starts `pai.target` once the lamp is set up stops first:
+/// left on, it started the target again while the shutdown was stopping it
+/// (lamp-52e6, 28 Oct 06:28; the Reviewer-lead on #3713). A dry run starts it
+/// again with the rest of what it stopped.
+pub const TARGET_PATH_FIRST: [&str; 3] = ["/usr/bin/systemctl", "stop", "pai-setup-done.path"];
 
 pub const STOP: [&str; 3] = ["/usr/bin/systemctl", "stop", "pai.target"];
 
@@ -571,13 +558,14 @@ mod tests {
         }
     }
 
-    /// The set-up path stops with the voice, before the target, so nothing
-    /// starts the target again under the shutdown.
+    /// The set-up path stops before the target, so nothing starts the target
+    /// again under the shutdown.
     #[test]
-    fn the_set_up_path_stops_with_the_voice_before_the_target() {
-        assert_eq!(VOICE_FIRST[..2], ["/usr/bin/systemctl", "stop"]);
-        assert!(VOICE_FIRST.contains(&"pai-setup-done.path"));
-        assert!(VOICE_FIRST.contains(&"pai-voice.service"));
+    fn the_set_up_path_stops_before_the_target() {
+        assert_eq!(
+            TARGET_PATH_FIRST,
+            ["/usr/bin/systemctl", "stop", "pai-setup-done.path"]
+        );
         assert_eq!(STOP, ["/usr/bin/systemctl", "stop", "pai.target"]);
     }
 
@@ -677,7 +665,7 @@ mod tests {
         let mut fake = Fake {
             joints: vec![Some(vec![0.0])],
             active: vec![
-                vec!["pai.target", "pai-voice.service", "lamp-update.service"],
+                vec!["pai.target", "pai-speak.service", "lamp-update.service"],
                 vec![],
             ],
             ..Fake::default()
@@ -685,7 +673,7 @@ mod tests {
         run(&mut fake, true, &mut |_| {});
         assert_eq!(
             fake.started,
-            ["pai.target", "pai-voice.service", "lamp-update.service"]
+            ["pai.target", "pai-speak.service", "lamp-update.service"]
         );
         assert_eq!(names(&fake).last(), Some(&"start"));
         // A real power-off reads nothing and starts nothing.

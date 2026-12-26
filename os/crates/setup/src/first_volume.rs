@@ -141,7 +141,7 @@ mod tests {
     /// "quieter" start from this level and nothing else is changed.
     #[test]
     fn the_card_and_control_are_the_product_voices_ones() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../deploy/product/pai-sound.service");
         for line in [
             format!("Environment=PAI_MIXER_CARD={CARD}"),
             format!("Environment=PAI_MIXER_CONTROL={CONTROL}"),

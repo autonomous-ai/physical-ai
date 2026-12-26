@@ -122,7 +122,7 @@ pai-control reads each topic on its own thread. A state topic's message that say
 | op | args | carried out by | grant | lease |
 |---|---|---|---|---|
 | `express` | `feeling`, `strength` 0–1 (0.5) | the `feelings` skill's (#3691) move and its light, asked of `pai-act` as `move` and `light` are, so one set of feelings (below). One action: its move replaces the motion playing, as `gesture` and `move` do (below); below strength 0.0625 there's no move, and the light goes alone | `body`, `light` | no |
-| `gesture` | `name`, a body clip (below; any lowercase name, the body answers one it doesn't have) | `act/ask`, `kind: body` by its name | `body` | no |
+| `gesture` | `name`, an act of the lamp's library or a body clip (below; any lowercase name, the body answers one it doesn't have) | `act/ask`: `kind: act` for a name in `act/library`, its moves without its light and sounds ([0.345](contract/0.345.md)), else `kind: body` by its name | `body` | no |
 | `look` | `at`: `face`, `hand`, `name`, `ahead`, or `{yaw, pitch}` in degrees (yaw right and pitch up positive; any finite number, the body clamps it to its reach). `hand` follows it until `stop`, another look or the lease ends | `ahead` and `{yaw, pitch}`: the body's lease socket `{look}`, eased to and held while the lease is, inside the gaze's reach and the pose's bounds (below); `hand` with the lease socket's hold; `face`: the body's lease socket `{look:"face"}`: one turn toward the face the eyes last showed (seen in the last 6 s), by the gaze's measure of the picture, from where the head looked when the picture was taken and inside the same reach, then the usual `done`; with no face in view, a gaze this lamp has not measured (`--gaze` in its body's `lamp.env`: "this lamp's gaze is not measured"), no look under way allowed (`another look is still under way`) or a body not held it is `done` `dropped` with the body's why ("no face in view"); `name` refused, "not in this release: look at who said the lamp's name (the lamp has no sound direction)" | `body` (and `look` for `face` and `hand`) | body |
 | `move` | `step_ms` 40–1,000, `frames` (2 at least; at most the body's 10 s allows, 251 at a 40 ms step) of 5 joints in counts, first and last all 0, lasting 1.5–10 s, each joint within the body's reach and speed | `act/ask`, `kind: body` with the move as `drawn`; the door holds it to `moves.rs`'s check first, so a move the body would drop is refused with its words | `body` | body |
 | `play` | `name` of a move in one of the client's pushed skills (its `moves/NAME.json`, kept when `skill.push` installed the skill); optional `skill` when two have the name ("Play a recorded move") | the door looks the move up and asks it as `move` does: the same lease, rates, pre-check and body check | `body` | body |
@@ -137,7 +137,7 @@ pai-control reads each topic on its own thread. A state topic's message that say
 | `turn.start` | `prompt` (optional) | its prompt as a `say`, by `pai-act`; then `hearing/open` of `pai-hear` ("Turns and listening") | `speak`, `hear` | no |
 | `turn.end` | | `hearing/open` taken back while it waits; then `act/ask`, a `withdraw` of its own line | `speak` | no |
 | `agent.task` | `text` | pai-tasks: its `status` and `targets` read on the bus's private `tasks/status` and `tasks/targets` (#10152; on `request.sock` without a bus), then the task prepared and confirmed on its app socket, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
-| `listen.set` | `on` | `say.sock` `{listen}` on one connection the door holds for the computer | `hear` | no |
+| `listen.set` | `on` | the gate's `gate/mute`, as the computers' own mute | `hear` | no |
 | `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (a `withdraw` on `act/ask` under the say's own id; a waiting one is let go and a playing one is cut, that line alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
 
 **Gestures** offered to programs: `nod`, `headshake`, `greeting`, `laugh`,
@@ -356,7 +356,7 @@ A skill that carries code (a `do.task` run, pai-tasks) reaches the lamp's hardwa
 
 #### `tool.call`: the robot's tools
 
-For the robot's own agent alone. A computer, an app and a skill's run are refused `no_grant` (`tools.rs`): each has its own ops, within the grants a person gave. The list, its inputs and who may call what are `pai_msgs::robot_tools`.
+For the robot's own agent alone. A computer, an app and a skill's run are refused `no_grant` (`tools.rs`): each has its own ops, within the grants a person gave. The list, its inputs and who may call what are `pai_msgs::robot_tools`. **The names `move` takes** are the acts of `pai-act`'s library as it is now (`act/library`, contract [0.345](contract/0.345.md)), and `stand`, `lower` and `sit` for the lamp's height. `status` tells them (`of: moves`), by name alone.
 
 ```
 {"id": 1, "op": "hello", "client": "c_0", "sig": "..."}
@@ -368,7 +368,7 @@ For the robot's own agent alone. A computer, an app and a skill's run are refuse
 
 - **Each call names its work** (`task`, its number in `pai-tasks`), and one session carries them all: nothing opens for a work, so nothing has to close when it ends. The door puts the number beside every act, with `from: agent`. A call that names none is refused `bad_request`. The number gives no right, and the model never writes it: the agent's program does ([tasks.md](tasks.md)).
 - **Read `answer.ok`.** The reply's own `ok` only says that the door took the call. A tool an agent may not call, or inputs that do not fit, are refused `bad_request`.
-- **Answered at the end.** Acts go to `pai-act` (`act/ask`). A row of moves goes one after the other. It goes on past one that the body played and that came up short, and names it in `short`; it ends at the first that is refused, cut or dropped. A row with none done is not `ok`. There is no limit of time on a move: it is waited for as long as `pai-act` says itself there (`act/now`), then it is `away`. An act that `pai-act` no longer has, though no end came within a second of its first word of that, is `uncertain`. A light needs its `seconds` (one without an end is the person's own) and is answered as the lamp takes it, with the light it had. One refused says why in the light's words, in `result.error`.
+- **Answered at the end.** Acts go to `pai-act` (`act/ask`). A row of moves goes one after the other. With a name in it that the library doesn't have nothing moves: it is `unknown_act`, with the names there are. It goes on past one that the body played and that came up short, and names it in `short`; it ends at the first that is refused, cut or dropped. A row with none done is not `ok`. There is no limit of time on a move: it is waited for as long as `pai-act` says itself there (`act/now`), then it is `away`. An act that `pai-act` no longer has, though no end came within a second of its first word of that, is `uncertain`. A light needs its `seconds` (one without an end is the person's own) and is answered as the lamp takes it, with the light it had. One refused says why in the light's words, in `result.error`.
 - **`stop` ends this work's calls that are not answered yet,** a row of moves whole, and puts out the light the work lit last, if it is still on. Nothing of anyone else's ends. `ended` counts them. The work goes on and may ask again. Calls may overlap on one connection, so it can be sent while a move is under way.
 - **`web_search` goes to `pai-search`** (`search/ask`) and is a read: it takes no turn. An agent's and the thinking's own share one place, apart from the talk's: while it is taken, the agent is told `busy`.
 - **`see` is the camera's newest picture,** from the eyes (`camera/glimpse`), 800 pixels on its longest side: `{"ok": true, "result": {"seen_ms_ago": N, "head_points": "44 degrees left, 2 degrees up"}, "pictures": [base64 JPEG]}`. `head_points` is where the camera points, from the lamp's own straight ahead and from level, by all five joints as the body said them last (`body/joint_states`); a picture taken while the head turns may be of a place a little before that. It is left out when the body hasn't said them. It takes no turn and moves nothing. The eyes judge each ask as they do the lamp's own thinking: with the camera shut or no yes to being looked at, it is `no_picture`. The picture goes to that agent alone and is never kept or journaled here.
@@ -806,7 +806,7 @@ folded, may wait up to that long for its first motion to begin.
 | `no_grant` | the client lacks the grant; `why` names it, and for `camera` and `microphone` adds "(only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)" (`session::not_granted`) |
 | `no_lease`, `lease_lost` | the action needs a lease the client doesn't hold |
 | `busy` | another client holds the part, or this one by another lease; a `turn.start` while another computer has a turn, "another computer's turn"; a `turn.end` with no turn of this computer's, "not this computer's turn" |
-| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; `pai-act`'s, for `turn.end`; the voice's, for `listen.set`, and "the voice here doesn't take a computer's mute" from a voice older than it; for `agent.task`, "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.", or pai-tasks' own words (its agent not ready, say) |
+| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; `pai-act`'s, for `turn.end`; the gate's, for `listen.set`, "the lamp didn't take this computer's mute"; for `agent.task`, "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.", or pai-tasks' own words (its agent not ready, say) |
 | `quiet_hours` | a skill run's `say`, `sound` and `turn.start` in the lamp's quiet hours, the owner's setting from the app, off by default (#7625; see "Limits and quiet hours") |
 | `private`, `paused`, `asleep` | reserved: no request is refused with them today. These states reach a client another way: its leases are lost with that `why` (a `lease` event), `lamp.changed`'s `lamp_state` says them, and a `say` the voice's privacy gate doesn't speak ends with a `done` of `how: "dropped"` and the voice's why. A gesture or move the body drops while private or asleep is not told |
 | `rate` | over a rate below; `retry_ms` says when |
@@ -909,9 +909,8 @@ through its own gates.
 
 ## Turns and listening
 
-The door serves these three ops (`crates/control/src/parts.rs`), and the
-voice takes them on its say socket ([speaking-first.md](speaking-first.md),
-"A turn for pai-control" and "A computer's mute for pai-control").
+The door serves these three ops (`crates/control/src/parts.rs`): a turn with
+`pai-hear` (`hearing/open`) and the mind, a mute with `pai-gate`.
 `control.schema.json` names them, with their replies' `turn`, `started` and
 `mute`; the SDKs call them as `start_turn`, `end_turn` and `set_listening`
 (Python) and `startTurn`, `endTurn` and `setListening` (JavaScript), and
@@ -949,9 +948,8 @@ listening. The person wins over each, as "Who wins" says.
   6-changes-a-minute caps stay, as `hear`'s privacy bound.
 - **No touch is faked.** The line says that a computer opened it
   (`hearing/line`'s `opened: computer`), and the mind takes it as called.
-  `listen.set` still goes to the voice over its say socket; a voice that
-  doesn't know it is told as `refused`, "the voice here doesn't take a
-  computer's mute".
+  `listen.set` goes to the gate, and one it didn't take is `refused`, "the
+  lamp didn't take this computer's mute".
 
 **On the wire, as built:**
 
@@ -992,27 +990,25 @@ listening. The person wins over each, as "Who wins" says.
   computer", once somebody had. It is told as `pai-act` has taken the line
   back, and another computer may have its turn then. Somebody who began to
   speak in the same moment is heard, and their line taken back.
-- **`listen.set false`** opens one say socket connection for the computer
-  and sends `{"skill":"control","listen":false}` on it; the reply waits for
-  the voice's `muted`: `{"mute":"held"}`. The door keeps that connection,
-  and the voice holds the mute while it is open. Asked again while held:
-  `{"mute":"held"}`, nothing new; asked while the voice is still taking the
-  first, `busy`. **`listen.set true`** sends `{"skill":"control",
-  "listen":true}` on that connection and closes it: `{"mute":"lifted"}`; with
-  nothing held, `{"mute":"nothing_held"}` and the voice isn't asked.
-- **A computer gone lifts it.** The door closes the held connection when the
-  computer's last connection to the door closes and when it is revoked,
-  and the voice lifts the mute as its connection closes. A `stop` doesn't
-  lift it.
-- **A hand on the head lifts it** in the voice, which says `lifted`, "a hand
-  on the head", and closes the connection. The door forgets it and tells the
-  computer with a `done` naming the `listen.set` that held it:
-  `{"ev":"done","re":20,"how":"cut_short","why":"a hand on the head"}` (or
-  "the voice let it go", if the voice closed it without a word).
-- **Replies that wait** (`turn.end` on the hearing or `pai-act`, `listen.set false` on the voice) are
+- **`listen.set false`** asks `pai-gate`, which keeps the lamp's mute, to hold
+  the computers' one (`gate/mute`, `by: "computer"`): `{"mute":"held"}` once
+  the gate has it. Asked again while held: the same, nothing new; asked while
+  the first is still being taken, `busy`. **`listen.set true`** lets it go:
+  `{"mute":"lifted"}`, and the gate is asked to lift it when no other computer
+  holds one; with nothing held, `{"mute":"nothing_held"}`. The gate keeps the
+  computers' mute beside the person's, so its lift never lifts theirs.
+- **A computer gone lets it go,** when its last connection to the door closes
+  and when it is revoked. A lift the gate couldn't take is asked again when it
+  next says its mute. A `stop` doesn't lift it. If `pai-control` itself stops
+  while a computer holds one, the mute stays, as no restart lifts a mute: a
+  hand at the lamp, the app, or the next `listen.set true` does.
+- **A hand on the head, a press of the button,** or the app's `mic.set` lifts it. The door
+  tells the computer with a `done` naming the `listen.set` that held it:
+  `{"ev":"done","re":20,"how":"cut_short","why":"lifted at the lamp"}`.
+- **Replies that wait** (`turn.end` on the hearing or `pai-act`, `listen.set` on the gate) are
   waited for off the door's lock and sent on the asking connection only,
   and the journal gives each a second line, "answered ok" or the refusal's
-  code. A command's own line says where it was handed, "handed to the voice, by say.sock" for a mute.
+  code. A command's own line says where it was handed, "handed to the gate, by gate/mute" for a mute.
 
 ## A task for the lamp's agent
 
@@ -1137,8 +1133,8 @@ A connection that says hello journals one line when it closes: the events it had
 - `express` goes to both.
 - `say` and the prompt of a `turn.start` go to `pai-act`, by `act/ask`, and
   the turn itself to `pai-hear`, by `hearing/open`; `listen.set` goes to the
-  voice, by `say.sock`. A `turn.end` or `listen.set` whose reply waits is
-  "handed to the hearing or pai-act", or "handed to the voice, by say.sock", and a second line, "answered ok" or
+  gate, by `gate/mute`. A `turn.end` or `listen.set` whose reply waits is
+  "handed to the hearing or pai-act", or "handed to the gate, by gate/mute", and a second line, "answered ok" or
   "answered refused: busy", says how it ended.
 - `look` goes to the body, by `lease.sock`, once it is routed; until then
   it's refused, and a refusal names no place.

@@ -433,7 +433,8 @@ impl Semantic for Local {
             return Ok(());
         }
         self.settle(db)?;
-        self.behind = false;
+        // Those on their way are written at a later look, not left for the next line said.
+        self.behind = !self.pending.is_empty();
         for scope in scopes {
             let room = QUEUE.saturating_sub(self.pending.len());
             if room == 0 {

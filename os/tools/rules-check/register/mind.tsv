@@ -43,6 +43,7 @@ mind/see.rs LONGEST	signal	the size of the picture the talk's model is shown, th
 mind/see.rs WITHIN	plumbing	how long the eyes have to make a picture; past it the model is told the camera is away, and a camera that is shut answers at once
 mind/sounding.rs JOIN_US	plumbing	how long after the newest piece of the lamp's own sound nothing sounds any more
 mind/status.rs WITHIN	plumbing	how long an ask of another program waits, as every ask of an actor
+mind/tasks.rs PAGE_LIMIT	plumbing	the selected agent's maximum page-writing time plus the two private socket round trips
 mind/timers.rs HOUR_MS	plumbing	within the hour a timer's time is told as how long until then alone, later than that with its clock time too: only how it is worded (core-loop-m2's count, 26 Dec)
 mind/typed.rs ANSWER_WITHIN	plumbing	The longest the command that types a line waits for the running mind to say it was taken.
 mind/typed.rs ASKED_WITHIN	plumbing	The longest the mind waits for the one line of whoever opened its socket.

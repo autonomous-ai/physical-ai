@@ -758,7 +758,7 @@ struct Request {
     _running: OwnedSemaphorePermit,
 }
 
-/// What `cloud/model_calls` says of one request (#10724 step 5): its
+/// What `agent/step` says of one request (contract 0.340): its
 /// route, the status answered, its body's bytes. Never a body, a query, a
 /// token or a key.
 #[derive(Default)]
@@ -772,15 +772,26 @@ impl Said {
     /// Tried on the receipts' queue, never waited on ([`receipts_on`]).
     fn tell(&self, took: Duration) {
         if let Some(receipts) = RECEIPTS.get() {
-            receipts.tell(pai_msgs::ModelCall {
-                route: if self.route.is_empty() {
+            receipts.tell(pai_msgs::AgentStep {
+                what: pai_msgs::AgentStepKind::ModelCall,
+                // One key serves them all, so whose call it was isn't known here.
+                engine: None,
+                agent: None,
+                task: None,
+                store_id: None,
+                name: if self.route.is_empty() {
                     "other"
                 } else {
                     self.route
                 }
                 .into(),
-                status: self.status,
+                outcome: match self.status {
+                    0 => "unanswered".to_owned(),
+                    200..=299 => "ok".to_owned(),
+                    refused => format!("http_{refused}"),
+                },
                 bytes_in: self.bytes_in as u64,
+                bytes_out: 0,
                 ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
                 at_unix_ms: std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -805,21 +816,20 @@ fn route_of(path: &str) -> &'static str {
     }
 }
 
-static RECEIPTS: std::sync::OnceLock<pai_ipc::receipts::Receipts<pai_msgs::ModelCall>> =
+static RECEIPTS: std::sync::OnceLock<pai_ipc::receipts::Receipts<pai_msgs::AgentStep>> =
     std::sync::OnceLock::new();
 
-/// Each request the forwarder answers said on `cloud/model_calls`
-/// (#10724 step 5) from a bounded queue off the request's path, from now
+/// Each request the forwarder answers said on `agent/step` from a bounded queue off the request's path, from now
 /// on (pai-cloud's start). An error leaves the receipts off; the
 /// forwarder serves as ever.
 pub fn receipts_on(bus: &pai_bus::Bus) -> io::Result<()> {
     let publisher = bus.publisher_declared(
-        pai_msgs::ModelCall::TOPIC,
-        &pai_msgs::ModelCall::declaration(),
+        pai_msgs::AgentStep::TOPIC,
+        &pai_msgs::AgentStep::declaration(),
         "cloud",
     )?;
     let receipts = pai_ipc::receipts::Receipts::start("model-calls", publisher, |call| {
-        pai_msgs::ModelCall::check(call).is_ok()
+        pai_msgs::AgentStep::check(call).is_ok()
     })?;
     let _ = RECEIPTS.set(receipts);
     Ok(())
@@ -1413,7 +1423,7 @@ impl Forwarder {
         finish(stream).await
     }
 
-    /// One request answered; `said` is what `cloud/model_calls` says of it.
+    /// One request answered; `said` is what `agent/step` says of it.
     async fn answer(
         &self,
         mut stream: TcpStream,

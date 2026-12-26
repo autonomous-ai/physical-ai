@@ -1650,7 +1650,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 15] = [
+const KEPT_IN_CODE: [(&str, &str); 14] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1666,7 +1666,6 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
         "which language line was said",
     ),
     ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
-    ("/var/lib/pai/voice/update-cue", "the update's ring cue"),
     // #8125's fallback (Friday, 19:00 on #7771): its epoch is how the voice
     // notices a reset and sends the account's delete a failed reset left
     // owed; it holds hashes and turn ids, never words, and empties itself.
@@ -2942,13 +2941,14 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
 /// The parts whose code reads `PAI_SHUTDOWN`, each with the product units
 /// that run it: setup's reader is `watch-reset` only, not `serve` or the
 /// change helper (the app's request is pai-cloud's to refuse). The ring's
-/// loop is a library, which the voice's unit runs.
+/// loop is a library, which `pai-light` runs.
 const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
     ("cloud", &["pai-cloud.service"]),
     ("controls", &["pai-controls.service"]),
-    ("ring-loop", &["pai-voice.service"]),
+    ("ring-loop", &["pai-light.service"]),
     ("setup", &["pai-setup-reset.service"]),
-    ("voice", &["pai-voice.service"]),
+    // The old voice's, which no unit of the product runs.
+    ("voice", &[]),
 ];
 
 /// The switch census for `PAI_SHUTDOWN` (the first builder, 22:1x on 30

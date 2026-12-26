@@ -1,16 +1,17 @@
 # The speaker check
 
 Part of the self-test ([#812](https://github.com/autonomous-ai/physical-ai/issues/812),
-[selftest.md](selftest.md)). `pai-voice` says what its microphone made of
+[selftest.md](selftest.md)). `pai-sound` (and the old `pai-voice`, while a
+lamp still runs it) says what its microphone made of
 the lamp's own last speaking turn: whether it heard the lamp speak, and how
 much of that the echo canceller removed. **Nothing is played for it**: a
 person near the lamp hears nothing, sees nothing, and no turn is opened.
-The voice offers this check whenever it can open the bus (`PAI_BUS_ROOT`).
+Whoever has microphone 2 and the canceller offers this check.
 
 ## Asking
 
 `pai-selftest` publishes `selftest/speaker/request`
-(`pai_msgs/SpeakerCheckRequest`: `id`, `occasion`). The voice looks once a
+(`pai_msgs/SpeakerCheckRequest`: `id`, `occasion`). It looks once a
 loop and answers at once on `selftest/speaker` (`pai_msgs/SpeakerCheck`:
 the `id`, `verdict` `pass`, `fail` or `not_checked`, `reason`, and from a
 measured turn `rise_db`, `cancelled_db`, `cancelled_median_db`,
@@ -19,13 +20,14 @@ The self-test waits 2 s for the answer.
 
 A request whose occasion is not `factory` or `on_demand` is answered
 `not_checked`. A request that cannot be read, or an answer that cannot be
-written, is said once in the voice's log and switches the check off until
-the voice restarts; the conversation goes on.
+written, is said in the log, and the sound goes on. (In the old voice it also
+switches the check off until the voice restarts.)
 
 ## What it measures
 
-The voice keeps each capture block's `EchoEvidence`
-(`coordinator/speaker_tone.rs`, `speaker_check::Turns`). A block whose
+Each capture block's `EchoEvidence` is kept
+(`pai_audio::speaker_check::Turns`; `sound/src/speaker_check.rs`).
+When the microphone was closed or lost some, the turn it was in is dropped. A block whose
 reference was not silent (`render_quiet_blocks` 0) is the lamp speaking; a
 turn ends once the speaker has been given nothing for 64 blocks (0.64 s).
 A turn of 4 s of speaking blocks or more is measured; the last one
@@ -47,7 +49,7 @@ measured is kept, and a request is answered from it:
   turn from hours ago is answered the same as one from a minute ago, and a
   person or a TV talking over the lamp during it lowers the median toward
   a false `fail`: read the age with the verdict;
-- no turn of 4 s yet since the voice started is `not_checked`, and says so.
+- no turn of 4 s yet since the program started is `not_checked`, and says so.
 
 Levels are over 120 ms windows, one per 10 ms block. This is the rule
 `aec-mics.sh` reads from the voice's `duplex_hearing` trails

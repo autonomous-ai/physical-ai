@@ -48,11 +48,12 @@ notifications. Callers that still use sockets need no changes.
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
 | `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept` or `inactive`, and then nothing is written |
-| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?, light_stays_on?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, and of 300 bytes with its marks, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. `light_stays_on`: the light is not to go out while nobody is there; the room's, so with no `person`, and said on `memory/rules` (contract 0.263). Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
 | `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows, with their `name` when the eyes have one, or the owner's), or absent (nobody knows, or a guest); never an id |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]], speaker?}`, `speaker` who asked it when the lamp knows: the room's talk, kept things, page lines and what the night wrote from the room's lines, with all of a subject's words ([0.105](contract/0.105.md), [0.278](contract/0.278.md)) |
+| `memory/forget` | same | pai-mind.service as pai (contract [0.297](contract/0.297.md)) | Only `{op: forget_person, person, said: true}`, once that person said yes to its question: with their own entries, the room's lines they were seen saying. The answer's `owner` says whether they are who set the lamp up, and `unseen` whether the room has words with nobody beside them, which stay |
 | `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
@@ -140,14 +141,13 @@ They start with `--bus-root`.
   with `full` (the page at its size), `none` (no pages kept) or `failed`; an ask
   that isn't one line is a bad request. A day's page stops taking notes at
   256 KiB. No note is written before the lamp's clock is set (before 2025).
-- **A note about a person** (`args.about`, a memory person id: `owner` for
-  the owner, as the opening's `about them:` line and the stream's parser give
-  it, the PM's 02:04 ruling 2) goes on that person's page instead, as
-  `- YYYY-MM-DD what`. A person's page stops taking notes at 64 KiB. An
-  `about` that is no fit id leaves the note on today's page.
-- **Never the owner's name, but on the `learned` pages** (below). A person's name passes between programs only by
-  `memory/person`, to `pai-skills` alone, and the pages go into the stream's
-  opening. So every other page line has the owner's name as "the person", wherever
+- **Legacy personal notes.** Memory still accepts a typed `args.about` target and keeps the page
+  on disk. The thinking now writes events to today's page and reads only structured routines from
+  the owner page. The old profile text stays out of both prompts.
+- **Never the owner's name, but on the `learned` pages** (below). The owner name in
+  `memory/person` goes to `pai-skills`. The learned page reply to `pai-learn` also
+  carries the speaker's name as `who`, using the same id mapping as `memory/told`,
+  or `null` when unknown. This works even for a first, empty list. So every other page line has the owner's name as "the person", wherever
   the whole name or one of its parts of two or more letters stands as a whole
   word. The name is read from `--owner-file` at each note, as `memory/person`
   reads it. Each is matched as typed, with its first letter capital, and in
@@ -156,13 +156,17 @@ They start with `--bus-root`.
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
 - **`pai-learn`'s lists** (contract 0.100): one for each person memory has an id for,
-  `learned/<id>.md`, from what they said themselves, and the room's, `learned.md`, from
-  what was said by nobody known and the day's notes. Each is a heading, then one
+  `learned/<id>.md`, from what they said themselves. The old room list in `learned.md` stays on
+  disk and neither mind reads it. Each list is a heading, then one
   `- sentence` a line, at most 40 of at most 200 characters, each one line
   with the owner's own name kept, on these pages alone, since a wrong name is
   corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
-  old one, so a reader sees one list whole. An empty list removes it.
+  old one, so a reader sees one list whole. A personal page begins with a private
+  Markdown comment holding `through`, the last exchange id of the batch. It is
+  removed from the text before the page is read. Only the learner receives it
+  as a separate field in the same answer ([0.176](contract/0.176.md)). An empty
+  list with progress keeps the comment alone. Forgetting the page removes both.
 - **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
   news, as `pai-thought` hands it over while it still has the picture. Each is
   the picture and a page (when, what the lamp felt, what happened, the full
@@ -426,9 +430,10 @@ With `--bus-root`, memory says what it holds for the mind to have before it
 wrote it, and what they asked). Everything longer stays in memory, and
 `memory/recall` finds it.
 
-- **`about`** holds their routines whole, then who they are, then the notes, in
-  60 lines and 2 KiB. When that is too long, the end of the summary and the
-  oldest notes give way.
+- **`about`** holds their routines whole, then the notes, in 60 lines and 2 KiB.
+  When that is too long, the oldest notes give way. Who they are is `pai-learn`'s
+  list alone (contract [0.287](contract/0.287.md)), so nobody is told it twice,
+  in two wordings.
 - **`last`** (contract 0.245) is the newest of what they and the lamp said to each
   other, at most 6 lines: their own, and the room's they were seen saying. An
   appended line of theirs is told right after its answer, on their topic alone, so no turn
@@ -698,6 +703,11 @@ socket is refused before the eyes forget anything.
   a half-done removal answers a disk error, so `memory/forgot` isn't told
   until the retry that finishes it; the app's retry still reaches memory
   with the face already gone (pai-cloud asks by the name's id).
+- **Asked at the lamp** ("forget everything about me", contract
+  [0.297](contract/0.297.md)): `pai-mind` sends `"said":true` beside it, and
+  the room's lines they were seen saying go first (`Days::forget_said`), with
+  what the night made of them. `removed` counts both. A failure between the
+  two leaves their own entries; asking again finishes.
 - **The narrow socket:** `--forget-socket ABSOLUTE_SOCKET_PATH
   --forget-group NAME` (both or neither; off unless set) opens a second
   socket beside the main one, mode 0660 and owned by group `NAME`, looked up
@@ -1364,10 +1374,7 @@ for fields, errors, retries, invalidation and caller responsibilities.
 
 With `--memory-days`, `nightly_prepare` and `nightly_apply` run a nightly
 model pass for one known person (the memory owner's extraction plan C, step
-B, 3 Nov; the voice's `PAI_MEMORY_NIGHTLY`, with patterns and feelings
-behind `PAI_MEMORY_NIGHTLY_PATTERNS` and `PAI_MEMORY_NIGHTLY_FEELINGS`, each off
-unless set, even with it on; all three on in the product by the memory
-owner's call on 5 Nov). It keeps episodes, facts, profile lines, patterns,
+B, 3 Nov), asked by `pai-learn` ("The nightly pass"). It keeps episodes, facts, profile lines, patterns,
 what is ahead and feelings from that person's own records of a day, each
 item checked alone, a bad one dropped and counted: Tiers' kinds and rules
 (memory-tiers, `tiers/recall-adapter`) without its all-or-nothing night.
@@ -1389,9 +1396,7 @@ pass B" and "Forget marks".
 
 ### Weekly chapters
 
-With the voice's `PAI_MEMORY_WEEKLY_CHAPTERS=on` beside
-`PAI_MEMORY_NIGHTLY=on` (off unless set; on in the product unit since the
-owner's yes on 16 Nov, C109), the night thread also writes one
+`pai-learn`'s night also writes one
 short chapter (at most 600 bytes) of each known person's week, once, the first
 night after the week ends, from the items the nightly pass kept that week
 (`weekly_prepare`, `weekly_apply`). A chapter is never in the session note
@@ -1404,13 +1409,12 @@ the person take it; it closes 90 days after its week. Rules and limits:
 
 ### Nightly summaries
 
-Leo's proposal #9395, off unless set, on in the product (#9674). With the
-voice's `PAI_MEMORY_NIGHTLY_SUMMARY=on` beside `PAI_MEMORY_NIGHTLY=on`,
-the night thread also keeps one short "who this person is" summary per
+Leo's proposal #9395. **Written by nobody since contract 0.295:** who somebody is comes from `pai-learn`'s list
+([0.287](contract/0.287.md)). What a store holds of them stays until a forget takes it, and the old voice still reads it.
+The old voice's night kept one short "who this person is" summary per
 known person, rewritten after a day of theirs was applied that night: one
 call, from their last summary and their current nightly items (episodes,
-facts, profile lines, what is ahead; feelings only with
-`PAI_MEMORY_NIGHTLY_FEELINGS=on`), never from their words
+facts, profile lines, what is ahead, feelings), never from their words
 (`summary_prepare`, `summary_apply`). It is checked as a chapter is (it
 cites the items it rests on, a third of its words are in them, no health,
 money or another person's private matter unless every cited item rests on
@@ -1442,14 +1446,13 @@ note is byte for byte as before. Rules and limits:
 
 ### Habits over nights (knowledge)
 
-#9425, no switch of its own: it rides on `PAI_MEMORY_NIGHTLY_PATTERNS`
-(on in the product), for the lamp's owner only (`person::owner_ids`; no
+#9425, no switch of its own, for the lamp's owner only (`person::owner_ids`; no
 owner, none). A habit's evidence builds up night after night, in the same
 nightly call (no call or token added). The owner's day prepare is sent
 `knowledge:true`, so `existing` also lists up to 16 of their live
 patterns (`nightly::KNOWN_PATTERNS`, most recently used first, each with
 its `days` as a count and its newest day as `last`, so a long habit's day
-list never crowds the records out of the 64 KiB input), and the prompt adds `nightly_prompt::KNOWLEDGE_RULE`: a
+list never crowds the records out of the 64 KiB input), and the prompt adds `night::prompt`'s `HABITS`: a
 pattern shown again is given again citing its id and this day's record ids.
 
 The grow check in `nightly_apply` is structural only, with no word
@@ -1496,12 +1499,11 @@ ship together. Tests: `nightly::tests::a_live_pattern_grows_only_from_a_cited_re
 `a_habit_past_sixteen_sources_keeps_linking_and_a_late_forget_takes_it`,
 `grown_sources_keep_a_habit_told_after_its_first_exchanges_expire`,
 `with_patterns_off_nothing_is_listed_or_grows`; the voice's
-`nightly_tests::knowledge_goes_only_to_the_owners_day_with_patterns_on`.
+`night::tests::a_habit_already_held_is_told_with_its_rule` (`pai-learn`).
 
 ### Nightly settle
 
-#9682, off unless set, in no product unit until Reviewer-three's two post-merge P2s on #9772 are fixed. With the
-voice's `PAI_MEMORY_NIGHTLY_SETTLE=on` beside `PAI_MEMORY_NIGHTLY=on`,
+#9682, asked by nobody: `pai-learn` doesn't send `settle`. With it,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
 profile lines and kept things of the same person, 32 and 16 KiB in all,
@@ -4027,7 +4029,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `SOURCE_IDS`), each conversation ended unsubmitted and its job run
     through `remember::observe_job`, the function the voice's observation
     thread runs, with the voice's model and switches; counts only
-    (second-voice.md, "One nightly pass through the relay"). Tests:
+   . Tests:
     `remember::observe_past::tests`.
 
 - **Once, at a natural moment** (#1693 (3), `PAI_MEMORY_THREADS=on`,
@@ -4493,129 +4495,12 @@ On lamp-06c1 on 30 Oct the lamp answered only 1 to 2 of 15 questions about thing
 
 Always on; it was on in the product (`deploy/product/pai-voice.service`) by the memory owner's call on 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" that morning without calling `recall` (C56). Tested in `dont_know::tests`, `second_provider::tests::dont_know` (S14's lines) and `worker::tests::a_dont_know_recalls_only_the_requests_own_persons_kept_things`.
 
-### The nightly pass (`PAI_MEMORY_NIGHTLY=on`, extraction plan C, step B)
+### The nightly pass
 
-The memory owner's extraction plan C, step B (3 Nov): a nightly model pass
-that fills Days with episodes, facts, profile lines and what is ahead (and,
-each behind its own switch, patterns and feelings), from what a known
-person said in a day. pai-memory has no network, so the voice runs the
-night (`nightly.rs`), its night runner adapted from the Tiers night (#5000,
-credited) and ported to Days. On in the product, with patterns and feelings, by
-the memory owner's call on 5 Nov. Days checks each item alone: a bad item is
-dropped and counted, the good ones are kept (where Tiers threw the whole
-night away).
-
-- **When:** a day of a known person's that is over and that nobody has
-  read yet is read, however long ago it was, the oldest first (with
-  `PAI_NIGHTLY_ANY_QUIET=on`, as in the product; off, only from 03:00 to
-  06:00 local, and only days this run of the voice heard). The pass works
-  beside the answers and is never in their way, so it waits for no quiet.
-  It begins nothing only while
-  - someone is speaking to the lamp or being answered (`nightly::talk`: the
-    voice's own loop says at each pass whether a person's turn is open);
-  - the privacy slide is closed, or was not told open within the last
-    second (`nightly::privacy`);
-  - the day's calls, bytes or tokens are spent (**Bounds**).
-
-  One thread of its own, looking every minute; nothing on a reply's path.
-- **It says when it waits, and why.** While a day waits, the journal has one
-  line each time the reason changes: `nightly: waiting: someone is speaking
-  to the lamp or being answered; …`, `waiting: the privacy slide is closed`,
-  `waiting: it is not night yet`, `waiting for tomorrow: today's calls,
-  bytes or tokens are spent`, or `no day over is left to read`. Each line
-  ends with how many person-days wait and how many are set aside until
-  tomorrow; counts only.
-- **Which days:** Days knows them. The voice asks it `nightly_pending`
-  (person ids, days and how far each was read, never words;
-  `memory-days.md`) at the thread's first look, when the local day turns
-  and after each day read, so a restart or a busy week loses no day; with no
-  answer (Days not listening yet, at boot) it asks again at each later look.
-  An older pai-memory answers `unknown_op`, and the list is this run's. The
-  talk stays until it is forgotten, so an unread day waits as long as it has to.
-- **Who:** only a known person's own scope (`p-` and 16 hex,
-  `pai_msgs::known::is_person_id`), never the room, a rules scope or a
-  guest. At each minute's look after someone spoke or a line was handed
-  on, the person the eyes know at the lamp (`known_faces`) is noted for
-  that day too (the memory's writer runs in the route workers, not the
-  night's process); at most 32 person-days held at once, in memory only.
-  Days itself gives only that person's own records with their own words.
-- **The budget** (16 calls, 1 MiB, 200k tokens) is counted per local day, and
-  weekly chapters follow the same gate. The nobody-at-the-desk gate is not
-  wired: `PAI_DESK_OWNER_HOLD` (#9372) is on in the product (#9390), but the
-  pass does not read it (a marked hook in `nightly.rs`), so a pass may run
-  while someone sits quietly at the desk. It says and shows nothing.
-- **What is sent:** `nightly_prepare {person, day, after_id}` (with
-  `knowledge:true` for the owner's days while patterns are on, "Habits over
-  nights"); the
-  prepared `input` goes to the relay's DeepSeek (thinking off, the client
-  the voice's replies use) as quoted data after the prompt in
-  `nightly_prompt.rs` (the contract's lenient schema; only what the person
-  said; point at record ids, never quote; empty is fine; no guesses about
-  health or feelings unless stated); the reply, read as one JSON object, goes
-  back as `nightly_apply {person, job, patterns, feelings, proposal}`. A day
-  with `more:true` is asked again after its last record id.
-- **Switches passed through:** `patterns` is `true` only with
-  `PAI_MEMORY_NIGHTLY_PATTERNS=on`, `feelings` only with
-  `PAI_MEMORY_NIGHTLY_FEELINGS=on`; off, the prompt names neither and Days
-  drops them (`off`).
-- **Bounds:** at most 16 calls, 1 MiB of prompt and reply and 200k tokens a
-  night (the relay's `usage`, else a token a byte; a call whose reserve
-  does not fit is not made), 60 s a call, a reply at most 60 KiB, and an
-  apply line within Days' 64 KiB (else an empty proposal).
-- **Yielding:** the slide closing drops the call in flight within 20 ms and
-  applies nothing; the day is asked again at a later look, and the dropped
-  call still counts. Speech does not drop it: the call is on a connection of
-  its own, away from the answers. Days answers one ask at a time, so what
-  the call read is given to it (`nightly_apply`) only once no turn is open.
-- **A day is read when a reply was read,** not when a call was made. After a
-  timeout or a reply that did not read nothing is applied: the day stays
-  unread in Days and is set aside until the local day turns, so the other
-  days go on and nothing is retried in a loop. So is a day whose prepare
-  Days refused. (A weekly chapter or a summary whose call failed is still
-  applied empty.)
-- **One more try (`PAI_NIGHTLY_RETRY_ONCE=on`, off unless set, on in the
-  product with the memory stack, #9390; #9378):** a day's call that failed
-  is first asked once more the same day, at a later look, within the same
-  budget. A second failure of the same job sets the day aside; there is
-  never a third call that day. The count is per job and in the voice's
-  memory only. The journal has one line a retry, counts only (`nightly: the
-  model's call timed out; asked once more at a later look; tonight C of 16
-  calls, …`), and one when the day is set aside (`…; the day stays unread;
-  …`). Weekly chapters are not retried.
-- **The journal:** one line a step, `nightly: applied, accepted N (kind n,
-  …), dropped N (…), reasons …; tonight C of 16 calls, …`: counts per kind
-  and drop reason only, never a word of the day, the proposal or a
-  person's id.
-- **Probe:** `pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS]
-  --nightly` runs one pass for a made-up person on a made-up day (12 lines)
-  through the relay. With `PAI_NIGHTLY_MEMORY` naming a pai-memory binary
-  with the nightly ops, it starts that binary on a fresh folder of its own
-  (never the lamp's memory), made 0700 whatever the umask (C108: pai-memory
-  refuses a store folder others can enter), writes the day and prints Days' accepted and
-  dropped counts per kind and the reasons; without it, the model's proposed
-  counts per kind. With `--socket PATH --person ID [--day YYYY-MM-DD]
-  [--chapters --week MONDAY]` after `--nightly`, it runs the voice's own
-  night instead against the pai-memory on that socket, for that person's
-  past day (the night's clock at the next day's 03:30 local) and then that
-  week's chapter (the Monday after it, 03:30), and prints counts and job
-  ids only (second-voice.md, "One nightly pass through the relay"). Its
-  `nightly_apply` and `weekly_apply` write into the memory on `--socket`,
-  so that is a scratch pai-memory on a staged copy of a store, never the
-  lamp's live memory: it applies past nights, so on the live memory what
-  it keeps would land in a real person's memory beside what the lamp's own
-  nights kept.
-- **Tests:** `nightly::tests` (the hours, a turn and the slide, each reason
-  said once; a day of weeks ago read, the oldest first; people and days;
-  batches; the call, byte and token caps and a new night; the slide during a
-  call; speech during one, which finishes and is given once the turn ends; a timeout and an unread reply leaving the day unread
-  until the next day; one more try after a failure, set aside after a
-  second, within the caps; the switches passed through; counts-only journal;
-  with `PAI_NIGHTLY_ANY_QUIET`: a missed night by day, never while someone
-  talks or the slide is closed, the per-day budget, every unread day Days
-  names read from where it was read to, a failed day not asked again before
-  the day turns, an older memory's `unknown_op`, and off unchanged) and
-  `nightly_prompt::tests`, against fixed Days answers as the contract has
-  them.
+`pai-memory` has no network, so `pai-learn` asks the model for each day that is over ([learn.md](learn.md), "The night"),
+through the private ask `memory/night` (contract [0.295](contract/0.295.md)). Memory says what is owed, gives the text of
+each job and checks every item of the answer alone: a bad item is dropped and counted, the good ones are kept
+([memory-days.md](memory-days.md), "Nightly pass B").
 
 ### Each person's own (#764)
 
@@ -5446,21 +5331,10 @@ facts stay `remember`.
   nothing more until a fresh one, since the provider's context still holds
   the rule. Limit: a room rule told in a known person's session is in the
   room's scope, so it is not linked from their exchanges, as for room facts.
-- **The policy's typed fact.** At each session open, and after each rule
-  kept or forgotten, the voice publishes `pai_msgs::Rules` on the bus's
-  kept topic `memory/rules` ([msgs.md](msgs.md)): the person id, `quiet`
-  (asked never to speak first), `quiet_mornings` (asked not to speak first
-  in the mornings, or never), the count of rules, and `hello` and `news`
-  (`pai_msgs::Unprompted`: `never`, `not_before_minute`,
-  `not_from_minute`, `not_while_talking`), every typed rule of the room's
-  and theirs merged, the strictest winning: the latest `not_before`, the
-  earliest `not_from`. `quiet` and `quiet_mornings` are not copied into
-  them; they stand for both kinds. Never a rule's words.
-  It is said from a thread of its own, newest fact only, so a bus that
-  hangs never holds up a session's note or a call. The policy reads it
-  with `latest`, and obeys it with `pai-policy --rules`: progress news
-  with `--progress`, the hello on arrival with `--hello`, and a skill's
-  asks with `--gate` ([policy.md](policy.md#a-persons-rules-about-speaking-first-813)).
+- **The typed fact** on `memory/rules` ([msgs.md](msgs.md)) is
+  `pai-memory`'s own (contract [0.263](contract/0.263.md)): `keep_light_on`
+  and how many of the room's wishes hold, at its start and whenever one is
+  kept, taken back, forgotten or ends. Never a wish's words.
 - The exchange in which a rule was kept, forgotten or listed stays out of
   the journal, like `remember` and `forget`.
 
@@ -5478,8 +5352,7 @@ while an answer from before the rule and another person's stay, nothing
 journalled after the forget in that worker, and a fresh worker journalling
 again; and the store refusing another person's rule IDs.
 Known limits: whether the model calls `keep_rule` for a spoken correction
-is not shown on the host; `memory/rules` holds the person of the last
-session opened or rule changed, not whoever is at the lamp now; a `forget_all`
+is not shown on the host; a `forget_all`
 for one person must also name their `r-` scope (no caller sends one today).
 
 ### Played on the lamp

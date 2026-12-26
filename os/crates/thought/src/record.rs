@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{AttendsTo, MindTalk, RobotTool, ThoughtStep, ToolCaller};
+use pai_msgs::{AttendsTo, BodyMoveRequest, MindTalk, RobotTool, ThoughtStep, ToolCaller};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -83,9 +83,14 @@ pub fn kind(name: &str) -> Option<Kind> {
         "move" => Some(Kind::Act),
         "look" => Some(Kind::Body),
         "web search" => Some(Kind::Search),
+        name if WHEN_THEY_TURN.contains(&name) => Some(Kind::Talk),
         _ => serde_json::from_value(Value::String(name.to_owned())).ok(),
     }
 }
+
+/// How the opening asks for a talk that waits until somebody turns to the lamp
+/// (`- when they turn to me: say hello`), and the short of it.
+const WHEN_THEY_TURN: [&str; 2] = ["when they turn to me", "when they turn"];
 
 /// A kind by the name the model writes.
 pub fn name(kind: Kind) -> String {
@@ -160,14 +165,15 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         None => (rest, Default::default()),
     };
     let what = cut(what);
-    // A note about the person themselves goes out typed, so `pai-memory` puts it on their page by
-    // the field, never by matching words (the PM's 02:04 on #11876).
+    if WHEN_THEY_TURN.contains(&label) {
+        args.insert(Action::WHEN.to_owned(), Value::from(Action::TURNED));
+    }
+    // Only pai-learn makes profiles. Drop the retired spelling and the typed target alike,
+    // leaving any other actions in the step intact.
     let what = if kind != Kind::Note {
         what
-    } else if let Some(fact) = after(ABOUT_THEM, &what) {
-        args.entry("about".to_owned())
-            .or_insert_with(|| Value::from("owner"));
-        cut(fact)
+    } else if args.contains_key("about") || after(ABOUT_THEM, &what).is_some() {
+        return Err(Refused(OLD_PROFILE));
     } else if let Some(moment) = after(TO_KEEP, &what) {
         // A moment kept for good goes out typed too: its picture goes to memory by the field.
         args.insert("keep".to_owned(), Value::from(true));
@@ -188,7 +194,7 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         Kind::Light => light(&what, &mut args)?,
         Kind::Body => {
             let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
-            if !at.is_empty() {
+            if !at.is_empty() && BodyMoveRequest::is_own(step) {
                 args.entry("at".to_owned())
                     .or_insert_with(|| Value::from(at));
             }
@@ -196,10 +202,15 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         }
         _ => what,
     };
-    // An act by its name in the library, which `pai-act` knows; how it stands and its head's own
-    // small turns are the body's, and no file's (contract 0.197).
+    // An act by its name in the library, which `pai-act` knows; how it stands and where it looks
+    // are the body's, and no file's (contract 0.197). Whichever of the two kinds it was written as.
     let (kind, what) = match kind {
-        Kind::Act => match body_move(&what).filter(|(step, _)| OWN.contains(step)) {
+        Kind::Body if !BodyMoveRequest::is_own(&what) => {
+            // Its file takes no aim and no level.
+            args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
+            (Kind::Act, what)
+        }
+        Kind::Act => match body_move(&what).filter(|(step, _)| BodyMoveRequest::is_own(step)) {
             Some((step, at)) => {
                 if !at.is_empty() {
                     args.entry("at".to_owned())
@@ -224,9 +235,9 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     Ok(Some(action))
 }
 
-/// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
-/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`), and how
-/// it stands (contract 0.119) and sits (0.148).
+/// The words a move may begin with, whatever follows it. How the lamp stands (contract 0.119) and
+/// sits (0.148) and where it looks are the body's (`BodyMoveRequest::is_own`); the others are asked
+/// for as the library's acts of these names (`perk up` as `perk_up`).
 pub const MOVES: [&str; 12] = [
     pai_msgs::BodyMoveRequest::STAND,
     pai_msgs::BodyMoveRequest::FOLD,
@@ -242,15 +253,19 @@ pub const MOVES: [&str; 12] = [
     "bob",
 ];
 
-/// The body's words that are no act of the library: how it stands and sits, and its head's small
-/// turns.
-const OWN: [&str; 5] = [
-    pai_msgs::BodyMoveRequest::STAND,
-    pai_msgs::BodyMoveRequest::FOLD,
-    pai_msgs::BodyMoveRequest::SHIFT,
-    "glance",
-    "turn away",
-];
+/// `opening` with the examples' acts that there are (`act/library`): an example that did one that was
+/// taken out would teach it to ask for what isn't there. The rest of such an example stays.
+pub fn taught(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
+    let is_there = |line: &&str| {
+        let Some(name) = line.strip_prefix("- act: ") else {
+            return true;
+        };
+        // The form's own line says what may stand there.
+        name.contains([' ', '.']) || acts.acts.iter().any(|act| act.name == name)
+    };
+    let lines: Vec<&str> = opening.lines().filter(is_there).collect();
+    lines.join("\n")
+}
 
 /// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`.
 fn act_name(what: &str) -> String {
@@ -398,7 +413,8 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
     })
 }
 
-/// How the opening asks for a note about the person: `- note: about them: <one fact>`.
+const OLD_PROFILE: &str = "a retired personal note";
+/// The old record's personal target, still possible from an earlier opening.
 pub const ABOUT_THEM: &str = "about them:";
 
 /// How the opening asks for a moment to be kept for good with its picture (`moment.rs`):
@@ -428,12 +444,13 @@ fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result
 
 /// Whether only the action goes for `why`, and the record stands.
 fn left_out(why: &str) -> bool {
-    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, NOT_A_TIMER].contains(&why)
+    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, NOT_A_TIMER, OLD_PROFILE].contains(&why)
 }
 
 /// An action the record goes on without, with the code its ask ends with.
 fn leave_out(record: &mut Record, line: &str, why: &str) {
     let why = match why {
+        OLD_PROFILE => "retired_profile",
         NOT_A_MOVE => "unknown_move",
         NOT_A_LIGHT => "unknown_light",
         _ => "no_seconds",
@@ -467,7 +484,11 @@ pub(crate) fn offered_work(act: &Action) -> bool {
 /// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
     let place = |is: &dyn Fn(&Action) -> bool| record.actions.iter().position(is);
-    let (talks, task) = (place(&|act| act.kind == Kind::Talk), place(&offered_work));
+    let (talks, task) = (
+        // One that waits says nothing now: what the step does now is no part of it.
+        place(&|act| act.kind == Kind::Talk && !act.waits_for_a_turn()),
+        place(&offered_work),
+    );
     let Some(at) = talks.or(task) else {
         return record;
     };

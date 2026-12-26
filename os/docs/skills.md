@@ -1790,13 +1790,13 @@ pai-voice's unit (`/pai.slice/pai-voice.slice/pai-voice.service`,
   turns to privacy itself.
 
 Each `call` from a peer that is not the voice (a brain's `pai-tasks skill
-call`) is said on `brain/calls` once answered (#10724 step 4,
-`skill_call`): who called by its unit (`openclaw`, `hermes`, `tasks`,
+call`) is a step of its job, said on `agent/step` once answered
+(`skill_call`): who called by its unit (`openclaw`, `hermes`, `tasks`,
 `other`), `ok`, `refused` (the call refused, or the tool ran and answered
 an error), `timeout` or `failed`, the bytes in and out and the milliseconds; never the tool's name, its arguments or its answer. A
 64-receipt queue and one worker (`pai_ipc::receipts`) keep it off the
 call's path: a full queue drops the receipt, never the call
-(`tests/it/brain_calls.rs`).
+(`tests/it/agent_step.rs`).
 
 Peer credentials are read on Linux only; elsewhere no peer is the voice.
 `PAI_SKILLS_ANY_ASKER=on` in pai-skills' own environment (no unit sets
@@ -3521,17 +3521,14 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are eighteen: `tasks/step`, an agent's
+  whatever it lists (#7267). Among them: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
   tools in order and its stages' times (#9211); `tasks/engines`, the engines'
-  readiness, the owner's brain state (#10724); the brain's mirrors `brain/turn`, `brain/reply` and
-  `brain/run` (#10724), which a skill's own `do.task` makes, so a skill
-  triggered by them would be triggered by its own runs; the receipts of what
-  a skill's runs make, `brain/calls` (its start and its tool calls),
-  `cloud/model_calls`, `brain/cut` and `tasks/approvals`; `brain/config`,
-  the brain's setup by its files; `humans/seems`, how the near face seemed,
+  readiness, the owner's brain state (#10724); `agent/step`, what an agent's
+  job does, which a skill's own `do.task` makes, so a skill triggered by it
+  would be triggered by its own runs; `humans/seems`, how the near face seemed,
   said by nothing since 24 Dec 2026 (#1671); `humans/doing_now`, what the person at
   the desk is doing as the lamp's eyes read it, which stays on the lamp
   (#10529); `world/doing`, the same kind as Brain v3's world passes it to

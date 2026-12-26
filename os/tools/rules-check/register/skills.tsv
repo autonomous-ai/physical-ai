@@ -9,3 +9,5 @@ skills/main.rs its end was never told	plumbing	a line in the journal and in the 
 skills/opened.rs AFTER_AN_ERROR	plumbing	the pause before the bus is tried again after an error
 skills/opened.rs ANSWER_WITHIN	plumbing	how long the asker's reply waits for the main loop, as for skills/run; then it is told busy
 skills/opened.rs ONE_WAIT	plumbing	one wait for an ask before the thread looks again
+skills/package/pages.rs LINE_BYTES	plumbing	bounds one page request including worst-case JSON escaping
+skills/package/pages.rs PAGE_BYTES	plumbing	the existing maximum SKILL.md upload size, before escaping

@@ -264,7 +264,7 @@ pub fn went(op: &Op) -> &'static str {
         Op::TurnStart { .. } => "the hearing, by hearing/open",
         // Its ask while it waits, or then what its own line asked for.
         Op::TurnEnd {} => "the hearing or pai-act",
-        Op::ListenSet { .. } => "the voice, by say.sock",
+        Op::ListenSet { .. } => "the gate, by gate/mute",
         Op::SoundUpload { .. } | Op::SoundList {} | Op::SoundRemove { .. } => {
             "the lamp's clips folder"
         }

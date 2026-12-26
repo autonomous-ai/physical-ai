@@ -1058,18 +1058,15 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
 /// folder, in one language, so the no-Wi-Fi line can be played there.
 #[test]
 fn the_product_voice_loads_its_recorded_lines_from_the_fixed_folder() {
-    let unit = include_str!("../../../../deploy/product/pai-voice.service");
+    let unit = include_str!("../../../../deploy/product/pai-speak.service");
     let start = unit
         .lines()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
     assert!(
-        start.ends_with(
-            " --failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US"
-        ),
+        start.contains(" --recordings /opt/pai/speak/notices "),
         "{start}"
     );
-    assert!(unit.contains("\nEnvironment=PAI_SAY=on\n"));
 }
 
 /// #1959's P1 (lamp-0c89, build 4814): a wrong password left the lamp off

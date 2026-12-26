@@ -17,8 +17,7 @@ fn samples(path: &str) -> Vec<i16> {
 fn main() {
     let files: Vec<String> = std::env::args().skip(1).collect();
     let (microphone, render) = (samples(&files[0]), samples(&files[1]));
-    let mut canceller =
-        EchoProcessor::with_reference(false, pai_audio::Reference::Steady).with_over_voice();
+    let mut canceller = EchoProcessor::new(false).with_over_voice();
     let mut cleaned: Vec<u8> = Vec::new();
     let mut half: Option<(Option<bool>, f64)> = None;
     let heard = microphone.chunks_exact(CAPTURE_SAMPLES);

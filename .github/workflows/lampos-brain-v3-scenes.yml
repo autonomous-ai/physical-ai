@@ -241,6 +241,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-welcome --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a hello waits until they turn to it, and is let go when they leave first"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-hello-waits --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       # Sleep is parked while Brain v3 is in development (the PM's ruling 4 on #12464, 23 Dec): the lamp stays
       # awake, so sleep-afternoon, sleep-night and sleep-wakes have nothing to show. The scenes and their checks
       # stay in run-scene.py and check.py; their steps come back here with sleep.
@@ -492,6 +496,10 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-shift --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "forget everything about me: asked once, gone with the yes, and neither model nor the record has it"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py forget-everything --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "forget: after 'forget about X' neither model nor the day's record has X"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-forget --root "$HOME/.lampsim" --no-build
@@ -567,6 +575,14 @@ jobs:
       - name: "awake and asleep: muted is not asleep: it thinks on with someone in view"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-muted --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "told to go to sleep: it says good night first, then hears nothing until a hand wakes it"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py told-to-sleep --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the privacy slide: closed it sleeps and hears nothing, opened it is awake and answers"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-sleeps --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a reminder due while someone talks waits for their pause, and is said once"
         if: matrix.part == 1 && (success() || failure())

@@ -16,25 +16,15 @@
 //!   voice cuts it alone. Its `done` is then dropped, "stopped by its
 //!   asker". Another client's say, the person's turn and the voice's own
 //!   words are never reached. A `sound` is cancelled by `stop` as a say is.
-//! - `turn.start` → the voice's say socket as a turn (`turn: "start"`,
-//!   with its prompt as `text`), opened as a tap on the head opens one. Its
-//!   outcome comes later as a `done`; the turn's id, from the voice's
-//!   `begun`, is kept for the computer, so its `turn.end` names its own
-//!   turn and no other. It is kept past the outcome, as the turn's
-//!   conversation may go on, until a newer turn's `begun` replaces it or a
-//!   `turn.end` used it; a start refused before its `begun` leaves it. A
-//!   start while one is kept names it as `after`, so the voice continues
-//!   that computer's own conversation rather than refusing it.
-//!   A start still waiting for its `begun` when the computer is gone (its
-//!   last connection, a revoke) has its connection shut, and the voice
-//!   drops it: no cue and no window for a computer gone.
-//!   `turn.end` → `turn: "end"` with that id, answered once the voice says.
-//! - `listen.set` → the voice's say socket as `listen`: `false` holds one
-//!   connection for the computer, which holds the voice's mute while it is
-//!   open; `true` lifts it on that connection and closes it. The door
-//!   closes it too when the computer is gone (its last connection, a
-//!   revoke), so a computer gone never leaves the lamp deaf. A hand on the
-//!   head lifts it in the voice, told to the computer as a `done`.
+//! - `turn.start` → its prompt as a `say`, then `pai-hear` (`hearing/open`): whoever
+//!   speaks next speaks to the lamp, and the end of their answer is the `done`
+//!   (`crate::turns`). A start that still waits is taken back when a newer one of the
+//!   same computer comes, or the computer is gone. `turn.end` → the same ask taken
+//!   back, or, once somebody spoke, `pai-act` for all that their line asked.
+//! - `listen.set` → the gate, which keeps a person's mute, as the computers' own
+//!   (`crate::computers_mute`): `false` holds it for the computer, `true` lets it go, and
+//!   so does the computer's going (its last connection, a revoke). A hand at the lamp lifts
+//!   it, told to the computer as a `done`.
 //!   A `stop` ends neither a computer's turn (`turn.end` does) nor its
 //!   mute (`listen.set true` does).
 //! - `express` → the `feelings` skill's own move for it, sent whole as
@@ -63,9 +53,6 @@
 //! bus come in their own piece.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc::channel};
 use std::time::Duration;
@@ -92,14 +79,11 @@ pub const STOPPED_BY_ASKER: &str = "stopped by its asker";
 /// The says each client still waits on, by the say's own number. One no longer listed was stopped.
 type Says = Arc<Mutex<HashMap<String, std::collections::HashSet<u64>>>>;
 
-/// How long the voice's first answer to a `listen` may take: it takes a mute
-/// within 5 s (`control_mute::TAKE_WITHIN`).
-pub const VOICE_ANSWER_WITHIN: Duration = Duration::from_secs(15);
 /// What a voice says of a line it doesn't know: a field it doesn't take,
-/// so a voice from before a computer's mute.
+/// so a voice from before the speaker's stream.
 pub const NOT_ITS_PROTOCOL: &str = "not a say request";
-/// A `listen.set` an older voice refused.
-pub const NO_MUTE: &str = "the voice here doesn't take a computer's mute";
+/// A `listen.set` nobody took, or that the gate refused.
+pub const NO_MUTE: &str = "the lamp didn't take this computer's mute";
 /// A `turn.end` with no turn of this computer's to end.
 pub const NOT_THIS_TURN: &str = "not this computer's turn";
 /// A `turn.start` while another computer has one.
@@ -108,8 +92,8 @@ pub const ANOTHERS_TURN: &str = "another computer's turn";
 const ENDED: &str = "ended by this computer";
 /// Why a turn that waits ends as its computer goes.
 const ASKER_GONE: &str = "its asker went away";
-/// A `listen.set` asked while this computer's last is still with the voice.
-pub const MUTE_BEING_TAKEN: &str = "this computer's mute is still being taken by the voice";
+/// A `listen.set` asked while this computer's last is still with the gate.
+pub const MUTE_BEING_TAKEN: &str = "this computer's mute is still being taken";
 
 /// Where the events of actions that end later go: the client, and the
 /// event (`done`).
@@ -185,7 +169,6 @@ pub const NOT_IN_THIS_RELEASE: &str =
 
 /// The lamp's parts, as `pai-control` reaches them.
 pub struct Lamp {
-    pub say: Option<PathBuf>,
     pub events: Events,
     /// Where a `look` goes: the body's lease socket, through the door's
     /// hold of it (`--lease-socket`).
@@ -219,9 +202,8 @@ pub struct Lamp {
     /// Where the computers' own clips are kept (`crate::sounds`), which the
     /// voice plays from; none, and `sound` is the hum only.
     clips: Option<PathBuf>,
-    /// Each computer's turns and mute on the voice, shared with the threads
-    /// that wait on the say socket.
-    voice: Arc<Mutex<Voice>>,
+    /// Each computer's latest turn, until it is over.
+    turns: Turns,
     /// Each client's says still waiting on the voice, for its `stop`.
     says: Says,
     /// Each client's `say`s the voice said whole, until taken
@@ -240,34 +222,12 @@ pub struct Lamp {
     /// `agent.task`'s way to pai-tasks, and the tasks it started
     /// ([`Lamp::telling_tasks`]).
     agent_tasks: Option<crate::agent_tasks::AgentTasks>,
+    /// The computers' mute, kept by the gate: none without the bus.
+    mute: Option<crate::computers_mute::ComputersMute>,
 }
 
-/// What each computer has going on the voice.
-#[derive(Default)]
-struct Voice {
-    /// Each computer's latest turn, until it is over.
-    turns: HashMap<String, Arc<Going>>,
-    mutes: HashMap<String, Mute>,
-    /// Numbers each mute, so a thread that ends one never ends a newer one
-    /// in its place.
-    last: u64,
-}
-
-impl Voice {
-    fn next(&mut self) -> u64 {
-        self.last += 1;
-        self.last
-    }
-
-    /// Forgets `client`'s mute numbered `seq`: whether it was still held.
-    fn forget_mute(&mut self, client: &str, seq: u64) -> bool {
-        let ours = self.mutes.get(client).is_some_and(|mute| mute.seq == seq);
-        if ours {
-            self.mutes.remove(client);
-        }
-        ours
-    }
-}
+/// Each computer's latest turn, shared with the thread that waits for its end.
+type Turns = Arc<Mutex<HashMap<String, Arc<Going>>>>;
 
 /// A computer's turn, from its `turn.start` to its `done`.
 struct Going {
@@ -299,17 +259,9 @@ impl Going {
     }
 }
 
-/// A computer's mute: the say socket's connection holding it, once the
-/// voice has taken it.
-struct Mute {
-    seq: u64,
-    held: Option<UnixStream>,
-}
-
 impl Lamp {
-    pub fn new(say: Option<PathBuf>, events: Events) -> Self {
+    pub fn new(events: Events) -> Self {
         Self {
-            say,
             events,
             asks: None,
             lights: HashMap::new(),
@@ -321,7 +273,7 @@ impl Lamp {
             npu: None,
             tools: None,
             clips: None,
-            voice: Arc::default(),
+            turns: Turns::default(),
             volume: None,
             says: Says::default(),
             said: Arc::default(),
@@ -329,6 +281,7 @@ impl Lamp {
             microphone: None,
             speaker: None,
             asking: None,
+            mute: None,
             agent_tasks: None,
         }
     }
@@ -398,7 +351,7 @@ impl Lamp {
     ) -> Result<Value, Error> {
         let asks = self.asks.as_ref().ok_or_else(|| not_here("the body"))?;
         let args = BTreeMap::from([(ActRequest::SOURCE.to_owned(), json!(source(client)))]);
-        let ask = ActRequest {
+        let mut ask = ActRequest {
             drawn: drawn.map(Drawn::Move),
             ..acts::request(
                 &acts::new_id(),
@@ -423,6 +376,14 @@ impl Lamp {
                     return tell("dropped", Some("away"));
                 }
             };
+            // An act of the library's is its moves alone (contract 0.345): the computer has asked for
+            // the body, and its leave may be for no more. Any other name is the body's to know: how
+            // it stands, where it looks.
+            let library = acts.library().filter(|_| ask.drawn.is_none());
+            if library.is_some_and(|library| library.has_move(&ask.action.what)) {
+                ask.action.kind = ActionKind::Act;
+                (ask.action.args).insert(ActRequest::MOVES_ALONE.to_owned(), json!(true));
+            }
             match acts.ask(&ask) {
                 Ok(reply) if reply.turn != "refused" => {
                     std::thread::spawn(move || match ends.wait(&ask.id) {
@@ -443,6 +404,12 @@ impl Lamp {
         } else {
             Err(full("the body"))
         }
+    }
+
+    /// With the computers' mute, for `listen.set`.
+    pub fn muting(mut self, mute: crate::computers_mute::ComputersMute) -> Self {
+        self.mute = Some(mute);
+        self
     }
 
     /// The computers' own clips, kept under `folder` (the door's
@@ -1077,11 +1044,11 @@ impl Lamp {
         });
         // The ask of an earlier one is taken back here: this one may never come to ask, as when its prompt isn't said.
         let waits = {
-            let mut voice = self.voice.lock().expect("voice");
-            if voice.turns.keys().any(|other| other != client) {
+            let mut turns = self.turns.lock().expect("turns");
+            if turns.keys().any(|other| other != client) {
                 return Err(Error::new(ErrorCode::Busy, ANOTHERS_TURN));
             }
-            let earlier = voice.turns.insert(client.to_owned(), Arc::clone(&going));
+            let earlier = turns.insert(client.to_owned(), Arc::clone(&going));
             // One that was ended before is being taken back already.
             let waits = earlier.is_some_and(|earlier| {
                 let wanted = earlier.now().over.is_none();
@@ -1089,7 +1056,7 @@ impl Lamp {
             });
             waits.then(|| door.taking_back())
         };
-        let (voice, events, client) = (self.voice.clone(), self.events.clone(), client.to_owned());
+        let (turns, events, client) = (self.turns.clone(), self.events.clone(), client.to_owned());
         // Off the door's lock, as a say.
         std::thread::spawn(move || {
             if let Some(ask) = waits {
@@ -1120,9 +1087,9 @@ impl Lamp {
                 },
             };
             {
-                let mut voice = voice.lock().expect("voice");
-                if (voice.turns.get(&client)).is_some_and(|now| Arc::ptr_eq(now, &going)) {
-                    voice.turns.remove(&client);
+                let mut turns = turns.lock().expect("turns");
+                if (turns.get(&client)).is_some_and(|now| Arc::ptr_eq(now, &going)) {
+                    turns.remove(&client);
                 }
             }
             // One that its computer ended says so, unless the answer was whole by then.
@@ -1143,14 +1110,14 @@ impl Lamp {
     /// `turn.end`: the end of this computer's own turn, and of nothing else. While it waits, its ask is taken back; once
     /// somebody has spoken, what their line asked for is (contract 0.335).
     fn turn_end(&self, client: &str) -> Result<Reply, Error> {
-        let voice = self.voice.lock().expect("voice");
-        let Some(going) = voice.turns.get(client).cloned() else {
+        let turns = self.turns.lock().expect("turns");
+        let Some(going) = turns.get(client).cloned() else {
             return Err(Error::new(ErrorCode::Busy, NOT_THIS_TURN));
         };
         let asks = self.asks.as_ref().ok_or_else(|| not_here("the voice"))?;
         let (acts, client) = (asks.acts.clone(), client.to_owned());
         let line = going.ends(ENDED).ok_or_else(|| asks.turns.taking_back());
-        drop(voice);
+        drop(turns);
         Ok(Reply::Later(Box::new(move || {
             match line {
                 Err(ask) => ask.now(),
@@ -1160,81 +1127,6 @@ impl Lamp {
                 }
             }
             Ok(json!({"turn": "ended", "started": going.re}))
-        })))
-    }
-
-    /// `listen.set`: `false` holds this computer's mute on one say socket
-    /// connection, answered once the voice took it; again while held, the
-    /// same. `true` lifts it on that connection and closes it; with none
-    /// held, nothing is asked.
-    fn listen(&self, client: &str, re: u64, on: bool) -> Result<Reply, Error> {
-        let mut voice = self.voice.lock().expect("voice");
-        match voice.mutes.get(client) {
-            Some(Mute { held: None, .. }) => {
-                return Err(Error::new(ErrorCode::Busy, MUTE_BEING_TAKEN));
-            }
-            Some(Mute { held: Some(_), .. }) if !on => {
-                return Ok(Reply::Now(json!({"mute": "held"})));
-            }
-            Some(Mute { held: Some(_), .. }) => {
-                if let Some(Mute {
-                    held: Some(held), ..
-                }) = voice.mutes.remove(client)
-                {
-                    lift(&held);
-                }
-                return Ok(Reply::Now(json!({"mute": "lifted"})));
-            }
-            None if on => return Ok(Reply::Now(json!({"mute": "nothing_held"}))),
-            None => {}
-        }
-        let Some(path) = self.say.clone() else {
-            return Err(not_here("the voice"));
-        };
-        let seq = voice.next();
-        voice
-            .mutes
-            .insert(client.to_owned(), Mute { seq, held: None });
-        drop(voice);
-        let (voice, events, client) = (self.voice.clone(), self.events.clone(), client.to_owned());
-        Ok(Reply::Later(Box::new(move || {
-            let asked = ask_voice(&path, &json!({"skill": "control", "listen": false}));
-            let reader = match asked {
-                Ok((reader, said)) if said["outcome"] == "muted" => reader,
-                Ok((_, said)) => {
-                    voice.lock().expect("voice").forget_mute(&client, seq);
-                    return Err(refusal_of(&said, NO_MUTE));
-                }
-                Err(error) => {
-                    voice.lock().expect("voice").forget_mute(&client, seq);
-                    return Err(error);
-                }
-            };
-            {
-                let mut held = voice.lock().expect("voice");
-                let kept = reader.get_ref().try_clone();
-                match (held.mutes.get_mut(&client), kept) {
-                    (Some(mute), Ok(kept)) if mute.seq == seq => mute.held = Some(kept),
-                    // Gone while the voice took it (its last connection, a
-                    // revoke), or no way to keep it: let go at once.
-                    (_, kept) => {
-                        held.forget_mute(&client, seq);
-                        drop(held);
-                        let _ = reader.get_ref().shutdown(Shutdown::Both);
-                        return Err(Error::new(
-                            ErrorCode::Refused,
-                            match kept {
-                                Ok(_) => "this computer went as the voice took its mute".to_owned(),
-                                Err(error) => {
-                                    format!("the mute's connection can't be kept: {error}")
-                                }
-                            },
-                        ));
-                    }
-                }
-            }
-            std::thread::spawn(move || watch_mute(reader, &voice, &client, seq, re, &events));
-            Ok(json!({"mute": "held"}))
         })))
     }
 }
@@ -1356,95 +1248,6 @@ fn forget_say(says: &Says, client: &str, number: u64) {
         if asked.is_empty() {
             says.remove(client);
         }
-    }
-}
-
-/// `line` on a new say socket connection, and the voice's first outcome on
-/// it (past any event): the connection kept, to read on or hold.
-fn ask_voice(
-    path: &std::path::Path,
-    line: &Value,
-) -> Result<(BufReader<UnixStream>, Value), Error> {
-    let not_taken = |error: std::io::Error| {
-        Error::new(
-            ErrorCode::Refused,
-            format!("the voice did not take it: {error}"),
-        )
-    };
-    let mut stream = UnixStream::connect(path).map_err(not_taken)?;
-    writeln!(stream, "{line}").map_err(not_taken)?;
-    let _ = stream.set_read_timeout(Some(VOICE_ANSWER_WITHIN));
-    let mut reader = BufReader::new(stream);
-    let mut said = String::new();
-    loop {
-        said.clear();
-        match reader.read_line(&mut said) {
-            Ok(0) | Err(_) => {
-                return Err(Error::new(ErrorCode::Refused, "the voice gave no answer"));
-            }
-            Ok(_) => {}
-        }
-        if let Ok(said) = serde_json::from_str::<Value>(&said)
-            && said.get("outcome").is_some()
-        {
-            return Ok((reader, said));
-        }
-    }
-}
-
-/// The voice's refusal of a `listen`, in the protocol's words: its own why,
-/// and `older` for a voice from before it, which doesn't know the field.
-fn refusal_of(said: &Value, older: &str) -> Error {
-    let word = said["outcome"].as_str().unwrap_or("failed");
-    let why = said["why"].as_str();
-    match (word, why) {
-        ("refused", Some(NOT_ITS_PROTOCOL)) => Error::new(ErrorCode::Refused, older),
-        ("refused", Some(why)) => Error::new(ErrorCode::Refused, why),
-        (word, Some(why)) => Error::new(ErrorCode::Refused, format!("{word}: {why}")),
-        (word, None) => Error::new(ErrorCode::Refused, word),
-    }
-}
-
-/// Lifts a held mute: `listen: true` on its own connection, then closed,
-/// which lifts it too if the line didn't reach the voice.
-fn lift(held: &UnixStream) {
-    let _ = held.set_write_timeout(Some(Duration::from_millis(200)));
-    let mut out = held;
-    let _ = writeln!(out, "{}", json!({"skill": "control", "listen": true}));
-    let _ = held.shutdown(Shutdown::Both);
-}
-
-/// Reads a held mute's connection until it ends. Ended by the voice (a
-/// hand on the head lifted it, or the voice let the connection go) while
-/// still this computer's, it is forgotten and the computer told, a `done`
-/// naming the `listen.set` that asked for it, `cut_short` with the voice's
-/// why. Ended by the door (`listen.set true`, the computer gone), nothing
-/// is told.
-fn watch_mute(
-    mut reader: BufReader<UnixStream>,
-    voice: &Mutex<Voice>,
-    client: &str,
-    seq: u64,
-    re: u64,
-    events: &Events,
-) {
-    let _ = reader.get_ref().set_read_timeout(None);
-    let mut why = "the voice let it go".to_owned();
-    for line in (&mut reader).lines() {
-        let Ok(line) = line else { break };
-        if let Ok(said) = serde_json::from_str::<Value>(&line)
-            && said["outcome"] == "lifted"
-        {
-            why = said["why"].as_str().unwrap_or("lifted").to_owned();
-            break;
-        }
-    }
-    if voice.lock().expect("voice").forget_mute(client, seq) {
-        eprintln!("pai-control: {client}'s mute was lifted by the voice: {why}");
-        events(
-            client,
-            json!({"ev": "done", "re": re, "how": "cut_short", "why": why}),
-        );
     }
 }
 
@@ -1656,7 +1459,10 @@ impl Parts for Lamp {
     fn reply(&mut self, client: &str, re: u64, op: &Op, now_us: u64) -> Result<Reply, Error> {
         match op {
             Op::TurnEnd {} => self.turn_end(client),
-            Op::ListenSet { on } => self.listen(client, re, *on),
+            Op::ListenSet { on } => match &self.mute {
+                Some(mute) => mute.listen(client, re, *on),
+                None => Err(Error::new(ErrorCode::Refused, NO_MUTE)),
+            },
             Op::Pose { jpeg } => self.pose(client, jpeg),
             Op::ToolCall { name, args, task } => {
                 let tools = self
@@ -1728,37 +1534,28 @@ impl Parts for Lamp {
         }
     }
 
-    /// As `stop`, and its mute's connection closed, which lifts it, and
-    /// the connection of each turn start still waiting for the voice
-    /// shut, which drops it there: no cue and no window for a computer
-    /// gone or revoked. A begun turn is left to its `turn.end` and the
-    /// person, as before. Shut off the lock: a shutdown never waits.
     fn agent_taken(&mut self, client: &str) {
         if let Some(tasks) = &self.agent_tasks {
             tasks.cut(client);
         }
     }
 
+    /// As `stop`, and its mute and its turn's ask let go.
     fn gone(&mut self, client: &str, now_us: u64) {
         self.agent_taken(client);
         self.stop(client, now_us);
-        let (held, waits) = {
-            let mut voice = self.voice.lock().expect("voice");
-            let turn = voice.turns.remove(client);
+        if let Some(mute) = &self.mute {
+            mute.gone(client);
+        }
+        let waits = {
+            let mut turns = self.turns.lock().expect("turns");
             // One that waits ends with its computer; a line already opened is answered.
-            let waits = turn.is_some_and(|turn| turn.ends(ASKER_GONE).is_none());
+            let waits = (turns.remove(client)).is_some_and(|turn| turn.ends(ASKER_GONE).is_none());
             let asks = self.asks.as_ref().filter(|_| waits);
-            let waits = asks.map(|asks| asks.turns.taking_back());
-            (voice.mutes.remove(client), waits)
+            asks.map(|asks| asks.turns.taking_back())
         };
         if let Some(ask) = waits {
             std::thread::spawn(move || ask.now());
-        }
-        if let Some(Mute {
-            held: Some(held), ..
-        }) = held
-        {
-            let _ = held.shutdown(Shutdown::Both);
         }
     }
 
@@ -1957,7 +1754,7 @@ mod tests {
         let events: Events = Arc::new(move |client: &str, event| {
             let _ = tell.send((client.to_owned(), event));
         });
-        let lamp = Lamp::new(None, events)
+        let lamp = Lamp::new(events)
             .acting(&act.acts)
             .with_clock(booted_61s_ago);
         (lamp, act, told)
@@ -2012,15 +1809,15 @@ mod tests {
         let glad = op(r#"{"id":4,"op":"express","feeling":"glad"}"#);
         answer(&mut lamp, "c_1", 4, &glad).unwrap();
         let asked = asked(&act, 3);
-        for (ask, (what, whose)) in asked.iter().zip([
-            ("nod", "control:c_1"),
-            ("control", "control:c_2"),
-            ("glad-lift", "control:c_1"),
+        // A gesture the library has is that act; what a computer draws is the body's.
+        for (ask, (kind, what, whose)) in asked.iter().zip([
+            (ActionKind::Act, "nod", "control:c_1"),
+            (ActionKind::Body, "control", "control:c_2"),
+            (ActionKind::Body, "glad-lift", "control:c_1"),
         ]) {
-            assert_eq!(
-                (ask.from, ask.action.kind),
-                (ActFrom::Computer, ActionKind::Body)
-            );
+            assert_eq!((ask.from, ask.action.kind), (ActFrom::Computer, kind));
+            let alone = ask.action.args.get(ActRequest::MOVES_ALONE);
+            assert_eq!(alone, (kind == ActionKind::Act).then_some(&json!(true)));
             assert_eq!(
                 (ask.action.what.as_str(), ask.source()),
                 (what, Some(whose))
@@ -2066,7 +1863,7 @@ mod tests {
             "shy" => ("dropped", Some("held")),
             _ => ("cut", Some("replaced")),
         };
-        let (mut lamp, _act, told) = with_acts(busy, ends);
+        let (mut lamp, act, told) = with_acts(busy, ends);
         for (name, how, why) in [
             ("nod", "dropped", "busy"),
             ("shy", "dropped", "held"),
@@ -2079,6 +1876,9 @@ mod tests {
                 json!({"ev": "done", "re": 5, "how": how, "why": why})
             );
         }
+        // The library has no `shy` here: the body is asked, by its own names.
+        let kinds: Vec<_> = act.asked().iter().map(|ask| ask.action.kind).collect();
+        assert_eq!(kinds, [ActionKind::Act, ActionKind::Body, ActionKind::Act]);
         let far = Op::Move {
             step_ms: 500,
             frames: vec![[0; 5], [70_000, 0, 0, 0, 0], [0; 5]],
@@ -2190,7 +1990,7 @@ mod tests {
         let warm = op(r#"{"id":2,"op":"light","colour":"warm","level":2,"for_ms":1000}"#);
         let error = answer(&mut lamp, "c_1", 2, &warm).unwrap_err();
         assert_eq!(error.why, "the ring did not take it: busy");
-        let mut none = Lamp::new(None, quiet()).watching(watch);
+        let mut none = Lamp::new(quiet()).watching(watch);
         none.pair_cue();
         assert!(answer(&mut none, "c_1", 2, &warm).is_err());
     }
@@ -2367,7 +2167,7 @@ mod tests {
     #[test]
     fn a_pose_goes_to_the_npu_service_and_never_while_private() {
         let pose = op(r#"{"id":1,"op":"pose","jpeg":"AAAA"}"#);
-        let mut off = Lamp::new(None, quiet());
+        let mut off = Lamp::new(quiet());
         assert_eq!(
             off.reply("c_1", 1, &pose, 0).unwrap_err().code,
             ErrorCode::Off
@@ -2376,14 +2176,14 @@ mod tests {
             json!({"ok":true,"pose":null,"width":640,"height":480,"model":"m","ms":{"total":12.5}}),
             json!({"ok":false,"code":"preparing","why":"the pose model is being fetched","retry_ms":2000}),
         ]);
-        let unwatched = Lamp::new(None, quiet()).posing(npu.clone());
+        let unwatched = Lamp::new(quiet()).posing(npu.clone());
         let mut unwatched = unwatched;
         assert_eq!(
             unwatched.reply("c_1", 1, &pose, 0).unwrap_err().code,
             ErrorCode::Private
         );
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
-        let mut lamp = Lamp::new(None, quiet()).watching(watch.clone()).posing(npu);
+        let mut lamp = Lamp::new(quiet()).watching(watch.clone()).posing(npu);
         let later = |reply: Result<Reply, Error>| match reply.unwrap() {
             Reply::Later(run) => run(),
             Reply::Now(now) => panic!("answered at once: {now}"),
@@ -2415,7 +2215,7 @@ mod tests {
     #[test]
     fn the_volume_op_sets_steps_and_mutes_through_the_action_layer() {
         let (dir, serving) = acting(4, volume_level());
-        let mut lamp = Lamp::new(None, quiet()).volume_through(dir.0.clone());
+        let mut lamp = Lamp::new(quiet()).volume_through(dir.0.clone());
         let mut ask = |frame: &str| lamp.act("c_1", 1, &op(frame), 0).unwrap();
         assert_eq!(
             ask(r#"{"id":1,"op":"volume","to":35}"#),
@@ -2450,7 +2250,7 @@ mod tests {
 
     #[test]
     fn a_volume_with_no_bus_or_refused_says_why() {
-        let mut lamp = Lamp::new(None, quiet());
+        let mut lamp = Lamp::new(quiet());
         let error = lamp
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","to":10}"#), 0)
             .unwrap_err();
@@ -2459,7 +2259,7 @@ mod tests {
             json!({"turn": "refused", "why": "unavailable",
                 "result": {"error": "this lamp has no volume control"}})
         });
-        let mut lamp = Lamp::new(None, quiet()).volume_through(dir.0.clone());
+        let mut lamp = Lamp::new(quiet()).volume_through(dir.0.clone());
         let error = lamp
             .act("c_1", 1, &op(r#"{"id":1,"op":"volume","step":"down"}"#), 0)
             .unwrap_err();
@@ -2543,7 +2343,7 @@ mod tests {
         let events: Events = Arc::new(move |client: &str, event| {
             let _ = tell.send((client.to_owned(), event));
         });
-        let mut lamp = Lamp::new(None, events).acting(&act.acts);
+        let mut lamp = Lamp::new(events).acting(&act.acts);
         for (client, re, asks) in [
             ("c_1", 1, r#"{"id":1,"op":"say","text":"Mine."}"#),
             ("c_2", 2, r#"{"id":2,"op":"say","text":"Theirs."}"#),
@@ -2600,12 +2400,12 @@ mod tests {
     #[test]
     fn a_look_at_the_hand_follows_it_until_another_look_or_a_stop() {
         let at_hand = op(r#"{"id":1,"op":"look","at":"hand"}"#);
-        let mut lamp = Lamp::new(None, quiet());
+        let mut lamp = Lamp::new(quiet());
         let error = lamp.act("c_1", 1, &at_hand, 0).unwrap_err();
         assert!(error.why.contains("lease socket"), "{}", error.why);
         let follow = crate::body_lease::Follower::default();
         let following = || follow.lock().unwrap().clone();
-        let mut lamp = Lamp::new(None, quiet()).following(follow.clone());
+        let mut lamp = Lamp::new(quiet()).following(follow.clone());
         assert_eq!(
             lamp.act("c_1", 1, &at_hand, 0).unwrap(),
             json!({"to": "body", "follow": "hand"})
@@ -2619,9 +2419,7 @@ mod tests {
         assert!(lamp.act("c_1", 2, &ahead, 0).is_err());
         assert_eq!(following().as_deref(), Some("c_1"), "a refused look");
         let (looks, _looked) = tokio::sync::mpsc::unbounded_channel();
-        let mut lamp = Lamp::new(None, quiet())
-            .following(follow.clone())
-            .looking(looks);
+        let mut lamp = Lamp::new(quiet()).following(follow.clone()).looking(looks);
         lamp.act("c_1", 2, &at_hand, 0).unwrap();
         assert_eq!(
             lamp.act("c_1", 2, &ahead, 0).unwrap(),
@@ -2640,7 +2438,7 @@ mod tests {
     #[test]
     fn a_look_goes_on_the_bodys_lease_as_its_line() {
         let (looks, mut looked) = tokio::sync::mpsc::unbounded_channel();
-        let mut lamp = Lamp::new(None, quiet()).looking(looks);
+        let mut lamp = Lamp::new(quiet()).looking(looks);
         assert_eq!(
             lamp.act(
                 "c_1",
@@ -2680,9 +2478,7 @@ mod tests {
     fn joints_yaw_and_pitch_go_as_the_holders_look() {
         let (looks, mut looked) = tokio::sync::mpsc::unbounded_channel();
         let watch = Arc::new(std::sync::Mutex::new(crate::watch::Watch::new()));
-        let mut lamp = Lamp::new(None, quiet())
-            .watching(watch.clone())
-            .looking(looks);
+        let mut lamp = Lamp::new(quiet()).watching(watch.clone()).looking(looks);
         let joints = |frame: &str| op(frame);
         lamp.act(
             "c_1",
@@ -2791,7 +2587,7 @@ mod tests {
 
     #[test]
     fn what_is_not_routed_yet_says_what_it_waits_for() {
-        let mut lamp = Lamp::new(None, quiet());
+        let mut lamp = Lamp::new(quiet());
         for (frame, waits) in [
             (
                 r#"{"id":1,"op":"look","at":"ahead"}"#,
@@ -2816,7 +2612,7 @@ mod tests {
         let dir = dir("say-gone");
         let (events, told) = kept();
         let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
-        let mut lamp = Lamp::new(None, events).acting(&Acts::new(&bus));
+        let mut lamp = Lamp::new(events).acting(&Acts::new(&bus));
         let said = lamp.act("c_1", 3, &op(r#"{"id":3,"op":"say","text":"Hi."}"#), 0);
         assert_eq!(said.unwrap(), json!({"to": "voice"}));
         for _ in 0..200 {
@@ -2846,227 +2642,12 @@ mod tests {
         (events, told)
     }
 
-    fn until_told(told: &Told, count: usize) {
-        for _ in 0..300 {
-            if told.lock().unwrap().len() >= count {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        panic!("told {:?}", told.lock().unwrap());
-    }
-
-    /// A connection to the fake voice and its one line read.
-    fn accepted(listener: &std::os::unix::net::UnixListener) -> (UnixStream, Value) {
-        let (stream, _) = listener.accept().unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line).unwrap();
-        (stream, serde_json::from_str(&line).unwrap())
-    }
-
-    /// Nobody connected to the fake voice.
-    fn untouched(listener: &std::os::unix::net::UnixListener) {
-        listener.set_nonblocking(true).unwrap();
-        assert_eq!(
-            listener.accept().map(|_| ()).unwrap_err().kind(),
-            std::io::ErrorKind::WouldBlock
-        );
-        listener.set_nonblocking(false).unwrap();
-    }
-
-    fn say(stream: &UnixStream, line: &str) {
-        let mut out = stream;
-        writeln!(out, "{line}").unwrap();
-    }
-
-    fn now(reply: Result<Reply, Error>) -> Value {
-        match reply.unwrap() {
-            Reply::Now(with) => with,
-            Reply::Later(_) => panic!("a reply now was wanted"),
-        }
-    }
-
     /// The part's wait, on a thread as the door runs it.
     fn later(reply: Result<Reply, Error>) -> std::thread::JoinHandle<Result<Value, Error>> {
         match reply.unwrap() {
             Reply::Later(run) => std::thread::spawn(run),
             Reply::Now(with) => panic!("a reply later was wanted, not {with}"),
         }
-    }
-
-    /// The voice's refusals of a mute, in the protocol's words.
-    #[test]
-    fn the_voices_refusals_are_the_protocols() {
-        let refused = |why: &str| json!({"outcome": "refused", "why": why});
-        let older = refusal_of(&refused("not a say request"), NO_MUTE);
-        assert_eq!(older.why, NO_MUTE);
-        let muted = refusal_of(&refused("the lamp is muted"), NO_MUTE);
-        assert_eq!(
-            (muted.code, muted.why.as_str()),
-            (ErrorCode::Refused, "the lamp is muted")
-        );
-        assert_eq!(
-            refusal_of(&json!({"outcome": "expired"}), NO_MUTE).why,
-            "expired"
-        );
-    }
-
-    /// docs/control.md, "Turns and listening": a computer's mute is one say
-    /// socket connection held for it, `listen: false` on it; `true` is said
-    /// on that same connection and it closes; the computer gone closes it
-    /// (a `stop` doesn't); a hand on the head lifting it is the computer's
-    /// `done`; an older voice's refusal is said as that.
-    #[test]
-    fn a_computers_mute_is_one_held_connection_let_go_as_it_goes() {
-        let dir = dir("mute");
-        let path = dir.join("say.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        let (events, told) = kept();
-        let mut lamp = Lamp::new(Some(path), events);
-        let off = op(r#"{"id":5,"op":"listen.set","on":false}"#);
-        let on = op(r#"{"id":6,"op":"listen.set","on":true}"#);
-        let closed = |stream: &UnixStream| {
-            let mut rest = String::new();
-            BufReader::new(stream).read_line(&mut rest).unwrap() == 0
-        };
-        // Nothing held: said so, the voice not asked.
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-        untouched(&listener);
-        let taking = later(lamp.reply("c_1", 5, &off, 0));
-        let (held, line) = accepted(&listener);
-        assert_eq!(line, json!({"skill": "control", "listen": false}));
-        // While the voice takes it, another is busy.
-        let busy = lamp.reply("c_1", 6, &on, 0).unwrap_err();
-        assert_eq!(
-            (busy.code, busy.why.as_str()),
-            (ErrorCode::Busy, MUTE_BEING_TAKEN)
-        );
-        say(&held, r#"{"outcome":"muted"}"#);
-        assert_eq!(taking.join().unwrap().unwrap(), json!({"mute": "held"}));
-        // Again while held: nothing new.
-        assert_eq!(now(lamp.reply("c_1", 7, &off, 0)), json!({"mute": "held"}));
-        untouched(&listener);
-        // Lifted on its own connection, which then closes.
-        assert_eq!(now(lamp.reply("c_1", 6, &on, 0)), json!({"mute": "lifted"}));
-        let mut line = String::new();
-        BufReader::new(&held).read_line(&mut line).unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(&line).unwrap(),
-            json!({"skill": "control", "listen": true})
-        );
-        assert!(closed(&held));
-
-        // Held again; a stop leaves it, the computer gone closes it.
-        let taking = later(lamp.reply("c_1", 8, &off, 0));
-        let (held, _) = accepted(&listener);
-        say(&held, r#"{"outcome":"muted"}"#);
-        taking.join().unwrap().unwrap();
-        lamp.stop("c_1", 0);
-        held.set_read_timeout(Some(Duration::from_millis(100)))
-            .unwrap();
-        let mut nothing = String::new();
-        assert!(BufReader::new(&held).read_line(&mut nothing).is_err());
-        held.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        lamp.gone("c_1", 0);
-        assert!(closed(&held));
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-
-        // Gone while the voice takes it: let go as soon as it's taken.
-        let taking = later(lamp.reply("c_1", 9, &off, 0));
-        let (held, _) = accepted(&listener);
-        lamp.gone("c_1", 0);
-        say(&held, r#"{"outcome":"muted"}"#);
-        assert_eq!(taking.join().unwrap().unwrap_err().code, ErrorCode::Refused);
-        assert!(closed(&held));
-
-        // A hand on the head lifts it: the computer is told, it's forgotten.
-        let taking = later(lamp.reply("c_1", 10, &off, 0));
-        let (held, _) = accepted(&listener);
-        say(&held, r#"{"outcome":"muted"}"#);
-        taking.join().unwrap().unwrap();
-        say(&held, r#"{"outcome":"lifted","why":"a hand on the head"}"#);
-        drop(held);
-        until_told(&told, 1);
-        assert_eq!(
-            told.lock().unwrap()[0],
-            (
-                "c_1".to_owned(),
-                json!({"ev": "done", "re": 10, "how": "cut_short", "why": "a hand on the head"})
-            )
-        );
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-
-        // A voice from before a computer's mute.
-        let taking = later(lamp.reply("c_1", 11, &off, 0));
-        let (held, _) = accepted(&listener);
-        say(&held, r#"{"outcome":"refused","why":"not a say request"}"#);
-        let older = taking.join().unwrap().unwrap_err();
-        assert_eq!(
-            (older.code, older.why.as_str()),
-            (ErrorCode::Refused, NO_MUTE)
-        );
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-        assert_eq!(told.lock().unwrap().len(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A mute held on a fresh connection to a fake voice.
-    fn held_mute(
-        dir: &std::path::Path,
-    ) -> (Lamp, Told, std::os::unix::net::UnixListener, UnixStream) {
-        let path = dir.join("say.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        let (events, told) = kept();
-        let mut lamp = Lamp::new(Some(path), events);
-        let off = op(r#"{"id":5,"op":"listen.set","on":false}"#);
-        let taking = later(lamp.reply("c_1", 5, &off, 0));
-        let (held, line) = accepted(&listener);
-        assert_eq!(line, json!({"skill": "control", "listen": false}));
-        say(&held, r#"{"outcome":"muted"}"#);
-        assert_eq!(taking.join().unwrap().unwrap(), json!({"mute": "held"}));
-        (lamp, told, listener, held)
-    }
-
-    #[test]
-    fn a_dropped_connection_ends_the_mute() {
-        let here = dir("mute-drop");
-        let (_lamp, told, listener, held) = held_mute(&here);
-        drop(held);
-        until_told(&told, 1);
-        assert_eq!(told.lock().unwrap()[0].1["how"], "cut_short");
-        untouched(&listener);
-        let _ = std::fs::remove_dir_all(&here);
-    }
-
-    #[test]
-    fn a_hands_lift_ends_the_mute() {
-        let here = dir("mute-hand");
-        let (_lamp, told, listener, held) = held_mute(&here);
-        say(&held, r#"{"outcome":"lifted","why":"a hand on the head"}"#);
-        drop(held);
-        until_told(&told, 1);
-        assert_eq!(
-            told.lock().unwrap()[0].1,
-            json!({"ev": "done", "re": 5, "how": "cut_short", "why": "a hand on the head"})
-        );
-        std::thread::sleep(Duration::from_millis(400));
-        untouched(&listener);
-        let _ = std::fs::remove_dir_all(&here);
     }
 
     /// A lamp whose computers may take turns: its `pai-act`, and what a test's `pai-hear` and mind say.
@@ -3094,7 +2675,7 @@ mod tests {
     /// The line that was opened for a turn, once its computer could end it.
     fn has_line(lamp: &Lamp, client: &str) {
         for _ in 0..500 {
-            let turns = lamp.voice.lock().unwrap().turns.get(client).cloned();
+            let turns = lamp.turns.lock().unwrap().get(client).cloned();
             if turns.is_some_and(|turn| turn.now().line.is_some()) {
                 return;
             }

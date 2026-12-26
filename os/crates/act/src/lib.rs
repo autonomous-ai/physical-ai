@@ -67,6 +67,9 @@ pub const SOURCE: &str = "pai-act";
 /// How it names itself on the bus, as a publisher and a caller: a bus name
 /// is `[a-z][a-z0-9_]`.
 pub const BUS_NAME: &str = "act";
+/// How sure `pai-name` is when a line with its name is the lamp's, while no mind judges it: the same as
+/// the mind's own (`LEAST_SCORE`).
+const ITS_NAME: f32 = 0.9;
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
@@ -348,6 +351,8 @@ pub struct Act {
     alone: alone::Alone,
     heard: Subscriber,
     names: Subscriber,
+    /// Which hearing was the name last ([`pai_msgs::NameHeard::hearing`]).
+    named: u64,
     bus: Bus,
     /// The opening `world/state` last said, when it said one.
     opening_at: Option<(u64, pai_msgs::Opening)>,
@@ -571,6 +576,7 @@ impl Act {
                 BUS_NAME,
                 pai_msgs::NameHeard::TYPE,
             )?,
+            named: 0,
             bus: bus.clone(),
             library: acts::Library::default(),
             looked_us: None,
@@ -890,7 +896,7 @@ impl Act {
             let over = ActRequest::work_over(task, now_us);
             self.end_work(&over, task, now_us);
         }
-        self.end_stopped_works(now_us);
+        self.end_stopped_works(self.stopped.clone(), now_us);
     }
 
     /// One call of `act/ask`: its request takes its turn as one on
@@ -1024,6 +1030,7 @@ impl Act {
     fn withdraw(&mut self, request: &ActRequest, now_us: u64) -> Result<bool, &'static str> {
         let id = request.action.what.as_str();
         let done = match request.task {
+            None if request.ends_its_line() => self.end_line(request, id, now_us),
             Some(task) if id == task.to_string() => Ok(self.end_work(request, task, now_us)),
             Some(task) if !self.turns.is_of(id, task) => Err("over"),
             _ => self.take_back(request, id, now_us),
@@ -1061,6 +1068,45 @@ impl Act {
             source: ActRequest::agents(task),
             of: None,
         });
+        waits
+    }
+
+    /// A computer is done with its own `line`: everything asked in it that is under way or waiting is
+    /// taken back, whoever asked it, and it gets no turn any more. Whether a part still has to
+    /// answer. A line somebody else said is `not_theirs`; of one not judged yet nothing is taken
+    /// back before its verdict.
+    fn end_line(
+        &mut self,
+        request: &ActRequest,
+        line: &str,
+        now_us: u64,
+    ) -> Result<bool, &'static str> {
+        if !self.turns.line_over(line, &request.id) {
+            return Err("not_theirs");
+        }
+        Ok(self.take_back_line(line, now_us))
+    }
+
+    /// What was asked in `line` is taken back, if a computer opened it and is done with it. Whether a
+    /// part still has to answer.
+    fn take_back_line(&mut self, line: &str, now_us: u64) -> bool {
+        let Some(ask) = self.turns.line_ends(line) else {
+            return false;
+        };
+        let marked = (self.phrases).let_go(|waits| turns::line_of(waits) == Some(line));
+        for waited in &marked {
+            self.tell(waited, "passed", Some("withdrawn"), now_us);
+        }
+        let mut waits = false;
+        for asked in self.turns.asked_in(line) {
+            let id = asked.id.clone();
+            let its_asker = ActRequest {
+                id: ask.clone(),
+                ..asked
+            };
+            waits |= self.take_back(&its_asker, &id, now_us) == Ok(true);
+        }
+        self.end_stopped_works(Some(line.to_owned()), now_us);
         waits
     }
 
@@ -1106,9 +1152,18 @@ impl Act {
                 });
                 Ok(true)
             }
-            // A long talk's turn has run out while the voice still says it: the voice has it until its
-            // end is told.
-            turns::Withdrawn::Holds(turns::Device::Voice) | turns::Withdrawn::Over
+            // Whoever's words the voice has. A long talk's turn has run out while the voice still says
+            // it: the voice has it until its end is told.
+            turns::Withdrawn::Holds(turns::Device::Voice)
+                if turns::has_its_words(request.from) || self.pieces.sent(id) =>
+            {
+                self.parts.send(turns::Ask::Hush {
+                    id: request.id.clone(),
+                    of: id.to_owned(),
+                });
+                Ok(true)
+            }
+            turns::Withdrawn::Over
                 if request.from == pai_msgs::ActFrom::Talk && self.pieces.sent(id) =>
             {
                 self.parts.send(turns::Ask::Hush {
@@ -1204,12 +1259,16 @@ impl Act {
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
-                // What a stop or its asker takes back: the mood's own light has an end of its own.
-                if !mood {
+                // What a stop, its asker or its act's end takes back. The mood's own light has an end of
+                // its own; one of an act that a feeling makes ends with that act, as any act's.
+                if !mood || playing::is_of_an_act(&id) {
                     let asked = Lit {
                         ask: id.clone(),
                         from,
-                        source: source.clone(),
+                        source: match mood {
+                            true => Some(moods_source(cause.as_deref())),
+                            false => source.clone(),
+                        },
                         priority,
                         light: light.clone(),
                         asked_us: self.turns.asked_us(&id),
@@ -1471,7 +1530,13 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.names.recv(Duration::ZERO) {
-            if let Ok(name) = message.parse::<pai_msgs::NameHeard>() {
+            // Once for each hearing, as soon as it is surely the name: it is told again as it gets
+            // surer (contract 0.342), and a second time would be taken for the next line's.
+            if let Ok(name) = message.parse::<pai_msgs::NameHeard>()
+                && name.score >= ITS_NAME
+                && (name.hearing == 0 || name.hearing != self.named)
+            {
+                self.named = name.hearing;
                 let ago_us = u64::from(name.ago_ms) * 1_000;
                 self.alone.named(now_us.saturating_sub(ago_us));
             }
@@ -1493,6 +1558,11 @@ impl Act {
                 if let Some(ended_us) = verdict.ended_us {
                     self.turns.line_ended(&verdict.line, ended_us);
                 }
+                if verdict.settled {
+                    let by_a_computer = verdict.called.why == Some(pai_msgs::CalledWhy::Computer);
+                    self.turns.line_judged(&verdict.line, by_a_computer);
+                    self.take_back_line(&verdict.line, now_us);
+                }
                 self.lines.judged(verdict);
             }
         }
@@ -1504,12 +1574,17 @@ impl Act {
                 self.stop(&stop, now_us);
             }
         }
-        if let Some(voice) = newest::<pai_msgs::VoiceNow>(&mut self.voice, &*self.note)
-            && voice.check().is_ok()
-        {
-            self.voice_at = now_us;
-            let line = voice.answers.as_deref();
-            self.turns.answering(line.map(|line| (line, voice.at_us)));
+        while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
+            match message.parse::<pai_msgs::VoiceNow>() {
+                Ok(voice) if voice.check().is_ok() => {
+                    self.talks.voice(&message.header.boot, now_us);
+                    self.voice_at = now_us;
+                    let line = voice.answers.as_deref();
+                    self.turns.answering(line.map(|line| (line, voice.at_us)));
+                }
+                Ok(_) => {}
+                Err(error) => (self.note)(format!("voice/now not read: {error}")),
+            }
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
@@ -1564,7 +1639,7 @@ impl Act {
                 for line in decision.also.iter().chain([&decision.cause_id]) {
                     self.alone.over(line);
                 }
-                self.talks.decided(decision);
+                self.talks.decided(&message.header.boot, decision, now_us);
             }
         }
         while let Ok(Some(message)) = self.lines_said.recv(Duration::ZERO) {
@@ -1609,7 +1684,7 @@ impl Act {
                     let started = ActProgress::started(ask, talk.who, talk.what.clone(), now_us, 0);
                     self.going(started, None);
                 }
-                self.talks.answered(talk, say);
+                self.talks.answered(talk, say, now_us);
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {
                 self.pieces.over(&id);
@@ -1680,16 +1755,16 @@ impl Act {
                 self.act_over(playing, Went::Cut, "stopped", by, now_us);
             }
         }
-        self.end_stopped_works(now_us);
+        self.end_stopped_works(self.stopped.clone(), now_us);
     }
 
-    /// The works a person's stop ended are ended in their agents too: refused act by act, an agent
-    /// went on for 8 to 13 s and told its work as done.
-    fn end_stopped_works(&mut self, now_us: u64) {
+    /// The works a person's stop ended, or the end of a computer's `line`, are ended in their agents
+    /// too: refused act by act, an agent went on for 8 to 13 s and told its work as done.
+    fn end_stopped_works(&mut self, line: Option<String>, now_us: u64) {
         for task in self.turns.stopped_works() {
             self.parts.send(turns::Ask::Task {
                 id: format!("stop-{task}-{now_us}"),
-                line: self.stopped.clone(),
+                line: line.clone(),
                 line_us: None,
                 work: String::new(),
                 on: None,
@@ -1847,6 +1922,7 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
             answers: Some(line.to_owned()),
         },
         when: None,
+        withheld: None,
         forgot_us: None,
         withheld: None,
         drawn: None,
@@ -1996,14 +2072,19 @@ fn given() -> ActAskReply {
 /// tells no end of it ([`ActRequest::FEELING`]).
 fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
     let cause = request.cause.take();
-    request.claim.source = match &cause {
-        Some(cause) => format!("expression-{cause}"),
-        None => "expression".to_owned(),
-    };
+    request.claim.source = moods_source(cause.as_deref());
     if cause.as_deref() == Some(ActRequest::FEELING) {
         request.id = None;
     }
     request
+}
+
+/// Whose the mood's light of `cause` is at the ring.
+fn moods_source(cause: Option<&str>) -> String {
+    cause.map_or_else(
+        || "expression".to_owned(),
+        |cause| format!("expression-{cause}"),
+    )
 }
 
 /// The developer kit's bridge as the kernel names it.
@@ -2011,15 +2092,18 @@ const KIT: &str = "pai-bridge.service";
 
 /// Whether the developer kit may ask `request`. A laptop's program could change the lamp's volume,
 /// light, timers and reminders before their changes came here, and it gains nothing by their coming:
-/// the volume's and the schedule's named functions and `light {to}`, as an app's own ask for nobody
-/// by name, and nothing else. The light's is what the bridge makes of the seven light functions of
-/// `actions/call`, which programs already out call by name.
+/// the volume's and the schedule's named functions and the light, as an app's own ask for nobody
+/// by name, and nothing else. `light {to}` is what the bridge makes of the seven light functions of
+/// `actions/call`, which programs already out call by name, and `light {light}`, the light whole,
+/// of what they publish on `light/command`.
 fn the_kit_may(request: &ActRequest) -> bool {
     let args = &request.action.args;
     // The one table of who does what.
     let named = match pai_msgs::Actor::of_call(&request.action.what) {
         pai_msgs::Actor::Voice | pai_msgs::Actor::Schedule => true,
-        pai_msgs::Actor::Light => args.len() == 1 && args.contains_key("to"),
+        pai_msgs::Actor::Light => {
+            args.len() == 1 && (args.contains_key("to") || args.contains_key("light"))
+        }
         _ => false,
     };
     request.from == pai_msgs::ActFrom::App
@@ -3008,11 +3092,15 @@ mod tests {
         act.alone.over("h-0");
         let mut said = |id: &str, called: bool, more: Value| -> Option<Value> {
             let now = pai_ipc::monotonic_us();
-            if called {
-                let heard = json!({"score": 0.99, "ago_ms": 900});
+            // Something like its name, and then, if it is `called`, surely: told again as it gets
+            // surer, and that is one call, for this line and not for the next as well.
+            let told = [(0.6, true), (0.95, true), (0.99, true), (0.99, false)];
+            for (score, rising) in &told[..if called { 4 } else { 1 }] {
+                let heard =
+                    json!({"hearing": now, "score": score, "ago_ms": 900, "rising": rising});
                 names.publish_json(now, &heard).unwrap();
-                act.poll(now);
             }
+            act.poll(now);
             let mut line = json!({"line": id, "final": true, "called": {"open": false},
                 "start_us": now, "words": "what time is it"});
             let more = more.as_object().unwrap().clone();
@@ -3139,6 +3227,77 @@ mod tests {
                 {"id": 7, "status": status, "line_us": now, "cause": "line-1"}]});
             out.publish_json(now, &said).unwrap();
         }
+    }
+
+    /// A computer ends its own line: what was asked in it goes, whoever asked it, and nothing asked
+    /// for it later gets a turn. What a person asked in theirs stays, and theirs isn't its to end.
+    #[test]
+    fn a_computer_ends_what_its_own_line_asked_and_nothing_else() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-line-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| ())).unwrap();
+        let declared = pai_msgs::CallVerdict::declaration();
+        let mut verdicts =
+            (bus.publisher_declared(pai_msgs::CallVerdict::TOPIC, &declared, "mind")).unwrap();
+        let now = pai_ipc::monotonic_us();
+        let mut judged = |act: &mut Act, line: &str, why: &str| {
+            let said = json!({"line": line, "called": {"open": true, "why": why},
+                "waited_ms": 0, "at_us": now, "settled": true});
+            verdicts.publish_json(now, &said).unwrap();
+            act.read(now);
+        };
+        let asks = |act: &mut Act, id: &str, line: &str, from: &str| {
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            let blue: ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
+                "from": from, "asked_by": line, "action": {"kind": "light", "what": "blue"}}))
+            .unwrap();
+            let taken = act.weigh(&blue, &act.gate(now), now);
+            let why = match &taken {
+                turns::Taken::Passed(why) => *why,
+                _ => "goes",
+            };
+            act.taken(&blue, taken, now);
+            why
+        };
+        let ends = |act: &mut Act, id: &str, line: &str| {
+            let end: ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
+                "from": "computer", "asked_by": line, "action": {"kind": "withdraw",
+                    "what": line, "args": {"source": "control:c_1"}}}))
+            .unwrap();
+            end.check().unwrap();
+            act.withdraw(&end, now)
+        };
+        judged(&mut act, "theirs", "name");
+        assert_eq!(asks(&mut act, "a1", "theirs", "talk"), "goes");
+        assert_eq!(ends(&mut act, "w1", "theirs"), Err("not_theirs"));
+        assert_eq!(act.lit.len(), 1);
+        judged(&mut act, "its", "computer");
+        assert_eq!(asks(&mut act, "a2", "its", "talk"), "goes");
+        assert_eq!(act.lit[0].ask, "a2");
+        assert_eq!(ends(&mut act, "w2", "its"), Ok(false));
+        assert!(act.lit.is_empty(), "{:?}", act.lit);
+        assert_eq!(asks(&mut act, "a3", "its", "talk"), "withdrawn");
+        assert_eq!(asks(&mut act, "a4", "theirs", "talk"), "goes");
+        // Ended before it is judged: nothing ends until it is known whose it is. A computer's then does,
+        // with what was asked in it before; somebody's (words of harm are answered before any verdict)
+        // goes on.
+        let lit =
+            |act: &Act| -> Vec<String> { act.lit.iter().map(|one| one.ask.clone()).collect() };
+        assert_eq!(asks(&mut act, "a7", "next", "talk"), "goes");
+        assert_eq!(ends(&mut act, "w3", "next"), Ok(false));
+        assert_eq!(lit(&act), ["a7"]);
+        judged(&mut act, "next", "computer");
+        assert!(act.lit.is_empty(), "{:?}", act.lit);
+        assert_eq!(asks(&mut act, "a8", "somebodys", "talk"), "goes");
+        assert_eq!(ends(&mut act, "w4", "somebodys"), Ok(false));
+        assert_eq!(lit(&act), ["a8"]);
+        judged(&mut act, "somebodys", "name");
+        assert_eq!(lit(&act), ["a8"]);
+        assert_eq!(asks(&mut act, "a5", "next", "talk"), "withdrawn");
+        assert_eq!(asks(&mut act, "a6", "somebodys", "talk"), "goes");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Work that `pai-tasks` says is done ends here: what it lit goes back, and nothing more of it goes.
@@ -3470,6 +3629,7 @@ mod tests {
         )
         .unwrap();
         let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let whole = json!({"on": true, "colour": "blue", "level": 3});
         let asks = [
             ("talk", json!({"kind": "talk", "what": "say hello"})),
             ("app", json!({"kind": "talk", "what": "say hello"})),
@@ -3482,6 +3642,10 @@ mod tests {
             (
                 "app",
                 json!({"kind": "call", "what": "light", "args": {"to": "blue", "for_s": 60}}),
+            ),
+            (
+                "app",
+                json!({"kind": "call", "what": "light", "args": {"light": whole, "seconds": 60}}),
             ),
             (
                 "talk",
@@ -3503,6 +3667,10 @@ mod tests {
             (
                 "app",
                 json!({"kind": "call", "what": "light", "args": {"to": "blue"}}),
+            ),
+            (
+                "app",
+                json!({"kind": "call", "what": "light", "args": {"light": whole}}),
             ),
         ];
         let asker = thread::spawn(move || {
@@ -3536,7 +3704,7 @@ mod tests {
         }
         let replies = asker.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
-        let (others, parts) = replies.split_at(replies.len() - 4);
+        let (others, parts) = replies.split_at(replies.len() - 5);
         for reply in others {
             assert_eq!(reply["why"], "not_allowed", "{reply}");
         }
@@ -3771,12 +3939,13 @@ mod tests {
     }
 
     /// What the voice is asked when `unit` has something to say, as `from` and under the name `source`: words, or the
-    /// recording `file`.
+    /// recording `file`, with `more` of its args. Once the voice says it, it is taken back.
     fn at_the_voice(
         unit: &'static str,
         from: &'static str,
         source: &'static str,
         file: Option<&'static str>,
+        more: Value,
     ) -> Value {
         use pai_bus::action;
         let root = std::path::PathBuf::from(format!("/tmp/act-line-{from}-{}", std::process::id()));
@@ -3812,13 +3981,20 @@ mod tests {
         let speaks = thread::spawn(move || {
             let goal = voice.recv_goal(Duration::from_secs(9)).unwrap().unwrap();
             let heard = (goal.call_id.clone(), goal.body.clone());
-            voice.accept(goal).unwrap();
+            let says = voice.accept(goal).unwrap();
+            let back = voice.recv_cancel(Duration::from_secs(9)).unwrap().unwrap();
+            assert_eq!(back.goal_id, says);
+            let cut = json!({"outcome": "cut"});
+            (voice.finish(&says, action::Outcome::Cancelled, &cut)).unwrap();
             heard
         });
         let ask_bus = bus.clone();
         let asker = thread::spawn(move || {
             let mut body = json!({"id": "p1", "at_us": now, "from": from, "action": {"kind": "talk", "what": "say",
                 "args": {"source": source, "start_before_us": now + 9_000_000}}});
+            for (arg, value) in more.as_object().unwrap() {
+                body["action"]["args"][arg] = value.clone();
+            }
             match file {
                 Some(file) => body["action"]["args"]["file"] = json!(file),
                 None => {
@@ -3829,13 +4005,18 @@ mod tests {
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "skills")
                     .unwrap();
-            client.call("p1", &body, Duration::from_secs(5)).unwrap()
+            let back = json!({"id": "w1", "at_us": now, "from": from,
+                "action": {"kind": "withdraw", "what": "p1", "args": {"source": source}}});
+            [("p1", body), ("w1", back)]
+                .map(|(id, ask)| client.call(id, &ask, Duration::from_secs(5)).unwrap())
         });
         while !asker.is_finished() {
             act.poll(pai_ipc::monotonic_us());
             thread::sleep(Duration::from_millis(1));
         }
-        assert_eq!(asker.join().unwrap()["turn"], json!("given"), "{from}");
+        for answer in asker.join().unwrap() {
+            assert_eq!(answer["turn"], json!("given"), "{from}: {answer}");
+        }
         let (id, said) = speaks.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(id, "p1");
@@ -3851,21 +4032,39 @@ mod tests {
     /// begin at the latest.
     #[test]
     fn whoever_has_a_line_to_say_has_it_said_whole_in_its_own_name() {
-        let said = at_the_voice("pai-skills.service", "skill", "skill:tea", None);
+        let said = at_the_voice("pai-skills.service", "skill", "skill:tea", None, json!({}));
         assert_eq!(
             (&said["skill"], &said["text"], &said["exact"]),
             (&json!("tea"), &json!("Time for tea."), &json!(true))
         );
-        let said = at_the_voice("pai-control.service", "computer", "control:c_1", None);
+        let said = at_the_voice(
+            "pai-control.service",
+            "computer",
+            "control:c_1",
+            None,
+            json!({}),
+        );
         assert_eq!(
             (&said["skill"], &said["by"], &said["text"]),
             (&json!("control"), &json!("c_1"), &json!("Time for tea."))
         );
         let lost = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
-        let said = at_the_voice("pai-setup-wifi@.service", "part", "part:wifi", Some(lost));
+        let said = at_the_voice(
+            "pai-setup-wifi@.service",
+            "part",
+            "part:wifi",
+            Some(lost),
+            json!({}),
+        );
         assert_eq!(
             (&said["skill"], &said["file"], &said["text"]),
             (&json!("wifi"), &json!(lost), &Value::Null)
+        );
+        let hers = json!({"voice": "Sarah"});
+        let said = at_the_voice("pai-cloud.service", "part", "part:app", None, hers);
+        assert_eq!(
+            (&said["skill"], &said["voice"], &said["exact"]),
+            (&json!("app"), &json!("Sarah"), &json!(true))
         );
     }
 
@@ -4382,7 +4581,7 @@ mod tests {
     /// The same of the program that speaks, or no phrase of its would be counted.
     #[test]
     fn the_program_that_speaks_is_named_as_its_unit_has_it() {
-        let unit = include_str!("../../speak/pai-speak.service");
+        let unit = include_str!("../../../deploy/product/pai-speak.service");
         let user = unit.lines().find_map(|line| line.strip_prefix("User="));
         let mut writers = VOICE_PHRASE_WRITERS.iter();
         let speaks = writers.find(|writer| writer.unit == "pai-speak.service");
@@ -4983,6 +5182,32 @@ mod tests {
         assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
         act.read(8);
         assert_eq!(next(), None, "ended once");
+        // One the voice never ended: not while that voice is there, at once when another one is.
+        let speaks = || {
+            (bus.publisher_declared(
+                pai_msgs::VoiceNow::TOPIC,
+                &pai_msgs::VoiceNow::declaration(),
+                "voice",
+            ))
+            .unwrap()
+        };
+        let there = json!({"answers": null, "at_us": 9});
+        let mut old = speaks();
+        old.publish_json(9, &there).unwrap();
+        act.talks.asked();
+        (act.talks).answered(talk("10-0"), Some("d-5-s1".to_owned()), 9);
+        let decided = json!({"id": "d-5", "cause": "moment", "cause_id": "10-0", "said": true,
+            "says": ["d-5-s1"]});
+        mind.publish_json(9, &decided).unwrap();
+        act.read(10);
+        old.publish_json(11, &there).unwrap();
+        act.read(11);
+        assert_eq!(next(), None, "it is being said");
+        speaks().publish_json(12, &there).unwrap();
+        act.read(12);
+        let end = next().expect("the talk ends");
+        assert_eq!((end.ask.as_str(), &end.outcome), ("10-0", &Went::Failed));
+        assert_eq!(end.why.as_deref(), Some("not_known"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

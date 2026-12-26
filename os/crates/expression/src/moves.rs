@@ -18,20 +18,40 @@
 //! program did has had its move.
 use crate::gesture::Move;
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
-use std::{io, time::Duration};
+use pai_msgs::{
+    ActFrom, ActLibrary, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction,
+};
+use std::{collections::BTreeSet, io, time::Duration};
 
-/// Whether the head is free, as `pai-act` says it (`act/now`).
+/// What `pai-act` says of the head: whether it is free (`act/now`), and which acts there are
+/// (`act/library`).
 pub struct Head {
     acts: Subscriber,
+    library: Subscriber,
+    names: BTreeSet<String>,
     /// When it was last told, and whether nothing had the head then or waited for it.
     told: Option<(u64, bool)>,
+}
+
+/// `act/library`, on a lamp from its one writer.
+#[cfg(all(target_os = "linux", not(test)))]
+fn library(bus: &Bus) -> io::Result<Subscriber> {
+    let writers = ActLibrary::WRITERS;
+    bus.subscribe_from(ActLibrary::TOPIC, "expression", ActLibrary::TYPE, writers)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-act.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn library(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(ActLibrary::TOPIC, "expression", ActLibrary::TYPE)
 }
 
 impl Head {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             acts: bus.subscribe_typed(ActNow::TOPIC, "expression", ActNow::TYPE)?,
+            library: library(bus)?,
+            names: BTreeSet::new(),
             told: None,
         })
     }
@@ -44,9 +64,21 @@ impl Head {
                 self.told = Some((now_us, free));
             }
         }
+        while let Ok(Some(message)) = self.library.recv(Duration::ZERO) {
+            if let Ok(library) = message.parse::<ActLibrary>()
+                && library.check().is_ok()
+            {
+                self.names = library.acts.into_iter().map(|act| act.name).collect();
+            }
+        }
         self.told.is_some_and(|(at_us, free)| {
             free && Duration::from_micros(now_us.saturating_sub(at_us)) <= ActNow::LASTS
         })
+    }
+
+    /// Whether `pai-act` has an act of that name, by the newest list it said. None before one came.
+    pub fn has(&self, name: &str) -> bool {
+        self.names.contains(name)
     }
 }
 
@@ -61,14 +93,22 @@ pub struct Moves {
 impl Moves {
     /// The move to ask at `now_us`, if one is due. `may`: the head may begin to show the
     /// feeling (`glow::May::begin`) and is free ([`Head::free`]).
-    pub fn step(&mut self, now_us: u64, felt: Option<&Felt>, may: bool) -> Option<ActRequest> {
+    /// `has`: whether there is an act of that name ([`Head::has`]). With none that shows it, the feeling
+    /// has its posture and its light alone.
+    pub fn step(
+        &mut self,
+        now_us: u64,
+        felt: Option<&Felt>,
+        may: bool,
+        has: impl Fn(&str) -> bool,
+    ) -> Option<ActRequest> {
         let from_us = *self.from_us.get_or_insert(now_us);
         let felt = felt?;
         let dials = felt.dials();
         let near = match felt.strength {
             FeltStrength::Small => return None,
-            FeltStrength::Medium => crate::gesture::nearest_at_medium(dials),
-            FeltStrength::Big => crate::gesture::nearest(dials)
+            FeltStrength::Medium => crate::gesture::nearest_at_medium_there(dials, has),
+            FeltStrength::Big => crate::gesture::nearest_there(dials, has)
                 .into_iter()
                 .map(Move::whole)
                 .collect(),
@@ -141,7 +181,7 @@ mod tests {
     ) -> Vec<(u64, ActRequest)> {
         (from..to)
             .step_by(20_000)
-            .filter_map(|now| Some((now, moves.step(now, Some(felt), may)?)))
+            .filter_map(|now| Some((now, moves.step(now, Some(felt), may, |_| true)?)))
             .collect()
     }
 
@@ -150,7 +190,7 @@ mod tests {
         for (kind, name) in FeltKind::NAMED {
             for strength in [FeltStrength::Small, FeltStrength::Medium, FeltStrength::Big] {
                 let mut moves = Moves::default();
-                moves.step(S, None, true);
+                moves.step(S, None, true, |_| true);
                 let asks = run(
                     &mut moves,
                     2 * S,
@@ -223,7 +263,7 @@ mod tests {
     #[test]
     fn the_same_feeling_again_is_not_the_same_gesture() {
         let mut moves = Moves::default();
-        moves.step(S, None, true);
+        moves.step(S, None, true, |_| true);
         let played: Vec<_> = (1..7)
             .map(|time| {
                 let since = time * 10 * S;
@@ -262,7 +302,7 @@ mod tests {
     fn it_waits_for_the_head_and_a_restart_plays_nothing_again() {
         let glad = felt(FeltKind::Happy, FeltStrength::Big, 2 * S);
         let mut moves = Moves::default();
-        moves.step(S, None, true);
+        moves.step(S, None, true, |_| true);
         assert!(run(&mut moves, 2 * S, 8 * S, &glad, false).is_empty());
         assert_eq!(run(&mut moves, 8 * S, 20 * S, &glad, true)[0].0, 8 * S);
         assert!(run(&mut Moves::default(), 3 * S, 20 * S, &glad, true).is_empty());
@@ -271,7 +311,7 @@ mod tests {
             ..glad
         };
         let mut moves = Moves::default();
-        moves.step(S, None, true);
+        moves.step(S, None, true, |_| true);
         assert!(run(&mut moves, 2 * S, 20 * S, &undated, true).is_empty());
     }
 }

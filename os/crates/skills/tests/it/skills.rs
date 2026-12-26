@@ -855,20 +855,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"tasks/engines\"]",
             "[permissions] topics: tasks/engines is never a skill's to read",
         ),
-        // A run's phases and its tools' names, which a skill's own do.task
-        // makes (#10724): the same.
+        // What an agent's job does, its tools' names among it, which a skill's
+        // own do.task makes: the same.
         (
             "welcome-back",
             "\"voice/state\"]",
-            "\"voice/state\", \"brain/run\"]",
-            "[permissions] topics: brain/run is never a skill's to read",
-        ),
-        // A receipt of a skill's own start or tool call: the same.
-        (
-            "welcome-back",
-            "\"voice/state\"]",
-            "\"voice/state\", \"brain/calls\"]",
-            "[permissions] topics: brain/calls is never a skill's to read",
+            "\"voice/state\", \"agent/step\"]",
+            "[permissions] topics: agent/step is never a skill's to read",
         ),
         // How the near face seems is read on the lamp for Mood and never
         // sent out (#1671): a skill can send what it reads.
@@ -1224,7 +1217,7 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     assert!(
         skill
             .permissions
-            .refuses_reading("brain/calls")
+            .refuses_reading("agent/step")
             .is_some_and(|why| why.contains("never a skill's"))
     );
     assert!(skill.permissions.said().contains("look"));

@@ -20,29 +20,18 @@ pub enum Read {
 }
 
 const ACT: &str = "pai-act.service";
-const MIND: [&str; 2] = ["pai-mind.service", ACT];
-const SKILLS: &str = "pai-skills.service";
-const SEEN: &str = "pai-seen.service";
 /// The `skill` of a paired computer's line, whose name is in `by`.
 const COMPUTER: &str = "control";
-/// They say only what a person asked for: the app's two doors.
-const PERSONS: [&str; 2] = ["pai-cloud.service", "pai-control.service"];
 
-/// Whose the words are that `unit` asks for at `priority`; none where it may not ask at that.
-fn whose(unit: &str, priority: Option<Priority>, caused: bool) -> Option<ActFor> {
-    match (unit, priority) {
+/// Whose the words are that are asked for at `priority`; none where nobody may ask at that.
+fn whose(priority: Option<Priority>, caused: bool) -> Option<ActFor> {
+    match priority {
         // A line somebody said to the lamp is what gives its answer a person's rank.
-        (unit, Some(Priority::Person)) if MIND.contains(&unit) => caused.then_some(ActFor::Person),
-        (unit, Some(Priority::Safety)) if MIND.contains(&unit) => None,
+        Some(Priority::Person) => caused.then_some(ActFor::Person),
+        Some(Priority::Safety) => None,
         // Weighed already, by whoever began the act they are said in.
-        (unit, Some(Priority::Skill)) if MIND.contains(&unit) => Some(ActFor::Owed),
-        (unit, _) if MIND.contains(&unit) => Some(ActFor::Own),
-        (SKILLS, None | Some(Priority::Idle | Priority::Skill)) => Some(ActFor::Owed),
-        // Any other names no rank.
-        (_, Some(_)) => None,
-        (SEEN, None) => Some(ActFor::Owed),
-        (unit, None) if PERSONS.contains(&unit) => Some(ActFor::Person),
-        (_, None) => Some(ActFor::Own),
+        Some(Priority::Skill) => Some(ActFor::Owed),
+        _ => Some(ActFor::Own),
     }
 }
 
@@ -101,9 +90,6 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     };
     if let Some(piece) = piece.as_ref().filter(|_| is_talk) {
         piece.check().map_err(|_| "invalid_piece")?;
-        if !MIND.contains(&unit) {
-            return Err("not_allowed");
-        }
         if piece.n > 1 {
             return Ok(Read::More(piece.clone()));
         }
@@ -122,7 +108,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         ),
     };
     let priority = claim.as_ref().map(|claim| claim.priority);
-    let whose = whose(unit, priority, cause.is_some()).ok_or("claim_not_allowed")?;
+    let whose = whose(priority, cause.is_some()).ok_or("claim_not_allowed")?;
     let number = |field| body.get(field).and_then(Value::as_u64);
     let ms_from_now = |ms: u64| now_us.saturating_add(ms.saturating_mul(1_000));
     let (lasts, begins_by) = (
@@ -220,15 +206,12 @@ mod tests {
 
     #[test]
     fn a_line_and_an_answer_wait_as_long_as_their_asker_said() {
-        let line = json!({"skill": "body", "text": "Hi.", "exact": true, "expires_in_ms": 2_000});
-        let ask = first(&line, "pai-body.service").unwrap();
+        let line = json!({"skill": "app", "text": "Hi.", "exact": true, "expires_in_ms": 2_000,
+            "claim": claim("skill")});
+        let ask = first(&line, "pai-act.service").unwrap();
         assert_eq!(
             (ask.by_us, ask.waits, ask.whose),
-            (3 * S, true, ActFor::Own)
-        );
-        assert_eq!(
-            first(&line, "pai-cloud.service").unwrap().whose,
-            ActFor::Person
+            (3 * S, true, ActFor::Owed)
         );
         let talk = json!({"talk": "t", "n": 1, "text": "Hi", "start_before_us": 9 * S,
             "cause": "l-1", "claim": claim("person")});
@@ -238,7 +221,6 @@ mod tests {
             (4 * S, true, ActFor::Person)
         );
         assert_eq!(ask.source.as_deref(), Some("mind"));
-        assert_eq!(first(&talk, "pai-cloud.service"), Err("not_allowed"));
         let more = json!({"talk": "t", "n": 2, "text": "there."});
         assert!(matches!(
             of(&more, "pai-act.service", "c-2", S),
@@ -257,20 +239,20 @@ mod tests {
         sound["made_only"] = json!(true);
         assert_eq!(first(&sound, "pai-act.service"), Err("not_made"));
         sound["claim"] = json!(null);
-        assert_eq!(first(&sound, "pai-body.service"), Err("not_allowed"));
+        assert_eq!(first(&sound, "pai-mind.service"), Err("not_allowed"));
     }
 
     #[test]
     fn a_recording_is_asked_for_by_its_file_alone() {
-        let ring = json!({"file": "/sounds/ring.wav", "expires_in_ms": 9});
-        let Ok(Read::Play(ask, file)) = of(&ring, "pai-skills.service", "c-1", S) else {
+        let ring = json!({"file": "/sounds/ring.wav", "expires_in_ms": 9, "claim": claim("skill")});
+        let Ok(Read::Play(ask, file)) = of(&ring, "pai-act.service", "c-1", S) else {
             panic!("not taken");
         };
         assert_eq!((ask.whose, ask.waits), (ActFor::Owed, true));
         assert_eq!(file, PathBuf::from("/sounds/ring.wav"));
         let both =
             json!({"file": "/sounds/ring.wav", "text": "Hi.", "exact": true, "expires_in_ms": 9});
-        assert_eq!(first(&both, "pai-skills.service"), Err("not_a_line"));
+        assert_eq!(first(&both, "pai-act.service"), Err("not_a_line"));
     }
 
     #[test]
@@ -295,8 +277,8 @@ mod tests {
                 "claim_not_allowed",
             ),
             (
-                with(json!({"claim": claim("skill")})),
-                "pai-body.service",
+                with(json!({"claim": claim("safety")})),
+                mind,
                 "claim_not_allowed",
             ),
             (with(json!({"claim": {"source": 1}})), mind, "invalid_claim"),

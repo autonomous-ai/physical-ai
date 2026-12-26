@@ -746,12 +746,14 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         return Err("change takes --config, --bus-root and --enable".into());
     }
     let config = serve_config(&config_path)?;
-    // Only pai-cloud may ask on the socket, as for the keys, and pai-skills
-    // for the unplug's turn-off alone (#5747): any other peer is refused
-    // before its line is read.
+    // Only pai-cloud may ask on the socket, as for the keys, pai-skills
+    // for the unplug's turn-off alone (#5747), and pai-mind for the
+    // person's town gone alone (contract 0.297): any other peer is
+    // refused before its line is read.
     let not_the_cloud = pai_setup::keys::socket_peer_refused();
     let turn_off_only = not_the_cloud && pai_setup::keys::peer_is_turn_off_asker();
-    if not_the_cloud && !turn_off_only {
+    let mind_only = not_the_cloud && !turn_off_only && pai_setup::keys::peer_is_mind_asker();
+    if not_the_cloud && !turn_off_only && !mind_only {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
@@ -773,6 +775,16 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         eprintln!(
             "pai-setup: change refused: {} may ask the turn-off only",
             pai_setup::keys::TURN_OFF_UNIT
+        );
+        return Ok(true);
+    }
+    if mind_only && !change::mind_asker_may(&line) {
+        let mut out = io::stdout().lock();
+        writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
+        out.flush()?;
+        eprintln!(
+            "pai-setup: change refused: {} may only have the person's town cleared",
+            pai_setup::keys::MIND_UNIT
         );
         return Ok(true);
     }
@@ -1528,10 +1540,8 @@ impl pai_setup::shutdown::Host for Shutdown {
             .map(|state| state.position)
     }
     fn stop(&mut self) -> io::Result<()> {
-        // The voice first, while the switch it reads is still there; one
-        // that will not stop is left to the target's stop below.
-        if let Err(why) = System.run(&pai_setup::shutdown::VOICE_FIRST.map(str::to_owned)) {
-            eprintln!("pai-setup: shutdown: the voice did not stop first ({why}); stopping all");
+        if let Err(why) = System.run(&pai_setup::shutdown::TARGET_PATH_FIRST.map(str::to_owned)) {
+            eprintln!("pai-setup: shutdown: the set-up path did not stop ({why}); stopping all");
         }
         reset::stop_and_wait(&pai_setup::shutdown::STOP.map(str::to_owned), &mut System)
     }

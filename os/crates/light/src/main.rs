@@ -6,6 +6,7 @@
 //! until SIGTERM or SIGINT, and then says that it stops on purpose.
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
+use pai_light::ring::Drawing;
 use pai_light::{Asks, Calls, SOURCE, SceneClock};
 use pai_msgs::{Diagnostic, Level};
 use std::path::PathBuf;
@@ -16,8 +17,10 @@ use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "light";
-const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR] [--draws CEILING] [--clock-file FILE --boot-id ID]\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --draws       draw the ring itself, each channel at most CEILING (0 to 120), once\n\
+                the voice that did is gone; without it the voice draws it\n\
   --clock-file  with --boot-id: the virtual lamp's scene clock, which robot/outcome\n\
                 and a stop alone follow; every claim on a light stays on the host's";
 /// It looks at least this often with nothing asked: a value the bus only
@@ -26,7 +29,7 @@ const LOOK_AT_LEAST: Duration = Duration::from_millis(250);
 /// How often pai-light says how it is on `diagnostics`.
 const DIAGNOSTIC_US: u64 = 1_000_000;
 
-fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
+fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io::Result<()> {
     let bus = Bus::new(root)?;
     // The clock every claim on a light is on, the virtual lamp's scenes too.
     let boot = kernel_boot_id().ok_or_else(|| std::io::Error::other("this host names no boot"))?;
@@ -40,6 +43,9 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
     let mut calls = Calls::on(&bus, scene.as_ref())?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
+    let ring = draws
+        .map(|ceiling| drawing(&bus, ceiling, &stop))
+        .transpose()?;
     eprintln!("pai-light: started, light/show said on change and once a second");
     let mut said_at: Option<u64> = None;
     let mut trouble_said = 0;
@@ -52,10 +58,18 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
         calls.taken_back(|source, of| asks.take_back(source, of));
         // After it: a light just asked for by name is settled in this look.
         asks.look(now_us);
+        // Dead, it takes this program along, which systemd starts again.
+        let drawn = match ring.as_ref().map_or(Ok(true), Drawing::draws) {
+            // It ended because it was told to.
+            Err(_) if stop.load(Ordering::Relaxed) => break,
+            drawn => drawn?,
+        };
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
             let counts = asks.counts;
             let trouble = counts.unreadable + counts.unsaid + counts.not_theirs;
-            let diagnostic = if trouble > trouble_said {
+            let diagnostic = if !drawn {
+                Diagnostic::new(Level::Warn, HEALTH_NAME, "the ring is not drawn")
+            } else if trouble > trouble_said {
                 Diagnostic::new(
                     Level::Warn,
                     HEALTH_NAME,
@@ -84,11 +98,25 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
         let _ = poll(&mut sockets, PollTimeout::from(rest));
     }
     asks.stop(monotonic_us());
+    if let Some(ring) = ring {
+        ring.end();
+    }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
     let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-light: stopped on purpose");
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn drawing(bus: &Bus, ceiling: u16, stop: &Arc<AtomicBool>) -> std::io::Result<Drawing> {
+    eprintln!("pai-light: draws the ring, at most {ceiling}");
+    pai_light::ring::start(bus, ceiling, Arc::clone(stop))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn drawing(_: &Bus, _: u16, _: &Arc<AtomicBool>) -> std::io::Result<Drawing> {
+    Err(std::io::Error::other("only the lamp has a ring to draw"))
 }
 
 fn main() -> ExitCode {
@@ -97,11 +125,14 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
-    let (mut clock_file, mut boot) = (None, None);
+    let (mut clock_file, mut boot, mut draws) = (None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--draws", Some(value)) if value.parse::<u16>().is_ok_and(|most| most <= 120) => {
+                draws = value.parse().ok();
+            }
             ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
             ("--boot-id", Some(value)) => boot = Some(value),
             _ => {
@@ -122,7 +153,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match scene.and_then(|scene| run(root, scene)) {
+    match scene.and_then(|scene| run(root, scene, draws)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-light: stopped: {error}");

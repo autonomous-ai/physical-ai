@@ -858,7 +858,7 @@ mod sleep_name {
             // It began 400 ms ago, and the world tells it at the next step.
             let now = self.now_us;
             self.signals["name"] = json!({
-                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure": true,
+                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure_percent": 96,
             });
         }
 
@@ -1266,6 +1266,7 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
     use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
+    use pai_msgs::{ActLibrary, BodyMoveRequest};
     use serde_json::{Value, json};
     use std::time::Duration;
 
@@ -1300,6 +1301,9 @@ mod feeling_light {
         voice_says: bool,
         /// What `pai-act` says has the head; none, and it says nothing.
         turns: Option<ActNow>,
+        library: Publisher,
+        /// The acts there are, until they are said: the topic keeps them.
+        there: Option<Vec<&'static str>>,
         now: Publisher,
         _root: Root,
     }
@@ -1337,6 +1341,8 @@ mod feeling_light {
             let own_light = level.map(|level| Light::new(true, "white", level).unwrap());
             Self {
                 now: publisher(ActNow::TOPIC, ActNow::declaration(), "act"),
+                library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
+                there: Some(BodyMoveRequest::NAMED.to_vec()),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
@@ -1402,6 +1408,13 @@ mod feeling_light {
             self.joints.publish_json(self.now_us, &joints).unwrap();
             if let Some(turns) = &self.turns {
                 self.now.publish_json(self.now_us, turns).unwrap();
+            }
+            let act =
+                |name: &&str| json!({"name": name, "line": "A move.", "digest": "0a".repeat(32)});
+            if let Some(there) = self.there.take() {
+                let acts: Vec<Value> = there.iter().map(act).collect();
+                let library = json!({"acts": acts});
+                self.library.publish_json(self.now_us, &library).unwrap();
             }
             let now = self.now_us;
             let output = self.service.step(|| now, wall);
@@ -1591,6 +1604,29 @@ mod feeling_light {
         lamp.turns = Some(ActNow::default());
         lamp.run(20);
         assert!(lamp.acts.is_empty(), "{:?}", lamp.acts);
+    }
+
+    /// It asks for an act there is, by `act/library`. With none that shows it, the feeling has its light
+    /// and its posture, and nobody is asked for a move that isn't there.
+    #[test]
+    fn a_feelings_move_is_one_the_lamp_has() {
+        for (there, asked) in [
+            (vec!["droop", "fear"], vec!["droop"]),
+            (vec!["laugh", "fear"], vec![]),
+            (vec![], vec![]),
+        ] {
+            let mut lamp = Lamp::new(NOON);
+            lamp.there = Some(there);
+            let mut steps = lamp.feel(json!({"id": "t-1", "kind": "sad", "strength": "big"}));
+            steps.extend(lamp.run(20));
+            let acts: Vec<&str> = lamp
+                .acts
+                .iter()
+                .map(|ask| ask.action.what.as_str())
+                .collect();
+            assert_eq!(acts, asked);
+            assert!(steps.iter().any(|step| !step.asks.is_empty()));
+        }
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from

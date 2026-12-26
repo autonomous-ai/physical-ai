@@ -48,7 +48,7 @@ pub trait Lamp {
     /// Sets the volume to `volume` of 100 of the allowed range.
     fn set_volume(&mut self, volume: u8) -> Result<Volume, String>;
     fn mic(&mut self) -> Result<Mic, String>;
-    /// Asks the voice to clear its software mute or sleep (#9036, `mic.set`
+    /// Asks the gate to lift a sleep or any other mute (#9036, `mic.set`
     /// with `muted: false`): never the privacy switch.
     fn clear_mute(&mut self) -> Result<(), String>;
     /// `robot/health`'s level and message.
@@ -212,14 +212,14 @@ pub trait Lamp {
         None
     }
 
-    /// pai-voice's app-make socket, for a skill typed in the owner's app
+    /// pai-tasks' skill-make socket, for a skill typed in the owner's app
     /// (with the skills page, #2813,
     /// `crate::make_skill`).
     fn make_skill(&self) -> Option<std::path::PathBuf> {
         None
     }
 
-    /// pai-voice's maker has a computer to hand the work to
+    /// The selected agent is ready to write a page
     /// (`crate::make_skill::is_ready`, fourteen-P15): `can` names
     /// `skills.make` only then.
     fn make_skill_ready(&self) -> bool {
@@ -610,7 +610,7 @@ pub const PREVIEW_HOLDS: std::time::Duration = std::time::Duration::from_secs(10
 pub const QUIET_WHEN_DONE: [&str; 1] = ["led.resting.preview"];
 
 /// Why `mic.set` is refused for anything but `muted: false` (#9036): the
-/// app may clear the voice's software mute or sleep, never mute it, and
+/// app may lift a sleep or a mute, never mute the lamp, and
 /// never open the privacy switch, which only a hand moves.
 pub const MIC_SET_REFUSED: &str =
     "the app can only unmute this lamp; its privacy switch is moved by hand";
@@ -730,8 +730,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         }
         "mic.get" => lamp.mic().map(|mic| Some(json!(mic))),
         // The app may clear a sleep or the software mute (#9036, the first
-        // builder's 09:20), never open the privacy switch: the voice's clear
-        // changes only its own record. Answered once asked, not once open.
+        // builder's 09:20), never open the privacy switch: `pai-gate` keeps the
+        // mute, and answers once its lift is kept.
         "mic.set" => {
             if data.get("muted").and_then(Value::as_bool) != Some(false) {
                 return Err(MIC_SET_REFUSED.to_owned());
@@ -890,7 +890,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             Ok(None)
         }
         // The app's voice preview (#7485), with PAI_CHOSEN_VOICE=on too:
-        // checked here, then said by the voice's say service, nothing kept.
+        // checked here, then said once, nothing kept.
         crate::settings::PREVIEW_KIND if on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.start_preview(data)?;
@@ -971,12 +971,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
             crate::skills::seen_more(&places, data).map(Some)
         }
-        // A skill typed in the owner's app (#2813): handed to pai-voice,
-        // which makes it as the voice's own; only a spoken yes at the lamp
-        // puts it on, never anything from the app.
-        // Taken on the switch alone: `can` waits for a computer as well
-        // (fourteen-P15), but an app that asks anyway is told the voice's
-        // own reason, as before.
+        // The app hands the person's own words to the agent. The request
+        // is permission to add a page. No second confirmation by voice.
         "skills.make" if lamp.make_skill().is_some() => {
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             crate::make_skill::make(&socket, data)

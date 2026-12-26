@@ -14,7 +14,7 @@ ConditionPathExists=|/etc/pai/parts/body
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=pai-voice.service
+After=pai-speak.service
 StartLimitIntervalSec=600
 StartLimitBurst=3
 
@@ -49,7 +49,7 @@ Environment=PAI_EXPRESSION_BODY=on
 # body folds now, whoever is in front of it (#1362).
 Environment=PAI_HEAD_TOUCH=on
 # A long strain or a fast-warming joint sits the arm down; twice within an hour seats it until a head hold (#4501, #4899).
-# A lamp seated hot stands again by itself once cool (50 for 5 min), once an hour; a seat says one line (#7281).
+# A lamp seated hot stands again by itself once cool (50 for 5 min), once an hour (#7281).
 # A strain sit-down's rest ends folded until someone asks it up, a hot one once it has cooled (#7344, body.md).
 # "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
 # (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
