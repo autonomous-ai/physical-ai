@@ -124,8 +124,8 @@ pub struct SelfPosture {
     /// A hand left it where it is, as `body/posture` said it (contract 0.82).
     #[serde(default)]
     pub by_hand: bool,
-    /// It lies as it fell or was left and can't get up by itself: somebody has to set it straight
-    /// (contract 0.355).
+    /// It can't get up or move by itself and waits for somebody's help (contract 0.355). What for, the
+    /// body says in `self.unwell`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits_for_hand: bool,
 }

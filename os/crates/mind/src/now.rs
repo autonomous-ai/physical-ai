@@ -299,17 +299,17 @@ impl Now {
         let its_own =
             |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
         if waits {
-            let needs = match self.unwell.iter().find(|one| its_own(one)) {
+            // Not that it fell, which it may not have, nor a help that the body didn't name: a hand can't
+            // stand up a lamp without its setup.
+            let why = match self.unwell.iter().find(|one| its_own(one)) {
                 Some(body) => format!(
-                    "What is wrong with you, and what you need, as you would say it: {}",
+                    "What is wrong with you and what you need, as you would say it: {}",
                     body.says
                 ),
-                None => {
-                    "What you need is somebody who sets you upright with their hands.".to_owned()
-                }
+                None => "You don't yet know why or how someone can help.".to_owned(),
             };
             text.push_str(&format!(
-                "You can't get up or move your body by yourself now. {needs}\n"
+                "Your body is waiting for help. You can't get up or move by yourself. {why}\n"
             ));
         } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
