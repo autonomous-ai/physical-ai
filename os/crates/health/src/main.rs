@@ -435,7 +435,8 @@ mod tests {
         assert_eq!(
             here(),
             [
-                "board", "voice", "name", "actions", "memory", "schedule", "tasks"
+                "board", "sound", "hear", "speak", "stop", "name", "actions", "memory", "schedule",
+                "tasks"
             ]
         );
         for part in [
