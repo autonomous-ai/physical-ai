@@ -1,0 +1,341 @@
+{
+  "plain": {
+    "launches": 2,
+    "distinct_requests": 2,
+    "restarts": 0,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "accepted"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one",
+      "two"
+    ]
+  },
+  "talk1": {
+    "launches": 2,
+    "distinct_requests": 2,
+    "restarts": 1,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "accepted"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one",
+      "two"
+    ]
+  },
+  "talk2": {
+    "launches": 2,
+    "distinct_requests": 2,
+    "restarts": 1,
+    "jobs": [
+      [
+        1,
+        "accepted"
+      ],
+      [
+        2,
+        "accepted"
+      ]
+    ],
+    "replies": [
+      "started",
+      "started"
+    ],
+    "marks": [
+      "one",
+      "two"
+    ]
+  },
+  "identity": {
+    "case": "identity",
+    "before_restart": [],
+    "recovered_before_extra_probes": true,
+    "probes": {
+      "other_person": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "other_line": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "other_place": [
+        [
+          "job-1",
+          "dropped",
+          "no_agent_there"
+        ]
+      ],
+      "other_job": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "same": [
+        [
+          "job-1",
+          "did",
+          null
+        ]
+      ]
+    },
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 8,
+    "gate_expired": false
+  },
+  "profile": {
+    "case": "identity",
+    "before_restart": [],
+    "recovered_before_extra_probes": true,
+    "probes": {
+      "other_person": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "other_line": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "other_place": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "unconfigured": [
+        [
+          "job-1",
+          "dropped",
+          "no_agent_there"
+        ]
+      ],
+      "other_job": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "same": [
+        [
+          "job-1",
+          "did",
+          null
+        ]
+      ]
+    },
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 9,
+    "gate_expired": false
+  },
+  "drop": {
+    "case": "drop",
+    "before_restart": [],
+    "recovered_before_extra_probes": true,
+    "probes": {},
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 7,
+    "gate_expired": false
+  },
+  "restart": {
+    "case": "restart",
+    "before_restart": [],
+    "recovered_before_extra_probes": true,
+    "probes": {},
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 7,
+    "gate_expired": false
+  },
+  "interrupt": {
+    "case": "interrupt",
+    "before_restart": [
+      [
+        1,
+        "job-1",
+        "attempting"
+      ]
+    ],
+    "recovered_before_extra_probes": true,
+    "probes": {},
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 7,
+    "gate_expired": false
+  },
+  "queued": {
+    "case": "queued",
+    "before_restart": [
+      [
+        1,
+        "job-1",
+        "attempting"
+      ],
+      [
+        2,
+        "job-2",
+        "queued"
+      ]
+    ],
+    "recovered_before_extra_probes": true,
+    "probes": {},
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 6,
+    "gate_expired": false
+  }
+}

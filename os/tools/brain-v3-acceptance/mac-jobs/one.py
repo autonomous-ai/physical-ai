@@ -62,7 +62,17 @@ def exercise(bins, root, scenario):
         "TMPDIR": str(root / "tmp"),
         "LANG": "en_US.UTF-8",
     }
-    broker = Computer(root, scenario == "interrupt")
+    broker = Computer(root, scenario in ("interrupt", "queued"))
+    if scenario == "identity":
+        # Distinguish a valid second destination from an unconfigured one.
+        targets = root / "targets.json"
+        catalog = json.loads(targets.read_text())
+        catalog["targets"]["studio"] = {
+            "machine_id": "fedcba9876543210fedcba9876543210",
+            "engine": "codex",
+            "project": "project",
+        }
+        targets.write_text(json.dumps(catalog))
     bus = root / "bus"
     children = []
     for script in ["talk.json", "asked.json"]:
@@ -216,9 +226,19 @@ def exercise(bins, root, scenario):
         publish(first)
         if not broker.reached.wait(12):
             raise RuntimeError("no first worker")
-        if scenario == "interrupt":
+        before_restart = []
+        second = None
+        if scenario == "queued":
+            # Commit the second job, keeping the first launch reply in the
+            # test adapter until the first service has actually exited.
+            second = request(1)
+            publish(second)
+            if not wait_for(lambda: len(store(root)) == 2, 1.4):
+                raise RuntimeError("no queued job before restart")
+        if scenario in ("interrupt", "queued"):
             # Only this trial's own disposable task service. The first worker has
             # finished and the adapter has yet to return the identity to pai-tasks.
+            before_restart = store(root)
             service.kill()
             service.wait(timeout=5)
             broker.release.set()
@@ -232,10 +252,13 @@ def exercise(bins, root, scenario):
                 service.wait(timeout=5)
                 start()
         # The first reply is deliberately unread. Retry without looking at progress.
-        publish(first)
-        second = request(1)
-        publish(second)
-        accepted(2)
+        if second is None:
+            publish(first)
+            second = request(1)
+            publish(second)
+        recovered = accepted(2)
+        if scenario == "queued" and not recovered:
+            raise RuntimeError(f"job lost before any resend: {store(root)}")
         # The replay case never reads outcomes before resending. The identity
         # case waits for both original outcomes and isolates one change at a time.
         replies = {}
@@ -254,7 +277,8 @@ def exercise(bins, root, scenario):
             for name, change in [
                 ("other_person", {"person": "p-fedcba9876543210"}),
                 ("other_line", {"cause": "line-3"}),
-                ("other_place", {"on": "robot"}),
+                ("other_place", {"on": "computer 2"}),
+                ("unconfigured", {"on": "robot"}),
                 ("other_job", {"words": JOBS[1]}),
                 ("same", {}),
             ]:
@@ -274,6 +298,8 @@ def exercise(bins, root, scenario):
         marks = (broker.project / "marks.txt").read_text().splitlines()
         result = {
             "case": scenario,
+            "before_restart": before_restart,
+            "recovered_before_extra_probes": recovered,
             "probes": replies,
             "jobs": seen,
             "workers": workers,
@@ -284,6 +310,21 @@ def exercise(bins, root, scenario):
         }
         print(json.dumps(result, indent=2), flush=True)
         assert not result["gate_expired"]
+        if scenario == "queued":
+            assert before_restart[1][2] == "queued"
+        if scenario == "identity":
+            for name, receipt in replies.items():
+                expected = (
+                    ("job-1", "did", None)
+                    if name == "same"
+                    else ("job-1", "dropped", "request_conflict")
+                )
+                if name == "unconfigured":
+                    assert receipt in ([expected], [("job-1", "dropped", "no_agent_there")]), (
+                        receipt
+                    )
+                else:
+                    assert receipt == [expected], (name, receipt)
         assert sorted(workers) == sorted(marks) == ["one", "two"] and new == 2
         assert seen == [[1, "job-1", "accepted"], [2, "job-2", "accepted"]]
     finally:

@@ -43,3 +43,17 @@ python3.12 -B "$scripts/again_live.py" "$bin" "$scratch/new-stop" stop
 ```
 
 [1dc4bec2](again-1dc4bec2.json), same runtime as 2776258b. A fresh start of the same work generated a different ID. Two workers wrote identical lines, with the first process still running at the second launch. A stop without a number closed the only worker (SIGTERM), with one mark. The play ends after the first tool answer on the second line. No claim about a subsequent action by the model follows from that.
+
+## Verification of db96dd01fe
+
+[All nine trials](retry-db96dd01.json) used the same adapter and fresh scratch directories on Mac 1. All nine recorded exactly two launches, one “one” and one “two”. The uninterrupted conversation and both repetitions of the interrupted conversation had two accepted jobs. None of the workers remained running.
+
+The original identity check expected `request_conflict` even for an address with no agent. Its assertion failed. The unconfigured robot correctly refused the request as `no_agent_there`. To check an actual alternate destination, I registered a second simulated computer in the fixture. The `profile` record covers that repeat. Changed person, original line ID, configured computer and work text each got `request_conflict`. The exact replay got `did`. The unconfigured robot still got `no_agent_there`. None of the probes launched anything.
+
+The direct unread-answer, restart-after-acceptance and interrupted-launch tests passed again. For a separate queued-job test, run the following with a fresh scratch folder.
+
+```sh
+python3.12 -B "$scripts/one.py" "$bin" "$scratch/queued" queued
+```
+
+The first worker already wrote its mark but the test adapter was withholding its answer. The task store showed 1 as `attempting` and 2 as `queued`. The replacement service recovered 1 and finished 2 before the test sent any replay. The latter probes checked that extra deliveries left the result alone. This tests the task service restarting with the same OS boot ID. A reboot of the entire lamp was outside this trial.
