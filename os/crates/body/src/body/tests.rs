@@ -12234,6 +12234,48 @@ fn a_heads_weight_holds_it_below_its_goal_and_never_above() {
     );
 }
 
+/// lamp-dbda, 26 Dec (#12964): each quick tilt read 150 to 190 on the roll, over its 150, for as long as it turned, and
+/// 23 of them in two hours were told as a hand with nobody in the room. A hand that holds it back still is one.
+#[test]
+fn a_quick_tilt_of_the_head_is_no_hand_and_one_held_back_is() {
+    let ms = Duration::from_millis;
+    let ran = |against: Option<(f32, f32)>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        // It tilts at half the real one's pace here, so it reads more at rest to come over its bound as that did.
+        lamp.costs = Some((ROLL, 120.0, 0.3));
+        lamp.against = against.map(|(load, share)| (ms(6_000), ms(8_000), load, share));
+        let limits = Limits {
+            give_way: Some(GiveWay::Return),
+            wake: true,
+            ..Limits::folded_with(Tuning {
+                reach: [100, 80, 100, 40],
+                speed: 800,
+                servo_speed: 1_000,
+                servo_acceleration: 150,
+            })
+            .unwrap()
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0], HOME[1] - 75, HOME[2]]),
+            rest_then_listen(&time),
+            |glimpse| seen.push(*glimpse),
+        );
+        (report, seen)
+    };
+    let (report, seen) = ran(None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.peak_load[1] > 150, "never a quick one: {report:?}");
+    assert_eq!(report.eased[1], 0, "{report:?}");
+    assert!(seen.iter().all(|g| !g.hand), "{report:?}");
+    let (report, seen) = ran(Some((60.0, 0.2)));
+    assert!(seen.iter().any(|g| g.hand), "{report:?}");
+}
+
 /// The same way in a step that came late is a slower turn, and a hand's turn costs the motor nothing.
 #[test]
 fn what_turning_costs_goes_by_the_real_time_and_toward_the_goal() {
