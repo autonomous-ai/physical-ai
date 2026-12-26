@@ -344,6 +344,11 @@ impl Stage {
 
 impl acts::Actors for Stage {
     fn ask(&self, service: acts::Service, call_id: &str, body: &Value) -> Result<Value, String> {
+        // Asked before each skill: seen only by a test that says what it needs.
+        let there = self.replies.lock().unwrap().contains_key(service.name);
+        if service == acts::SKILL_YES && !there {
+            return Err("not_there".into());
+        }
         self.asked
             .lock()
             .unwrap()
@@ -4970,6 +4975,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         said: false,
         acts: Vec::new(),
         spaced: true,
+        written: Vec::new(),
         after_acts: false,
         told: 0,
         id: "d-1".into(),
@@ -8158,6 +8164,54 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     let told = asked[3].messages.last().unwrap();
     let why = json!({"ok": false, "why": "no_such_computer"});
     assert_eq!(told["content"], why.to_string());
+}
+
+/// The computers `pai-tasks` knows as a line comes are the places its work can be sent to.
+#[tokio::test]
+async fn work_is_offered_to_the_computers_there_are() {
+    struct Paired(Vec<String>);
+    impl Senses for Paired {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn places(&self) -> Vec<String> {
+            self.0.clone()
+        }
+    }
+    /// Keeps the places it was offered, and answers from its script.
+    struct Offered(Arc<Scripted>, Mutex<Vec<Value>>);
+    impl Model for Offered {
+        fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+            let start = (ask.tools.iter()).find(|tool| tool["function"]["name"] == START_TASK);
+            let on = start.map(|tool| tool["function"]["parameters"]["properties"]["on"].clone());
+            self.1
+                .lock()
+                .unwrap()
+                .push(on.unwrap_or_default()["enum"].take());
+            self.0.ask(ask)
+        }
+    }
+    for (paired, offered) in [
+        (vec!["office".to_owned()], json!(["robot", "office"])),
+        (Vec::new(), Value::Null),
+    ] {
+        let model = Arc::new(Offered(
+            Scripted::new(vec![Turn::says(&["Hm."])]),
+            Mutex::default(),
+        ));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paired(paired)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Handed::answering(Ok(())),
+        );
+        hear(&mind, said_by("l-20", "Find my tax file", Some(1))).await;
+        assert_eq!(model.1.lock().unwrap()[0], offered);
+    }
 }
 
 /// That they asked to be told as it ends goes with the work, and is left out when they didn't.
@@ -15820,26 +15874,178 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
 }
 
-/// The talk's own functions are what tells a call written as words: it goes to nobody's ear, in whatever pieces it comes.
+/// Once an app has answered, even a written call gets another round for the answer alone.
+/// No function is offered again, and even a structured call in that round cannot reach the app.
 #[tokio::test]
-async fn a_call_the_talk_writes_as_words_is_not_said() {
-    let says = [
-        "[feel calm] Okay. [recall words: Mira came by on Satur",
-        "day, and I don't tell the others that she was here with the cake",
-        "] It stays with me.",
-    ];
+async fn a_written_call_after_an_app_does_not_swallow_its_answer() {
+    use crate::app_phrases::{APP_HELP, tests as phrases};
+    for help in [false, true] {
+        let mut apps = app_tools::tests::played(Ok(json!({"saved": "three days a week"})));
+        (apps.phrases, apps.helps) = (vec![phrases::lessons()], vec![phrases::lessons_help()]);
+        let stage = Stage {
+            apps: Some(apps),
+            ..Stage::default()
+        };
+        let (call, question, reply) = if help {
+            (
+                Turn::says(&[]).calling(APP_HELP, json!({"app":"english-lessons"})),
+                "How does the English lesson work?",
+                "You get ten questions.",
+            )
+        } else {
+            (
+                Turn::says(&[]).calling("gym_coach_set_plan", json!({"days":3})),
+                "I want to train three days a week",
+                "Three days a week it is.",
+            )
+        };
+        let written = Turn::says(&["[gym_coach_", "set_plan days=7] Every day now."]);
+        let (mind, model, _, stage) = acting(
+            vec![
+                call,
+                if help {
+                    written.calling("gym_coach_set_plan", json!({"days":7}))
+                } else {
+                    written
+                },
+                Turn::says(&[reply]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-1", question)).await;
+        assert_eq!(out.concat().trim(), reply);
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3);
+        assert!(asked[1].tools.is_empty() && asked[2].tools.is_empty());
+        let note = asked[2].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(
+            note.contains("no functions") && !note.contains("Call the function"),
+            "{note}"
+        );
+        assert!(!asked[2].words.contains("Every day now."));
+        let calls = stage.apps.as_ref().unwrap().asked.lock().unwrap();
+        assert_eq!(calls.len(), usize::from(!help));
+    }
+}
+
+/// A setting can be written by its own name. A reminder is offered by Schedule.
+/// Neither spelling is a function call and neither lets a false promise through.
+#[tokio::test]
+async fn a_written_call_counts_for_the_settings_and_schedule() {
+    for words in [
+        "[volume louder]",
+        "[watching_desk on]",
+        "[set_reminder tomorrow]",
+        "[light green seconds=60]",
+    ] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&[words, " All done."]),
+                Turn::says(&["I didn't do that."]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-1", "Please change it.")).await;
+        assert_eq!(out.concat().trim(), "I didn't do that.", "{words}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        assert!(asked[1].words.contains(words));
+        assert!(asked[1].words.contains("nothing was called"));
+        assert!(!asked[1].tools.is_empty());
+    }
+}
+
+/// A call written as words is said to nobody, in whatever pieces it comes, and nor is what the model wrote after it: that
+/// tells of a deed nobody did. The model is told so in the same answer, and calls.
+#[tokio::test]
+async fn a_call_the_talk_writes_as_words_is_told_back_to_it() {
+    for (says, before) in [
+        (
+            &[
+                "[feel calm] [the_time place: Asia/To",
+                "kyo] There, it's noon. Better?",
+            ][..],
+            "",
+        ),
+        (
+            &[
+                "Okay. [the_time place: Asia/Tokyo, and I don't tell the ",
+                "others that she was here with the cake on Saturday",
+            ][..],
+            "Okay.",
+        ),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let model = Scripted::new(vec![
+            Turn::says(says),
+            Turn::says(&[]).calling("the_time", json!({"place": "Asia/Tokyo"})),
+            Turn::says(&["It's late there."]),
+        ]);
+        let mind = bare(&model, &stage);
+        mind.hear_aloud(line("l-1", "What time is it in Tokyo?"))
+            .await
+            .unwrap();
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3, "{says:?}");
+        assert!(asked[0].tools.iter().any(|name| name == "the_time"));
+        let told = asked[1].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(
+            told.contains("[the_time place: Asia/Tokyo") && told.contains("nothing was called")
+        );
+        // What they heard stands before it, and nothing they didn't.
+        let own: Vec<_> = (asked[1].messages.iter())
+            .filter(|message| message["role"] == "assistant")
+            .map(|message| message["content"].as_str().unwrap())
+            .collect();
+        assert_eq!(own.concat(), before);
+        let said: Vec<_> = stage
+            .said
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|said| said.1.clone())
+            .collect();
+        let whole = format!("{before} It's late there.");
+        assert_eq!(said.concat().trim(), whole.trim(), "{says:?}");
+    }
+}
+
+/// One it calls and one it writes: the first is done, and it is told of the other beside what came of it.
+#[tokio::test]
+async fn a_call_written_beside_a_real_one_is_told_back_too() {
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         ..Stage::default()
     });
-    let model = Scripted::new(vec![Turn::says(&says)]);
+    let model = Scripted::new(vec![
+        Turn::says(&["Sure. [recall words: cake] Done."])
+            .calling("the_time", json!({"place": "Asia/Tokyo"})),
+        Turn::says(&["It's late there, and I didn't look for the cake."]),
+    ]);
     let mind = bare(&model, &stage);
-    mind.hear_aloud(line("l-1", "Don't tell them about Mira"))
-        .await
-        .unwrap();
-    assert!(model.asked()[0].tools.iter().any(|name| name == "recall"));
-    let said = stage.said.lock().unwrap()[0].1.clone();
-    assert_eq!(said.trim(), "Okay. It stays with me.");
+    mind.hear_aloud(line(
+        "l-1",
+        "What time is it in Tokyo, and what of the cake?",
+    ))
+    .await
+    .unwrap();
+    let asked = model.asked();
+    let roles: Vec<_> = (asked[1].messages.iter().rev().take(3))
+        .map(|message| message["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(roles, ["user", "tool", "assistant"]);
+    assert!(asked[1].words.contains("[recall words: cake]"));
 }
 
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
@@ -19533,6 +19739,214 @@ async fn what_only_the_owner_may_ask_for_has_it_find_out_who_that_is() {
             assert_eq!(told(n).contains(crate::set_up::NAME), may_be, "{}", told(n));
         }
         assert_eq!(told(1).contains("owner_only"), !may_be, "{}", told(1));
+    }
+}
+
+/// Each private ask takes its answer from the program that serves it, by the unit the kernel names: from any other
+/// the answer is thrown away, and it is as if nobody had answered.
+#[test]
+fn each_private_ask_is_answered_by_the_program_that_serves_it() {
+    use acts::*;
+    for service in [
+        ACT_ASK,
+        SCHEDULE_CALL,
+        GATE_ASK_STOP,
+        GATE_MUTE,
+        WORK_TOLD,
+        WORK_WORD,
+        WORK_READ,
+        FORGET_SESSIONS,
+        SKILL_YES,
+        MEMORY_REMEMBER,
+        CHECK_OWNER,
+        MEMORY_FORGET,
+    ] {
+        let part = service.name.split('/').next().unwrap();
+        let unit = format!("pai-{part}.service");
+        let servers = acts::servers(service);
+        assert!(!servers.is_empty(), "{}", service.name);
+        assert!(
+            servers.iter().all(|one| one.unit == unit),
+            "{}: {servers:?}",
+            service.name
+        );
+    }
+}
+
+/// An installed skill that needs its owner's yes: they are told what `pai-control` says it would do, and with
+/// their own yes to all of it it is kept, for the files it had, and starts. Anybody else's word starts nothing,
+/// and while nobody knows who the owner is that is asked first. One that needs none starts as before.
+#[tokio::test]
+async fn an_installed_skill_starts_with_its_owners_yes_alone() {
+    const BOOTH: &str = "photo_booth";
+    let files = "ab".repeat(32);
+    let needs = |stands: &str| json!({"stands": stands, "sha256": files, "may": ["uses the camera", "reaches the public internet"]});
+    let says = |words: &'static str| Turn::says(&[words]);
+    let first = || Turn::says(&[]).calling(BOOTH, json!({}));
+    let question = || says("It uses the camera and goes online. May it? ");
+    let theirs = |judged: &[&'static str]| {
+        let mut turns = vec![first(), question(), says("Okay.")];
+        turns.extend(judged.iter().map(|word| says(word)));
+        turns.push(says("There."));
+        turns
+    };
+    let kept =
+        |yes: bool| json!({"op": "said", "skill": "photo-booth", "sha256": files, "yes": yes});
+    let cases = [
+        (
+            "their yes",
+            needs("waiting"),
+            true,
+            theirs(&["yes", "no"]),
+            vec![kept(true)],
+            1,
+        ),
+        (
+            "a yes to less than all",
+            needs("waiting"),
+            true,
+            theirs(&["yes", "yes"]),
+            vec![],
+            0,
+        ),
+        (
+            "their no",
+            needs("changed"),
+            true,
+            theirs(&["no"]),
+            vec![kept(false)],
+            0,
+        ),
+        (
+            "something else",
+            needs("refused"),
+            true,
+            vec![first(), question(), says("Ten."), says("other")],
+            vec![],
+            0,
+        ),
+        (
+            "not the owner",
+            needs("waiting"),
+            false,
+            vec![first(), says("I can't."), says("Hm.")],
+            vec![],
+            0,
+        ),
+        (
+            "it needs none",
+            json!({"stands": "free"}),
+            false,
+            vec![first(), says("Smile!"), says("Hm.")],
+            vec![],
+            1,
+        ),
+    ];
+    for (what, stands, owner, turns, said, runs) in cases {
+        let changed = stands["stands"] == "changed";
+        let stage = Stage {
+            skills: json!({"tools": [{"name": BOOTH, "description": "Takes a photo."}],
+                "skills": {BOOTH: "photo-booth"}}),
+            ..Stage::default()
+        };
+        let stage = stage
+            .answering(acts::SKILL_YES, Ok(stands))
+            .answering(acts::CHECK_OWNER, Ok(json!({"owner": owner})))
+            .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+            .ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
+        let all = turns.len();
+        let (mind, model, senses, stage) = remembering(turns, stage);
+        senses.nobodys.store(!owner, Ordering::SeqCst);
+        for (n, words) in ["Take a photo of us.", "Yes, that's fine."]
+            .iter()
+            .enumerate()
+        {
+            let line = format!("l-{n}");
+            hear(
+                &mind,
+                Line {
+                    line,
+                    ..from("7", words)
+                },
+            )
+            .await;
+        }
+        let asked = stage.asked();
+        let of = |name: &str| -> Vec<Value> {
+            let of = asked.iter().filter(|(service, ..)| *service == name);
+            of.map(|(_, _, body)| body.clone()).collect()
+        };
+        let yeses: Vec<_> = of(acts::SKILL_YES.name)
+            .into_iter()
+            .filter(|ask| ask["op"] == "said")
+            .collect();
+        assert_eq!(yeses, said, "{what}");
+        assert_eq!(of(SKILLS_RUN.name).len(), runs, "{what}");
+        assert_eq!(model.asked().len(), all, "{what}");
+        let told = json!(model.asked()[1].messages.last()).to_string();
+        if !owner {
+            assert_eq!(
+                told.contains("owner_not_known_yet"),
+                runs == 0,
+                "{what}: {told}"
+            );
+            continue;
+        }
+        for words in [
+            "photo-booth",
+            "uses the camera",
+            "reaches the public internet",
+        ] {
+            assert!(told.contains(words), "{what}: {told}");
+        }
+        assert_eq!(
+            told.contains("it has changed since"),
+            changed,
+            "{what}: {told}"
+        );
+    }
+}
+
+/// Asked about a skill that wanted to start by itself, its owner's yes keeps it and starts nothing: its moment
+/// has passed. So does their no.
+#[tokio::test]
+async fn a_yes_to_a_skill_that_waited_starts_nothing() {
+    let files = "ab".repeat(32);
+    let needs = json!({"stands": "waiting", "sha256": files, "may": ["uses the camera"]});
+    for yes in [true, false] {
+        let mut turns = vec![
+            Turn::says(&["Okay."]),
+            Turn::says(&[if yes { "yes" } else { "no" }]),
+        ];
+        // Nothing was left out.
+        turns.extend(yes.then(|| Turn::says(&["no"])));
+        turns.push(Turn::says(&["Good."]));
+        let stage = Stage::default()
+            .answering(acts::SKILL_YES, Ok(needs.clone()))
+            .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})));
+        let (mind, model, _, stage) = remembering(turns, stage);
+        let of: pai_msgs::SkillNeeds = serde_json::from_value(needs.clone()).unwrap();
+        let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
+        asked.question = "The skill photo-booth uses the camera. May it?".into();
+        mind.asked_first.lock().unwrap().push(asked);
+        mind.skill_files("photo-booth", Some(files.clone()));
+        hear(&mind, from("7", "Fine by me.")).await;
+        let asked = stage.asked();
+        let said: Vec<_> = (asked.iter().map(|(_, _, body)| body))
+            .filter(|body| body["op"] == "said")
+            .collect();
+        assert_eq!(said.len(), 1, "{asked:?}");
+        assert_eq!(
+            (&said[0]["yes"], &said[0]["sha256"]),
+            (&json!(yes), &json!(files))
+        );
+        assert!(
+            asked
+                .iter()
+                .all(|(service, ..)| *service != SKILLS_RUN.name)
+        );
+        let last = json!(model.asked().last().unwrap().messages).to_string();
+        assert_eq!(last.contains("It may run from now on"), yes, "{last}");
     }
 }
 

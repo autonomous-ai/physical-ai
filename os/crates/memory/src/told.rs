@@ -53,6 +53,8 @@ pub struct ToldOut {
     eyes: PathBuf,
     /// As the eyes last said it.
     names: Names,
+    /// Who the owner was at the last look: another one has other wishes on the thinking's page.
+    owner: Option<Owner>,
     /// No eyes were there when they were last asked, as when the lamp starts: they still owe the names.
     owed: bool,
 }
@@ -93,6 +95,7 @@ impl ToldOut {
             day: None,
             eyes: root.to_owned(),
             names: Names::new(),
+            owner: None,
             owed: false,
         })
     }
@@ -159,6 +162,10 @@ impl ToldOut {
             failed = failed.and(pages.set_up_among(|id| self.names.contains_key(id)));
         }
         let owner = owner_of(pages, &self.names);
+        if self.owner != owner {
+            self.owner.clone_from(&owner);
+            pages.asked_changed();
+        }
         match known_people(pages, store, now_unix_ms) {
             Ok(ids) => {
                 for id in ids {

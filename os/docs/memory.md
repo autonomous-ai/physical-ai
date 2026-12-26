@@ -88,6 +88,17 @@ answer is one person's: `"this"` when the ask names a person (every entry is the
 when it names none, `everyone` or every person (`null`), since the room's lines carry no speaker.
 A recall `with_room` says it of each line instead, as the table above has it (contract 0.239). The socket's answers are unchanged.
 
+### Reading memories during conversation
+
+For a spoken recall, the store reads the ranked rows within each scope in one
+query, then looks up their global numbers in the final order after corrections.
+Room speaker IDs come from one query on those global numbers. A search that
+returns full records still reads their source and replacement links. No recall
+result is cached by this optimization. To time the pair of requests against
+synthetic history, run `cargo test -p pai-memory --lib time_room_recall -- --ignored --nocapture`
+from `os/`. This measures the memory protocol including JSON, without the bus
+or an embedding model.
+
 ### The owner's name
 
 A person's name passes between programs only as a private service (the PM's

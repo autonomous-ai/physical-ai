@@ -196,6 +196,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupCharacter::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
+    SkillsWaiting::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -339,7 +340,7 @@ mod computers;
 mod own_face;
 mod setting;
 pub use computers::{
-    Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers,
+    Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers, places,
     work_goes_to,
 };
 pub use own_face::*;
@@ -358,7 +359,9 @@ mod setup_language;
 pub mod setup_lines;
 pub use setup_language::*;
 mod setup_meeting;
+mod skill_yes;
 pub use setup_meeting::*;
+pub use skill_yes::*;
 mod setup_voice;
 pub use setup_voice::*;
 mod setup_character;
@@ -4049,6 +4052,7 @@ mod tests {
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
+                super::SkillsWaiting::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

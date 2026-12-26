@@ -507,7 +507,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "b149c5645285673e72ddc40f3e23668078ca8b2730964163c53b5fe1d4f9c289",
+            "d37757fc705bedda7d84dc7737901fc35aef95dbe19833bb74cb7871eb168440",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -666,15 +666,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-tasks.service",
         " --close-told --reply-named",
         " --close-told --answer-ended --reply-named",
-    ),
-    // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
-    (
-        "product/pai-ears.service",
-        "# mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
-        "# mic1/audio on the bus for pai-hear (docs/pai-hear.md): a line said while the lamp is silent is read from it. As long as the\n\
-         # senses are open, as mic2/audio is, and never written down (the PM's yes on #12964, 26 Dec, 8078792052).\n\
-         Environment=PAI_BUS_AUDIO=on\n\
-         # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
     ),
     // 0.174: two comments that named pai-actions for the volume and the recordings.
     (
