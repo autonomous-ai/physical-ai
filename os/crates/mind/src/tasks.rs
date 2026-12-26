@@ -59,8 +59,8 @@ pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
 /// which leaves out `more`.
 pub(crate) fn more_of_it(question: &str, more: &str) -> String {
     format!(
-        "waits for an answer, which it hasn't got yet. It asked {}. The whole text, for when they want to \
-         hear it first: {}",
+        "waits for an answer, which it hasn't got yet. It asked {}. You wrote the text it asks about, \
+         through your agent, and have all of it here, for when they want to hear it first: {}",
         json!(question),
         json!(more)
     )
