@@ -8838,7 +8838,8 @@ fn a_job_refused_before_dispatch_still_has_a_call() {
         args: json!({"task":"private request"}),
     };
     let result = json!({"ok":false, "why":tasks::UNDER_WAY, "going":["private work"]});
-    mind.held.did("l-1", 1, vec![(call, result)]);
+    mind.held
+        .did("l-1", 1, vec![("d-1-a1".into(), call, result)]);
     let own = [Own {
         ago: Duration::ZERO,
         theirs: false,
@@ -17105,7 +17106,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     }];
     hear(&mind, line("l-2", "Thanks!")).await;
     let asked = model.asked().last().unwrap().messages.clone();
-    let [_, said, came, theirs] = &asked[..] else {
+    let [system, said, came, theirs] = &asked[..] else {
         panic!("{asked:?}");
     };
     assert_eq!(said["content"], "Tea, noted.");
@@ -17117,7 +17118,16 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     );
     assert!(came["content"].as_str().unwrap().contains("true"), "{came}");
     assert_eq!(theirs["role"], "user");
-    // Words that are held back take their calls with them, and so does a forget.
+    let last = |system: &Value| {
+        let text = system["content"].as_str().unwrap();
+        text.lines().last().unwrap().to_owned()
+    };
+    let told = last(system);
+    assert!(
+        told.contains(": remember {") && told.ends_with(", done"),
+        "{told}"
+    );
+    // Words that are held back take their calls and their deeds with them, and so does a forget.
     for (id, held_back) in [("l-3", true), ("l-4", false)] {
         if held_back {
             mind.keep_untold(sign_in::Secret::Account, ["l-1".to_owned()]);
@@ -17130,6 +17140,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         assert_eq!(asked.len(), 3, "{asked:?}");
         let calls = |one: &Value| !one["tool_calls"].is_null();
         assert!(!asked.iter().any(calls), "{asked:?}");
+        assert!(!last(&asked[0]).contains("remember {"), "{asked:?}");
     }
 }
 
