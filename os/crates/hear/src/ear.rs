@@ -7,6 +7,7 @@ use crate::{
     again::{Again, Coming},
     care::Care,
     line::{Lines, Read},
+    opened::Door,
     plain::Plain,
     reading::{self, Ahead, LAST_WORDS, Sound, Told},
     somebody::{Asked, Asker},
@@ -17,7 +18,7 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
-    HearingTurn, Level, MicrophoneSound, SetupLanguage, SpeakerPlayed,
+    HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed,
 };
 use std::{
     io,
@@ -61,8 +62,9 @@ const JUDGE: &str = "call.";
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
 
-/// Where sound becomes words.
+/// Where sound becomes words, and where a computer opens the next line.
 pub struct Services {
+    pub door: Door,
     pub live: Service,
     pub by: HeardBy,
     pub whole: Service,
@@ -281,7 +283,13 @@ impl Ear {
 
     fn began(&mut self, spoke_us: u64, sound: Vec<i16>) {
         self.counts.lines += 1;
-        let (line, turn) = self.lines.began(spoke_us, self.services.by);
+        let opened = if self.services.door.opened() {
+            OpenedBy::Computer
+        } else {
+            OpenedBy::Person
+        };
+        let (line, turn) = self.lines.began(spoke_us, self.services.by, opened);
+        self.services.door.is(&line.line);
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();
@@ -579,6 +587,7 @@ pub fn serve(
                 ear.shut();
             }
         }
+        ear.services.door.look(open);
         while let Some(message) = played.recv(Duration::ZERO)? {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
