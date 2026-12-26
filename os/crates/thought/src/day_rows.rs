@@ -39,6 +39,13 @@ pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
     about.row("asked", at_us, facts, json!({"messages": messages}), parts);
 }
 
+/// The row for a second question under the same id, asked after the first one's answer.
+pub(crate) fn asked_again(about: &About, at_us: u64, ask: &Ask) {
+    let (messages, parts) = messages(ask);
+    let facts = json!({"round": 2});
+    about.row("asked", at_us, facts, json!({"messages": messages}), parts);
+}
+
 /// The messages as sent, with the pictures left out and all but the newest named as parts.
 fn messages(ask: &Ask) -> (Vec<Value>, Vec<Part>) {
     let Some((newest, before)) = ask.messages.split_last() else {

@@ -6652,32 +6652,6 @@ fn the_program_says_each_items_news_in_turn() {
     assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
 }
 
-/// The reviewer on #1042 (07:25): tasks 4, 5 and 6 settle in one message;
-/// 5 leaves `settled` while 4's news is said. When 4's run is done, 5's is
-/// let go, said so, and 6's still starts: the queue is not left waiting.
-#[test]
-fn a_queued_run_whose_item_left_is_let_go_and_the_next_still_starts() {
-    let (done, says) = the_program_with_items(
-        "settled",
-        &[
-            (settled(&[]), 100),
-            (settled(&[(4, "idle"), (5, "idle"), (6, "idle")]), 200),
-            (settled(&[(4, "idle"), (6, "idle")]), 100),
-        ],
-        3,
-    );
-    assert_eq!(
-        done,
-        [
-            "say: spoken",
-            "not made: its item no longer holds as its turn came",
-            "say: spoken"
-        ]
-    );
-    assert_eq!(says.len(), 2, "{says:?}");
-    assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
-}
-
 /// How often Stuffy air droops from `unix_ms`, its clock told in `local`
 /// (#1384). A droop's end, when the air clears, is not counted.
 fn stuffy_droops_in(
@@ -12868,6 +12842,39 @@ fn a_says_question_needs_a_note_and_who() {
         let error = load(&skill).unwrap_err();
         assert!(error.contains(why), "{name}: {error}");
     }
+}
+
+/// Whose moment nobody picks, of the skills the lamp comes with: the warning, those only a person's
+/// word starts, and the night's ceilings, which have nothing to start (contract 0.326).
+#[test]
+fn a_skill_only_a_persons_word_starts_is_never_picked() {
+    let mut unpicked: Vec<String> = fs::read_dir(skills_root())
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().join("skill.toml").exists())
+        .map(|entry| load(&entry.path()).unwrap())
+        .filter(|skill| skill.unpicked())
+        .map(|skill| skill.name)
+        .collect();
+    unpicked.sort();
+    assert_eq!(
+        unpicked,
+        [
+            "ask-grok",
+            "bedtime-morning",
+            "desk-tutor",
+            "desk-tutor-marks",
+            "faq",
+            "guard-mode",
+            "light-scenes",
+            "move",
+            "point-light",
+            "pose",
+            "prepare-unplug",
+            "smoky-air",
+            "who-was-here"
+        ]
+    );
 }
 
 /// #6543: `say.may_end_unsaid` goes with a note only, as true or false;

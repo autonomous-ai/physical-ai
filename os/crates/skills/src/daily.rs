@@ -55,6 +55,17 @@ pub struct Window {
     to: u16,
 }
 
+/// "between 22:30 and 03:00"; a window of one minute is a time, "at 22:00".
+impl std::fmt::Display for Window {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let clock = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
+        if (self.from + 1) % 1440 == self.to {
+            return write!(f, "at {}", clock(self.from));
+        }
+        write!(f, "between {} and {}", clock(self.from), clock(self.to))
+    }
+}
+
 impl Window {
     /// Exact 24-hour `HH:MM` times. Equal endpoints are refused rather than
     /// interpreted as either an empty window or a whole day.
@@ -163,6 +174,17 @@ impl Window {
 /// to the day it opened, as [`Window::occurrence_day`] says.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Weekdays(u8);
+
+/// "mon, wed, fri".
+impl std::fmt::Display for Weekdays {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let days: Vec<&str> = (Self::NAMES.iter().enumerate())
+            .filter(|(index, _)| self.0 & (1 << index) != 0)
+            .map(|(_, day)| *day)
+            .collect();
+        f.write_str(&days.join(", "))
+    }
+}
 
 impl Weekdays {
     const NAMES: [&'static str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];

@@ -53,6 +53,7 @@ pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod moment;
 pub mod opened;
 pub mod package;
 pub mod product_env;
@@ -2687,6 +2688,15 @@ impl Skill {
             Step::Call(Call::ServiceWrite(write)) => Some(write.as_ref()),
             _ => None,
         })
+    }
+
+    /// Whether nobody picks its moment: it starts itself, as a warning does, it has a function and no
+    /// moment of its own, so a person's word alone starts it, or there is nothing in it to start (a
+    /// night's ceilings).
+    pub fn unpicked(&self) -> bool {
+        impulses::keeps_own_clock(&self.name)
+            || (self.tool.is_some() && self.triggers.is_empty())
+            || (self.steps.is_empty() && !self.page)
     }
 
     pub fn is_routine(&self) -> bool {

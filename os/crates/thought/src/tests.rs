@@ -2875,6 +2875,322 @@ async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
     assert_eq!(stream.attends().unwrap().at, None);
 }
 
+/// A model that answers whether a skill fits with the next of its answers, and every step with a
+/// record that does nothing; what it was asked of the skills is kept.
+struct Picks {
+    answers: Mutex<VecDeque<&'static str>>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Picks {
+    fn stream(
+        answers: &[&'static str],
+        skills: &[crate::fits::Skill],
+    ) -> (std::sync::Arc<Self>, Stream) {
+        let model = std::sync::Arc::new(Self {
+            answers: Mutex::new(answers.iter().copied().collect()),
+            asked: Mutex::default(),
+        });
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.may_pick(
+            skills,
+            Some("What they asked of you:\n1. No word on how I sit."),
+        );
+        (model, stream)
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl Model for Picks {
+    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+        let answer =
+            if told.contains("one of your skills") || told.contains("these are your skills") {
+                let moment = ask.messages[1]["content"].as_str().unwrap_or_default();
+                self.asked.lock().unwrap().push(format!("{told}\n{moment}"));
+                (self.answers.lock().unwrap().pop_front())
+                    .unwrap_or("none")
+                    .to_owned()
+            } else {
+                RECORD.to_owned()
+            };
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            let _ = tx.send(Piece::Text(answer)).await;
+            let _ = tx.send(Piece::Done).await;
+        });
+        rx
+    }
+}
+
+fn skill(name: &str, does: &str, steps: &[&str], page: bool) -> crate::fits::Skill {
+    crate::fits::Skill {
+        name: name.into(),
+        does: does.into(),
+        steps: steps.iter().map(|&step| step.into()).collect(),
+        page,
+    }
+}
+
+/// Polls for a moment from `now_us` on, and gives the skills it picked meanwhile.
+async fn picked(
+    stream: &mut Stream,
+    now_us: u64,
+    view: &View,
+    fresh: Fresh,
+) -> Vec<crate::stream::Fit> {
+    let mut fresh = Some(fresh);
+    let mut picked = Vec::new();
+    for _ in 0..20 {
+        for out in stream.poll(now_us, view, fresh.take().unwrap_or_default()) {
+            if let Out::Fits(fit) = out {
+                picked.push(*fit);
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    picked
+}
+
+/// Whether a skill fits is asked when what it is told has changed, and never again while it hasn't: no
+/// clock is behind it. It hears each skill's own sentence and the person's page.
+#[tokio::test]
+async fn whether_a_skill_fits_is_asked_once_for_each_change() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let view = awake();
+    assert!(
+        picked(&mut stream, 60_000_000, &view, Fresh::default())
+            .await
+            .is_empty()
+    );
+    assert!(
+        picked(&mut stream, 70_000_000, &view, Fresh::default())
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        model.asked().len(),
+        1,
+        "nothing changed: {:?}",
+        model.asked()
+    );
+    let asked = &model.asked()[0];
+    assert!(
+        asked.contains("- sip-of-water: A hint to drink."),
+        "{asked}"
+    );
+    assert!(asked.contains("No word on how I sit."), "{asked}");
+    assert!(asked.contains("- 09:30 mon-fri: coffee"), "{asked}");
+    // Something was said: it is asked again, and is told it.
+    let line = worded(80_000_000, "I'm so thirsty.");
+    assert!(
+        picked(&mut stream, 80_000_000, &view, line)
+            .await
+            .is_empty()
+    );
+    let asked = model.asked();
+    assert!(
+        asked.len() >= 2 && asked.last().unwrap().contains("so thirsty"),
+        "{asked:?}"
+    );
+}
+
+/// The lamp's own doing is told, but is no change: its body rising, a move under way, its own light.
+/// Somebody who comes is one, and so is the air.
+#[tokio::test]
+async fn the_lamps_own_doing_never_asks_whether_a_skill_fits() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let world = |share: u64, doing: bool, people: serde_json::Value, air: &str| {
+        let doing = if doing {
+            json!([{"who": "body", "what": "nod", "since_us": 1_000_000}])
+        } else {
+            json!([])
+        };
+        let world = json!({"people": people, "air": {"feel": air}, "self": {"doing": doing,
+            "posture": {"stand": "rising", "share": share, "since_us": 1_000_000}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let nobody = json!([]);
+    let steps = [
+        (world(40, false, nobody.clone(), "fine"), 1),
+        (world(46, false, nobody.clone(), "fine"), 1),
+        (world(52, true, nobody, "fine"), 1),
+        (world(58, false, json!([{"track": "t1"}]), "fine"), 2),
+        (world(60, false, json!([{"track": "t1"}]), "stuffy"), 3),
+    ];
+    for (n, (view, asks)) in steps.into_iter().enumerate() {
+        let at_us = 60_000_000 + 1_000_000 * n as u64;
+        let picks = picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert!(picks.is_empty(), "{picks:?}");
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+    let told = model.asked().pop().unwrap();
+    assert!(told.contains("Your body: rising, 60% up"), "{told}");
+    assert!(told.contains("The air is stuffy."), "{told}");
+}
+
+/// With no skill that is on there is nothing to ask, nor asleep.
+#[tokio::test]
+async fn whether_a_skill_fits_is_not_asked_asleep_or_with_no_skill_on() {
+    let (model, mut stream) = Picks::stream(&["sip-of-water"], &[]);
+    assert!(
+        picked(&mut stream, 60_000_000, &awake(), Fresh::default())
+            .await
+            .is_empty()
+    );
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    stream.may_pick(&[water], None);
+    let asleep = View {
+        awake: false,
+        ..awake()
+    };
+    assert!(
+        picked(&mut stream, 60_000_000, &asleep, Fresh::default())
+            .await
+            .is_empty()
+    );
+    assert!(model.asked().is_empty(), "{:?}", model.asked());
+}
+
+/// A pick runs as a step's own does, by `act/request`; it is told as under way, so it isn't picked
+/// again, and what became of it stands where it was picked.
+#[tokio::test]
+async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["**sip-of-water**"], &[water]);
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    assert_eq!(picks.len(), 1, "{picks:?}");
+    let act = picks[0].act_request().expect("an act");
+    act.check().unwrap();
+    assert_eq!(act.from, pai_msgs::ActFrom::Thought);
+    assert_eq!(
+        (act.action.kind, act.action.what.as_str()),
+        (Kind::Skill, "sip-of-water")
+    );
+    assert!(act.action.args.is_empty(), "{act:?}");
+    assert_eq!(act.cause.as_deref(), Some(picks[0].id.as_str()));
+    assert!(picks[0].skill_request().is_none(), "no agent does it");
+    let told = stream.history();
+    let told: Vec<&str> = told.iter().map(|(words, _)| words.as_str()).collect();
+    let told = told.join("\n") + model.asked().last().unwrap();
+    let line = worded(61_000_000, "Hm.");
+    let ended = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 62_000_000,
+            ask: act.id.clone(),
+            what: "sip-of-water".into(),
+            went: "did, your ask".into(),
+        }],
+        ..line
+    };
+    assert!(
+        picked(&mut stream, 62_000_000, &awake(), ended)
+            .await
+            .is_empty()
+    );
+    let asked = model.asked();
+    let last = asked.last().unwrap();
+    assert_eq!(
+        last.matches("skill sip-of-water").count(),
+        1,
+        "{told}\n---\n{last}"
+    );
+    assert!(
+        last.contains("did, your ask") && !last.contains("under way"),
+        "{last}"
+    );
+}
+
+/// Somebody speaks while the question is out ("stop", "no more of that"): its answer, given without
+/// their words, starts nothing, and it is asked anew with them. A pick says when it was asked, so that a
+/// stop by a hand, which has no words, holds it too.
+#[tokio::test]
+async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water.clone()]);
+    let view = awake();
+    // Asked, and before its answer is read the line is there.
+    let _ = stream.poll(60_000_000, &view, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let stop = worded(61_000_000, "Stop. Leave me alone.");
+    let picks = picked(&mut stream, 61_000_000, &view, stop).await;
+    assert!(picks.is_empty(), "{picks:?}");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[1].contains("Leave me alone"), "{asked:?}");
+
+    let (_model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let _ = stream.poll(60_000_000, &view, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let picks = picked(&mut stream, 63_000_000, &view, Fresh::default()).await;
+    assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
+}
+
+/// Of a skill with several steps it is asked which one is right now, and the act names it.
+#[tokio::test]
+async fn a_skill_with_several_steps_is_asked_which_one() {
+    let posture = skill(
+        "posture",
+        "Says which part to ease.",
+        &["neck", "trunk"],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&["posture", "trunk"], &[posture]);
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    let act = picks[0].act_request().expect("an act");
+    act.check().unwrap();
+    assert_eq!(act.action.args["on"], "trunk");
+    let asked = model.asked();
+    assert!(
+        asked[1].contains("posture: Says which part to ease."),
+        "{asked:?}"
+    );
+    assert!(asked[1].contains("neck, trunk"), "{asked:?}");
+}
+
+/// One that an agent does by its page goes to `pai-tasks`, and to nobody else.
+#[tokio::test]
+async fn a_skill_an_agent_does_goes_to_the_tasks() {
+    let page = skill("act-it-out", "Acts out what they told you.", &[], true);
+    let (_model, mut stream) = Picks::stream(&["act-it-out"], &[page]);
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    assert!(picks[0].act_request().is_none());
+    let start = picks[0].skill_request().expect("a start");
+    start.check().unwrap();
+    assert_eq!(
+        (start.skill.as_str(), start.from),
+        ("act-it-out", pai_msgs::ActFrom::Thought)
+    );
+}
+
+/// A forget lets the question go: it was told what is to be forgotten.
+#[tokio::test]
+async fn a_forget_lets_the_question_of_the_skills_go() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (_model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    stream.poll(60_000_000, &awake(), Fresh::default());
+    stream.afresh("opening".into());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asleep = View {
+        awake: false,
+        ..awake()
+    };
+    assert!(
+        picked(&mut stream, 61_000_000, &asleep, Fresh::default())
+            .await
+            .is_empty()
+    );
+}
+
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
 /// a talk reads as a talk and never stands only beside the stream's own old answers (seam 4). A
 /// line a moment tells for the first time isn't told twice in it. A forget lets it go, and so
