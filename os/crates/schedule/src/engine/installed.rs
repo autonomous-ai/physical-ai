@@ -2,6 +2,7 @@
 //! Matching by name and declared time keeps both through a reload or boot.
 use super::*;
 use pai_msgs::SkillTime;
+use std::collections::BTreeMap;
 
 impl Content {
     pub(super) fn installed(&self) -> bool {
@@ -78,6 +79,9 @@ impl<P: Persistence> Engine<P> {
                 id,
                 text: Content::Installed { skill, schedule },
                 created_unix_ms: now.unix_ms,
+                // Its time is taken only while the time of day is known.
+                guessed: false,
+                snooze_guessed: false,
                 request_id: format!("installed-{id}"),
                 deadline,
                 snooze: None,
