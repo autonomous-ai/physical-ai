@@ -4,7 +4,6 @@ voice/asker_gone.rs PIECE	plumbing	the sound one print is made of, the least the
 voice/asker_gone.rs STEP	plumbing	how often a new piece is looked at, about twice a print's work on the lamp; what is found is the comparison's, not the time's
 voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, to look one up by its request
 voice/language.rs FOLLOW_EVERY	plumbing	one wait on the bus for setup's word of another language or voice; nothing said or done changes at its end
-voice/language_asked.rs SET_WITHIN	plumbing	the longest wait for root's helper to keep a language or a voice; after it the ask is told as not confirmed
 voice/owner.rs LONGEST	plumbing	the longest owner's name kept, the eyes' own bound for a face's name (40 letters, 160 bytes)
 voice/owner.rs MOST	plumbing	the most bytes read of the kept file, the bound its old writer had
 voice/pause_judged.rs KEPT	plumbing	Memory's end for the mind's answers about pauses: one line is open at a time, so eight are more than can be asked for. It decides nothing.
@@ -31,7 +30,6 @@ voice/second_provider/services.rs HEYGEN_START_WITHIN	plumbing	the longest wait 
 voice/second_provider/talks.rs LOOK_EVERY	plumbing	How often a waiting answer looks at which minds the bus lists; it ends by that fact, not by the time
 voice/second_provider/talks.rs lost::LOOK_EVERY	plumbing	How often a line that waits for its answer looks at which minds the bus lists; it ends by that fact, not by the time
 voice/second_provider/talks.rs serve_on::READ_EVERY	plumbing	How long the thread waits for a piece before it waits again; a piece is taken as it comes
-voice/settings_asked.rs STOP_WAIT	plumbing	the thread's longest wait for one ask, so a stop of the voice is seen soon; an ask wakes it at once
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message
 voice/voices_lately.rs KEPT	plumbing	Memory's end for the voices' prints: as many as `world/state` tells lines of (`WorldHappened::ENTRIES_MOST`), so a number lasts as long as any line told with it. It decides nothing the lamp does.
 voice/volume.rs AGAIN	plumbing	how long after a failed run the volume thread begins again
