@@ -157,7 +157,7 @@ jobs:
           retention-days: 7
 
   scenes:
-    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 4)
+    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.restart }}, ${{ matrix.part }} of 4)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
     if: needs.build.outputs.built == 'yes'
@@ -165,13 +165,18 @@ jobs:
     timeout-minutes: 80
     # Not blocking, as the build job above.
     continue-on-error: true
+    env:
+      PAI_SCENE_RESTART: ${{ matrix.restart != 'none' && matrix.restart || '' }}
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         # Under an hour each, by each scene's time in run 51941855608 (26 Dec). With three parts one took more than the 80 minutes it has:
         # it was cut in two runs, which then said "cancelled", with its last scenes unplayed. A new scene goes to the shortest part; when that
         # takes over 65 minutes, add a part.
         part: [1, 2, 3, 4]
+        # Wire 8: as they are, and twice with one program started anew in each.
+        restart: ["none", "1", "2"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -705,9 +710,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: brain-v3-scenes-${{ matrix.part }}
+          name: brain-v3-scenes-${{ matrix.part }}-restart-${{ matrix.restart }}
           path: |
             /home/runner/.p/**/check.log
+            /home/runner/.p/**/restarted.scene
             /home/runner/.p/**/chain.log
             /home/runner/.p/**/chain.json
             /home/runner/.p/**/sim.log

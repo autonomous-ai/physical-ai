@@ -27,12 +27,14 @@ import argparse
 import datetime
 import json
 import os
+import re
 import shutil
 import signal
 import socket
 import subprocess
 import sys
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OS = os.path.dirname(os.path.dirname(HERE))
@@ -767,6 +769,8 @@ def run(arguments):
                                     env=environment, capture_output=True, text=True)
             if listed.returncode != 0:
                 raise Failed("the script beside the scene is not on the table of parts: " + listed.stderr.strip())
+        if os.environ.get("PAI_SCENE_RESTART"):
+            scene_file = started_anew(os.environ["PAI_SCENE_RESTART"], scene, scene_file, folder)
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
@@ -782,6 +786,62 @@ def run(arguments):
         pids.stop_all()
     loads.append(os.getloadavg()[0])
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
+
+
+# `PAI_SCENE_RESTART=SEED`: one of the lamp's programs is started anew in the scene (wire 8 of the PM's list, 26 Dec 2026). Every
+# program can end at any time, and what it kept in memory goes with it: whether it asks for that again shows in the scene's own checks.
+# Not the body, which only its own scenes may stop, and not pai-control, whose door the scene's own scripts stand at.
+STAYS_UP = ("pai-body", "pai-control", "pai-sim")
+
+
+def when(word):
+    minutes, _, seconds = word.rpartition(":")
+    return int(minutes or 0) * 60 + float(seconds)
+
+
+def quiet_moment(lines):
+    """The middle of the longest stretch between two things that happen, before the last of them: (line to stand before, seconds). A
+    restart in the middle of an answer loses that answer, which says nothing of what is known afterwards."""
+    timed = []
+    for at, line in enumerate(lines):
+        words = line.split("#")[0].split()
+        try:
+            timed.append((when(words[0]), at, words[1]))
+        except (IndexError, ValueError):
+            continue
+    happens = [one for one in timed if one[2] != "end"]
+    if len(happens) < 2:
+        return None
+    gap, before, after = max((b[0] - a[0], a, b) for a, b in zip(happens, happens[1:]))
+    return after[1], before[0] + gap / 2
+
+
+def started_anew(seed, scene, scene_file, folder):
+    """A copy of the scene in which one program of this run is started anew, gone for as long as its unit takes on a lamp."""
+    with open(os.path.join(folder, "bus", "sim-units.tsv")) as table:
+        rows = [line.rstrip("\n").split("\t") for line in table]
+    running = sorted({row[2].removesuffix(".service") for row in rows if len(row) == 4} - set(STAYS_UP))
+    with open(scene_file) as text:
+        lines = text.read().splitlines()
+    moment = quiet_moment(lines)
+    if not running or not moment or any(" restart " in line for line in lines if not line.lstrip().startswith("#")):
+        say(f"{scene}: no program started anew ({len(running)} running, {'a' if moment else 'no'} quiet moment)")
+        return scene_file
+    program = running[(zlib.crc32(scene.encode()) + int(seed)) % len(running)]
+    unit = os.path.join(OS, "deploy", "product", program + ".service")
+    gone = re.search(r"^RestartSec=(\d+)s?$", read_file(unit), re.M) if os.path.isfile(unit) else None
+    at, seconds = moment
+    lines.insert(at, f"{int(seconds // 60)}:{seconds % 60:g} restart {program} {gone[1] if gone else 1}")
+    copy = os.path.join(folder, "restarted.scene")
+    with open(copy, "w") as out:
+        out.write("\n".join(lines) + "\n")
+    say(f"{scene}: started anew: {lines[at]}")
+    return copy
+
+
+def read_file(path):
+    with open(path) as text:
+        return text.read()
 
 
 def play_and_cut(arguments, before, command, pids, environment, folder):
