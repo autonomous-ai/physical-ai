@@ -96,17 +96,28 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
     )
 }
 
-/// What the model is told when they haven't said yes: what would go, and to ask.
-pub fn ask_first() -> Value {
-    json!({"ok": false, "why": crate::tasks::ASK_FIRST,
-        "would_go": ["what they told you and asked of you, and your talks with them", EVERYBODYS,
-            "their reminders and timers"],
-        "from_who_set_you_up_also": ["the town set in the app", "what your agent and they worked on"],
-        "stays": STAYS,
-        "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Say \
-                 shortly what goes, everybody's days too, and what stays, and that it can't be undone, \
-                 and ask whether you should. Then wait."})
+/// What the model is told when they haven't said yes: what would go of theirs, and to ask. `owner`:
+/// whether they set the lamp up, as memory's page of them has it; none when memory didn't say.
+pub fn ask_first(owner: Option<bool>) -> Value {
+    let mut would_go = vec![
+        "everything they told you, their reminders and timers",
+        "the days and the pictures you kept, for everybody here",
+    ];
+    match owner {
+        Some(true) => would_go.push(OWNERS),
+        Some(false) => {}
+        None => would_go.push(IF_OWNER),
+    }
+    json!({"ok": false, "why": crate::tasks::ASK_FIRST, "would_go": would_go, "stays": STAYS,
+        "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Then ask \
+                 them as a friend would, in two short sentences: what goes and what stays, that it can't \
+                 be undone, and whether you should. Then wait."})
 }
+
+/// What goes besides when it is the one who set the lamp up.
+const OWNERS: &str = "the town they set, and what your agent and they worked on";
+const IF_OWNER: &str =
+    "if they set you up: the town they set, and what your agent and they worked on";
 
 /// What doesn't go.
 const STAYS: &str = "Their face and their name";

@@ -14183,6 +14183,8 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
         assert_eq!(did, asked, "owner {owner}");
         // What the model was told, asked and done.
         assert!(said[1].contains("ask_them_first"), "{}", said[1]);
+        // Memory's page has them as somebody else than who set the lamp up.
+        assert!(!said[1].contains("the town they set"), "{}", said[1]);
         assert!(!said[0].contains(IT_WAS_ASKED) && said[2].contains(IT_WAS_ASKED));
         // Whether it was a yes is asked by itself, of the question as it was said and their words.
         assert!(said[3].contains("Answer with one word"), "{}", said[3]);
@@ -14193,7 +14195,7 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
         assert!(said[4].contains("you_still_know"), "{}", said[4]);
         // Memory can't tell whose the days are: said before the yes, and after. So what stays.
         for told in [&said[1], &said[4]] {
-            assert!(told.contains("for everybody who lives here"), "{told}");
+            assert!(told.contains("for everybody"), "{told}");
             assert!(told.to_lowercase().contains("their face and their name"));
         }
         assert!(said[2].contains("Their face and their name would stay"));
@@ -14203,6 +14205,17 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
         let kept = json!(*stage.journalled.lock().unwrap()).to_string();
         assert!(!kept.contains("Yes, do"), "{kept}");
     }
+}
+
+/// It is told what would go of theirs alone: the town and the agent's work only to who set the lamp up,
+/// or as an if when memory's page of them isn't there.
+#[test]
+fn it_asks_of_no_more_than_would_go() {
+    let told = |owner| crate::forget_me::ask_first(owner).to_string();
+    let town = "the town they set";
+    assert!(told(Some(true)).contains(town) && !told(Some(true)).contains("if they set you up"));
+    assert!(!told(Some(false)).contains(town));
+    assert!(told(None).contains("if they set you up: the town they set"));
 }
 
 /// Nothing goes without a yes of the very person to the question the lamp said.

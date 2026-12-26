@@ -2867,6 +2867,7 @@ impl Mind {
             return (None, acts::not_taken(rules::why::CUT));
         }
         if !yes {
+            let page = self.remembered(Some(person.clone())).await.person;
             answer.to_forget = Some(forget_me::Asked {
                 person,
                 line: answer.cause_id.clone(),
@@ -2874,7 +2875,7 @@ impl Mind {
                 said: false,
                 question: String::new(),
             });
-            return (None, forget_me::ask_first());
+            return (None, forget_me::ask_first(page.map(|page| page.owner)));
         }
         let actors = self.actors.clone();
         let told =
