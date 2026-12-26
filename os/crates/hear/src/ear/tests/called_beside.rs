@@ -339,6 +339,36 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
     assert!(u64::from(over.sound.unwrap().for_ms) >= 6_000);
 }
 
+/// A question first, the name at its end, and a radio taking over. Even with
+/// no voice matches, the judge can return the caller from the very first word.
+#[test]
+fn a_request_before_the_name_stays_with_the_caller_when_radio_follows() {
+    let mut with = WithRadio::new("beside-question");
+    let start = with.room.clock.unwrap();
+    with.speaks(CALLER, 4_000);
+    with.calls(CALLER, 2_000);
+    let asked = loop {
+        let asked = with.asked();
+        if with.reads(&asked) == Finished::Yes {
+            break asked;
+        }
+    };
+    assert!(
+        count(&asked).starts_with("call 12 news"),
+        "{}",
+        count(&asked)
+    );
+    let name = asked.name_in_line.unwrap();
+    assert!(name.word >= 8);
+    assert_eq!((name.before_other, name.after_other), (None, None));
+    let answer = with.told(|line| line.r#final);
+    assert_eq!(answer.line, asked.line);
+    assert_eq!(answer.start_us, start);
+    assert_eq!(count(&answer), "call 12");
+    assert!(answer.words_before_name);
+    assert_eq!(with.turn().state, TurnState::GoesOn);
+}
+
 /// Words of self-harm beside a radio wait for nobody: no mind says a word here.
 #[test]
 fn words_of_self_harm_beside_a_radio_wait_for_nobody() {

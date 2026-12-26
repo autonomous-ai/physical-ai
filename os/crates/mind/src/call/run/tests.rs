@@ -1516,6 +1516,46 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     );
 }
 
+/// The radio stays on after the first answer. No voice can be identified
+/// on the next call. Both requests have exactly the same words.
+#[tokio::test]
+async fn the_second_call_over_the_same_radio_is_located_without_voice_ids() {
+    let answer = json!({"theirs":"Hey Lamp, the time?", "finished":true});
+    let model = Scripted::new(vec![Turn::says(&[&answer.to_string()]); 2]);
+    let mut lamp = Lamp::new("radio-again", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    for (id, words, word, span) in [
+        ("l-1", "News Hey Lamp, the time? traffic", 2, (1, 5)),
+        (
+            "l-2",
+            "News Hey Lamp, the time? traffic Hey Lamp, the time? sports",
+            7,
+            (6, 10),
+        ),
+    ] {
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line":id,"final":false,"called":{"open":false},"start_us":until_us-9_000_000,
+            "words":words, "until_us":until_us,"since_name":true,"name_in_line":{"word":word}});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        let (_, answer) = wait_for_pause(&mut pauses, until_us).await;
+        answer.check().unwrap();
+        assert_eq!((answer.line.as_str(), answer.until_us), (id, until_us));
+        assert_eq!(
+            (answer.finished, answer.theirs),
+            (Finished::Yes, Some(span))
+        );
+    }
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].words.contains("near word 8 (counting from one)"));
+    assert!(
+        asked[1]
+            .words
+            .contains("first voice is unknown and the latest voice is unknown")
+    );
+}
+
 /// With no model to ask, the voice is told at once that nobody knows.
 #[tokio::test]
 async fn at_a_pause_with_no_model_the_voice_is_told_that_nobody_knows() {
