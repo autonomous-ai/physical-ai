@@ -375,9 +375,10 @@ fn keep<T: Send + Sync + 'static>(
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
     /// How each talk ended (`robot/outcome`), and of the newest [`crate::LINES_KEPT`] cut short, the
-    /// ask and how much of it was heard: told before the talk's line or after it.
+    /// ask and how much of it was heard, none when the voice doesn't say (`pai-voice`, of a line in
+    /// fixed words): told before the talk's line or after it.
     ends: Option<pai_bus::Subscriber>,
-    cut: VecDeque<(String, u32)>,
+    cut: VecDeque<(String, Option<u32>)>,
     /// Every line a person said, handed to the mind or not.
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
@@ -461,10 +462,11 @@ impl SaidLately {
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
             let end = message.parse::<pai_msgs::RobotOutcome>().ok();
-            if let Some(end) = end.filter(|end| end.check().is_ok())
-                && let Some(heard) = end.heard_when_cut()
-            {
-                cut.push_back((end.ask, heard));
+            let of_words = |end: &pai_msgs::RobotOutcome| {
+                end.who == pai_msgs::Actor::Voice && end.outcome == pai_msgs::Went::Cut
+            };
+            if let Some(end) = end.filter(|end| end.check().is_ok() && of_words(end)) {
+                cut.push_back((end.ask, end.heard));
             }
         }
         // The lines heard first, so an answer finds the one it is for.
@@ -509,7 +511,9 @@ impl SaidLately {
         }
         for line in kept.iter_mut() {
             if let Some((_, heard)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
-                line.heard = Some(*heard);
+                // A line in fixed words is told as it begins: that it was cut stands here alone.
+                line.cut = true;
+                line.heard = *heard;
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
@@ -1371,9 +1375,7 @@ impl Senses for BusSenses {
                 theirs: false,
                 by: crate::Sayer::default(),
                 text: heard.to_owned(),
-                // A line in fixed words, as the thinking's are, is told as it begins: that it was
-                // cut stands in its end alone.
-                cut: line.cut || line.heard.is_some(),
+                cut: line.cut,
                 as_is: false,
                 of: line.of.clone(),
                 misnamed: false,
@@ -1518,6 +1520,11 @@ impl Senses for BusSenses {
             return self.see(since_us);
         }
         Ok(seen)
+    }
+
+    fn area(&self) -> Option<String> {
+        let set = self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
+        set.filter(|set| set.check().is_ok())?.name
     }
 
     fn status(&self, of: &str) -> Value {
