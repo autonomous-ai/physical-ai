@@ -1243,7 +1243,7 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
         }),
         // The app's removal of a person: theirs and their rules scope in
         // one transaction (`Days::forget_person`). Counts only.
-        Request::ForgetPerson { person } => {
+        Request::ForgetPerson { person, said } => {
             let person = match person {
                 Who::Id(id) if pai_msgs::known::is_person_id(&id) => one(Who::Id(id))?,
                 _ => {
@@ -1253,8 +1253,17 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
                     ));
                 }
             };
+            // First, while it is still known which of the room's lines are theirs.
+            let of_the_room = match said {
+                true => store.forget_said(person.as_str())?,
+                false => 0,
+            };
             let (removed, rules) = store.forget_person(&person)?;
-            json!({"ok":true,"removed":removed,"rules":rules})
+            let mut gone = json!({"ok":true,"removed":of_the_room + removed,"rules":rules});
+            if said {
+                gone["unseen"] = store.said_unseen()?.into();
+            }
+            gone
         }
         Request::Status { person } => value(Response::Status {
             people: store.status(some(person, true)?.as_ref())?,

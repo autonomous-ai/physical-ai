@@ -53,6 +53,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows, with their `name` when the eyes have one, or the owner's), or absent (nobody knows, or a guest); never an id |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]], speaker?}`, `speaker` who asked it when the lamp knows: the room's talk, kept things, page lines and what the night wrote from the room's lines, with all of a subject's words ([0.105](contract/0.105.md), [0.278](contract/0.278.md)) |
+| `memory/forget` | same | pai-mind.service as pai (contract [0.297](contract/0.297.md)) | Only `{op: forget_person, person, said: true}`, once that person said yes to its question: with their own entries, the room's lines they were seen saying. The answer's `owner` says whether they are who set the lamp up, and `unseen` whether the room has words with nobody beside them, which stay |
 | `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
@@ -702,6 +703,11 @@ socket is refused before the eyes forget anything.
   a half-done removal answers a disk error, so `memory/forgot` isn't told
   until the retry that finishes it; the app's retry still reaches memory
   with the face already gone (pai-cloud asks by the name's id).
+- **Asked at the lamp** ("forget everything about me", contract
+  [0.297](contract/0.297.md)): `pai-mind` sends `"said":true` beside it, and
+  the room's lines they were seen saying go first (`Days::forget_said`), with
+  what the night made of them. `removed` counts both. A failure between the
+  two leaves their own entries; asking again finishes.
 - **The narrow socket:** `--forget-socket ABSOLUTE_SOCKET_PATH
   --forget-group NAME` (both or neither; off unless set) opens a second
   socket beside the main one, mode 0660 and owned by group `NAME`, looked up

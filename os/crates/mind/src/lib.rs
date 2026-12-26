@@ -24,6 +24,7 @@ pub mod clauses;
 pub mod clock;
 pub mod door;
 pub mod for_me;
+pub mod forget_me;
 pub mod held;
 pub mod http;
 pub mod lately;
@@ -1070,6 +1071,9 @@ pub struct Mind {
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
+    /// Who was asked whether everything about them is to be forgotten, for the next line
+    /// ([`forget_me::note`]).
+    to_forget: std::sync::Mutex<Option<forget_me::Asked>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// What is looked up on the web and not told yet ([`looked`]).
@@ -1543,6 +1547,7 @@ impl Mind {
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
+            to_forget: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             looked: looked::LookedUp::default(),
@@ -1853,6 +1858,8 @@ impl Mind {
             reads: None,
             started: asked,
             which: None,
+            to_forget: None,
+            may_forget: None,
             person: None,
             face_n,
             kept: Vec::new(),
@@ -1924,6 +1931,15 @@ impl Mind {
             && let Ok(mut which) = self.which.lock()
         {
             *which = Some(asked);
+        }
+        // Whether to forget everything: so too.
+        if let Some(mut asked) = answer.to_forget.take()
+            && ended == ended::WHOLE
+            && asked.said
+            && let Ok(mut to_forget) = self.to_forget.lock()
+        {
+            asked.question.clone_from(&answer.text);
+            *to_forget = Some(asked);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -2406,6 +2422,9 @@ impl Mind {
         if visible && let Some(which) = &mut answer.which {
             which.said = true;
         }
+        if visible && let Some(asked) = &mut answer.to_forget {
+            asked.said = true;
+        }
         let begins = visible && !answer.said;
         answer.said |= visible;
         // Before its words go: the voice and the body each have the mark no later than its phrase.
@@ -2630,7 +2649,8 @@ impl Mind {
                 Some(rules::why::SUPERSEDED)
             } else if answer.ask_first && tasks::hands_over(&call.name)
                 || answer.pictured
-                    && ([acts::FORGET, app_phrases::START_APP].contains(&call.name.as_str())
+                    && ([acts::FORGET, acts::FORGET_ME, app_phrases::START_APP]
+                        .contains(&call.name.as_str())
                         || apps.iter().any(|app| app.function == call.name))
             {
                 Some(tasks::ASK_FIRST)
@@ -2675,6 +2695,13 @@ impl Mind {
                     .think_back(line, person, &call.args, &mut answer.kept)
                     .await;
                 results.push(found);
+                continue;
+            }
+            if call.name == acts::FORGET_ME {
+                let ask = answer.ask_id(at);
+                let (act, result) = self.forget_them(line, call, ask, turn, answer).await;
+                answer.acts.extend(act);
+                results.push(result);
                 continue;
             }
             if call.name == app_phrases::START_APP {
@@ -2813,6 +2840,55 @@ impl Mind {
             Some(person) => Some(person),
             None => person_with(answer.face_n, self.world().await.as_ref()),
         }
+    }
+
+    /// Everything about who said `answer`'s line forgotten, or what they are to be asked first
+    /// ([`forget_me`]).
+    async fn forget_them(
+        &self,
+        line: &Line,
+        call: &Call,
+        ask: String,
+        turn: u64,
+        answer: &mut Answer,
+    ) -> (Option<Act>, Value) {
+        let Some(person) = self.who_said(answer).await else {
+            return (None, forget_me::nobody());
+        };
+        let asked = (answer.may_forget.as_ref())
+            .filter(|asked| asked.person == person && call.args["yes"] == true);
+        let yes = match asked {
+            Some(asked) => forget_me::is_yes(&*self.model, asked, &line.all_words()).await,
+            None => false,
+        };
+        // It can't be undone: with anything said since the yes, it isn't done.
+        if yes && (answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn) {
+            return (None, acts::not_taken(rules::why::CUT));
+        }
+        if !yes {
+            let page = self.remembered(Some(person.clone())).await.person;
+            answer.to_forget = Some(forget_me::Asked {
+                person,
+                line: answer.cause_id.clone(),
+                at_us: clock::now_us(),
+                said: false,
+                question: String::new(),
+            });
+            return (None, forget_me::ask_first(page.map(|page| page.owner)));
+        }
+        let actors = self.actors.clone();
+        let told =
+            tokio::task::spawn_blocking(move || forget_me::forget(actors.as_ref(), &person, &ask))
+                .await
+                .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}));
+        // The yes and what is said to it are kept no more than what went.
+        answer.forgot |= told.get("gone").is_some();
+        let setting = match told["ok"] == true {
+            true => "accepted",
+            false => "not_all",
+        };
+        let act = Act::new("memory", acts::FORGET_ME, Some(setting.to_owned()));
+        (Some(act), told)
     }
 
     /// Which of `calls`, asked for `line`, were not done, for the line after one whose answer
@@ -3410,6 +3486,10 @@ struct Answer {
     started: std::time::Instant,
     /// The work going, when a stop in this answer has to be told which.
     which: Option<tasks::AskedWhich>,
+    /// Who is asked in this answer whether everything about them is to be forgotten.
+    to_forget: Option<forget_me::Asked>,
+    /// Who was asked it before this line, which may be their yes.
+    may_forget: Option<forget_me::Asked>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,

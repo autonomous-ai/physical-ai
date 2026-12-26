@@ -6136,6 +6136,8 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
     vẫn như cũ. Một lần hand-over hoặc xem session còn đang chạy lúc lệnh
     quên đến có thể ghi lại đúng session đó sau lệnh quên: đó là một lần
     dùng sau khi quên, như mọi lần dùng sau đó.
+    `pai-mind` cũng được hỏi như vậy (hợp đồng [0.297](../contract/0.297.md)), khi người cài đặt đèn đã đồng ý với
+    câu hỏi của nó.
   - Khi đăng xuất: khi `harness auth status` đọc ra là đã đăng xuất
     (`Cli::signed_in_here`), index bỏ các session của máy trong tài khoản, vì
     lần đăng nhập sau có thể là tài khoản khác. Index giữ các session trên id
