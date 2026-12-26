@@ -421,17 +421,23 @@ fn said_last(actors: &dyn Actors, id: u64, word: u64) -> Option<Value> {
 }
 
 /// The question `word` that work `id` waits with, whole, and what of it they have to hear as it stands.
-/// None when `pai-tasks` doesn't say: then nobody knows what they would say yes to.
-pub(crate) fn question(actors: &dyn Actors, id: u64, word: u64) -> Option<(String, Vec<String>)> {
+/// None when `pai-tasks` doesn't say: then nobody knows what they would say yes to. With it, whether it is the last
+/// word of work that ended, which may ask nothing.
+pub(crate) fn question(
+    actors: &dyn Actors,
+    id: u64,
+    word: u64,
+) -> Option<(String, Vec<String>, bool)> {
     let said = said_last(actors, id, word)?;
     // Of work that ended it is the agent's last word, and `ask` is what it had been asked. With the end
     // of that missing nobody knows what it asks.
     if said["truncated"] == true {
         return None;
     }
-    let question = (said["answer"].as_str().or(said["ask"].as_str()))?.trim();
+    let last = said["answer"].as_str();
+    let question = (last.or(said["ask"].as_str()))?.trim();
     let say = serde_json::from_value(said["say"].clone()).unwrap_or_default();
-    (!question.is_empty()).then(|| (question.to_owned(), say))
+    (!question.is_empty()).then(|| (question.to_owned(), say, last.is_some()))
 }
 
 /// What of `say` isn't in the lamp's words they heard, `heard`. Whole: a longer address that holds one
@@ -1405,7 +1411,7 @@ impl Mind {
                 // What an agent asks is told to the letter, by the question's own number.
                 if theirs
                     && work.waits_with().is_some()
-                    && let Some((whole, say)) = question(self.actors.as_ref(), work.id, *word)
+                    && let Some((whole, say, _)) = question(self.actors.as_ref(), work.id, *word)
                 {
                     item["text"] = json!(whole);
                     item["say"] = json!(say);

@@ -249,6 +249,29 @@ pub struct Judging {
     pub missing: Vec<String>,
     /// What will be done with a yes, and what they were told of it.
     pub will: Option<(String, String)>,
+    /// Of the last word of work that ended: whether it asks them anything ([`to_ask`]).
+    pub asks: Option<mpsc::Receiver<Piece>>,
+}
+
+/// Whether an agent's last word asks them something. Most are reports: told as a question, "Your photos are
+/// sorted" had "Thanks" for its answer, and 39 lines of 100 after such a job went to its agent (Reviewer 5 on
+/// #12992, 26 Dec).
+const ASKS_THEM: &str = include_str!("asks_them.md");
+
+/// Asks whether the agent's last `word` needs an answer.
+pub fn to_ask(word: &str) -> Ask {
+    let word = word.trim().replace('"', "'");
+    Ask::line(
+        ASKS_THEM.trim_end(),
+        &format!("It wrote: \"{word}\""),
+        Vec::new(),
+    )
+}
+
+/// Whether it does, by the pieces of [`to_ask`]. With no answer to that nothing is brought to it.
+pub async fn asks_them(pieces: mpsc::Receiver<Piece>) -> bool {
+    let word = crate::for_me::first_word_of(pieces).await;
+    word.is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
 /// What somebody's next line is to the question that waits for them. A question of its own, with nothing
