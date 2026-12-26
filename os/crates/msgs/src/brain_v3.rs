@@ -729,7 +729,7 @@ pub enum CalledWhy {
     Window,
     /// A hand on the lamp.
     Touch,
-    /// A paired computer opened it.
+    /// A paired computer opened it, and a person said it.
     Computer,
     /// With none of the others: the model took it as said to the lamp, asked
     /// by `pai-mind` once its words were in (`call/verdict` only).
@@ -1031,9 +1031,9 @@ impl HearingLine {
     }
 
     /// What somebody said aloud in the room, so far or whole: none of a sound with no words in it, and
-    /// of what was typed or came from a computer.
+    /// of what was typed. A line a computer opened is said by a person as any other.
     pub fn said_aloud(&self) -> Option<&str> {
-        let aloud = !matches!(self.opened, Some(OpenedBy::Computer | OpenedBy::Typed));
+        let aloud = self.opened != Some(OpenedBy::Typed);
         let words = self.words.as_deref().filter(|_| aloud)?;
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
@@ -1256,12 +1256,9 @@ impl CallVerdict {
         self.settled.then_some(self.called.open || halts)
     }
 
-    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
+    /// Whether somebody in the room said it aloud to the lamp: not one typed.
     pub fn said_aloud_to_the_lamp(&self) -> bool {
-        let aloud = !matches!(
-            self.called.why,
-            Some(CalledWhy::Computer | CalledWhy::Typed)
-        );
+        let aloud = self.called.why != Some(CalledWhy::Typed);
         aloud && self.to_the_lamp() == Some(true)
     }
 
