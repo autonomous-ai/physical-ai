@@ -1,0 +1,28 @@
+"""python3 test.py: both counts against rows made by hand, with no model."""
+import before, loop
+
+
+def verdict(at, line, why=None):
+    return {"at": at, "t": "call/verdict", "b": {"line": line, "settled": True, "called": {"open": bool(why), **({"why": why} if why else {})}}}
+
+
+def lamp(at, answers=None):
+    return {"at": at, "t": "voice/line", "b": {"by": "lamp", "text": "x", **({"answers": answers} if answers else {})}}
+
+
+found, _, ago = before.count([verdict(1_000, "l1", "name"), lamp(2_000, "l1"), verdict(9_000, "l2", "for_me"), lamp(10_000, "l2"),
+                              verdict(12_000, "l3", "for_me"), verdict(12_100, "l3", "for_me"), verdict(14_000, "l4"), lamp(15_000), verdict(20_000, "l5")])
+assert dict(found) == {("called", "taken"): 1, ("guessed", "taken"): 1, ("guessed", "left"): 1, ("own", "left"): 1}, found
+assert ago["called", "taken"] == [7.0], ago
+
+# The judge takes the second line alone: its answer stands before the third, and is told for what it was.
+_, _, start, lines = list(loop.plays())[0]
+seen = []
+said_to = loop.play("why_to", start, lines, lambda text: seen.append(text) or ("lamp" if len(seen) == 2 else "person"))
+assert said_to == ["person", "lamp", "person", "person", "person"]
+assert seen[1].count("you said") == 1 and seen[2].count("you said") == 2
+assert seen[2].count("Nobody had called you") == 1 and seen[2].count("for somebody else") == 1, seen[2]
+seen.clear()
+loop.play("today", start, lines, lambda text: seen.append(text) or "lamp")
+assert "(" not in seen[-1].replace("(s)", ""), seen[-1]
+print("ok")
