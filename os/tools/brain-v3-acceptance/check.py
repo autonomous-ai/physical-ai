@@ -6263,9 +6263,7 @@ def scene_first_joke(messages, report, args, requests):
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
 HOLD_LIFTS_US = 1_000_000   # its words lift it at once
-HOLD_ENDS_US = 3_500_000    # with no words of its own it ends by itself, about 3 s in
-HOLD_ALONE_US = 3_000_000   # with no words, it lifts by itself after 3 s (World c7981894158)
-HOLD_SLACK_US = 1_000_000   # gate/hold is said on change and once a second
+HOLD_ALONE_US = 1_500_000   # with nobody speaking, it lifts once the ears have decided so, 0.3 s behind the sound
 
 
 def holding_move(m):
@@ -6293,8 +6291,8 @@ def lifted_after(messages, held, after_us):
 
 def scene_first_hold_silent(messages, report, args, requests):
     """The hold, alone (PM 13:16): a stop or wait heard with no word over the lamp's words holds the body at once, nothing is
-    judged of it before its words are read (contract 0.308), and with no words after it the hold lifts by itself about 3 s
-    later."""
+    judged of it before its words are read (contract 0.308), and it lifts as soon as the ears say that nobody spoke
+    (contract 0.331)."""
     found = unnamed_hearing(messages, report)
     if not found:
         return
@@ -6306,10 +6304,18 @@ def scene_first_hold_silent(messages, report, args, requests):
         return
     lifted = lifted_after(messages, held, heard.at_us)
     took = (lifted.at_us - heard.at_us) if lifted else None
-    report.check(took is not None and HOLD_ALONE_US - HOLD_SLACK_US <= took <= HOLD_ALONE_US + HOLD_SLACK_US, "lifts-alone",
-                 f"lifted by itself {took / 1e6:.1f} s after it (about {HOLD_ALONE_US // 1_000_000} s)" if took is not None
+    report.check(took is not None and took <= HOLD_ALONE_US, "lifts-alone",
+                 f"lifted by itself {took / 1e6:.1f} s after it (within {HOLD_ALONE_US / 1e6:.1f} s)" if took is not None
                  else "the hold never lifted")
     body_obeys(messages, report, held, lifted)
+
+
+def held_until(messages, report, held, words):
+    """However long the words take, the hold lasts until they are in (contract 0.331)."""
+    early = lifted_after(messages, held, held.at_us)
+    kept = early is None or early.at_us >= words.at_us
+    report.check(kept, "held-until-known", f"held for the {(words.at_us - held.at_us) / 1e6:.1f} s until its words were in" if kept
+                 else f"let go {(words.at_us - early.at_us) / 1e6:.1f} s before its words were in")
 
 
 def body_obeys(messages, report, held, lifted):
@@ -6339,9 +6345,8 @@ def scene_first_hold_wait(messages, report, args, requests):
     heard, held = found
     if held:
         lifted = lifted_after(messages, held, waits[0].at_us)
-        # In a scene the word is a line of its own, not the sound's, so the hold may also end by itself.
-        report.check(lifted is not None and (lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US
-                                             or lifted.at_us - held.at_us <= HOLD_ENDS_US), "wait-lifts",
+        held_until(messages, report, held, waits[0])
+        report.check(lifted is not None and lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US, "wait-lifts",
                      f"move no longer held {max(0, lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
                      else "move still held after the wait")
     states = on(messages, "voice/state")
@@ -6364,7 +6369,9 @@ def scene_first_hold_stop(messages, report, args, requests):
     stops = [m for m in lines if re.search(r"\bstop\b", m.payload["text"].lower())]
     if not found or not need(report, stops, "the-stop", "a heard \"stop\""):
         return
-    heard, _ = found
+    heard, held = found
+    if held:
+        held_until(messages, report, held, stops[0])
     at = stops[0].at_us
     gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
     report.check(bool(gated), "gate-stop", f"a person's stop {(gated[0].at_us - at) / 1000:.0f} ms after the stop"
