@@ -67,6 +67,9 @@ pub const SOURCE: &str = "pai-act";
 /// How it names itself on the bus, as a publisher and a caller: a bus name
 /// is `[a-z][a-z0-9_]`.
 pub const BUS_NAME: &str = "act";
+/// How sure `pai-name` is when a line with its name is the lamp's, while no mind judges it: the same as
+/// the mind's own (`LEAST_SCORE`).
+const ITS_NAME: f32 = 0.9;
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
@@ -348,6 +351,8 @@ pub struct Act {
     alone: alone::Alone,
     heard: Subscriber,
     names: Subscriber,
+    /// Which hearing was the name last ([`pai_msgs::NameHeard::hearing`]).
+    named: u64,
     bus: Bus,
     /// The opening `world/state` last said, when it said one.
     opening_at: Option<(u64, pai_msgs::Opening)>,
@@ -571,6 +576,7 @@ impl Act {
                 BUS_NAME,
                 pai_msgs::NameHeard::TYPE,
             )?,
+            named: 0,
             bus: bus.clone(),
             library: acts::Library::default(),
             looked_us: None,
@@ -1524,7 +1530,13 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.names.recv(Duration::ZERO) {
-            if let Ok(name) = message.parse::<pai_msgs::NameHeard>() {
+            // Once for each hearing, as soon as it is surely the name: it is told again as it gets
+            // surer (contract 0.342), and a second time would be taken for the next line's.
+            if let Ok(name) = message.parse::<pai_msgs::NameHeard>()
+                && name.score >= ITS_NAME
+                && (name.hearing == 0 || name.hearing != self.named)
+            {
+                self.named = name.hearing;
                 let ago_us = u64::from(name.ago_ms) * 1_000;
                 self.alone.named(now_us.saturating_sub(ago_us));
             }
@@ -3079,11 +3091,15 @@ mod tests {
         act.alone.over("h-0");
         let mut said = |id: &str, called: bool, more: Value| -> Option<Value> {
             let now = pai_ipc::monotonic_us();
-            if called {
-                let heard = json!({"score": 0.99, "ago_ms": 900});
+            // Something like its name, and then, if it is `called`, surely: told again as it gets
+            // surer, and that is one call, for this line and not for the next as well.
+            let told = [(0.6, true), (0.95, true), (0.99, true), (0.99, false)];
+            for (score, rising) in &told[..if called { 4 } else { 1 }] {
+                let heard =
+                    json!({"hearing": now, "score": score, "ago_ms": 900, "rising": rising});
                 names.publish_json(now, &heard).unwrap();
-                act.poll(now);
             }
+            act.poll(now);
             let mut line = json!({"line": id, "final": true, "called": {"open": false},
                 "start_us": now, "words": "what time is it"});
             let more = more.as_object().unwrap().clone();
