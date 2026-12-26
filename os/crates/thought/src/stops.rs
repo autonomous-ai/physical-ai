@@ -19,12 +19,13 @@ pub fn listen(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(ActRequest::TOPIC, name, ActRequest::TYPE)
 }
 
-/// Each stop said since the last look goes into `fresh`, among what has happened, and the step under way
-/// is let go. Says the step let go.
+/// Each stop said since the last look goes into `fresh`, among what has happened: the step under way is
+/// let go, and so is what the stream kept to say. Says the step let go.
 pub fn take(stops: &mut Subscriber, stream: &mut Stream, fresh: &mut Fresh) -> Option<Out> {
     let before = fresh.own.len();
     while let Ok(Some(message)) = stops.recv(Duration::ZERO) {
         if let Some(stop) = GateStop::read(&message) {
+            fresh.is_over(stop.said(), "they stopped you");
             fresh.own.push(told(stop.by).to_owned());
         }
     }
