@@ -29,6 +29,8 @@ pai-bus = { path = "../bus", features = ["test-seam"] }
 # The day's record handed to a test instead of memory.
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"
+# What the senses say, taken in as the world takes it (`senses_told.rs`).
+pai-world = { path = "../world" }
 # The scripted model on loopback, for the program test (tests only).
 pai-model-standin = { path = "../model-standin" }
 

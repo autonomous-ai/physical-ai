@@ -15,6 +15,7 @@ pub mod acts;
 pub mod aloud;
 pub mod app_phrases;
 pub mod app_tools;
+mod asked_before;
 pub mod asked_first;
 mod begun;
 pub mod bus_door;
@@ -862,7 +863,12 @@ pub trait Senses: Send + Sync + 'static {
         #[cfg(not(test))]
         Arc::default()
     }
-    /// Whether `gate/senses` is open now: shut, muted or unheard, the lamp says nothing. Open by
+    /// What the lamp may say now (`gate/may_say`, contract 0.367): nothing while the gate isn't heard.
+    /// All by default.
+    fn may_say(&self) -> pai_msgs::GateMaySay {
+        pai_msgs::GateMaySay::of(pai_msgs::MaySay::All)
+    }
+    /// Whether `gate/senses` is open now: shut, muted or unheard, nothing comes in. Open by
     /// default.
     fn open(&self) -> bool {
         true
@@ -2008,10 +2014,21 @@ impl Mind {
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
         let said_by = by_speaker(&line, world.as_ref());
-        let in_care = |words: &str| self.care_of(words, pai_care::Heard::default()).turn;
+        let cared = |words: &str| self.care_of(words, pai_care::Heard::default());
         let earlier: Vec<_> = (line.earlier.iter())
-            .map(|earlier| (earlier, in_care(&earlier.words)))
+            .map(|earlier| (earlier, cared(&earlier.words)))
             .collect();
+        // Each line for itself: the newest has the care of all, and may be somebody else's.
+        let mut theirs = false;
+        for (earlier, care) in earlier.iter().filter(|(_, care)| care.harm || care.turn) {
+            let by = Sayer::seen(earlier.face.as_deref(), world.as_ref());
+            self.held.needs(&earlier.line, &by, care.harm);
+            theirs = true;
+        }
+        let own = cared(&line.words);
+        if !line.is_note() && line.care && (own.harm || own.turn || !theirs) {
+            self.held.needs(&line.line, &by, own.harm);
+        }
         if let Ok(mut lines) = self.lines.lock() {
             for (earlier, care) in earlier {
                 lines.push_back(LineKept {
@@ -2019,7 +2036,7 @@ impl Mind {
                     words: earlier.words.clone(),
                     by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
                     misnamed: misnamed(earlier.called.why, &earlier.words),
-                    care,
+                    care: care.turn,
                     at_us: clock::now_us(),
                 });
             }
@@ -3003,11 +3020,18 @@ impl Mind {
                         ask: answer.ask_id(at),
                     });
                 }
-                results.push(serde_json::json!({
+                let mut sleeps = serde_json::json!({
                     "ok": true,
                     "state": "you sleep once your answer is said, and then hear and see nothing",
                     "woken_by": "a tap on your head, or your button",
-                }));
+                });
+                // Said only where there is one: told so every time, it could promise an alarm nobody set.
+                let world = self.world().await;
+                let ahead = world.as_ref().and_then(timers::of);
+                if ahead.is_some_and(|ahead| !ahead.items.is_empty() || ahead.more > 0) {
+                    sleeps["what_they_set"] = "still rings at its time".into();
+                }
+                results.push(sleeps);
                 continue;
             }
             if call.name == search::NAME {

@@ -412,10 +412,10 @@ impl Mind {
     }
 
     /// Whether a talk begun for `line` still waits for its verdict.
-    #[cfg(test)]
     pub(crate) fn has_a_talk_begun(&self, line: &str) -> bool {
-        let begun = self.begun.lock().unwrap();
-        begun.iter().any(|begun| begun.line.line == line)
+        self.begun
+            .lock()
+            .is_ok_and(|list| list.iter().any(|begun| begun.line.line == line))
     }
 
     /// Drops the talk begun for `line`, if there is one: it won't be said, for `why`.

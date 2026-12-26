@@ -23,7 +23,7 @@
 //! At a **pause** in a line still open (`hearing/line`'s `until_us`) the same is asked of the words
 //! so far, and beside it whether they have finished ([`Call::pauses_to_ask`]). Whether they have
 //! goes to the voice, which ends the line there or lets it stay open ([`CallPause`]). Whom it was
-//! said to is kept: a line over with the same words is settled by it, and nobody is asked twice.
+//! said to is provisional until the final words, speaker and room agree with what was judged.
 //!
 //! Each line is judged exactly once, and a line first seen already ended is not judged:
 //! its sound is gone.
@@ -43,7 +43,10 @@ mod saying;
 pub(crate) use asked::address;
 pub use asked::{addressed, opens_with};
 
-use crate::{aloud::same_words, for_me::Sounds};
+use crate::{
+    aloud::same_words,
+    for_me::{Room, Sounds},
+};
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
     NameHeard, OpenedBy, OverWhat, ReadAgain, StopOver, TurnState, Voice,
@@ -147,6 +150,8 @@ struct Pause {
     /// Up to where `pai-hear` had listened as it was told: a stop word heard before then is in its words.
     listened_us: u64,
     to: ToWhom,
+    /// The question as asked, even if the ears read better words meanwhile.
+    room: Option<Room>,
     /// How long they had been quiet each time the model said they were in the middle of it.
     waited: Vec<Duration>,
     /// Somebody has spoken since, in the same line.
@@ -159,6 +164,26 @@ struct Pause {
     unwaited: bool,
     /// Its service has the question.
     taken: bool,
+}
+
+impl Pause {
+    /// The final line can repeat the first reading while the second one is on
+    /// its way. Keep the reply already begun for that second reading too.
+    fn answered_words(&self, end: &HearingLine) -> bool {
+        let Some(words) = end.words.as_deref() else {
+            return false;
+        };
+        self.heard
+            .words
+            .as_deref()
+            .is_some_and(|before| same_words(before, words))
+            || (self.heard.again == Some(ReadAgain::Better)
+                && end.again == Some(ReadAgain::Coming)
+                && self
+                    .room
+                    .as_ref()
+                    .is_some_and(|room| room.asked_with(words)))
+    }
 }
 
 /// A pause to ask the model about ([`Call::pauses_to_ask`]).
@@ -372,7 +397,11 @@ impl Call {
     pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
         let mut ask = Vec::new();
         for id in std::mem::take(&mut self.pauses) {
-            let Some(line) = self.lines.iter_mut().find(|line| line.id == id) else {
+            let Some(line) = self
+                .lines
+                .iter_mut()
+                .find(|line| line.id == id && !line.heard && line.ended_us.is_none())
+            else {
                 continue;
             };
             let Some(pause) = &mut line.pause else {
@@ -454,6 +483,7 @@ impl Call {
             until_us,
             listened_us: until_us.max(self.listened_us),
             to: ToWhom::NotKnown,
+            room: None,
             waited: Vec::new(),
             over: false,
             asked: false,
@@ -906,6 +936,11 @@ impl Call {
     /// the backup for what no model heard, and what tells "stop" from "stop,
     /// and what time is it".
     pub fn words(&mut self, heard: &HearingLine, now_us: u64) {
+        self.words_in(heard, now_us, || None);
+    }
+
+    /// Only re-read the room if a verdict could carry over from the pause.
+    fn words_in(&mut self, heard: &HearingLine, now_us: u64, room: impl FnOnce() -> Option<Room>) {
         if !heard.r#final {
             self.paused(heard);
             return;
@@ -954,12 +989,24 @@ impl Call {
             self.nobody_can_say(index, now_us);
             return;
         };
-        // Asked before a stop was heard in it, the model was told nothing of that.
-        line.pause = pause.filter(|pause| {
-            let before = pause.heard.words.as_deref().unwrap_or_default();
-            !line.sound_open && same_words(before, words)
-        });
+        // Removing the pause also keeps an answer still in flight from settling
+        // the final line. A stop already told at the pause stands as before.
         let told = |pause: &Pause| matches!(pause.to, ToWhom::Said(Answer::Asks(_)));
+        line.pause = pause.filter(|pause| {
+            let before = &pause.heard;
+            if line.sound_open || !same_words(before.words.as_deref().unwrap_or_default(), words) {
+                return false;
+            }
+            if told(pause) {
+                return true;
+            }
+            let voice = |line: &HearingLine| line.sound.and_then(|sound| sound.voice);
+            let same_source = before.face == heard.face && voice(before) == voice(heard);
+            match &pause.room {
+                Some(then) => room().is_some_and(|now| then.still_applies(&now, same_source)),
+                None => same_source && before.person_sure == heard.person_sure,
+            }
+        });
         let told_at_its_pause = line.pause.as_ref().is_some_and(told);
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();

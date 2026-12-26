@@ -42,9 +42,9 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    CallKind, CallVerdict, ControlIntent, ControlsState, GateAskStopRequest, GateHold, GateScope,
-    GateSenses, GateStop, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent, TouchIntent,
-    TouchSource, Voice, VoiceState,
+    CallKind, CallVerdict, ControlIntent, ControlsState, GateAskStopRequest, GateHold, GateMaySay,
+    GateScope, GateSenses, GateStop, MaySay, StopBy, StopHeard, StopSettled, ToldToWait,
+    TouchEvent, TouchIntent, TouchSource, Voice, VoiceState,
 };
 
 pub mod mute;
@@ -115,6 +115,8 @@ pub struct Gate {
     told_to_wait: Option<ToldToWait>,
     /// The newest word heard that may be a stop ([`StopHeard::word_us`]), until it is known what it was.
     word_us: Option<u64>,
+    /// What a person last let the lamp say, and since when that is less than before.
+    wanted: Option<(MaySay, Option<u64>)>,
 }
 
 impl Gate {
@@ -142,8 +144,9 @@ impl Gate {
             .map(|press| (press.session_id.clone(), press.stamp.sequence));
         let first = self.touch_seen.is_none();
         let seen = self.touch_seen.replace(press.clone()).flatten();
-        // A press on a lamp muted or put to sleep wakes it (the voice's): no stop.
-        if first || press.is_none() || press == seen || self.resting() {
+        // A press on a lamp muted or put to sleep wakes it: no stop, but of an alarm that sounds.
+        let wakes = self.resting() && !self.speaks(now_us);
+        if first || press.is_none() || press == seen || wakes {
             return None;
         }
         Some(self.stopped(
@@ -213,14 +216,12 @@ impl Gate {
         let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
         self.told_to_wait
             .take_if(|told| fresh && touch.enabled && touch.began_us > told.since_us);
-        let speaks = self.voice.is_some_and(|(voice, at_us)| {
-            voice == Voice::Speaking
-                && now_us.saturating_sub(at_us) < VoiceState::LASTS.as_micros() as u64
-        });
+        let speaks = self.speaks(now_us);
+        // Asleep it says only what they set: the hand that wakes it ends that too.
         let asks = fresh
             && touch.enabled
             && touch.source != TouchSource::Primary
-            && touch.intent(speaks, self.resting()) == Some(TouchIntent::Stop);
+            && touch.intent(speaks, self.resting() && !speaks) == Some(TouchIntent::Stop);
         let stopped_by_it =
             (self.stop.as_ref()).is_some_and(|stop| stop.said() >= touch.began_us.max(1));
         (asks && !stopped_by_it).then(|| {
@@ -230,6 +231,13 @@ impl Gate {
                 touch.began_us,
                 now_us,
             )
+        })
+    }
+
+    fn speaks(&self, now_us: u64) -> bool {
+        self.voice.is_some_and(|(voice, at_us)| {
+            voice == Voice::Speaking
+                && now_us.saturating_sub(at_us) < VoiceState::LASTS.as_micros() as u64
         })
     }
 
@@ -339,6 +347,34 @@ impl Gate {
             Some(Mute::Muted) => shut("muted"),
             Some(Mute::PutToSleep) => shut("put_to_sleep"),
             Some(Mute::Open) => senses,
+        }
+    }
+
+    /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.
+    fn wanted(&self) -> Option<MaySay> {
+        Some(match (self.slide_closed?, self.mute?) {
+            (true, _) | (_, Mute::Muted) => MaySay::Nothing,
+            (false, Mute::PutToSleep) => MaySay::Set,
+            (false, Mute::Open) => MaySay::All,
+        })
+    }
+
+    /// `gate/may_say` at `now_us`. A fault that shuts the senses is nobody's wish for quiet: an alarm
+    /// still sounds, and no more than that, since the lamp hears nobody.
+    pub fn may_say(&mut self, now_us: u64) -> GateMaySay {
+        let Some(wanted) = self.wanted() else {
+            return GateMaySay::of(MaySay::Nothing);
+        };
+        let since = match self.wanted {
+            _ if wanted == MaySay::All => None,
+            Some((was, since)) if was <= wanted => since,
+            _ => Some(now_us.max(1)),
+        };
+        self.wanted = Some((wanted, since));
+        let deaf = wanted == MaySay::All && !self.senses(now_us).open;
+        GateMaySay {
+            may: if deaf { MaySay::Set } else { wanted },
+            ends_before_us: since,
         }
     }
 

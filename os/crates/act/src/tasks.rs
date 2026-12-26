@@ -566,7 +566,8 @@ mod tests {
         let (topic, kind) = (pai_msgs::RobotOutcome::TOPIC, pai_msgs::RobotOutcome::TYPE);
         let mut ends = agent.bus.subscribe_typed(topic, "world", kind).unwrap();
         let now = pai_ipc::monotonic_us();
-        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
+        (act.may_say_at, act.hold_at) = (Some((now, all)), Some((now, Vec::new())));
         act.turns.line_ended("l-1", now);
         for (id, after) in [("l-2", 1), ("l-3", 2)] {
             let stop = pai_msgs::GateStop {

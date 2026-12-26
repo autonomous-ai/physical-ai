@@ -1,0 +1,12 @@
+# Two hard cases of an alarm and a good night (tests-9674, 26 Dec). While it says good night they call the alarm off: the lamp stays
+# awake, and nothing rings at its time. Sent to sleep again, it is woken by a hand (`unmute`) one second before the next is due:
+# that one is told once. Run it with `run-scene.py asleep-called-off`, at real time.
+0:00 remind 0:50 Wake me up.
+0:00 remind 1:20 Take the pills.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, go to sleep.
+0:19 say Hey Lamp, no alarm please, I'm off tomorrow.
+0:35 say Hey Lamp, good night now.
+1:19 unmute
+1:40 end

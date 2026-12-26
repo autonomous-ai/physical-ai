@@ -175,6 +175,21 @@ pub struct Whose {
     pub care: bool,
 }
 
+/// Somebody's words of need: the line they were last said in, and by whom, as they were seen then.
+#[derive(Clone, Debug)]
+struct Need {
+    line: String,
+    by: Sayer,
+    at: Instant,
+}
+
+impl Need {
+    /// It ends as the need itself does ([`pai_care::HOLD`]).
+    fn is_over(&self) -> bool {
+        self.at.elapsed() >= pai_care::HOLD
+    }
+}
+
 /// Who says the line a note is for, in the world as it is then.
 pub struct Speaks<'a> {
     pub by: Sayer,
@@ -386,9 +401,67 @@ pub struct Held {
     /// The act the last "wait" ended.
     ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
+    need: Mutex<Option<Need>>,
 }
 
 impl Held {
+    /// Whether somebody else than the one in need is known to be there: beside them in view, or as whoever said one of
+    /// the last lines. Not when `world` has the one in need alone, nor where nobody can tell.
+    pub fn another_is_there(&self, world: Option<&Value>) -> bool {
+        let people = world.and_then(|world| world["people"].as_array());
+        if people.is_some_and(|people| people.len() > 1) {
+            return true;
+        }
+        let Some(need) = self.in_need() else {
+            return false;
+        };
+        let alone = need.by.is(&Sayer::alone(world), world) == Some(true);
+        let others = |one: &Asked| need.by.is(&one.whose.by, world) == Some(false);
+        !alone && (self.asked.lock()).is_ok_and(|asked| asked.iter().any(others))
+    }
+
+    /// Whether `line` is known to be somebody else's than who is in need.
+    pub fn is_anothers(&self, line: &str, world: Option<&Value>) -> bool {
+        let need = self.in_need();
+        need.is_some_and(|need| need.by.is(&self.whose(line).by, world) == Some(false))
+    }
+
+    /// Whether every line answered since `line` is known to be somebody else's than who is in need, or with nobody
+    /// known to be, than who said that one.
+    pub fn only_others_since(&self, line: &str, world: Option<&Value>) -> bool {
+        let need = self.in_need().map(|need| need.by);
+        let by = need.unwrap_or_else(|| self.whose(line).by);
+        self.asked.lock().is_ok_and(|asked| {
+            let mut since = asked.iter().rev().take_while(|one| one.line != line);
+            since.all(|one| by.is(&one.whose.by, world) == Some(false))
+        })
+    }
+
+    /// `line`, by whoever was seen as `by`, has words of need. `sure`: by the words themselves. Else it only belongs
+    /// to such a talk ("who can I call?"), which another may ask too: it tells who is in need when nobody else is known to be.
+    /// Words of need from somebody nobody saw may be anybody's: then nobody can say who it is, whoever it was before.
+    pub fn needs(&self, line: &str, by: &Sayer, sure: bool) {
+        if let Ok(mut need) = self.need.lock()
+            && (sure || need.as_ref().is_none_or(Need::is_over))
+        {
+            *need = by.face.is_some().then(|| Need {
+                line: line.to_owned(),
+                by: by.clone(),
+                at: Instant::now(),
+            });
+        }
+    }
+
+    /// Whether the words of need were in one of `lines`.
+    pub fn answers_the_need(&self, lines: &[String]) -> bool {
+        (self.in_need()).is_some_and(|need| lines.contains(&need.line))
+    }
+
+    fn in_need(&self) -> Option<Need> {
+        let need = self.need.lock().ok()?;
+        need.clone().filter(|need| !need.is_over())
+    }
+
     /// The person's `words`, the line `line`, are answered from now, `at_us`: `whose` they are.
     pub fn answering(&self, line: &str, whose: Whose, words: &str, at_us: u64) {
         if let Ok(mut asked) = self.asked.lock() {

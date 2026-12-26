@@ -203,10 +203,10 @@ impl Turn {
         self.role.as_deref().is_none_or(|role| role == last.role)
             && self.when.as_deref().is_none_or(|words| last.holds(words))
             && self.holds.iter().all(|words| last.holds(words))
-            && self
-                .first
-                .as_deref()
-                .is_none_or(|words| last.first.contains(words))
+            && self.first.as_deref().is_none_or(|words| {
+                let first = last.first.to_lowercase();
+                first.contains(&words.to_lowercase())
+            })
             && self.ends.as_deref().is_none_or(|words| {
                 let text = last.text.trim_end().to_lowercase();
                 text.ends_with(&words.to_lowercase())

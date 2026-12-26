@@ -23,8 +23,11 @@
 //! - Somebody's next line doesn't make it less due. Words written and not heard at all are said at
 //!   the next ask as they are.
 //! - A line said to the lamp after one said late is told to `pai-schedule`, which has it answered.
-//! - While the lamp is muted or its slide shut (`gate/senses`) it isn't asked, and stays due. What
-//!   was written before that, or before memory forgot something, is written anew.
+//! - It goes by what the lamp may say (`gate/may_say`, contract 0.367). What a person set to sound at
+//!   its time rings on a lamp they put to sleep; ended work waits until it is awake. Muted, or its
+//!   slide shut, neither is asked, and both stay due. What was written before that, or before memory
+//!   forgot something, is written anew.
+//! - Asked before a person wanted quiet, it ended by that: asked again after it, under a new id.
 //! - The end of work they asked for is owed them in the same way ([`Mind::work`]), and so is a no that
 //!   came after the talk had told them that it was asked ([`Mind::refused_since`]).
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
@@ -166,6 +169,23 @@ enum Of {
         at_us: u64,
         person: Option<String>,
     },
+}
+
+impl Of {
+    /// Whether a person set it to sound at its time: a lamp they put to sleep says it too.
+    fn rings(&self) -> bool {
+        *self == Self::Schedule
+    }
+
+    /// The ask for its turn ([`request_for`]), which says so.
+    fn request(&self, begins: &str, what: &str) -> ActRequest {
+        let mut request = request_for(begins, what);
+        if self.rings() {
+            let args = &mut request.action.args;
+            args.insert(ActRequest::RINGS.to_owned(), json!(true));
+        }
+        request
+    }
 }
 
 /// Words the person heard while it was due.
@@ -428,8 +448,8 @@ impl Owed {
             Of::Photo { .. } => PHOTO_WHAT,
         };
         Self {
+            request: of.request(&begins, what),
             of,
-            request: request_for(&begins, what),
             begins,
             item,
             whole: None,
@@ -519,7 +539,7 @@ impl Owed {
 
     /// Asked under a new id from now on.
     fn anew(&mut self) {
-        self.request = request_for(&self.begins, &self.request.action.what);
+        self.request = (self.of).request(&self.begins, &self.request.action.what);
         self.theirs = false;
     }
 }
@@ -867,6 +887,12 @@ impl Mind {
             let owed = owed.iter_mut().find(|owed| ids.contains(&owed.request.id));
             owed.is_some_and(|owed| self.line_first(owed))
         })
+    }
+
+    /// Whether the talk `id` tells what a person set to sound at its time.
+    pub(crate) fn owed_rings(&self, id: &str) -> bool {
+        (self.owed.lock())
+            .is_ok_and(|owed| (owed.iter()).any(|one| one.request.id == id && one.of.rings()))
     }
 
     /// The answer to `line` is over, and they heard these `words` of it, begun at `written_us`.
@@ -1299,10 +1325,13 @@ impl Mind {
         if one.said {
             return Some(one.request.id.clone());
         }
-        if self.senses.open() {
-            let waits = one.theirs && at_act.contains(&one.request.id);
-            if one.theirs && !waits {
-                // Whether it was said nobody knows: better once more than never.
+        let may = self.senses.may_say();
+        if may.lets(one.of.rings()) {
+            let at_act = at_act.contains(&one.request.id);
+            let waits = one.theirs && at_act;
+            // Whether the one of the mind before was said nobody knows: better once more than never. One
+            // asked before a person wanted quiet is never taken: its end, if it had one, was read above.
+            if !at_act && (one.theirs || may.ends(one.request.at_us)) {
                 one.anew();
             }
             if !waits && !self.line_first(one) {
@@ -1447,6 +1476,7 @@ mod tests {
     use super::*;
     use crate::model::{End, Scripted, Turn};
     use crate::{Decision, Decisions, Senses, acts};
+    use pai_msgs::{GateMaySay, MaySay};
     use std::sync::Mutex;
 
     /// An address is heard whole or not at all, whatever sign it begins with, and however it is quoted.
@@ -1490,7 +1520,8 @@ mod tests {
     #[derive(Default)]
     struct Room {
         world: Mutex<Value>,
-        shut: AtomicBool,
+        /// What the gate lets it say: all, if it says nothing here.
+        may_say: Mutex<Option<GateMaySay>>,
         /// The voice's service can't be reached.
         away: AtomicBool,
         forgot_us: AtomicU64,
@@ -1529,8 +1560,8 @@ mod tests {
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
         }
-        fn open(&self) -> bool {
-            !self.0.shut.load(Ordering::SeqCst)
+        fn may_say(&self) -> GateMaySay {
+            (self.0.may_say.lock().unwrap().clone()).unwrap_or(GateMaySay::of(MaySay::All))
         }
         fn forgot_us(&self) -> u64 {
             self.0.forgot_us.load(Ordering::SeqCst)
@@ -1646,8 +1677,8 @@ mod tests {
             to: acts::SaidFor,
             _: Duration,
         ) -> Result<String, String> {
-            let due = [acts::SaidFor::Due, acts::SaidFor::Ring];
-            assert!(due.contains(&to), "what a person asked to be told of");
+            let due = matches!(to, acts::SaidFor::Due { .. } | acts::SaidFor::Ring);
+            assert!(due, "what a person asked to be told of");
             self.0.says.lock().unwrap().push(id.to_owned());
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
@@ -2730,9 +2761,9 @@ mod tests {
             if forget {
                 room.forgot_us.store(clock::now_us(), Ordering::SeqCst);
             } else {
-                room.shut.store(true, Ordering::SeqCst);
+                *room.may_say.lock().unwrap() = Some(GateMaySay::of(MaySay::Nothing));
                 mind.due(&one(1));
-                room.shut.store(false, Ordering::SeqCst);
+                *room.may_say.lock().unwrap() = None;
             }
             let next = room.asked.lock().unwrap().last().unwrap().clone();
             assert_ne!(next.id, first.id);
@@ -3056,11 +3087,54 @@ mod tests {
         room.no_schedule.store(true, Ordering::SeqCst);
         mind.due(&one(1));
         room.no_schedule.store(false, Ordering::SeqCst);
-        room.shut.store(true, Ordering::SeqCst);
+        *room.may_say.lock().unwrap() = Some(GateMaySay::of(MaySay::Nothing));
         mind.due(&one(1));
         assert!(room.asked.lock().unwrap().is_empty());
-        room.shut.store(false, Ordering::SeqCst);
+        *room.may_say.lock().unwrap() = None;
         mind.due(&one(1));
         assert_eq!(room.asked.lock().unwrap().len(), 1);
+    }
+
+    /// "Wake me at seven. Good night.": it rings at seven. What an agent did meanwhile waits for the morning.
+    #[test]
+    fn put_to_sleep_only_what_they_set_is_asked() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        *room.may_say.lock().unwrap() = Some(GateMaySay::of(MaySay::Set));
+        mind.work(&works(Some(1)));
+        assert!(room.asked.lock().unwrap().is_empty());
+        mind.due(&one(1));
+        let rang = room.asked.lock().unwrap().pop().unwrap();
+        assert!(rang.rings(), "{rang:?}");
+        assert!(mind.owed_rings(&rang.id));
+        *room.may_say.lock().unwrap() = None;
+        mind.work(&works(Some(1)));
+        let told = room.asked.lock().unwrap().pop().unwrap();
+        assert!(!told.rings(), "{told:?}");
+        assert!(!mind.owed_rings(&told.id));
+    }
+
+    /// Due just as they say good night: that ends what was asked before it, and it is asked again. One `pai-act`
+    /// still has is waited for, as its end tells how much of it they heard.
+    #[test]
+    fn asked_before_they_put_it_to_sleep_it_is_asked_again() {
+        let (room, mind, _) = lamp(Vec::new());
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap().pop().unwrap();
+        *room.may_say.lock().unwrap() = Some(GateMaySay {
+            may: MaySay::Set,
+            ends_before_us: Some(first.at_us + 1),
+        });
+        *room.voice_asks.lock().unwrap() = vec![first.id.clone()];
+        mind.due(&one(1));
+        assert_eq!(room.asked.lock().unwrap().pop().unwrap().id, first.id);
+        room.voice_asks.lock().unwrap().clear();
+        std::thread::sleep(Duration::from_millis(1));
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().pop().unwrap();
+        assert!(next.at_us > first.at_us && next.rings(), "{next:?}");
+        mind.due(&one(1));
+        let same = room.asked.lock().unwrap().pop().unwrap();
+        assert_eq!(same.id, next.id, "once is enough");
     }
 }
