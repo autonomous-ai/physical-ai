@@ -9241,18 +9241,25 @@ fn conversation_with_gate_inner(
                     // first, up to 30 s of it. Stamped as it came, a "wait"
                     // in a long story had left the list before it was played
                     // (the reviewer on #1047).
-                    if request.is_some()
-                        && let Some(words) = stop_words.as_mut()
+                    // The ReSpeaker Lite's veto is given them the same way,
+                    // stop words or none: what its chip leaves of the
+                    // lamp's voice is heard with these words, and a line of
+                    // only them is no person's (Jerry, lamp-9e5f, 27
+                    // December 02:01:35, #12837).
+                    if let Some(turn) = request
+                        && (stop_words.is_some() || lite_veto.as_mut().is_some())
                     {
                         let queued = reply
                             .as_ref()
                             .filter(|current| Some(current.owner.turn()) == request)
                             .map_or(0, |current| current.pcm.len());
-                        words.lamp_said(
-                            &text,
-                            crate::stop_words::plays_at_us(monotonic_us(), queued),
-                            queued > 0,
-                        );
+                        let plays_at_us = crate::stop_words::plays_at_us(monotonic_us(), queued);
+                        if let Some(words) = stop_words.as_mut() {
+                            words.lamp_said(&text, plays_at_us, queued > 0);
+                        }
+                        if let Some(veto) = lite_veto.as_mut() {
+                            veto.lamp_said(turn, &text, plays_at_us);
+                        }
                     }
                     // The model keeping quiet aloud: an answer that opens
                     // with no word in it ("...") while none of it has been
@@ -10062,6 +10069,16 @@ fn conversation_with_gate_inner(
             // with it until a word is heard in it or none is. Admitted, it
             // goes as a candidate deciding now; the room's, it is drained
             // unsent.
+            // Whose voice the held line, or the next, is heard over: the
+            // lamp's own words in it are no person's (#12837).
+            if let Some(veto) = lite_veto.as_mut() {
+                veto.voice_heard(
+                    reply
+                        .as_ref()
+                        .filter(|current| lamps_voice_heard(Some(current)))
+                        .map(|current| current.owner.turn()),
+                );
+            }
             let step = lite_veto::lite_step(
                 step,
                 lite_veto.as_mut(),

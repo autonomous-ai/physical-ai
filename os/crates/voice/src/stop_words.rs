@@ -273,6 +273,49 @@ pub fn plays_at_us(now_us: u64, queued_samples: usize) -> u64 {
     now_us.saturating_add(queued_samples as u64 * 1_000_000 / u64::from(pai_audio::RENDER_RATE))
 }
 
+/// The lamp's own words, each piece of its text with when it plays
+/// ([`plays_at_us`]): the stop words' ([`StopWords::lamp_said`]) and the
+/// ReSpeaker Lite's veto's (`coordinator::lite_veto`), kept one way. A
+/// piece played more than [`PAI_WORDS_US`] before what is heard is no
+/// longer its own.
+#[derive(Default)]
+pub(crate) struct LampWords(VecDeque<(u64, String)>);
+
+impl LampWords {
+    /// The lamp said `text`, to play at `at_us`.
+    pub(crate) fn said(&mut self, text: &str, at_us: u64) {
+        self.0.push_back((at_us, text.to_owned()));
+    }
+
+    /// What is heard at `now_us`: the pieces played more than
+    /// [`PAI_WORDS_US`] before it are let go.
+    pub(crate) fn since(&mut self, now_us: u64) {
+        let since = now_us.saturating_sub(PAI_WORDS_US);
+        while self.0.front().is_some_and(|(at, _)| *at < since) {
+            self.0.pop_front();
+        }
+    }
+
+    /// Every piece kept, played or still to play, joined.
+    pub(crate) fn text(&self) -> String {
+        let lamp: Vec<&str> = self.0.iter().map(|(_, text)| text.as_str()).collect();
+        lamp.join(" ")
+    }
+
+    /// The pieces played by `at_us`, in order.
+    pub(crate) fn played_by(&self, at_us: u64) -> Vec<&str> {
+        self.0
+            .iter()
+            .filter(|(at, _)| *at <= at_us)
+            .map(|(_, text)| text.as_str())
+            .collect()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
 /// Blocks of stillness in a yield after which its words are asked for:
 /// 100 ms, so that they come back inside the 400 ms after which stillness
 /// would resume the reply.
@@ -307,7 +350,7 @@ const NOT: &[&str] = &[
 
 /// The words of `text`, lowercase. A word with an apostrophe is kept
 /// whole, and ’ reads as '.
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     text.replace('\u{2019}', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|word| word.trim_matches('\''))
@@ -659,7 +702,7 @@ pub struct StopWords {
     /// [`PAI_WORDS_US`], a stop heard and not yet taken, and whether this
     /// reply's one stop has been heard.
     always: bool,
-    lamp: VecDeque<(u64, String)>,
+    lamp: LampWords,
     stopped: bool,
     stop_heard: bool,
     /// This reply's blocks sent and results back, for the journal at its
@@ -754,7 +797,7 @@ impl StopWords {
             just_asked: false,
             told: false,
             always: false,
-            lamp: VecDeque::new(),
+            lamp: LampWords::default(),
             stopped: false,
             stop_heard: false,
             closed: false,
@@ -960,7 +1003,7 @@ impl StopWords {
     /// In a yield the words heard before it say whether the lamp had just
     /// asked something ([`lamp_asked`], #2959).
     pub fn lamp_said(&mut self, text: &str, at_us: u64, ahead: bool) {
-        self.lamp.push_back((at_us, text.to_owned()));
+        self.lamp.said(text, at_us);
         if self.always && ahead {
             self.ahead_at = self.ahead_at.max(at_us);
         }
@@ -1057,10 +1100,7 @@ impl StopWords {
                 self.since_asked = 0;
             }
         }
-        let since = captured_at_us.saturating_sub(PAI_WORDS_US);
-        while self.lamp.front().is_some_and(|(at, _)| *at < since) {
-            self.lamp.pop_front();
-        }
+        self.lamp.since(captured_at_us);
         while let Some(Said {
             words: heard,
             decides,
@@ -1095,8 +1135,8 @@ impl StopWords {
                     // words, as they are now or within the hold, do not
                     // (reviewer-two's P2 on #3295).
                     let count = word_count(&self.yield_words);
-                    let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
-                    let stop = stop_over(&self.yield_words, &lamp.join(" "));
+                    let lamp = self.lamp.text();
+                    let stop = stop_over(&self.yield_words, &lamp);
                     self.yield_held = None;
                     if stop && self.hold {
                         self.yield_held = Some((captured_at_us, count, held));
@@ -1111,11 +1151,10 @@ impl StopWords {
                 self.told = true;
                 self.yield_backchannel = held;
             }
-            let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
+            let lamp = self.lamp.text();
             // Only a short command stops the lamp over its voice here: this
             // listener hears the whole room, not a yield (#4868).
-            let mut stops =
-                replying && !self.stop_heard && short_stop_over(&heard, &lamp.join(" "));
+            let mut stops = replying && !self.stop_heard && short_stop_over(&heard, &lamp);
             if stops && self.hold {
                 // Decided below, against the lamp's words as they then are.
                 let held = self.held.get_or_insert_with(|| Held {
@@ -1173,13 +1212,7 @@ impl StopWords {
     /// Whether the lamp's last finished sentence said by `at_us` was a
     /// question ([`lamp_asked`]).
     fn lamp_asked_by(&self, at_us: u64) -> bool {
-        let said: Vec<&str> = self
-            .lamp
-            .iter()
-            .filter(|(at, _)| *at <= at_us)
-            .map(|(_, text)| text.as_str())
-            .collect();
-        lamp_asked(&said.concat())
+        lamp_asked(&self.lamp.played_by(at_us).concat())
     }
 
     /// The stop held, at a block captured at `now_us`: let go if the lamp's
@@ -1231,8 +1264,8 @@ impl StopWords {
     /// hold it or the reply is over, `Some(true)` once they cover the
     /// block it was held at or [`HOLD_US`] after it, `None` while held.
     fn held_stop(&self, replying: bool, heard: &str, at_us: u64, now_us: u64) -> Option<bool> {
-        let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
-        if !replying || !stop_over(heard, &lamp.join(" ")) {
+        let lamp = self.lamp.text();
+        if !replying || !stop_over(heard, &lamp) {
             Some(false)
         } else if self.ahead_at >= at_us || now_us >= at_us.saturating_add(HOLD_US) {
             Some(true)
@@ -1329,10 +1362,7 @@ impl StopWords {
             }
             self.recent.push_back((captured_at_us, samples.to_vec()));
         }
-        let since = captured_at_us.saturating_sub(PAI_WORDS_US);
-        while self.lamp.front().is_some_and(|(at, _)| *at < since) {
-            self.lamp.pop_front();
-        }
+        self.lamp.since(captured_at_us);
         if self.closed {
             if yielded {
                 return Tell::Nothing;
@@ -1358,8 +1388,7 @@ impl StopWords {
                 // Its held audio reaches back into the lamp's speech, so
                 // the lamp's own words are no stop here either (the
                 // reviewer-lead's P2 on #5054).
-                let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
-                let lamp = lamp.join(" ");
+                let lamp = self.lamp.text();
                 let heard = words.map(|words| {
                     let stop = stop_over(&words, &lamp);
                     let count = word_count(&words);
@@ -1444,9 +1473,9 @@ impl StopWords {
             // The held blocks reach up to 1.8 s back into the lamp's
             // speech: its own words are no stop (the reviewer-lead's P2 on
             // #5054), as with `heard-always`.
-            let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
+            let lamp = self.lamp.text();
             tell = Tell::Words {
-                stop: stop_over(&words, &lamp.join(" ")),
+                stop: stop_over(&words, &lamp),
                 count: word_count(&words),
                 backchannel: !self.lamp_asked && backchannel(&words, self.vietnamese, self.asides),
             };

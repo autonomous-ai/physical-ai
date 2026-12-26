@@ -30,6 +30,17 @@
 //! Nothing waits on a clock of its own: a result, the line's end and the
 //! stream's own end are the only triggers.
 //!
+//! What the chip leaves of the lamp's own voice reaches the stream too, and
+//! its speech to text hears the lamp's words in it: on Jerry, lamp-9e5f, on
+//! 27 December at 02:01:35, a line over the answer was admitted at a word
+//! of the answer itself, and the lamp cut itself off. So a line held while
+//! the lamp's voice is heard counts as worded only at a word that is not
+//! among the lamp's own words played by then, as the stop words keep them
+//! ([`crate::stop_words::LampWords`], given at the same call, with the same
+//! stamp, and judged with the same words). One holding only the lamp's own
+//! words is the room's; a person's word the lamp has not said admits it as
+//! before.
+//!
 //! A line begun over the lamp's voice is held the same way. The Lite
 //! cancels the lamp's echo on its own chip, so the duplex mask finds no
 //! echo of its own in what is left and takes it for a person over the
@@ -43,7 +54,7 @@
 //! nothing here runs.
 use crate::activity::ObservedAudio;
 use crate::admission::{Accepted, InputAdmission, Step};
-use crate::stop_words::{Answer, Ears};
+use crate::stop_words::{Answer, Ears, LampWords};
 
 /// What becomes of the line held, at a block.
 pub(super) enum Held {
@@ -61,7 +72,9 @@ pub(super) enum Held {
 /// since, its End once it came, its first block's capture time, how many
 /// of its parts' words were asked for and are not yet answered, and the
 /// first block (its sequence) of each line carried in it, pre-roll and
-/// all, whose part before has no answer yet.
+/// all, whose part before has no answer yet; whether the lamp's voice was
+/// heard while it was held, and how many of its results and answers had
+/// only the lamp's own words.
 struct Line {
     number: u64,
     accepted: Accepted,
@@ -69,6 +82,8 @@ struct Line {
     opened_us: u64,
     asked: usize,
     parts: std::collections::VecDeque<u64>,
+    over: bool,
+    own: usize,
 }
 
 impl Line {
@@ -82,15 +97,54 @@ impl Line {
 }
 
 /// The veto, on the Lite with the second voice's speech to text only.
+/// `lamp` holds the words of the reply `lamp_turn`, and `voice` is the
+/// reply whose voice is heard now, if any.
 pub(super) struct LiteVeto {
     ears: Box<dyn Ears>,
     held: Option<Line>,
+    lamp: LampWords,
+    lamp_turn: Option<u64>,
+    voice: Option<u64>,
 }
 
 impl LiteVeto {
     pub(super) fn new(mut ears: Box<dyn Ears>) -> Self {
         ears.ready();
-        Self { ears, held: None }
+        Self {
+            ears,
+            held: None,
+            lamp: LampWords::default(),
+            lamp_turn: None,
+            voice: None,
+        }
+    }
+
+    /// The reply `turn` said `text`, to play at `at_us`: what the stop words
+    /// are given ([`crate::stop_words::StopWords::lamp_said`]). Its words
+    /// belong to that reply: another reply's go.
+    pub(super) fn lamp_said(&mut self, turn: u64, text: &str, at_us: u64) {
+        if self.lamp_turn != Some(turn) {
+            self.lamp.clear();
+            self.lamp_turn = Some(turn);
+        }
+        self.lamp.since(super::monotonic_us());
+        self.lamp.said(text, at_us);
+    }
+
+    /// The reply whose voice is heard at this block, if any
+    /// (`lamps_voice_heard`): the line held is over the lamp's voice if it
+    /// is the reply whose words are kept.
+    pub(super) fn voice_heard(&mut self, turn: Option<u64>) {
+        self.voice = turn;
+        let over = self.over();
+        if let Some(held) = self.held.as_mut() {
+            held.over |= over;
+        }
+    }
+
+    /// Whether the lamp's voice heard now is the reply whose words are kept.
+    fn over(&self) -> bool {
+        self.voice.is_some() && self.voice == self.lamp_turn
     }
 
     /// The veto for this lamp: only with the ReSpeaker Lite on its USB and
@@ -181,6 +235,7 @@ impl LiteVeto {
             self.ears.finalize();
         }
         let asked = usize::from(accepted.ended);
+        let over = self.over();
         match self.held.as_mut() {
             Some(held) => {
                 eprintln!(
@@ -195,6 +250,7 @@ impl LiteVeto {
                 held.accepted.basis = accepted.basis;
                 held.accepted.ended = accepted.ended;
                 held.asked += asked;
+                held.over |= over;
             }
             None => {
                 let opened_us = accepted
@@ -208,6 +264,8 @@ impl LiteVeto {
                     opened_us,
                     asked,
                     parts: Default::default(),
+                    over,
+                    own: 0,
                 });
             }
         }
@@ -241,7 +299,25 @@ impl LiteVeto {
             return Held::Kept;
         };
         let ended = held.accepted.ended || held.end.is_some();
-        let worded = |words: &str| !words.trim().is_empty();
+        // Over the lamp's voice, its own words played by now are no
+        // person's: what is left of its voice after the chip's canceller
+        // is heard with words (Jerry, lamp-9e5f, 27 December 02:01:35,
+        // #12837). What is heard is worded only at a word that is none of
+        // them, its words read as the stop words read theirs.
+        let now_us = super::monotonic_us();
+        self.lamp.since(now_us);
+        let lamp = if held.over {
+            crate::stop_words::words(&self.lamp.played_by(now_us).join(" "))
+        } else {
+            Vec::new()
+        };
+        let mut own = 0;
+        let mut worded = |said: &str| {
+            let heard = crate::stop_words::words(said);
+            let theirs = lamp.is_empty() || heard.iter().any(|word| !lamp.contains(word));
+            own += usize::from(!heard.is_empty() && !theirs);
+            !said.trim().is_empty() && theirs
+        };
         let mut heard = std::iter::from_fn(|| self.ears.result()).any(|said| worded(&said.words));
         let mut lost = false;
         // Each part's answer, in order: one with none leaves the parts
@@ -274,12 +350,24 @@ impl LiteVeto {
                 None => break,
             }
         }
+        held.own += own;
         let (admit, why) = if heard {
-            (true, "a word heard")
+            (true, "a word heard".to_owned())
         } else if lost {
-            (true, "speech to text gave no answer")
+            (true, "speech to text gave no answer".to_owned())
+        } else if ended && held.asked == 0 && held.own > 0 {
+            (
+                false,
+                format!(
+                    "no word by its end but the lamp's own, in {} of what speech to text heard",
+                    held.own
+                ),
+            )
         } else if ended && held.asked == 0 {
-            (false, "no word by its end, and speech to text said none")
+            (
+                false,
+                "no word by its end, and speech to text said none".to_owned(),
+            )
         } else {
             return Held::Kept;
         };
@@ -394,8 +482,12 @@ impl Kept {
             .ok()
             .and_then(|mut kept| kept.get_or_insert_with(LiteVeto::for_this_lamp).take());
         Self(veto.map(|mut veto| {
-            // A line held in a cycle that ended is no line of this one.
+            // A line held in a cycle that ended is no line of this one, nor
+            // the words of its replies.
             veto.let_go();
+            veto.lamp.clear();
+            veto.lamp_turn = None;
+            veto.voice = None;
             veto
         }))
     }
@@ -428,8 +520,8 @@ thread_local! {
 #[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Heard {
-    /// A word, as an interim result, once this many of its blocks are
-    /// heard.
+    /// A word, "lamp", as an interim result, once this many of its blocks
+    /// are heard, and the same once its words are asked for.
     WordAfter(usize),
     /// These words, once its words are asked for.
     Said(&'static str),
@@ -502,7 +594,7 @@ impl Ears for Scripted {
             return None;
         };
         (self.blocks >= after).then(|| {
-            self.line = None;
+            self.line = Some(Heard::Said("lamp"));
             crate::stop_words::Said {
                 words: "lamp".into(),
                 decides: false,
@@ -866,6 +958,44 @@ mod tests {
         assert_eq!(sequences(&worded), (1..60).collect::<Vec<_>>());
         assert!(judged(Heard::Said("")).is_none());
         assert!(judged(Heard::Lost).is_some());
+    }
+
+    /// Jerry, lamp-9e5f, 27 December 02:01:35: over the lamp's voice, a
+    /// line heard only as the lamp's own words played by then is the
+    /// room's, by its interim word and its last; one with a word the lamp
+    /// has not said is admitted at it. Its words count only while the voice
+    /// of the reply that said them is heard.
+    #[test]
+    fn a_line_of_only_the_lamps_own_words_over_its_voice_is_never_admitted() {
+        let judged = |says: &str, voice: Option<u64>| {
+            let mut veto = LiteVeto::new(Box::new(Scripted::hearing([Heard::WordAfter(40)])));
+            veto.lamp_said(7, says, crate::scenario_clock::monotonic_us());
+            veto.voice_heard(voice);
+            assert!(veto.hold(30, accepted()).is_none());
+            let told = told(&mut veto, to_its_end(60));
+            assert!(!veto.holding());
+            told.released
+        };
+        assert!(judged("Your Lamp is on.", Some(7)).is_none());
+        assert!(judged("It is on.", Some(7)).is_some());
+        // Quiet, or another reply's voice: not the lamp's words heard.
+        assert!(judged("Your Lamp is on.", None).is_some());
+        assert!(judged("Your Lamp is on.", Some(8)).is_some());
+    }
+
+    /// The lamp's words still to play are not heard yet: a person who says
+    /// them first is a person.
+    #[test]
+    fn the_lamps_words_still_to_play_are_no_echo_yet() {
+        let mut veto = LiteVeto::new(Box::new(Scripted::hearing([Heard::WordAfter(40)])));
+        veto.lamp_said(
+            7,
+            "Your lamp is on.",
+            crate::scenario_clock::monotonic_us() + 60_000_000,
+        );
+        veto.voice_heard(Some(7));
+        assert!(veto.hold(30, accepted()).is_none());
+        assert!(told(&mut veto, to_its_end(60)).released.is_some());
     }
 
     #[test]
