@@ -6311,7 +6311,7 @@ mod tests {
     #[test]
     fn the_lamps_own_line_is_held_by_a_talk_by_design_and_said_after() {
         const SKILL: &str = "body_seat";
-        let line = json!({"skill": SKILL, "text": pai_body::seat_say::RESTS, "priority": 5,
+        let line = json!({"skill": SKILL, "text": "I'm a bit warm, so I'll rest a little while.", "priority": 5,
             "expires_in_ms": 120_000});
         let request = parse_from(&line.to_string(), Caller::Other).unwrap();
         let (mut one, _answered) = asked(SKILL, NORMAL_PRIORITY, 600 * S);
