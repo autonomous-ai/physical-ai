@@ -509,6 +509,8 @@ pub struct Turns {
     works: Vec<Work>,
     /// The store of `pai-tasks` their numbers are of.
     store: String,
+    /// When `pai-tasks` said them last, on the bus's clock.
+    works_us: u64,
     /// The agents' newest acts, each with its work's number.
     of_work: VecDeque<(String, u64)>,
     /// The newest lines judged, each with 1 for one a computer opened, else 0.
@@ -849,6 +851,18 @@ impl Turns {
     /// The work `task`, if `pai-tasks` said it.
     fn work(&self, task: u64) -> Option<&Work> {
         self.works.iter().find(|work| work.task == task)
+    }
+
+    /// `pai-tasks` said which work there is at `at_us`, on the bus's clock.
+    pub fn works_said(&mut self, at_us: u64) {
+        self.works_us = self.works_us.max(at_us);
+    }
+
+    /// Whether the word that names `request`'s work may still be on its way. Work is said before it is handed over, but
+    /// topics have no order between them: only what `pai-tasks` said since this was asked surely names it.
+    pub fn work_unsaid(&self, request: &ActRequest) -> bool {
+        self.works_us < request.at_us
+            && (request.task).is_some_and(|task| self.work(task).is_none())
     }
 
     /// The work there is, as `pai-tasks` says it now: the numbers of what went and goes no more, for

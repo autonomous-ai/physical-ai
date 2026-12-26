@@ -58,7 +58,7 @@ use std::{
     io,
     sync::mpsc::{self, Receiver, Sender},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// How it names itself in its asks' claims.
@@ -347,6 +347,8 @@ pub struct Act {
     /// The ask that ended the last wait ([`Self::wait`]), and the part's answer that did.
     knocked: Option<Request>,
     came: Option<Answer>,
+    /// The calls of `door` for work that `pai-tasks` hasn't said yet, in the order they came ([`turns::Turns::work_unsaid`]).
+    unsaid: Vec<(Request, ActRequest)>,
     /// The calls of `door` whose part hasn't answered yet, by the ask's id.
     asking: Vec<(String, Request)>,
     may_say: Subscriber,
@@ -494,6 +496,7 @@ impl Act {
             door,
             knocked: None,
             came: None,
+            unsaid: Vec::new(),
             asking: Vec::new(),
             may_say: one_writer(
                 bus,
@@ -712,6 +715,7 @@ impl Act {
         self.look_at_library(now_us);
         let gate = self.gate(now_us);
         self.play(&gate, now_us);
+        self.ask_what_waited(&gate, now_us);
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
                 // A talk's words, and whose a reminder is, come on `act/ask`, which is private,
@@ -963,9 +967,17 @@ impl Act {
 
     /// The work there is, as `pai-tasks` said it last. What goes no more ends here with all it asked.
     fn read_works(&mut self, now_us: u64) {
-        let Some(said) = newest::<TasksProgress>(&mut self.works, &*self.note) else {
+        let mut newest = None;
+        while let Ok(Some(message)) = self.works.recv(Duration::ZERO) {
+            match message.parse::<TasksProgress>() {
+                Ok(said) => newest = Some((said, message.header.at_us)),
+                Err(error) => (self.note)(format!("tasks/progress not read: {error}")),
+            }
+        }
+        let Some((said, at_us)) = newest else {
             return;
         };
+        self.turns.works_said(at_us);
         for task in self.turns.works_are(said) {
             let over = ActRequest::work_over(task, now_us);
             self.end_work(&over, task, now_us);
@@ -985,16 +997,63 @@ impl Act {
                 return;
             }
         };
-        // Work is said before it is handed over, so this act's is here by now.
-        if request.task.is_some() {
-            self.read_works(now_us);
-        }
         let unit = call.caller.unit.as_deref();
         if !may_ask_for(unit, &request) {
             (self.note)("act/ask: more than its asker may ask, refused".into());
             self.reply(call, refused("not_allowed"));
             return;
         }
+        if let Some(task) = request.task {
+            self.read_works(now_us);
+            // What came before it goes before it.
+            self.ask_what_waited(gate, now_us);
+            if request.action.kind == ActionKind::Withdraw {
+                if self.unwait(task, &request.action.what, now_us) {
+                    self.tell(&request, "given", None, now_us);
+                    self.reply(call, given());
+                    return;
+                }
+            } else if self.turns.work_unsaid(&request) {
+                self.unsaid.push((call, request));
+                return;
+            }
+        }
+        self.asked_now(call, request, gate, now_us);
+    }
+
+    /// The calls that waited for the word of their work and wait no more, each as if it came now. One whose asker's
+    /// time is over goes no more.
+    fn ask_what_waited(&mut self, gate: &turns::Gate, now_us: u64) {
+        for (call, request) in std::mem::take(&mut self.unsaid) {
+            if Instant::now() >= call.deadline {
+                // Its asker has told it as not done.
+                self.taken(&request, turns::Taken::Passed("unknown_work"), now_us);
+                self.reply(call, refused("unknown_work"));
+            } else if self.turns.work_unsaid(&request) {
+                self.unsaid.push((call, request));
+            } else {
+                self.asked_now(call, request, gate, now_us);
+            }
+        }
+    }
+
+    /// The work `task` takes back `what`, its act by that id or the whole work by its number, of the calls that still wait
+    /// for the word of it. Whether it was one of those acts: then nobody else has it.
+    fn unwait(&mut self, task: u64, what: &str, now_us: u64) -> bool {
+        let whole = what == task.to_string();
+        let (over, stay): (Vec<_>, Vec<_>) = (self.unsaid.drain(..))
+            .partition(|(_, act)| act.task == Some(task) && (whole || act.id == what));
+        self.unsaid = stay;
+        let one = !whole && !over.is_empty();
+        for (call, act) in over {
+            self.taken(&act, turns::Taken::Passed("withdrawn"), now_us);
+            self.reply(call, refused("withdrawn"));
+        }
+        one
+    }
+
+    /// One call of `act/ask` whose work, if it is for one, is known as far as it ever will be.
+    fn asked_now(&mut self, call: Request, request: ActRequest, gate: &turns::Gate, now_us: u64) {
         // A marked act has its own way in, a talk comes here with its words, or from a skill or
         // a computer with what it has to say, which is private too, and only the stream keeps notes and
         // names a feeling this way.
@@ -3815,6 +3874,105 @@ mod tests {
             ]
         );
         assert!(shone && act.lit.is_empty(), "{:?}", act.lit);
+    }
+
+    /// A skill's first acts may come before the word that names their work, though that was said first. They wait for it,
+    /// their asker for its answer, and then go in the order they came. What is taken back or stopped meanwhile doesn't go.
+    #[test]
+    fn an_act_that_comes_before_the_word_of_its_work_waits_for_that_word() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-unsaid-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-control.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-control.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let ask = |id: &'static str, task: u64, kind: &str, what: &str, within: Duration| {
+            let body = json!({"id": id, "at_us": pai_ipc::monotonic_us(), "from": "agent", "task": task,
+                "action": {"kind": kind, "what": what}});
+            let bus = bus.clone();
+            thread::spawn(move || {
+                let (service, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
+                let mut client = Client::new_private(&bus, service, stem, id).unwrap();
+                let reply = client.call(id, &body, within).ok()?;
+                let reply = serde_json::from_value::<ActAskReply>(reply).unwrap();
+                Some((reply.turn, reply.why))
+            })
+        };
+        // One call taken, as in the middle of a turn of the loop.
+        let take = |act: &mut Act| {
+            let call = act.door.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let now = pai_ipc::monotonic_us();
+            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
+            act.asked(call, &act.gate(now), now);
+        };
+        let lit = |act: &Act| {
+            act.lit
+                .iter()
+                .map(|lit| lit.ask.clone())
+                .collect::<Vec<_>>()
+        };
+        let given = Some(("given".to_owned(), None));
+        let refused = |why: &str| Some(("refused".to_owned(), Some(why.to_owned())));
+        let long = Duration::from_secs(5);
+        let mut works = works_on(&bus);
+
+        let blue = ask("c1", 7, "light", "blue", long);
+        take(&mut act);
+        let gone = ask("c2", 7, "light", "green", long);
+        take(&mut act);
+        assert_eq!((lit(&act).len(), act.unsaid.len()), (0, 2));
+        // Its own asker takes one back.
+        let back = ask("c3", 7, "withdraw", "c2", long);
+        take(&mut act);
+        assert_eq!(back.join().unwrap(), given);
+        assert_eq!(gone.join().unwrap(), refused("withdrawn"));
+        // The word comes, and the next ask in the same turn: the light is the newer one's.
+        works("started");
+        let red = ask("c4", 7, "light", "red", long);
+        take(&mut act);
+        assert_eq!(lit(&act), ["c4"]);
+        act.poll(pai_ipc::monotonic_us());
+        assert_eq!((lit(&act), act.unsaid.len()), (vec!["c4".to_owned()], 0));
+        assert_eq!(
+            (blue.join().unwrap(), red.join().unwrap()),
+            (given.clone(), given.clone())
+        );
+
+        // Work that a word said since doesn't name: there is none.
+        let nobodys = ask("c5", 8, "light", "blue", long);
+        take(&mut act);
+        assert_eq!(act.unsaid.len(), 1);
+        works("started");
+        act.poll(pai_ipc::monotonic_us());
+        assert_eq!(nobodys.join().unwrap(), refused("unknown_work"));
+        // A stop said meanwhile is weighed by when the work was asked for, once that is known.
+        let stopped = ask("c6", 9, "light", "blue", long);
+        take(&mut act);
+        let now = pai_ipc::monotonic_us();
+        act.turns.stop(now, now);
+        let said = json!({"store_id": "a".repeat(32), "tasks": [
+            {"id": 9, "status": "started", "line_us": now - 1, "cause": "line-1"}]});
+        act.turns.works_are(serde_json::from_value(said).unwrap());
+        act.poll(pai_ipc::monotonic_us());
+        assert_eq!(stopped.join().unwrap(), refused("stopped"));
+        // Nobody says it: no longer than its asker waits.
+        let late = ask("c7", 10, "light", "blue", Duration::from_millis(200));
+        take(&mut act);
+        assert_eq!(late.join().unwrap(), None);
+        act.poll(pai_ipc::monotonic_us());
+        assert!(act.unsaid.is_empty() && !lit(&act).contains(&"c7".to_owned()));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// An agent's light with a time is its work's own at `pai-light`, and is taken back there: by its
