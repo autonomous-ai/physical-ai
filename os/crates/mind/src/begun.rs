@@ -198,7 +198,7 @@ impl Mind {
         let pieces = self.model.ask(first.ask.clone());
         let theirs = left.first.as_ref();
         let theirs = theirs.filter(|asked| asked.is_for(first.person.as_deref()));
-        let reply = theirs.map(|asked| self.whether_yes(asked, &line));
+        let reply = theirs.and_then(|asked| self.whether_yes(asked, &line));
         Begun {
             line,
             at,
@@ -424,15 +424,15 @@ impl Mind {
         stands.then_some(asked)
     }
 
-    /// Asks the model what `line` is to what somebody was `asked`.
+    /// Asks the model what `line` is to what somebody was `asked`, if anybody can say.
     pub(crate) fn whether_yes(
         &self,
         asked: &crate::asked_first::Asked,
         line: &Line,
-    ) -> mpsc::Receiver<Piece> {
+    ) -> Option<mpsc::Receiver<Piece>> {
         let (own, words) = (self.senses.own_lines(), line.all_words());
         let judge = crate::asked_first::to_judge(asked, &own, &words, clock::now_us());
-        self.model.ask(judge)
+        judge.map(|judge| self.model.ask(judge))
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by

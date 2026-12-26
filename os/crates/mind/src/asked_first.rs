@@ -2,8 +2,8 @@
 //! misheard: forgetting everything about them ([`crate::forget_me`], contract 0.297), and a skill that
 //! asks first, as folding up to turn itself off does (contract 0.320).
 //!
-//! - **The question** is open once it was said and any of it was heard, until they answered it. It goes
-//!   with the lamp's own last lines: once those have nothing of it any more, it is over too.
+//! - **The question** is open once it was said and any of it was heard, until they answered it or the talk
+//!   it was asked in is over ([`crate::Mind::talk_over`]): an hour later a yes is to something else.
 //! - **Whether a line answers it** the model is asked by itself ([`to_judge`]), beside the answer to that
 //!   line, which so waits for nothing but this one word.
 //! - **With their yes** the mind makes the call that asked, and the answer goes on from what came of it.
@@ -34,14 +34,29 @@ pub struct Asked {
 }
 
 impl Asked {
-    /// Whether it is still to be answered, by `own`, the lamp's last lines: it goes with its words. None
-    /// since then, and the voice hasn't told of them yet.
+    /// Whether they heard any of it, by `own`, the lamp's last lines. None since then, and the voice hasn't
+    /// told of them yet.
     pub fn stands(&self, own: &[crate::Own], now_us: u64) -> bool {
-        let mut since = own
-            .iter()
-            .filter(|own| own.lamps() && own.ago < self.ago(now_us) && !own.text.trim().is_empty())
-            .peekable();
+        let mut since = self.since(own, now_us).peekable();
         since.peek().is_none() || since.any(|own| own.of.contains(&self.line))
+    }
+
+    /// What they heard the lamp say last, which their next words answer. None when nobody knows.
+    fn heard(&self, own: &[crate::Own], now_us: u64) -> Option<String> {
+        match self.since(own, now_us).next() {
+            Some(_) => heard_last(own, self.ago(now_us)),
+            None => Some(self.question.clone()),
+        }
+    }
+
+    fn since<'a>(
+        &self,
+        own: &'a [crate::Own],
+        now_us: u64,
+    ) -> impl Iterator<Item = &'a crate::Own> {
+        let ago = self.ago(now_us);
+        own.iter()
+            .filter(move |own| own.lamps() && own.ago < ago && !own.text.trim().is_empty())
     }
 
     /// Whether an answer is `person`'s to give.
@@ -68,17 +83,18 @@ pub enum Reply {
 /// this (core-loop-m2 on #12964, 26 Dec; Builder 2b's words, 0.312).
 const WHAT_THEY_SAID: &str = include_str!("they_said.md");
 
-/// Asks what `words` are to what somebody was `asked`, who heard the lamp say `own` since.
-pub fn to_judge(asked: &Asked, own: &[crate::Own], words: &str, now_us: u64) -> Ask {
+/// Asks what `words` are to what somebody was `asked`, who heard the lamp say `own` since. None when
+/// nobody knows what they heard last: then nobody can say what a yes is to.
+pub fn to_judge(asked: &Asked, own: &[crate::Own], words: &str, now_us: u64) -> Option<Ask> {
     let quoted = |words: &str| words.trim().replace('"', "'");
-    let heard = heard_last(own, asked.ago(now_us)).unwrap_or_else(|| asked.question.clone());
+    let heard = asked.heard(own, now_us)?;
     let told = format!(
         "The question: {}\nThey last heard you say: \"{}\"\nThey said next: \"{}\"",
         asked.whether,
         quoted(&heard),
         quoted(words)
     );
-    Ask::line(WHAT_THEY_SAID, &told, Vec::new())
+    Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()))
 }
 
 /// The model's word for it, by the pieces of [`to_judge`].
@@ -95,16 +111,18 @@ pub async fn reply(pieces: mpsc::Receiver<Piece>) -> Reply {
 }
 
 /// The last thing they heard the lamp say, by its lines `own`, if that was `since` then: all its lines
-/// of the same answer or telling. Of a line cut short with nothing told of where, nobody knows what was
-/// heard: it is none.
+/// of the same answer or telling. None when a part of that was cut short with nothing told of where: then
+/// nobody knows what they heard last, and nothing said before it takes its place (Reviewer 6 on #12964).
 pub(crate) fn heard_last(own: &[crate::Own], since: Duration) -> Option<String> {
     let mut heard: Vec<_> = (own.iter())
         .filter(|own| own.lamps() && own.ago < since && !own.text.trim().is_empty())
-        .filter(|own| !own.cut || !own.unheard.is_empty())
         .collect();
     heard.sort_by_key(|own| std::cmp::Reverse(own.ago));
     let last = *heard.last()?;
     heard.retain(|own| *own == last || own.of.iter().any(|of| last.of.contains(of)));
+    if heard.iter().any(|own| own.cut && own.unheard.is_empty()) {
+        return None;
+    }
     let words: Vec<&str> = heard.iter().map(|own| own.text.trim()).collect();
     Some(words.join(" "))
 }
@@ -185,11 +203,16 @@ mod tests {
         assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I send it?");
         lines.push(own(4, "Shall I dim the light?", "l-2"));
         assert_eq!(last(&lines).unwrap(), "Shall I dim the light?");
+        // Cut, and nobody told where: the one before it isn't what they heard last.
+        lines[4].cut = true;
+        assert_eq!(last(&lines), None);
+        lines[4].unheard = "the light?".to_owned();
+        assert!(last(&lines).is_some());
     }
 
-    /// The question goes with its words, and a yes is judged by the last they heard.
+    /// A yes is judged by the last they heard, and by nothing when nobody knows what that was.
     #[test]
-    fn a_question_stands_as_long_as_the_lamp_has_its_words() {
+    fn a_yes_is_judged_by_the_last_they_heard() {
         let now_us = 100_000_000;
         let asked = Asked {
             call: Call {
@@ -204,19 +227,22 @@ mod tests {
             said: true,
             question: "Shall I turn off?".into(),
         };
-        let told = |own: &[crate::Own]| json!(to_judge(&asked, own, "Yes.", now_us).messages);
+        let told =
+            |own: &[crate::Own]| json!(to_judge(&asked, own, "Yes.", now_us).unwrap().messages);
         let before = own(90, "Good morning.", "m-1");
         let question = own(50, "Shall I turn off?", "l-1");
         let since = own(10, "Shall I dim the light?", "l-2");
         // The voice hasn't told of it yet.
         assert!(asked.stands(std::slice::from_ref(&before), now_us));
         assert!(told(&[before]).to_string().contains("Shall I turn off?"));
-        let both = [question, since];
+        let mut both = [question, since];
         assert!(asked.stands(&both, now_us));
         let judged = told(&both).to_string();
         assert!(judged.contains("dim the light") && !judged.contains("Shall I turn off?"));
         assert!(judged.contains("whether to turn yourself off"));
-        assert!(!asked.stands(&both[1..], now_us), "its words are gone");
+        assert!(!asked.stands(&both[1..], now_us), "nobody heard it");
+        both[1].cut = true;
+        assert!(to_judge(&asked, &both, "Yes.", now_us).is_none());
         assert!(asked.is_for(Some("ana")) && !asked.is_for(Some("ben")) && !asked.is_for(None));
     }
 

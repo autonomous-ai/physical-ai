@@ -2960,7 +2960,10 @@ impl Mind {
         if !asked.is_for(self.who_said(answer).await.as_deref()) {
             return None;
         }
-        let reply = reply.unwrap_or_else(|| self.whether_yes(&asked, line));
+        let reply = match reply {
+            Some(reply) => reply,
+            None => self.whether_yes(&asked, line)?,
+        };
         match asked_first::reply(reply).await {
             asked_first::Reply::Yes => Some(asked),
             asked_first::Reply::No => {
@@ -2968,6 +2971,17 @@ impl Mind {
                 None
             }
             asked_first::Reply::Other => None,
+        }
+    }
+
+    /// What waits for a yes goes with the talk it was asked in, as the world tells it.
+    pub(crate) fn talk_over(&self) {
+        let over = |world: Value| world["conversation_open"] == false;
+        if self.asked_first.lock().is_ok_and(|open| open.is_some())
+            && self.senses.world().is_some_and(over)
+            && let Ok(mut open) = self.asked_first.lock()
+        {
+            *open = None;
         }
     }
 

@@ -14838,6 +14838,8 @@ fn unplug_with_turn_off(
                 say_socket.as_os_str(),
             ])
             .env("PAI_UNPLUG", "on")
+            // No unit names a test's processes, so `skills/run` takes the test's own user.
+            .env("LAMPOS_CONTAINER", "1")
             .env(pai_skills::unplug::OFF_SOCKET_ENVIRONMENT, &off_socket)
             .spawn()
             .unwrap(),

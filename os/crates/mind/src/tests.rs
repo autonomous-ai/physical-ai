@@ -3050,6 +3050,34 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
     }
 }
 
+/// A line broken off just as its last word ended was heard whole: it isn't cut, whatever the voice calls it
+/// (Reviewer 6 on #12964: a yes said right then was taken as one to the line before).
+#[test]
+fn a_line_heard_to_its_last_letter_is_not_cut() {
+    use pai_msgs::{RobotOutcome, SaidLine};
+    for (heard, cut) in [(22, false), (21, true)] {
+        let root = bus_root();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let senses = bus_door::BusSenses::new(bus.clone());
+        assert_eq!(senses.own_lines(), []);
+        let mut voice = bus
+            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap();
+        let mut ends = bus
+            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+            .unwrap();
+        let line = json!({"text": "One day. Then a whale came.", "by": "lamp", "source": "reply",
+            "cut": true, "ask": "d-1-s1"});
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        let end = json!({"ask": "d-1-s1", "cause": "d-1", "who": "voice", "what": "say",
+            "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
+            "heard": heard});
+        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        let own = senses.own_lines();
+        assert_eq!((own.len(), own[0].cut), (1, cut), "{own:?}");
+    }
+}
+
 /// The lamp's own last lines, each with how long ago, reach the talker (the product owner heard
 /// one question four times, 23 Dec), and a forget in memory lets them go.
 #[test]
@@ -3098,6 +3126,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let parts = |own: &Own| (own.text.clone(), own.unheard.clone());
     let cut = ("One day.".to_owned(), "Then a whale came.".to_owned());
     assert_eq!(parts(&senses.own_lines()[2]), cut);
+    assert!(senses.own_lines()[2].cut);
     // Said again after it: of the first nothing is unheard any more.
     talk("d-1-p2-s1");
     let own = senses.own_lines();
@@ -13619,6 +13648,8 @@ struct Remembers {
     asked: Mutex<Vec<crate::remembered::Asked>>,
     /// Everybody is out of view once the model has been asked.
     left: Arc<std::sync::atomic::AtomicBool>,
+    /// The talk with the lamp is over.
+    over: std::sync::atomic::AtomicBool,
     /// Something is forgotten once the model has been asked.
     forgets: bool,
     /// The lamp's own last lines.
@@ -13634,6 +13665,7 @@ impl Senses for Remembers {
     }
     fn world(&self) -> Option<Value> {
         let mut world = standing();
+        world["conversation_open"] = (!self.over.load(Ordering::SeqCst)).into();
         if self.left.load(Ordering::SeqCst) {
             world["people"] = json!([]);
             return Some(world);
@@ -14404,6 +14436,29 @@ async fn a_question_about_it_is_no_yes_and_it_asks_again() {
         let (stage, said) = everything(memory(), schedule(), &(lines, turns)).await;
         assert_eq!(stage.asked().len(), 2, "{:?}", stage.asked());
         assert!(said[6].contains("Your name stays. Shall I?"), "{}", said[6]);
+    }
+}
+
+/// A question goes with the talk it was asked in: an hour later a yes is to something else, and isn't even
+/// judged (Rooms A's 20 and Stage's first on #12964).
+#[tokio::test]
+async fn a_question_nobody_answered_is_gone_once_the_talk_is_over() {
+    for over in [false, true] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let (mind, model, senses, stage) = remembering(yes_to_it().1, stage);
+        hear(&mind, from("7", "Forget everything about me")).await;
+        senses.over.store(over, Ordering::SeqCst);
+        mind.talk_over();
+        senses.over.store(false, Ordering::SeqCst);
+        let yes = Line {
+            line: "l-2".into(),
+            ..from("7", "Yes.")
+        };
+        hear(&mind, yes).await;
+        assert_eq!(stage.asked().is_empty(), over);
+        assert_eq!(model.asked().len(), if over { 3 } else { 5 });
     }
 }
 
