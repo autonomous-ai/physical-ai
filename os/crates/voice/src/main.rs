@@ -295,22 +295,6 @@ fn run() -> Result<()> {
             let boots = pai_voice::second_provider::worker::WorkerBoots { coordinator: parent, own: worker };
             pai_voice::second_provider::worker::serve(channels, boots, Path::new(provider_config), Path::new(second_config), files, route)?;
         }
-        // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly
-        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]
-        [command, _, second_config, rest @ ..] if command == "probe-tools" => {
-            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] --nightly, or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]");
-            // The night's own runtime, as on the lamp: blocking, no outer one.
-            if let Some(past) = pai_voice::second_provider::probe::nightly::past_of(rest) {
-                pai_voice::second_provider::probe::nightly::run_past(Path::new(second_config), &past.ok_or_else(usage)?)?;
-                return Ok(());
-            }
-            let runs = match rest {
-                [last] if last == "--nightly" => 3,
-                [runs, last] if last == "--nightly" => runs.parse().ok().filter(|runs| (1..=20).contains(runs)).ok_or_else(usage)?,
-                _ => return Err(usage().into()),
-            };
-            pai_voice::second_provider::probe::nightly::run(Path::new(second_config), runs)?;
-        }
         // probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--wire [--kept] --speech | --wire --socket]
         [command, provider_config, second_config, rest @ ..] if command == "probe-cascade" => {
             let (runs, wire) = probe_options(rest)?;

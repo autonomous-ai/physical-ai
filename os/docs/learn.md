@@ -16,7 +16,8 @@ The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
 private settings and key for the list's model, with `/etc/pai/voice` read-only
 and the network allowed. Without `--second-config` it doesn't start. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable` and `failing`, and it says that it stops
-on purpose on SIGTERM. The virtual lamp doesn't start it: it has no model settings to give it.
+on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE`, FILE
+being a settings file for its model (`docs/second-voice.md`, "The configuration"), beside `--brain`, `--kit` and `--full`.
 
 ## The list
 
@@ -66,7 +67,34 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   a sole known addressee when the lamp initiates a remark. The thinking reads it for a known person alone
   in view. A missing list stays absent. Neither reader falls back to the old room list or personal notes.
 
-**Off the lamp**, the engine runs once, off the bus:
+## The night
+
+What a known person said on a day that is over is read once more, and what is worth keeping of it is written down: what they
+told, what happened, what they do again and again, what is ahead of them, how they said they felt. Once their week is over it
+gets a short chapter. `pai-memory` knows what is owed, gives the text of each job, and checks and keeps the answer; it has no
+network, so `pai-learn` asks the model in between (`memory/night`, contract [0.295](contract/0.295.md)). What is kept, and by
+which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and "Weekly chapters".
+
+- **When:** in the same quiet as the list, at any hour, while anything is owed. Memory is asked at the start and when the local
+  day turns, so a restart loses nothing.
+- **The days first**, the oldest first, then the weeks, for a week is written from its days. A week waits while one of its days
+  couldn't be read yet.
+- **A talk goes first.** Memory does one thing at a time, so what the model said is handed to it once nobody has been heard for
+  as long as the list waits, and never in the middle of a talk.
+- **Only with the slide open.** While `gate/senses` says the slide is shut, or says nothing, no word of anybody's is sent. Shut
+  while the model answers, the call is dropped and the job stays owed. A mute or sleep doesn't stop it: nothing is heard for it.
+- **A failure** (no answer in time, or one that isn't a JSON object) keeps nothing. The job is asked once more that day, and
+  then left until the next, so one bad day holds up no other.
+- **The journal** has one line for each job: which kind, how many entries were kept and how many not, by memory's own short
+  codes. Never whose, and never a word.
+- **The model** is the list's, asked with no temperature of its own. The instructions are `crates/learn/src/night/prompt.rs`; the
+  text goes as quoted data in the user's message.
+- **To try one:** `tools/night-pages/night_pages.py` plays a night on the virtual lamp over a made-up month and writes down every
+  entry beside the lines it rests on.
+
+## The engine off the lamp
+
+The list's engine runs once, off the bus:
 
 ```sh
 pai-learn list --second-config second.json [--model NAME] < new.json > list.json

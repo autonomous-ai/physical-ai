@@ -1,6 +1,8 @@
 //! Bus calls share the sockets' single store owner. The service library checks
 //! the datagram's unit and uid, deadline and call_id before delivery. Never
 //! trust the source header or a field in the caller's JSON for authorization.
+mod night;
+
 use super::{Memory, Server};
 use crate::protocol;
 use pai_bus::{
@@ -37,7 +39,8 @@ const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// stream is, since it reads the voice's model settings: it reads the talk
 /// that's new (`said_after`, on `memory/recall`), reads its own list
 /// back (`memory/page`'s `learned`), and writes it (`learned`, on
-/// `memory/remember`), which replaces the `learned` page. Nothing else.
+/// `memory/remember`), which replaces the `learned` page. And it has the days that are over written
+/// down (`memory/night`, contract 0.295). Nothing else.
 const LEARN: Writer = Writer::new("pai-learn.service", "root");
 /// The shared action layer (the Dec 22 build, piece A): the one writer of each part's request, the
 /// stream's notes among them (`memory/note`).
@@ -58,6 +61,8 @@ pub(super) enum Operation {
     Note,
     /// A row of what the lamp did and why (contract 0.124), from the three that ask and act.
     Record,
+    /// What is still to be written about the people, from `pai-learn` alone (contract 0.295).
+    Night,
 }
 
 impl Operation {
@@ -102,6 +107,11 @@ impl Operation {
                 pai_msgs::memory_record::SERVICE,
                 pai_msgs::memory_record::TYPE,
                 &[THOUGHT, MIND, ACT],
+            ),
+            Self::Night => (
+                pai_msgs::memory_night::SERVICE,
+                pai_msgs::memory_night::TYPE,
+                &[LEARN],
             ),
         }
     }
@@ -304,6 +314,7 @@ impl Server {
             Operation::Routines,
             Operation::Note,
             Operation::Record,
+            Operation::Night,
         ] {
             services.push((op, bind(op)?));
         }
@@ -330,6 +341,13 @@ impl Server {
         } else {
             pai_msgs::memory_person::Person::default()
         }
+    }
+
+    /// Memory's id of whose lamp it is, when it knows.
+    fn owner_id(&self) -> Option<String> {
+        let nobody = crate::told::Names::new();
+        let names = self.told.as_ref().map_or(&nobody, |told| told.names());
+        crate::told::owner_of(self.pages.as_deref()?, names).map(|(id, _)| id)
     }
 
     /// Lets go the answers kept for a retry of a read: one from before a forget
@@ -544,6 +562,48 @@ impl Server {
                 log("memory service reply failed");
             }
             return false;
+        }
+        // The night (contract 0.295): only from `pai-learn`, each ask one of the store's own. The
+        // unit is checked again here, as for a page.
+        if op == Operation::Night {
+            let ask = serde_json::from_value::<pai_msgs::memory_night::Ask>(request.body.take());
+            let said = request
+                .attachment(crate::protocol::MOST_LINE_BYTES)
+                .ok()
+                .flatten()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+            let owner = self.owner_id();
+            let mut kept = false;
+            let result = match ask {
+                _ if request.caller.unit.as_deref() != Some(LEARN.unit) => {
+                    Err("not allowed".to_owned())
+                }
+                Err(_) => Err("bad request".to_owned()),
+                Ok(ask) => {
+                    kept = matches!(ask, pai_msgs::memory_night::Ask::Keep { .. });
+                    night::line(&ask, said, owner.as_deref()).and_then(|line| {
+                        let line = line.to_string().into_bytes();
+                        let answer = self.answer(&line, store, clock, health);
+                        log(&answer.log);
+                        night::told(&ask, op.result(&answer.line)?)
+                    })
+                }
+            };
+            if kept {
+                self.clear_recalls();
+            }
+            let (result, text) = match result {
+                Ok((body, text)) => (Ok(body), text),
+                Err(why) => (Err(why), None),
+            };
+            if self.services[index]
+                .1
+                .reply_attached(request, result, text.as_deref())
+                .is_err()
+            {
+                log("memory service reply failed");
+            }
+            return kept;
         }
         // A person's routines ("Routines"): only from `pai-tasks`, onto the pages, never the
         // store. The unit is checked again here, as for a page, and never a uid of its own.

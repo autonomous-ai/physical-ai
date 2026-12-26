@@ -17,8 +17,8 @@
 //!
 //! Each run asks each target two requests: **lamp**, a spoken turn's size
 //! (the character, a turn's changing part, and every function a turn
-//! declares, the actions part's read from `PAI_ACTIONS_DIR` as
-//! `probe-tools` reads them; the route's own was 31 KB with 31 functions on
+//! declares, the actions part's read from `PAI_ACTIONS_DIR`;
+//! the route's own was 31 KB with 31 functions on
 //! lamp-4ace), and **small**, one short line and no functions. A first byte
 //! late by the same on both says the network or the relay's own wait; late
 //! on the lamp's only, the request's size; events that come together after
