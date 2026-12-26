@@ -1857,6 +1857,7 @@ impl Mind {
             also: line.also(),
             told_acts: None,
             called: 0,
+            task_starts: Default::default(),
             ask_first: false,
             pictured: false,
             first: None,
@@ -2977,6 +2978,7 @@ impl Mind {
             };
             return (Some(Act::new("tasks", "stop", Some(setting))), told);
         }
+        let mut start_key = None;
         let (verb, outcome) = if call.name == tasks::START_SKILL {
             let given = |key: &str| {
                 let said = call.args[key].as_str().map(str::trim);
@@ -3004,7 +3006,12 @@ impl Mind {
                     return (None, told);
                 }
             }
+            let key = (ask.on.clone(), task.clone());
+            if let Some(previous) = answer.task_starts.get(&key) {
+                return (None, previous.clone());
+            }
             let started = blocking(move || tasks.start(&ask, &task)).await;
+            start_key = Some(key);
             ("run", started.map(Some))
         };
         let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
@@ -3016,8 +3023,18 @@ impl Mind {
             }
             None => serde_json::json!({"ok": true, "state": "started",
                 "on": outcome.ok().flatten(), "now": tasks::WORK_BEGUN}),
+            Some(why)
+                if start_key.is_some()
+                    && matches!(why.as_str(), "uncertain" | "no_answer" | "timed_out") =>
+            {
+                serde_json::json!({"ok":false, "why":why, "state":"unconfirmed",
+                    "now":"The start is unconfirmed. It may already be running. Do not start it again."})
+            }
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };
+        if let Some(key) = start_key {
+            answer.task_starts.insert(key, told.clone());
+        }
         (Some(Act::new("tasks", verb, Some(setting))), told)
     }
 
@@ -3405,6 +3422,9 @@ struct Answer {
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
+    /// The first reply to each start in this answer. A model may call again after a late
+    /// reply, including with a new tool call id. A new line has a new set of starts.
+    task_starts: std::collections::BTreeMap<(Option<String>, String), Value>,
     /// The work going, when a stop in this answer has to be told which.
     which: Option<tasks::AskedWhich>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the

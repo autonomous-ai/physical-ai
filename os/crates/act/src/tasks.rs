@@ -62,9 +62,21 @@ pub struct NotStarted {
 
 /// Work pai-tasks prepared: its id and digest, which the confirm names, and where it goes.
 struct Ready {
+    store: String,
     id: u64,
     digest: String,
     target: String,
+}
+
+impl Ready {
+    // A numeric id alone can name a different task after a reset.
+    fn accepted(&self, kept: &Value, ask: &TaskAsk) -> bool {
+        kept["store_id"] == self.store
+            && kept["task"]["id"] == self.id
+            && kept["task"]["prepare_request_id"] == ask.id
+            && kept["prepared_digest"] == self.digest
+            && kept["task"]["dispatch"]["state"] == "accepted"
+    }
 }
 
 /// Why no work was stopped, or may not have been.
@@ -103,18 +115,35 @@ impl Work {
                 .map_err(|_| not_sent("not_there".to_owned()))?;
         // One try: a goal under another call id would be an ask nobody named.
         let left = until.saturating_duration_since(Instant::now());
-        match run.goal(&ask.id, &confirm, left) {
-            Ok(Ok(_)) => Ok(ready.target),
-            Ok(Err(why)) => Err(NotStarted { why, sent: true }),
+        let why = match run.goal(&ask.id, &confirm, left) {
+            Ok(Ok(_)) => return Ok(ready.target),
+            Ok(Err(why)) => why,
             // pai-tasks is away: the goal never left.
             Err(error) if error.kind() == io::ErrorKind::NotConnected => {
-                Err(not_sent("not_there".to_owned()))
+                return Err(not_sent("not_there".to_owned()));
             }
-            Err(error) => Err(NotStarted {
-                why: refusal(&error),
-                sent: true,
-            }),
+            Err(_) => "uncertain".to_owned(),
+        };
+        if why != "storage" && !UNSURE.contains(&why.as_str()) {
+            return Err(NotStarted { why, sent: true });
         }
+        // The goal may have reached the agent before its answer was lost. Spend at most
+        // the caller's remaining act/ask allowance on a read. Never send another goal.
+        let read = self.ask(
+            until + crate::ACT_WAIT,
+            &format!("{}-check", ask.id),
+            "get_task",
+            &json!({"id":ready.id}),
+        );
+        if let Ok(kept) = read
+            && ready.accepted(&kept, ask)
+        {
+            return Ok(ready.target);
+        }
+        Err(NotStarted {
+            why: "uncertain".to_owned(),
+            sent: true,
+        })
     }
 
     /// The work prepared by pai-tasks, or its short refusal code. pai-tasks chooses where it goes, by what the person set (`work_goes_to`), unless they named a place for this work: then
@@ -132,7 +161,9 @@ impl Work {
             }
         };
         let status = self.ask(until, &format!("{id}-s"), "status", &json!({}))?;
-        let mut body = json!({"guard": guard(&status, "p")?, "text": work, "cause": ask.cause,
+        // The original ask is the durable preparation key as well as the run goal id.
+        // The confirm has its own mutation guard, since it changes the same store again.
+        let mut body = json!({"guard": guard(&status, id)?, "text": work, "cause": ask.cause,
             "claim": ask.claim});
         if let Some(person) = &ask.person {
             body["person"] = json!(person);
@@ -168,6 +199,7 @@ impl Work {
                 .unwrap_or_else(|| "their computer".to_owned()),
         };
         Ok(Ready {
+            store: status["store_id"].as_str().ok_or("no_store")?.to_owned(),
             id: task,
             digest: digest.to_owned(),
             target,
@@ -236,7 +268,7 @@ impl Work {
                 }
             }
         };
-        let guard = guard(&status, "x").map_err(|why| not(&why, None))?;
+        let guard = guard(&status, &format!("act-x-{}", nonce())).map_err(|why| not(&why, None))?;
         let stop = json!({"guard": guard, "id": one["task"]});
         let answer = self.ask(until, id, "stop", &stop);
         let said = match &answer {
@@ -414,10 +446,10 @@ fn nonce() -> u128 {
 
 /// The store's guard from a status answer, as the voice makes it, its request id unique and within
 /// pai-tasks' 64 bytes.
-fn guard(status: &Value, step: &str) -> Result<Value, String> {
+fn guard(status: &Value, request_id: &str) -> Result<Value, String> {
     match (status["store_id"].as_str(), status["revision"].as_u64()) {
         (Some(store), Some(revision)) => Ok(json!({"store_id": store, "revision": revision,
-            "request_id": format!("act-{step}-{}", nonce())})),
+            "request_id": request_id})),
         _ => Err("no_store".to_owned()),
     }
 }
@@ -425,10 +457,13 @@ fn guard(status: &Value, step: &str) -> Result<Value, String> {
 /// The `tasks/run` goal's confirm, from a fresh status, with the ask's cause and claim (contract
 /// 0.6): refused before it is sent when the status has no store or no session, as the voice refuses.
 fn confirm(status: &Value, ask: &TaskAsk, ready: &Ready) -> Result<Value, String> {
+    if status["store_id"] != ready.store {
+        return Err("no_store".to_owned());
+    }
     let session = status["summary"]["session_id"]
         .as_str()
         .ok_or_else(|| "no_session".to_owned())?;
-    let mut confirm = json!({"op": "confirm", "guard": guard(status, "r")?, "id": ready.id,
+    let mut confirm = json!({"op": "confirm", "guard": guard(status, &format!("act-r-{}", nonce()))?, "id": ready.id,
         "prepared_digest": ready.digest, "session_id": session, "cause": ask.cause,
         "claim": ask.claim});
     if let Some(line_us) = ask.line_us {
@@ -855,6 +890,61 @@ mod tests {
         let runs = runs.filter(|(_, body)| body["op"] == "confirm");
         let runs: Vec<_> = runs.map(|(id, _)| id).collect();
         assert_eq!(runs, ["s-2", "s-3"]);
+    }
+
+    #[test]
+    fn late_start_is_checked_by_identity_without_another_launch() {
+        let agent = Agent::new("late-run", |op, n| match op {
+            "prepare" => prepared(),
+            "run" => Err("timed_out"),
+            "get" if n == 9 => Ok(json!({"ok":true,"store_id":"s","prepared_digest":"d",
+                "task":{"id":9,"prepare_request_id":"one","dispatch":{"state":"accepted"}}})),
+            _ => panic!("unexpected {op}"),
+        });
+        let work = Work::new(agent.bus.clone());
+        assert_eq!(
+            work.start(&ask("one", "l-1"), "list files").as_deref(),
+            Ok(OWN_TARGET)
+        );
+        // Another ask cannot claim the first one's accepted result.
+        assert_eq!(
+            work.start(&ask("two", "l-2"), "list files")
+                .unwrap_err()
+                .why,
+            "uncertain"
+        );
+        let seen = agent.seen();
+        assert_eq!(seen.len(), 4);
+        for pair in seen.chunks_exact(2) {
+            assert_eq!(pair[0].1["guard"]["request_id"], pair[1].0);
+            assert_eq!(pair[0].0, pair[1].0);
+        }
+    }
+
+    #[test]
+    fn only_a_matching_accepted_task_proves_a_late_start() {
+        let ready = Ready {
+            store: "s".into(),
+            id: 9,
+            digest: "d".into(),
+            target: "office".into(),
+        };
+        let ask = ask("one", "l-1");
+        let record = json!({"store_id":"s","prepared_digest":"d","task":{
+            "id":9,"prepare_request_id":"one","dispatch":{"state":"accepted"}}});
+        assert!(ready.accepted(&record, &ask));
+        for (path, bad) in [
+            ("/store_id", json!("other")),
+            ("/task/id", json!(8)),
+            ("/prepared_digest", json!("wrong")),
+            ("/task/dispatch/state", json!("pending")),
+            ("/task/dispatch/state", json!("prepared")),
+            ("/task/dispatch/state", json!("not_sent")),
+        ] {
+            let mut changed = record.clone();
+            *changed.pointer_mut(path).unwrap() = bad;
+            assert!(!ready.accepted(&changed, &ask), "{path}");
+        }
     }
 
     /// Work that goes to a computer is said to go there by the name status lists it under.

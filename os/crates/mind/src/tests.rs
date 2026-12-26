@@ -4352,6 +4352,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         also: Vec::new(),
         told_acts: None,
         called: 0,
+        task_starts: Default::default(),
         ask_first: false,
         pictured: false,
         first: None,
@@ -6559,6 +6560,74 @@ async fn work_starts_on_the_line_that_asks_for_it() {
     assert_eq!(told["content"], begun.to_string());
     let published = serde_json::to_string(&kept.all()).unwrap();
     assert!(!published.contains("weather"), "no words");
+}
+
+/// A retry within the same model answer has only the original start id. Another request
+/// from the person can deliberately ask for the same work.
+#[tokio::test]
+async fn task_start_repeated_in_one_answer_is_handed_over_once() {
+    for result in [
+        Ok(()),
+        Err("uncertain".to_owned()),
+        Err("no_answer".to_owned()),
+    ] {
+        let handed = Handed::answering(result.clone());
+        let request =
+            || Turn::says(&[]).calling(START_TASK, json!({"task":"list the files","on":"office"}));
+        let (mind, model, _) = tasked(
+            vec![
+                request(),
+                request(),
+                Turn::says(&["I checked."]),
+                request(),
+                Turn::says(&["I checked again."]),
+            ],
+            &handed,
+        );
+        hear(&mind, said_by("l-45", "List the files.", Some(1))).await;
+        assert_eq!(handed.asks().len(), 1);
+        let asked = model.asked();
+        let told = |n: usize| asked[n].messages.last().unwrap()["content"].clone();
+        assert_eq!(told(1), told(2));
+        if result.is_err() {
+            let reply: Value = serde_json::from_str(told(1).as_str().unwrap()).unwrap();
+            assert_eq!(reply["state"], "unconfirmed");
+        }
+        hear(&mind, said_by("l-46", "List the files again.", Some(1))).await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 2);
+        assert_ne!(asks[0].1.id, asks[1].1.id);
+    }
+}
+
+#[tokio::test]
+async fn task_starts_keep_different_work_and_destinations_separate() {
+    let handed = Handed::answering(Ok(()));
+    let request =
+        |work: &str, on: &str| Turn::says(&[]).calling(START_TASK, json!({"task":work,"on":on}));
+    let (mind, _, _) = tasked(
+        vec![
+            request("list files", "office"),
+            request("run tests", "office"),
+            request("list files", "robot"),
+            Turn::says(&["I checked."]),
+        ],
+        &handed,
+    );
+    hear(
+        &mind,
+        said_by(
+            "l-51",
+            "List files on both, and run the tests on office.",
+            Some(1),
+        ),
+    )
+    .await;
+    let calls = handed.asks();
+    assert_eq!(calls.len(), 3);
+    assert_ne!(calls[0].1.id, calls[1].1.id);
+    assert_ne!(calls[0].1.id, calls[2].1.id);
+    assert_ne!(calls[0].1.on, calls[2].1.on);
 }
 
 /// Work that didn't start is told so, with why: the talk never says that it is being done.
