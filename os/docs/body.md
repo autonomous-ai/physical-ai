@@ -177,6 +177,13 @@ So, for every `Stop`:
 | The elbow is not seen down within three seconds | **the shoulder keeps holding** (`kept_holding`), for the next start to fold | not at all |
 
 - The report and the journal name the first reason.
+- Which joint gave up is asked of the joints, not of that reason: a second one may
+  give up while the arm already comes down for something else, and the way down is
+  then chosen anew, in the run's own fold, after it, and in that of a refused start
+  (`a_second_joint_that_gives_up_on_the_way_down_is_asked_not_the_first_reason`).
+- Each wait is watched as a step of the run is, so that systemd, which ends a body
+  it hears nothing of for five seconds, doesn't end it in the middle
+  (`every_wait_after_a_run_is_watched`).
 - Asked to stop while it is put down, it is held where it is.
 - Why the elbow is driven, not let go limp, where the shoulder gave up: held high, a
   limp elbow stays up on its gears (gravity turns it with 0.13 Nm at 09:35's pose;

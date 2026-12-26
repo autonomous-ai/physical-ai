@@ -87,7 +87,7 @@ Ngày 26/12/2026 lúc 09:35, khuỷu của đèn thử được yêu cầu quá 
 | Dây im một giây, lần gập dừng, hoặc quá tải dưới tay người | chỉ thả khuỷu trước | bốn khớp kia chỉ khi thấy khuỷu đã xuống |
 | Không thấy khuỷu xuống trong ba giây | **vai giữ tiếp** (`kept_holding`), lần khởi động sau sẽ gập | không thả |
 
-Báo cáo giữ lý do đầu tiên. Bị yêu cầu dừng trong lúc hạ tay, nó giữ nguyên chỗ. Mất điện vẫn thả cả năm: ở đây không giúp được. Đầy đủ: [body.md](../body.md), "A raised arm is never let go".
+Báo cáo giữ lý do đầu tiên. Khớp nào tự buông thì hỏi chính các khớp, không theo lý do đó: một khớp thứ hai có thể buông khi tay đang hạ, và cách hạ được chọn lại. Mỗi lần chờ đều được báo cho systemd như một bước của lần chạy. Bị yêu cầu dừng trong lúc hạ tay, nó giữ nguyên chỗ. Mất điện vẫn thả cả năm: ở đây không giúp được. Đầy đủ: [body.md](../body.md), "A raised arm is never let go".
 
 ## Đèn nghe, nghĩ, nói theo `voice/state`
 

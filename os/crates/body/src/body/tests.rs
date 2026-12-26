@@ -12903,13 +12903,19 @@ fn a_folded_elbow_lifted_and_held_by_a_hand_goes_back_down_once_let_go() {
         "{end:?}"
     );
     // Without the option, as before: no stall rule, and the elbow's goal
-    // never leaves where it rested.
+    // never leaves where it rested, until the run has ended on the hand: then
+    // it is held where the hand has it, for as long as its elbow is waited for
+    // to come down (`arm_may_go`).
     let (report, seen, rest) = ran(None);
     assert_eq!(report.stalls, [0; 5], "{report:?}");
+    assert!(matches!(report.stop, Stop::Tracking { joint: 3, .. }));
+    let rests = |g: &Glimpse| (f32::from(g.arm_goals[1]) - rest).abs() <= 2.0;
+    let run = seen.iter().take_while(|g| rests(g)).count();
+    let waited = (LEAVE.as_millis() / TICK.as_millis()) as usize;
     assert!(
-        seen.iter()
-            .all(|g| (f32::from(g.arm_goals[1]) - rest).abs() <= 2.0),
-        "{report:?}"
+        seen.len() - run <= waited,
+        "{run} of {}: {report:?}",
+        seen.len()
     );
 }
 
