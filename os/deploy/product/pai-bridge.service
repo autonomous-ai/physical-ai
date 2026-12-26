@@ -6,7 +6,7 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target network-online.target pai-eyes.service pai-tasks.service
 # After the parts whose runtime folders it hides (below), so each folder is there to hide when it starts.
-After=pai-control.service pai-npu.service pai-peek.service pai-services.service
+After=pai-control.service pai-npu.service pai-services.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 

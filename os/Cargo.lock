@@ -3599,23 +3599,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-peek"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures-util",
- "libc",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-keeper",
- "pai-msgs",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "pai-phonon"
 version = "0.1.0"
 dependencies = [

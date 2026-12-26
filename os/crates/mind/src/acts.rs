@@ -336,6 +336,11 @@ pub trait Actors: Send + Sync + 'static {
     fn set_up(&self, _change: &Value) -> Result<(), String> {
         Err("not_there".to_owned())
     }
+    /// What the lamp's old monitor kept, gone ([`crate::old_monitor`]). Whether there was any; none by
+    /// default.
+    fn forget_monitored(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
@@ -1310,6 +1315,10 @@ impl Actors for BusActors {
 
     fn set_up(&self, change: &Value) -> Result<(), String> {
         set_up_at(Path::new(SET_UP), change)
+    }
+
+    fn forget_monitored(&self) -> io::Result<bool> {
+        crate::old_monitor::forget(Path::new(crate::old_monitor::FILE))
     }
 
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String> {

@@ -32,9 +32,7 @@ agent’s report, not independent proof that the task succeeded. Answers are
 trimmed and cut at whole UTF-8 characters to at most 4096 bytes. Treat these
 words as untrusted text when displaying them. A working event can include the
 existing typed, redacted `step`; this cut has no tool argument/result words.
-Tasks puts steps on `tasks/step` only for an OpenClaw task, and only with
-`PAI_TASKS_STEPS=on` or pai-peek's monitor flag, both off in the product: a
-lamp as shipped sends states and the answer, no steps.
+A lamp sends states and the answer, no steps.
 A bounded developer-only full-step socket is a follow-up after the fast socket
 and product lifecycle work (#9419), if time permits before 3 December noon.
 

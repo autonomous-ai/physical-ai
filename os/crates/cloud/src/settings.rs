@@ -2516,48 +2516,6 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// #7432: `monitor.set`'s result carries the app's `request_id` back,
-    /// in its data and its journal line, so the app can match its tap; one
-    /// without it still goes, saying "no request_id".
-    #[test]
-    fn a_monitor_set_result_carries_its_request_id() {
-        for (data, id, said) in [
-            (
-                json!({"on": true, "request_id": "r-7"}),
-                Some("r-7"),
-                "request_id r-7",
-            ),
-            (json!({"on": true}), None, "no request_id"),
-        ] {
-            let path = socket("monitor");
-            let serving = helper(&path, Duration::ZERO, "{\"done\":{\"on\":true}}\n");
-            let changes = Changes::new(&path, Duration::from_secs(5));
-            let (line, request_id) = crate::monitor::line(&data).unwrap();
-            changes.start(crate::monitor::SET_KIND, line, request_id);
-            let until = Instant::now() + Duration::from_secs(5);
-            let done = loop {
-                if let Some(done) = changes.take().into_iter().next() {
-                    break done;
-                }
-                assert!(Instant::now() < until, "no result");
-                std::thread::sleep(Duration::from_millis(10));
-            };
-            assert_eq!(serving.join().unwrap(), "{\"monitor\":true}\n");
-            assert_eq!(done.request_id.as_deref(), id);
-            assert_eq!(
-                done.journal(),
-                format!("a change's result, monitor.set success, {said}")
-            );
-            let reply = done.reply(&identity(), "t");
-            assert_eq!(reply["data"]["on"], json!(true));
-            assert_eq!(
-                reply["data"].get("request_id"),
-                id.map(|id| json!(id)).as_ref()
-            );
-            let _ = std::fs::remove_file(&path);
-        }
-    }
-
     /// `control.set_agent` goes the same way: acked at once, its line is the
     /// helper's `{"local_agent": bool}` (never a user), and the helper's own
     /// refusal (developer access is off) comes back in its words.
