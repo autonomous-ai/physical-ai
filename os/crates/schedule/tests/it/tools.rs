@@ -472,7 +472,8 @@ fn a_one_time_reminder_moved_with_no_day_stays_on_its_date() {
 }
 
 /// Set for after midnight and moved to this evening, it needs its day said: without one it stays on its
-/// date and comes a day late (the virtual lamp, 26 Dec). So the tool's words say what an omitted day is.
+/// date and comes a day late (the virtual lamp, 26 Dec). So the tool asks for the day: while it could be
+/// left out, the talk's model gave it in 0 of 20 such moves; asked for, in 19 of 20.
 #[test]
 fn one_set_for_after_midnight_is_moved_to_this_evening_by_its_day() {
     let schedule = Schedule::new();
@@ -503,8 +504,19 @@ fn one_set_for_after_midnight_is_moved_to_this_evening_by_its_day() {
         .find(|tool| tool.name == "move_reminder")
         .and_then(|tool| tool.parameters)
         .unwrap();
-    let day = told["properties"]["day"]["description"].as_str().unwrap();
-    assert!(day.contains("omitted means it stays on the date"), "{day}");
+    assert_eq!(told["required"], json!(["time", "day"]));
+    // For one that repeats the day changes nothing.
+    actions.call(
+        "repeat_reminder",
+        json!({"text":"Plants","time":"08:00","every":"daily","zone":zone}),
+    );
+    let daily = actions.call(
+        "move_reminder",
+        json!({"text":"plants","time":"07:30","day":"today"}),
+    );
+    assert_eq!(daily["result"]["moved"], true, "{daily}");
+    assert_eq!(daily["result"]["repeat"], "daily", "{daily}");
+    assert_eq!(daily["result"]["clock"], "07:30", "{daily}");
 }
 
 /// #8840: a weekly reminder moved by its id keeps its weekday and its zone.
