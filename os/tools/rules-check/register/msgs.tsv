@@ -90,6 +90,7 @@ msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good 
 msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest
 msgs/setting.rs CODES	plumbing	the codes of LANGUAGES, for the settings' table
 msgs/setting.rs LANGUAGES	plumbing	the languages the lamp speaks, setup's own codes: what a setting may be, never matched against a person's words
+msgs/setting.rs SPEECH_SPEEDS	plumbing	the three values of speech_speed on voice/set. The model chooses the setting and its value. No comparison with speech.
 msgs/setting.rs VOICES	plumbing	the names of the lamp's voices, for the settings' table
 msgs/setup_lines.rs LANGUAGES	plumbing	the languages the lamp speaks, naming the columns of LINES; never matched against a person's words
 msgs/setup_lines.rs LINES	plumbing	set-up's own words for when there may be no internet, in each language the lamp speaks: said, never matched; they were pai-voice's

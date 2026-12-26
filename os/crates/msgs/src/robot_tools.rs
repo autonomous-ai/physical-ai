@@ -489,12 +489,12 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
         inputs: |_| {
             object(
                 json!({
-                    "name": {"type": "string", "enum": ["volume", "language", "voice", "usage_reports", "watching_desk",
+                    "name": {"type": "string", "enum": ["volume", "language", "voice", crate::SPEECH_SPEED, "usage_reports", "watching_desk",
                                                         "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
                     "value": {"type": ["string", "integer"],
                         "description": "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or \
                                         unmute. language: what you hear and speak from then on, by its name. voice: \
-                                        its name. usage_reports: off; back on is done in the app. watching_desk: on \
+                                        its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on \
                                         or off; off when they don't want to be looked at or watched, as your camera \
                                         stays on when you only turn your head away. work_goes_to, who does their \
                                         longer work: robot, that is you, or a computer's own name, as status tells \
@@ -730,6 +730,21 @@ mod tests {
             may("stop", json!({"task": 4}), ToolCaller::Agent),
             Err("there is no task".into())
         );
+    }
+
+    #[test]
+    fn all_spoken_settings_are_known_to_the_talk() {
+        for setting in crate::SETTINGS {
+            let args = json!({"name": setting.name, "value": "example"});
+            assert_eq!(
+                may("set_setting", args, ToolCaller::Talk),
+                Ok(()),
+                "{}",
+                setting.name
+            );
+        }
+        let speed = json!({"name": crate::SPEECH_SPEED, "value": "slow"});
+        assert!(may("set_setting", speed, ToolCaller::Agent).is_err());
     }
 
     #[test]
