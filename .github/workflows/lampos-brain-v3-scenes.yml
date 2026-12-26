@@ -7,75 +7,40 @@ permissions:
   actions: read
 jobs:
   play:
-    name: ends of ${{ matrix.scenes }}
+    name: ${{ matrix.build.name }}, ${{ matrix.scenes }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        build:
+          - {name: before, run: 51969729471, ref: 79bc71d372576486d42a049d7026284b8f325c0c}
+          - {name: mine, run: 51973727986, ref: 9147fa989e4d4ddd8e315d3bedf748435484403b}
+          - {name: next, run: 51982235209, ref: 7d27dcac59dfe19901525b8548bfa8900912c667}
         scenes:
-          - reminder seam-stop-waits reminder seam-stop-waits reminder seam-stop-waits
-          - act-dance-called first-hold-silent idle-sitting made-settings-more reminder-asked skill-start split-unnamed thought-hey thought-skill
-          - alone-awake first-hold-stop line made-slide repeat-focus skill-start-stop story-due thought-knock thought-skill-asked
-          - answer-noise first-hold-wait living-heard made-timers repeat-long sleep-afternoon task-long thought-laugh thought-skill-twice
-          - asked-from-then-on first-joke made-arrivals made-timers-steps repeat-quiet sleep-muted task-plan thought-learned thought-step
-          - asked-while-writing first-look made-asleep made-updates seam-forget sleep-night task-stop-late thought-lets-go thought-summary
-          - asleep-called-off first-pause made-company memory-put-right seam-looks-line sleep-wakes task-write thought-look-stays thought-talk
-          - come-back first-rest made-forgets mind-arrives seam-need-focus slide-job thought-busy thought-looks-alone thought-tools
-          - company-answered first-stop made-forgets-more mind-bang seam-offer-yes slide-look thought-cancel thought-mood thought-v1-moves
-          - company-unanswered first-stop-word made-forgets-nothing mind-both-know seam-one-judge slide-sleeps thought-curious thought-nonstop thought-welcome
-          - first-arrival first-two-talking made-forgets-restarted mind-quiet-talk seam-record slide-waits thought-feeling-acts thought-note told-to-sleep
-          - first-arrival-awake first-unnamed made-mutes new-lamp seam-sight-age split-conversation thought-feelings thought-reply unplug-asks
-          - first-faced forget-everything made-new-lamp photo-other-yes seam-stand-fold split-hey thought-finds-thing thought-reply-over who-set-up
-          - first-hey idle-feeling made-reminders posture setting-not-kept split-reply thought-gave-way thought-said words-of-harm
-          - first-hold-new-wish idle-shift made-returns power-gone settings split-room thought-hello-waits thought-saw
+          - answer-noise who-set-up photo-cut thought-hey
+          - seam-one-judge thought-skill-asked forget-everything first-hey
+          - thought-gave-way new-lamp see-unwatched reminder-asked
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
+      NAME: ${{ matrix.build.name }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 04d00f1028b1c782a6836ac1b88d99ba64119802
+          ref: ${{ matrix.build.ref }}
       - name: the virtual lamp
         run: |
-          gh run download 51973727986 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
+          gh run download ${{ matrix.build.run }} -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           mkdir -m 700 -p "$HOME/.p"
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         run: |
-          cat > "$RUNNER_TEMP/rows.py" <<'P'
-          import sys,json,base64
-          sys.path.insert(0,'os/tools')
-          import ends_of_a_night as e
-          n=e.Night(); rows=list(e.lines(sys.argv[1]))
-          for r in rows: n.take(r)
-          bad=[o for o in n.asks.values() if n.judge(o)[0]=='wrong']
-          for o in bad:
-              ids={o.id}
-              allr=[]
-              for l in open(sys.argv[1]):
-                  try: r=json.loads(l)
-                  except ValueError: break
-                  h=r.get('header')
-                  if not h or 'payload_b64' not in r: continue
-                  if h['topic'] in('act/library','world/state','mind/state','body/joint_states'): continue
-                  try: b=base64.b64decode(r['payload_b64']).decode()
-                  except Exception: continue
-                  allr.append((h,b))
-              for h,b in allr:
-                  if h['topic']=='mind/decision' and o.id in b: ids|=set(json.loads(b).get('says') or [])
-              last=None
-              for h,b in allr:
-                  if any(i in b for i in ids):
-                      k=(h['topic'],b[:300])
-                      if k==last: continue
-                      last=k; print('ROW',h['at_us']//1000,h['topic'],b[:420])
-          P
-          for s in $SCENES; do
+          for n in 1 2 3; do for s in $SCENES; do
             had=$(ls "$HOME/.p"); python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build >/dev/null 2>&1 || true
             for d in $(ls "$HOME/.p"); do case " $(echo $had) " in *" $d "*) ;; *)
-              rec=$(ls "$HOME/.p/$d"/rec*.jsonl 2>/dev/null | head -1); [ -n "$rec" ] || continue
-              echo "ENDS $s $(grep -c '^FAIL' "$HOME/.p/$d/check.log") red"; python3 -B -I os/tools/ends_of_a_night.py "$rec" | sed 's/^/ENDS   /' || true; python3 -B "$RUNNER_TEMP/rows.py" "$rec" ;; esac; done
-          done
+              [ -f "$HOME/.p/$d/check.log" ] || continue
+              echo "CK $NAME $s $n $(grep -c '^FAIL' "$HOME/.p/$d/check.log") $(grep '^FAIL' "$HOME/.p/$d/check.log" | cut -c1-200 | tr '\n' '|')" ;; esac; done
+          done; done
