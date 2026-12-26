@@ -30,8 +30,9 @@
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
-//!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no.
-//!   Not with `--kit`, whose own stand-in answers on `eyes/who`.
+//!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no; and they
+//!   tell `pai-memory` the name.
+//!   With `--kit`, whose own stand-in answers on `eyes/who`, only beside `--eyes-by-scene`.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
@@ -698,6 +699,8 @@ struct Person {
     /// The name the first face was added under from a photo, not agreed to yet, and whether its person
     /// was asked.
     photo: Option<(String, bool)>,
+    /// The name it was kept under, once they said yes.
+    named: Option<String>,
 }
 
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
@@ -793,7 +796,12 @@ impl Known {
             let is = |said: Option<String>| {
                 said.is_some() && said == kept.as_ref().map(|one| one.0.clone())
             };
-            let answer = if call.body["photo_here"] == true {
+            let answer = if call.body["list"] == true {
+                // Everybody the eyes have a name for, as they tell it to `pai-memory`.
+                let known = person.named.as_ref().zip(person.known.as_ref());
+                let (names, ids): (Vec<_>, Vec<_>) = known.into_iter().unzip();
+                json!({"people": names, "ids": ids})
+            } else if call.body["photo_here"] == true {
                 let (name, asked) = kept.unzip();
                 json!({"photo_here": name, "asked": asked})
             } else if is(name("photo_asked")) {
@@ -801,6 +809,7 @@ impl Known {
                 json!({"asked": true})
             } else if is(name("photo_yes")) {
                 person.photo = None;
+                person.named = name("photo_yes");
                 person.known = name("photo_yes").map(|name| pai_msgs::known::person_id(&name));
                 json!({"remembered": name("photo_yes")})
             } else if is(name("photo_no")) {

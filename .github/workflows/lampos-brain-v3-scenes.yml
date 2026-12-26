@@ -518,6 +518,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-question --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "who set it up: told that nobody is known to have, asked, and kept with their yes"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py who-set-up --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "shall I remember you, talked over: nobody was asked, and it asks again"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-cut --root "$HOME/.lampsim" --no-build
