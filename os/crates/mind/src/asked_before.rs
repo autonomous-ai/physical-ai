@@ -85,6 +85,7 @@ impl Company {
         }
         // A known speaker may already be out of view by the next look.
         // A heard line without an identity is never evidence of a change.
+        let mut speaker = None;
         let entries = world["happened"]["entries"].as_array();
         for entry in entries.into_iter().flatten() {
             let Some(at) = entry["at_us"].as_u64() else {
@@ -106,9 +107,10 @@ impl Company {
                 face: None,
             };
             if !self.present(&who) {
-                self.people = vec![who];
+                self.people = vec![who.clone()];
                 self.since_us = at;
             }
+            speaker = Some(who);
         }
         let Some(people) = world["people"].as_array() else {
             return;
@@ -133,6 +135,13 @@ impl Company {
         if let Some(at) = arrived {
             self.since_us = self.since_us.max(at);
             self.people = here;
+            // Somebody speaking beside the camera can share the room with
+            // somebody in view. Keep both for the speaker's next line.
+            if let Some(who) = speaker
+                && !self.present(&who)
+            {
+                self.people.push(who);
+            }
         } else if self.people.is_empty() {
             self.people = here;
         }
@@ -408,6 +417,19 @@ mod tests {
         assert_eq!(company.since_us, at + 200 * S);
         company.observe(&heard(ANA, at + 100 * S), at + 202 * S, 0);
         assert_eq!(company.since_us, at + 200 * S, "an old event is no arrival");
+    }
+
+    #[test]
+    fn somebody_in_view_does_not_make_an_unseen_speaker_new_each_time() {
+        let mut company = Company::default();
+        for at in [10 * S, 100 * S, 500 * S] {
+            let room = json!({
+                "people":[{"face":{"n":3},"person":ANA,"here_s":at/S}],
+                "happened":{"entries":[{"at_us":at,"heard":{"person":BEN}}]},
+            });
+            company.observe(&room, at, 0);
+            assert_eq!(company.since_us, 10 * S);
+        }
     }
 
     #[test]
