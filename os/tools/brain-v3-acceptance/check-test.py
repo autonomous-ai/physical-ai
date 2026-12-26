@@ -1822,6 +1822,25 @@ def first_minute_test():
     expect("slide-job: news told twice fails", slide_job(told=2), 1, "FAIL told-once")
     expect("slide-job: news told behind the slide fails", slide_job(told=0, early=True), 1, "FAIL says-nothing-closed")
     expect("slide-job: an answer to the question it cut fails", slide_job(answers=True), 1, "FAIL cut-stays-cut")
+    def slide_look(pictures=(35.5, 65.5), says=(70.0,)):
+        r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
+        r.add(15.8, "gate/muted", {"muted": True, "reason": "sleep"}).add(25.0, "gate/muted", {"muted": False})
+        r.add(36.8, "gate/muted", {"muted": True, "reason": "sleep"})
+        for at in sorted((50.0, *says)):
+            if at == 50.0:
+                r.add(at, "gate/muted", {"muted": False})
+            else:
+                r.add(at, "voice/line", {"by": "lamp", "text": "I see a page."})
+        part = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
+        asks = [{"at_ms": 1, "turn": 0, "scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": [part]}]}} for at in pictures]
+        r.files = {"model.jsonl": "".join(json.dumps(a) + "\n" for a in asks)}
+        return r.run("slide-look", "--asked", "{dir}/model.jsonl")
+    expect("slide-look: passes", slide_look(), 0, "PASS looks-again")
+    expect("slide-look: a picture sent behind the slide fails", slide_look(pictures=(17.0, 35.5, 65.5)), 1, "FAIL no-picture-closed")
+    expect("slide-look: no picture at the model as it closed doesn't make the case", slide_look(pictures=(65.5,)), 1, "FAIL case-at-the-model")
+    expect("slide-look: an answer to what it cut fails", slide_look(says=(52.0, 70.0)), 1, "FAIL looks-again")
+    expect("slide-look: an answer behind the slide fails", slide_look(says=(38.0, 70.0)), 1, "FAIL says-nothing-closed")
+    expect("slide-look: deaf afterwards fails", slide_look(says=()), 1, "FAIL looks-again")
     expect("slide-sleeps: a sense open meanwhile fails", slide_sleeps(leaks=True), 1, "FAIL senses-shut")
 
     r = Recording().world(4.0)
