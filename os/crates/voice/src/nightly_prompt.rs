@@ -107,7 +107,14 @@ pub fn summary_user(input: &Value) -> String {
 /// The system prompt, with patterns and feelings asked for only as
 /// `switches` has them.
 pub fn system(switches: Switches) -> String {
-    let mut prompt = String::from(OPENING);
+    // For counting alone, never to be merged: the night's ask as it was before the line.
+    let mut prompt = match std::env::var("NIGHT_PAGES_ARM").as_deref() {
+        Ok("before") => OPENING.replace(
+            "- Write nothing about somebody that you would not tell them.\n",
+            "",
+        ),
+        _ => String::from(OPENING),
+    };
     if switches.feelings {
         prompt.push_str(EPISODE_FEELING);
     }
