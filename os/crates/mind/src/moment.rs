@@ -466,6 +466,8 @@ struct Wording<'a> {
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
     again: Option<crate::looked::AskedFor>,
+    /// Only written now, and kept for the turn that tells it ([`Mind::word_ahead`]).
+    ahead: bool,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -620,6 +622,7 @@ impl Mind {
             to: SaidFor::Own,
             telling,
             again: None,
+            ahead: false,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await
@@ -641,10 +644,40 @@ impl Mind {
         by: Instant,
         answer: impl FnOnce(Taken) + Send,
     ) -> Decision {
+        self.talk_or_write(talk, by, false, answer).await
+    }
+
+    /// Has the model write, told what it would be told in its turn, what tells the look whose asks begin
+    /// with `begins`. Nothing is said: the turn finds the words there ([`Self::found_wording`]). Whether
+    /// they are being written, or none came of it.
+    pub(crate) async fn word_ahead(&self, begins: &str) -> bool {
+        let talk = Talk {
+            id: format!("{begins}ahead"),
+            what: crate::looked::WHAT.to_owned(),
+            answers: None,
+            with: String::new(),
+            task: None,
+            withheld: None,
+            forgot_us: None,
+            chosen_us: None,
+        };
+        let written = self.talk_or_write(talk, Instant::now(), true, |_| {}).await;
+        written.quiet.as_deref() == Some(quiet::LATE)
+    }
+
+    /// [`Self::talk_by`]; `ahead`, what it would say is written and kept, and it is no turn: it takes no
+    /// moment's place, waits for nothing and is no decision on the bus.
+    async fn talk_or_write(
+        &self,
+        talk: Talk,
+        by: Instant,
+        ahead: bool,
+        answer: impl FnOnce(Taken) + Send,
+    ) -> Decision {
         // Before anything is read: what was looked up and its line's words are told from memory too.
         let knows_us = self.senses.knows_us();
         let line_turn = self.newest.load(Ordering::SeqCst);
-        let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
+        let mine = self.moments.fetch_add(u64::from(!ahead), Ordering::SeqCst) + 1;
         let found = if self.tells_found(&talk.id) {
             let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
             self.found_wording(&talk.id, &world.unwrap_or_default(), &own)
@@ -696,6 +729,9 @@ impl Mind {
             ..Taken::default()
         };
         // What was looked up, stopped or forgotten since, or with nobody there: told to nobody.
+        if gone && ahead {
+            return decide(false, Some(quiet::UNSAID));
+        }
         if gone {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(quiet::UNSAID)))
@@ -734,7 +770,7 @@ impl Mind {
             .collect();
         // A line begun since it was asked goes first, and may ask of it.
         let ids = std::slice::from_ref(&talk.id);
-        if due && (self.owed_waits(ids) || self.found_waits(ids).await) {
+        if due && !ahead && (self.owed_waits(ids) || self.found_waits(ids).await) {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
                 .await;
@@ -889,6 +925,7 @@ impl Mind {
             },
             telling,
             again,
+            ahead,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -926,6 +963,7 @@ impl Mind {
             to,
             mut telling,
             again,
+            ahead,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -937,7 +975,7 @@ impl Mind {
             Some(words) => written_already(words),
             None => {
                 let tools = match again {
-                    Some(_) => vec![self.search_tool().await],
+                    Some(_) => vec![self.search_tool(false).await],
                     None => Vec::new(),
                 };
                 telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
@@ -950,8 +988,12 @@ impl Mind {
         let mut first = String::new();
         let library = self.senses.acts();
         let mut directions = marks::Marks::of(library.clone());
-        let first =
-            tokio::time::timeout(deadline.saturating_duration_since(Instant::now()), async {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let words = async {
+            if ahead {
+                return None;
+            }
+            let words = tokio::time::timeout(left, async {
                 loop {
                     match pieces.recv().await {
                         Some(Piece::Text(text)) => {
@@ -983,16 +1025,17 @@ impl Mind {
                         }
                     }
                 }
-            })
-            .await;
-        let (mut first, mut rest, done) = match first {
-            Ok(Ok(first)) => first,
-            Ok(Err(why)) => {
+            });
+            words.await.ok()
+        };
+        let (mut first, mut rest, done) = match words.await {
+            Some(Ok(first)) => first,
+            Some(Err(why)) => {
                 let decision = decide(false, Some(why));
                 return self.quiet(reply, nothing, decision).await;
             }
-            Err(_) => {
-                self.found_late(&ids, again, async move {
+            None => {
+                self.found_late(&ids, again, ahead, async move {
                     let mut rest = Vec::new();
                     let whole = rest_of(
                         &mut pieces,
@@ -1004,6 +1047,9 @@ impl Mind {
                     whole.await.then(|| (rest.join(" "), calls))
                 });
                 let decision = decide(false, Some(quiet::LATE));
+                if ahead {
+                    return decision;
+                }
                 return self.quiet(reply, nothing, decision).await;
             }
         };

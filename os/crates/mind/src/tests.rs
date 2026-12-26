@@ -4357,6 +4357,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         acts: Vec::new(),
         spaced: true,
         after_acts: false,
+        told: 0,
         id: "d-1".into(),
         cause_id: "l-41".into(),
         asked_us: 1,
