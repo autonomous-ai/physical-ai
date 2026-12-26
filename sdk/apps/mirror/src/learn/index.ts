@@ -92,7 +92,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
       box.append(button('← All programs', () => { query = ''; show(true); }),
         el('h3', selected), list(graph.programs.get(selected)!));
     } else {
-      box.append(el('p', 'Lines flash on messages Mirror receives. Select a program for details.'));
+      box.append(el('p', 'Lines flash on messages the viewer receives. Select a program for details.'));
       const search = el('input');
       search.type = 'search';
       search.placeholder = 'Find a program or topic';
@@ -119,7 +119,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
           const edge = el('div', '', 'learn-edge');
           const target = profile.readers[topic];
           const line = el('span', topic);
-          edge.append(line, target && graph.programs.has(target) ? open(target) : el('small', 'Mirror'));
+          edge.append(line, target && graph.programs.has(target) ? open(target) : el('small', 'Viewer'));
           lines.set(topic, line);
           group.append(edge);
         }

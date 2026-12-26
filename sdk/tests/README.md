@@ -69,7 +69,7 @@ apart. The lamp run of goal 1 is written up in
   its progress callbacks; job admission alone is not completion.
 - Body replies of `sent: true` prove only datagram delivery. They do not prove
   that the body accepted or performed the request. Observe the nod separately
-  in the physical-lamp record. Likewise an HTTP response is not a Mirror UI pass.
+  in the physical-lamp record. Likewise an HTTP response is not a viewer UI pass.
 
 | Service | Request / success evidence |
 |---|---|
@@ -150,7 +150,7 @@ status routes must reach that fake producer. The manual runner retains its
 real-lamp default. Missing executables fail, never skip. It proves HTTP transport,
 advertisement, nonce readback, voice/fast forwarding and refusal of missing
 producers. It deliberately lacks a real agent and cannot qualify successful
-slow-agent execution, camera/mic hardware, movement or Mirror's rendered UI.
+slow-agent execution, camera/mic hardware, movement or the viewer's rendered UI.
 Negative controls separately cover missing services, malformed/error replies,
 wrong nonce, inventory problems, live-topic silence, privacy and CLI exit codes.
 Memory controls reject missing/non-array `people`; volume controls reject
@@ -168,13 +168,13 @@ from `crates/actions/src/sound.rs` and the status reply from
 Use a fresh macOS machine and a fresh Linux machine, with the installed bridge
 on the authorized lamp. Record OS/Python versions, exact source and installed
 build identities, developer-mode steps, `.local` resolution, macOS Local Network
-permission, opening Mirror, the first program and the conformance command's exit
+permission, opening the viewer, the first program and the conformance command's exit
 code. Note every manual correction and retry. Observe the camera, microphone,
 captions, nod and slow answer, rather than treating fake fixtures as those
 observations. Post stumbles on #9418 and progress/results on #9421.
 
 Not shown by host tests: a clean OS walkthrough, an installed lamp, real agent
-completion, functional camera/mic, physical actuation, a rendered Mirror UI,
+completion, functional camera/mic, physical actuation, a rendered viewer UI,
 network discovery at the venue, or end-to-end interaction latency.
 
 The native fixture sets `PAI_BRIDGE_APPS` to its private temporary directory.

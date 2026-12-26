@@ -85,7 +85,7 @@ class build_py_with_mirror(build_py):
         check_release_viewer(self.distribution.get_version())
         super().run()
         if not (MIRROR / "index.html").is_file():
-            raise SystemExit(f"no Mirror build in {MIRROR}: build the wheel from a PhysicalAI checkout")
+            raise SystemExit(f"no viewer build in {MIRROR}: build the wheel from a PhysicalAI checkout")
         # Copied over what is there, so two builds of one checkout at once both finish; then what an
         # older Mirror build left is removed.
         environment_index(Path(self.build_lib) / "pai" / "environments.json")

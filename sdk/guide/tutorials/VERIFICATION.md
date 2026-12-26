@@ -55,7 +55,7 @@ is133; content/meaning/model quality is not qualified. The wrapper catches error
 to finish the batch, so child exit0 does not override each row's failure or the
 lesson5 missing-transition outcome.
 
-Browser inventory failed (native pipe/browser host unavailable). Current Mirror
+Browser inventory failed (native pipe/browser host unavailable). Current viewer
 visual steps, human arrival, physical clearance, independent sound/motion,
 clean-machine/direct-name access and signed-stack qualification remain open.
 No frames, PCM, heard transcripts, screenshots or generated answer/progress text
@@ -205,7 +205,7 @@ only prose changes. The fake's two step lines are still clearly labelled as
 fixture output, not required output from every real task.
 
 Browser automation remains unavailable on this Mac (no native pipe or browser
-host). The lead assigned the Mirror preparation/check rows to the Mac3 tester
+host). The lead assigned the viewer preparation/check rows to the Mac3 tester
 for00:30–01:15; those results remain pending. No privacy/product setting, SSH,
 image/audio retention or live sensor replay was performed by this batch.
 
@@ -293,7 +293,7 @@ The [lead's 22:53 real-lamp receipt](https://github.com/autonomous-ai/lampOS/pul
 ran the earlier bbff lesson-6 program unchanged: standing V2 build17414,
 client836, exit0, eight seconds of telemetry with2.6° yaw span and0° other
 joints; turn/return reported. This is attributed evidence for that program and
-client, not a new physical run with0.1.15 or the complete Mirror walkthrough.
+client, not a new physical run with 0.1.15 or the complete viewer walkthrough.
 The historical paragraphs below retain their original check boundaries.
 
 ## First-timer corrections after the 22:40 report
@@ -354,10 +354,10 @@ hash and does not qualify this updated page or current native event semantics.
 The first-timer run recorded FT-7: filtering the newly published topic after the
 program exited showed **nothing yet**. Page 4 now describes the advertisement
 and uses the program's fresh matching nonce as readback evidence; it no longer
-promises an event remains available to a late Mirror subscriber. The code is
-unchanged. FT-3 exposed the raw-joint versus Mirror coordinate confusion: page 2
+promises an event remains available to a late viewer subscriber. The code is
+unchanged. FT-3 exposed the raw-joint versus viewer coordinate confusion: page 2
 now distinguishes encoder-centred radians from signed degrees relative to
-standing, checked against Mirror `08f09f9be4` `src/lamp.ts:13–49` and the current
+standing, checked against the viewer `08f09f9be4` `src/lamp.ts:13–49` and the current
 Python move helper. Page 6 explicitly says a sleeping/constrained body can drop
 a delivered move later and directs a stopped attempt to the holder, without a
 retry or automatic wake. These are wording corrections, not a new device pass.
@@ -414,17 +414,17 @@ for these tutorial checks. The holder's bridge/tunnel were left as found.
 ## Remaining browser and end-to-end checks
 
 The computer-use browser host and native pipe were unavailable; browser inventory
-was empty. Therefore opening/rendering/interacting with Mirror is **not verified
+was empty. Therefore opening/rendering/interacting with the viewer is **not verified
 by this record**. HTTP/source inspection cannot substitute for that result.
 A reader/holder with a browser should follow this read-only checklist:
 
-1. Open the holder's Mirror URL. Confirm the **connected** label and the Lamp,
+1. Open the holder's viewer URL. Confirm the **connected** label and the Lamp,
    Camera, Topics, Publish and Call a service panels named in page 1.
 2. Filter `body/joint_states`; expand the row and verify values update. Do not
    physically reposition the lamp or submit Publish/Call requests.
 3. Check the camera pane while keeping Sound **Listen** off. No image/audio
    recording or screenshot containing room data is needed for the receipt.
-4. Record the actual browser/version, bridge/Mirror identities, time, outcome and
+4. Record the actual browser/version, bridge/viewer identities, time, outcome and
    any correction needed to follow the page. Reset only the local filter.
 
 All speaking/moving/publishing/model pages were fake-only in this task. A real
@@ -443,7 +443,7 @@ Python blocks are byte-for-byte unchanged from that baseline. Pages 3 and 5
 still check raw `sent` replies; page 6 still waits for its named `over` result.
 No test fixture or assertion was changed.
 
-The pages now describe the first-release bridge, Mirror and Python helpers,
+The pages now describe the first-release bridge, the viewer and Python helpers,
 the organizer's independent SDK access switch, and its separation from app Connect SDK.
 Deployment, the skills framework, simulator and generated reference are marked
 COMING LATER. The no-lamp simulator setup route is removed. The added gesture,
@@ -470,7 +470,7 @@ The supplied Tests handoff identifies the prior tutorial source as #9445
 `091c079603` and retains these device-result boundaries: the exact page-6
 `wait=True` program passed on RC2; page 4 had an intermittent bridge race awaiting
 RC3; page 8 reported `no-fast-socket` on the tested RC2; page 5 has no verified
-natural-arrival run. The separate read-only Mirror report remains scoped to its
+natural-arrival run. The separate read-only viewer report remains scoped to its
 own assets, observations and missing heard/said caption events. None of those
 reports is a new human or physical qualification from this edit. No device,
 browser, install, deployment or real-model run was performed for this validation;

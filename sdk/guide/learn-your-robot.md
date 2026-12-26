@@ -1,6 +1,6 @@
-# Learn your robot in Mirror
+# Get to know your robot in the viewer
 
-Mirror shows your robot live in a browser. Its **Learn** pane, at the top
+The viewer shows your robot live in a browser. Its **Learn** pane, at the top
 of the left column, explains what each part does and lets you try it. No
 code needed to start.
 

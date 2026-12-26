@@ -32,7 +32,7 @@ import { isLoopback, destination, hostPort, mirrorOf, servingLamp, switchTo } fr
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
-  if (!found) throw new Error(`Mirror's page has no ${selector}`);
+  if (!found) throw new Error(`The viewer has no ${selector}`);
   return found;
 };
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -59,7 +59,7 @@ const addressBox = $<HTMLInputElement>('#address');
 addressBox.value = address;
 addressBox.size = Math.max(12, address.length);
 addressBox.title = servingLamp(window.location)
-  ? "Enter another robot's address to open its own Mirror"
+  ? "Enter another robot's address to open its own viewer"
   : "Enter the robot's address (host:port) to connect";
 addressBox.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
@@ -79,10 +79,10 @@ const ownMirror = $<HTMLAnchorElement>('#lamp-mirror');
 const wanted = hostPort(address);
 if (foreign && wanted) {
   ownMirror.href = mirrorOf(wanted, window.location.protocol);
-  ownMirror.textContent = `open ${wanted}'s own Mirror`;
+  ownMirror.textContent = `open ${wanted}'s own viewer`;
   ownMirror.hidden = false;
 }
-document.title = `Mirror · ${profile.name}`;
+document.title = `Robot viewer · ${profile.name}`;
 
 const pill = $('#link-state');
 const server = $('#server');
@@ -381,8 +381,8 @@ const showCamera = () => {
   const when = !age ? '' : age.seconds === null ? ` · ${age.why}` : ` · captured ${ago(age.seconds)} ago${age.basis === 'computer' ? " (by this computer's clock)" : ''}`;
   const last = quiet > FRESH_S && Number.isFinite(quiet) ? ` · last came ${ago(quiet)} ago` : '';
   cameraSimulated.hidden = !(stopCamera && simulated);
-  $('#camera-toggle').title = !devices.camera ? 'Camera off in Mirror' : simulated
-    ? 'Showing a test card, no live webcam picture' : 'Show camera feed in Mirror';
+  $('#camera-toggle').title = !devices.camera ? 'Camera off in the viewer' : simulated
+    ? 'Showing a test card, no live webcam picture' : 'Show camera feed in the viewer';
   cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
   cameraFrame.title = cameraNote.textContent;
@@ -841,7 +841,7 @@ const callNote = $('#call-note');
 const callReply = $<HTMLPreElement>('#call-reply');
 /** A request to begin from, for the services DESIGN.md names; others begin from {}. */
 const EXAMPLES: Record<string, unknown> = {
-  'voice/say': { text: 'Hello from Mirror' },
+  'voice/say': { text: 'Hello from the viewer' },
   'body/mood': { gesture: 'nod' },
   'body/gaze': {},
   'actions/call': { op: 'call', name: '', args: {} },
