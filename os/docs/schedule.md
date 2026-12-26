@@ -78,6 +78,16 @@ A start that had already been offered before shutdown keeps its existing deliver
 
 Builds of 24 to 26 December wrote schema 3, 4 and 5 for these. They are still read, and written back as 1 or 2.
 
+### What the lamp does itself at a time
+
+"At seven, look up what's on at eight" is the lamp's own job then, and not something to be read out
+([0.382](contract/0.382.md)). Only `pai-mind` can keep one (`set_yours` on `schedule/call`: `text`, `when`, `person`).
+`schedule/due` offers all that are due as `yours`, beside `oldest`, and they aren't in `pending`: what is only to be
+said never waits for it. `get` then has `person`, `asked_ago_ms`, `due_ago_ms` and `missed` (it fell due while this part was off) too, and its item `you_do_it`. The talk acknowledges
+it (`ack`) once it is done and told. It is listed, cancelled, snoozed, forgotten and too late as a reminder is.
+`move_reminder` doesn't move one, as only the talk can set it: it is told to set it anew and cancel the old one.
+It needs no newer schema: an older build can't read the item, keeps it and never says it, and rings all others.
+
 ## Who asks, and how
 
 `pai-schedule` does the timer and reminder tools itself (`schedule/src/tools.rs`; contract 0.173).

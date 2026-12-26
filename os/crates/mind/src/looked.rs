@@ -231,7 +231,9 @@ impl Mind {
             looks_us: clock::now_us().max(1),
             began_us: line.start_us,
             said_us: line.said_us(),
-            person: person_of(line, world.as_ref()),
+            person: self
+                .asked_before(&line.line)
+                .or_else(|| person_of(line, world.as_ref())),
             care: line.care,
             before: Vec::new(),
         };
@@ -707,6 +709,14 @@ pub(crate) fn since_note(since: &[&crate::Own]) -> String {
     )
 }
 
+impl Mind {
+    /// Whether something looked up for `line` is still to be found or told.
+    pub(crate) fn looks_for(&self, line: &str) -> bool {
+        let looked = self.looked.lock();
+        looked.is_ok_and(|looked| looked.iter().any(|one| one.asked.line == line))
+    }
+}
+
 impl Looked {
     fn tells(&self, id: &str) -> bool {
         id.starts_with(&self.begins)
@@ -961,6 +971,7 @@ mod tests {
         assert!(told.contains("have nothing yet"), "{told}");
         mind.tell_found();
         assert!(room.asked.lock().unwrap().is_empty(), "nothing to tell yet");
+        assert!(mind.looks_for("l-1") && !mind.looks_for("l-2"));
         web.send(Ok(rain())).unwrap();
         let ask = turn_asked(&room, 1).await;
         assert_eq!(*room.queries.lock().unwrap(), ["rain in Hue"]);
