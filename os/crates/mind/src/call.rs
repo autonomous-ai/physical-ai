@@ -155,6 +155,8 @@ struct Pause {
     asked: bool,
     /// When that was last said ([`Call::being_asked`]).
     said_us: Option<u64>,
+    /// The model had given no answer the last time as it was asked about this one: nobody waits for it.
+    unwaited: bool,
 }
 
 /// A pause to ask the model about ([`Call::pauses_to_ask`]).
@@ -440,6 +442,7 @@ impl Call {
             over: false,
             asked: false,
             said_us: None,
+            unwaited: false,
         });
         self.pauses.push(heard.line.clone());
     }
@@ -503,12 +506,14 @@ impl Call {
         })
     }
 
-    /// The words at that pause were said to nobody here, and the line was held open as they hadn't finished: it is held no
-    /// longer, and nobody is asked again. A sound that was taken for words held one for 45 s, and a call fell into it.
+    /// The words at that pause were said to nobody here: the line is held no longer, neither for an answer that is still to
+    /// come nor by a "no", and nobody is asked again. A sound that was taken for words held one for 45 s, and a call fell
+    /// into it.
     pub fn is_nobodys(&mut self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
         let line = self.lines.iter_mut().find(|known| known.id == line)?;
         let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
-        let held = !pause.waited.is_empty() && !line.heard && line.ended_us.is_none();
+        let held =
+            (pause.asked || !pause.waited.is_empty()) && !line.heard && line.ended_us.is_none();
         if !held || pause.to != ToWhom::Said(Answer::NotForIt) {
             return None;
         }
@@ -522,14 +527,16 @@ impl Call {
     }
 
     /// The pauses the model is being asked about for the first time, said at once and then again while no answer is
-    /// there ([`CallPause::EVERY`]): the line waits for it. After a "no" it stays open anyhow.
+    /// there ([`CallPause::EVERY`]): the line waits for it. After a "no" it stays open anyhow, and one that is nobody's or
+    /// of which it was said that nobody waits ([`Call::no_answer_yet`]) isn't held.
     pub fn being_asked(&mut self, now_us: u64) -> Vec<CallPause> {
         let every = CallPause::EVERY.as_micros() as u64;
         let open = (self.lines.iter_mut()).filter(|line| !line.heard && line.ended_us.is_none());
         let asked = |line: &mut Line| {
             let pause = line.pause.as_mut()?;
+            let waits = pause.asked && !pause.over && pause.waited.is_empty() && !pause.unwaited;
             let due = pause.said_us.is_none_or(|at| now_us >= at + every);
-            if !pause.asked || pause.over || !pause.waited.is_empty() || !due {
+            if !waits || !due || pause.to == ToWhom::Said(Answer::NotForIt) {
                 return None;
             }
             pause.said_us = Some(now_us);
@@ -545,10 +552,11 @@ impl Call {
 
     /// The model is still being asked of that pause, and gave no answer the last time: what the voice
     /// is told meanwhile. The asking goes on, and what it brings is told too.
-    pub fn no_answer_yet(&self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
-        let line = self.lines.iter().find(|known| known.id == line)?;
-        let paused = (line.pause.as_ref()).is_some_and(|pause| pause.until_us == until_us);
-        (paused && !line.heard && line.ended_us.is_none()).then(|| CallPause {
+    pub fn no_answer_yet(&mut self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
+        let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
+        pause.unwaited = true;
+        (!line.heard && line.ended_us.is_none()).then(|| CallPause {
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,

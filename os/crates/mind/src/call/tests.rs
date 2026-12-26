@@ -1984,6 +1984,23 @@ fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
     assert!(call.being_asked(next + 9 * every).is_empty());
 }
 
+/// Whether a pause is waited for is settled as it is asked about: a model that had failed by then holds nobody, and a
+/// failure that comes later, of another pause, cuts nobody off.
+#[test]
+fn whether_a_pause_is_waited_for_is_its_own() {
+    let mut call = Call::new();
+    for (line, at) in [("l-1", 102 * S), ("l-2", 104 * S)] {
+        begun(&mut call, line, at - 2 * S);
+        at_a_pause(&mut call, line, "Can you set a timer for", at);
+    }
+    assert_eq!(call.pauses_to_ask().len(), 2);
+    let told = call.no_answer_yet("l-1", 102 * S, 104 * S).unwrap();
+    assert_eq!(told.finished, Finished::NotKnown);
+    let asked = call.being_asked(104 * S + 1);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].line, "l-2");
+}
+
 /// Whether they have finished matters only of a line that may be for the lamp. One that is nobody's is held open by no
 /// "no", whichever of the two answers comes first, and nobody is asked about it again.
 #[test]
@@ -2000,10 +2017,13 @@ fn a_line_for_nobody_is_not_held_open() {
         let said = call.finished("l-1", at, QUIET, Finished::No, at + 2);
         said.unwrap().finished
     };
-    // Said to nobody first, then that they haven't finished.
+    // Said to nobody first: nobody waits for the other answer, which would hold it for as long as the model takes.
     let mut call = paused();
+    assert_eq!(call.being_asked(at + 1).len(), 1);
     assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
-    assert_eq!(call.is_nobodys("l-1", at, at + 1), None, "nothing held it");
+    let said = call.is_nobodys("l-1", at, at + 1).unwrap();
+    assert_eq!(said.finished, Finished::NotKnown);
+    assert!(call.being_asked(at + 9 * S).is_empty());
     assert_eq!(no(&mut call), Finished::NotKnown);
     assert!(call.pauses_to_ask().is_empty());
     // The other way round it is let go as that is known, also while it is being asked again.

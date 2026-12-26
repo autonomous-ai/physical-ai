@@ -892,13 +892,19 @@ async fn paused(lamp: &mut Lamp, pauses: &mut Subscriber) -> (u64, CallPause) {
     paused_in(lamp, pauses, "l-1").await
 }
 
-async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64, CallPause) {
+/// `line`, still open, pauses with its words so far: since when.
+fn pauses_there(lamp: &mut Lamp, line: &str) -> u64 {
     lamp.room();
     let until_us = monotonic_us();
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
         "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
         "until_us": until_us});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    until_us
+}
+
+async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64, CallPause) {
+    let until_us = pauses_there(lamp, line);
     let by = Instant::now() + Duration::from_secs(10);
     loop {
         assert!(Instant::now() < by, "the pause was never answered");
@@ -907,6 +913,47 @@ async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64
         }
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
+}
+
+/// The model fails late on one pause, while the next one is being asked about: that one is waited for all the same
+/// (Rooms A on #12992, 26 Dec).
+#[tokio::test]
+async fn a_failure_at_the_pause_before_cuts_nobody_off_at_the_next() {
+    let ms = Duration::from_millis;
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["la"]).every(ms(600)).ending(End::Failed),
+            Turn::says(&["mid", "dle"]).every(ms(1_000)),
+        ]),
+    });
+    let mut lamp = Lamp::new("pause-crossed", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    pauses_there(&mut lamp, "l-1");
+    tokio::time::sleep(ms(200)).await;
+    let mut last_us = pauses_there(&mut lamp, "l-2");
+    let (mut failed, mut asked) = (false, 0);
+    let by = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(Instant::now() < by, "no answer to the second pause");
+        let Some(message) = pauses.recv(ms(1)).unwrap() else {
+            tokio::time::sleep(ms(2)).await;
+            continue;
+        };
+        let said: CallPause = message.parse().unwrap();
+        if said.line == "l-1" {
+            failed |= said.finished == Finished::NotKnown;
+            continue;
+        }
+        let since = Duration::from_micros(said.at_us - last_us);
+        assert!(since < CallPause::LASTS, "nothing for {since:?}");
+        last_us = said.at_us;
+        match said.finished {
+            Finished::Asked => asked += 1,
+            said => break assert_eq!(said, Finished::No),
+        }
+    }
+    assert!(failed && asked >= 3, "failed: {failed}, {asked} times");
 }
 
 /// At a pause the judge asks both questions of the words so far and tells the voice whether they had
