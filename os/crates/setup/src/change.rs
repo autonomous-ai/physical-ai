@@ -513,7 +513,8 @@ pub struct Done {
     pub restart_speaker: bool,
     /// What setup keeps on the bus must be published again: a language
     /// (`setup/language`, #10709's A41), a voice (`setup/voice`) or a time zone
-    /// (`setup/zone`) was set, or the area it stands in (`setup/place`) set or cleared.
+    /// (`setup/zone`) was set, or the area it stands in (`setup/place`) or the character
+    /// (`setup/character`) set or cleared.
     pub publish: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
@@ -832,7 +833,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 restart_control: false,
                 restart_peek: false,
                 restart_speaker: false,
-                publish: false,
+                publish: true,
                 said: match text {
                     Some(text) => format!(
                         "the character's words were set ({} characters)",

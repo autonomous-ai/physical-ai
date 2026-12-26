@@ -75,7 +75,12 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
         reply,
         json!({"done": {"text": "energetic and playful", "energy": 5}})
     );
-    assert!(done.unwrap().restart_voice);
+    let done = done.unwrap();
+    assert!(done.restart_voice);
+    // On the bus go the words, at once.
+    assert!(done.publish);
+    let said = || pai_setup::character_topic::read(&config.language).words;
+    assert_eq!(said().as_deref(), Some("energetic and playful"));
     assert_eq!(fs::read_to_string(&energy).unwrap(), "5\nderived\n");
     assert_eq!(mode(&energy), 0o644);
 
@@ -125,7 +130,8 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
             chosen: true
         }
     );
-    answer(r#"{"character": {"text": ""}}"#, &config, true);
+    let (_, done) = answer(r#"{"character": {"text": ""}}"#, &config, true);
+    assert!(done.unwrap().publish && said().is_none());
     let (reply, _) = answer(r#"{"character": "calm and quiet"}"#, &config, true);
     assert_eq!(reply["done"]["energy"], 1);
     assert_eq!(

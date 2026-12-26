@@ -845,6 +845,11 @@ pub trait Senses: Send + Sync + 'static {
     fn area(&self) -> Option<String> {
         None
     }
+    /// What it is told of how somebody wrote in the app that they would like it to be
+    /// (`setup/character`): none by default, or once they cleared it.
+    fn character(&self) -> Option<String> {
+        None
+    }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
     /// clock (0: whenever), or why there is none: none by default. Blocking.
     fn see(&self, _since_us: u64) -> Result<see::Seen, &'static str> {
@@ -1296,6 +1301,7 @@ pub fn prompt(
 ) -> String {
     prompt_remembering(
         acts,
+        None,
         &remembered::Remembered::default(),
         world,
         time,
@@ -1303,16 +1309,22 @@ pub fn prompt(
     )
 }
 
-/// The same with what the lamp remembers, right after who it is: a model that keeps the start of
+/// The same with how a person would like the lamp to be (`character`, [`Senses::character`]) and what
+/// it remembers, right after who it is: a model that keeps the start of
 /// what it read answers sooner, and all that moves from line to line comes after.
 pub fn prompt_remembering(
     acts: &pai_msgs::ActLibrary,
+    character: Option<&str>,
     remembered: &remembered::Remembered,
     world: Option<&Value>,
     time: Option<&str>,
     recalled: &[String],
 ) -> String {
     let mut text = String::from(PERSONA);
+    if let Some(character) = character {
+        text.push_str("\n\n");
+        text.push_str(character);
+    }
     text.push_str(&marks::note(acts));
     text.push_str(&remembered.told());
     match world {

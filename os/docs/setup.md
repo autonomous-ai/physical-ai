@@ -1047,6 +1047,10 @@ The area a person set in the app goes with them, as `setup/place`
 (`pai_msgs::SetupPlace`, contract 0.302): its name alone, never the position, and
 `null` while none is set. The change helper publishes it at once after a set or a
 clear. `pai-mind` reads it for a search about here ([owner-place.md](owner-place.md)).
+
+How a person wrote that they would like the lamp to be goes the same way, as
+`setup/character` (`pai_msgs::SetupCharacter`, contract 0.373), for `pai-mind` and
+`pai-thought` ([chosen-voice.md](chosen-voice.md)).
 Neither the journal nor what `language` prints has it.
 
 ### The settings program (`pai-setup settings`)

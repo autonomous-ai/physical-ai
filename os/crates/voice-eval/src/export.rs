@@ -888,6 +888,7 @@ const BUS_TOPICS: &[&str] = &[
     "services/linked/request",
     "selftest/speaker",
     "selftest/speaker/request",
+    "setup/character",
     "setup/language",
     "setup/meeting",
     "setup/place",

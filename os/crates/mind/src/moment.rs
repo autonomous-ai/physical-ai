@@ -635,6 +635,7 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt_remembering(
             &self.senses.acts(),
+            self.senses.character().as_deref(),
             &remembered,
             world.as_ref(),
             time.as_deref(),
@@ -871,6 +872,7 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt_remembering(
             &self.senses.acts(),
+            self.senses.character().as_deref(),
             &remembered,
             world.as_ref(),
             time.as_deref(),

@@ -458,6 +458,7 @@ impl Mind {
         let acts = self.senses.acts();
         let mut system = prompt_remembering(
             &acts,
+            self.senses.character().as_deref(),
             &read.remembered,
             world,
             time.as_deref(),

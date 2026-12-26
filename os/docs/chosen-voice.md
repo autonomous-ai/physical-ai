@@ -142,7 +142,12 @@ makes them. An answer already begun keeps its voice to its end. The fixed
 lines are rendered in the new voice as soon as setup says it on the bus
 (`setup/voice`).
 
-**The character's words are read at start,** so after a change that altered
+**The character's words reach the new minds at once.** `pai-setup` says them on the bus,
+kept (`setup/character`, contract [0.373](contract/0.373.md)). `pai-mind` has them with the next line,
+and `pai-thought` with its next step, both in one sentence right after who the lamp is
+(`pai_msgs::SetupCharacter::told`).
+
+**The old voice reads them at its start,** so after a change that altered
 their file the helper restarts `pai-voice` once it rests between turns (5 s,
 at most 45 s), under lamp-update's lock: the next answer has the words. The
 same words again restart nothing. New words sent while the ones before them
