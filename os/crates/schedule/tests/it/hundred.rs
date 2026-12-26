@@ -1,8 +1,8 @@
-//! "You set a timer, and it tells you": a hundred wishes (`tests/hundred/cases.json`), each with the calls of the `timer` tool
-//! that are right for it and when it has to ring, written by hand. Here the calls are made on the real tools and engine, by a
+//! "You set a timer, and it tells you": a hundred wishes (`tests/hundred/cases.json`), each with the calls that are
+//! right for it, by the names the talk has them (`tools::catalog`), and when it has to ring, written by hand. Here the calls are made on the real tools and engine, by a
 //! clock that is moved: what is wrong here stays wrong however well a model understands the words. Whether it does is counted
 //! elsewhere, from the same file.
-use pai_msgs::{ClockStamp, ScheduleCaller, timer_tool};
+use pai_msgs::{ClockStamp, ScheduleCaller};
 use pai_schedule::{
     engine::{Engine, Persistence},
     protocol::{Guard, Request, refusal},
@@ -10,7 +10,7 @@ use pai_schedule::{
     tools::Tools,
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -24,6 +24,13 @@ const DAY_MS: i64 = 86_400_000;
 /// It has been on for a day when a case begins.
 const ON_FOR_MS: i64 = DAY_MS;
 
+/// One call of a function, as the talk makes it.
+#[derive(Clone, Deserialize)]
+struct Call {
+    name: String,
+    args: Value,
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Case {
@@ -33,8 +40,8 @@ struct Case {
     now: String,
     /// Set earlier, each at its time.
     #[serde(default)]
-    before: Vec<(String, Value)>,
-    calls: Vec<Value>,
+    before: Vec<(String, Call)>,
+    calls: Vec<Call>,
     /// When it rings, by the room's clock, and with which words.
     rings: Vec<(String, String)>,
     /// It asks this, instead or as well: for the model's count.
@@ -132,15 +139,14 @@ impl Lamp {
             .unwrap_or_else(|error| refusal(error.code, error.message))
     }
 
-    /// The tool's call, as a private room's: why not, if it wasn't done.
-    fn call(&self, args: &Value) -> Result<Value, String> {
-        let (name, args) = timer_tool::of(args)?;
+    /// The call, as a private room's: why not, if it wasn't done.
+    fn call(&self, call: &Call) -> Result<Value, String> {
         let caller = ScheduleCaller {
             everyone: true,
             ..ScheduleCaller::default()
         };
         let ask = |request: &Request| self.ask(request);
-        let told = Tools::new(&ask).call_for(name, &json!(args), &caller);
+        let told = Tools::new(&ask).call_for(&call.name, &call.args, &caller);
         match told["ok"] == true {
             true => Ok(told["result"].clone()),
             false => Err(told["code"].as_str().unwrap_or_default().to_owned()),
@@ -271,7 +277,7 @@ fn a_hundred_wishes_ring_when_they_should_but_for_those_known_to_be_wrong() {
 }
 
 /// The same hundred with the calls a model made, judged by when it rings and not by how it was asked for: `CALLS` names a file
-/// `[{"n": 1, "calls": [{"op": "set", …}]}, …]`, any number of runs. Those that have to ask something are right here if they
+/// `[{"n": 1, "calls": [{"name": "set_timer", "args": {…}}]}, …]`, any number of runs. Those that have to ask something are right here if they
 /// set nothing; whether the question was a good one is for a reader.
 #[test]
 #[ignore = "reads the calls a model made, from the file CALLS names"]
@@ -279,7 +285,7 @@ fn the_calls_a_model_made_ring_when_they_should() {
     #[derive(Deserialize)]
     struct Made {
         n: u32,
-        calls: Vec<Value>,
+        calls: Vec<Call>,
     }
     let cases: Vec<Case> = serde_json::from_str(include_str!("../hundred/cases.json")).unwrap();
     let made = std::fs::read(std::env::var_os("CALLS").expect("CALLS names no file")).unwrap();
