@@ -167,14 +167,17 @@
       const jobs = [], untold = [], steps = [];
       for (const [at, b] of this.all("agent/step")) if (at <= t) steps.push(Object.assign({}, b, { at, from: at - (b.ms || 0) }));
       const open = (engine, at) => jobs.filter(j => j.from <= at && (j.end == null || j.end >= at) && (!engine || !j.engine || j.engine === engine));
-      const job = (b, more) => { const j = Object.assign({ id: b.agent || null, engine: b.engine || null, from: b.at, end: null, outcome: null, made_for: null, did: [] }, more); jobs.push(j); return j; };
-      const own = b => jobs.find(j => j.id === b.agent && j.end == null)
-        || Object.assign(jobs.find(j => !j.id && j.engine === b.engine && j.end == null) || job(b), { id: b.agent });     // a computer's job has its id only once it runs
+      const job = (b, more) => { const j = Object.assign({ id: b.agent || null, task: b.task || null, engine: b.engine || null, from: b.at, end: null, outcome: null, made_for: null, did: [] }, more); jobs.push(j); return j; };
+      // A computer's job has its agent's id only once it runs: until then its task's number finds it, and with none its engine
+      const same = (j, b) => !j.task || !b.task || j.task === b.task;
+      const given = b => jobs.find(j => !j.id && j.end == null && b.task && j.task === b.task);
+      const own = b => jobs.find(j => j.id === b.agent && j.end == null && same(j, b))
+        || Object.assign(given(b) || jobs.find(j => !j.id && j.engine === b.engine && j.end == null && same(j, b)) || job(b), { id: b.agent });
       for (const b of steps) {
         if (b.what === "handed") job(b, { from: b.from, made_for: b.name || null, end: ["accepted", "ok"].includes(b.outcome) ? null : b.at, outcome: ["accepted", "ok"].includes(b.outcome) ? null : b.outcome });
         else if (b.agent && b.what === "ended") {
           // Its end may come after the stop that made it: then it is that job's word, never a new job
-          const j = jobs.find(x => x.id === b.agent && x.end == null) || jobs.filter(x => x.id === b.agent).pop() || job(b, { from: b.from });
+          const j = jobs.find(x => x.id === b.agent && x.end == null && same(x, b)) || jobs.filter(x => x.id === b.agent && same(x, b)).pop() || Object.assign(given(b) || job(b, { from: b.from }), { id: b.agent });
           j.end = b.at; j.outcome = b.outcome;
         }
         else if (b.agent) {

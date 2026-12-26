@@ -10649,6 +10649,11 @@ its seconds went. `pai-tasks serve` says, always (no switch,
 - `ended`: a direct turn's end as its engine told it (`Direct::after_wait`:
   `answered`, `failed`, `aborted`, `stopped`, `lost`), and `harness watch`'s.
 
+A step of a task names it, `task` and `store_id` as `tasks/status` does: a
+direct turn has its number from the start (`Run::work`), and what is handed to
+a computer, seen there and ended there is said as the task's being worked on
+(`agent_steps::of_task`). A skill's own run and a make are no task.
+
 pai-skills says a `skill_call` and pai-cloud a `model_call`. Names, numbers,
 ids and codes only: never the words handed over or answered, a tool's
 arguments, or the command that asked for leave. What runs inside a computer's

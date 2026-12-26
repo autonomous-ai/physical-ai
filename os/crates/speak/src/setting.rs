@@ -86,6 +86,15 @@ impl Files {
         Ok(voices)
     }
 
+    /// The lines whose sound is kept, in the lamp's language: what it says when it has no answer, what
+    /// set-up says with no Wi-Fi or as the lamp goes off, and the line with a place to turn.
+    pub fn kept_lines(&self) -> Vec<String> {
+        let language = line(&self.language).unwrap_or_else(|| "en".to_owned());
+        let lines = pai_msgs::trouble::all(&language).chain(pai_msgs::setup_lines::all(&language));
+        let lines = lines.map(str::to_owned);
+        lines.chain([pai_care::line_here(&language)]).collect()
+    }
+
     /// The voice of the person's own, if there is one that speaks the lamp's language.
     fn own(&self, lamps: &Setting) -> Option<Setting> {
         let folder = self.own.as_ref()?;
@@ -200,6 +209,36 @@ mod tests {
             speed: 1.0,
         };
         files.read()
+    }
+
+    /// With no internet set-up still says that no Wi-Fi is there, and when it is safe to unplug the lamp.
+    #[test]
+    fn set_ups_lines_are_kept_in_the_lamps_language() {
+        let dir = tempfile::tempdir().unwrap();
+        let language = dir.path().join("language");
+        for (code, last) in [
+            ("en\n", pai_msgs::GOING_TO_SLEEP),
+            ("vi\n", "Mình đi ngủ đây."),
+        ] {
+            fs::write(&language, code).unwrap();
+            let files = Files {
+                config: PathBuf::new(),
+                key: None,
+                language: language.clone(),
+                voice: PathBuf::new(),
+                own: None,
+                model: None,
+                speed: 1.0,
+            };
+            let kept = files.kept_lines();
+            assert!(kept.iter().any(|line| line.starts_with(last)), "{kept:?}");
+            let of_set_up = pai_msgs::setup_lines::all(code.trim());
+            assert!(
+                of_set_up
+                    .into_iter()
+                    .all(|line| kept.iter().any(|kept| kept == line))
+            );
+        }
     }
 
     /// A voice of the person's own speaks first, one alone, and the lamp's own after it.

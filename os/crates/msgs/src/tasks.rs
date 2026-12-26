@@ -353,7 +353,7 @@ pub struct TaskStep {
 }
 
 /// Whether `id` is a store's id: 32 lowercase hexadecimal characters.
-fn store_named(id: &str) -> bool {
+pub(crate) fn store_named(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()

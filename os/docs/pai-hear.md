@@ -173,10 +173,8 @@ what the system had already taken of that one request may still go out.
 
 ## Open
 
-1. **Words of self-harm with the mind down.** `pai-hear` marks them and `pai-mind` answers with care and the line with a
-   place to turn. With `pai-mind` down or starting nobody would say that line. Today the voice does. So the program that
-   says the one line when the brain is gone needs this one too, already recorded: it has the mark on `hearing/line`
-   (the PM, 26 Dec). **It has to be there and tested before the old voice goes.**
+1. **Words of self-harm with the mind down:** done. `pai-hear` marks them (`harm`), and with no mind there `pai-act` has
+   the line with a place to turn said, from the sound `pai-speak` keeps ([act.md](act.md#with-no-mind)).
 2. **The lamp's own words heard back,** where the canceller's word on them was wrong or not known. `pai-voice` compares a
    line with what it is saying and drops it. `pai-hear` drops nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
 

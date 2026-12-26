@@ -93,10 +93,10 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
-| `memory/rules` | – | no program |
+| `memory/rules` (the design's; not seen in the code) | – | no program |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-hear`, `pai-name`, `pai-sound` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-stop` |
@@ -141,10 +141,10 @@ To the hardware: the speaker.
 | It asks | Answered by |
 |---|---|
 | `eyes/who` | `pai-eyes` |
-| `memory/recall` | `pai-memory` |
+| `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
-| `search/ask` | `pai-search` |
+| `search/ask` (the design's; not seen in the code) | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
 | `voice/talk` | – |

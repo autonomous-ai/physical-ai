@@ -1,5 +1,5 @@
 //! What the lamp remembers, said as it changes (#12831, `pai_msgs::memory_told`): `memory/today`,
-//! `memory/week` and a topic for each person. Made again from the pages and the store after every
+//! `memory/week`, `memory/rules` and a topic for each person. Made again from the pages and the store after every
 //! ask that may have changed them, a forget among them, so nothing is kept here but what was last
 //! said. Said once a change, and once at the start.
 use crate::ahead::Clock;
@@ -7,7 +7,9 @@ use crate::pages::{CLOCK_SET_UNIX_MS, Pages};
 use crate::server::Memory;
 use pai_bus::{Bus, Declaration, Publisher};
 use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES, MemoryTold};
-use pai_msgs::{Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
+use pai_msgs::{
+    Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryWeek, Rules, known, routines,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,6 +40,9 @@ pub struct ToldOut {
     clock: Clock,
     today: Option<Said<MemoryToday>>,
     week: Option<Said<MemoryWeek>>,
+    rules: Option<Said<Rules>>,
+    /// When one of the room's wishes next ends by the clock alone.
+    rules_end: Option<u64>,
     people: BTreeMap<String, Option<Said<MemoryOfPerson>>>,
     /// Those the talk follows: said also while nothing is known of them, so that a later start of
     /// memory finds their topic and goes on with it.
@@ -81,6 +86,8 @@ impl ToldOut {
             clock,
             today: None,
             week: None,
+            rules: None,
+            rules_end: None,
             people,
             followed: BTreeSet::new(),
             day: None,
@@ -90,9 +97,12 @@ impl ToldOut {
         })
     }
 
-    /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's.
+    /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's, or
+    /// past the end of a wish that `memory/rules` was told with.
     pub fn day_turned(&self, pages: &Pages, now_unix_ms: u64) -> bool {
-        now_unix_ms >= CLOCK_SET_UNIX_MS && self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+        now_unix_ms >= CLOCK_SET_UNIX_MS
+            && (self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
+                || self.rules_end.is_some_and(|end| end <= now_unix_ms))
     }
 
     /// Everybody the eyes have a name for, as they last said it.
@@ -136,6 +146,7 @@ impl ToldOut {
             });
             failed = today.and(week);
         }
+        failed = failed.and(self.tell_rules(store, now_unix_ms, at));
         self.ask_the_eyes();
         let owner = owner_of(pages, &self.names);
         match known_people(pages, store, now_unix_ms) {
@@ -162,6 +173,21 @@ impl ToldOut {
             failed = failed.and(told);
         }
         failed
+    }
+
+    /// Says `memory/rules`, also before the clock is set: the light may go out before then.
+    fn tell_rules(
+        &mut self,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+        at_us: u64,
+    ) -> io::Result<()> {
+        let (now, end) = crate::asked::rules(store, now_unix_ms)
+            .ok_or_else(|| io::Error::other("the room's wishes could not be read"))?;
+        let (name, declared) = (Rules::TOPIC, Rules::declaration());
+        say(&self.bus, name, &declared, &mut self.rules, now, at_us)?;
+        self.rules_end = end;
+        Ok(())
     }
 
     /// Asks the eyes for everybody's name: whether they said them. Eyes that don't answer have told
