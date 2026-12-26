@@ -526,7 +526,7 @@ pub(crate) fn since_note(since: &[&crate::Own]) -> String {
         })
         .collect();
     format!(
-        "\nSince they asked, this came from you too:{said}\nIf that was the answer already, and what \
+        "\nWhat you have said since they asked:{said}\nIf that was the answer already, and what \
          you found says the same, they have it: write only [quiet]."
     )
 }
@@ -891,7 +891,11 @@ mod tests {
             let ask = turn_asked(&room, 1).await;
             assert_eq!(worded(&mind, &ask).await.said, !by_itself);
             let told = model.asked()[2].messages.last().unwrap().to_string();
-            assert_eq!(told.contains("this came from you too"), by_itself, "{told}");
+            assert_eq!(
+                told.contains("What you have said since they asked"),
+                by_itself,
+                "{told}"
+            );
             assert_eq!(told.contains(REMARK), by_itself);
             assert!(!told.contains("Let me look."), "{told}");
             let why = by_itself.then_some(quiet::UNSAID);
