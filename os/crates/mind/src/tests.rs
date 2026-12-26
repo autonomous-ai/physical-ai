@@ -11400,7 +11400,7 @@ async fn a_stop_found_in_a_line_ends_what_was_asked_before_it_and_not_its_own_an
     });
     assert_eq!(room.judged.last().unwrap().kind, pai_msgs::CallKind::Stop);
     let turns = vec![Turn::says(&["On the shelf."])];
-    let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+    let (mind, _, _, stage, kept) = in_a_room(room, Some(Went::Did), turns);
     let before = said_ago("h-1.2-5", "tell me a story", 5);
     mind.hear_aloud(before).await;
     assert!(
@@ -11409,6 +11409,12 @@ async fn a_stop_found_in_a_line_ends_what_was_asked_before_it_and_not_its_own_an
     );
     mind.hear_aloud(own).await;
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
+    mind.published(None).await;
+    let told: Vec<_> = (kept.all().into_iter())
+        .map(|one| (one.cause_id, one.quiet))
+        .collect();
+    let let_go = ("h-1.2-5".to_owned(), Some("stopped".to_owned()));
+    assert_eq!(told, [let_go, ("h-1.2-6".to_owned(), None)]);
 }
 
 /// One whose answer nobody heard goes along with the next, however the two were called, and with none
@@ -11575,6 +11581,7 @@ async fn an_answer_nobody_heard_still_waits_and_goes_with_the_next_line() {
     let heard = mind.hear_aloud(keys).await.expect("tried");
     assert!(!heard.decision.said);
     assert_eq!(heard.decision.quiet.as_deref(), Some("unsaid"));
+    // Nobody may ever say another line: it is told now.
     assert_eq!(kept.all().last(), Some(&heard.decision));
     assert!(stage.journalled.lock().unwrap().is_empty());
     mind.hear_aloud(said_ago("h-1.2-4", "Hey Lamp, what time is it?", 1))
@@ -11608,6 +11615,104 @@ async fn an_answer_that_is_refused_is_told_as_not_said() {
     };
     let of = |said| ("h-1.2-3".to_owned(), said);
     assert_eq!(said, [of(true), of(false)]);
+}
+
+/// A line overtaken by a newer one before a word is heard is told of once, with the answer that takes it
+/// along, and not as over in between.
+#[tokio::test]
+async fn a_line_overtaken_by_a_newer_one_has_one_decision() {
+    let turns = vec![
+        Turn::says(&["On the shelf."]).every(Duration::from_millis(400)),
+        Turn::says(&["On the shelf, and it's three."]),
+    ];
+    let (mind, _, _, _, kept) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let newer = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        mind.hear_aloud(said_ago("h-1.2-4", "and what time is it?", 0))
+            .await
+    };
+    tokio::join!(
+        mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 3)),
+        newer
+    );
+    mind.published(None).await;
+    let told = kept.all();
+    let of = |line: &str| {
+        let lines =
+            |one: &&Decision| one.cause_id == line || one.also.iter().any(|also| also == line);
+        told.iter().filter(lines).filter(|one| one.said).count()
+    };
+    assert_eq!((of("h-1.2-3"), of("h-1.2-4")), (1, 1), "{told:?}");
+    assert!(told.iter().all(|one| one.quiet.is_none()), "{told:?}");
+}
+
+/// A stop and a "wait" are answered by nothing, and said so, once each: whoever follows a line by its id
+/// learns that it is over (a computer's turn waited for ever, 26 Dec).
+#[tokio::test]
+async fn a_stop_and_a_wait_have_a_decision_too() {
+    use pai_msgs::CallVerdict;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let (model, kept) = (Scripted::new(vec![]), Arc::new(Kept::default()));
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        kept.clone(),
+        Arc::new(Stage::default()),
+    );
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = {
+        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let handle = tokio::runtime::Handle::current();
+        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+    };
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    let not_called = json!({"line": "h-1", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
+        "settled": true});
+    // As the judge itself tells a stop or a "wait" that was heard and written: it opens nothing.
+    let quiet = |line: &str, kind: pai_msgs::CallKind, words: &str| {
+        let mut judge = crate::call::Call::new();
+        judge.voice(pai_msgs::Voice::Speaking, 1_000_000);
+        judge.turn(line, pai_msgs::TurnState::Speaking, 2_000_000);
+        let over = pai_msgs::StopOver {
+            words: true,
+            r#move: false,
+        };
+        judge.stop_heard(Some(kind), over, 2_400_000);
+        judge.turn(line, pai_msgs::TurnState::Ended, 3_000_000);
+        let heard = json!({"line": line, "final": true, "called": {"open": false},
+            "start_us": 2_000_000, "words": words});
+        judge.words(&serde_json::from_value(heard).unwrap(), 3_000_000);
+        let settled = judge.take(3_000_000).into_iter().find(|told| told.settled);
+        let settled = settled.expect("settled");
+        assert!(!settled.called.open && settled.kind == Some(kind));
+        json!(settled)
+    };
+    let stop_said = quiet("h-2", pai_msgs::CallKind::Stop, "Stop.");
+    let pause_said = quiet("h-3", pai_msgs::CallKind::Pause, "Hold on.");
+    // Said again until the reader has begun, as a verdict may be.
+    while kept.all().len() < 2 {
+        assert!(std::time::Instant::now() < by, "{:?}", kept.all());
+        for verdict in [&not_called, &stop_said, &pause_said] {
+            call.publish_json(crate::clock::now_us(), verdict).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let mut again = stop_said.clone();
+    again["again"] = json!("had");
+    call.publish_json(crate::clock::now_us(), &again).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap().unwrap();
+    let told: Vec<_> = (kept.all().into_iter())
+        .map(|one| (one.cause_id, one.said, one.quiet.unwrap()))
+        .collect();
+    let of = |line: &str, why: &str| (line.to_owned(), false, why.to_owned());
+    assert_eq!(told, [of("h-2", "stop"), of("h-3", "pause")]);
+    assert!(model.asked().is_empty());
 }
 
 /// On the bus: the settled verdict alone starts it, with the words `hearing/line` had, however the
