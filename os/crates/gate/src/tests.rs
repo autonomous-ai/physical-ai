@@ -125,8 +125,6 @@ fn a_slide_the_voice_reads_keeps_the_senses_shut() {
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide_elsewhere"));
 }
 
-/// Who reads the slide on `gate/senses` has it as the switch stands, muted or not
-/// ([`GateSenses::slide`]).
 #[test]
 fn a_lamp_nobody_stopped_holds_nothing() {
     let hold = read_unmuted().hold(0);
