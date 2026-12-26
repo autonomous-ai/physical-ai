@@ -108,14 +108,17 @@ impl Settings {
         if !on_the_relay(&self.whole.address) {
             return self;
         }
+        // Each reader by its name: one more can't be left at the far server without a word.
+        let Self { live, by, whole } = self;
         let near = named();
+        let at = |service: Service| Service {
+            near: near.clone(),
+            ..service
+        };
         Self {
-            live: Service {
-                near: near.clone(),
-                ..self.live
-            },
-            whole: Service { near, ..self.whole },
-            ..self
+            live: at(live),
+            by,
+            whole: at(whole),
         }
     }
 
