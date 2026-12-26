@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn how_sure_they_are_is_said_of_the_pause_it_was_asked_at_alone() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova);
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
         lines.pauses(true, 1_900_000);
         lines.sure("run-line-1", 1_900_000, 5);
         let paused = lines.paused(1_900_000, "Okay.").unwrap();
