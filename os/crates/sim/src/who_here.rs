@@ -14,8 +14,8 @@ use pai_bus::{
 };
 use pai_eyes::bus_out::Ids;
 use pai_eyes::who::{
-    Ask, NEAR_ENOUGH, NotTaken, People, RECOGNISE_EVERY, Refused, Remembered, Taking, ask_of,
-    plain_name,
+    Ask, Held, NEAR_ENOUGH, NotTaken, People, RECOGNISE_EVERY, REFOUND_RETRY, Refused, Remembered,
+    Taking, ask_of, plain_name,
 };
 use std::{
     path::{Path, PathBuf},
@@ -76,6 +76,8 @@ pub struct Recognition {
     known: pai_eyes::known_now::KnownNow,
     /// The waits held (`{"known_wait":REV}`), each answered at a change or the heartbeat, as the eyes answer them.
     waiters: pai_eyes::known_now::Waiters<Request>,
+    /// Whether the one known was in view all along since their print was read, as the eyes judge it.
+    held: Held,
     taking: Option<(Taking, Request)>,
     here: Option<(String, f32, Instant)>,
     printed_at: Option<Instant>,
@@ -104,6 +106,7 @@ impl Recognition {
             waits: bind(pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE)?,
             known: pai_eyes::known_now::KnownNow::default(),
             waiters: pai_eyes::known_now::Waiters::default(),
+            held: Held::new(true),
             taking: None,
             here: None,
             printed_at: None,
@@ -112,10 +115,12 @@ impl Recognition {
 
     /// Whether a print is wanted from this look (to remember someone, or to say who is there again).
     pub fn wants_print(&self) -> bool {
-        self.taking.is_some()
-            || self
-                .printed_at
-                .is_none_or(|at| at.elapsed() >= RECOGNISE_EVERY)
+        // As the eyes: sooner while the name is held by the place alone.
+        let every = match self.held.by_place() {
+            true => REFOUND_RETRY,
+            false => RECOGNISE_EVERY,
+        };
+        self.taking.is_some() || self.printed_at.is_none_or(|at| at.elapsed() >= every)
     }
 
     /// One turn, every tick: the calls that came in, then the look (`None`: no new picture) and whether the camera is open. `ids`
@@ -123,6 +128,11 @@ impl Recognition {
     pub fn turn(&mut self, ids: &mut Ids, look: Option<Seen<'_>>, camera_open: bool) {
         if !camera_open {
             ids.forget_prints();
+            // As the eyes: nobody is known, and no name held, while they can't see.
+            if self.here.take().is_some() {
+                self.held.let_go();
+                self.known.keep(None, None, None);
+            }
         }
         for _ in 0..MOST_CALLS {
             let Ok(Some(call)) = self.asks.recv(Duration::ZERO) else {
@@ -161,8 +171,10 @@ impl Recognition {
             .is_some_and(|(_, _, at)| at.elapsed() >= KNOWN_FOR)
         {
             self.here = None;
+            self.held.let_go();
             self.known.keep(None, None, None);
         }
+        self.known.goes_by_place(self.held.by_place());
         let waits = &mut self.waits;
         self.waiters
             .turn(&self.known, Instant::now(), &mut |call, said| {
@@ -201,6 +213,11 @@ impl Recognition {
 
     fn looked(&mut self, look: Seen<'_>, ids: &mut Ids) {
         let near = look.heights.iter().filter(|h| **h >= NEAR_ENOUGH).count();
+        let in_view = |id: &str| {
+            let number = id.strip_prefix('f').and_then(|number| number.parse().ok());
+            number.is_some_and(|number| ids.index_of(number).is_some())
+        };
+        self.held.looked(in_view, near > 0);
         let due = [ids.unprinted(look.heights), ids.may_speak(look.heights)];
         let is_due = look.nearest.is_some() && due.contains(&look.nearest);
         let print = if near >= 1 && (is_due || self.wants_print()) {
@@ -257,11 +274,15 @@ impl Recognition {
             match self.people.who(&print) {
                 Some((name, likeness)) => {
                     let id = self.people.id_of(&name);
-                    self.known.keep(Some(&name), id.as_deref(), None);
+                    let face = look.nearest.and_then(|index| ids.id_at(index));
+                    let face = face.map(|id| format!("f{id}"));
+                    self.known.keep(Some(&name), id.as_deref(), face.as_deref());
+                    self.held.matched_print(Instant::now(), face, &print);
                     self.here = Some((name, likeness, Instant::now()));
                 }
                 None => {
                     self.here = None;
+                    self.held.let_go();
                     self.known.keep(None, None, None);
                 }
             }
@@ -290,6 +311,7 @@ impl Recognition {
                 Ok(forgot) if forgot.forgot => {
                     ids.forget_prints();
                     self.here = None;
+                    self.held.let_go();
                     self.known.keep(None, None, None);
                     serde_json::json!({"forgot": true})
                 }
@@ -558,6 +580,85 @@ mod tests {
         assert!(!folder(&dir).exists());
         assert!(!forget_all(&dir).unwrap());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Contract 0.374: somebody known goes out of view, and whoever is there next with their passing id is nobody known until a
+    /// print says so. The voice is told why.
+    #[test]
+    fn a_name_goes_with_the_face_and_never_with_the_place() {
+        let (dir, root) = (lamp("place"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
+        ask(&mut recognition, &root, r#"{"remember":"Ada"}"#, 0.37);
+        ask(&mut recognition, &root, r#"{"who":true}"#, 0.37);
+        let mut ids = IDS.take();
+        // The other's print isn't read in this look: only that a face is there, with her id.
+        let mut look = |recognition: &mut Recognition, there: bool| {
+            let boxes: &[[f32; 4]] = if there { &[[0.4, 0.3, 0.6, 0.6]] } else { &[] };
+            ids.of(boxes, pai_ipc::monotonic_us());
+            let seen = Seen {
+                heights: if there { &[0.3] } else { &[] },
+                nearest: there.then_some(0),
+                print: &mut || None,
+            };
+            recognition.turn(&mut ids, Some(seen), true);
+            recognition.known.answer(Instant::now())
+        };
+        let known = look(&mut recognition, true);
+        assert_eq!(
+            (known.name.as_deref(), known.by_place),
+            (Some("Ada"), false)
+        );
+        assert_eq!(known.for_world().face.as_deref(), Some("f1"));
+        look(&mut recognition, false);
+        let known = look(&mut recognition, true);
+        assert_eq!((known.name.as_deref(), known.by_place), (Some("Ada"), true));
+        assert_eq!(known.for_world().face, None);
+        // Her own print: hers again.
+        IDS.set(ids);
+        ask(&mut recognition, &root, r#"{"who":true}"#, 0.37);
+        assert!(!recognition.known.answer(Instant::now()).by_place);
+        // The camera shuts: nobody is known, and whoever is there as it opens is nobody either.
+        let mut ids = IDS.take();
+        recognition.turn(&mut ids, None, false);
+        assert_eq!(recognition.known.answer(Instant::now()).name, None);
+        ids.of(&[[0.4, 0.3, 0.6, 0.6]], pai_ipc::monotonic_us());
+        let seen = Seen {
+            heights: &[0.3],
+            nearest: Some(0),
+            print: &mut || None,
+        };
+        recognition.turn(&mut ids, Some(seen), true);
+        assert_eq!(recognition.known.answer(Instant::now()).name, None);
+    }
+
+    /// Rebrand, #12964: the name goes on the face the print is of, by its place among all that were found, and never on one
+    /// beside it that `humans/faces/tracked` has already.
+    #[test]
+    fn a_name_goes_on_the_face_that_was_printed_also_when_it_is_new() {
+        let (dir, root) = (lamp("beside"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
+        ask(&mut recognition, &root, r#"{"remember":"Ada"}"#, 0.37);
+        recognition.turn(&mut Ids::default(), None, false);
+        // Somebody small and far for two looks, and then Ada, near and new, first in the list.
+        let mut ids = Ids::default();
+        let far = [0.7, 0.4, 0.75, 0.48];
+        let near = [0.3, 0.2, 0.6, 0.7];
+        let now = pai_ipc::monotonic_us();
+        for look in 0..2 {
+            ids.of(&[far], now + look * 200_000);
+        }
+        ids.of(&[near, far], now + 400_000);
+        let seen = Seen {
+            heights: &[0.5, 0.08],
+            nearest: Some(0),
+            print: &mut || Some(print_of(0.37)),
+        };
+        recognition.turn(&mut ids, Some(seen), true);
+        let known = recognition.known.answer(Instant::now());
+        assert_eq!(
+            (known.name.as_deref(), known.face.as_deref()),
+            (Some("Ada"), Some("f2"))
+        );
     }
 
     #[test]

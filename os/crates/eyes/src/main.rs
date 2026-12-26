@@ -940,6 +940,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     /// Who is known, answered to the bus's waits when it changed or was
     /// renewed, or as their heartbeat (#10152).
     fn push_known(who: &mut Who) {
+        who.known_now.goes_by_place(who.held.by_place());
         let now = Instant::now();
         let known = &mut who.known_service;
         who.waiters.turn(&who.known_now, now, &mut |call, said| {
@@ -3401,6 +3402,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 let anyone =
                                     pai_eyes::who::any_near(&faces, picture.filled.1.max(1) as f32);
                                 who.held.looked(|id| bus.in_view(id), anyone);
+                                who.known_now.others_looked(|id| bus.in_view(id));
+                                push_known(who);
                             }
                             // The sitter told from others by face (#1678's
                             // (d)): a print held in memory only.
@@ -3505,7 +3508,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 &who.printed_ids,
                             ) || pai_eyes::who::recognise_due_unsure(
                                 who.looked_for,
-                                who.held.unsure(),
+                                who.held.unsure() || who.held.by_place(),
                                 near.is_some(),
                                 Instant::now(),
                             ))

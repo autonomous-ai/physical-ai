@@ -82,7 +82,8 @@ service `eyes/known`, on a thread of its own, answered as soon as it changes ([e
 - **Put to a face, never guessed.** The answer names the face the eyes matched, and the id goes on the person whose
   `ids` hold that face, whoever is nearest. With no such face in view, or none in the answer, nobody has one.
 - **Not known** is a person with no `person`: a visitor, a face not matched yet, a doubt of the eyes', or eyes that don't
-  answer. Eyes that stop answering know nobody from that moment.
+  answer. So is somebody known who was out of view for a moment, until a print reads them again: whoever sits down in
+  their place has their `track` and `ids`, and never their `person` (contract [0.374](contract/0.374.md)). Eyes that stop answering know nobody from that moment.
 - **No name.** The eyes give `pai-world` none, and it keeps none.
 - **It stays on the lamp** (`FIELDS_STAY_ON_THE_LAMP`), no skill is given it (`WorldView::for_skills`), and
   `pai-mind` and `pai-thought` don't tell their models it.
