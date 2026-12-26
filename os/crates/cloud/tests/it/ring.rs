@@ -1,4 +1,4 @@
-//! The app's preview against `pai-light` and the voice's own ring (the
+//! The app's preview against `pai-light` and the ring's own loop (the
 //! reviewer on #1464): a light the person asks for at the lamp ends a
 //! preview at once, and a drag that goes on after it stays given way, so
 //! "make your light blue" is never answered with a light the ring does not
@@ -10,7 +10,7 @@ use pai_light::Asks;
 use pai_msgs::{
     ActAskReply, ActRequest, Claim, Light, LightOutranked, LightRequest, LightShow, Priority,
 };
-use pai_voice::ring_light::RingLight;
+use pai_ring_loop::ring_light::RingLight;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
