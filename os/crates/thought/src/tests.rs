@@ -1606,6 +1606,12 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
             "not said, and your voice said nothing to it",
         ),
         (
+            Some(true),
+            None,
+            "not said, your voice is answering them now",
+            "not said, as that was your voice's to answer",
+        ),
+        (
             Some(false),
             None,
             "not said: that wasn't said to you",
@@ -1650,6 +1656,16 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
         assert_eq!(history.matches("tell him the time").count(), 1, "{history}");
         assert!(history.contains(&was), "{was}: {history}");
     }
+    // A stop is said to the lamp, though it opens nothing (`call/verdict`).
+    let mut stopped = Fresh::default();
+    let stop = json!({"line": "line-3", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
+        "settled": true, "kind": "stop"});
+    stopped.judged(serde_json::from_value(stop).unwrap());
+    assert_eq!(stopped.answered, [("line-3".to_owned(), false)]);
+    let not_ours = json!({"line": "line-4", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
+        "settled": true});
+    stopped.judged(serde_json::from_value(not_ours).unwrap());
+    assert_eq!(stopped.answered.len(), 1);
 }
 
 /// The stream's history shows none of what was left to the talker: the model writes again what it

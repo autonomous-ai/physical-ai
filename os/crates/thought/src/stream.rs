@@ -343,6 +343,10 @@ impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
+        // A stop or a "wait" is said to the lamp and opens nothing: the voice says nothing to it.
+        if verdict.to_the_lamp() == Some(true) && !verdict.called.open && !verdict.line.is_empty() {
+            self.answered.push((verdict.line.clone(), false));
+        }
         // The line itself comes before `pai-gate`'s word on it.
         if verdict.kind == Some(pai_msgs::CallKind::Stop) {
             self.is_over(
@@ -1840,8 +1844,12 @@ impl Stream {
         match (self.answered.iter().find(of), called) {
             (Some((_, false)), _) => "not said, and your voice said nothing to it".to_owned(),
             (Some((_, true)), _) => format!("not said, your voice {voice}"),
+            (None, Some((_, called))) if called.open && voice == ANSWERS_NOW => {
+                format!("not said, your voice {voice}")
+            }
+            // No word came of it, as when `pai-mind` began again.
             (None, Some((_, called))) if called.open => {
-                "not said, your voice is answering them now".to_owned()
+                "not said, as that was your voice's to answer".to_owned()
             }
             (None, Some(_)) => "not said: that wasn't said to you".to_owned(),
             (None, None) => "not said: whether that was said to you isn't known yet".to_owned(),
@@ -1986,7 +1994,7 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us, "is answering them now");
+        let mut happened = self.happened(since, now_us, ANSWERS_NOW);
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
@@ -2957,6 +2965,9 @@ fn its_own(
 pub const TURNED_TO_YOU: &str = "said_turned_to_you";
 /// What a called line's field says of the talk, which has the same line and is answering it.
 const VOICE_ANSWERS: &str = "your_voice_is_answering_this";
+
+/// What the voice does, in the newest step, with a line it answers.
+const ANSWERS_NOW: &str = "is answering them now";
 
 /// How the model says, at the start of its `listening` answer, that what it heard was said to the
 /// lamp (`deploy/robots/lamp/thought/record.md`).
