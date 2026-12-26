@@ -13,17 +13,14 @@ use std::{io, time::Duration};
 
 /// The voice's service, the writer of the old `voice/mute` on a lamp.
 const OLD_VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
-/// How long after it began a gate not yet heard is still waited for: it says
-/// its mute every second.
-const FIRST_WORD_US: u64 = 1_500_000;
 /// How often an unchanged word is told again.
 const AGAIN_US: u64 = 1_000_000;
 /// Each of the two readers' wait in turn.
 const WAIT: Duration = Duration::from_millis(50);
 
 /// What the gate and the old voice last said, and what was last told.
+#[derive(Default)]
 pub struct OldMute {
-    began_us: u64,
     gate: Option<(u64, Value)>,
     voice: Option<(u64, Value)>,
     told: Option<(u64, Value)>,
@@ -31,16 +28,6 @@ pub struct OldMute {
 }
 
 impl OldMute {
-    pub fn new(now_us: u64) -> Self {
-        Self {
-            began_us: now_us,
-            gate: None,
-            voice: None,
-            told: None,
-            sequence: 0,
-        }
-    }
-
     pub fn gate_said(&mut self, at_us: u64, said: Value) {
         self.gate = Some((at_us, said));
     }
@@ -49,29 +36,28 @@ impl OldMute {
         self.voice = Some((at_us, said));
     }
 
-    /// The word at `now_us`, none while the gate's first is still waited for.
-    fn word(&self, now_us: u64) -> Option<Value> {
+    /// The word at `now_us`.
+    fn word(&self, now_us: u64) -> Value {
         let fresh = |word: &Option<(u64, Value)>| {
             word.as_ref()
                 .filter(|(at_us, _)| now_us.saturating_sub(*at_us) < MUTE_LAPSE_US)
                 .map(|(_, said)| said.clone())
         };
-        let Some(gate) = fresh(&self.gate) else {
-            let waited = now_us.saturating_sub(self.began_us) >= FIRST_WORD_US;
-            return (waited || self.gate.is_some()).then(|| json!({"muted": true}));
-        };
-        Some(match gate["muted"].as_bool() {
+        let shut = fresh(&self.voice).filter(|voice| voice["muted"] == true);
+        let gate = fresh(&self.gate);
+        match gate.as_ref().and_then(|gate| gate["muted"].as_bool()) {
+            Some(false) => shut.or(gate),
             Some(true) => gate,
-            Some(false) => fresh(&self.voice)
-                .filter(|voice| voice["muted"] == true)
-                .unwrap_or(gate),
-            None => json!({"muted": true}),
-        })
+            // Silent, or a word of it that can't be read: muted, and why if
+            // the old voice says so.
+            None => shut.or_else(|| Some(json!({"muted": true}))),
+        }
+        .unwrap_or_else(|| json!({"muted": true}))
     }
 
     /// The message to tell now: on a change, and once a second.
     pub fn tells(&mut self, now_us: u64, unix_ms: u64) -> Option<Message> {
-        let word = self.word(now_us)?;
+        let word = self.word(now_us);
         if let Some((at_us, told)) = &self.told
             && *told == word
             && now_us.saturating_sub(*at_us) < AGAIN_US
@@ -166,9 +152,9 @@ fn take(from: VoiceFrom, by: &str, message: &Message, keep: impl FnOnce(u64, Val
     if message.expired || (from == VoiceFrom::Simulator && message.header.source != by) {
         return;
     }
-    if let Ok(said) = message.json() {
-        keep(message.header.at_us, said);
-    }
+    // One that can't be read takes the place of the word before it, so the
+    // gate's shuts.
+    keep(message.header.at_us, message.json().unwrap_or(Value::Null));
 }
 
 #[cfg(test)]
@@ -177,41 +163,66 @@ mod tests {
 
     const AT: u64 = 100_000_000;
 
-    fn said(mute: &OldMute, now_us: u64) -> Value {
-        mute.word(now_us).expect("a word")
+    fn open() -> Value {
+        json!({"muted": false})
+    }
+
+    fn asleep() -> Value {
+        json!({"muted": true, "reason": "sleep", "muted_by": "sleep"})
     }
 
     #[test]
     fn muted_when_either_says_so_and_when_the_gate_says_nothing() {
-        let mut mute = OldMute::new(AT);
-        assert_eq!(mute.word(AT), None, "the gate's first word is waited for");
-        assert_eq!(said(&mute, AT + FIRST_WORD_US), json!({"muted": true}));
-        let asleep = json!({"muted": true, "reason": "sleep", "muted_by": "sleep"});
+        let mut mute = OldMute::default();
+        assert_eq!(mute.word(AT), json!({"muted": true}), "nobody spoke yet");
+        // Before the gate spoke, and the old voice's reason kept.
+        mute.voice_said(AT, asleep());
+        assert_eq!(mute.word(AT), asleep());
         // The old voice's "open" never opens a silent gate.
-        mute.voice_said(AT, json!({"muted": false}));
-        assert_eq!(said(&mute, AT + FIRST_WORD_US), json!({"muted": true}));
-        mute.gate_said(AT, json!({"muted": false}));
-        assert_eq!(said(&mute, AT), json!({"muted": false}));
+        mute.voice_said(AT, open());
+        assert_eq!(mute.word(AT), json!({"muted": true}));
+        mute.gate_said(AT, open());
+        assert_eq!(mute.word(AT), open());
         // A hand the gate missed: the old voice has shut.
-        mute.voice_said(AT, asleep.clone());
-        assert_eq!(said(&mute, AT), asleep);
+        mute.voice_said(AT, asleep());
+        assert_eq!(mute.word(AT), asleep());
         // A computer's mute, which the old voice doesn't follow.
-        mute.voice_said(AT, json!({"muted": false}));
+        mute.voice_said(AT, open());
         mute.gate_said(AT, json!({"muted": true, "control": true}));
-        assert_eq!(said(&mute, AT), json!({"muted": true, "control": true}));
+        assert_eq!(mute.word(AT), json!({"muted": true, "control": true}));
         // A gate that went silent, however open it was.
-        mute.gate_said(AT, json!({"muted": false}));
-        assert_eq!(said(&mute, AT + MUTE_LAPSE_US), json!({"muted": true}));
+        mute.gate_said(AT, open());
+        assert_eq!(mute.word(AT + MUTE_LAPSE_US), json!({"muted": true}));
         // The old voice gone: the gate's word alone.
-        mute.gate_said(AT + MUTE_LAPSE_US, json!({"muted": false}));
-        mute.voice_said(AT, asleep);
-        assert_eq!(said(&mute, AT + MUTE_LAPSE_US), json!({"muted": false}));
+        mute.gate_said(AT + MUTE_LAPSE_US, open());
+        mute.voice_said(AT, asleep());
+        assert_eq!(mute.word(AT + MUTE_LAPSE_US), open());
+    }
+
+    #[test]
+    fn a_gate_word_that_cannot_be_read_shuts_at_once() {
+        let root = std::env::temp_dir().join(format!("om{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let mut gate = bus
+            .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
+            .unwrap();
+        let mut ears = Ears::on(&bus, VoiceFrom::Simulator).unwrap();
+        let mut mute = OldMute::default();
+        gate.publish_json(bus.now().monotonic_us, &open()).unwrap();
+        ears.listen(&mut mute);
+        assert_eq!(mute.word(bus.now().monotonic_us), open());
+        gate.publish_bytes(bus.now().monotonic_us, pai_bus::JSON, b"{not json")
+            .unwrap();
+        ears.listen(&mut mute);
+        assert_eq!(mute.word(bus.now().monotonic_us), json!({"muted": true}));
+        drop(ears);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn a_change_is_told_at_once_and_an_unchanged_word_once_a_second() {
-        let mut mute = OldMute::new(AT);
-        mute.gate_said(AT, json!({"muted": false}));
+        let mut mute = OldMute::default();
+        mute.gate_said(AT, open());
         let first = mute.tells(AT, 1).expect("told");
         assert_eq!(first.header.topic, "voice/mute");
         assert_eq!(first.json().unwrap(), json!({"muted": false}));

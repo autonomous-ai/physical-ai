@@ -551,6 +551,54 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
     assert_eq!(later["lamp_kind"], "unknown", "undeclared");
 }
 
+/// `voice/mute` as a program reads it: the bridge's own word, muted while the
+/// gate says nothing and whenever the old voice says so.
+#[tokio::test]
+async fn a_client_reads_voice_mute_from_the_gate_and_the_old_voice() {
+    use pai_msgs::VoiceMute;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    assert_eq!(
+        client.channel("voice/mute").await["schemaName"],
+        "pai_msgs/VoiceMute"
+    );
+    client.subscribe(1, "voice/mute").await;
+    assert_eq!(
+        client.data(1).await,
+        json!({"muted": true}),
+        "a silent gate"
+    );
+    let declared = VoiceMute::declaration();
+    let mut gate = lamp
+        .bus
+        .publisher_declared(VoiceMute::GATE_TOPIC, &declared, "gate")
+        .unwrap();
+    let mut voice = lamp
+        .bus
+        .publisher_declared(VoiceMute::TOPIC, &declared, "voice")
+        .unwrap();
+    let asleep = json!({"muted": true, "reason": "sleep", "muted_by": "sleep"});
+    // The gate open both times; only the old voice's word differs.
+    for (old, told) in [
+        (json!({"muted": false}), json!({"muted": false})),
+        (asleep.clone(), asleep),
+    ] {
+        let until = Instant::now() + WAIT;
+        let mut seen = json!(null);
+        while seen != told && Instant::now() < until {
+            gate.publish_json(pai_bus::monotonic_us(), &json!({"muted": false}))
+                .unwrap();
+            voice.publish_json(pai_bus::monotonic_us(), &old).unwrap();
+            if let Ok(Event::Data { payload, .. }) =
+                tokio::time::timeout(Duration::from_millis(100), client.next()).await
+            {
+                seen = payload;
+            }
+        }
+        assert_eq!(seen, told);
+    }
+}
+
 /// A client's own channel on `topic`, its id `id`, of `lamp_kind` if given.
 fn advertise(id: u32, topic: &str, kind: Option<&str>) -> Value {
     let mut channel = json!({"id": id, "topic": topic, "encoding": "json", "schemaName": "json"});

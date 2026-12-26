@@ -390,7 +390,7 @@ impl Feeds {
         self.hold(Held::Mute, |told| {
             let mut ears = Ears::on(bus, from)?;
             let bus = bus.clone();
-            let mut mute = OldMute::new(bus.now().monotonic_us);
+            let mut mute = OldMute::default();
             ears.kept(&mut mute);
             if let Some(message) = mute.tells(bus.now().monotonic_us, bus.now().unix_ms) {
                 told.tell(&message);
