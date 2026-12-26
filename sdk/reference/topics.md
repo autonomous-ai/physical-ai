@@ -8267,6 +8267,7 @@ Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 | `forgot_us` | integer (may be absent) | µs | The newest forget that all the answer was told from knows of (contract 0.238). |
 | `looking` | list of object, see [`TalkLook`](#type-talklook) (may be absent) | — | What it looks up on the web for somebody, by the line that asked it, the oldest first (contract 0.315): from the look's start until what came is told, or let go of. |
 | `in_need_us` | integer (may be absent) | µs | Somebody here is in need: when they last said words that may mean they might harm themselves (contract 0.339), for as long as the care hold after them lasts. |
+| `waits_for` | object, see [`TalkWait`](#type-talkwait) (may be absent) | — | What can't go on until somebody does their part: their guess, their answer to a riddle, what it has to know for what they asked (contract 0.388). Absent while the talk waits for nobody. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -8285,7 +8286,11 @@ Example values (made up from the type, not from a lamp):
       "ask": "example"
     }
   ],
-  "in_need_us": 1
+  "in_need_us": 1,
+  "waits_for": {
+    "what": "example",
+    "since_us": 1
+  }
 }
 ```
 
@@ -9527,6 +9532,17 @@ A look on the web that the talk owes somebody the end of.
 | `line` | string | — | — |
 | `since_us` | integer | µs | Since when, on the host's monotonic clock. |
 | `ask` | string (may be absent) | — | The ask of `pai-act` to tell what came, once there is one: by it a mind that starts again finds whether they have heard it. |
+
+<a id="type-talkwait"></a>
+
+### `TalkWait`
+
+What the talk waits for from somebody.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `what` | string | — | In a few words, as they go on from "You are waiting for". |
+| `since_us` | integer | µs | Since when, on the host's monotonic clock. |
 
 <a id="type-talkpiece"></a>
 

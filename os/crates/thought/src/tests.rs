@@ -4988,6 +4988,12 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let (words, withheld) = told(world(looks("l-1"), true), false).await;
     assert!(words.contains(&format!("{answering} {web}")), "{words}");
     assert_eq!(withheld, Some(pai_msgs::memory_record::Withheld::Care));
+    // A game is on, and it is their turn (contract 0.388).
+    let game = json!({"waits_for": {"what": "their next guess", "since_us": 7 * S}});
+    let (game, _) = told(world(game, false), true).await;
+    let their_turn = "You are waiting for their next guess, for 3 s now.\n";
+    assert!(game.contains(their_turn), "{game}");
+    assert!(!words.contains("You are waiting for"), "{words}");
     // Due, it is to come no more, and its voice still has to say it.
     let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
     let (due, _) = told(world(due, false), true).await;
