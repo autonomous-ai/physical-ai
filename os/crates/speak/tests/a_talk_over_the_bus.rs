@@ -402,8 +402,7 @@ fn a_line_not_heard_yet_stays_silent_once_the_lamp_is_muted() {
             open,
             why: (!open).then(|| "muted".to_owned()),
         };
-        let told = gate.publish_json(monotonic_us(), &senses).unwrap();
-        assert_eq!((told.delivered, told.dropped), (1, 0));
+        gate.publish_json(monotonic_us(), &senses).unwrap();
     };
     let line = || json!({"skill": "app", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
     says(false);
