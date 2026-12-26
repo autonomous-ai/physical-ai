@@ -33,8 +33,10 @@ use pai_msgs::{
     VoiceDecision, VoiceLink, VoiceState, VoiceTurn,
 };
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 /// Where the coordinator reads whether to publish. `on` only. The root is
@@ -1325,7 +1327,7 @@ pub struct BusOut {
     /// `voice/sentence`: where each sentence lies in its answer's sound.
     sentence: Publisher,
     /// `voice/now`: the line of a person's the voice answers now.
-    now: Publisher,
+    now: Arc<Mutex<Publisher>>,
     last_now: Option<pai_msgs::VoiceNow>,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
@@ -1403,6 +1405,40 @@ impl Drop for BusOut {
     }
 }
 
+/// `voice/now`'s publisher on `bus`, one for as long as the program runs: by its header's `boot` a
+/// reader knows a voice that began again, and a conversation that begins anew isn't one.
+fn now_on(bus: &Bus) -> io::Result<Arc<Mutex<Publisher>>> {
+    static NOW: Mutex<BTreeMap<PathBuf, Arc<Mutex<Publisher>>>> = Mutex::new(BTreeMap::new());
+    let mut kept = NOW.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(now) = kept.get(bus.root()) {
+        return Ok(now.clone());
+    }
+    let now = Arc::new(Mutex::new(bus.publisher_declared(
+        pai_msgs::VoiceNow::TOPIC,
+        &pai_msgs::VoiceNow::declaration(),
+        SOURCE,
+    )?));
+    kept.insert(bus.root().to_owned(), now.clone());
+    Ok(now)
+}
+
+fn say_now(publisher: &Mutex<Publisher>, now: &pai_msgs::VoiceNow) {
+    let mut publisher = publisher.lock().unwrap_or_else(PoisonError::into_inner);
+    let said = publisher.publish_json(now.at_us, now);
+    crate::bus_out::loud(said, publisher.topic());
+}
+
+/// Says that this voice is there, before it takes its first ask: whoever waits for the end of what
+/// the last one had learns by it that nobody will tell.
+pub fn begins(bus: &Bus) -> io::Result<()> {
+    let nobody = pai_msgs::VoiceNow {
+        answers: None,
+        at_us: pai_ipc::monotonic_us(),
+    };
+    say_now(&*now_on(bus)?, &nobody);
+    Ok(())
+}
+
 impl BusOut {
     /// The publishers, if the environment says `on` and the bus can be
     /// used. A bus that cannot is said once and the voice goes on without.
@@ -1440,11 +1476,7 @@ impl BusOut {
                 &pai_msgs::VoicePhrase::declaration(),
                 SOURCE,
             )?,
-            now: bus.publisher_declared(
-                pai_msgs::VoiceNow::TOPIC,
-                &pai_msgs::VoiceNow::declaration(),
-                SOURCE,
-            )?,
+            now: now_on(bus)?,
             last_now: None,
             replying: None,
             told_cut: None,
@@ -1773,7 +1805,7 @@ impl BusOut {
             answers,
             at_us: now_us,
         };
-        crate::bus_out::loud(self.now.publish_json(now_us, &now), self.now.topic());
+        say_now(&self.now, &now);
         self.last_now = Some(now);
     }
 
@@ -3509,6 +3541,27 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         out.state(Some(RingPhase::Speaking), false, 2);
         out.said(1, "still talking", true, 3);
+    }
+
+    /// Whoever waits for the end of what a voice had knows by `boot` that it is gone. A conversation
+    /// that begins anew is the same voice, and it says that it is there before any asks it.
+    #[test]
+    fn a_conversation_that_begins_anew_is_the_same_voice() {
+        let (bus, root) = bus("same-voice");
+        let mut told = bus
+            .subscribe_typed("voice/now", "a", pai_msgs::VoiceNow::TYPE)
+            .unwrap();
+        let mut boot = || {
+            let said = told.recv(std::time::Duration::from_secs(2)).unwrap();
+            said.expect("it is told").header.boot
+        };
+        begins(&bus).unwrap();
+        let voice = boot();
+        for at_us in [1, 2] {
+            BusOut::on(&bus).unwrap().answers(None, at_us);
+            assert_eq!(boot(), voice);
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// The line answered is told as it changes and once a second, so a
