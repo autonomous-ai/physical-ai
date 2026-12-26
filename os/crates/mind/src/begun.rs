@@ -724,13 +724,8 @@ impl Mind {
                 if !self.asked_them(&work, line_us) {
                     return None;
                 }
-                let whose = crate::owed::answerer(&work, person, || {
-                    if !private {
-                        return None;
-                    }
-                    let by = self.sayer_of(work.cause.as_deref()?)?.face_n?;
-                    (crate::number_of(line.face.as_deref(), Some(world)) == Some(by)).then_some(by)
-                })?;
+                let face = crate::number_of(line.face.as_deref(), Some(world));
+                let whose = crate::owed::answerer(&work, person, face, world, private)?;
                 // The last word of work that ended has a number of its own.
                 let since_us = work.waits_with().unwrap_or(work.line_us);
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
@@ -824,10 +819,33 @@ impl Mind {
             system.push_str(&looked);
         }
         let mut work_to_read = false;
-        if let Some(work) = world.and_then(work::of) {
+        if let Some(world) = world
+            && let Some(mut work) = work::of(world)
+        {
+            let face = crate::number_of(line.face.as_deref(), Some(world));
+            let mut unverified = false;
+            for job in &mut work {
+                if job.waits_with().is_some()
+                    && crate::owed::answerer(
+                        job,
+                        person.as_deref(),
+                        face,
+                        world,
+                        self.senses.private_room(),
+                    )
+                    .is_none()
+                {
+                    job.goal = None;
+                    job.note = None;
+                    unverified = true;
+                }
+            }
             system.push_str("\n\n");
             let answered = left.answered.as_ref();
             system.push_str(&work::told(&work, to, clock::now_us(), answered));
+            if unverified {
+                system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
+            }
             work_to_read = !line.is_note() && work::to_read(&work, to);
         }
         // A program's note can't change one.

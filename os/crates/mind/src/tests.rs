@@ -7204,6 +7204,7 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             if self.1.is_empty() {
                 world["people"][0]["person"] = Value::Null;
             }
+            world["happened"]["task_faces"] = json!({"l-same":1, "l-other":2});
             world["self"]["tasks"] = json!([self.0]);
             Some(world)
         }
@@ -7490,18 +7491,8 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question.clone()))),
             handed.clone(),
         );
-        for (id, n) in [("l-same", 1), ("l-other", 2)] {
-            mind.lines.lock().unwrap().push_back(LineKept {
-                id: id.into(),
-                words: "Answer the mail".into(),
-                by: Sayer {
-                    face_n: Some(n),
-                    ..Default::default()
-                },
-                care: false,
-                at_us: 1,
-            });
-        }
+        // A fresh talker has no local history of the request.
+        assert!(mind.lines.lock().unwrap().is_empty());
         let done = hear(&mind, said_by("l-1", "Yes, send it.", Some(0))).await;
         let asks = handed.asks();
         let to = |yes: bool| json!({"task": 7, "word": 5, "yes": yes});
@@ -7518,6 +7509,10 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let asks_made = 1 + usize::from(judged.is_some()) + compared + usize::from(anew);
         assert_eq!(asked.len(), asks_made);
         let talk = &asked[if anew { 2 + compared } else { 0 }].system;
+        if private && who.is_empty() && judged.is_none() {
+            assert!(talk.contains("cannot identify this speaker"), "{talk}");
+            assert!(!talk.contains("answer Ben's mail"));
+        }
         assert!(talk.contains(told), "{told}: {talk}");
         assert_eq!(talk.contains("answered its question"), brought.is_some());
         if judged.is_some() {
