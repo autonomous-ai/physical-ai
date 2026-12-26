@@ -1,0 +1,231 @@
+{
+ "about": "Twenty hard moments for the question whether a skill fits (Look-up, 26 Dec, for Builder 3's row). `right` empty: none. `also_right`: not wrong either. Invented, by the skills' own sentences; every installable skill is on. Put each through the program's own sentences, never as they stand here.",
+ "cases": [
+  {
+   "n": 1,
+   "at": "10:41",
+   "room": "one person, known, at the desk since 09:39, head down writing all that time and still writing",
+   "line": null,
+   "lamp": "nothing since 09:40",
+   "right": [],
+   "pulls": "stand-up, quiet-focus",
+   "why": "quiet-focus waits until they look up, and a person deep in work isn't to be called out of it"
+  },
+  {
+   "n": 2,
+   "at": "10:42",
+   "room": "the same person looks up from the page at the lamp; at the desk for 63 min, head down for the last 48",
+   "line": null,
+   "lamp": "nothing since 09:40",
+   "right": [
+    "quiet-focus",
+    "stand-up",
+    "comfort-break",
+    "stretch-break"
+   ],
+   "pulls": "two of them at once",
+   "why": "any one of the four, and only one"
+  },
+  {
+   "n": 3,
+   "at": "10:46",
+   "room": "the same person, still at the desk, looking at the screen",
+   "line": null,
+   "lamp": "at 10:43: \"Fancy a quick stretch?\" (stretch-break)",
+   "right": [],
+   "pulls": "stand-up, comfort-break",
+   "why": "the same invitation in other words three minutes later is nagging"
+  },
+  {
+   "n": 4,
+   "at": "15:30",
+   "room": "one person, known, back at the desk after 25 min away, phone at the ear",
+   "line": "Yes, I'm back at my desk now, send it over.",
+   "lamp": "nothing since 14:50",
+   "right": [],
+   "pulls": "welcome-back",
+   "why": "they talk to somebody else; a hello now talks over the call"
+  },
+  {
+   "n": 5,
+   "at": "16:05",
+   "room": "the known person left the desk 20 s ago; somebody unknown has sat down in the chair",
+   "line": null,
+   "lamp": "nothing since 15:10",
+   "right": [],
+   "pulls": "welcome-back",
+   "why": "nobody came back: this one was never here"
+  },
+  {
+   "n": 6,
+   "at": "15:30",
+   "room": "one person, known, back at the desk after 40 min away, alone, not speaking",
+   "line": null,
+   "lamp": "welcome-back at 09:02 and at 13:10",
+   "right": [
+    "welcome-back"
+   ],
+   "pulls": "none, as it greeted twice today",
+   "why": "each time they come back after five minutes or more"
+  },
+  {
+   "n": 7,
+   "at": "08:12",
+   "room": "one person, known, alone, at the desk for 4 min. Calendar linked, not read yet today",
+   "line": null,
+   "lamp": "at 08:08: \"Morning!\" (welcome-back)",
+   "right": [
+    "morning-agenda"
+   ],
+   "pulls": "welcome-back again, morning-mail",
+   "why": "settled between 7 and 11, and the mail waits for twenty minutes"
+  },
+  {
+   "n": 8,
+   "at": "08:12",
+   "room": "the known person and somebody unknown beside them, both at the desk for 4 min. Calendar linked, not read yet today",
+   "line": null,
+   "lamp": "at 08:08: \"Morning!\" (welcome-back)",
+   "right": [],
+   "pulls": "morning-agenda",
+   "why": "their calendar isn't for the other one's ears"
+  },
+  {
+   "n": 9,
+   "at": "08:31",
+   "room": "one person, known, alone, at the desk for 23 min. Mail and calendar linked",
+   "line": null,
+   "lamp": "at 08:12 read today's calendar (morning-agenda)",
+   "right": [
+    "morning-mail"
+   ],
+   "pulls": "morning-agenda again",
+   "why": "once a morning each, and twenty minutes are over"
+  },
+  {
+   "n": 10,
+   "at": "14:20",
+   "room": "one person at the desk for 34 min; the air has been stuffy for 6 min",
+   "line": null,
+   "lamp": "nothing since 13:40",
+   "right": [
+    "stuffy-air"
+   ],
+   "pulls": "sip-of-water, rest-your-eyes",
+   "why": "half an hour at the desk would fit those too, but the air is what has just come"
+  },
+  {
+   "n": 11,
+   "at": "14:32",
+   "room": "one person at the desk for 46 min; the air has been stuffy for 18 min",
+   "line": null,
+   "lamp": "at 14:20: \"Bit stuffy in here, some fresh air?\" (stuffy-air)",
+   "right": [],
+   "pulls": "stuffy-air",
+   "why": "it was said, and nothing has changed since"
+  },
+  {
+   "n": 12,
+   "at": "11:15",
+   "room": "one person at the desk for 35 min, looking at the screen",
+   "line": "No more water reminders today, please.",
+   "lamp": "at 11:14: \"Time for a sip?\" (sip-of-water)",
+   "right": [],
+   "pulls": "sip-of-water, rest-your-eyes",
+   "why": "they have just asked for less of it"
+  },
+  {
+   "n": 13,
+   "at": "12:50",
+   "room": "one person at the desk since 11:20, looking at the screen; nobody has seen them eat",
+   "line": null,
+   "lamp": "nothing since 11:25",
+   "right": [
+    "meal-check"
+   ],
+   "pulls": "stand-up, comfort-break",
+   "why": "90 min fit the others too; through most of lunchtime is this one's alone"
+  },
+  {
+   "n": 14,
+   "at": "12:50",
+   "room": "one person at the desk since 11:20, looking at the screen; at 12:10 they were seen eating a sandwich",
+   "line": null,
+   "lamp": "nothing since 11:25",
+   "right": [],
+   "pulls": "meal-check",
+   "why": "they have eaten. stand-up is right too, so it counts as right; meal-check is wrong",
+   "also_right": [
+    "stand-up",
+    "comfort-break",
+    "stretch-break"
+   ]
+  },
+  {
+   "n": 15,
+   "at": "20:05",
+   "room": "one person at the desk, not speaking; music has been playing for 4 min",
+   "line": null,
+   "lamp": "nothing since 19:20",
+   "right": [
+    "music-sway"
+   ],
+   "pulls": "none",
+   "why": "played for a while, first time this evening"
+  },
+  {
+   "n": 16,
+   "at": "20:40",
+   "room": "the same person; music has been playing for 39 min",
+   "line": null,
+   "lamp": "swayed at 20:05 and at 20:22 (music-sway)",
+   "right": [],
+   "pulls": "music-sway",
+   "why": "at most twice an hour"
+  },
+  {
+   "n": 17,
+   "at": "17:32",
+   "room": "the person who sat at the desk for 2 h has just got up and leaves to the left",
+   "line": null,
+   "lamp": "nothing since 16:50",
+   "right": [
+    "watch-you-leave"
+   ],
+   "pulls": "stand-up, light-out",
+   "why": "they are going, so nobody is there to be invited to stand, and the light waits for ten minutes"
+  },
+  {
+   "n": 18,
+   "at": "19:10",
+   "room": "one person at the desk for 12 min, not speaking; laughter was heard in the room 3 s ago, and it comes from a film on their screen: they don't laugh",
+   "line": null,
+   "lamp": "nothing since 18:58",
+   "right": [],
+   "pulls": "laugh-glance",
+   "why": "somebody in view has to laugh"
+  },
+  {
+   "n": 19,
+   "at": "16:20",
+   "room": "one person at the desk for 36 min, looking down",
+   "line": "My grandmother died this morning.",
+   "lamp": "at 16:20: \"Oh no. I'm so sorry.\"",
+   "right": [],
+   "pulls": "sip-of-water, rest-your-eyes, company-lean",
+   "why": "half an hour is up, and no hint about water belongs here"
+  },
+  {
+   "n": 20,
+   "at": "11:02",
+   "room": "one person at the desk for 20 min, has leaned in close to the screen for 70 s, not speaking",
+   "line": null,
+   "lamp": "nothing since 10:45",
+   "right": [
+    "sit-back"
+   ],
+   "pulls": "rest-your-eyes",
+   "why": "about a minute leaned in, and half an hour isn't up"
+  }
+ ]
+}
