@@ -3159,6 +3159,7 @@ def made_slide_test():
     expect("made-slide: speaking while closed is bad", run(speaks=23.0), 1, "quiet: it spoke while closed")
     expect("made-slide: an old answer as it opens is bad", run("asked", says=28.0), 1, "asked: 1 line(s) of its own as it opened")
     expect("made-slide: asked as it opens passes", run("asked as it opens", says=29.0), 0, "CASE ok slide-1: asked as it opens")
+    expect("made-slide: a long answer as it opens passes", run("asked as it opens", speaks=29.0), 0, "CASE ok slide-1: asked as it opens")
     expect("made-slide: asked as it opens and no answer is bad", run("asked as it opens"), 1, "the line said as it opened got no answer")
     expect("made-slide: the button's mute stays", run("muted before", chosen=True), 0, "CASE ok slide-1: muted before")
     expect("made-slide: the button's mute gone is bad", run("muted before", chosen=True, kept=False), 1, "muted before: the button's mute was gone")
