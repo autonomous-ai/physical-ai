@@ -59,6 +59,7 @@ fn hold(scope: &str) -> GateHold {
     GateHold {
         scopes: vec![scope.into()],
         why: Some("asleep".into()),
+        word_us: None,
     }
 }
 

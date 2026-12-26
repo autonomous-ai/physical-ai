@@ -329,7 +329,8 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 Một câu có nói với đèn hay không là một câu hỏi ngắn riêng cho mô hình của dòng suy nghĩ
 (`mind/src/for_me.rs`, lời hỏi ở `for_me.md`), ở nhiệt độ 0. `pai-mind` hỏi nó về mỗi câu có lời mà không có tên đèn và không có
 bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Nó được cho biết ai đang trong tầm nhìn, người nói quay về đèn
-thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói. Giọng nói được gọi là
+thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói cùng với lời chính đèn đang nói lúc nghe câu ấy
+(`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
 Khi tai đã nói nó chắc bao nhiêu là có người nói (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), sau câu ấy nó
 được bảo điều nào dễ xảy ra hơn, người hay tiếng động như của động cơ đèn, và nó được trả lời thêm `nobody`.

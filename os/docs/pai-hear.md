@@ -21,6 +21,8 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
+| `mic2/over_voice` | `pai-sound` | the sound such a word was heard in, and for nothing else |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
 
 ## What it says
@@ -100,6 +102,12 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 | Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 59 |
 | "Yes", "no", "stop" and "okay" by six voices, begun with its last word: how many of 24 have a line. From 0.1 s after it all have one | 24 | 24 |
 | It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
+
+**A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
+`mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and goes out on `hearing/word`:
+no line begins by it. Beginning lines by that sound isn't the way: it found 3 more of 40 "stop"s at volume 71, and the
+lamp opened 10 lines in five minutes for its own voice, not 5 (26 Dec). It is read so also while a line is open: beside a
+radio that one can go on for minutes.
 
 ## Two microphones
 

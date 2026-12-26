@@ -392,7 +392,8 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 Whether a line was said to the lamp is a short question of its own to the stream's model
 (`mind/src/for_me.rs`, its words in `for_me.md`), at temperature 0. The judge asks it of each line with words that
 no name and no hand called, once the line is over ([call.md](call.md)). It is told who is in view, how the one who spoke stood to the lamp, what
-was said before, the lamp's own words too, and the line. When the start of the line sounded nearly like the
+was said before, the lamp's own words too, and the line, with what the lamp itself was saying as it was heard
+(`voice/saying`, [contract 0.356](contract/0.356.md)). When the start of the line sounded nearly like the
 lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.
 When the stop model heard a stop in the line (`stop/heard`) and its words name none, it is told that the
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written

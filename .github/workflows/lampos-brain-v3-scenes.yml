@@ -252,7 +252,7 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-pause --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "the hold alone: a stop heard in the sound with no word holds the body at once and lifts by itself after 3 s"
+      - name: "the hold alone: a stop heard in the sound holds the body at once, and lifts once the ears say that nobody spoke"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-hold-silent --root "$HOME/.lampsim" --no-build
         continue-on-error: true
@@ -263,6 +263,10 @@ jobs:
       - name: "the hold, then stop: held at once, then stopped, and nothing said for 10 s"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-hold-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "stop, and a new wish 0.6 s later: the wish is answered at once"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-hold-new-wish --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the feeling held: a step's happy shows on expression/state within 1 s and calm ends it after 20 s"
         if: matrix.part == 2 && (success() || failure())
