@@ -383,18 +383,6 @@ pub struct WorldAir {
     pub inside_warm_lamp_base_humidity_percent: Option<f32>,
 }
 
-impl WorldAir {
-    /// Keep `feel` on the wire for existing readers. Both models need to know that
-    /// it describes stuffiness alone, even when there is a lot of dust.
-    pub fn for_model(air: Option<&mut serde_json::Value>) {
-        if let Some(serde_json::Value::Object(fields)) = air
-            && let Some(feel) = fields.remove("feel")
-        {
-            fields.insert("stuffiness_from_co2".into(), feel);
-        }
-    }
-}
-
 /// A hold in force, as `gate/hold` and the actors say it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHold {

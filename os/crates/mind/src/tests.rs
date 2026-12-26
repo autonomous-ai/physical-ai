@@ -15760,13 +15760,18 @@ async fn words_of_harm_on_a_line_read_again_are_answered_once() {
 }
 
 #[test]
-fn air_in_the_talk_separates_dust_from_stuffiness() {
-    let world =
-        json!({"air":{"feel":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"}});
+fn air_in_the_talk_separates_the_warm_base_from_the_room() {
+    let world = json!({"air":{
+        "feel":"fresh", "co2_ppm":560, "pm2_5_ug_m3":88.0, "dust":"a_bit_dusty",
+        "inside_warm_lamp_base_celsius":37.0, "inside_warm_lamp_base_humidity_percent":28.0
+    }});
     assert_eq!(
-        told_world(&world)["air"],
+        told_world(&world),
         json!({
-            "stuffiness_from_co2":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"
+            "air":{"co2_ppm":560, "stuffiness_from_co2":"not_stuffy",
+                   "pm2_5_ug_m3":88.0, "dust":"a_bit_dusty",
+                   "room_temperature":"unknown", "room_humidity":"unknown"},
+            "inside_warm_lamp_base":{"temperature_celsius":37.0,"relative_humidity_percent":28.0}
         })
     );
     assert_eq!(world["air"]["feel"], "fresh");

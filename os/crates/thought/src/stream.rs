@@ -3236,7 +3236,7 @@ pub fn picture(world: &Value) -> String {
             picture.insert(field.to_owned(), value.clone());
         }
     }
-    pai_msgs::WorldAir::for_model(picture.get_mut("air"));
+    pai_mind::now::air_for_model(&mut picture);
     // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
     // town's for all that share its clock and was taken for the lamp's own (26 Dec).
     if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {

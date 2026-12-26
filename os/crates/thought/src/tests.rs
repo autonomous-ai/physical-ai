@@ -6176,15 +6176,20 @@ fn the_view_says_whether_somebody_is_turned_to_the_lamp() {
 }
 
 #[test]
-fn air_in_the_picture_separates_dust_from_stuffiness() {
-    let world =
-        json!({"air":{"feel":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"}});
+fn air_in_the_picture_keeps_carbon_dioxide_and_base_readings_distinct() {
+    let world = json!({"air":{"feel":"stuffy", "co2_ppm":1350,
+                              "inside_warm_lamp_base_humidity_percent":28.0}});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(
         told["air"],
         json!({
-            "stuffiness_from_co2":"fresh","co2_ppm":530,"pm2_5_ug_m3":92.5,"dust":"a_bit_dusty"
+            "stuffiness_from_co2":"stuffy", "co2_ppm":1350,
+            "room_temperature":"unknown", "room_humidity":"unknown"
         })
+    );
+    assert_eq!(
+        told["inside_warm_lamp_base"],
+        json!({"relative_humidity_percent":28.0})
     );
 }
 
