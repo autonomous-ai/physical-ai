@@ -692,7 +692,7 @@ def wishes20(seed):
         ask(22,key,"make_skill","My agent is writing it.",wish=wish)
         turns.append(dict(when="is now on",say="Your new skill is on."))
     ask(40,label+".","start_skill",skill=name,task=label+".")
-    ask(54,"turn it off.","turn_skills",skills=[name],to="off")
+    ask(54,"turn that skill off.","turn_skills",skills=[name],to="off")
     ask(68,"remove it.","remove_skill",f"Delete {label} for good?",skill=name)
     speak(82,"yes, delete it.")
     turns.extend([dict(when="yes, delete it",calls=[dict(name="remove_skill",arguments=dict(skill=name,yes=True))]),
