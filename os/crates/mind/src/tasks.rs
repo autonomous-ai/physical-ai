@@ -21,7 +21,17 @@ pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it i
                               came of it.";
 /// What it is told of work `pai-tasks` hasn't answered for yet.
 pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
-                              has, it is among the work you are told of.";
+                              has, it is among the work you are told of; if it can't, you are told \
+                              that too.";
+/// Why nothing was started: such work is going already. The model is given it.
+pub const UNDER_WAY: &str = "already_under_way";
+/// What the talk is told then. Whether they want it a second time, or mean other work, is the
+/// model's to say, and it says it by asking again ([`BESIDE`]).
+pub const WORK_UNDER_WAY: &str = "Nothing new was started: this is going already. If it is what they \
+                                  mean, tell them how it stands. If they want it once more, or this \
+                                  is other work, call again with `beside` true.";
+/// The argument by which work is started beside what is going.
+pub const BESIDE: &str = "beside";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
@@ -92,6 +102,11 @@ pub fn changes_skill(name: &str) -> bool {
     matches!(name, MAKE_SKILL | REMOVE_SKILL)
 }
 
+fn beside() -> Value {
+    json!({"type": "boolean", "description": "Only after you were told that work is going already, \
+        and they want this as well. Leave it out otherwise."})
+}
+
 /// The task functions the model is offered, with the voice's names and wire.
 pub fn tools() -> Vec<Value> {
     vec![
@@ -116,7 +131,8 @@ pub fn tools() -> Vec<Value> {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
                 "on": {"type": "string", "description": "Only when they said where this work is to be \
                     done: \"robot\" for yourself, or a computer as your status names it \
-                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."}},
+                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."},
+                BESIDE: beside()},
                 "required": ["task"]}),
         ),
         function(
@@ -192,7 +208,8 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
             json!({"type": "object", "properties": {
                 "skill": {"type": "string", "enum": names},
                 "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words."}},
+                    "description": "What they asked for, whole, in their words."},
+                BESIDE: beside()},
                 "required": ["skill", "task"]}),
         )
     })
@@ -264,6 +281,15 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: a
     /// `skill`, or with none any other.
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String>;
+    /// The asks that came to [`Start::Asked`] and of which `pai-tasks` has said nothing yet.
+    fn unanswered(&self) -> Vec<TasksRequest> {
+        Vec::new()
+    }
+    /// Those of them it has refused since, each once and with why. One that was lost is asked again
+    /// under its number, and one from before `forgot_us` is let go.
+    fn refused_since(&self, _forgot_us: u64) -> Vec<(TasksRequest, String)> {
+        Vec::new()
+    }
     fn change_skill(&self, _ask: &TaskAsk, _what: &str, _work: &str) -> Result<Value, String> {
         Err("unavailable".to_owned())
     }
@@ -289,6 +315,20 @@ pub fn short_code(code: &str) -> String {
     }
 }
 
+/// `asked`, of which `pai-tasks` has said nothing yet, in words: its own only to whoever asked (`to`).
+pub fn not_known_yet(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u64) -> String {
+    let theirs = match to {
+        crate::timers::To::Room => true,
+        crate::timers::To::One(person) => person.is_some() && asked.person.as_deref() == person,
+    };
+    let what = match theirs {
+        true => json!(asked.words).to_string(),
+        false => "work somebody asked for, whose words are theirs alone".to_owned(),
+    };
+    let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
+    format!("- {what}, asked for {ago}: your agent hasn't said yet that it began")
+}
+
 /// The longest one ask about work is waited for: a copy of `pai-act`'s `tasks::TASK_LIMIT`.
 const TASK_LIMIT: Duration = Duration::from_millis(3_500);
 
@@ -300,6 +340,8 @@ pub struct ActTasks {
     outcomes: Arc<crate::outcomes::Kept>,
     /// `tasks/request`, kept from the first start on.
     starts: Mutex<Option<pai_bus::Publisher>>,
+    /// The asks the talk told as asked ([`Start::Asked`]), until what came of them is known.
+    asked: Mutex<Vec<TasksRequest>>,
 }
 
 impl ActTasks {
@@ -308,6 +350,7 @@ impl ActTasks {
             bus,
             outcomes,
             starts: Mutex::new(None),
+            asked: Mutex::default(),
         }
     }
 
@@ -426,18 +469,19 @@ impl Tasks for ActTasks {
 
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
+        let mut request = TasksRequest {
+            id: ask.id.clone(),
+            at_us: 0,
+            from: ActFrom::Talk,
+            skill: skill.map(str::to_owned),
+            on: ask.on.clone(),
+            words: task.to_owned(),
+            cause: ask.cause.clone(),
+            line_us: ask.line_us,
+            person: ask.person.clone(),
+        };
         loop {
-            let request = TasksRequest {
-                id: ask.id.clone(),
-                at_us: crate::clock::now_us().max(1),
-                from: ActFrom::Talk,
-                skill: skill.map(str::to_owned),
-                on: ask.on.clone(),
-                words: task.to_owned(),
-                cause: ask.cause.clone(),
-                line_us: ask.line_us,
-                person: ask.person.clone(),
-            };
+            request.at_us = crate::clock::now_us().max(1);
             match self.send(&request) {
                 Ok(true) => {}
                 Ok(false) => return Err("not_there".to_owned()),
@@ -451,9 +495,58 @@ impl Tasks for ActTasks {
                 Some(Began::Not(why)) => return Err(why),
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
-                None => return Ok(Start::Asked),
+                None => {
+                    if let Ok(mut asked) = self.asked.lock() {
+                        asked.push(request);
+                    }
+                    return Ok(Start::Asked);
+                }
             }
         }
+    }
+
+    fn unanswered(&self) -> Vec<TasksRequest> {
+        let asked = self.asked.lock().map(|asked| asked.clone());
+        let mut asked = asked.unwrap_or_default();
+        asked.retain(|request| !self.outcomes.has(&request.id));
+        asked
+    }
+
+    fn refused_since(&self, forgot_us: u64) -> Vec<(TasksRequest, String)> {
+        let mut refused = Vec::new();
+        let Ok(mut asked) = self.asked.lock() else {
+            return refused;
+        };
+        asked.retain_mut(|request| {
+            // Work `pai-tasks` has is told of from there, its end too.
+            if request.at_us <= forgot_us || self.outcomes.has(&request.id) {
+                return false;
+            }
+            match self
+                .outcomes
+                .began(&request.id, request.at_us, Instant::now())
+            {
+                Some(Began::Begun(_)) => return false,
+                Some(Began::Not(why)) => {
+                    refused.push((request.clone(), why));
+                    return false;
+                }
+                Some(Began::Lost) => {
+                    let at_us = crate::clock::now_us().max(1);
+                    let again = TasksRequest {
+                        at_us,
+                        ..request.clone()
+                    };
+                    // Nobody there to take it: it stays lost, and is asked at the next look.
+                    if self.send(&again).unwrap_or_default() {
+                        *request = again;
+                    }
+                }
+                None => {}
+            }
+            true
+        });
+        refused
     }
 
     fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {

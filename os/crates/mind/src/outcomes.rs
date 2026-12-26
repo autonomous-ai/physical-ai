@@ -116,6 +116,13 @@ impl Kept {
         })
     }
 
+    /// Whether `pai-tasks` has the work asked for as `ask`, begun or not: then `tasks/progress` tells
+    /// what becomes of it.
+    pub fn has(&self, ask: &str) -> bool {
+        let said = self.said.lock();
+        said.is_ok_and(|said| said.works.iter().any(|(work, ..)| work == ask))
+    }
+
     fn wait_for<T>(&self, until: Instant, found: impl Fn(&Said) -> Option<T>) -> Option<T> {
         let mut said = self.said.lock().ok()?;
         loop {

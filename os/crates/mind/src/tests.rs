@@ -6840,7 +6840,122 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         works(first.at_us + 1, begun("d-3-a1", "office"));
         assert_eq!(lost.join().unwrap(), there("office"));
     });
-    assert_eq!(start("d-4-a1", Some("office")), Ok(Start::Asked));
+    // Told as asked, it is owed its end: refused since, that is known once and with why.
+    let late = |forgot_us| tasks::Tasks::refused_since(&act, forgot_us);
+    let unanswered = || tasks::Tasks::unanswered(&act).len();
+    let refuse = |id: &str| {
+        let end: RobotOutcome = serde_json::from_value(json!({"ask": id, "who": "tasks",
+            "what": "run", "outcome": "dropped", "why": "folder_missing", "at_us": 9, "took_ms": 1}))
+        .unwrap();
+        kept.keep(end);
+    };
+    let asked: Vec<TasksRequest> = std::thread::scope(|scope| {
+        let each = ["d-4-a1", "d-5-a1", "d-6-a1"].map(|id| {
+            let asking = scope.spawn(move || start(id, Some("office")));
+            (asking, seen())
+        });
+        let asked = each.map(|(asking, seen)| {
+            assert_eq!(asking.join().unwrap(), Ok(Start::Asked));
+            seen
+        });
+        asked.into()
+    });
+    let [forgotten, refused, lost] = asked.as_slice() else {
+        panic!("{asked:?}")
+    };
+    assert_eq!((late(0).len(), unanswered()), (0, 3));
+    refuse(&forgotten.id);
+    refuse(&refused.id);
+    // What was asked before they had everything forgotten is let go.
+    let told = late(forgotten.at_us);
+    let [(asked, why)] = told.as_slice() else {
+        panic!("{told:?}")
+    };
+    assert_eq!((&asked.id, why.as_str()), (&refused.id, "folder_missing"));
+    assert_eq!((late(0).len(), unanswered()), (0, 1));
+    // Lost with the pai-tasks that had it, it is asked again under its number, once for each time.
+    works(lost.at_us + 1, json!([]));
+    assert!(late(0).is_empty() && late(0).is_empty());
+    let again = seen();
+    assert_eq!((&again.id, &again.words), (&lost.id, &lost.words));
+    assert!(again.at_us > lost.at_us);
+    // Work pai-tasks has is told of from there.
+    works(lost.at_us + 1, begun(&lost.id, "office"));
+    refuse(&lost.id);
+    assert_eq!((unanswered(), late(0).len()), (0, 0));
+}
+
+/// "Start it again" while it is going: nothing is started, and the model is told what is going, its
+/// number and since when. It starts a second one only by saying that it goes beside the first. Work
+/// this very answer has stopped, another skill's and another person's hold nothing up.
+#[tokio::test]
+async fn work_like_what_is_going_is_started_only_beside_it() {
+    const BEN: &str = "p-00000000000000bb";
+    let work = "Mail the club that I'm coming";
+    let ask = |beside: Value| {
+        let args = json!({"task": work, "beside": beside});
+        Turn::says(&[]).calling(START_TASK, args)
+    };
+    let going = |more: Value| {
+        let mut one =
+            json!({"id": 7, "status": "started", "line_us": 1, "cause": "l-1", "goal": work});
+        let more = more.as_object().unwrap().clone();
+        one.as_object_mut().unwrap().extend(more);
+        one
+    };
+    let stop = Turn::says(&[]).calling(STOP_TASK, json!({"task": 7}));
+    let answer = || Turn::says(&["Okay."]);
+    let held = |more: Value| (going(more), vec![ask(Value::Null), answer()], false);
+    let begun = |more: Value| (going(more), vec![ask(Value::Null), answer()], true);
+    for (one, turns, starts) in [
+        held(json!({})),
+        held(json!({"waits_for": "turn"})),
+        begun(json!({"status": "done"})),
+        begun(json!({"skill": "find"})),
+        begun(json!({"cause": "l-2"})),
+        (going(json!({})), vec![ask(json!(true)), answer()], true),
+        (
+            going(json!({})),
+            vec![stop, ask(Value::Null), answer()],
+            true,
+        ),
+    ] {
+        let model = Scripted::new(turns);
+        let mut world = standing();
+        world["self"]["tasks"] = json!([one]);
+        let senses = Given {
+            world: Some(world),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let (said, _) = hear(&mind, said_by("l-2", "Start it again", Some(1))).await;
+        let started = handed.asks().iter().any(|(verb, ..)| *verb == "start");
+        assert_eq!(started, starts, "{one}");
+        if !starts {
+            assert_eq!(said.acts, [task("run", tasks::UNDER_WAY)]);
+            let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
+            assert!(told.contains("(number 7), asked for"), "{told}");
+            assert!(
+                !told.contains("club"),
+                "whose it is nobody can tell: {told}"
+            );
+        }
+    }
+    let of = |person: Option<&str>| {
+        let one: pai_msgs::TaskWork =
+            serde_json::from_value(going(json!({"person": person}))).unwrap();
+        crate::work::under_way(&[one], None, Some("l-2"), Some(BEN)).count()
+    };
+    assert_eq!((of(Some(BEN)), of(None)), (1, 1));
+    assert_eq!(of(Some("p-00000000000000aa")), 0);
 }
 
 /// A start with no work in it asks nothing of pai-tasks; the model is told `no_task`.

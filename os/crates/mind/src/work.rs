@@ -38,13 +38,39 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
          stands now:",
     );
     for one in work {
-        let theirs = match to {
-            To::Room => true,
-            To::One(person) => person.is_some() && one.person.as_deref() == person,
-        };
-        told.push_str(&line(one, theirs, now_us));
+        told.push('\n');
+        told.push_str(&each(one, to, now_us));
     }
     told
+}
+
+/// How one work stands, with its words if they are for whoever is told (`to`).
+pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
+    let theirs = match to {
+        To::Room => true,
+        To::One(person) => person.is_some() && work.person.as_deref() == person,
+    };
+    line(work, theirs, now_us)
+}
+
+/// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
+pub fn another_person(whose: Option<&str>, who: Option<&str>) -> bool {
+    whose.zip(who).is_some_and(|(whose, who)| whose != who)
+}
+
+/// The work that is going as a person asks for more (`cause`, their line): of that `skill`, or with none the
+/// agent's other work. Not what the same line asked for, nor another known person's.
+pub fn under_way<'a>(
+    work: &'a [TaskWork],
+    skill: Option<&str>,
+    cause: Option<&str>,
+    person: Option<&str>,
+) -> impl Iterator<Item = &'a TaskWork> {
+    work.iter().filter(move |one| {
+        let another = another_person(one.person.as_deref(), person);
+        let same_line = cause.is_some() && one.cause.as_deref() == cause;
+        one.status == WorkStatus::Started && one.skill.as_deref() == skill && !another && !same_line
+    })
 }
 
 fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
@@ -77,7 +103,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
     let note = note.or_else(|| quoted(&why));
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
     format!(
-        "\n- {whose} (number {}), asked for {since}: {stands}{note}",
+        "- {whose} (number {}), asked for {since}: {stands}{note}",
         work.id
     )
 }

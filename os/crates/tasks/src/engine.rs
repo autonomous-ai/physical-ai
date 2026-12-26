@@ -5001,13 +5001,13 @@ fn same_request(kept: &Request, request: &Request) -> bool {
         _ => kept == request,
     }
 }
-/// Whether `task` is the work a start asked for.
 /// Whether `task` was asked for by one message ([`Request::Start`]), whose id is its number: not
 /// offered first and begun on a yes, as the old voice does.
 fn by_one_message(task: &Task) -> bool {
     let ask = task.asked.as_ref().and_then(|asked| asked.ask.as_ref());
     ask == Some(&task.prepare_request_id)
 }
+/// Whether `task` is the work a start asked for.
 fn is_start(task: &Task, start: &Request) -> bool {
     let Request::Start {
         skill,

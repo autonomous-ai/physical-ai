@@ -1909,6 +1909,7 @@ impl Mind {
             reads: None,
             started: asked,
             which: None,
+            stopped: Vec::new(),
             to_forget: None,
             may_forget: None,
             person: None,
@@ -3007,7 +3008,7 @@ impl Mind {
     /// other acts' do.
     async fn task_call(
         &self,
-        tasks: &Arc<dyn Tasks>,
+        tasks_of: &Arc<dyn Tasks>,
         call: &Call,
         id: String,
         line: &Line,
@@ -3029,7 +3030,7 @@ impl Mind {
                 until_us: now.saturating_add(acts::CLAIM_US),
             },
         };
-        let tasks = tasks.clone();
+        let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
             let work = if call.name == tasks::MAKE_SKILL {
                 call.args["wish"].as_str().unwrap_or_default().trim()
@@ -3140,6 +3141,9 @@ impl Mind {
             let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
             let (setting, told) = match stopped {
                 Ok(Ok(result)) => {
+                    if result["stop"] == "stopped" {
+                        answer.stopped.push(task);
+                    }
                     let mut told = serde_json::json!({"ok": true});
                     for key in ["stop", "asked_by", "work"] {
                         if let Some(said) = result.get(key) {
@@ -3186,6 +3190,14 @@ impl Mind {
                 return (None, told);
             }
         }
+        if call.args[tasks::BESIDE] != true
+            && let Some(going) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
+        {
+            let told = serde_json::json!({"ok": false, "why": tasks::UNDER_WAY, "going": going,
+                "now": tasks::WORK_UNDER_WAY});
+            let not = Some(tasks::UNDER_WAY.to_owned());
+            return (Some(Act::new("tasks", "run", not)), told);
+        }
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
         let (setting, told) = match started {
             Ok(tasks::Start::Asked) => (
@@ -3211,6 +3223,40 @@ impl Mind {
             }
         };
         (Some(Act::new("tasks", "run", Some(setting))), told)
+    }
+
+    /// The work that is going as `ask` asks for more like it, in words; none when there is none. A second
+    /// one beside it may send a mail twice, so whether they want that is the model's to say first.
+    fn under_way(
+        &self,
+        tasks: &dyn Tasks,
+        skill: Option<&str>,
+        ask: &TaskAsk,
+        answer: &Answer,
+    ) -> Option<Vec<String>> {
+        let person = ask.person.as_deref();
+        let to = match self.senses.private_room() {
+            true => timers::To::Room,
+            false => timers::To::One(person),
+        };
+        let mut works = (self.senses.world().as_ref().and_then(work::of)).unwrap_or_default();
+        works.retain(|one| {
+            !answer
+                .stopped
+                .iter()
+                .any(|id| id.is_none_or(|id| id == one.id))
+        });
+        let going = work::under_way(&works, skill, ask.cause.as_deref(), person);
+        let now_us = clock::now_us();
+        let mut going: Vec<_> = going.map(|one| work::each(one, to, now_us)).collect();
+        // Asked for, and pai-tasks has said nothing of it yet: it is going for all anybody knows.
+        let unanswered = tasks.unanswered().into_iter().filter(|one| {
+            one.skill.as_deref() == skill
+                && one.cause != ask.cause
+                && !work::another_person(one.person.as_deref(), person)
+        });
+        going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));
+        (!going.is_empty()).then_some(going)
     }
 
     async fn skills(&self) -> Value {
@@ -3603,6 +3649,9 @@ struct Answer {
     started: std::time::Instant,
     /// The work going, when a stop in this answer has to be told which.
     which: Option<tasks::AskedWhich>,
+    /// The work this answer has stopped, by its number; none for the only one that was going. The world
+    /// view may still have it as going.
+    stopped: Vec<Option<u64>>,
     /// Who is asked in this answer whether everything about them is to be forgotten.
     to_forget: Option<forget_me::Asked>,
     /// Who was asked it before this line, which may be their yes.
