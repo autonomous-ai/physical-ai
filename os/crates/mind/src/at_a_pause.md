@@ -1,6 +1,4 @@
-A person in a room said something and has been silent since. You see the words heard so far, written down by speech to text: small words may be misheard or added, and the marks say nothing.
-What would a good friend who heard this do now? People take their time to find a word, but the longer it is silent, the more likely they are looking at you and waiting.
-answer: what they said can be answered as it stands, even if a word of it is odd.
-ask: it can't be answered yet, and they have stopped: help them along with a short question.
-wait: they are still in the middle of saying it.
-Answer with one word: answer, ask or wait.
+A person in a room has just paused. You see the words heard so far, written down by speech to text: small words may be misheard, and it puts a full stop or a question mark after nearly everything, so the marks say nothing.
+Has the person said what they wanted to say, or are they stopping to think in the middle of it? A short answer or a single word can be whole. If the sentence needs more to mean anything, or trails off, they are in the middle.
+If you said middle before and it stayed silent, you are told so. People take their time to find a word, but nobody looks for one for ever.
+Answer with one word: done or middle.

@@ -234,6 +234,7 @@ enum Told {
     Finished {
         line: String,
         until_us: u64,
+        quiet: Duration,
         finished: Finished,
     },
 }
@@ -442,9 +443,10 @@ impl Asking {
         let (model, told) = (Arc::clone(&self.model), told.clone());
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
+        let waited = pause.waited.clone();
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let said = for_me::finished(&*model, &heard, quiet).await;
+            let said = for_me::finished(&*model, &heard, &waited, quiet).await;
             let took = began.elapsed().as_millis();
             let finished = match said {
                 Ok(true) => Finished::Yes,
@@ -461,6 +463,7 @@ impl Asking {
             let _ = told.send(Told::Finished {
                 line,
                 until_us,
+                quiet,
                 finished,
             });
         });
@@ -746,11 +749,12 @@ pub fn serve(
                 Told::Finished {
                     line,
                     until_us,
+                    quiet,
                     finished,
                 } => {
                     in_reach = finished != Finished::NotKnown;
                     let now_us = clock_now();
-                    let said = call.finished(&line, until_us, finished, now_us);
+                    let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(said) = said {
                         let _ = pauses.publish_json(now_us, &said);
                     }
@@ -828,7 +832,7 @@ pub fn serve(
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
             let talk = (call.if_for_me(&line.line, now_us))
-                .filter(|_| !pause.waited)
+                .filter(|_| pause.waited.is_empty())
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
             if pause.to_whom
                 && !asks(&|asking| {
@@ -852,7 +856,8 @@ pub fn serve(
             // The voice waits for what is said of a pause. A model that gave no answer the last time
             // is asked all the same, and what it says still counts.
             let said = if !asked {
-                call.finished(&line.line, until_us, Finished::NotKnown, now_us)
+                let (quiet, nobody) = (Duration::ZERO, Finished::NotKnown);
+                call.finished(&line.line, until_us, quiet, nobody, now_us)
             } else if !in_reach {
                 call.no_answer_yet(&line.line, until_us, now_us)
             } else {

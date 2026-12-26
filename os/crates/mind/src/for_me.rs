@@ -31,8 +31,11 @@ const OR_NOBODY: [(&str, &str); 2] = [
     ),
 ];
 
-/// The question at a pause, the same however long it lasts (the PM's words and count, #12964, 26 Dec).
+/// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
+/// Asked instead once the model has said that they hadn't finished and it stayed silent: whether to go on waiting, or to
+/// say something now (core-loop-m2's words and count, #12964, 26 Dec).
+pub const AT_A_LONGER_PAUSE: &str = include_str!("at_a_longer_pause.md");
 
 /// What stands for words of the lamp's that the list doesn't tell.
 const UNTOLD: &str = "(your words aren't told here)";
@@ -349,35 +352,25 @@ pub fn told(heard: &Heard) -> String {
     text
 }
 
-/// The same at a pause, with how long it has been silent. Of what was said before, the last thing somebody said and the
-/// lamp's answer to it: with all of it, the longer the talk was, the more often the model went on waiting for somebody who
-/// had finished. And never that it was asked before: told that it had waited, it waited on (the second trial, 26 Dec: "Hey
-/// Lamp, what's seven times eight?" stood for 24 s).
-pub fn told_at_a_pause(heard: &Heard, quiet: Duration) -> String {
-    let mut heard = heard.clone();
-    heard
-        .before
-        .sort_by_key(|said| std::cmp::Reverse(said.ago_s));
-    let theirs = heard.before.iter().rposition(|said| said.who != Who::Lamp);
-    heard.before.drain(..theirs.unwrap_or(0));
-    let mut text = told(&heard);
-    let _ = write!(text, "\nThen silence, {:.1} s by now.", quiet.as_secs_f32());
-    if let Some(sure) = heard.person_sure {
-        let _ = write!(text, "\n{}", by_the_sound(sure));
+/// The same at a pause, and, once the model has waited, each time it did and how long the silence is
+/// now. A length alone moved its answer little, and told at the first ask it made whole sentences
+/// look cut (hear-m2, #12964, 25 Dec).
+pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
+    let mut text = told(heard);
+    if waited.is_empty() {
+        return text;
     }
+    text.push_str("\nThen silence.");
+    for quiet in waited {
+        let quiet = quiet.as_secs_f32();
+        let _ = write!(
+            text,
+            " After {quiet:.1} s you said middle, and it stayed silent."
+        );
+    }
+    let quiet = quiet.as_secs_f32();
+    let _ = write!(text, " That is {quiet:.1} s of silence now.");
     text
-}
-
-/// What the ears made of its sound, as what is likelier.
-fn by_the_sound(sure: u8) -> String {
-    let nobody = 100_u8.saturating_sub(sure);
-    if nobody > sure {
-        format!(
-            "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
-        )
-    } else {
-        format!("By the sound alone you are {sure} of 100 sure that a person spoke just now.")
-    }
 }
 
 /// The whole ask.
@@ -391,8 +384,15 @@ pub fn ask_of(heard: &Heard) -> Ask {
         .fold(question.to_owned(), |question, (as_ever, now)| {
             question.replace(as_ever, now)
         });
+    let nobody = 100_u8.saturating_sub(sure);
     // What is likelier is told, and the model still decides.
-    let sound = by_the_sound(sure);
+    let sound = if nobody > sure {
+        format!(
+            "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
+        )
+    } else {
+        format!("By the sound alone you are {sure} of 100 sure that a person spoke just now.")
+    };
     Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
 }
 
@@ -435,14 +435,25 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
-/// Asks, of a line whose speaker has said nothing for `quiet`, whether to say something now: they have finished, or have
-/// stopped in the middle of it and could do with a word. Which of the two, the talk sees by the words.
-pub async fn finished(model: &dyn Model, heard: &Heard, quiet: Duration) -> Result<bool, NoAnswer> {
-    let told = told_at_a_pause(heard, quiet);
-    let ask = Ask::line(AT_A_PAUSE.trim_end(), &told, Vec::new());
+/// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
+/// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
+/// `waited`: how long it had been each time the model said that they hadn't finished.
+pub async fn finished(
+    model: &dyn Model,
+    heard: &Heard,
+    waited: &[Duration],
+    quiet: Duration,
+) -> Result<bool, NoAnswer> {
+    let told = told_at_a_pause(heard, waited, quiet);
+    let (question, yes, no) = if waited.is_empty() {
+        (AT_A_PAUSE, &["done"][..], "middle")
+    } else {
+        (AT_A_LONGER_PAUSE, &["done", "ask"][..], "wait")
+    };
+    let ask = Ask::line(question.trim_end(), &told, Vec::new());
     match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
-        "answer" | "ask" => Ok(true),
-        "wait" => Ok(false),
+        word if yes.contains(&word) => Ok(true),
+        word if word == no => Ok(false),
         _ => Err(NoAnswer("another word".into())),
     }
 }
@@ -912,58 +923,33 @@ mod tests {
 
     #[tokio::test]
     async fn at_a_pause_it_is_asked_whether_they_have_finished_and_told_the_quiet() {
-        let quiet = Duration::from_millis(1_900);
-        for (pieces, answer) in [
-            (&["answer"][..], Ok(true)),
-            (&["Ask", "."][..], Ok(true)),
-            (&["wa", "it."][..], Ok(false)),
-            (&["done"][..], Err("another word")),
-            (&[][..], Err("nothing written")),
+        let ms = Duration::from_millis;
+        let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
+            That is 1.1 s of silence now.";
+        let (first, then) = (&[][..], &[ms(400)][..]);
+        for (waited, pieces, answer) in [
+            (first, &["done"][..], Ok(true)),
+            (first, &["Mid", "dle."][..], Ok(false)),
+            (first, &["ask"][..], Err("another word")),
+            (first, &[][..], Err("nothing written")),
+            (then, &["done"][..], Ok(true)),
+            (then, &["Ask", "."][..], Ok(true)),
+            (then, &["wait"][..], Ok(false)),
+            (then, &["lamp"][..], Err("another word")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
-            let said = finished(&*model, &logo(), quiet).await;
+            let said = finished(&*model, &logo(), waited, ms(1_100)).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");
             let asked = &model.asked()[0];
-            assert_eq!(asked.system, AT_A_PAUSE.trim_end());
-            assert_eq!(asked.words, told_at_a_pause(&logo(), quiet));
+            let (question, silence) = match waited {
+                [] => (AT_A_PAUSE, ""),
+                _ => (AT_A_LONGER_PAUSE, silence),
+            };
+            assert_eq!(asked.system, question.trim_end());
+            assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
-    }
-
-    /// However much was said before, only the last exchange is told: with 20 lines of it "what's seven times eight?" was
-    /// waited on for 24 s (the second trial, 26 Dec).
-    #[test]
-    fn at_a_pause_the_last_exchange_alone_is_told() {
-        let heard = Heard {
-            words: "Hey Lamp, what's seven times eight?".into(),
-            who: Who::Somebody,
-            turned: None,
-            view: View::Faces(0),
-            before: vec![
-                before(33, Who::Lamp, "Arigatou!"),
-                before(90, Who::Somebody, "Hey Lamp, tell me a joke."),
-                before(
-                    40,
-                    Who::Somebody,
-                    "Hey Lamp, how do I say thank you in Japanese?",
-                ),
-                before(82, Who::Lamp, "What do you call a sleeping bull?"),
-            ],
-            sounds: Sounds::default(),
-            person_sure: Some(100),
-            saying: None,
-        };
-        assert_eq!(
-            told_at_a_pause(&heard, Duration::from_millis(1_900)),
-            "In view: nobody.\n\
-             Said before, oldest first:\n\
-             - 40 s ago, somebody said: \"Hey Lamp, how do I say thank you in Japanese?\"\n\
-             - 33 s ago, you said: \"Arigatou!\"\n\
-             Just now, somebody said: \"Hey Lamp, what's seven times eight?\"\n\
-             Then silence, 1.9 s by now.\n\
-             By the sound alone you are 100 of 100 sure that a person spoke just now."
-        );
     }
 
     #[tokio::test]
