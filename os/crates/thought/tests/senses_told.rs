@@ -1,0 +1,683 @@
+//! Every field of a sense is told to a model, or stands here with why not (#12964). A sense's word goes
+//! through three hands before a model reads it: `pai-world` takes the field in, says it on `world/state`,
+//! and `pai-mind` and `pai-thought` put it in words. One left out on the way was noticed by nobody: that it
+//! waits for a hand, on 26 December, by an hour on its back. So the whole way is played here: two moments of
+//! the whole lamp, one field of one message swapped, and what both models read compared.
+//!
+//! A message is written out whole, with no default: a new field doesn't compile until it has both values,
+//! and is red until it is told, or has its reason in [`UNTOLD`], or stands in [`NOT_YET`] with who tells it
+//! next. One told at last is red until it leaves that list.
+//!
+//! What it doesn't show: every value of a field. It counts as told when two of them read differently.
+use pai_bus::{Header, Kind, Message};
+use pai_msgs::*;
+use pai_world::{
+    World,
+    read::{BODY, Clock, Counts, Input, feed},
+};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const NOW_US: u64 = 10_000_000_000;
+const UNIX_MS: u64 = 1_900_000_000_000;
+/// Every sense speaks once a second for so long, so that what builds up is there: music, a rising count.
+/// What comes once comes in the last of them.
+const SECONDS: u64 = 12;
+/// The last time they spoke: half a second before the moment is told.
+const SAID_US: u64 = NOW_US - 500_000;
+
+struct Sense {
+    input: Input,
+    /// The two moments' messages.
+    said: [Value; 2],
+    /// Whether a message is one its readers take.
+    fits: fn(&Value) -> Result<(), String>,
+    /// Its fields that fit only together, swapped as one.
+    together: &'static [&'static str],
+    /// An event: said as it comes, and not each second.
+    once: bool,
+}
+
+impl Sense {
+    fn once(self) -> Self {
+        Self { once: true, ..self }
+    }
+
+    fn together(self, together: &'static [&'static str]) -> Self {
+        Self { together, ..self }
+    }
+
+    /// The message of `moment` with each of its fields as the other moment has it.
+    fn swapped(&self, moment: usize) -> Vec<(String, Value)> {
+        let [own, other] = [&self.said[moment], &self.said[1 - moment]];
+        let mut all = swaps(own, other, "", own, &mut Vec::new());
+        all.retain(|(field, _)| {
+            !self
+                .together
+                .contains(&field.split(['.', '[']).next().unwrap())
+        });
+        if !self.together.is_empty() {
+            let mut swapped = own.clone();
+            for field in self.together {
+                swapped[*field] = other.get(*field).cloned().unwrap_or_default();
+            }
+            without_null(&mut swapped);
+            all.push((self.together.join("+"), swapped));
+        }
+        all
+    }
+}
+
+fn sense<T: Serialize + DeserializeOwned>(
+    input: Input,
+    said: [T; 2],
+    fits: fn(&Value) -> Result<(), String>,
+) -> Sense {
+    let said = said.map(|one| serde_json::to_value(one).unwrap());
+    for one in &said {
+        fits(one).unwrap_or_else(|why| panic!("{input:?}: {why}: {one}"));
+    }
+    Sense {
+        input,
+        said,
+        fits,
+        together: &[],
+        once: false,
+    }
+}
+
+/// Whether it can be read as `T`, and `T` finds nothing wrong with it.
+macro_rules! checked {
+    ($type:ty) => {
+        |one| {
+            let one: $type = serde_json::from_value(one.clone()).map_err(|why| why.to_string())?;
+            one.check().map_err(|why| why.0)
+        }
+    };
+}
+macro_rules! read {
+    ($type:ty) => {
+        |one| {
+            let read = serde_json::from_value::<$type>(one.clone());
+            read.map(drop).map_err(|why| why.to_string())
+        }
+    };
+}
+
+fn message(input: Input, body: &Value, at_us: u64, seq: u64) -> Message {
+    let (topic, type_name) = input.topic_and_type();
+    let source = match input {
+        Input::Hand | Input::Motors => BODY,
+        _ => "test",
+    };
+    Message {
+        header: Header {
+            topic: topic.into(),
+            kind: Kind::Event,
+            enc: pai_bus::JSON.into(),
+            type_name: type_name.map(Into::into),
+            source: source.into(),
+            boot: "0123456789abcdef".into(),
+            seq,
+            at_us,
+            at_unix_ms: unix_ms(at_us),
+            expires_ms: None,
+            clock: None,
+        },
+        payload: serde_json::to_vec(body).unwrap(),
+        gap: 0,
+        publisher_restarted: false,
+        expired: false,
+    }
+}
+
+fn unix_ms(at_us: u64) -> u64 {
+    UNIX_MS - (NOW_US - at_us) / 1_000
+}
+
+/// What the talk and the thinking read at the end of it when the senses `speak` at `moment`, with the
+/// field `swapped` of one of them as at the other moment.
+fn told(moment: usize, speak: &[usize], swapped: Option<(usize, usize)>) -> [String; 2] {
+    let mut world = World::new();
+    let mut counts = Counts::default();
+    let place = |input| Input::ALL.iter().position(|one| *one == input);
+    for second in 0..SECONDS {
+        let at_us = SAID_US - (SECONDS - 1 - second) * 1_000_000;
+        let clock = Clock {
+            now_us: at_us,
+            now_unix_ms: unix_ms(at_us),
+        };
+        // The owner's yes to seen activity, and a lamp that is quiet: without them the world rightly takes
+        // nothing of the desk, and no sound that may be its own.
+        let yes = json!({"allowed": true});
+        let consents = json!({"face_expressions": yes, "room_sounds": yes, "seen_activity": yes});
+        for (input, body) in [
+            (Input::Consent, consents),
+            (Input::VoiceState, json!({"state": "resting"})),
+        ] {
+            feed(
+                &mut world,
+                input,
+                &message(input, &body, at_us, second + 1),
+                clock,
+                &mut counts,
+            );
+        }
+        let senses = senses(at_us, second);
+        let mut speak = speak.to_vec();
+        // As the program reads them.
+        speak.sort_by_key(|n| place(senses[*n].input));
+        for n in speak {
+            let sense = &senses[n];
+            if sense.once && second + 1 < SECONDS {
+                continue;
+            }
+            let body = match swapped {
+                Some((which, field)) if which == n => sense.swapped(moment).swap_remove(field).1,
+                _ => sense.said[moment].clone(),
+            };
+            feed(
+                &mut world,
+                sense.input,
+                &message(sense.input, &body, at_us, second + 1),
+                clock,
+                &mut counts,
+            );
+        }
+    }
+    assert_eq!((counts.unreadable, counts.refused, counts.late), (0, 0, 0));
+    let events: Vec<String> = (world.take_events().iter())
+        .map(|event| format!("{:?} {:?}", event.kind, event.r#ref))
+        .collect();
+    let mut view = world.view(NOW_US, false);
+    view.state.at_ms = NOW_US / 1_000;
+    let state: Value = serde_json::from_slice(&pai_world::wire(view).unwrap()).unwrap();
+    let talk = pai_mind::prompt(&ActLibrary::default(), Some(&state), None, &[]);
+    let lately = pai_mind::lately::note(
+        &[],
+        &pai_mind::lately::Told {
+            world: Some(&state),
+            private_room: true,
+            now_us: NOW_US,
+            ..Default::default()
+        },
+    );
+    let view = pai_thought::stream::view(Some(&state), Some(true));
+    let thinking = [
+        view.picture,
+        view.now.words(NOW_US),
+        format!("{:?} {:?}", view.talk, view.owes),
+        pai_thought::who::told(&state, None, |_| None).join("\n"),
+        events.join("\n"),
+    ];
+    [talk + &lately, thinking.join("\n")]
+}
+
+/// Each place where `a` and `b` differ, as `a.b[].c`, with `whole` having `b`'s there.
+fn swaps(
+    a: &Value,
+    b: &Value,
+    at: &str,
+    whole: &Value,
+    path: &mut Vec<Step>,
+) -> Vec<(String, Value)> {
+    match (a, b) {
+        (Value::Object(one), Value::Object(other)) => {
+            let mut keys: Vec<&String> = one.keys().chain(other.keys()).collect();
+            keys.sort();
+            keys.dedup();
+            keys.iter()
+                .flat_map(|key| {
+                    let null = Value::Null;
+                    let (one, other) = (
+                        one.get(*key).unwrap_or(&null),
+                        other.get(*key).unwrap_or(&null),
+                    );
+                    let at = if at.is_empty() {
+                        (*key).clone()
+                    } else {
+                        format!("{at}.{key}")
+                    };
+                    path.push(Step::Key((*key).clone()));
+                    let found = swaps(one, other, &at, whole, path);
+                    path.pop();
+                    found
+                })
+                .collect()
+        }
+        (Value::Array(one), Value::Array(other))
+            if one.len() == other.len() && one.first().is_some_and(Value::is_object) =>
+        {
+            let each = one.iter().zip(other).enumerate();
+            each.flat_map(|(n, (one, other))| {
+                path.push(Step::At(n));
+                let found = swaps(one, other, &format!("{at}[]"), whole, path);
+                path.pop();
+                found
+            })
+            .collect()
+        }
+        _ if a == b => Vec::new(),
+        _ => {
+            let mut swapped = whole.clone();
+            let mut place = &mut swapped;
+            for step in path.iter() {
+                place = match step {
+                    Step::Key(key) => &mut place[key.as_str()],
+                    Step::At(n) => &mut place[*n],
+                };
+            }
+            *place = b.clone();
+            // What isn't said is left out, as its writer leaves it out.
+            if b.is_null() {
+                without_null(&mut swapped);
+            }
+            vec![(at.to_owned(), swapped)]
+        }
+    }
+}
+
+enum Step {
+    Key(String),
+    At(usize),
+}
+
+fn without_null(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|_, value| !value.is_null());
+            fields.values_mut().for_each(without_null);
+        }
+        Value::Array(all) => all.iter_mut().for_each(without_null),
+        _ => {}
+    }
+}
+
+/// Every field of `value`, by its name in [`swaps`].
+fn names(value: &Value, at: &str, all: &mut Vec<String>) {
+    match value {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                let at = if at.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{at}.{key}")
+                };
+                names(value, &at, all);
+            }
+        }
+        Value::Array(each) if each.first().is_some_and(Value::is_object) => {
+            for value in each {
+                names(value, &format!("{at}[]"), all);
+            }
+        }
+        _ => all.push(at.to_owned()),
+    }
+}
+
+/// Each field of each sense, and whether a model is told it. None for one no swap ever changed.
+fn fields() -> BTreeMap<String, Option<bool>> {
+    let senses = senses(SAID_US, SECONDS - 1);
+    let mut all = BTreeMap::new();
+    for (n, sense) in senses.iter().enumerate() {
+        let topic = sense.input.topic_and_type().0;
+        // Beside all the lamp's other senses, and by itself.
+        let mut beside = vec![n];
+        for (other, one) in senses.iter().enumerate() {
+            if beside.iter().all(|with| senses[*with].input != one.input) {
+                beside.push(other);
+            }
+        }
+        for moment in [0, 1] {
+            let mut fields = Vec::new();
+            names(&sense.said[moment], "", &mut fields);
+            let single = |field: &String| {
+                !(sense
+                    .together
+                    .contains(&field.split(['.', '[']).next().unwrap()))
+            };
+            for field in fields.into_iter().filter(single) {
+                all.entry(format!("{topic} {field}")).or_insert(None);
+            }
+            for speak in [&beside[..], &[n]] {
+                let as_it_was = told(moment, speak, None);
+                for (at, (field, swapped)) in sense.swapped(moment).into_iter().enumerate() {
+                    let seen = all.entry(format!("{topic} {field}")).or_insert(None);
+                    if *seen != Some(true) && (sense.fits)(&swapped).is_ok() {
+                        *seen = Some(as_it_was != told(moment, speak, Some((n, at))));
+                    }
+                }
+            }
+        }
+    }
+    // One that fits only with others is told or untold with them.
+    let with_others: Vec<String> = (senses.iter())
+        .flat_map(|one| {
+            one.together
+                .iter()
+                .map(|field| (one.input.topic_and_type().0, field))
+        })
+        .map(|(topic, field)| format!("{topic} {field}"))
+        .collect();
+    all.retain(|field, told| told.is_some() || !with_others.contains(field));
+    all
+}
+
+#[test]
+fn every_field_of_a_sense_is_told_or_says_why_not() {
+    let mut wrong = Vec::new();
+    let mut known: BTreeMap<&str, &str> = (UNTOLD.iter().chain(NOT_YET))
+        .flat_map(|(why, fields)| fields.iter().map(move |field| (*field, *why)))
+        .collect();
+    for (field, told) in fields() {
+        match (told, known.remove(field.as_str())) {
+            (Some(true), None) | (Some(false), Some(_)) => {}
+            (Some(false), None) => wrong.push(format!(
+                "{field}: no model is told it, and no reason is given"
+            )),
+            (Some(true), Some(_)) => {
+                wrong.push(format!("{field}: it is told now, so its reason goes"))
+            }
+            (None, _) => wrong.push(format!(
+                "{field}: it was never swapped: give it two values that fit"
+            )),
+        }
+    }
+    wrong.extend(
+        known
+            .keys()
+            .map(|field| format!("{field}: there is no such field")),
+    );
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
+    ClockStamp {
+        clock_id: format!("clock-{sequence}"),
+        at_us,
+        sequence,
+    }
+}
+
+/// A hand on the lamp, let go of at none of its moments.
+fn touched(
+    at_us: u64,
+    n: u64,
+    source: TouchSource,
+    gesture: TouchGesture,
+    intent: TouchIntent,
+) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(n, at_us - n),
+        session_id: format!("s{n}"),
+        reader_session_id: format!("r{n}"),
+        enabled: n == 1,
+        source,
+        name: format!("place{n}"),
+        contact_id: n,
+        gesture,
+        when_speaking: intent,
+        when_quiet: intent,
+        when_asleep: None,
+        began_us: at_us - 1_500_000 - n,
+        observed_us: at_us - 100_000 * n,
+        released_us: None,
+        active_mask: n as u16,
+        active_names: Vec::new(),
+        position: Some(0.2 * n as f32),
+        toward_pad: Some(n as u8),
+        distance: 0.3 * n as f32,
+        speed: 0.4 * n as f32,
+    }
+}
+
+/// The lamp's senses at two moments that have nothing in common, as they speak at `at_us`, `second` after
+/// they began to.
+#[rustfmt::skip]
+fn senses(at_us: u64, second: u64) -> Vec<Sense> {
+    let second = second as u32;
+    let ago = |ms: u64| at_us - ms * 1_000;
+    vec![
+        sense(Input::Faces, [
+            Faces { faces: vec![Face {
+                id: "7".into(), xmin: 0.1, ymin: 0.2, xmax: 0.3, ymax: 0.5, confidence: 0.9, yaw: Some(2.0),
+                facing: Some(true), pitch: Some(1.0), looking: Some(true),
+                speaking: Some(Speaking { state: SpeakingState::Yes, score: 0.9, from: Some(SpeakingFrom::Mesh) }),
+                follows: Some("3".into()),
+            }] },
+            Faces { faces: vec![Face {
+                id: "8".into(), xmin: 0.6, ymin: 0.4, xmax: 0.9, ymax: 0.9, confidence: 0.7, yaw: Some(60.0),
+                facing: Some(false), pitch: Some(30.0), looking: Some(false),
+                speaking: Some(Speaking { state: SpeakingState::No, score: 0.1, from: Some(SpeakingFrom::Corners) }),
+                follows: None,
+            }] },
+        ], checked!(Faces)),
+        sense(Input::Bodies, [
+            Bodies { stamp: 1.0, model: "a".into(), bodies: vec![Body { score: 0.9, keypoints: vec![Keypoint { x: 0.2, y: 0.3, score: 0.9 }; 17] }] },
+            Bodies { stamp: 2.0, model: "b".into(), bodies: vec![Body { score: 0.6, keypoints: vec![Keypoint { x: 0.8, y: 0.6, score: 0.5 }; 17] }] },
+        ], checked!(Bodies)),
+        sense(Input::Familiar, [
+            HumanFamiliar { level: Some(FamiliarLevel::Close) },
+            HumanFamiliar { level: Some(FamiliarLevel::New) },
+        ], checked!(HumanFamiliar)),
+        sense(Input::Presence, [
+            RoomPresence { someone: true, someone_now: Some(true), nobody_s: 0, by: Some(SeenBy::Face) },
+            RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, by: None },
+        ], checked!(RoomPresence)),
+        sense(Input::Presence, [
+            RoomPresence { someone: true, someone_now: Some(true), nobody_s: 0, by: Some(SeenBy::Face) },
+            RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, by: None },
+        ], checked!(RoomPresence)).together(&["someone", "someone_now", "nobody_s", "by"]),
+        sense(Input::NameHeard, [
+            NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true },
+            NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false },
+        ], checked!(NameHeard)).once(),
+        sense(Input::Pat, [
+            HeadPet { stamp: stamp(1, at_us), session_id: "s1".into(), reader_session_id: "r1".into(), enabled: true,
+                contact_id: 1, began_us: ago(3_000), petted_us: ago(2_000), observed_us: ago(100), swaps: 6,
+                swaps_per_second: 2.0, resting: false, ended: false },
+            HeadPet { stamp: stamp(2, at_us - 1), session_id: "s2".into(), reader_session_id: "r2".into(), enabled: false,
+                contact_id: 2, began_us: ago(3_500), petted_us: ago(2_500), observed_us: ago(200), swaps: 9,
+                swaps_per_second: 3.0, resting: true, ended: true },
+        ], checked!(HeadPet)),
+        sense(Input::StopHeard, [
+            StopHeard { score: 0.9, ago_ms: 200, word: Some(StopWord::Stop), over: StopOver { words: true, r#move: false } },
+            StopHeard { score: 0.7, ago_ms: 400, word: Some(StopWord::Pause), over: StopOver { words: false, r#move: true } },
+        ], checked!(StopHeard)).once(),
+        sense(Input::Desk, [
+            RoomActivity { state: Activity::LeaningIn, for_s: 600, sitting_s: 1_200, baseline: true, yawns: 1 },
+            RoomActivity { state: Activity::AtDesk, for_s: 60, sitting_s: 3_000, baseline: false, yawns: 2 },
+        ], checked!(RoomActivity)),
+        sense(Input::StoodUp, [
+            StoodUp { sitting_s: 4_000, side: Some(Side::Left) },
+            StoodUp { sitting_s: 900, side: Some(Side::Right) },
+        ], read!(StoodUp)).once(),
+        sense(Input::Sound, [
+            SoundClasses::Scored { model_id: "m1".into(),
+                window: SoundWindow { start_us: ago(1_000), end_us: ago(40), completed_us: ago(10), capture_epoch: 1 },
+                scores: SoundScores { speech: 0.0, music: 0.95, laughter: 0.95, door: 0.9, footsteps: 0.9 },
+                own_voice: OwnVoiceEvidence::Clear, styles: vec![MusicStyle::Jazz],
+                kinds: vec![SoundKind { name: "Cough".into(), score: 0.9 }] },
+            SoundClasses::Scored { model_id: "m2".into(),
+                window: SoundWindow { start_us: ago(1_100), end_us: ago(60), completed_us: ago(20), capture_epoch: 2 },
+                scores: SoundScores { speech: 0.95, music: 0.0, laughter: 0.0, door: 0.0, footsteps: 0.0 },
+                own_voice: OwnVoiceEvidence::Present, styles: vec![MusicStyle::Rock],
+                kinds: vec![SoundKind { name: "Doorbell".into(), score: 0.6 }] },
+        ], checked!(SoundClasses)),
+        sense(Input::Sound, [
+            SoundClasses::Unavailable { reason: SoundUnavailable::Privacy },
+            SoundClasses::Scored { model_id: "m1".into(),
+                window: SoundWindow { start_us: ago(1_000), end_us: ago(40), completed_us: ago(10), capture_epoch: 1 },
+                scores: SoundScores { speech: 0.0, music: 0.95, laughter: 0.95, door: 0.0, footsteps: 0.0 },
+                own_voice: OwnVoiceEvidence::Clear, styles: vec![MusicStyle::Jazz], kinds: vec![] },
+        ], checked!(SoundClasses)).together(&["status", "reason", "model_id", "window", "scores", "own_voice", "styles", "kinds"]),
+        sense(Input::Gesture, [
+            BodyGesture { name: "nod".into(), state: GestureState::Began, source: Some("a1".into()), why: None, by: None, mark: Some("m1".into()) },
+            BodyGesture { name: "shake".into(), state: GestureState::Dropped, source: Some("a2".into()), why: Some("cut".into()), by: Some("a3".into()), mark: None },
+        ], read!(BodyGesture)).once(),
+        sense(Input::Posture, [
+            BodyPosture { stand: Stand::Standing, share: 80, aim: Aim { yaw_rad: 0.5, pitch_rad: 0.2 }, moving: true, at_us,
+                since_us: ago(60_000), asked: Some(AskedStand { share: 80, at_unix_ms: unix_ms(at_us) - 60_000 }), by_hand: false, waits_for_hand: false },
+            BodyPosture { stand: Stand::Folded, share: 5, aim: Aim { yaw_rad: -0.5, pitch_rad: -0.2 }, moving: false, at_us: at_us - 1,
+                since_us: ago(600_000), asked: Some(AskedStand { share: 5, at_unix_ms: unix_ms(at_us) - 90_000 }), by_hand: true, waits_for_hand: true },
+        ], checked!(BodyPosture)),
+        sense(Input::Touch, [
+            touched(at_us, 1, TouchSource::Strip, TouchGesture::Stroke, TouchIntent::Stroke),
+            touched(at_us, 2, TouchSource::Strip, TouchGesture::Slide, TouchIntent::Slide),
+        ], checked!(TouchEvent)).together(&["gesture", "when_speaking", "when_quiet"]).once(),
+        sense(Input::Touch, [
+            TouchEvent { active_names: vec!["pad1".into()], position: None, toward_pad: None, distance: 0.0, speed: 0.0, active_mask: 1,
+                ..touched(at_us, 1, TouchSource::Head, TouchGesture::Stroke, TouchIntent::Stroke) },
+            TouchEvent { active_mask: 1, ..touched(at_us, 2, TouchSource::Strip, TouchGesture::Stroke, TouchIntent::Stroke) },
+        ], checked!(TouchEvent)).together(&["source", "active_names", "position", "toward_pad", "distance", "speed"]).once(),
+        sense(Input::Touch, [
+            TouchEvent { active_names: vec![], active_mask: 0, released_us: Some(ago(100)), began_us: ago(300), observed_us: ago(100), when_asleep: Some(TouchIntent::Wake),
+                position: None, toward_pad: None, distance: 0.0, speed: 0.0, ..touched(at_us, 1, TouchSource::Head, TouchGesture::Tap, TouchIntent::Attend) },
+            TouchEvent { active_names: vec!["pad1".into()], active_mask: 1, position: None, toward_pad: None, distance: 0.0, speed: 0.0,
+                ..touched(at_us, 2, TouchSource::Head, TouchGesture::Stroke, TouchIntent::Stroke) },
+        ], checked!(TouchEvent)).together(&["gesture", "when_speaking", "when_quiet", "when_asleep", "released_us", "began_us", "observed_us", "active_mask", "active_names"]).once(),
+        sense(Input::Air, [
+            AirState { pm1_0: Some(1.0), pm2_5: Some(2.0), pm4_0: Some(3.0), pm10: Some(4.0), humidity: Some(40.0), temperature: Some(21.0), co2_ppm: Some(500), feel: AirFeel::Fresh },
+            AirState { pm1_0: Some(30.0), pm2_5: Some(60.0), pm4_0: Some(80.0), pm10: Some(90.0), humidity: Some(70.0), temperature: Some(29.0), co2_ppm: Some(2_600), feel: AirFeel::VeryStuffy },
+        ], checked!(AirState)).together(&["co2_ppm", "feel"]),
+        sense(Input::Air, [
+            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh },
+            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(700), feel: AirFeel::Fresh },
+        ], checked!(AirState)),
+        sense(Input::DoingNow, [
+            HumanDoingNow { doing: DoingNow::Working, confidence: 0.9 },
+            HumanDoingNow { doing: DoingNow::OnACall, confidence: 0.6 },
+        ], checked!(HumanDoingNow)),
+        sense(Input::Doing, [
+            HumanDoing { drank_s_ago: 600, ate_s_ago: 1_200, break_s_ago: 1_000, last: Doing::Drinking, confidence: 0.9, seen: Some(DoingsSeen { looked_s: 1_200, drank: true, ate: true, broke: true }) },
+            HumanDoing { drank_s_ago: 60, ate_s_ago: 100, break_s_ago: 300, last: Doing::Eating, confidence: 0.6, seen: Some(DoingsSeen { looked_s: 900, drank: false, ate: false, broke: false }) },
+        ], checked!(HumanDoing)),
+        sense(Input::DoingMore, [
+            HumanDoingMore { tired_s_ago: 100, tired_seen: 1, drank_seen: 1, ate_seen: 1, desk_work_s_ago: 5, desk_work: DeskWork::Computer, desk_s: 300, celebrate_seen: 1 + second / 6, yawn_seen: 1, yawn_s_ago: 100, stretch_seen: 1, stretch_s_ago: 200 },
+            HumanDoingMore { tired_s_ago: 400, tired_seen: 0, drank_seen: 3, ate_seen: 2, desk_work_s_ago: 50, desk_work: DeskWork::Reading, desk_s: 900, celebrate_seen: 0, yawn_seen: 0, yawn_s_ago: 400, stretch_seen: 0, stretch_s_ago: 500 },
+        ], read!(HumanDoingMore)),
+        sense(Input::HowTheySit, [
+            HumanPosture { window_s: 300, bad_share: 0.8, region: PostureRegion::Neck },
+            HumanPosture { window_s: 200, bad_share: 0.1, region: PostureRegion::Trunk },
+        ], checked!(HumanPosture)),
+        sense(Input::Hand, [
+            Hand { pushed: true, since_us: 5_000_000, wanted: false },
+            Hand { pushed: false, since_us: 0, wanted: true },
+        ], read!(Hand)),
+        sense(Input::Motors, [
+            BodyMotors { motors: vec![Motor { name: "shoulder".into(), temperature_c: 40, load: 0.2 }], folds_at_c: 60 },
+            BodyMotors { motors: vec![Motor { name: "elbow".into(), temperature_c: 55, load: 0.9 }], folds_at_c: 65 },
+        ], checked!(BodyMotors)),
+        sense(Input::HandRaised, [
+            HumanGesture { kind: HumanGestureKind::RaisedHand, x: 0.2, y: 0.3, size: 0.1, confidence: 0.9, from: HumanGestureFrom::Hand },
+            HumanGesture { kind: HumanGestureKind::ThumbsUp, x: 0.7, y: 0.6, size: 0.3, confidence: 0.6, from: HumanGestureFrom::Body },
+        ], checked!(HumanGesture)).once(),
+        sense(Input::Sudden, [
+            SuddenSound { peak_db: -5.0, floor_db: -50.0, loud_ms: 100, short: true, ago_ms: 100 },
+            SuddenSound { peak_db: -15.0, floor_db: -40.0, loud_ms: 900, short: false, ago_ms: 300 },
+        ], checked!(SuddenSound)).once(),
+        sense(Input::EyesLight, [
+            EyesLight { luma: 0.05, dark: Some(true) },
+            EyesLight { luma: 0.6, dark: Some(false) },
+        ], read!(EyesLight)),
+        sense(Input::Health, [
+            Health { level: Level::Warn, message: "one part".into(), quiet_ms: 3_000, missing: vec![],
+                items: vec![HealthItem { name: "body".into(), level: Level::Warn, message: "it is warm".into(), age_ms: 100 }] },
+            Health { level: Level::Error, message: "one part".into(), quiet_ms: 3_000, missing: vec![],
+                items: vec![HealthItem { name: "body".into(), level: Level::Error, message: "it is warm".into(), age_ms: 100 }] },
+        ], checked!(Health)).together(&["level", "items"]),
+        sense(Input::Health, [
+            Health { level: Level::Warn, message: "one part".into(), quiet_ms: 3_000, missing: vec!["air".into()],
+                items: vec![HealthItem { name: "body".into(), level: Level::Warn, message: "it is warm".into(), age_ms: 100 }] },
+            Health { level: Level::Error, message: "two parts".into(), quiet_ms: 4_000, missing: vec!["ears".into()],
+                items: vec![HealthItem { name: "eyes".into(), level: Level::Error, message: "no camera".into(), age_ms: 9_000 }] },
+        ], checked!(Health)),
+        sense(Input::Health, [
+            Health { level: Level::Error, message: "two parts".into(), quiet_ms: 3_000, missing: vec![],
+                items: vec![HealthItem { name: "eyes".into(), level: Level::Error, message: "no camera".into(), age_ms: 100 },
+                    HealthItem { name: "body".into(), level: Level::Warn, message: "it is warm".into(), age_ms: 100 }] },
+            Health { level: Level::Error, message: "two parts".into(), quiet_ms: 3_000, missing: vec![],
+                items: vec![HealthItem { name: "eyes".into(), level: Level::Error, message: "no camera".into(), age_ms: 100 },
+                    HealthItem { name: "body".into(), level: Level::Error, message: "it is warm".into(), age_ms: 100 }] },
+        ], checked!(Health)),
+        sense(Input::Senses, [
+            GateSenses { open: true, why: None },
+            GateSenses { open: false, why: Some("slide".into()) },
+        ], checked!(GateSenses)).together(&["open", "why"]),
+    ]
+}
+
+/// What no model is told, and need not be, each with why.
+#[rustfmt::skip]
+const UNTOLD: &[(&str, &[&str])] = &[
+    ("whose message it is and when it was made: its readers match and order by it", &[
+        "body/gesture source", "body/posture at_us", "controls/pet contact_id", "controls/pet observed_us",
+        "controls/pet reader_session_id", "controls/pet session_id", "controls/pet stamp.at_us",
+        "controls/pet stamp.clock_id", "controls/pet stamp.sequence", "controls/touch contact_id",
+        "controls/touch observed_us", "controls/touch reader_session_id", "controls/touch session_id",
+        "controls/touch stamp.at_us", "controls/touch stamp.clock_id", "controls/touch stamp.sequence",
+        "ears/classes model_id", "ears/classes window.capture_epoch", "ears/classes window.completed_us",
+        "ears/classes window.end_us", "ears/classes window.start_us", "humans/bodies/tracked model",
+        "humans/bodies/tracked stamp", "humans/faces/tracked faces[].follows", "name/heard hearing",
+        "robot/health quiet_ms",
+    ]),
+    ("how sure a sense is, or what it measured: its word, made from this, is what is told", &[
+        "ears/sudden ago_ms", "ears/sudden floor_db", "ears/sudden loud_ms", "ears/sudden peak_db", "eyes/light luma",
+        "humans/bodies/tracked bodies[].keypoints[].score", "humans/bodies/tracked bodies[].score",
+        "humans/doing confidence", "humans/doing_now confidence", "humans/faces/tracked faces[].confidence",
+        "humans/faces/tracked faces[].facing", "humans/faces/tracked faces[].pitch",
+        "humans/faces/tracked faces[].speaking.from", "humans/faces/tracked faces[].speaking.score",
+        "humans/faces/tracked faces[].yaw", "humans/gestures confidence", "humans/gestures from",
+        "name/heard ago_ms", "name/heard rising", "name/heard score", "room/activity baseline",
+        "room/presence by", "room/presence nobody_s", "room/presence someone_now", "stop/heard ago_ms",
+        "stop/heard score",
+    ]),
+    ("where in the picture: the head and the eyes go by it, and nobody is told a side while they are in view", &[
+        "humans/bodies/tracked bodies[].keypoints[].x", "humans/bodies/tracked bodies[].keypoints[].y",
+        "humans/faces/tracked faces[].xmax", "humans/faces/tracked faces[].xmin", "humans/gestures size",
+        "humans/gestures x", "humans/gestures y",
+    ]),
+    ("how its own act goes: the act's end says it, to whoever asked for it", &[
+        "body/gesture by", "body/gesture mark", "body/gesture why", "body/posture aim.pitch_rad",
+        "body/posture aim.yaw_rad", "body/posture asked.at_unix_ms", "body/posture moving",
+    ]),
+    ("the motors: that one is too warm is told by the body's own word on robot/health", &[
+        "body/motors folds_at_c", "body/motors motors[].load", "body/motors motors[].name",
+        "body/motors motors[].temperature_c",
+    ]),
+    ("told already in other words: the hand from when it came, a stop by its act's end, the health part by part", &[
+        "body/hand since_us", "robot/health message", "stop/heard over.move", "stop/heard over.words",
+        "stop/heard word",
+    ]),
+    ("the vision owner's rule on #10529: what somebody does now holds the lamp's own words, and is told to nobody", &[
+        "humans/doing_now doing",
+    ]),
+    ("the same as a time told beside it, or always 0", &["humans/doing last", "room/activity yawns"]),
+];
+
+/// What a model should be told and isn't yet, with who tells it and in which contract.
+#[rustfmt::skip]
+const NOT_YET: &[(&str, &[&str])] = &[
+    ("World, 0.355: it lies as it was left and waits for a hand", &["body/hand wanted", "body/posture waits_for_hand"]),
+    ("Results, 0.362: the air, dust and all", &[
+        "air/state humidity", "air/state pm10", "air/state pm1_0", "air/state pm2_5", "air/state pm4_0",
+        "air/state temperature",
+    ]),
+    ("Sounds, 0.370: what was heard, by name", &[
+        "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
+        "ears/classes scores.footsteps",
+    ]),
+    ("Touch, 0.371: where it was touched, and that it is being patted", &[
+        "controls/pet began_us", "controls/pet enabled", "controls/pet ended", "controls/pet petted_us",
+        "controls/pet resting", "controls/pet swaps", "controls/pet swaps_per_second", "controls/touch active_mask",
+        "controls/touch began_us", "controls/touch distance", "controls/touch name", "controls/touch position",
+        "controls/touch source+active_names+position+toward_pad+distance+speed", "controls/touch speed",
+        "controls/touch toward_pad",
+    ]),
+    ("World, 0.372: who stood up, by which side; tired, and how often they drank or ate; a head on the desk", &[
+        "humans/doing_more ate_seen", "humans/doing_more drank_seen", "humans/doing_more tired_s_ago",
+        "humans/doing_more tired_seen", "room/activity for_s", "room/activity state", "room/stood_up side",
+        "room/stood_up sitting_s",
+    ]),
+];
