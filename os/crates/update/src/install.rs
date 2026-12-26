@@ -62,7 +62,8 @@ macro_rules! embedded {
 /// `pai-call`, the judge of whether a line was for the lamp, runs inside
 /// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
 /// `pai-peek`, the page of what was heard and said, is gone (the PM, 26 Dec 2026, #12964): only a
-/// developer opened it. The turns it kept, with their words, go with its folder.
+/// developer opened it. The turns it kept, with their words, stay for the seven days it promised:
+/// `pai-mind` drops each at that age, and all of them with a "forget everything".
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -72,7 +73,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
-    ("pai-peek.service", &["/opt/pai/peek", "/var/lib/pai-peek"]),
+    ("pai-peek.service", &["/opt/pai/peek"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
