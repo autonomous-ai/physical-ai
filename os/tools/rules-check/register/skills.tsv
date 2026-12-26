@@ -1,11 +1,16 @@
+skills/daily.rs at::LONG	plumbing	The days' names as `pai-schedule` writes them; nothing is weighed by them.
 skills/glow.rs ANSWER_WITHIN	plumbing	How long a run waits for `pai-act` to answer the ask of its light before it says so and goes on; the light itself is not bounded by it.
 skills/glow.rs GLOW_HOLDS_MS	plumbing	How long one ask of a run's light holds. It is asked again every 10 s, so a program that dies leaves no light on for longer than this. The same 15 s as before, now named for the ask.
 skills/lib.rs PAGE_KEYS	plumbing	The keys of the file format that a skill with page = true may have; any other key belongs to a skill the lamp runs itself
+skills/lib.rs WHEN_PICKED_MOST_BYTES	plumbing	The bound of a line of the skills' list, the message's own.
+skills/lib.rs at most {most} bytes, not empty, with no control characters	plumbing	A journal line: a skill's when over its bound is left out.
 skills/lib.rs retired::RETIRED	plumbing	The names of former core skills whose folders an update leaves on a lamp, so that pai-skills passes over them. An old list, moved into a function of its own; night-sleep is new in it. A skill installed under one of the names still runs.
 skills/main.rs LOOK	plumbing	how often a line's start and end are looked for on the bus
 skills/main.rs TAKEN_WITHIN	plumbing	how long pai-act may take to answer the ask of a line, the voice's own answer in it
 skills/main.rs first_told::LINES_KEPT	plumbing	the ids of finished lines, so that one read a second time is told to a skill once; it bounds memory, and more lines than this are never being read at once
 skills/main.rs its end was never told	plumbing	a line in the journal and in the run's own report; no person hears it
+skills/moment.rs , at most once in {}	plumbing	Words for what a skill's own file says (`cooldown`), told to the thinking; the length is the file's.
+skills/moment.rs at most {most} people are in view	plumbing	Words for what a skill's own file says (`faces_at_most`), told to the thinking; the number is the file's.
 skills/opened.rs AFTER_AN_ERROR	plumbing	the pause before the bus is tried again after an error
 skills/opened.rs ANSWER_WITHIN	plumbing	how long the asker's reply waits for the main loop, as for skills/run; then it is told busy
 skills/opened.rs ONE_WAIT	plumbing	one wait for an ask before the thread looks again

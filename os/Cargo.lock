@@ -4020,6 +4020,7 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-robot-file",
+ "pai-schedule",
  "pai-update",
  "reqwest",
  "rusqlite",
