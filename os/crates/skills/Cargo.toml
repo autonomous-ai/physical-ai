@@ -22,6 +22,7 @@ default = []
 share-fixture = []
 
 [dependencies]
+pai-tasks = { path = "../tasks" }
 pai-env = { path = "../pai-env" }
 serde.workspace = true
 serde_json.workspace = true
@@ -86,7 +87,6 @@ regex = "1"
 # A voice make's run as pai-tasks starts it (tests/it/make_check.rs,
 # Heron's P2 on #6768): the guide's check packs what the voice's packs.
 # Tested against, never linked.
-pai-tasks = { path = "../tasks" }
 
 [lints]
 workspace = true

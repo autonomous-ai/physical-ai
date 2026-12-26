@@ -4,17 +4,17 @@ use super::*;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::Mutex;
 
-const MANAGE: &str = "/run/pai-skills-manage/manage.sock";
+const MANAGE: &str = "pages-manage.sock";
 /// Retain only recent request outcomes for reconnects, never the person's words.
 const HISTORY: usize = 32;
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum From {
+pub enum From {
     Talk,
     App,
 }
 impl From {
-    pub(super) fn of(caller: Option<&pai_ipc::caller::Caller>) -> Option<Self> {
+    pub fn of(caller: Option<&pai_ipc::caller::Caller>) -> Option<Self> {
         match caller?.unit.as_deref()? {
             "pai-mind.service" => Some(Self::Talk),
             "pai-cloud.service" => Some(Self::App),
@@ -24,7 +24,7 @@ impl From {
 }
 
 #[derive(Default)]
-pub(super) struct Book(Mutex<std::collections::VecDeque<(From, Value)>>);
+pub struct Book(Mutex<std::collections::VecDeque<(From, Value)>>);
 
 fn manage(socket: &Path, request: Value) -> Result<Value, String> {
     let call = || -> std::io::Result<Value> {
@@ -92,13 +92,7 @@ impl MakeHandOvers {
 }
 
 impl Book {
-    pub(super) fn serve(
-        &self,
-        maker: &MakeHandOvers,
-        from: From,
-        stream: &UnixStream,
-        busy: &AtomicBool,
-    ) {
+    pub fn serve(&self, maker: &MakeHandOvers, from: From, stream: &UnixStream, busy: &AtomicBool) {
         let reply = |v: Value| write_answer(stream, &v);
         let Ok(line) = read_line_within(stream, MOST_LINE_BYTES) else {
             return;
