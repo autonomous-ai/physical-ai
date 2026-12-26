@@ -15,8 +15,10 @@ use serde_json::{Value, json};
 /// What the lamp has done with a line so far, where it called nothing and where it did: facts alone.
 const NOTHING: &str =
     "What you have done with this so far: nothing. Your words have set, changed and ended nothing:";
-const THESE: &str = "What you have done with this so far is what you called above, and nothing else. Your words \
-alone have set, changed and ended nothing:";
+/// That it is done, and would be done twice, stands there since "There, my light's down", said after its call, was taken
+/// for words alone: dimmed a second time in 3 of 48 lights that the schedule brought up, with it in 0 of 60 (27 Dec).
+const THESE: &str = "What you have done with this so far is what you called above: it is done as its answer says, and \
+called again it would be done twice. Nothing else is done. Beyond it your words have set, changed and ended nothing:";
 const STILL: &str =
     " what was set before still runs, and what they asked of you before still stands.";
 /// What a look back is for, behind those. Its last but one sentence: without it "What should I remind you about?" went
