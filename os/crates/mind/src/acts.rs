@@ -973,17 +973,17 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
     }
 }
 
+/// Who answers on `eyes/who` on a lamp.
+const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
+
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
 #[cfg(target_os = "linux")]
 fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
-    const EYES: &[Writer] = &[Writer::new("pai-eyes.service", "pai")];
     if service == ACT_ASK {
         ACT
-    } else if service == EYES_WHO {
-        EYES
     } else if service == SCHEDULE_CALL {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
@@ -1091,9 +1091,14 @@ impl BusActors {
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
-            pai_msgs::known::WHO_SERVICE => {
-                private(bus, pai_msgs::known::WHO_SERVICE, EYES_WHO.stem, service)
-            }
+            // Where the lamp's users are not, a virtual lamp's scene answers for the eyes.
+            pai_msgs::known::WHO_SERVICE => pai_ipc::private_call::client(
+                bus,
+                pai_msgs::known::WHO_SERVICE,
+                EYES_WHO.stem,
+                crate::bus_door::SOURCE,
+                EYES,
+            ),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),

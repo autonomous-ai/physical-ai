@@ -2772,16 +2772,26 @@ impl Mind {
         id: &str,
         until: Option<std::time::Instant>,
     ) -> Option<String> {
-        let (actors, id) = (Arc::clone(&self.actors), format!("{id}-photo"));
+        let (actors, ask) = (Arc::clone(&self.actors), format!("{id}-photo"));
         let left = until?.saturating_duration_since(std::time::Instant::now());
         let here = blocking(move || {
             actors.ask(
                 acts::EYES_WHO,
-                &id,
+                &ask,
                 &serde_json::json!({"photo_here": true}),
             )
         });
-        let said = tokio::time::timeout(left, here).await.ok()?.ok()?;
+        let said = match tokio::time::timeout(left, here).await {
+            Ok(Ok(said)) => said,
+            Ok(Err(why)) => {
+                eprintln!("pai-mind: {id}: the eyes didn't say who is here: {why}");
+                return None;
+            }
+            Err(_) => {
+                eprintln!("pai-mind: {id}: the eyes didn't say who is here in time");
+                return None;
+            }
+        };
         (said["asked"] == false).then(|| said["photo_here"].as_str().map(str::to_owned))?
     }
 

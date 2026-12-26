@@ -4696,9 +4696,9 @@ def scene_photo_question(messages, report, args, requests):
     asked them; it is asked once; and on their yes the lamp knows them."""
     told = lambda r: any("added their face to you from a photo" in t for t in texts(r, newest=True))
     asks = [r for r in args.thought_requests or [] if told(r)]
-    if not need(report, asks, "told", "a request of the thinking that has the face from a photo"):
+    if not report.check(bool(asks), "told", f"{len(asks)} request(s) of the thinking have the face from a photo"):
         return
-    named = [r for r in asks if any("Lan" in t for t in texts(r, newest=True))]
+    named = [r for r in asks if any(re.search(r"\blan\b", t) for t in texts(r, newest=True))]
     report.check(not named, "told-without-the-name", f"{len(named)} of {len(asks)} request(s) that tell it have the name")
     said = lines_of_its_own(messages)
     if not report.check(len(said) == 1, "asked-once", f"{len(said)} line(s) of its own said"):
