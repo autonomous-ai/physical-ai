@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: daaa113dfd681339f30037e54f1eae44f4ec1710
+          ref: 0c3220720ff6afed789e18abb5cb094da922206d
       - name: the virtual lamp
         run: |
           gh run download 51963593754 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
@@ -29,7 +29,7 @@ jobs:
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         run: |
-          for i in 1 2; do python3 -B -I os/tools/brain-v3-acceptance/run-scene.py power-gone --root "$HOME/.p" --no-build || true; done
+          for i in 1 2 3 4 5; do python3 -B -I os/tools/brain-v3-acceptance/run-scene.py power-gone --root "$HOME/.p" --no-build || true; done
       - name: what it says
         run: |
           cat > "$RUNNER_TEMP/look.py" <<'P'
@@ -51,7 +51,3 @@ jobs:
                   print('ROW',n,{k:v for k,v in {**h,**r}.items() if k in('at_us','recv_us','seq','n','boot','boot_id','pid','source')},t,json.dumps(body)[:380])
           P
           python3 -B "$RUNNER_TEMP/look.py"
-              for k in ('bus-before','bus'):
-                  for q in sorted(glob.glob(d+'/'+k+'/world/state/*')+glob.glob(d+'/'+k+'/body/gaze_command/*')): print('ROW KEPT',q[len(d):],open(q,errors='replace').read()[:200].replace('\n',' | ') if os.path.isfile(q) else os.listdir(q) if os.path.isdir(q) else '')
-              for l in open(d+'/sim.log',errors='replace'):
-                  if 'attention' in l or 'pai-world' in l or 'pai-eyes' in l: print('ROW LOG',l.strip()[:240])
