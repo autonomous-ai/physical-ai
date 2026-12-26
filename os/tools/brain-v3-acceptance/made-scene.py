@@ -1033,10 +1033,10 @@ def skills(draw):
         # stream can drop that question and ask again. Save the one pick for the
         # words as heard in the room, even if the earlier question was cancelled.
         heard = f'heard in the room: "{FITS[skill]}"'
-        thoughts.append({"first": "these are your skills, each with what it is for", "when": heard,
+        thoughts.append({"first": "these are your skills, each with what it is for", "when": heard, "whole": True,
                          "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
         if kind:
-            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "first_ms": 400, "say": kind})
+            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
         turns.append({"when": note, "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,
