@@ -4537,7 +4537,26 @@ fold is tried again: the goal goes down 10 counts a second and never more
 than 12 under the joint. A joint that follows comes down onto its fold; one
 that does not move for half a second keeps its stop.
 
-A head or base joint that stalls while a gesture plays, and was not
+**When a gesture meets an obstruction.** With give-way on, a standing
+lamp ends an ordinary gesture if a joint has moved with it, then stalls
+for the contact interval above its hand load. For the head and base,
+both the gesture and the ordinary hand check use the load left after
+the joint's own turning (`left_over`). A motor can build up that
+much load before it starts moving. When the gesture turns back and
+its goal crosses the joint, the body measures travel toward it afresh.
+It does the same after the joint rests within the stall slack of a fixed
+goal, even if the move goes on in the same direction.
+Dropping the lead on contact can move the goal across the joint while
+the gesture still rises. The body keeps the travel already seen in that case.
+Until the joint follows the move, the usual overload protections still apply.
+The shoulder and elbow use
+the same hand limit as the arm lead. The body reports contact on that
+step, clears the lead and eases back from the measured positions of all
+five joints. This leaves safety moves, rising and folding alone. A rim
+sliding along an object can still move freely enough that the motors
+give no early sign of a stall.
+
+A head or base joint that stalls below that limit while a gesture plays, and was not
 carried there by a hand (the hand case, below in "A hand on the bus"), is
 held instead until what is wanted of it with the gesture laid over moves 20
 counts, so the gesture's later frames (its return) still drive it, and in
