@@ -1,0 +1,49 @@
+name: Verify the recorded pause, story and completed dance
+on:
+  push:
+    branches: [customize/wait-readback]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  results:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wait-?
+          path: ${{ runner.temp }}/plays
+          run-id: 52021998937
+          github-token: ${{ github.token }}
+      - run: |
+          python3 -IB - <<'PY'
+          import os, runpy
+          from pathlib import Path
+          check = runpy.run_path("os/tools/brain-v3-acceptance/check.py")
+          root = Path(os.environ["RUNNER_TEMP"]) / "plays"
+          files = sorted(root.rglob("rec.jsonl"))
+          assert len(files) == 7, files
+          passed = 0
+          for path in files:
+              print("PLAY",path.relative_to(root))
+              report = check["Report"]()
+              messages = check["read"](path)
+              check["scene_go_on_after_wait"](messages, report, None, None)
+              passed += not report.failed
+              print("SCENE", "OK" if not report.failed else "FAIL")
+              for m in messages:
+                  if m.topic in ("robot/outcome","act/progress") and "music_hype" in str(m.payload.get("what")):
+                      print("DANCE", m.n, m.topic, {k:m.payload[k] for k in ['id','ask','outcome','status','by_ask','why','took_ms'] if k in m.payload})
+              looks = check["on"](messages,"humans/faces/tracked")
+              aims = [a for a in check["on"](messages, "body/gaze_command") if a.source=="attention"]
+              for look in looks:
+                  aim = next((a for a in aims if a.at_us >= look.at_us),None)
+                  if aim and aim.at_us - look.at_us > check["AIM_WITHIN_US"]:
+                      print("LATE",look.n,aim.n,"at",look.at_us,aim.at_us,"elapsed",aim.recv_us-look.recv_us, "seq",look.seq,aim.seq)
+              del messages
+          assert passed == 7, passed
+          PY
