@@ -164,7 +164,11 @@ async with lamp.lease("body"):
   person using the lamp, replaced by a newer motion). A lamp whose hello
   `limits` don't say `motion_done` (lamp-control from before #4209) says
   nothing back for `gesture` and `move`, so there their wait returns at the
-  answer, `{"to": "body"}`.
+  answer, `{"to": "body"}`. **An app's own socket is always that second
+  case:** it never says `motion_done` either, on any lamp, so an app's
+  `wait=True` on a gesture or move always returns at the answer, taken,
+  never told whether the body played it or passed it over for something
+  else.
 - **A new motion cuts the one playing short:** a gesture, move or feeling's
   move asked while another plays (whoever asked it) replaces it, eased out
   from where the body is under its own caps. While the person is using the

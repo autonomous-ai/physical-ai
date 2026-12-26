@@ -152,12 +152,11 @@ async def check_light(lamp: Lamp) -> None:
 
 
 async def check_gesture(lamp: Lamp) -> None:
-    """Asks for one gesture. On a lamp that says motion_done it waits for that "done" event
-    (how: finished, cut_short or dropped, with why for the other two); on one that doesn't,
-    the door's own reply, with no "how" at all, IS the answer (the client ends its wait
-    there), and that alone counts as taken - what became of it after (the body may still
-    pass it over for something it judges more pressing, as a look) is the body's own log to
-    read, not this door's to say."""
+    """Asks for one gesture. An app's own socket never says motion_done (CONTRACTNO, checked
+    in control/src/session.rs and parts.rs): wait=True always returns at the answer, taken,
+    never at a "done" telling whether the body played it or passed it over for something
+    else (a look, in 8 of 10 tried). So this checks TAKEN, not PLAYED: whether it played is
+    the body's own log to read, not this door's to say."""
     try:
         reply = await lamp.gesture(GESTURE_NAME, wait=True)
         ok = reply.get("how") in (None, "finished")
