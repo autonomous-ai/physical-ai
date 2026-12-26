@@ -16,16 +16,17 @@ not music or laughter.
 
 ## `ears/somebody`: is there a voice in this sound?
 
-The same model answers one private call ([contract 0.304](contract/0.304.md)),
+The same model answers one private call ([contract 0.306](contract/0.306.md)),
 on a thread of its own, so that a long line never holds up the room's sounds.
 `pai-hear` attaches a line's sound from `mic2/audio`. It is heard a second at a
 time, a patch each half second and the last one at its end; a sound shorter than
 a patch (982 ms) has silence before it. The answer is the surest of Speech,
 Child speech, Conversation, Narration and Whispering in the surest patch.
 
-It is answered only while the microphones are open and the model may run: with
-the yes to room sounds where a lamp has no slide. The sound is overwritten with
-the answer, best effort as for a patch.
+It is answered only while the microphones are open. It needs no yes to room
+sounds (the PM on #12964, 26 Dec): what it is given is a line the hearing had
+already taken, never the room. The sound is overwritten with the answer, best
+effort as for a patch.
 
 **Counted** on 26 Dec through `examples/somebody_in.rs`, on lines the hearing had
 taken on one lamp, each from 300 ms before it begins: 52 of people, four of them
@@ -358,8 +359,9 @@ yes to room sounds holds on `consent/state` (asked every 100 ms,
 second and a later yes starts it again;
 [privacy-switch.md](privacy-switch.md)). With privacy
 controls off, one journal line says no classifier runs, and none does: no
-queue, thread or model. With `no-slide` and no yes the thread waits: no
-model is loaded and no block is taken (`Intake::admit`).
+queue, thread or model. With `no-slide` and no yes the thread waits and
+no block is taken (`Intake::admit`); the model is loaded all the same, for
+`ears/somebody` above.
 
 **Model.** `PAI_EARS_CLASSES_MODEL` is the absolute path to `yamnet.onnx`,
 with `yamnet.data` beside it. Both are pinned in the code by size and

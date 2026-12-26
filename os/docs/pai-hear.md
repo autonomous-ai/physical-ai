@@ -132,7 +132,7 @@ came out nearly as well (the PM's count, 26 Dec).
 
 **Does a person speak in it?** The detector that begins a line hears the lamp's own motors as speech now and then, and
 speech to text makes words of them. `pai-ears` has a sound model that knows a person from a motor, so at each pause
-`pai-hear` hands it the line's own sound (`ears/somebody`, contract 0.291). What it answers goes with the line as
+`pai-hear` hands it the line's own sound (`ears/somebody`, contract 0.306). What it answers goes with the line as
 `person_sure`, 0 to 100, at the pause and on the final line, and the mind tells it to the model that judges whom the
 line was for. `pai-hear` compares it with nothing and drops nothing. No words wait for it: a line whose answer isn't
 there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
