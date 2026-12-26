@@ -274,6 +274,45 @@ fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     assert!(!shut.conversation_open, "{shut:?}");
 }
 
+/// Two people talk about the lamp and say its name to each other. The mind says that wasn't for it, so what they say next
+/// is no talk with the lamp either.
+#[test]
+fn a_name_the_mind_says_no_to_leaves_no_talk_open() {
+    let turn = |id: u64, state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": format!("l-{id}"), "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    for for_it in [true, false] {
+        let mut world = World::new();
+        world.name_heard(T0);
+        world.hearing_turn(&turn(7, "speaking", T0), T0);
+        world.hearing_turn(&turn(7, "ended", T0 + 2 * S), T0 + 2 * S);
+        world.heard(&heard("you just say hey lamp", true, 7), T0 + 2 * S);
+        world.judged(&judged(7, for_it), T0 + 3 * S);
+        let told = world.snapshot(T0 + 4 * S, false).conversation_open;
+        world.hearing_turn(&turn(8, "speaking", T0 + 5 * S), T0 + 5 * S);
+        let next = world.snapshot(T0 + 5 * S, false).conversation_open;
+        assert_eq!((told, next), (for_it, for_it), "for the lamp: {for_it}");
+    }
+}
+
+/// A no is about its own line. One said before the call, and judged after it, takes nothing from the call.
+#[test]
+fn a_no_to_the_line_before_the_call_leaves_the_call() {
+    let turn = |id: u64, state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": format!("l-{id}"), "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    let mut world = World::new();
+    world.hearing_turn(&turn(7, "speaking", T0), T0);
+    world.hearing_turn(&turn(7, "ended", T0 + 2 * S), T0 + 2 * S);
+    world.heard(&heard("and now the news", true, 7), T0 + 2 * S);
+    world.name_heard(T0 + 3 * S);
+    world.hearing_turn(&turn(8, "speaking", T0 + 3 * S), T0 + 3 * S);
+    world.judged(&judged(7, false), T0 + 4 * S);
+    assert!(world.snapshot(T0 + 4 * S, false).conversation_open);
+}
+
 /// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
 /// read, in both places the moment tells it.
 #[test]
