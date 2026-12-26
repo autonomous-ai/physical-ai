@@ -28,7 +28,8 @@ ALONE = 'Please face me on your own and ask again.'
 SHUT = 'My eyes are shut.'
 AWAY = 'I could not see your face.'
 UNKNOWN = 'I could not save that.'
-UNCLEAR = "I cannot tell who is speaking."
+UNCLEAR = "I cannot tell who is speaking. Please face me and ask again."
+OTHER = "I saw a different face. Please face me and ask again."
 
 
 def scenario(seed, handoff):
@@ -96,7 +97,8 @@ def scenario(seed, handoff):
                 end = 76
             if n == 19:
                 end = 32
-    for key,reply in [('cant_tell_who_asked',UNCLEAR), ('too_far',CLOSER), ('two_faces',ALONE), ('eyes_shut',SHUT),
+    for key,reply in [('cant_tell_who_asked',UNCLEAR), ('not_them',OTHER),
+                      ('too_far',CLOSER), ('two_faces',ALONE), ('eyes_shut',SHUT),
                       ('no_face',AWAY), ('not_here',AWAY)]:
         turns.append(dict(role='tool', when=key, say=reply))
     # The confirmation is only allowed after the tool has returned the name.
@@ -278,7 +280,11 @@ def judge(result):
         if n==9:
             need(d['lips'] and d['lips'][0]['moving'] and d['lips'][-1]['visible']
                  and not d['lips'][-1]['moving'],'unverified silent bystander')
-            need(UNCLEAR in said,'no explanation of unknown speaker')
+            reasons = [t.get('why') for t in tools if t.get('ok') is False]
+            expected = {'cant_tell_who_asked':UNCLEAR, 'not_them':OTHER}
+            need(len(reasons)==1 and reasons[0] in expected,'no speaker-specific refusal')
+            need(len(reasons)==1 and expected.get(reasons[0],'missing response') in said,
+                 'no explanation matching speaker refusal')
             need(not any(t.get('ok') for t in tools),'saved silent bystander')
         if n==13:
             need(any(t.get('ok') for t in tools),'talk memory not kept')
