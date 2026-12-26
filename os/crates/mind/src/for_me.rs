@@ -461,10 +461,11 @@ pub fn told(heard: &Heard) -> String {
         text.push_str("- nothing\n");
     }
     if let Some((at, score)) = heard.sounds.name_heard() {
+        let sure = crate::call::LEAST_SCORE * 100.0;
         let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
             text,
-            "{} ms {when} the start of this line, the sound detector scored your name {score} of 100. Someone may have called you there even if the words were written wrong. Your name can also sound like part of what people say to each other.",
+            "{} ms {when} the start of this line you heard something much like your name: {score} of 100, and from {sure} you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.",
             at.unsigned_abs()
         );
     }
@@ -1238,16 +1239,18 @@ mod tests {
             (
                 -120,
                 0.59,
-                "120 ms before the start of this line, the sound detector scored your name 59 of 100.",
+                "120 ms before the start of this line you heard something much like your name: 59 of 100, and from 90 you are sure.",
             ),
             (
                 9130,
                 0.95,
-                "9130 ms after the start of this line, the sound detector scored your name 95 of 100.",
+                "9130 ms after the start of this line you heard something much like your name: 95 of 100, and from 90 you are sure.",
             ),
         ] {
             let with = told(&line(Some((ms, score))));
             let added = with.lines().find(|l| l.starts_with(expected)).unwrap();
+            assert!(added.contains("written down wrong: that happens often"));
+            assert!(added.contains("somebody's name"));
             assert_eq!(with.replace(&format!("{added}\n"), ""), without);
         }
     }
