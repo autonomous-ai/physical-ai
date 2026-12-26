@@ -546,15 +546,14 @@ it shows, and takes a newer one with no restart. The stream judges no name: `pai
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
 `fold`, `shift`, `glance` and `turn away`.
 
-A `body` action, the older form, names a move of the body's: one of its own names exactly
-(`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
-five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
-`turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
+A `body` action, the older form, is read as an `act` is. The body's own is one of its names exactly
+(`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or begins with one of its
+words (`record::MOVES`: stand, fold, shift, glance, look, turn away), in any case, with `turn_away`
+taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
 `what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
-face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. A body
-action that names no move ("shrug", "look away", or a move run into a word, "nodding") is left out,
-and the rest of the record stands; the journal says `step N: K body action(s) left out`. So
-`thought/step` carries only the body's own move names (the PM's 08:05 on #12464).
+face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. Anything else
+is the act of that name, and the stream judges no name of either kind (contract 0.357): "shrug" ends as
+`unknown_act`, and the rest of the record stands.
 
 Which line a `talk` would answer, to know whether it is the talker's (above); no action goes out with
 an `answers`:

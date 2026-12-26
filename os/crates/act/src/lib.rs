@@ -3540,7 +3540,7 @@ mod tests {
             let mut client =
                 Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind").unwrap();
             let asked = json!({"id": "c1", "at_us": 1, "cause": "l1", "asked_by": "l1",
-                "from": "talk", "action": {"kind": "body", "what": "nod"}});
+                "from": "talk", "action": {"kind": "body", "what": "look_up"}});
             client.call("c1", &asked, Duration::from_secs(20)).unwrap()
         });
         let (from, waits) = (std::time::Instant::now(), Duration::from_secs(8));
@@ -4416,7 +4416,7 @@ mod tests {
         };
         let nod: ActRequest = serde_json::from_value(
             json!({"id": "9-0", "at_us": 5, "cause": "9", "from": "thought",
-            "action": {"kind": "body", "what": "nod"}}),
+            "action": {"kind": "body", "what": "look_up"}}),
         )
         .unwrap();
         let taken = act.weigh(&nod, &open, second + 2);
@@ -5055,11 +5055,11 @@ mod tests {
             .unwrap()
         };
         for (id, kind, what, why) in [
-            ("9-0", "body", "nod", "busy"),
+            ("9-0", "body", "look_up", "busy"),
             ("9-1", "talk", "greet him", "held"),
             ("9-2", "skill", "dance", "busy"),
             ("9-3", "light", "warm", "held"),
-            ("9-4", "body", "nod", "seen"),
+            ("9-4", "body", "look_up", "seen"),
             ("9-5", "note", "he likes tea", "held"),
         ] {
             act.taken(&request(id, kind, what), turns::Taken::Passed(why), 7);
@@ -5088,7 +5088,7 @@ mod tests {
         assert_eq!(
             told,
             [
-                ("9-0", "move.nod", "busy"),
+                ("9-0", "move.look_up", "busy"),
                 ("9-1", "talk", "held"),
                 ("9-2", "run.dance", "busy"),
                 ("9-3", "light", "held"),

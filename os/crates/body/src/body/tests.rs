@@ -18642,7 +18642,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                 }
                 asked += 1;
                 let (clip, by) = if asked == 1 {
-                    (&crate::clips::LEAN, "pai-act")
+                    (a_lean(), "pai-act")
                 } else {
                     (&crate::clips::LOOKS[1], looker)
                 };
@@ -31202,6 +31202,47 @@ fn mood_at_a_stop(
     moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
 }
 
+/// A lean of the arm, in over 0.7 s, held and back, that says where its way home begins.
+fn a_lean() -> &'static Clip {
+    static LEANS: std::sync::OnceLock<Clip> = std::sync::OnceLock::new();
+    let lean = LEANS.get_or_init(|| {
+        let share = |at: i16| (at.min(28 - at)).min(7);
+        let frames: Vec<[i16; 5]> = (0..=28)
+            .map(|at| [0, 0, 0, -45 * share(at) / 7, -60 * share(at) / 7])
+            .collect();
+        Clip {
+            name: "lean",
+            step_ms: 100,
+            frames: Box::leak(frames.into_boxed_slice()),
+        }
+    });
+    crate::blend::register(lean, 400);
+    lean
+}
+
+/// A small move of the head and the base, as an act of the library draws one: out and back, eased.
+fn small_move(name: &str) -> Option<&'static Clip> {
+    let (name, to, hold) = match name {
+        "peek" => ("peek", [-35, 0, -93, 0, 0], 4),
+        "perk_up" => ("perk_up", [-90, 0, 0, 0, 0], 12),
+        "bob" => ("bob", [52, 0, 0, 0, 0], 0),
+        _ => return None,
+    };
+    let at = |step: usize| {
+        let share = step as f32 / 8.0;
+        let share = share * share * (3.0 - 2.0 * share);
+        to.map(|counts| (counts as f32 * share).round() as i16)
+    };
+    let mut frames: Vec<[i16; 5]> = (0..=8).map(at).collect();
+    frames.extend(vec![at(8); hold]);
+    frames.extend((0..8).rev().map(at));
+    Some(Box::leak(Box::new(Clip {
+        name,
+        step_ms: 50,
+        frames: Box::leak(frames.into_boxed_slice()),
+    })))
+}
+
 /// A move whose head goes well past the stops these tests set, for a second.
 static REACHES_UP: Clip = Clip {
     name: "reaches_up",
@@ -31272,7 +31313,7 @@ fn moves_at_a_stop(
         move || {
             let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
             let due = if due { asks.pop_front() } else { None }.map(|(_, name)| {
-                crate::curious::played(name, 1)
+                small_move(name)
                     .or_else(|| (name == REACHES_UP.name).then_some(&REACHES_UP))
                     .unwrap()
             });
@@ -32873,7 +32914,7 @@ fn a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up
         servo_acceleration: 150,
     })
     .unwrap();
-    let perk_up = crate::curious::played("perk_up", 1).unwrap();
+    let perk_up = small_move("perk_up").unwrap();
     let (mut lamp, mut clock) = folded(Duration::from_secs(24));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -32951,7 +32992,7 @@ fn a_stood_head_keeps_room_for_a_move_up_whatever_its_mood() {
         servo_acceleration: 150,
     })
     .unwrap();
-    let perk_up = crate::curious::played("perk_up", 1).unwrap();
+    let perk_up = small_move("perk_up").unwrap();
     let look_up = crate::clips::LOOKS
         .iter()
         .find(|clip| clip.name == "look_up")
@@ -33261,11 +33302,6 @@ fn no_shipped_clip_reaches_a_narrow_roll_window_from_its_home() {
             .chain(std::iter::once(&crate::clips::CALLED))
             .map(|clip| crate::energy::livelier(clip, level))
             .collect();
-        clips.extend(
-            crate::curious::NAMES
-                .iter()
-                .filter_map(|name| crate::curious::played(name, level)),
-        );
         clips.extend(
             crate::v1_moves::NAMES
                 .iter()

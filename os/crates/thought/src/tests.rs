@@ -254,7 +254,7 @@ fn a_look_that_names_its_side_keeps_it_with_words_after() {
     }
     // A side run into a word names none.
     let loose = record::parse("thought: x\nactions:\n- body: look leftover at it").unwrap();
-    assert_eq!((loose.actions.len(), loose.dropped.len()), (0, 1));
+    assert_eq!(loose.actions[0].kind, Kind::Act);
 }
 
 /// Moves are listed once, in the acts' library: one written as the body's is asked for as the act of
@@ -262,7 +262,7 @@ fn a_look_that_names_its_side_keeps_it_with_words_after() {
 #[test]
 fn a_move_of_the_librarys_is_asked_for_as_its_act() {
     let record = record::parse(
-        "thought: x\nactions:\n- body: peek at the mug\n- body: Tilt {\"level\": 2, \"size\": 0.5}\n- body: perk up\n- body: perk-up\n- body: bob {\"level\": 5}\n- body: nod",
+        "thought: x\nactions:\n- body: Peek.\n- body: Tilt {\"level\": 2, \"size\": 0.5}\n- body: perk up\n- body: perk-up\n- body: bob {\"level\": 5}\n- body: nod",
     )
     .unwrap();
     let whats: Vec<&str> = record.actions.iter().map(|a| a.what.as_str()).collect();
@@ -292,13 +292,12 @@ fn a_move_of_the_librarys_is_asked_for_as_its_act() {
     let shift = record::parse("thought: x\nactions:\n- body: Shift a little").unwrap();
     assert_eq!(shift.actions[0].what, "shift");
     assert_eq!(record.dropped.len(), 0);
-    // Run into a word, it is no move.
-    let loose = record::parse("thought: x\nactions:\n- body: peeking\n- talk: hi").unwrap();
-    assert_eq!((loose.actions.len(), loose.dropped.len()), (1, 1));
 }
 
+/// Whether there is such an act is the library's to know: `pai-act` ends one there isn't as
+/// `unknown_act`, and the stream reads that.
 #[test]
-fn a_body_action_naming_no_move_is_left_out_and_the_step_stands() {
+fn a_body_action_naming_none_of_the_bodys_moves_is_asked_for_as_an_act() {
     // `look` turns to the face in view: an aim but "at …" would turn it the other way (#12524).
     for loose in [
         "nodding",
@@ -312,14 +311,13 @@ fn a_body_action_naming_no_move_is_left_out_and_the_step_stands() {
             "thought: x\nactions:\n- body: {loose}\n- talk: ask how it went"
         ))
         .unwrap();
-        assert_eq!(record.dropped.len(), 1, "{loose}");
-        let [talk] = &record.actions[..] else {
-            panic!("{loose}: only the talk: {:?}", record.actions);
+        assert_eq!(record.dropped.len(), 0, "{loose}");
+        let [act, talk] = &record.actions[..] else {
+            panic!("{loose}: {:?}", record.actions);
         };
-        assert_eq!(talk.kind, Kind::Talk);
+        assert_eq!((act.kind, talk.kind), (Kind::Act, Kind::Talk));
+        assert_eq!(act.what, loose.replace(' ', "_"));
     }
-    let inline = record::parse("thought: x\nactions: body: shrug").unwrap();
-    assert_eq!((inline.actions.len(), inline.dropped.len()), (0, 1));
     // A kind not on the list still refuses the record.
     assert!(record::parse("thought: x\nactions:\n- dance: a little").is_err());
 }
@@ -2980,7 +2978,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
 #[tokio::test]
 async fn an_act_left_out_is_told_to_the_model_once() {
     let model = Scripted::new(vec![
-        Turn::says(&["thought: x\nactions:\n- body: somersault\n- timer: tea"]),
+        Turn::says(&["thought: x\nactions:\n- look: the moon\n- timer: tea"]),
         Turn::says(&[RECORD]),
         Turn::says(&[RECORD]),
     ]);
@@ -2995,16 +2993,16 @@ async fn an_act_left_out_is_told_to_the_model_once() {
     assert_eq!(step.cause, Cause::Clock);
     let words = model.asked()[1].words.clone();
     assert!(
-        words.contains("your act: body somersault (dropped, unknown move, your ask)")
+        words.contains("your act: look the moon (dropped, unknown move, your ask)")
             && words.contains("your act: timer tea (dropped, no seconds, your ask)"),
         "{words}"
     );
     until_said(&mut stream, 4, &awake()).await;
     // New once; then it is in the history.
-    assert!(stream.history()[1].0.contains("body somersault (dropped"));
+    assert!(stream.history()[1].0.contains("look the moon (dropped"));
     let words = model.asked()[2].words.clone();
     assert!(
-        !words.contains("Events since") && !words.contains("somersault"),
+        !words.contains("Events since") && !words.contains("the moon"),
         "{words}"
     );
     // A wake's fresh conversation has none of the words its steps wrote.
@@ -3012,7 +3010,7 @@ async fn an_act_left_out_is_told_to_the_model_once() {
     stream.poll(5, &awake(), Fresh::default());
     tokio::time::sleep(Duration::from_millis(20)).await;
     let words = model.asked().last().unwrap().words.clone();
-    assert!(!words.contains("somersault"), "{words}");
+    assert!(!words.contains("the moon"), "{words}");
 }
 
 /// Each act of the lamp is told once with what came of it, for as long as there is room, so the

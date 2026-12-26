@@ -2041,8 +2041,20 @@ fn a_move_may_be_sent_whole() {
         };
         assert!(ask.check().is_err(), "level {level}");
     }
-    for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
-        assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
+    // The body's own by name; every other move is an act of the library's, and comes drawn (0.357).
+    for name in ["nod", "peek", "lean", "delight", "music_jazz", "idle"] {
+        assert!(!BodyMoveRequest::is_own(name), "{name}");
+    }
+    for name in [
+        "stand",
+        "shift",
+        "look_up",
+        "aim_desk",
+        "look",
+        "glance",
+        "turn away",
+    ] {
+        assert!(BodyMoveRequest::is_own(name), "{name}");
     }
 }
 
