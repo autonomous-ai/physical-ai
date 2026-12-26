@@ -306,9 +306,11 @@ The functions that set a timer or a reminder have `yours`, for when it is the la
 `schedule/call` (`set_yours`) from the mind itself. Come due (`yours` on `schedule/due`), its words are answered as the
 line of theirs they are, with every function a line has. It begins only while nobody speaks and nothing is being said,
 gives way to a newer line, and what came of it is told as any answer is. The line has when they asked and for when, the time
-now, and whether whoever asked is there. Was the lamp shut or off at that time, it does nothing of it, says that it missed it once whoever asked is there, and asks:
-a light for ten at night is no wish for the next morning. `pai-schedule` is told once that answer is over
-and what it looked up was told, so a restart in between loses nothing: it is told as missed. Did the model fail, it is told as a reminder.
+now, and whether whoever asked is there. After a missed start it waits for the person. The talk gets the original
+request and how long ago it was due. It knows when a restart leaves the outcome uncertain. It can still check a
+train before the person leaves or ask them about a change meant for last night. A turn with no action or answer
+leaves the person owed an account of the unfinished job. A stop ends it. A silent action counts, and a lookup
+still waits for its result to be told before the lamp lets the schedule know.
 
 **A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the
 voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/saying`, which says where it

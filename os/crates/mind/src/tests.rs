@@ -479,8 +479,9 @@ impl acts::Actors for Stage {
             return Err("cut".to_owned());
         }
         let first = format!("{}-s1", piece.talk);
-        // One with no words is no talk: it says that its line gets none.
+        // pai-speak finishes even a silent answer (silence_as_an_answer_is_held_by_nothing).
         if piece.has_nothing() {
+            self.say_ends(&first, cause);
             return Ok(());
         }
         if piece.n == 1 {
@@ -6185,12 +6186,13 @@ async fn whose_job_it_is_then_is_kept_with_it() {
 /// fails did nothing of it: then it is told as a reminder is.
 #[tokio::test]
 async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
-    for fails in [false, true] {
+    for (answer, fails) in [
+        (Turn::says(&[]).ending(End::Failed), true),
+        (Turn::says(&[]), true),
+        (Turn::says(&["[quiet]"]), true),
+        (Turn::says(&["It's dimmed now."]), false),
+    ] {
         let text = "at ten, dim your light";
-        let answer = match fails {
-            true => Turn::says(&[]).ending(End::Failed),
-            false => Turn::says(&["It's dimmed now."]),
-        };
         let model = Scripted::new(vec![answer]);
         let stage = Stage {
             says_end: Some(Went::Did),
@@ -6249,8 +6251,7 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
 
 /// The line it is done by says what is so: when they asked and for when, the time now, and whether whoever
 /// asked is there. The lamp was shut or off at that time, as `pai-schedule` says, it saw itself, or it
-/// can't know, having begun only since: then it is told to do nothing of it, to say so, and to ask. Being
-/// told is all that is left of it, so it waits until who asked is there.
+/// can't know, having begun only since. The talk gets the history once the person is there.
 #[tokio::test]
 async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
     let (ana, ben) = ("p-00000000000000aa", "p-00000000000000bb");
@@ -6319,7 +6320,9 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
         assert!(words.contains(": \"dim your light\"."), "{words}");
         let there = missed || first == Some(ana);
         assert_eq!(words.contains("isn't in view"), !there, "{words}");
-        assert_eq!(words.contains("Do nothing of it now"), missed, "{words}");
+        assert_eq!(words.contains("original purpose"), missed, "{words}");
+        assert_eq!(words.contains("You restarted"), since, "{words}");
+        assert_eq!(words.contains("shut or off"), off || shut, "{words}");
         assert_eq!(words.contains("Do it now as they asked it"), !missed);
         // What it looks up for them waits for them, though this line may have no face of theirs.
         let line = mind.doing.lock().unwrap()[0].line().to_owned();
@@ -6470,7 +6473,7 @@ async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
         }
     }
     assert_eq!(model.asked().len(), 2);
-    assert!(model.asked()[1].words.contains("Do nothing of it now"));
+    assert!(model.asked()[1].words.contains("original purpose"));
 }
 
 /// Timers and reminders go to Schedule: the model is given `set_timer` and `set_reminder` from its catalog, and
