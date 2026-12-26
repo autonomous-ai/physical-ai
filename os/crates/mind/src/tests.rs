@@ -13830,6 +13830,8 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
             "people": [{"track": "f1", "ids": ["f1"], "known": false,
                 "face": {"n": 1, "ids": ["f1"]}}],
             "self": {"posture": {"stand": "standing", "share": 100},
+                "doing": [{"who": "pai-act", "what": "dance", "asked_by": "h-1.2-1",
+                    "since_us": now - 9_000_000}],
                 "light": {"on": true, "colour": "warm", "level": 3, "whose": "person",
                     "drawn": true, "since_us": now - 60_000_000},
                 "timers": {"items": [{"id": 12, "kind": "timer", "text": "tea", "set_unix_ms": 0,
@@ -13838,7 +13840,7 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
                     "goal": "sort the files"}]}})
     };
     type Change = fn(&mut Value);
-    let cases: [(&str, &str, Change, usize); 9] = [
+    let cases: [(&str, &str, Change, usize); 13] = [
         ("nothing", "Where are my keys?", |_| (), 1),
         (
             "it rises",
@@ -13899,6 +13901,33 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
             },
             2,
         ),
+        (
+            "the dance ended",
+            "Are you still dancing?",
+            |world| world["self"]["doing"] = json!([]),
+            2,
+        ),
+        (
+            "it folded up",
+            "Are you standing?",
+            |world| world["self"]["posture"] = json!({"stand": "folded", "share": 0}),
+            2,
+        ),
+        (
+            "a hand pushes it",
+            "Is anybody touching you?",
+            |world| {
+                world["self"]["hand"] =
+                    json!({"pushed": true, "since_us": world["at_ms"].as_u64().unwrap() * 1_000})
+            },
+            2,
+        ),
+        (
+            "a private room",
+            "Can you see me?",
+            |world| world["privacy"] = json!("closed"),
+            2,
+        ),
     ];
     let mut wrong = Vec::new();
     for (what, words, change, asks) in cases {
@@ -13915,7 +13944,12 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
         asked_times(&model, 1).await;
         // Told of all that changes here: else nothing about it could go wrong.
         let told = model.asked()[0].system.clone();
-        for fact in ["warm at level 3", "\"tea\"", "(number 41)"] {
+        for fact in [
+            "warm at level 3",
+            "\"tea\"",
+            "(number 41)",
+            "dance (pai-act",
+        ] {
             assert!(told.contains(fact), "{fact}: {told}");
         }
         let mut over = room(0);
