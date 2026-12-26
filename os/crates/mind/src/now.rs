@@ -31,6 +31,11 @@ pub struct Now {
     /// Since when somebody has sat at the desk (`signals.desk`, contract 0.170), a short look away
     /// forgiven by the eyes. Never whose sitting it is, as `signals` doesn't say.
     pub sitting: Option<u64>,
+    /// How long whoever has just stood up and left the desk had sat there, in seconds
+    /// (`signals.stood_up`, contract 0.326): it holds for the few seconds in which it happens.
+    pub stood_up: Option<u32>,
+    /// How the air feels, and since when (`air`, contract 0.326).
+    pub air: Option<pai_msgs::WorldAir>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -132,6 +137,9 @@ impl Now {
             posture,
             sits: world["signals"]["sits_since_us"].as_u64(),
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
+            stood_up: (world["signals"]["stood_up"]["sitting_s"].as_u64())
+                .and_then(|sat| u32::try_from(sat).ok()),
+            air: serde_json::from_value(world["air"].clone()).ok(),
             hand,
             light: crate::light_of(world),
             waiting: Vec::new(),
@@ -189,6 +197,15 @@ impl Now {
                 "Someone has been sitting at the desk for {}.\n",
                 long(since)
             ));
+        }
+        if let Some(sat_s) = self.stood_up {
+            text.push_str(&format!(
+                "Someone has just stood up and left the desk, after sitting there for {}.\n",
+                for_how_long(u64::from(sat_s) * 1_000_000)
+            ));
+        }
+        if let Some(air) = &self.air {
+            text.push_str(&how_the_air_is(air, now_us));
         }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
@@ -275,6 +292,25 @@ impl Now {
             ));
         }
         text
+    }
+}
+
+/// How the air feels, and for how long, once it was heard to turn. Nothing while the sensor can't say.
+fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
+    use pai_msgs::AirFeel;
+    let feel = match air.feel {
+        AirFeel::Fresh => "fresh",
+        AirFeel::Fine => "fine",
+        AirFeel::Stuffy => "stuffy",
+        AirFeel::VeryStuffy => "very stuffy",
+        AirFeel::Unknown => return String::new(),
+    };
+    match air.since_us {
+        Some(since) => format!(
+            "The air has been {feel} for {}.\n",
+            for_how_long(now_us.saturating_sub(since))
+        ),
+        None => format!("The air is {feel}.\n"),
     }
 }
 
