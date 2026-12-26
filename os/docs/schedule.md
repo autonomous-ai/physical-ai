@@ -1091,10 +1091,18 @@ reminder stays quiet Tuesday and Wednesday. The next due time always refers
 to an occurrence that will run. If the current delivery is skipped, its old
 acknowledgement can no longer advance the series.
 
+A skip covers a snoozed occurrence if its new time falls in the break.
+Skipping a different day leaves the snooze alone. The repeat keeps its
+original clock in either case.
+
+If today's reminder has already sounded, asking to skip today changes
+nothing. The service returns `skipped: false` with the next due time and the
+same revision. The tool reports `status: "unchanged"`. The same applies to
+any valid period with no remaining occurrence.
+
 A caller needs the same access as for a cancellation. A timer, a one-time
-reminder, a snoozed reminder or a skill schedule refuses a skip with
-`not_series`. An invalid range or a date with no matching time gives
-`bad_time`. Up to 24 entries fit beside a reminder in a bounded list.
+reminder or a skill schedule refuses a skip with `not_series`. An invalid
+range gives `bad_time`. Up to 24 entries fit beside a reminder in a bounded list.
 A further entry returns `skips_full` and leaves all existing dates in place.
 A move would replace the series, so it leaves a series with skips alone.
 The schedule drops spent exceptions as it acknowledges deliveries. A build

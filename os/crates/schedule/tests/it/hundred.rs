@@ -311,6 +311,42 @@ fn skip_only_the_requested_water_times_and_list_the_same_series() {
 }
 
 #[test]
+fn skip_after_the_last_reminder_in_a_day_or_week_reports_the_next_without_a_write() {
+    for (every, day, next) in [
+        ("daily", "today", "2026-12-29T10:00:00"),
+        ("weekly", "this_week", "2027-01-04T10:00:00"),
+    ] {
+        let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+        let call = |name: &str, args: Value| {
+            lamp.call(&Call {
+                name: name.into(),
+                args,
+            })
+            .unwrap()
+        };
+        let mut args = json!({"text":"water","time":"10:00","every":every});
+        if every == "weekly" {
+            args["weekday"] = json!("monday");
+        }
+        call("repeat_reminder", args);
+        let evening = ms("2026-12-28T19:00:00");
+        assert_eq!(lamp.runs(evening, None).len(), 1);
+        lamp.now.set(evening);
+        let revision = lamp.engine.borrow().revision();
+        let reply = call("skip_reminder", json!({"id":1,"day":day}));
+        assert_eq!(reply["status"], "unchanged", "{reply}");
+        assert_eq!(reply["skipped"], false);
+        assert_eq!(reply["due_unix_ms"], ms(next));
+        assert_eq!(reply["clock"], "10:00");
+        assert_eq!(lamp.engine.borrow().revision(), revision);
+        assert_eq!(
+            lamp.runs(ms(next), None),
+            vec![(next.to_owned(), "water".to_owned())]
+        );
+    }
+}
+
+#[test]
 fn skip_dates_still_fit_beside_a_full_label_or_are_refused_before_commit() {
     let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
     let call = |name: &str, args: Value| {

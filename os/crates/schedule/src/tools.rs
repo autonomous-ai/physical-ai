@@ -57,7 +57,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     });
     catalog.push(Function {
         name: SKIP,
-        description: "Leave out part of a repeating reminder and keep the series. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
+        description: "Leave out part of a repeating reminder only when asked. Keep the series. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
         parameters: Some(json!({
           "type": "object",
           "properties": {
@@ -274,7 +274,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         ),
         function(
             NAMES[4],
-            "Permanently cancel a timer or reminder the person set. If the person names a break and wants the series to continue, use skip_reminder. For a permanent cancellation, as in \"cancel my water reminder\", give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
+            "Permanently cancel a timer or reminder the person set, only when asked. If the person names a break and wants the series to continue, use skip_reminder. For a permanent cancellation, as in \"cancel my water reminder\", give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
             json!({"id":id,"text":{"type":"string","description":"What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known."}}),
             json!([]),
         ),
@@ -1268,7 +1268,7 @@ fn failure(why: Failure) -> Value {
         ),
         Failure::NotSeries => (
             "not_series",
-            "Choose a repeating reminder that isn't snoozed. Nothing changed.",
+            "Choose a repeating reminder. Nothing changed.",
         ),
         Failure::NotPending => (
             "not_pending",
@@ -1765,6 +1765,18 @@ fn resolved(reply: &Value) -> Result<(i64, &str), Failure> {
 fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
     let guard = request.guard().ok_or(Failure::Uncertain)?;
     let (store, revision) = identity(reply).map_err(|_| Failure::Uncertain)?;
+    if let Request::Skip { id, .. } = request
+        && store == guard.store_id
+        && revision == guard.revision
+        && reply["id"] == *id
+        && reply["skipped"] == false
+    {
+        let (due, local) = resolved(reply)?;
+        return Ok(
+            json!({"status":"unchanged","id":id,"skipped":false,"local":local,"clock":clock_of(local),
+            "due_unix_ms":due,"message":"No reminders in this series are left in that period. Nothing changed. Say when the next one is due using local and clock."}),
+        );
+    }
     if store != guard.store_id || guard.revision.checked_add(1) != Some(revision) {
         return Err(Failure::Uncertain);
     }

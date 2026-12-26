@@ -37,21 +37,37 @@ impl Omission {
                 .is_none_or(|t| self.from == self.through && parse_time(t).is_ok())
     }
 
+    /// A valid break can contain no remaining occurrences. Otherwise return
+    /// the exception and whether it takes the currently offered delivery.
     pub(crate) fn resolve(
         first: &Deadline,
+        snooze: Option<&Deadline>,
         now: &ClockSample,
         day: &str,
         through: Option<&str>,
         time: Option<&str>,
-    ) -> Result<Self, TimeError> {
+    ) -> Result<Option<(Self, bool)>, TimeError> {
         let repeat = first.repeat.as_ref().ok_or(TimeError::InvalidDeadline)?;
         let (clock, zone, date, _) = repeat.parts();
+        // A snooze changes this one occurrence's time, never the cadence.
+        let (date, clock) = if let Some(until) = snooze {
+            let at = timestamp(until.unix_ms)?.to_zoned(named_zone(zone)?);
+            (
+                at.date().to_string(),
+                format!("{:02}:{:02}", at.hour(), at.minute()),
+            )
+        } else {
+            (date.to_owned(), clock.to_owned())
+        };
         if day == "next" && time.is_none() && through.is_none() {
-            return Ok(Self {
-                from: date.into(),
-                through: date.into(),
-                time: Some(clock.into()),
-            });
+            return Ok(Some((
+                Self {
+                    from: date.clone(),
+                    through: date,
+                    time: Some(clock),
+                },
+                true,
+            )));
         }
         if !now.wall_trusted {
             return Err(TimeError::UntrustedClock);
@@ -78,9 +94,19 @@ impl Omission {
             through: last.to_string(),
             time: time.map(str::to_owned),
         };
-        let mut candidate = on_or_after(first, start)?;
         if let Some(t) = time {
             parse_time(t)?;
+        }
+        if skip.contains(&date, &clock) {
+            return Ok(Some((skip, true)));
+        }
+        let regular = if snooze.is_some() {
+            next_ahead(first, now)?.ok_or(TimeError::InvalidDeadline)?
+        } else {
+            first.clone()
+        };
+        let mut candidate = on_or_after(&regular, start)?;
+        if let Some(t) = time {
             while let Some(r) = candidate.repeat.as_ref() {
                 let (at, _, d, _) = r.parts();
                 if d != skip.from || at >= t {
@@ -90,12 +116,12 @@ impl Omission {
             }
         }
         if !skip.includes(&candidate) {
-            return Err(TimeError::InvalidTime);
+            return Ok(None);
         }
         // Also for a future break, the series must have a representable
         // occurrence after it. A bad end date must not strand a later Ack.
         allowed(candidate, std::slice::from_ref(&skip))?;
-        Ok(skip)
+        Ok(Some((skip, false)))
     }
 
     pub(crate) fn after(&self, said: &Deadline) -> bool {
@@ -112,6 +138,10 @@ impl Omission {
             return false;
         };
         let (clock, _, date, _) = r.parts();
+        self.contains(date, clock)
+    }
+
+    fn contains(&self, date: &str, clock: &str) -> bool {
         self.from.as_str() <= date
             && date <= self.through.as_str()
             && self.time.as_deref().is_none_or(|t| t == clock)

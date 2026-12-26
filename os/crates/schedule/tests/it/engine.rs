@@ -421,6 +421,50 @@ fn skip_during_a_long_absence_never_becomes_the_latest_due_reminder() {
 }
 
 #[test]
+fn skip_today_takes_a_snooze_and_preserves_the_series_and_a_future_skip() {
+    const H: u64 = 3600000;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    e.tick(&now(H)).unwrap();
+    e.answer(
+        Request::Snooze {
+            asker: None,
+            guard: guard(&e),
+            id: 1,
+            delivery: 1,
+            seconds: 300,
+        },
+        &now(H),
+    )
+    .unwrap();
+    let at = now(H + 60000);
+    let tomorrow = skip(&e, "tomorrow", None, None);
+    let saved = e.answer(tomorrow, &at).unwrap();
+    assert_eq!(saved["delivery"], 2);
+    assert_eq!(saved["due_unix_ms"], WALL + 3900000);
+    let today = skip(&e, "today", None, None);
+    let saved = e.answer(today, &at).unwrap();
+    assert_eq!(saved["delivery"], 3);
+    assert_eq!(saved["due_unix_ms"], WALL + 49 * H as i64);
+    drop(e);
+    let mut e = open(disk, &now(H + 300000));
+    for ms in [H + 300000, 25 * H] {
+        e.tick(&now(ms)).unwrap();
+        assert!(due(&e, &now(ms)).oldest.is_none());
+    }
+    e.tick(&now(49 * H)).unwrap();
+    assert_eq!(due(&e, &now(49 * H)).oldest.unwrap().delivery, 3);
+}
+
+#[test]
 fn skip_week_and_longer_keeps_the_local_clock_and_cadence() {
     let daily = When::Daily {
         time: "09:00".into(),

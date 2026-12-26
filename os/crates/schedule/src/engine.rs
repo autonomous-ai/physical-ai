@@ -591,11 +591,12 @@ impl State {
                 || item.delivery == 0
                 || (!item.text.skipped().is_empty()
                     && (item.deadline.repeat.is_none()
-                        || item
-                            .text
-                            .skipped()
-                            .iter()
-                            .any(|s| s.includes(&item.deadline))))
+                        || (item.snooze.is_none()
+                            && item
+                                .text
+                                .skipped()
+                                .iter()
+                                .any(|s| s.includes(&item.deadline)))))
                 || !item.text.valid()
                 || item.missed.as_ref().is_some_and(|m| {
                     !item.text.installed()
@@ -1815,16 +1816,29 @@ impl<P: Persistence> Engine<P> {
             } => {
                 let index = find_for(&next, *id, asker.as_ref())?;
                 let item = &mut next.items[index];
-                if !item.text.spoken() || item.deadline.repeat.is_none() || item.snooze.is_some() {
-                    return Err(err(
-                        "not_series",
-                        "Choose a repeating reminder that is not snoozed.",
-                    ));
+                if !item.text.spoken() || item.deadline.repeat.is_none() {
+                    return Err(err("not_series", "Choose a repeating reminder."));
                 }
-                let first = Self::shown(item, now);
-                let omission =
-                    Omission::resolve(&first, now, day, through.as_deref(), time.as_deref())
-                        .map_err(bad_time)?;
+                let shown = Self::shown(item, now);
+                let first = if item.snooze.is_some() {
+                    &item.deadline
+                } else {
+                    &shown
+                };
+                let Some((omission, takes_current)) = Omission::resolve(
+                    first,
+                    item.snooze.as_ref(),
+                    now,
+                    day,
+                    through.as_deref(),
+                    time.as_deref(),
+                )
+                .map_err(bad_time)?
+                else {
+                    return Ok(self
+                        .reply(json!({"id":id,"delivery":item.delivery,"skipped":false,
+                        "local":shown.local,"due_unix_ms":shown.unix_ms})));
+                };
                 let mut skipped = item.text.skipped().to_vec();
                 if !skipped.contains(&omission) {
                     if skipped.len() >= MAX_SKIPPED {
@@ -1832,8 +1846,17 @@ impl<P: Persistence> Engine<P> {
                     }
                     skipped.push(omission.clone());
                 }
-                if omission.includes(&first) {
-                    item.deadline = skips::allowed(first, &skipped).map_err(bad_time)?;
+                if takes_current {
+                    let next = if item.snooze.is_some() {
+                        time::next_ahead(first, now)
+                            .map_err(bad_time)?
+                            .ok_or_else(|| bad_time("series"))?
+                    } else {
+                        shown
+                    };
+                    item.deadline = skips::allowed(next, &skipped).map_err(bad_time)?;
+                    item.snooze = None;
+                    item.snooze_guessed = false;
                     item.delivery = item
                         .delivery
                         .checked_add(1)

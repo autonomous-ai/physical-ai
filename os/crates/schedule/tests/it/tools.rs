@@ -397,6 +397,7 @@ fn cancellation_is_for_the_persons_own_reminders() {
     assert_eq!(cancel["name"], "cancel_reminder");
     let said = cancel["description"].as_str().unwrap();
     assert!(said.contains("the person set"));
+    assert!(said.contains("only when asked"));
     assert!(said.contains("cancel my water reminder"));
     assert!(!said.contains("stop reminding me to drink water"));
     assert!(!said.contains("wellbeing_nudges"));
