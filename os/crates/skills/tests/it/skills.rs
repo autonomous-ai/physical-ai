@@ -11045,6 +11045,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
@@ -11373,6 +11374,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
@@ -11572,6 +11574,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
@@ -11799,6 +11802,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )

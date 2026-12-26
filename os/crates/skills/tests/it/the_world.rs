@@ -129,6 +129,7 @@ impl Sense {
                         unseen_since_us: None,
                         last_sign_us: (!said.someone)
                             .then(|| at_us - u64::from(said.nobody_s) * 1_000_000),
+                        seen_empty: said.seen_empty,
                     });
                 }
                 topic => panic!("the stand-in world doesn't take {topic}"),

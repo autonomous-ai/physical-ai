@@ -1190,7 +1190,7 @@ export type Room = "unknown" | "quiet" | "busy";
 export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number; left_by?: Side | null };
 
 /** Someone at the lamp, or nobody for how long, as the eyes judge it. */
-export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; by?: SeenBy | null };
+export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; seen_empty?: boolean; by?: SeenBy | null };
 
 /** How loud the room is at the lamp now (`ears/level`): the last 100 ms of the room microphone against the room's own quiet, in dBFS. */
 export type RoomSound = { level_db: number; floor_db?: number | null; own_voice: boolean };

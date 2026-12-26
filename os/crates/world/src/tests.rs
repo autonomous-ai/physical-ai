@@ -862,6 +862,7 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
         someone,
         someone_now: Some(someone),
         nobody_s,
+        seen_empty: false,
         by: someone.then_some(pai_msgs::SeenBy::Face),
     };
     let mut world = World::new();

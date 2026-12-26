@@ -102,6 +102,7 @@ impl Scene {
                 someone: true,
                 someone_now: None,
                 nobody_s: 0,
+                seen_empty: false,
                 by: Some(SeenBy::Face),
             },
             at,

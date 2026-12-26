@@ -489,6 +489,11 @@ pub struct WorldHere {
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
+    /// The eyes have looked at the place since they last saw somebody and there is nobody in it
+    /// (`RoomPresence::seen_empty`, contract 0.389). `someone` false alone doesn't say so: whoever sleeps
+    /// there with their face down is no longer counted, and is there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seen_empty: bool,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says

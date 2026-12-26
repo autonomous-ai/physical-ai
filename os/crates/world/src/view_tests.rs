@@ -1282,6 +1282,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
+            seen_empty: false,
         })
     };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
@@ -7300,4 +7301,22 @@ fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
     assert!(run.kinds().contains(&WorldEventKind::HandOn));
     let here = run.world.view(T0 + 5 * S, false).here.unwrap();
     assert_eq!((here.someone, here.felt_us), (false, None));
+}
+
+/// That the eyes have seen the place empty is passed on as they say it, whoever else is there by their
+/// voice, and is no word more than theirs.
+#[test]
+fn a_place_seen_empty_is_told_as_the_eyes_say_it() {
+    let mut run = Replay::new();
+    for (s, empty) in [(0, false), (30, false), (31, true), (32, false)] {
+        let at = T0 + s * S;
+        let mut said = json!({"someone": false, "someone_now": false, "nobody_s": 100 + s});
+        if empty {
+            said["seen_empty"] = json!(true);
+        }
+        run.feed(Input::Presence, "eyes", at, said);
+        assert_eq!(run.counts.unreadable, 0);
+        let here = run.world.view(at, false).here.unwrap();
+        assert_eq!((here.someone, here.seen_empty), (false, empty), "{s}");
+    }
 }

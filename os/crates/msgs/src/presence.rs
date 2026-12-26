@@ -47,6 +47,12 @@ pub struct RoomPresence {
     /// face since the eyes began looking, since they began. 0 while
     /// someone is there.
     pub nobody_s: u32,
+    /// The eyes have looked at the place itself since, in enough light, and there is no body in it
+    /// (contract 0.389). Without it nobody can be said to have gone: `someone` is false too for whoever
+    /// sleeps at the desk with their face down, once their body has held them as long as one does. It
+    /// stands until a face is seen or it grows dark.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seen_empty: bool,
     /// What showed them: a face. A voice, from an older eyes' message alone. Absent when nobody is
     /// present or on older messages.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -3486,6 +3486,7 @@ fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
             let gone_s = message.header.at_us.saturating_sub(gone_us) / 1_000_000;
             u32::try_from(gone_s).unwrap_or(u32::MAX)
         }),
+        seen_empty: here.seen_empty,
         by: by.filter(|_| gone_us.is_none()),
     };
     let mut message = message.clone();
@@ -10842,6 +10843,7 @@ mod tests {
                 someone,
                 someone_now: None,
                 nobody_s: u32::try_from(left).unwrap(),
+                seen_empty: false,
                 by: someone.then_some(SeenBy::Face),
             };
             world.presence(&presence, second * S);

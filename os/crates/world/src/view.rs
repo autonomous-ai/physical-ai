@@ -500,6 +500,7 @@ impl Grown {
             felt_us: None,
             unseen_since_us: None,
             last_sign_us: None,
+            seen_empty: false,
         });
         match was {
             Some(false) => self.arrived(at_us),
@@ -1845,6 +1846,7 @@ impl World {
                 .filter(|felt| *felt >= here.since_us),
             unseen_since_us: self.unseen_since,
             last_sign_us,
+            seen_empty: self.seen_empty,
             ..here
         });
         let people = self.people(&state, now_us);

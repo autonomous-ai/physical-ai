@@ -163,7 +163,7 @@ robot/online: online from down_for_s
 robot/pause: paused
 robot/selftest: occasion started took verdict parts build lamp
 robot/shutdown_request: stamp source reason
-room/presence: someone someone_now nobody_s by
+room/presence: someone someone_now nobody_s seen_empty by
 room/stood_up: sitting_s side
 schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest
 seen/opt_in: on

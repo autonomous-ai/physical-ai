@@ -102,6 +102,8 @@ pub struct World {
     seen_here: Option<(u64, Option<u64>)>,
     /// With nobody in view, since when, by the eyes' own word before anything is held.
     unseen_since: Option<u64>,
+    /// Whether the eyes have seen the place empty since.
+    seen_empty: bool,
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
@@ -221,6 +223,7 @@ impl World {
         if presence.someone {
             self.unseen_here = self.unseen_here.and_then(here::Unseen::seen);
         }
+        self.seen_empty = presence.seen_empty;
         let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));

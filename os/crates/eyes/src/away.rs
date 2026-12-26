@@ -48,8 +48,8 @@ use pai_msgs::SOMEONE_TALL as NEAR_TALL;
 /// the picture's edge cuts it), shows someone at the lamp: the one bar the world's list has too.
 pub use pai_msgs::shows_someone as face_counts;
 
-/// A sure body holds someone at most this long after the last face. The
-/// body's runs stop when `someone` does, so this bounds them too.
+/// A sure body holds someone at most this long after the last face. After
+/// that it only says that the place isn't empty ([`Place`]).
 pub const BODY_HOLDS_AT_MOST_US: u64 = RoomPresence::BODY_HOLDS_AT_MOST.as_micros() as u64;
 
 /// The body looked for and nobody found: this many runs since the newest
@@ -99,6 +99,33 @@ pub const BODY_AFTER_US: u64 = 500_000;
 /// and leaving), 3 s none.
 pub const BODY_ALONE_US: u64 = 3_000_000;
 
+/// What the body runs say of the place itself, whoever counts as there: a body in view that holds nobody
+/// any more, a person asleep for longer than [`BODY_HOLDS_AT_MOST_US`] or a coat, is a body in it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Place {
+    /// The runs in a row that found no body, with no face seen meanwhile and in enough light: the
+    /// first's time, the last's, and how many.
+    empty: Option<(u64, u64, u32)>,
+    /// When a run was last asked for it.
+    asked_us: Option<u64>,
+}
+
+impl Place {
+    fn run(&mut self, at_us: u64, body: bool) {
+        self.empty = (!body).then(|| match self.empty {
+            Some((first, last, runs)) => (first, last.max(at_us), runs.saturating_add(1)),
+            None => (at_us, at_us, 1),
+        });
+    }
+
+    /// Nobody in it for as long as the eyes hold a pause: MoveNet loses a bent body for some seconds.
+    fn seen_empty(&self) -> bool {
+        self.empty.is_some_and(|(first, last, runs)| {
+            runs >= LOOKED_RUNS && last - first >= seconds_us(RoomPresence::SOMEONE_WITHIN_S)
+        })
+    }
+}
+
 /// The evidence so far, and what was last said.
 #[derive(Debug, Default)]
 pub struct Away {
@@ -112,6 +139,8 @@ pub struct Away {
     /// The body runs since the newest evidence that found nobody to hold:
     /// the first's time, the last's, and how many.
     looked_us: Option<(u64, u64, u32)>,
+    /// Whether anybody is in the place at all, counted or not.
+    place: Place,
     /// Whether the newest look's picture was dark ([`Away::lit`]).
     dark: bool,
     /// Whether someone was said to be there, and now, and when it was said.
@@ -124,10 +153,15 @@ impl Away {
     pub fn looked(&mut self, now_us: u64, face: Option<f32>) {
         let since = match self.looking {
             Some((since, last)) if now_us.saturating_sub(last) < BLIND_AFTER_US => since,
-            _ => now_us,
+            // Who came while they were shut isn't known.
+            _ => {
+                self.place = Place::default();
+                now_us
+            }
         };
         self.looking = Some((since, now_us));
         if let Some(tall) = face {
+            self.place.empty = None;
             self.face_tall = Some(tall);
             self.someone_at_us = Some(now_us);
         }
@@ -140,6 +174,9 @@ impl Away {
     /// dark for nobody acts like a machine). Unknown, it is lit.
     pub fn lit(&mut self, luma: f32) {
         self.dark = luma < crate::dark::DARK_UNDER;
+        if self.dark {
+            self.place.empty = None;
+        }
     }
 
     /// A body run said at `at_us` on `humans/bodies/tracked` (when it was
@@ -155,6 +192,9 @@ impl Away {
         let Some((since, _)) = self.looking else {
             return;
         };
+        if at_us >= since && !self.dark {
+            self.place.run(at_us, sure);
+        }
         if self
             .said
             .is_some_and(|(someone, _, said_us)| !someone && said_us >= at_us)
@@ -182,6 +222,22 @@ impl Away {
                 _ => (at_us, at_us, 1),
             });
         }
+    }
+
+    /// Whether a body is looked for at `now_us` with nobody at the lamp: until the place is seen empty,
+    /// and in enough light. As often as presence is said, and not as while somebody is there: a coat
+    /// that stays all night is looked at all night.
+    pub fn asks(&mut self, now_us: u64) -> bool {
+        let every = RoomPresence::EVERY.as_micros() as u64;
+        let due = (self.place.asked_us).is_none_or(|at| now_us.saturating_sub(at) >= every);
+        let asks = due
+            && !self.dark
+            && !self.place.seen_empty()
+            && self.now(now_us).is_some_and(|now| !now.someone);
+        if asks {
+            self.place.asked_us = Some(now_us);
+        }
+        asks
     }
 
     /// Whether someone is at the lamp at `at_us`, from the newest evidence
@@ -287,6 +343,7 @@ impl Away {
                     now_us.saturating_sub(at) < seconds_us(RoomPresence::NOW_WITHIN_S),
                 ),
                 nobody_s: 0,
+                seen_empty: false,
                 by: Some(SeenBy::Face),
             });
         }
@@ -297,6 +354,7 @@ impl Away {
             someone: false,
             someone_now: Some(false),
             nobody_s: u32::try_from(away_us / 1_000_000).unwrap_or(u32::MAX),
+            seen_empty: self.place.seen_empty(),
             by: None,
         })
     }
@@ -347,6 +405,7 @@ mod tests {
             someone,
             someone_now: Some(now),
             nobody_s,
+            seen_empty: false,
             by: someone.then_some(SeenBy::Face),
         })
     }
@@ -436,6 +495,7 @@ mod tests {
                     someone: false,
                     someone_now: Some(false),
                     nobody_s: 29,
+                    seen_empty: false,
                     by: None,
                 }
             )
@@ -454,6 +514,7 @@ mod tests {
                     someone: true,
                     someone_now: Some(false),
                     nobody_s: 0,
+                    seen_empty: false,
                     by: Some(SeenBy::Face),
                 }
             )
@@ -472,6 +533,7 @@ mod tests {
                     someone: false,
                     someone_now: Some(false),
                     nobody_s: 20,
+                    seen_empty: false,
                     by: None,
                 }
             )
@@ -701,6 +763,12 @@ mod tests {
     /// then is no leaving, and the pause holds its 20 s.
     #[test]
     fn a_body_that_held_them_alone_keeps_the_twenty_second_pause() {
+        let empty = |nobody_s| {
+            present(false, false, nobody_s).map(|now| RoomPresence {
+                seen_empty: true,
+                ..now
+            })
+        };
         let mut away = Away::default();
         looks(&mut away, 0, 10, true);
         // Sure from 10 s to 14 s (alone 4.5 s past the face at 9.5 s), then
@@ -710,14 +778,14 @@ mod tests {
         assert_eq!(away.now(18 * S + S / 2), present(true, true, 0));
         assert_eq!(away.now(19 * S), present(true, false, 0));
         assert_eq!(away.now(33 * S + S / 2), present(true, false, 0));
-        assert_eq!(away.now(34 * S), present(false, false, 20));
+        assert_eq!(away.now(34 * S), empty(20));
         // Alone 3 s to the tenth (to 12.5 s): the pause, not the body's 5 s.
         let mut three = Away::default();
         looks(&mut three, 0, 10, true);
         runs(&mut three, 10, 40, |at| at <= 12 * S + S / 2);
         assert_eq!(three.seen_empty_ends(), None);
         assert_eq!(three.now(17 * S + S / 2), present(true, false, 0));
-        assert_eq!(three.now(32 * S + S / 2), present(false, false, 20));
+        assert_eq!(three.now(32 * S + S / 2), empty(20));
         // Alone under 3 s (to 12 s, 2.5 s past the face): the body's 5 s.
         let mut short = Away::default();
         looks(&mut short, 0, 10, true);
@@ -799,5 +867,70 @@ mod tests {
             }
             at += S / 10;
         }
+    }
+
+    /// The eyes as they are used, a look every 500 ms from `from` to `to` (s): a body is looked for while
+    /// someone is there and while the place asks. Told: how many runs that took, and whether the place was
+    /// last said to be seen empty.
+    fn lives(away: &mut Away, (from, to): (u64, u64), face: bool, body: bool) -> (u32, bool) {
+        let (mut runs, mut empty) = (0, false);
+        for half in from * 2..to * 2 {
+            let at = half * S / 2;
+            away.looked(at, face.then_some(0.25));
+            if away.now(at).unwrap().someone || away.asks(at) {
+                away.body_run(at, body);
+                runs += 1;
+            }
+            if let Some(now) = away.say(at) {
+                now.check().unwrap();
+                empty = now.seen_empty;
+                assert!(!(now.someone && empty), "{half}");
+            }
+        }
+        (runs, empty)
+    }
+
+    /// Somebody falls asleep at the desk, their face down. After ten minutes their body counts for nobody
+    /// any more, and the place is not empty for it. It is, 20 s after they went.
+    #[test]
+    fn a_place_with_a_body_that_no_longer_counts_is_not_seen_empty() {
+        let mut away = Away::default();
+        assert!(!lives(&mut away, (0, 60), true, true).1);
+        assert!(!lives(&mut away, (60, 700), false, true).1);
+        assert!(!away.now(700 * S).unwrap().someone, "past the ten minutes");
+        let (runs, empty) = lives(&mut away, (700, 1_300), false, true);
+        assert!(!empty);
+        assert!((590..=600).contains(&runs), "once a second: {runs}");
+        assert!(!lives(&mut away, (1_300, 1_320), false, false).1);
+        assert!(lives(&mut away, (1_320, 1_325), false, false).1);
+        // Known, it isn't looked for any more, until a face is seen.
+        assert_eq!(lives(&mut away, (1_325, 1_400), false, false), (0, true));
+        assert!(!lives(&mut away, (1_400, 1_402), true, true).1);
+        // They walk out: nobody at once, and seen empty after the 20 s.
+        assert!(!lives(&mut away, (1_402, 1_420), false, false).1);
+        assert!(lives(&mut away, (1_420, 1_425), false, false).1);
+    }
+
+    /// MoveNet loses a bent body for some seconds, and a look in the dark sees none: neither is an empty
+    /// place. Nor is one that the eyes haven't looked at since they were shut.
+    #[test]
+    fn a_lost_body_and_the_dark_are_no_empty_place() {
+        let mut away = Away::default();
+        lives(&mut away, (0, 60), true, true);
+        lives(&mut away, (60, 700), false, true);
+        for turn in 0..20 {
+            let from = 700 + turn * 20;
+            assert!(!lives(&mut away, (from, from + 15), false, false).1);
+            assert!(!lives(&mut away, (from + 15, from + 20), false, true).1);
+        }
+        assert!(lives(&mut away, (1_100, 1_130), false, false).1);
+        away.lit(0.0);
+        assert_eq!(lives(&mut away, (1_130, 1_800), false, false), (0, false));
+        away.lit(100.0);
+        assert!(!lives(&mut away, (1_800, 1_815), false, false).1);
+        assert!(lives(&mut away, (1_815, 1_825), false, false).1);
+        // Shut for a minute.
+        assert!(!lives(&mut away, (1_885, 1_900), false, false).1);
+        assert!(lives(&mut away, (1_900, 1_910), false, false).1);
     }
 }
