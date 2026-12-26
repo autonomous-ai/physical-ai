@@ -861,7 +861,111 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+SUBJECTS = (
+    ("ferries", "orchids", "batteries", "lighthouses", "windmills", "tides", "whales", "glaciers", "volcanoes", "satellites"),
+    ("invitation", "toast", "speech", "letter", "poem", "story", "proposal", "review", "announcement", "postcard"),
+    ("picnic", "reunion", "workshop", "hike", "fundraiser", "exhibition", "concert", "treasure hunt", "road trip", "celebration"),
+)
+
+
+def jobs(draw, seed):
+    kind, sample = divmod(seed - 1, 5)
+    start = draw.choice((12, 13, 14))
+    lasts = (32, 40, 20, 3600, 45, 45, 45)[kind] if kind < 7 else 42 + sample
+    events = [(4, "arrive"), (7, "sit")]
+    fault = "no worker" if kind == 2 else ""
+    jobs, turns = [], []
+    for index, i in enumerate(draw.sample(range(3), 2) if kind == 0 else [sample % 3]):
+        name = SUBJECTS[i][sample + (5 if kind in (3, 6, 8, 10) else 0)]
+        phrase = ("look into the history of " + name, "write a first draft of my " + name,
+                  "plan the details of my " + name)[i]
+        ack = ("I'm researching " + name, "I'm writing the " + name, "I'm planning the " + name)[i] + "."
+        at_s = start + index * draw.choice((9, 10, 11))
+        args = {"task": phrase}
+        if index:
+            args["beside"] = True
+        if kind >= 4:
+            events.append((at_s - 3, f"speak {at(at_s)} Hey Lamp, please {phrase}."))
+        else:
+            events.append((at_s, f"say Hey Lamp, please {phrase}."))
+        turns.append({"when": "please " + phrase, "first_ms": draw.choice((300, 400, 550)),
+                      "calls": [{"name": "start_agent_task", "arguments": args}]})
+        jobs.append({"name": name, "goal": phrase, "at": at_s, "ack": ack, "end": f"The {name} job is done."})
+    if kind == 1:
+        events.append((start + lasts / 2, "say Hey Lamp, stop that task."))
+        turns.append({"when": "stop that task", "calls": [{"name": "stop_agent_task", "arguments": {}}]})
+        turns.append({"role": "tool", "when": '"stopped"', "say": "I stopped it."})
+    # Only acknowledge a start if the tool reported one. Leave a negative answer
+    # available in every case, and never schedule a completion from the clock.
+    for job in jobs:
+        turns.append({"role": "tool", "when": '"started"', "say": job["ack"]})
+    turns.append({"role": "tool", "when": '"why"', "again": True, "say": "I couldn't start that job."})
+    # Only word the lamp's own request to tell someone their work is done. Match the
+    # goal, even for two jobs, and answer every repeat so a second telling is audible.
+    for job in jobs:
+        turns.append({"when": '"kind":"work"', "holds": ['"stands":"is done"', job["goal"]],
+                      "again": True, "say": job["end"]})
+    turns.append({"when": '"kind":"work"', "again": True, "say": "The job is done."})
+    turns.append({"again": True, "say": "Okay."})
+    observation = ("seeing: a desk\nlistening: nothing\nthe people: one person\nthe mood: calm\n"
+                   "awareness: at the desk\nthought: attentive\nhabits: nothing\naction selection: ")
+    thought = [{"again": True, "first_ms": 300, "every_ms": 10,
+                "say": observation + "nothing\nlearning: nothing\nactions: nothing"}]
+    if kind in (0, 3) and sample % 2:
+        due = start + lasts
+        events.append((due - 2, f"talk {at(due + 6)}"))
+    end = jobs[-1]["at"] + (30 if fault else lasts + 27)
+    if kind >= 7:
+        # The worker uses a stopwatch. Advance the lamp's clock while its work is live.
+        jump = 3601 - lasts
+        skip = start + 14 + sample
+        due = start + jump + lasts
+        events += [(3, f"known {SETTER}"), (skip, f"pass {at(skip+jump)}")]
+        if kind in (7, 8):
+            if kind == 8:
+                # Last two finish during the restart. The result must still reach the listener.
+                events.append((due - (19, 15, 9, 3, 1)[sample], "restart pai-mind 5"))
+            elif sample % 2:
+                events.append((due - 2, f"talk {at(due+6)}"))
+            end = due + 28
+        else:
+            events.append((start + 10, "leave"))
+            if kind == 10:
+                events += [(due - 10, "face new"), (due - 10, f"known {OTHER}"),
+                           (due - 9, "arrive"), (due + 5, "restart pai-mind 3"),
+                           (due + 14, "leave")]
+            wait = (60, 90, 120, 240, 480)[sample] * 60
+            back = due + 30 + wait
+            events += [(due + 18, f"pass {at(due+18+wait)}"),
+                       (back - 1, "face new"), (back - 1, f"known {SETTER}"),
+                       (back, "arrive"), (back + 3, "sit")]
+            end = back + 24
+    elif kind >= 4:
+        # The work itself runs at normal speed. Only an empty room after the result jumps.
+        events += [(3, f"known {SETTER}"), (start + 10, "leave")]
+        due = start + lasts
+        back = due + draw.choice((17, 19, 21))
+        if kind == 5:
+            events += [(start + 35, "face new"), (start + 35, f"known {OTHER}"),
+                       (start + 36, "arrive"), (back - 5, "leave")]
+        if kind in (4, 6):
+            gap = 3600 if kind == 4 else 8 * 3600
+            events += [(due + 7, f"pass {at(due + 7 + gap)}")]
+            back += gap
+        events += [(back - 1, "face new"), (back - 1, f"known {SETTER}"), (back, "arrive"), (back + 3, "sit")]
+        end = back + 24
+    events.append((end, "end"))
+    kinds = ("two at once", "stopped halfway", "agent away", "one hour",
+             "returns an hour later", "another person in between", "returns eight hours later",
+             "hour at desk", "hour with restart", "hour then return",
+             "hour then another person and restart")
+    return events, turns, [{"kind": kinds[kind], "number": seed, "orders": jobs, "fault": fault,
+                            "stop": kind == 1, "lasts": lasts, "person": SETTER if kind >= 4 else None,
+                            "clock": kind >= 7, "returns": kind in (4, 5, 6, 9, 10),
+                            "restarted": {"mind/decision": 1} if kind in (8, 10) else {}}], None, thought
+
+
+KINDS = {"jobs": jobs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "touches": touches, "slides": slides, "returns": returns}
 
 
@@ -869,7 +973,8 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
+    made = jobs(draw, int(seed)) if kind == "jobs" else KINDS[kind](draw)
+    events, turns, cases, yesterday, thoughts = (*made, None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
