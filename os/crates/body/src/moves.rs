@@ -851,10 +851,20 @@ fn kept() -> &'static std::sync::Mutex<std::collections::HashMap<usize, Kept>> {
 /// Marks `clip` as a move, for a test that builds its own.
 #[cfg(test)]
 pub fn kept_for_test(clip: &'static Clip) {
+    keep_for_test(clip, DrawnPath::Smooth);
+}
+
+/// [`kept_for_test`], along `path`.
+#[cfg(test)]
+pub fn keep_for_test(clip: &'static Clip, path: DrawnPath) {
+    let how = Kept {
+        path,
+        ..Kept::default()
+    };
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(clip.frames.as_ptr() as usize, Kept::default());
+        .insert(clip.frames.as_ptr() as usize, how);
 }
 
 /// Whether `clip` is a move that was sent (a checked move kept as a clip), not one of the body's own gestures or idle shifts.

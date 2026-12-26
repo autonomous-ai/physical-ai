@@ -33081,7 +33081,8 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
 
 /// V1's recordings are drawn over a standing lamp. Sitting low, seven of them would tip it and were
 /// refused whole (`laugh`, 25 Dec). Each plays now with as much of its arm as the lamp takes there
-/// and its head whole; standing, each is as it was recorded.
+/// and its head whole; standing, each is as it was recorded. So does one an act sends, which was still
+/// refused in 11 of 20 plays on a lamp (26 Dec).
 #[test]
 fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
     let ms = Duration::from_millis;
@@ -33123,11 +33124,25 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         );
         (report.tipping.refused, fates, worst, nods, lowest)
     };
+    // The same frames as an act sends them, under a name that isn't the body's.
+    let sent = |clip: &'static Clip| -> &'static Clip {
+        let sent = Box::leak(Box::new(Clip {
+            name: Box::leak(format!("act-{}", clip.name).into_boxed_str()),
+            step_ms: clip.step_ms,
+            frames: Box::leak(clip.frames.to_vec().into_boxed_slice()),
+        }));
+        crate::moves::keep_for_test(sent, clips::Path::Straight);
+        sent
+    };
     std::thread::scope(|scope| {
         for chunk in crate::v1_moves::NAMES.chunks(7) {
             scope.spawn(move || {
-                for (name, _) in chunk {
-                    let clip = crate::v1_moves::played(name, None).unwrap();
+                let own = |name| crate::v1_moves::played(name, None).unwrap();
+                let clips = chunk
+                    .iter()
+                    .flat_map(|(name, _)| [own(name), sent(own(name))]);
+                for clip in clips {
+                    let name = clip.name;
                     let whole = play(clip, 1.0);
                     for share in [1.0f32, 0.6, 0.3, 0.15] {
                         let (refused, fates, worst, nods, lowest) = play(clip, share);
