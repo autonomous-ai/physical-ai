@@ -1,40 +1,23 @@
 {
- "build": "703a2d75f4ee414c8854ddd19bebbfafc51eebc3",
+ "build": "c7bd94ffbf9f12c7f11e70f32485e214201b2e71",
  "machines": [
   {
-   "name": "h1",
-   "build_run": 51866730912,
+   "name": "a1",
+   "build_run": 51884166737,
    "lamps": [
-    "h0",
-    "h3",
-    "h6",
-    "h9",
-    "h12",
-    "h15"
+    "s0",
+    "s1",
+    "s2"
    ],
    "apart": 45
   },
   {
-   "name": "h2",
-   "build_run": 51866730912,
+   "name": "a2",
+   "build_run": 51884166737,
    "lamps": [
-    "h1",
-    "h4",
-    "h7",
-    "h10",
-    "h13"
-   ],
-   "apart": 45
-  },
-  {
-   "name": "h3",
-   "build_run": 51866730912,
-   "lamps": [
-    "h2",
-    "h5",
-    "h8",
-    "h11",
-    "h14"
+    "s3",
+    "s4",
+    "s5"
    ],
    "apart": 45
   }
