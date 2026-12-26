@@ -365,6 +365,15 @@ fn the_requests_for_the_call_count() {
     write_requests(cases, "CALL_ASKS");
 }
 
+/// Not a check: the same for `os/tools/same-words-count`, everyday lines and lines that need a function, to
+/// `$SAME_WORDS_ASKS`.
+#[test]
+#[ignore = "writes the requests os/tools/same-words-count sends"]
+fn the_requests_for_the_same_words_count() {
+    let cases = include_str!("../../../tools/same-words-count/cases.json");
+    write_requests(cases, "SAME_WORDS_ASKS");
+}
+
 /// Adds the first request for each of `cases` to the file the variable `to` names.
 fn write_requests(cases: &str, to: &str) {
     use std::os::unix::fs::OpenOptionsExt;
