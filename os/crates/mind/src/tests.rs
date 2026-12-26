@@ -16953,12 +16953,6 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
         assert_eq!(shown[1]["content"], undone::NOTHING);
-        // It is given what sets, changes or ends something, and nothing that would come too late.
-        let given = |at: usize, name: &str| asked[at].tools.iter().any(|tool| tool == name);
-        assert!(given(1, "remember") && given(1, acts::FROM_NOW_ON));
-        for late in [acts::ACT, acts::LOOK, acts::STOP, remembered::RECALL] {
-            assert!(given(0, late) && !given(1, late), "{late}");
-        }
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }

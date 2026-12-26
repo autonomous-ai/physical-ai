@@ -2480,17 +2480,9 @@ impl Mind {
             let looks = calls.is_empty() && written.is_empty() && looks_back(line, &ask, answer);
             if looks {
                 self.whole_so_far(answer, told).await;
-                // Given only what sets, changes or ends something, so that "do it now, by its function" asks for nothing
-                // that would come too late behind its words: a move, a look, a skill's own function.
-                let of_skill = |name: &str| {
-                    (skills.iter()).any(|skill| skill.declared["function"]["name"] == name)
-                };
-                let mut again = ask.clone();
-                again.tools.retain(|tool| {
-                    let name = tool["function"]["name"].as_str().unwrap_or_default();
-                    undone::lasts(name) && !of_skill(name)
-                });
-                calls = self.left_undone(turn, again, told, answer).await;
+                calls = self.left_undone(turn, ask.clone(), told, answer).await;
+                // A skill's own function by its name there, "run_skill".
+                calls.retain(|call| undone::lasts(&acts::as_run(call.clone(), &skills).name));
             }
             // An app's answer can be worded again, but it can never authorize another call.
             if calls.is_empty() || ask.tools.is_empty() {
@@ -2776,14 +2768,7 @@ impl Mind {
         told: usize,
         answer: &mut Answer,
     ) -> Vec<Call> {
-        if ask.tools.is_empty() {
-            return Vec::new();
-        }
         ask.messages.extend(undone::shown(&answer.text[told..]));
-        // It may still name one it was given before: that is no call here.
-        let given = |call: &Call| {
-            (ask.tools.iter()).any(|tool| tool["function"]["name"] == call.name.as_str())
-        };
         let pieces = self.model.ask(ask.clone());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
@@ -2800,7 +2785,7 @@ impl Mind {
                 piece = tokio::time::timeout_at(by, pieces.recv()) => piece,
             };
             match piece {
-                Ok(Some(Piece::Calls(asked))) => calls.extend(asked.into_iter().filter(given)),
+                Ok(Some(Piece::Calls(asked))) => calls.extend(asked),
                 Ok(Some(Piece::Text(_))) => {}
                 Ok(Some(Piece::Done)) => return calls,
                 _ => return Vec::new(),
