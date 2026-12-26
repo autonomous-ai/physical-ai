@@ -392,8 +392,10 @@ pub struct TaskWork {
     pub status: WorkStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
-    /// The ask that started it, for a skill (`tasks/request`'s id): how its
-    /// asker knows that it began.
+    /// The ask that started it, by which its asker knows that it began and
+    /// what became of it: `tasks/request`'s id for a skill, else the
+    /// `tasks/run` goal's, which is the `act/ask`'s (contract 0.217). None
+    /// for work from a program that names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
@@ -421,7 +423,8 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Why it failed before its agent had it, as the tasks part names it
-    /// (`folder_missing`, `busy`): then there is no `note`.
+    /// (`folder_missing`, `busy`): then there is no `note`. Of work still under
+    /// way [`Self::NOT_STOPPED`], until whoever asked for its stop was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
@@ -435,6 +438,9 @@ pub struct TaskWork {
 impl TaskWork {
     /// The number of the word that it never reached its agent.
     pub const NEVER_BEGAN: u64 = 0;
+    /// The `why` of work that goes on though a person asked for its stop: it
+    /// couldn't be stopped (contract 0.333).
+    pub const NOT_STOPPED: &str = "not_stopped";
     /// The `line_us` of work that was asked for before the lamp's start.
     pub const BEFORE_THIS_START: u64 = 0;
 }
