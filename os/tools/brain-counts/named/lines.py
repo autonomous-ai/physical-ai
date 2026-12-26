@@ -1,18 +1,19 @@
-"""Lines that begin with the lamp's name, all invented: 100 that call it, and 40 that don't. named.py asks about them."""
-CALLS = """Hey Lamp, what time is it?|Hey Lamp, turn the light down a bit.|Hey Lamp, set a timer for ten minutes.|Hey Lamp, how are you today?|Hey Lamp.
+"""Lines that begin with the sound of the lamp's name, all invented: 100 that call it, and 40 that don't. named.py asks about them.
+Speech to text writes the name wrong at times, and at times leaves it out."""
+CALLS = """Hey Lamp, what time is it?|Turn the light down a bit.|Hey Lamp, set a timer for ten minutes.|Hey Lamp, how are you today?|Hey Lamp.
 Hey Lamp, tell me a story about a fox.|Hey Lamp, is it going to rain tomorrow?|Hey Lamp, stop looking at me.|Hey Lamp, I had a terrible day.|Hey Lamp, what's seven times eight?
-Hey Lamp, wake me at seven.|Hey Lamp, no, the other one.|Hey Lamp, louder.|Hey Lamp, good night.|Hey Lamp, my sister is coming on Friday.
+Hey Lamp, wake me at seven.|No, the other one.|Louder.|Good night.|My sister is coming on Friday.
 Hey Lamp, do you like my new shirt?|Hey Lamp, who wrote The Trial?|Hey Lamp, look at this.|Hey Lamp, remember that I'm allergic to nuts.|Hey Lamp, what did I ask you yesterday?
-Hey Lamp, can you dance?|Hey Lamp, never mind.|Hey Lamp, thank you.|Hey Lamp, what's the capital of Peru?|Hey Lamp, be quiet for a while.
-Hey Lamp, say hello to Ben.|Hey Lamp, this is my friend Ana.|Hey Lamp, how do I get red wine out of a shirt?|Hey Lamp, do you know where my keys are?|Hey Lamp, I can't sleep.
+Hey Lamp, can you dance?|Hey Lamp, never mind.|Hey Lamp, thank you.|What's the capital of Peru?|Hey Lamp, be quiet for a while.
+Hey Lamp, say hello to Ben.|Hey Lamp, this is my friend Ana.|Hey Lamp, how do I get red wine out of a shirt?|Do you know where my keys are?|Hey Lamp, I can't sleep.
 Hey Lamp, ask my agent to book a table.|Hey Lamp, make it warmer.|Hey Lamp, what am I holding?|Hey Lamp, sing something.|Hey Lamp, are you broken?
 Hey Lamp, why is your light so yellow?|Hey Lamp, the light in here is too bright.|Hey Lamp, you're a funny lamp.|Hey Lamp, what kind of lamp are you?|Hey Lamp, should I buy another lamp?
 Hey Lamp, tell Ben that dinner is ready.|Hey Lamp, what do you think, is he right?|Hey Lamp, he says you can't count to ten.|Hey Lamp, did you hear that?|Hey Lamp, help us, who won the match in 1998?
-Hey Lamp, how long is left?|Hey Lamp, cancel the timer.|Hey Lamp, and on Sunday?|Hey Lamp, what's that in dollars?|Hey Lamp, say that again.
+Hey Lamp, how long is left?|Hey Lamp, cancel the timer.|And on Sunday?|Hey Lamp, what's that in dollars?|Hey Lamp, say that again.
 Hi Lamp, I'm home.|Hi Lamp, what's new?|Hello Lamp, who are you?|Hi Lamp, can you hear me?|Hello Lamp, good morning.
 Um, hey Lamp, what was I going to say?|Okay, hey Lamp, next one.|Hey Lamp, um, how do I put this?|Hey Lamp, what's the, what's the word for it?|Hey Lamp, I need a, wait, no, tell me the date.
-Hey Lamp? Are you there?|Hey Lamp! Stop!|Hey Lamp, hey Lamp, hello?|Hey Lamp, yes.|Hey Lamp, not so loud.
-Hey Lamp, translate good night into French.|Hey Lamp, read me the news.|Hey Lamp, what's Ben's birthday?|Hey Lamp, note that the rent is due.|Hey Lamp, how old is the moon?
+Hey Lamp? Are you there?|Hey Lamp! Stop!|Hey Lamp, hey Lamp, hello?|Yes.|Hey Lamp, not so loud.
+Hey Lamp, translate good night into French.|Hey, read me the news.|Hey Lamp, what's Ben's birthday?|Hey Lamp, note that the rent is due.|Hey Lamp, how old is the moon?
 Hey Lamp, turn left.|Hey Lamp, over here.|Hey Lamp, come on, one more.|Hey Lamp, is my mother calling?|Hey Lamp, did somebody ring the bell?
 Hey Lam, what time is it?|Hey land, set a timer for five minutes.|Hey Lamb, how's the weather?|Hey Lap, turn it down.|Hey Lamp's, what's the time?
 Hey Lan, tell me a joke.|Hey lambs, stop the music.|Hey Len, wake me at six.|Hey glam, how long is left on the timer?|Hey Lamp and what is the time?

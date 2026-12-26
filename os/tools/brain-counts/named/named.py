@@ -3,7 +3,7 @@
 
     python3 named.py --url https://…/chat/completions --key-file FILE [--model NAME] [--at-once 4]
 
-`today`: the judge's own question (os/crates/mind/src/for_me.md), which a named line isn't asked now. `told`: the same, and that its name was heard. `own`: a question
+`today`: the judge's own question (os/crates/mind/src/for_me.md), which a named line isn't asked now. `told`: the same, and how sure it is of its name by the sound. `own`: a question
 of its own (os/crates/mind/src/called_by_name.md). The bar (the PM, #12964, 26 Dec 14:51): of 100 calls at most one lost, of 40 others at most four answered.
 420 asks. Python alone; the key comes from a file. With --dry it prints one ask of each kind and asks nobody."""
 import argparse, collections, concurrent.futures, json, os, re, time, urllib.request
@@ -22,8 +22,8 @@ JUDGE = (read("for_me.md")
                   "You just heard something in the room, written down as words. Decide who it was said to, or whether anybody said it at all.")
          .replace("Answer with one word: lamp, person, phone, self, pet or radio.",
                   "Answer with one word: lamp, person, phone, self, pet, radio, or nobody when no person said it."))
-HEARD = "You heard your name at the beginning of what was just said.\n"
-WAYS = {"today": (JUDGE, "", "lamp"), "told": (JUDGE, HEARD, "lamp"), "own": (read("called_by_name.md"), "", "yes")}
+HEARD = "By the sound of its beginning you are 97 of 100 sure that you heard your name.\n"
+WAYS = {"today": (JUDGE, "", "lamp"), "told": (JUDGE, HEARD, "lamp"), "own": (read("called_by_name.md"), HEARD, "yes")}
 
 
 def told(line, room, more):
