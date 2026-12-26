@@ -117,11 +117,15 @@ def plays():
         yield "talk, never called", True, [], talk
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def options(doc):
+    p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url"); p.add_argument("--key-file"); p.add_argument("--model", default="qwen/qwen4-35b-a3b"); p.add_argument("--at-once", type=int, default=4)
     p.add_argument("--judge", choices=("yes", "no")); p.add_argument("--show", action="store_true")
-    a = p.parse_args()
+    return p
+
+
+def judge_of(p, a):
+    """Who says whom a line was said to: the model, or with --judge always the same word."""
     asked = question()
     if a.judge:
         def judge(text):
@@ -142,6 +146,13 @@ def main():
             return "no answer"
     else:
         p.error("--url and --key-file, or --judge")
+    return judge
+
+
+def main():
+    p = options(__doc__)
+    a = p.parse_args()
+    judge = judge_of(p, a)
     if a.show:
         for way in WAYS:
             seen = []

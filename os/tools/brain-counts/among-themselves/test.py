@@ -1,5 +1,5 @@
 """python3 test.py: both counts against rows made by hand, with no model."""
-import before, loop
+import before, loop, short
 
 
 def verdict(at, line, why=None):
@@ -25,4 +25,7 @@ assert seen[2].count("Nobody had called you") == 1 and seen[2].count("for somebo
 seen.clear()
 loop.play("today", start, lines, lambda text: seen.append(text) or "lamp")
 assert "(" not in seen[-1].replace("(s)", ""), seen[-1]
+# What nobody can know isn't told: of the caller's own words never that it wasn't they.
+for row in short.ROWS:
+    assert "unlike" not in short.told("today", row, short.OTHER, True) and "voice A said" in short.told("ears", row, short.OWN, False)
 print("ok")
