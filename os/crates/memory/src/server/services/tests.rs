@@ -522,9 +522,17 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         "Leave out the party."
     );
     assert_eq!(told(&mut store, None).last().unwrap(), hidden);
-    let theirs = page(&mut store, Some(&unnamed));
-    assert_eq!(theirs.matches("Leave out the party.").count(), 1);
-    assert!(theirs.contains(&format!("- somebody here: {hidden}")));
+    // The page's text is for the opening, whoever is there. Beside its line the owner's has its words, for a
+    // moment with them alone.
+    let theirs = crate::asked::page(&mut store, Some(&unnamed), NOW).unwrap();
+    assert_eq!(theirs.check(), Ok(()));
+    assert!(!theirs.text.contains("party"), "{}", theirs.text);
+    assert_eq!(theirs.text.matches(hidden).count(), 2, "{}", theirs.text);
+    let whole = theirs.each.iter().filter(|one| one.text.contains("party"));
+    let whole: Vec<_> = whole
+        .map(|one| (one.person.as_deref(), one.secret))
+        .collect();
+    assert_eq!(whole, [(Some(PERSON), true)]);
     let names = crate::told::Names::default();
     let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
     assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
@@ -552,13 +560,14 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
             (holds, holds)
         );
         // It says when that was asked and when it ends, so whoever has it asks again then.
-        let timed: Vec<_> = page
-            .timed
-            .iter()
-            .map(|one| (one.at_unix_ms, one.until_unix_ms))
-            .collect();
-        let ends = holds.then_some((NOW, NOW + 60_000));
-        assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
+        let quiet = (page.each.iter()).find(|one| one.text == "Say nothing until noon.");
+        let times = quiet.map(|one| (one.at_unix_ms, one.until_unix_ms));
+        assert_eq!(times, holds.then_some((NOW, Some(NOW + 60_000))));
+        assert_eq!(
+            page.each.len(),
+            page.text.lines().count(),
+            "each line of it"
+        );
         assert_eq!(page.check(), Ok(()));
     }
     // One that takes another's place comes as that one goes, whosever list it stood on.
