@@ -113,6 +113,9 @@ jobs:
         run: |
           if [ -f os/crates/thought/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
           else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/thought on this branch yet: the stream's scenes are skipped until pai-thought (piece 2) lands"; fi
+      - name: the other order's own test
+        if: steps.stream.outputs.here == 'yes'
+        run: cd os && cargo test --release --locked -p pai-bus --features pai-bus/sim-paths --lib sim_order
       - name: build the virtual lamp (release, sim-paths), as run-scene.py builds it, and its first scene
         if: steps.stream.outputs.here == 'yes'
         run: |
@@ -157,7 +160,7 @@ jobs:
           retention-days: 7
 
   scenes:
-    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 4)
+    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.order }}, ${{ matrix.part }} of 4)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
     if: needs.build.outputs.built == 'yes'
@@ -165,13 +168,18 @@ jobs:
     timeout-minutes: 80
     # Not blocking, as the build job above.
     continue-on-error: true
+    env:
+      PAI_BUS_SIM_ORDER: ${{ matrix.order }}
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         # Under an hour each, by each scene's time in run 51941855608 (26 Dec). With three parts one took more than the 80 minutes it has:
         # it was cut in two runs, which then said "cancelled", with its last scenes unplayed. A new scene goes to the shortest part; when that
         # takes over 65 minutes, add a part.
         part: [1, 2, 3, 4]
+        # Wire 8: two other orders between the topics, and all of them as late in the old order.
+        order: ["another:2", "another:3"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -721,7 +729,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: brain-v3-scenes-${{ matrix.part }}
+          name: brain-v3-scenes-${{ matrix.part }}-${{ strategy.job-index }}
           path: |
             /home/runner/.p/**/check.log
             /home/runner/.p/**/chain.log
