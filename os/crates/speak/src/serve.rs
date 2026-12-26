@@ -57,6 +57,7 @@ pub struct Doors {
     pub hold: Subscriber,
     pub turns: Subscriber,
     pub verdicts: Subscriber,
+    pub decisions: Subscriber,
 }
 
 impl Doors {
@@ -84,6 +85,12 @@ impl Doors {
                 CallVerdict::TYPE,
                 CallVerdict::WRITERS,
             )?,
+            decisions: bus.subscribe_from(
+                MindDecision::TOPIC,
+                NAME,
+                MindDecision::TYPE,
+                MindDecision::WRITERS,
+            )?,
         })
     }
 }
@@ -106,6 +113,8 @@ pub struct Serve {
     open: HashMap<String, Open>,
     /// The folders whose recordings it plays.
     recordings: Vec<PathBuf>,
+    /// `pai-sound` has let go of what one that ran before had said and not ended.
+    begun: bool,
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
@@ -176,6 +185,7 @@ impl Serve {
             turn_until: None,
             passed: None,
             recordings: Vec::new(),
+            begun: false,
         })
     }
 
@@ -210,6 +220,7 @@ impl Serve {
                 &doors.hold,
                 &doors.turns,
                 &doors.verdicts,
+                &doors.decisions,
             ],
             Some(doors.goals.goal_fd()),
             most,
@@ -251,6 +262,7 @@ impl Serve {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
             {
+                self.begun |= played.of.is_none();
                 self.desk.played(&played);
             }
         }
@@ -403,6 +415,19 @@ impl Serve {
 
     /// Hand the speaker what is due of the ask that sounds.
     fn sound(&mut self) -> io::Result<()> {
+        if !self.begun {
+            // One that died in the middle of an ask left it without an end, and what comes after it would
+            // wait behind it for ever. Said until it is answered; with no `pai-sound` there is none.
+            let all = SpeakerPlay {
+                drop: true,
+                ..SpeakerPlay::default()
+            };
+            let sent =
+                (self.play).publish_bytes(monotonic_us(), Audio::ENCODING, &all.block(&[])?)?;
+            if sent.delivered + sent.dropped > 0 {
+                return Ok(());
+            }
+        }
         let Some(talk) = self.desk.sounding() else {
             return Ok(());
         };
@@ -465,6 +490,15 @@ impl Serve {
                 self.desk.judged(&verdict);
             }
         }
+        for message in waiting(&mut self.doors.decisions) {
+            let decision = message.parse::<MindDecision>().ok();
+            if let Some(decision) = decision.filter(|decision| decision.check().is_ok()) {
+                self.desk.decided(&decision);
+            }
+        }
+        if (self.doors.decisions.notices()).contains(&Notice::SourceGone) {
+            self.desk.mind_gone();
+        }
     }
 
     /// Which person's line it answers, as that changes and once a second. While it is said the mind
@@ -487,14 +521,10 @@ impl Serve {
         Ok(())
     }
 
-    /// Whether it speaks: as that changes, and once a second.
+    /// Whether it speaks, or thinks of what to say: as that changes, and once a second.
     fn says_state(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
-        let state = if self.desk.speaks() {
-            Voice::Speaking
-        } else {
-            Voice::Resting
-        };
+        let state = self.desk.state();
         let again = |(told, at): (Voice, u64)| {
             told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3
         };

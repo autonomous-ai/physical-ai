@@ -945,6 +945,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/progress",
     "voice/remarked",
     "voice/said",
+    "voice/saying",
     "voice/sentence",
     "voice/set/reply",
     "voice/set/request",

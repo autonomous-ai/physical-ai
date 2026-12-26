@@ -1,7 +1,7 @@
 use super::*;
 use pai_bus::caller::Caller;
 use pai_bus::{Publisher, Writer};
-use pai_ring::{EncodedFrame, FrameSink};
+use pai_ring::{EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
 use pai_ring_loop::ring_worker::{Senses, run_with_sink_senses};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -197,6 +197,27 @@ fn a_shut_gate_ends_its_light_at_once() {
     assert_eq!(peak, 0, "black");
     let took = at.saturating_duration_since(shut);
     assert!(took < Duration::from_millis(250), "{took:?}");
+}
+
+/// The slide is closed: the ring is red, and goes on breathing. In the look "off" it is dark, as was asked for.
+#[test]
+fn a_closed_slide_is_red_on_the_ring() {
+    for (look, lit) in [
+        (PrivacyLook::Red, true),
+        (PrivacyLook::Dim, true),
+        (PrivacyLook::Off, false),
+    ] {
+        let film = Film::default();
+        let boot = BootId::new([7; 16]).unwrap();
+        let mut ring = GuardedRing::new(film.clone(), boot).unwrap();
+        let mut shut = Shut::new(boot);
+        for _ in 0..20 {
+            shut.show(&mut ring, look).unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let film = film.0.lock().unwrap();
+        assert_eq!(film.iter().any(|(_, peak)| *peak > 0), lit, "{film:?}");
+    }
 }
 
 /// Why the senses are shut chooses the face; with no word of the gate it never looks as if it heard.

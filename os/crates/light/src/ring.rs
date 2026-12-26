@@ -16,6 +16,7 @@ use pai_ipc::monotonic_us;
 use pai_msgs::{
     GateSenses, HearingTurn, Online, SpeakerPlayed, TurnState, Voice, VoicePlayout, VoiceState,
 };
+use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
 use pai_turn_owner::{
@@ -353,10 +354,59 @@ pub use on_the_lamp::start;
 #[cfg(test)]
 mod tests;
 
+/// The slide is closed: it can neither hear nor see, and the ring says so.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+struct Shut {
+    boot: BootId,
+    controller: Controller,
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+impl Shut {
+    fn new(boot: BootId) -> Self {
+        let controller = Controller::new(boot, now());
+        Self { boot, controller }
+    }
+
+    /// Draws `look` once more. A ring that doesn't take it is an error: a closed slide is never dark unsaid.
+    fn show<S: FrameSink>(
+        &mut self,
+        ring: &mut GuardedRing<S>,
+        look: PrivacyLook,
+    ) -> io::Result<()> {
+        let at = now();
+        let shut = |error: pai_turn_owner::Error| io::Error::other(error);
+        let controller = &mut self.controller;
+        controller
+            .set_microphone_permission(at, Permission::Denied)
+            .map_err(shut)?;
+        controller
+            .set_camera_permission(at, Permission::Denied)
+            .map_err(shut)?;
+        let snapshot = controller.snapshot(at).map_err(shut)?;
+        ring.install_authority(snapshot).map_err(io::Error::other)?;
+        let closed = PrivacyObservation {
+            controller_boot: self.boot,
+            microphone_generation: snapshot.microphone_generation(),
+            observed_at: at,
+            expires_at: MonoTime::from_micros(
+                at.as_micros() + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
+            ),
+            permitted: false,
+            physical_muted: Some(true),
+        };
+        ring.show_privacy_look(Some(closed), look)
+            .map_err(io::Error::other)?;
+        if !ring.privacy_shown() {
+            return Err(io::Error::other("it doesn't take the closed slide's look"));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod on_the_lamp {
     use super::*;
-    use pai_ring::PrivacyObservation;
     use pai_ring_loop::{ring_asleep, ring_caps, ring_light, ring_sight, ring_worker};
     use std::path::Path;
     use std::thread::sleep;
@@ -456,27 +506,10 @@ mod on_the_lamp {
     /// The slide is closed: the red breath, or the look the person chose for it, for as long as the gate says so.
     fn slide(bus: &Bus, told: &mut Told, boot: BootId, stop: &AtomicBool) -> io::Result<()> {
         let mut light = taken(bus);
-        let mut controller = Controller::new(boot, now());
+        let mut shut = Shut::new(boot);
         let (mut ring, _) = pai_ring::linux::open_privacy(boot)?;
         let chosen = pai_msgs::privacy_light::on_in_environment();
         while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == Hears::Slide {
-            let at = now();
-            let shut = |error: pai_turn_owner::Error| io::Error::other(error);
-            controller
-                .set_microphone_permission(at, Permission::Denied)
-                .map_err(shut)?;
-            let snapshot = controller.snapshot(at).map_err(shut)?;
-            ring.install_authority(snapshot).map_err(io::Error::other)?;
-            let closed = PrivacyObservation {
-                controller_boot: boot,
-                microphone_generation: snapshot.microphone_generation(),
-                observed_at: at,
-                expires_at: MonoTime::from_micros(
-                    at.as_micros() + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-                ),
-                permitted: false,
-                physical_muted: Some(true),
-            };
             let look = match chosen
                 .then(|| pai_msgs::privacy_light::read(Path::new(pai_msgs::privacy_light::PATH)))
             {
@@ -484,8 +517,7 @@ mod on_the_lamp {
                 Some(pai_msgs::privacy_light::Look::Off) => pai_ring::PrivacyLook::Off,
                 _ => pai_ring::PrivacyLook::Red,
             };
-            ring.show_privacy_look(Some(closed), look)
-                .map_err(io::Error::other)?;
+            shut.show(&mut ring, look)?;
             if let Some(light) = &mut light {
                 light.tick(monotonic_us());
             }
