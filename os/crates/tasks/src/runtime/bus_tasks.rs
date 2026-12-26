@@ -185,6 +185,8 @@ pub(super) struct Bridge {
     outcomes: Option<ActEnds>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
+    /// What the last run had, until it is known which of it goes on.
+    left: Vec<pai_msgs::ActHeldAsk>,
     /// The sign-in being asked about and the lines called for the lamp, for its answer.
     yeses: yes::Yeses,
     /// The skills either mind asks for (`tasks/request`), when that could be read.
@@ -387,9 +389,11 @@ impl Bridge {
         }
         let run =
             action::Server::bind_private(bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &allowed)?;
-        let outcomes = ActEnds::on(bus, "tasks")
+        let (outcomes, left) = ActEnds::going_on(bus, "tasks")
             .inspect_err(|error| eprintln!("pai-tasks: act/progress: {error}"))
-            .ok();
+            .ok()
+            .unzip();
+        let left = left.unwrap_or_default();
         Ok(Self {
             services,
             run,
@@ -401,6 +405,7 @@ impl Bridge {
             answers: VecDeque::new(),
             outcomes,
             asks: BTreeMap::new(),
+            left,
             yeses: yes::Yeses::bind(bus),
             starts: starts(bus),
         })
@@ -408,7 +413,21 @@ impl Bridge {
 
     /// The asks `open` as the tasks part starts: each ends here as its work does, as if it had begun now.
     /// Whoever held the goal lost it with the last run, so no goal is told, as of a skill's.
+    /// Of the asks the last run had, one with no work kept never became any: it ends here.
     pub(super) fn take_up(&mut self, open: Vec<crate::engine::OpenAsk>) {
+        for left in std::mem::take(&mut self.left) {
+            if open.iter().any(|one| one.ask == left.id) {
+                continue;
+            }
+            let ask = RunAsk {
+                id: left.id,
+                cause: left.cause,
+                began_us: left.at_us,
+                task: None,
+            };
+            let not_known = Some(pai_ipc::act_ends::NOT_KNOWN);
+            tell(&mut self.outcomes, &ask, Went::Failed, not_known);
+        }
         for one in open {
             let key = format!("{}/{}", TasksRequest::TOPIC, one.ask);
             let task = Active::Task {
@@ -498,13 +517,35 @@ impl Bridge {
         }
     }
 
+    /// `ask` is this part's from here on, until its end is told. Whether its asker still waits.
+    fn takes(&self, ask: &RunAsk, deadline: Instant) -> bool {
+        let Some(outcomes) = self.outcomes.as_ref().filter(|_| pai_msgs::is_id(&ask.id)) else {
+            return true;
+        };
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone().filter(|cause| pai_msgs::is_id(cause)),
+            who: Actor::Tasks,
+            what: "run".to_owned(),
+            at_us: ask.began_us.max(1),
+        };
+        (outcomes.holds().takes(held, deadline)).unwrap_or_else(|error| {
+            eprintln!("pai-tasks: an ask is not on the list: {error}");
+            true
+        })
+    }
+
     fn goal(&mut self, owner: &SyncSender<Work>, goal: action::Goal) -> io::Result<()> {
         let mut ask = RunAsk {
             id: goal.call_id.clone(),
-            cause: None,
+            cause: goal.body["cause"].as_str().map(str::to_owned),
             began_us: pai_bus::monotonic_us(),
             task: None,
         };
+        if !self.takes(&ask, goal.deadline) {
+            tell(&mut self.outcomes, &ask, Went::Dropped, Some("too_late"));
+            return self.run.refuse(goal, "too_late");
+        }
         if goal.caller.unit.as_deref() == Some(SKILLS) {
             let job = self
                 .port
@@ -606,6 +647,8 @@ impl Bridge {
             began_us: pai_bus::monotonic_us(),
             task: None,
         };
+        // Nobody waits for a yes to it.
+        self.takes(&ask, Instant::now());
         let sent = may.and_then(|()| {
             if !self.watch {
                 return Err("watch_disabled");

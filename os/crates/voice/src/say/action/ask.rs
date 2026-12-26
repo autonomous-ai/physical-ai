@@ -103,6 +103,12 @@ pub(super) fn accept(
     teller: &Teller,
 ) -> Option<String> {
     let ask = Ask::named(&goal);
+    if let Some(ask) = &ask
+        && !teller.takes(ask, goal.deadline)
+    {
+        refuse(server, goal, super::TOO_LATE, teller);
+        return None;
+    }
     let taken = server.accept(goal).ok();
     if let Some(ask) = ask.filter(|_| taken.is_none()) {
         let now_us = pai_ipc::monotonic_us();
@@ -367,6 +373,8 @@ pub(super) struct Teller {
     queue: Option<mpsc::SyncSender<Told>>,
     lost: Arc<AtomicU64>,
     worker: Option<thread::JoinHandle<()>>,
+    /// The asks the voice has.
+    holds: Option<pai_ipc::act_ends::Holds>,
 }
 
 impl Teller {
@@ -374,15 +382,20 @@ impl Teller {
     /// is said once, and the say action goes on without telling.
     pub(super) fn start(bus: &Bus) -> Self {
         match pai_ipc::act_ends::ActEnds::on(bus, crate::bus_out::SOURCE) {
-            Ok(mut ends) => Self::with(move |told: &Told| {
-                let written = match told {
-                    Told::Started(act) => ends.goes_on(act),
-                    Told::End(outcome) => ends.tell(outcome.at_us, outcome),
-                };
-                if written.is_err() {
-                    eprintln!("pai-voice: how a say goes was not published");
-                }
-            }),
+            Ok(mut ends) => {
+                let holds = ends.holds();
+                let mut teller = Self::with(move |told: &Told| {
+                    let written = match told {
+                        Told::Started(act) => ends.goes_on(act),
+                        Told::End(outcome) => ends.tell(outcome.at_us, outcome),
+                    };
+                    if written.is_err() {
+                        eprintln!("pai-voice: how a say goes was not published");
+                    }
+                });
+                teller.holds = Some(holds);
+                teller
+            }
             Err(error) => {
                 eprintln!("pai-voice: robot/outcome unavailable, says are not told: {error}");
                 Self::none()
@@ -405,6 +418,7 @@ impl Teller {
                 queue: Some(queue),
                 lost: Arc::default(),
                 worker: Some(worker),
+                holds: None,
             },
             Err(error) => {
                 eprintln!("pai-voice: robot/outcome unavailable, says are not told: {error}");
@@ -418,6 +432,7 @@ impl Teller {
             queue: None,
             lost: Arc::default(),
             worker: None,
+            holds: None,
         }
     }
 
@@ -439,6 +454,25 @@ impl Teller {
             return;
         }
         self.hand(Told::End(outcome));
+    }
+
+    /// `ask` is the voice's from here on, until its end is told. Whether its asker still waits for
+    /// the yes, until `deadline`.
+    fn takes(&self, ask: &Ask, deadline: std::time::Instant) -> bool {
+        let Some(holds) = &self.holds else {
+            return true;
+        };
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Voice,
+            what: WHAT.into(),
+            at_us: pai_ipc::monotonic_us().max(1),
+        };
+        holds.takes(held, deadline).unwrap_or_else(|error| {
+            eprintln!("pai-voice: an ask is not on the list: {error}");
+            true
+        })
     }
 
     fn hand(&self, told: Told) {

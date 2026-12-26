@@ -1,11 +1,12 @@
 //! The voice's side of a talk said as it is written (contract 0.153): each piece is a `voice/say`
 //! goal of its own, asked in order on one thread, and `pai-voice` ends the first one's as the talk's.
 //! A sound of an act's own (contract 0.256) is one goal, which begins at once or not at all.
-use crate::{ACT_WAIT, BUS_NAME, Replied, TAKEN_BACK, claim_for, turns};
+use crate::{ACT_WAIT, BUS_NAME, Replied, TAKEN_BACK, claim_for, turns, unanswered};
 use pai_bus::{
     Bus,
     action::{Client, UNKNOWN_GOAL},
 };
+use pai_ipc::act_ends::VOICE;
 use serde_json::{Value, json};
 use std::io;
 
@@ -136,12 +137,11 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                         Ok(Ok(goal)) if voice.take_back(bus, &id, &goal) => {
                             Replied::told(TAKEN_BACK)
                         }
-                        Ok(Ok(_)) => Replied::failed(&error),
                         Ok(Err(why)) => Replied::told(&why),
-                        Err(_) => Replied::failed(&error),
+                        Ok(Ok(_)) | Err(_) => unanswered(bus, VOICE, &id, &error),
                     }
                 }
-                Err(error) => Replied::failed(&error),
+                Err(error) => unanswered(bus, VOICE, &id, &error),
             }
         }
         turns::Ask::Sound {
@@ -167,7 +167,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     Replied::taken()
                 }
                 Ok(Err(why)) => Replied::told(&why),
-                Err(error) => Replied::failed(&error),
+                Err(error) => unanswered(bus, VOICE, &id, &error),
             }
         }
         _ => Replied::refused("not_ours"),

@@ -187,6 +187,11 @@ impl Calls {
             self.back = Some(request);
             return false;
         }
+        if !self.takes(&request, now_us) {
+            let failed = Outcome::Failed("This comes too late.".into());
+            self.answer(request, &failed, now_us, now_us);
+            return false;
+        }
         if request.body["name"] != jobs::LIGHT {
             let failed = Outcome::Failed("I can't do that.".into());
             self.answer(request, &failed, now_us, now_us);
@@ -268,6 +273,24 @@ impl Calls {
             said_us: request.body["said_us"].as_u64(),
         });
         self.reply(request, line);
+    }
+
+    /// A call that names its ask is the light's from here on, until its end is told. Whether its asker
+    /// still waits.
+    fn takes(&self, request: &Request, now_us: u64) -> bool {
+        let field = |name: &str| {
+            let text = request.body[name].as_str();
+            text.filter(|text| is_id(text)).map(str::to_owned)
+        };
+        let Some(id) = field("id") else { return true };
+        let ask = pai_msgs::ActHeldAsk {
+            id,
+            cause: field("cause"),
+            who: Actor::Light,
+            what: jobs::LIGHT.to_owned(),
+            at_us: now_us,
+        };
+        self.outcomes.takes(ask, request.deadline)
     }
 
     /// The ask's id, or one of this program's where it carries none, and its cause.

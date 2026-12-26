@@ -551,6 +551,16 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
         Job::Store(_) => None,
     };
     let began_us = pai_ipc::robot_outcome::now_us();
+    if let Some(ask) = &ask
+        && let Some(act) = ask.act()
+    {
+        let (id, cause) = (ask.id.as_deref(), ask.cause.as_deref());
+        if !pai_ipc::robot_outcome::holds(act, id, cause, deadline) {
+            let reply = ask.unanswered(false);
+            tell(ask, &reply, began_us);
+            return reply;
+        }
+    }
     let (tx, rx) = mpsc::sync_channel(1);
     let queued = Work {
         job,

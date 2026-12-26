@@ -190,7 +190,18 @@ fn answer<L: Light>(
             crate::gate::holds(&hold, operation_code(name), unit.as_deref(), root, priority)
                 .then(|| name.to_owned())
         });
-        let (name, response, outcome) = if let Some(name) = held {
+        // Its asker has this long to hear the yes. Later, it takes the act for nobody's.
+        let deadline = match &incoming {
+            Incoming::Service(_, request) => request.deadline,
+            Incoming::Socket(_) => started + CALLER_WAIT,
+        };
+        let act = call.map_or("unknown", |(name, _)| operation_code(name));
+        let in_time =
+            pai_ipc::robot_outcome::holds(act, asked.0.as_deref(), asked.1.as_deref(), deadline);
+        let (name, response, outcome) = if !in_time {
+            let answer = serde_json::json!({"ok": false, "code": "busy"});
+            (act.to_owned(), answer, None)
+        } else if let Some(name) = held {
             held_by_gate = true;
             (name, crate::gate::held_answer(), None)
         } else {

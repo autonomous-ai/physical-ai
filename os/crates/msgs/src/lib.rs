@@ -60,6 +60,8 @@ pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
+mod act_holds;
+pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;
 mod expression;

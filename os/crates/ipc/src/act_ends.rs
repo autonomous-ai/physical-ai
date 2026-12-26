@@ -1,18 +1,161 @@
 //! Where a part tells how its acts go: `act/progress`, and each end on `robot/outcome` too for as long
 //! as somebody still reads that. One end goes in and both are made from it.
+//!
+//! And what it has (`act/holds/<part>`): written down before it says yes, struck off once the end is
+//! told. So nobody has to guess who has an ask:
+//! - A part that begins again finds what the last one left, and ends it.
+//! - Who asked and got no answer looks there. Held: its part tells the end. Not held: nobody has it.
 use pai_bus::{Bus, Publisher, Subscriber};
-use pai_msgs::{ActProgress, RobotOutcome};
-use std::io;
+use pai_msgs::{ActHeldAsk, ActHolds, ActProgress, RobotOutcome, Went};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError, Weak},
+    time::Instant,
+};
+
+/// Why an ask ended whose part went without a word of it.
+pub const NOT_KNOWN: &str = "not_known";
+
+/// The list a part keeps of the asks it has.
+#[derive(Clone)]
+pub struct Holds(Arc<Mutex<Kept>>);
+
+struct Kept {
+    bus: Bus,
+    out: Publisher,
+    now: ActHolds,
+}
+
+/// The lists of this process: a part with two doors keeps one.
+static HERE: Mutex<Vec<Here>> = Mutex::new(Vec::new());
+
+struct Here {
+    root: PathBuf,
+    part: String,
+    kept: Weak<Mutex<Kept>>,
+}
+
+impl Holds {
+    /// `part`'s, and what the last one of it had.
+    pub fn on(bus: &Bus, part: &str) -> io::Result<(Self, Vec<ActHeldAsk>)> {
+        let mut here = HERE.lock().unwrap_or_else(PoisonError::into_inner);
+        here.retain(|one| one.kept.strong_count() > 0);
+        let same = here
+            .iter()
+            .find(|one| one.root == bus.root() && one.part == part);
+        if let Some(kept) = same.and_then(|one| one.kept.upgrade()) {
+            return Ok((Self(kept), Vec::new()));
+        }
+        let left = held(bus, part)?.unwrap_or_default().asks;
+        let out = bus.publisher_declared(&ActHolds::topic(part), &ActHolds::declaration(), part)?;
+        let now = ActHolds { asks: left.clone() };
+        let mut kept = Kept {
+            bus: bus.clone(),
+            out,
+            now,
+        };
+        // From here on whoever asks knows that this part keeps one.
+        kept.said()?;
+        let kept = Arc::new(Mutex::new(kept));
+        here.push(Here {
+            root: bus.root().to_owned(),
+            part: part.to_owned(),
+            kept: Arc::downgrade(&kept),
+        });
+        Ok((Self(kept), left))
+    }
+
+    /// Whose the last one's were, ended or not, they are nobody's any more.
+    pub fn clear(&self) -> io::Result<()> {
+        self.change(Vec::clear)
+    }
+
+    /// `ask` is this part's from here on. Said before the yes. False when `deadline`, until which its
+    /// asker waits for one, has passed meanwhile: the asker may have looked before it stood here.
+    pub fn takes(&self, ask: ActHeldAsk, deadline: Instant) -> io::Result<bool> {
+        ask.check()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.0))?;
+        // One that is asked again, or renewed, is the same ask.
+        self.change(|asks| {
+            if asks.iter().all(|held| held.id != ask.id) {
+                asks.push(ask);
+            }
+        })?;
+        Ok(Instant::now() < deadline)
+    }
+
+    /// The end of `id` is told, or it was no ask of this part's after all.
+    pub fn over(&self, id: &str) -> io::Result<()> {
+        self.change(|asks| asks.retain(|held| held.id != id))
+    }
+
+    /// Said on a change alone.
+    fn change(&self, change: impl FnOnce(&mut Vec<ActHeldAsk>)) -> io::Result<()> {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = kept.now.clone();
+        change(&mut now.asks);
+        if now == kept.now {
+            return Ok(());
+        }
+        let was = std::mem::replace(&mut kept.now, now);
+        kept.said().inspect_err(|_| kept.now = was)
+    }
+}
+
+impl Kept {
+    fn said(&mut self) -> io::Result<()> {
+        let at_us = self.bus.now().monotonic_us;
+        self.out.publish_json(at_us, &self.now).map(drop)
+    }
+}
+
+/// The parts the voice may be, by the names they tell under.
+pub const VOICE: &[&str] = &["voice", "speak"];
+
+/// Whether one of `parts` has the ask `id`; none when none of them keeps a list, so that nobody knows.
+/// Asked once its asker's time for an answer is over, it is final: no part takes one later. Whoever
+/// reads the ends after this has the end of one that is struck off.
+pub fn has(bus: &Bus, parts: &[&str], id: &str) -> Option<bool> {
+    let mut known = None;
+    for part in parts {
+        if let Ok(Some(held)) = held(bus, part) {
+            if held.has(id) {
+                return Some(true);
+            }
+            known = Some(false);
+        }
+    }
+    known
+}
+
+/// What `part` has now, by its own word: none when it never kept a list.
+pub fn held(bus: &Bus, part: &str) -> io::Result<Option<ActHolds>> {
+    let kept = bus.latest(&ActHolds::topic(part))?;
+    kept.map(|kept| kept.parse().map_err(io::Error::other))
+        .transpose()
+}
 
 pub struct ActEnds {
     outcome: Publisher,
     progress: Publisher,
+    holds: Holds,
 }
 
 impl ActEnds {
-    /// Both topics declared on `bus` as `source`.
+    /// Both topics declared on `bus` as `source`. What the last one of this part left open ends here.
     pub fn on(bus: &Bus, source: &str) -> io::Result<Self> {
-        Ok(Self {
+        let (mut ends, left) = Self::going_on(bus, source)?;
+        for ask in left {
+            ends.left(bus, &ask)?;
+        }
+        Ok(ends)
+    }
+
+    /// [`Self::on`], with what the last one had left as it is: for a part whose work outlives it.
+    pub fn going_on(bus: &Bus, source: &str) -> io::Result<(Self, Vec<ActHeldAsk>)> {
+        let (holds, left) = Holds::on(bus, source)?;
+        let ends = Self {
             outcome: bus.publisher_declared(
                 RobotOutcome::TOPIC,
                 &RobotOutcome::declaration(),
@@ -23,7 +166,35 @@ impl ActEnds {
                 &ActProgress::declaration(),
                 source,
             )?,
-        })
+            holds,
+        };
+        Ok((ends, left))
+    }
+
+    /// The list of what this part has, for whoever takes its asks.
+    pub fn holds(&self) -> Holds {
+        self.holds.clone()
+    }
+
+    /// The end of an ask the last one of this part had: how it went, nobody knows any more.
+    pub fn left(&mut self, bus: &Bus, ask: &ActHeldAsk) -> io::Result<()> {
+        let at_us = bus.now().monotonic_us.max(1);
+        let end = RobotOutcome {
+            ask: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: ask.who,
+            what: ask.what.clone(),
+            outcome: Went::Failed,
+            why: Some(NOT_KNOWN.to_owned()),
+            by: None,
+            by_ask: None,
+            from: None,
+            at_us,
+            took_ms: at_us.saturating_sub(ask.at_us) / 1_000,
+            undone: Vec::new(),
+            heard: None,
+        };
+        self.tell(at_us, &end)
     }
 
     /// Both stamped on the bus's own clock, for a scene; whether both can be.
@@ -42,7 +213,7 @@ impl ActEnds {
     }
 
     /// [`Self::tell`], for an act of the work `task`. One topic that can't be written keeps nothing
-    /// from the other.
+    /// from the other. Struck off the list after, so that the end is out for whoever finds it gone.
     pub fn tell_for(
         &mut self,
         at_us: u64,
@@ -52,7 +223,8 @@ impl ActEnds {
         let old = self.outcome.publish_json(at_us, end).map(drop);
         let act = ActProgress::of(end).ok_or(io::ErrorKind::InvalidInput)?;
         let progress = ActProgress { task, ..act };
-        old.and(self.progress.publish_json(at_us, &progress).map(drop))
+        let told = old.and(self.progress.publish_json(at_us, &progress).map(drop));
+        told.and(self.holds.over(&end.ask))
     }
 }
 
@@ -134,6 +306,77 @@ mod tests {
             ("a-2", ActStatus::Stopped, false, Some("held"))
         );
         assert!(new.recv(Duration::from_millis(20)).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn ask(id: &str) -> ActHeldAsk {
+        ActHeldAsk {
+            id: id.into(),
+            cause: Some("line-1".into()),
+            who: Actor::Body,
+            what: "move.nod".into(),
+            at_us: 40,
+        }
+    }
+
+    fn soon() -> Instant {
+        Instant::now() + Duration::from_secs(5)
+    }
+
+    /// Written down before the yes, struck off once the end is told, and there while its part is dead.
+    #[test]
+    fn a_part_that_begins_again_ends_what_the_last_one_had() {
+        let root = std::env::temp_dir().join(format!("act-holds-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        assert_eq!(held(&bus, "body").unwrap(), None, "no list yet");
+        let mut ends = ActEnds::on(&bus, "body").unwrap();
+        for id in ["a-1", "a-2", "a-3"] {
+            assert!(ends.holds().takes(ask(id), soon()).unwrap());
+        }
+        let had = |bus: &Bus| -> Vec<String> {
+            let had = held(bus, "body").unwrap().unwrap();
+            had.asks.into_iter().map(|ask| ask.id).collect()
+        };
+        let mut told = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
+        ends.left(&bus, &ask("a-2")).unwrap();
+        assert_eq!(had(&bus), ["a-1", "a-3"]);
+        drop(ends);
+        assert_eq!(had(&bus), ["a-1", "a-3"], "its part is dead");
+        // Another part's are its own.
+        let voice = ActEnds::on(&bus, "voice").unwrap();
+        assert_eq!(had(&bus), ["a-1", "a-3"]);
+        drop(voice);
+        let _next = ActEnds::on(&bus, "body").unwrap();
+        assert!(had(&bus).is_empty());
+        let mut ended = Vec::new();
+        while let Some(message) = told.recv(Duration::from_millis(50)).unwrap() {
+            let act: ActProgress = message.parse().unwrap();
+            let end = act.end().unwrap();
+            end.check().unwrap();
+            assert_eq!(
+                (end.outcome, end.why.as_deref()),
+                (Went::Failed, Some(NOT_KNOWN))
+            );
+            ended.push(end.ask);
+        }
+        assert_eq!(ended, ["a-2", "a-1", "a-3"], "each once");
+        let (_, left) = ActEnds::going_on(&bus, "body").unwrap();
+        assert!(left.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// One whose asker no longer waits is known as such only once it stands on the list: the asker may
+    /// have looked before.
+    #[test]
+    fn an_ask_taken_past_its_time_says_so() {
+        let root = std::env::temp_dir().join(format!("act-late-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let ends = ActEnds::on(&bus, "body").unwrap();
+        assert!(!ends.holds().takes(ask("late"), Instant::now()).unwrap());
+        assert!(held(&bus, "body").unwrap().unwrap().has("late"));
+        let mut unnamed = ask("a-9");
+        unnamed.what = "Nod now".into();
+        assert!(ends.holds().takes(unnamed, soon()).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

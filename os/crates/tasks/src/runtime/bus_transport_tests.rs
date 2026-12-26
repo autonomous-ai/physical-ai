@@ -51,6 +51,7 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         answers: VecDeque::new(),
         outcomes: ActEnds::on(bus, "tasks").ok(),
         asks: BTreeMap::new(),
+        left: Vec::new(),
         yeses: yes::Yeses::none(),
         starts: starts(bus),
     };

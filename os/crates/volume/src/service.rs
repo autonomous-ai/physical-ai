@@ -331,7 +331,13 @@ impl<M: Mixer> Speaker<M> {
         let name = request.body["name"].as_str().unwrap_or_default();
         let act = op == "call" && changes(name);
         let kit = request.caller.unit.as_deref() == Some(BRIDGE);
-        let reply = if act && !may_change(&request.caller) {
+        let told_as = crate::told_as(name, &request.body["args"]);
+        let (id, why) = (ask.as_deref(), cause.as_deref());
+        let late = act && !pai_ipc::robot_outcome::holds(&told_as, id, why, request.deadline);
+        let reply = if late {
+            // Its asker takes the act for nobody's by now.
+            json!({"ok": false, "code": "bad_request", "error": "this comes too late"})
+        } else if act && !may_change(&request.caller) {
             json!({"ok": false, "code": "not_allowed", "error": "a change is asked of act/ask"})
         } else if kit && !(op == "call" && name == LEVEL) {
             json!({"ok": false, "code": "not_allowed", "error": "the level alone is read here"})
@@ -354,13 +360,8 @@ impl<M: Mixer> Speaker<M> {
                 (_, Some(why @ ("bad_request" | "not_allowed"))) => (Went::Dropped, Some(why)),
                 (_, why) => (Went::Failed, Some(why.unwrap_or("uncertain"))),
             };
-            pai_ipc::robot_outcome::begin_at(
-                &crate::told_as(name, &request.body["args"]),
-                ask.as_deref(),
-                cause.as_deref(),
-                began_us,
-            )
-            .end(went, why, None);
+            pai_ipc::robot_outcome::begin_at(&told_as, ask.as_deref(), cause.as_deref(), began_us)
+                .end(went, why, None);
             eprintln!(
                 "pai-volume: {name}: {} in {} ms",
                 why.unwrap_or("done"),

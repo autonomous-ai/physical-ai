@@ -367,7 +367,18 @@ impl Asks {
         // reads, so a clock set back cannot hold a later request off;
         // across looks, reading order is.
         let before_person = person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
-        self.requests.take(request, now_us, before_person);
+        let ask = request.id.as_ref().map(|id| pai_msgs::ActHeldAsk {
+            id: id.clone(),
+            cause: request.cause.clone(),
+            who: Actor::Light,
+            what: named(&request.light),
+            at_us: now_us,
+        });
+        let taken = self.requests.take(request, now_us, before_person);
+        if let Some(ask) = ask.filter(|_| taken) {
+            // A request on the topic has no yes for anybody to wait for.
+            self.outcomes.takes(ask, std::time::Instant::now());
+        }
     }
 
     /// Tell how each ask still held went, as the program stops.
@@ -460,6 +471,20 @@ impl Outcomes {
         let at_us = self.scene.as_ref().map_or(now_us, SceneClock::now_us);
         let outcome = made(at_us.max(1));
         outcome.check().is_ok() && self.ends.tell(at_us, &outcome).is_ok()
+    }
+
+    /// `ask` is the light's until its end is told. Whether its asker still waits, until `deadline`.
+    pub(crate) fn takes(
+        &self,
+        mut ask: pai_msgs::ActHeldAsk,
+        deadline: std::time::Instant,
+    ) -> bool {
+        let at_us = self.scene.as_ref().map_or(ask.at_us, SceneClock::now_us);
+        ask.at_us = at_us.max(1);
+        (self.ends.holds().takes(ask, deadline)).unwrap_or_else(|error| {
+            eprintln!("pai-light: an ask is not on the list: {error}");
+            true
+        })
     }
 
     /// The light `what` of the ask `(id, cause)` shows, first asked at `asked_us`. Whether it was sent.

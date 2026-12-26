@@ -549,6 +549,18 @@ struct Door {
 }
 
 impl Door {
+    /// `ask` is the voice's until its end is told, as `pai-voice` keeps it.
+    fn takes(&self, ask: &Ask, deadline: Instant) -> bool {
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Voice,
+            what: WHAT.into(),
+            at_us: self.bus.now().monotonic_us,
+        };
+        self.outcomes.holds().takes(held, deadline).unwrap_or(true)
+    }
+
     /// Says no to `goal` and tells that end when it is an ask, as `pai-voice` does (contract 0.336). A
     /// talk's later piece is none: the talk has the end.
     fn refuse(&mut self, goal: Goal, why: &str, by: Option<String>) {
@@ -829,6 +841,12 @@ fn take(
     {
         let by = Some(holder.source.clone());
         door.refuse(goal, "outranked", by);
+        return None;
+    }
+    if let Some(ask) = &ask
+        && !door.takes(ask, goal.deadline)
+    {
+        door.refuse(goal, "too_late", None);
         return None;
     }
     let id = door.server.accept(goal).ok()?;
