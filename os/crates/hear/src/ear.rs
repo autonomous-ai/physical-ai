@@ -20,7 +20,7 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
     HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
-    SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
+    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -747,6 +747,7 @@ pub fn serve(
     let mut words = from(bus, StopHeard::TOPIC, StopHeard::TYPE, StopHeard::WRITERS)?;
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
+    let mut levels = bus.subscribe_typed(RoomSound::TOPIC, NAME, RoomSound::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, NAME, NameHeard::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?;
     let mut talk_until: Option<Instant> = None;
@@ -940,6 +941,18 @@ pub fn serve(
                 }
                 // Not sound of the kind this listens to.
                 _ => ear.counts.lost += 1,
+            }
+        }
+        while let Some(message) = levels.recv(Duration::ZERO)? {
+            if let Ok(room) = message.parse::<RoomSound>()
+                && room.check().is_ok()
+                && open
+                // With the lamp's own voice in it, it says nothing of a person's.
+                && !room.own_voice
+                && let Some(quiet_db) = room.floor_db
+            {
+                let over_db = (room.level_db - quiet_db).round().clamp(0.0, 120.0) as u8;
+                ear.lines.level(message.header.at_us, over_db);
             }
         }
         while let Some(message) = words.recv(Duration::ZERO)? {

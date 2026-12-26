@@ -22,6 +22,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
 | `world/state` | `pai-world` | whether a talk with the lamp is open: who hears the next line |
+| `ears/level` | `pai-ears` | how loud a line was over the room's own quiet |
 | `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on, or at once if it pauses |
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | what is said over the lamp's voice (below), and the sound such a word was heard in |
@@ -48,7 +49,7 @@ acts on those; only the comparison reads them.
 | `person_sure` | `pai-hear`, from `pai-ears` | nobody |
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
 | `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
-| `sound.over_room_db` | whoever needs it, from `ears/level` | `pai-voice` copies it |
+| `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
 | `care`, `harm` | `pai-hear`, by the one check all programs share (`pai-care`); `pai-mind` checks again and answers | `pai-voice`, by the same check |
