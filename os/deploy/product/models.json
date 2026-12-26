@@ -19,7 +19,7 @@
       }
     },
     {
-      "path": "/opt/pai/hear/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+      "path": "/opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
       "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
       "bytes": 29596978,
       "sha256": "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"

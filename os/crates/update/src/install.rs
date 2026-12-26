@@ -94,6 +94,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-hear.service"),
     embedded!("pai-speak.service"),
     embedded!("pai-stop.service"),
+    // Whose voice said a line, for pai-hear (docs/same-voice.md).
+    embedded!("pai-same-voice.service"),
     embedded!("pai-body.service"),
     embedded!("pai-body-port.service"),
     embedded!("pai-eyes.service"),
@@ -269,6 +271,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-posture.service",
     "pai-records.service",
     "pai-region.service",
+    "pai-same-voice.service",
     "pai-schedule.service",
     "pai-search.service",
     "pai-seen.service",
@@ -1373,13 +1376,10 @@ pub const BESIDE: &[(&str, &[&str])] = &[("pai-hear", &["pai-turn-end"])];
 /// once, when it does not: the factory's steps run the body's from the
 /// body's folder (`deploy/factory/steps.sh`, #2189), and a build from before
 /// they were made (19 Oct) must still install, as a lamp put back on one
-/// does (the reviewer on #2249). Whose voice it was is told from what the
-/// hearing took down, so that check stands beside it.
+/// does (the reviewer on #2249).
 /// A round puts them beside too when the build carries them (crate::round).
-pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
-    ("pai-body", &["pai-body-measure", "pai-body-mood"]),
-    ("pai-hear", &["pai-same-voice"]),
-];
+pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] =
+    &[("pai-body", &["pai-body-measure", "pai-body-mood"])];
 
 /// Whether a list of units holds the Wi-Fi helper only with its boot half
 /// listed and enabled (the first builder's P3 4 on #2617).
