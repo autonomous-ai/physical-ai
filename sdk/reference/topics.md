@@ -7006,7 +7006,8 @@ Example values (made up from the type, not from a lamp):
       {
         "id": "example",
         "at": 1,
-        "voice": "example"
+        "voice": "example",
+        "holds": true
       }
     ],
     "ended": "whole",
@@ -9803,6 +9804,7 @@ A phrase of the lamp's words that something goes with.
 | `id` | string | — | The writer's own, one of a kind in its answer. |
 | `at` | integer | — | How many characters of the whole answer's words come before the phrase, spaces and speech tags counted. |
 | `voice` | string (may be absent) | — | How the voice says that phrase, up to the end of its sentence, in plain words: the marked act's own (`crate::NamedAct::voice`, contract 0.221). |
+| `holds` | boolean (may be absent) | — | It is a feeling, which a phrase isn't over with: the voice says every sentence from here on so, up to the next mark that holds. |
 
 <a id="type-brain_thought-place"></a>
 
