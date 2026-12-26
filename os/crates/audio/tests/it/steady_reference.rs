@@ -8,9 +8,9 @@
 //!   lamp-4ace, and accepts it in 240-frame packets with a fixed queue.
 //! - **The path** to the microphone: a direct sound and four reflections,
 //!   and a delay that slides and steps as the lamp's second microphone was
-//!   recorded doing on 2026-10-14 (docs/duplex-listening.md): 85.6 ms, then
-//!   eight steps of 5.4 ms to 128.8 ms between 10 and 37 s, then one step
-//!   back and forth every 3.5 s.
+//!   recorded doing (docs/duplex-listening.md, docs/steady-reference.md):
+//!   85.6 ms, from 10 s on one step of 5.3 ms later every 3.328 s, and from
+//!   40 s on two steps earlier every 5.785 s.
 //! - **The microphone** samples at 16 kHz on a clock 200 ppm slow, with a
 //!   noise floor at -63 dBFS. The lamp's echo reaches it at -14 dBFS.
 //! - **A person** speaks over the lamp six times, 1.5 s each, at a known
@@ -273,13 +273,9 @@ fn the_tabled_reader_reads_as_the_direct_one() {
 
 /// The echo's delay after the speaker plays a frame, in seconds, at `t`.
 fn moving_delay(t: f64) -> f64 {
-    const STEP: f64 = 0.0054;
-    let steps = [10.0, 13.9, 17.7, 21.6, 25.4, 29.3, 33.1, 37.0]
-        .iter()
-        .filter(|&&at| t >= at)
-        .count() as f64;
-    let back = t >= 40.0 && (((t - 40.0) / 3.5) as u64).is_multiple_of(2);
-    0.0856 + STEP * steps - if back { STEP } else { 0.0 }
+    const STEP: f64 = 256.0 / 48_000.0;
+    let beats = |from: f64, every: f64| ((t - from) / every + 1.0).floor().max(0.0);
+    0.0856 + STEP * (beats(10.0, 3.328) - 2.0 * beats(40.0, 5.785))
 }
 
 fn still_delay(_t: f64) -> f64 {
@@ -610,9 +606,9 @@ fn as_given_the_echo_moves_as_it_did_on_the_lamp() {
     assert!(within < 0.2, "{within}");
 }
 
-/// The steady reference holds the same moving echo where the canceller first
-/// found it: 20 ms after the reference, within a millisecond for most of the
-/// time and never long more than one step away.
+/// The steady reference holds the same moving echo in one place, 20 ms after
+/// the reference: within a millisecond for most of the time, and hardly ever
+/// further away than the two steps the microphone takes at once.
 #[test]
 fn the_steady_reference_holds_a_moving_echo_in_one_place() {
     let seen = follow_only(Scene {
@@ -621,14 +617,50 @@ fn the_steady_reference_holds_a_moving_echo_in_one_place() {
     });
     let hold = HOLD_FRAMES / 24.0;
     let (_, _, within) = spread(&seen, Some(hold));
-    let near = seen.iter().filter(|&&d| (d - hold).abs() <= 6.0).count() as f64 / seen.len() as f64;
+    let near =
+        seen.iter().filter(|&&d| (d - hold).abs() <= 11.5).count() as f64 / seen.len() as f64;
     eprintln!(
-        "within 1 ms: {:.0}%, within one step: {:.0}%",
+        "within 1 ms: {:.0}%, within two steps: {:.0}%",
         within * 100.0,
         near * 100.0
     );
-    assert!(within > 0.7, "{within}");
+    assert!(within > 0.85, "{within}");
     assert!(near > 0.97, "{near}");
+}
+
+/// Blocks said to be a person's while only the lamp speaks, of all such.
+fn taken_for_a_person(reference: Reference) -> (usize, usize) {
+    let scene = Scene {
+        seconds: 45.0,
+        ..scene(moving_delay, reference)
+    };
+    let sound = Sound::new(&scene);
+    let mut echo = EchoProcessor::with_reference(false, reference);
+    let mut voice = VoiceSide::new();
+    let (mut persons, mut all) = (0, 0);
+    for block in 0..sound.blocks() {
+        let (render, end) = voice.next(&sound.lamp_pcm, block);
+        echo.render(&render).unwrap();
+        echo.capture(&sound.capture(block), 5).unwrap();
+        let person = (0..5).any(|before| sound.person_talks(end - f64::from(before) * 0.1));
+        if end > WARM_UP && sound.lamp_talks(end) && !person {
+            all += 1;
+            persons += usize::from(echo.whose() == Some(false));
+        }
+    }
+    (persons, all)
+}
+
+/// Whose a sound is, is judged by what the speaker was given, as it was given.
+/// Judged by the reference that moves with the echo, each move looked like a
+/// person, and the lamp's own voice opened three times as many lines
+/// (docs/steady-reference.md).
+#[test]
+fn holding_the_echo_makes_no_more_of_the_lamp_a_person() {
+    let (as_given, of) = taken_for_a_person(Reference::AsGiven);
+    let (steady, _) = taken_for_a_person(Reference::Steady);
+    eprintln!("a person's: as given {as_given}, steady {steady}, of {of}");
+    assert!(steady <= as_given, "{steady} for {as_given} of {of}");
 }
 
 /// What the steady reference costs per 10 ms block on this machine: its
