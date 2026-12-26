@@ -14,6 +14,7 @@ use crate::{Mind, clock};
 use pai_msgs::{TaskWords, TaskWork, WaitsFor, WorkStatus};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How work stands that ended as somebody stopped it.
@@ -67,17 +68,42 @@ pub(crate) fn words_of(
 }
 
 impl Mind {
+    /// Either progress reader may be ahead. Only a report matching the
+    /// work shown in the question can supply its store and numbers.
+    pub(crate) fn report_for(&self, shown: &[TaskWork]) -> Option<Arc<pai_msgs::TasksProgress>> {
+        let same =
+            |report: &pai_msgs::TasksProgress| report.tasks == shown && report.check().is_ok();
+        let starts = self
+            .tasks
+            .as_ref()
+            .and_then(|tasks| tasks.progress())
+            .filter(|report| same(report));
+        let works = self.works.lock().ok()?;
+        let direct = works.as_ref().filter(|report| same(report));
+        match (starts, direct) {
+            // A number alone cannot distinguish identical rows in different stores.
+            (Some(a), Some(b)) if a.store_id != b.store_id => None,
+            (Some(report), _) => Some(report),
+            (None, other) => other.cloned().map(Arc::new),
+        }
+    }
+
     /// The model's [`READ`] at `line`, which `person` said. A read: nothing joins the decision's acts.
-    pub(crate) async fn read_work(&self, line: &str, call: &Call, person: Option<String>) -> Value {
+    pub(crate) async fn read_work(
+        &self,
+        line: &str,
+        call: &Call,
+        person: Option<String>,
+        now: Option<&pai_msgs::TasksProgress>,
+    ) -> Value {
         let to = match self.senses.private_room() {
             true => To::Room,
             false => To::One(person.as_deref()),
         };
-        let now = self.works.lock().ok().and_then(|now| now.clone());
         let one = now.and_then(|now| {
             let of = |one: &TaskWork| call.args["number"] == one.id && is_theirs(one, to);
-            let one = now.tasks.into_iter().find(of)?;
-            Some((now.store_id, one))
+            let one = now.tasks.iter().find(|one| of(one))?;
+            Some((now.store_id.clone(), one.clone()))
         });
         let Some((store_id, one)) = one else {
             return not_taken("no_such_work_of_theirs");
@@ -136,6 +162,17 @@ pub struct Answered {
 
 /// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
 pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answered>) -> String {
+    told_with_read(work, to, now_us, answered, true)
+}
+
+/// Tell the person about a longer result only as far as the offered tools can reach.
+pub(crate) fn told_with_read(
+    work: &[TaskWork],
+    to: To<'_>,
+    now_us: u64,
+    answered: Option<&Answered>,
+    can_read: bool,
+) -> String {
     if work.is_empty() {
         return "No work has been handed over since you started.".to_owned();
     }
@@ -149,14 +186,14 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answer
     );
     for one in work {
         told.push('\n');
-        told.push_str(&line(one, is_theirs(one, to), now_us, answered));
+        told.push_str(&line(one, is_theirs(one, to), now_us, answered, can_read));
     }
     told
 }
 
 /// How one work stands, with its words if they are for whoever is told (`to`).
 pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
-    line(work, is_theirs(work, to), now_us, None)
+    line(work, is_theirs(work, to), now_us, None, false)
 }
 
 /// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
@@ -179,7 +216,13 @@ pub fn under_way<'a>(
     })
 }
 
-fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>) -> String {
+fn line(
+    work: &TaskWork,
+    theirs: bool,
+    now_us: u64,
+    answered: Option<&Answered>,
+    can_read: bool,
+) -> String {
     let since = match work.line_us {
         TaskWork::BEFORE_THIS_START => "before you last started".to_owned(),
         line_us => crate::ago(Duration::from_micros(now_us.saturating_sub(line_us))),
@@ -207,7 +250,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
                 blocked = format!("not begun yet, waiting for an answer on work number {id}");
                 &blocked
             } else {
-                "asked for, not begun yet: it waits its turn"
+                "taken, waiting for the agent to confirm a start"
             }
         }
         (WorkStatus::Started, None) => "under way",
@@ -223,9 +266,10 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         None => (stands, note.or_else(|| quoted(&why))),
     };
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
-    let more = match theirs && work.goes_on() {
-        true => format!(" (its beginning: {READ} has all of it)"),
-        false => String::new(),
+    let more = match (theirs && work.goes_on(), can_read) {
+        (true, true) => format!(" (its beginning: {READ} has all of it)"),
+        (true, false) => " (only the beginning is available here)".to_owned(),
+        (false, _) => String::new(),
     };
     format!(
         "- {whose} (number {}), asked for {since}: {stands}{note}{more}",
@@ -269,7 +313,7 @@ mod tests {
         };
         let after = told(&jobs, To::One(Some(ANA)), 12 * MIN_US, Some(&answered));
         assert!(!after.contains("waiting for an answer"));
-        assert!(after.contains("waits its turn"));
+        assert!(after.contains("waiting for the agent to confirm a start"));
     }
 
     #[test]
@@ -338,6 +382,7 @@ mod tests {
         ] {
             assert_eq!(to_read(&work, to), theirs);
             assert_eq!(told(&work, to, 12 * MIN_US, None).contains(READ), theirs);
+            assert!(!told_with_read(&work, to, 12 * MIN_US, None, false).contains(READ));
         }
     }
 

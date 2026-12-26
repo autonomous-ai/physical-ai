@@ -2159,6 +2159,7 @@ impl Mind {
             face_n,
             kept: Vec::new(),
             wishes: Vec::new(),
+            work_read: None,
             heard: false,
             stopped: None,
             text: String::new(),
@@ -2415,9 +2416,11 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
+        answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
+        let mut correction_of = None;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
@@ -2426,7 +2429,16 @@ impl Mind {
             answer.marks.offered(&ask.tools);
             let mut calls = match with_yes.take() {
                 Some(calls) => calls,
-                None => match self.round(turn, ask.clone(), begun.take(), answer).await {
+                None => match self
+                    .round(
+                        turn,
+                        ask.clone(),
+                        begun.take(),
+                        answer,
+                        correction_of.take(),
+                    )
+                    .await
+                {
                     Ok(calls) => calls,
                     Err(code) => return code,
                 },
@@ -2530,6 +2542,11 @@ impl Mind {
             if looks && results.iter().all(undone::is_done) {
                 return ended::WHOLE;
             }
+            // The look back may need to correct words already spoken. Keep
+            // which words they heard so it cannot replay the same line.
+            correction_of =
+                (looks && worded && calls.iter().any(|call| call.name == tasks::START_TASK))
+                    .then_some(told);
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
@@ -2578,13 +2595,17 @@ impl Mind {
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
     /// its first sound waits for a few words, not a clause), and the calls it asked. `begun`: the
     /// pieces of `ask` when it is with the model already ([`begun`]).
+    /// Only a correction to a job announced before handoff waits for its
+    /// last word, to compare with the announcement at `correction_of`.
     async fn round(
         &self,
         turn: u64,
         ask: Ask,
         begun: Option<mpsc::Receiver<Piece>>,
         answer: &mut Answer,
+        correction_of: Option<usize>,
     ) -> Result<Vec<Call>, &'static str> {
+        let mut correction = Vec::new();
         let may_stop = ask
             .tools
             .iter()
@@ -2646,13 +2667,29 @@ impl Mind {
                 // say which: a stop ends the acts too.
                 Some(Piece::Text(text)) => {
                     let bits = answer.marks.push(&text);
-                    if !self.send_bits(answer, bits).await {
+                    if correction_of.is_some() {
+                        correction.extend(bits);
+                    } else if !self.send_bits(answer, bits).await {
                         return Err(quiet::CUT);
                     }
                 }
                 Some(Piece::Calls(asked)) => calls.extend(asked),
                 Some(Piece::Done) => {
-                    let bits = answer.marks.finish();
+                    let mut bits = answer.marks.finish();
+                    if let Some(from) = correction_of {
+                        correction.append(&mut bits);
+                        let words: String = correction
+                            .iter()
+                            .filter_map(|bit| match bit {
+                                marks::Bit::Text(text) => Some(text.as_str()),
+                                _ => None,
+                            })
+                            .collect();
+                        if aloud::same_words(&answer.text[from..], &words) {
+                            correction.retain(|bit| matches!(bit, marks::Bit::Call(_)));
+                        }
+                        bits = correction;
+                    }
                     if answer.stopped.is_none() && !self.send_bits(answer, bits).await {
                         return Err(quiet::CUT);
                     }
@@ -3216,7 +3253,10 @@ impl Mind {
             }
             if call.name == work::READ {
                 let person = self.who_said(answer, call).await;
-                results.push(self.read_work(&line.line, call, person).await);
+                results.push(
+                    self.read_work(&line.line, call, person, answer.work_read.as_deref())
+                        .await,
+                );
                 continue;
             }
             if call.name == acts::FORGET_ME {
@@ -4029,11 +4069,11 @@ impl Mind {
             }
         }
         if call.args[tasks::BESIDE] != true
-            && let Some(going) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
+            && let Some((going, why)) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
         {
-            let told = serde_json::json!({"ok": false, "why": tasks::UNDER_WAY, "going": going,
+            let told = serde_json::json!({"ok": false, "why": why, "going": going,
                 "now": tasks::WORK_UNDER_WAY});
-            let not = Some(tasks::UNDER_WAY.to_owned());
+            let not = Some(why.to_owned());
             return (Some(Act::new("tasks", "run", not)), told);
         }
         ask.tell = !is_skill && call.args["tell"] == true;
@@ -4044,9 +4084,31 @@ impl Mind {
                 serde_json::json!({"ok": true, "state": "asked", "begun": false,
                     "waiting_for_answer_on_task": id}),
             ),
+            Ok(tasks::Start::Reported(report)) => {
+                use pai_msgs::WorkStatus;
+                let status = match report.status {
+                    WorkStatus::Failed => "failed",
+                    WorkStatus::Unsure => "unsure",
+                    WorkStatus::Done => "done",
+                    WorkStatus::Stopped => "stopped",
+                    WorkStatus::Started => "started",
+                };
+                let mut result =
+                    serde_json::json!({"state":status, "reported_separately":report.owed});
+                if let Some(why) = report.why {
+                    result["begun"] = false.into();
+                    result["why"] = tasks::short_code(&why).into();
+                }
+                (status.to_owned(), result)
+            }
+            Ok(tasks::Start::Taken { asked_us, taken_us }) => (
+                "asked".to_owned(),
+                serde_json::json!({"state": "taken", "asked_us":asked_us, "taken_us":taken_us,
+                    "begun": null, "now": "The task service took the request. The agent hasn't confirmed a start."}),
+            ),
             Ok(tasks::Start::Asked) => (
                 "asked".to_owned(),
-                serde_json::json!({"ok": true, "state": "asked", "now": tasks::WORK_ASKED}),
+                serde_json::json!({"state": "asked", "begun": null, "now": tasks::WORK_ASKED}),
             ),
             Ok(tasks::Start::Begun(_)) if is_skill => (
                 "accepted".to_owned(),
@@ -4077,13 +4139,17 @@ impl Mind {
         skill: Option<&str>,
         ask: &TaskAsk,
         answer: &Answer,
-    ) -> Option<Vec<String>> {
+    ) -> Option<(Vec<String>, &'static str)> {
         let person = ask.person.as_deref();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
             false => timers::To::One(person),
         };
-        let mut works = (self.senses.world().as_ref().and_then(work::of)).unwrap_or_default();
+        let mut works = self
+            .senses
+            .world()
+            .and_then(|world| self.current_work(&world).or_else(|| work::of(&world)))
+            .unwrap_or_default();
         works.retain(|one| {
             !answer
                 .work_stopped
@@ -4092,15 +4158,23 @@ impl Mind {
         });
         let going = work::under_way(&works, skill, ask.cause.as_deref(), person);
         let now_us = clock::now_us();
-        let mut going: Vec<_> = going.map(|one| work::each(one, to, now_us)).collect();
-        // Asked for, and pai-tasks has said nothing of it yet: it is going for all anybody knows.
+        // Keep the same guard against a second start without claiming the first began.
+        let mut why = tasks::UNCONFIRMED;
+        let mut going: Vec<_> = going
+            .map(|one| {
+                if one.waits_for != Some(pai_msgs::WaitsFor::Turn) {
+                    why = tasks::UNDER_WAY;
+                }
+                work::each(one, to, now_us)
+            })
+            .collect();
         let unanswered = tasks.unanswered().into_iter().filter(|one| {
             one.skill.as_deref() == skill
                 && one.cause != ask.cause
                 && !work::another_person(one.person.as_deref(), person)
         });
         going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));
-        (!going.is_empty()).then_some(going)
+        (!going.is_empty()).then_some((going, why))
     }
 
     async fn skills(&self) -> Value {
@@ -4223,12 +4297,27 @@ impl Mind {
         self.newest_start.load(Ordering::SeqCst)
     }
 
+    /// The world's copy can trail a start. Use the same report as the
+    /// detailed reader, while the world says the task service is present.
+    fn current_work(&self, world: &Value) -> Option<Vec<pai_msgs::TaskWork>> {
+        world.get("self")?.get("tasks")?.as_array()?;
+        self.works
+            .lock()
+            .ok()?
+            .as_ref()
+            .map(|now| now.tasks.clone())
+    }
+
     async fn world(&self) -> Option<Value> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.world())
+        let mut world = tokio::task::spawn_blocking(move || senses.world())
             .await
             .ok()
-            .flatten()
+            .flatten()?;
+        if let Some(work) = self.current_work(&world) {
+            world["self"]["tasks"] = serde_json::to_value(work).ok()?;
+        }
+        Some(world)
     }
 
     async fn time(&self) -> Option<String> {
@@ -4573,6 +4662,8 @@ struct Answer {
     kept: Vec<(u64, String)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
+    /// The numbered work this answer was offered, including its store.
+    work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.

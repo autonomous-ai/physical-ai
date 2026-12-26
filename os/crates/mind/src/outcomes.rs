@@ -52,34 +52,20 @@ struct Said {
     outcomes: VecDeque<RobotOutcome>,
     /// The newest acts that wait or began, by ask, as `act/progress` last told them.
     goes: VecDeque<ActProgress>,
-    /// The asks whose work `pai-tasks` has, each with how it stands there and where it is done, as
-    /// `tasks/progress` last had it.
-    works: Vec<(String, Stands, Option<String>)>,
+    /// Keep the work with its store. The answer to a start and a later read
+    /// must be able to refer to the very same report.
+    works: Option<Arc<TasksProgress>>,
     /// The publisher instance on the last report.
     writer: Option<String>,
-    /// When that `pai-tasks` began.
-    since_us: Option<u64>,
 }
 
-/// How work stands that `pai-tasks` has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stands {
-    /// It waits for its turn.
-    Waits(Option<u64>),
-    Began,
-    /// It failed before its agent had it, or nobody knows whether it did.
-    Never,
-}
-
-impl Stands {
-    fn of(work: &TaskWork) -> Self {
-        match work.status {
-            WorkStatus::Failed if work.why.is_some() => Self::Never,
-            WorkStatus::Unsure => Self::Never,
-            _ if work.waits_for == Some(WaitsFor::Turn) => Self::Waits(work.blocked_by),
-            _ => Self::Began,
-        }
-    }
+/// A report already known at handoff. The detailed words stay with the
+/// work reader, which knows who may hear them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    pub status: WorkStatus,
+    pub why: Option<String>,
+    pub owed: bool,
 }
 
 /// What an ask for work came to.
@@ -90,8 +76,9 @@ pub enum Began {
     /// A question on this job is occupying the agent.
     Blocked(u64),
     Not(String),
-    /// `pai-tasks` has it, and it didn't begin: that is told from `tasks/progress`, once.
-    Never,
+    Reported(Report),
+    /// A failure arrived ahead of the work report that will tell it.
+    AwaitingFailure,
     /// The `pai-tasks` that had the ask is gone, and the one there now knows of no such work.
     Lost,
 }
@@ -158,18 +145,15 @@ impl Kept {
 
     pub(crate) fn works_from(&self, works: TasksProgress, writer: Option<String>) {
         if let Ok(mut said) = self.said.lock() {
-            said.works = works
-                .tasks
-                .into_iter()
-                .filter_map(|work| {
-                    let stands = Stands::of(&work);
-                    Some((work.ask?, stands, work.on))
-                })
-                .collect();
-            said.since_us = works.since_us;
+            said.works = Some(Arc::new(works));
             said.writer = writer;
         }
         self.arrived.notify_all();
+    }
+
+    /// The same report that answers whether a request has begun.
+    pub(crate) fn progress(&self) -> Option<Arc<TasksProgress>> {
+        self.said.lock().ok()?.works.clone()
     }
 
     /// The outcome of `ask`, kept already or coming before `until`; none by then.
@@ -181,27 +165,48 @@ impl Kept {
     /// hasn't by `until`.
     pub fn began(&self, ask: &str, at_us: u64, until: Instant) -> Option<Began> {
         self.wait_for(until, |said| {
-            if let Some((_, stands, on)) = said.works.iter().find(|(work, ..)| work == ask) {
-                // Its end may be here before the list that has it.
-                let ended = said.of(ask).map(|end| end.outcome);
-                return match (stands, ended) {
-                    (Stands::Never, _) | (Stands::Waits(_), Some(Went::Dropped | Went::Failed)) => {
-                        Some(Began::Never)
-                    }
-                    (Stands::Waits(id), None) => id.map(Began::Blocked),
-                    _ => Some(Began::Begun(on.clone())),
-                };
+            let work = said.work(ask);
+            if let Some(work) = work.filter(|work| work.status != WorkStatus::Started) {
+                return Some(Began::Reported(Report {
+                    status: work.status,
+                    why: work.why.clone().or_else(|| {
+                        (work.status == WorkStatus::Failed
+                            && work.untold == Some(TaskWork::NEVER_BEGAN))
+                        .then(|| NOT_BEGUN.to_owned())
+                    }),
+                    owed: work.untold.is_some(),
+                }));
             }
-            // A work that began and ended has its outcome; it was no refusal.
-            match said.of(ask) {
-                Some(end) if matches!(end.outcome, Went::Did | Went::Cut) => {
-                    Some(Began::Begun(None))
+            // A retained "started" or "waiting" can predate the end.
+            if let Some(end) = said.of(ask) {
+                let status = match end.outcome {
+                    Went::Did => WorkStatus::Done,
+                    Went::Cut => WorkStatus::Stopped,
+                    Went::Failed | Went::Dropped
+                        if work.is_some_and(|work| work.waits_for == Some(WaitsFor::Turn)) =>
+                    {
+                        return Some(Began::AwaitingFailure);
+                    }
+                    Went::Failed | Went::Dropped if work.is_some() => WorkStatus::Failed,
+                    Went::Failed | Went::Dropped => {
+                        return Some(Began::Not(
+                            end.why.clone().unwrap_or_else(|| "refused".to_owned()),
+                        ));
+                    }
+                };
+                return Some(Began::Reported(Report {
+                    status,
+                    why: None,
+                    owed: work.is_some() && status != WorkStatus::Stopped,
+                }));
+            }
+            match work {
+                Some(work) if work.waits_for == Some(WaitsFor::Turn) => {
+                    work.blocked_by.map(Began::Blocked)
                 }
-                Some(end) => {
-                    let why = end.why.clone().unwrap_or_else(|| "refused".to_owned());
-                    Some(Began::Not(why))
-                }
-                None => (said.since_us > Some(at_us)).then_some(Began::Lost),
+                Some(work) => Some(Began::Begun(work.on.clone())),
+                None => (said.works.as_ref().and_then(|report| report.since_us) > Some(at_us))
+                    .then_some(Began::Lost),
             }
         })
     }
@@ -210,7 +215,7 @@ impl Kept {
     /// what becomes of it.
     pub fn has(&self, ask: &str) -> bool {
         let said = self.said.lock();
-        said.is_ok_and(|said| said.works.iter().any(|(work, ..)| work == ask))
+        said.is_ok_and(|said| said.work(ask).is_some())
     }
 
     /// A failure can reach us before the report that owes it. Both
@@ -223,23 +228,41 @@ impl Kept {
         until: Instant,
         bus: &Bus,
     ) -> Option<Began> {
-        let reply = self.began(ask, at_us, until)?;
-        if !matches!(reply, Began::Never | Began::Not(_)) {
+        let reply = self.began(ask, at_us, until).or_else(|| {
+            // A refusal before dispatch can have no task row. Its end was
+            // saved before publication, even when this listener missed it.
+            let list = pai_ipc::act_ends::held(bus, "tasks").ok()??;
+            let act = list.end_of(ask)?;
+            act.check().ok()?;
+            let end = act.end().filter(|end| end.who == pai_msgs::Actor::Tasks)?;
+            self.keep(end);
+            self.began(ask, at_us, Instant::now())
+        })?;
+        if !matches!(reply, Began::AwaitingFailure | Began::Not(_)) {
             return Some(reply);
         }
         let (writer, why) = {
             let said = self.said.lock().ok()?;
-            match said.works.iter().find(|(work, ..)| work == ask) {
-                Some((_, Stands::Waits(_), _)) => {}
-                Some(_) => return Some(Began::Never),
+            match said.work(ask) {
+                Some(work) if work.waits_for == Some(WaitsFor::Turn) => {}
+                // A report arrived between the two reads. Use the new status.
+                Some(_) => {
+                    drop(said);
+                    return self.began(ask, at_us, Instant::now());
+                }
                 None => return Some(reply),
             }
             (said.writer.clone(), said.of(ask)?.why.clone())
         };
         // An unknown writer is no evidence that the old one went away.
-        let writers = bus.publishers(TasksProgress::TOPIC).ok()?;
-        if writers.iter().any(|one| writer.as_ref() == Some(&one.boot)) {
-            return None;
+        let Ok(writers) = bus.publishers(TasksProgress::TOPIC) else {
+            return Some(Began::AwaitingFailure);
+        };
+        if writers
+            .iter()
+            .any(|one| writer.as_ref().is_none_or(|id| id == &one.boot))
+        {
+            return Some(Began::AwaitingFailure);
         }
         Some(Began::Not(why.unwrap_or_else(|| "refused".to_owned())))
     }
@@ -278,6 +301,14 @@ impl Kept {
 }
 
 impl Said {
+    fn work(&self, ask: &str) -> Option<&TaskWork> {
+        self.works
+            .as_ref()?
+            .tasks
+            .iter()
+            .find(|work| work.ask.as_deref() == Some(ask))
+    }
+
     fn of(&self, ask: &str) -> Option<&RobotOutcome> {
         self.outcomes.iter().find(|outcome| outcome.ask == ask)
     }
@@ -430,21 +461,35 @@ mod tests {
         let waits = serde_json::json!({"waits_for": "turn"});
         list(waits.clone());
         assert_eq!(began(), None);
-        for never in [
-            serde_json::json!({"status": "failed", "why": "folder_missing"}),
-            serde_json::json!({"status": "unsure"}),
+        for (status, why) in [
+            (WorkStatus::Failed, Some("folder_missing")),
+            (WorkStatus::Unsure, None),
+            (WorkStatus::Failed, None),
+            (WorkStatus::Done, None),
+            (WorkStatus::Stopped, None),
         ] {
-            list(never);
-            assert_eq!(began(), Some(Began::Never));
+            list(json!({"status":status, "why":why, "untold":1}));
+            let report = Report {
+                status,
+                why: why.map(str::to_owned),
+                owed: true,
+            };
+            assert_eq!(began(), Some(Began::Reported(report)));
         }
-        // It began, and failed at its work.
-        list(serde_json::json!({"status": "failed", "note": "Could not find cedar.csv"}));
-        assert_eq!(began(), Some(Began::Begun(Some("office".into()))));
         list(waits);
         let end = serde_json::json!({"ask": "d-1-a1", "who": "tasks", "what": "run",
             "outcome": "failed", "why": "folder_missing", "at_us": 9, "took_ms": 1});
         kept.keep(serde_json::from_value(end).unwrap());
-        assert_eq!(began(), Some(Began::Never));
+        assert_eq!(began(), Some(Began::AwaitingFailure));
+        list(json!({"status":"started"}));
+        assert_eq!(
+            began(),
+            Some(Began::Reported(Report {
+                status: WorkStatus::Failed,
+                why: None,
+                owed: true,
+            }))
+        );
     }
 
     /// Every part the mind asks tells its own ends, and the mind takes each, as its product unit runs it:
@@ -538,10 +583,26 @@ mod tests {
         };
         for end_first in [false, true] {
             for (went, why, expected) in [
-                (Went::Failed, Some("failed"), Began::Never),
-                (Went::Dropped, Some("off"), Began::Never),
-                (Went::Did, None, Began::Begun(Some("robot".into()))),
-                (Went::Cut, None, Began::Begun(Some("robot".into()))),
+                (Went::Failed, Some("failed"), Began::AwaitingFailure),
+                (Went::Dropped, Some("off"), Began::AwaitingFailure),
+                (
+                    Went::Did,
+                    None,
+                    Began::Reported(Report {
+                        status: WorkStatus::Done,
+                        why: None,
+                        owed: true,
+                    }),
+                ),
+                (
+                    Went::Cut,
+                    None,
+                    Began::Reported(Report {
+                        status: WorkStatus::Stopped,
+                        why: None,
+                        owed: false,
+                    }),
+                ),
             ] {
                 let kept = Kept::default();
                 let end = RobotOutcome {

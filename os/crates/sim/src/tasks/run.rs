@@ -115,6 +115,19 @@ impl Door {
             cause: asked.cause.clone(),
             began_us: self.clock.now().monotonic_us,
         };
+        // The same receipt as the lamp's, before any decision on the ask.
+        if self.outcomes.tells_again(&ask.id) || self.asks.iter().any(|one| one.id == ask.id) {
+            return;
+        }
+        if !self.outcomes.holds().keeps(pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Tasks,
+            what: "run".into(),
+            at_us: ask.began_us.max(1),
+        }) {
+            return self.tell(&ask, Went::Dropped, Some("busy"));
+        }
         if let Err(why) = may {
             eprintln!("pai-sim: --tasks: {topic} refused: {why}");
             return self.tell(&ask, Went::Dropped, Some(why));
