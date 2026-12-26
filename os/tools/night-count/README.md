@@ -34,3 +34,9 @@ Only the numerical summaries belong in a report.
   wall-time alerts or late_pending when the host falls behind. A visit is four calls,
   four settled judgments, one timer due, five replies including the ring, one arrival and one exit.
   The lamp stays up through quiet periods. Report incomplete visits and elapsed time on both clocks.
+
+Run `python3 -B os/tools/night-count/inline.py "$HOME/.night7"` while the lamp is up to count
+settled decisions already part of a heard entry (no separate judgment is then published).
+These are counted by line, independently of the separate-judgment comparisons.
+Print the table with `python3 -B os/tools/night-count/report.py "$HOME/.night7"`.
+The supervisor also counts body exits even if restarts fall between two process samples.
