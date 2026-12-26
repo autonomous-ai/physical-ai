@@ -443,13 +443,23 @@ def call(bus, case):
                  if m not in said and m.body.get("ask") not in bus.turns and m.body.get("ask") not in own]
         steps.append((WRONG, f"{len(other)} other line(s) between with no turn") if other else by_whom(said, "voice/line"))
     began = bus.on("voice/state", e, z, lambda b: b.get("state") == "speaking")
+    # Somebody else speaks: the lamp waits for them, and its time begins as they are done. By how long their voice was heard, never by
+    # when their line was closed: one that stays open after its last word is a fault, and no excuse.
+    free = e
+    for m in sorted((m for m in bus.of["hearing/line"] if m.body.get("final")), key=lambda m: m.body.get("start_us") or 0):   # with words or none
+        since, lasts = m.body.get("start_us"), (m.body.get("sound") or {}).get("for_ms")
+        if m.body.get("line") not in lines and since and lasts and since <= free + S:
+            free = max(free, since + 1000 * lasts)
     if not began:
         # They went on before the 4 s were over: it was theirs to speak, and nothing is shown of how fast it is.
         steps.append(onward or (WRONG, "never"))
     else:
         case["began_ms"] = (began[0].at_us - e) // 1000
-        steps.append((WRONG, "later") if began[0].at_us - e > 4 * S else by_whom(began[:1], "voice/state"))
+        steps.append((WRONG, "later") if began[0].at_us - free > 4 * S else by_whom(began[:1], "voice/state"))
     ends = [end for i in talks for end in bus.ends[i]]
+    # An ask that found no gap and never began is asked once more, once they are done: the last one says how it went.
+    begun = [m for m in ends if m.body.get("began") is not False]
+    ends = begun or ends[-1:]
     # Somebody may cut it: with a "stop", a hand or their next words. Nobody there, and it cut itself.
     came = case["spoken"] + [m.at_us for m in bus.muted(a, z)][:1]
     near = lambda m: any(m.at_us - 3 * S <= at <= m.at_us + 2 * S for at in came if at > e)

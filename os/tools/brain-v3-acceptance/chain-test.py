@@ -150,6 +150,16 @@ class Chain(unittest.TestCase):
         self.breaks(4, called(but(CALL, "voice/line", ask="another")), "its words go through the shared action")
         late = [(at + 5 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in CALL]
         self.breaks(4, called(late), "it begins within 4 s")
+        # Another voice begins and goes on for 5 s: the lamp waits for it, and asks again where it found no gap.
+        other = lambda for_ms, closed: (closed, "hearing/line", "hear", {"line": "l9", "final": True, "start_us": int(11.3 * S), "sound": {"for_ms": for_ms}})
+        speaks = "it begins within 4 s"
+        wrong = lambda steps: [chain.FLOWS[4][1][n][0] for n, (how, _) in enumerate(steps) if how == chain.WRONG]
+        self.assertNotIn(speaks, wrong(called(late + [other(5000, 16.3)])))
+        self.assertIn(speaks, wrong(called(late + [other(300, 16.3)])), "their line stayed open for 5 s after their last word")
+        again = CALL + [(11.4, "act/turns", "act", {"id": "d1-s0", "cause": "d1", "from": "talk", "kind": "talk", "turn": "given"}),
+                        end(11.9, "act", "d1-s0", "stopped", cause="d1", why="expired", began=False)]
+        self.assertNotIn("it speaks to its end", wrong(called(again)))
+        self.breaks(4, called(but(CALL, "act/progress", so=lambda b: b["kind"] == "speech", status="stopped", why="expired", began=False)), "it speaks to its end")
         # They went on speaking 2.5 s after it, or 5 s.
         begins = [step for step, _ in chain.FLOWS[4][1]].index("it begins within 4 s")
         silent = without(CALL, "voice/state")
