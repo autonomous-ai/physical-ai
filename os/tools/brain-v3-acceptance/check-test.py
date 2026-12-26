@@ -3566,7 +3566,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False):
+    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -3585,7 +3585,7 @@ def happened_test():
             r.add(24.0, "act/turns", {"id": "f1", "cause": "t1", "from": "thought", "kind": "act", "turn": "given"}, source="act")
             r.outcome(24.4, "f1-0", "f1", who="body", what="move.bow", outcome="did").outcome(24.5, "f1", "t1", who="body", what="act.bow_twice", outcome="did")
         if forget:
-            r.add(forget, "memory/forgot_one", {}, source="memory")
+            r.add(forget, "memory/forgot_one" if of_one else "memory/forgot", {}, source="memory")
         if reminder:
             r.add(24.4, "voice/line", {"text": "You have a reminder.", "by": "lamp", "source": "reply", "own": "reminder"}, source="voice")
             r.outcome(24.5, "remind-1", "remind", who="skills", what="say.reminders", outcome="did")
@@ -3634,6 +3634,7 @@ def happened_test():
     expect("happened: a reminder told by its words alone passes", run([line, said, nod, rang], [nod], reminder=True), 0, "PASS happened-once")
     expect("happened: a reminder never told fails", run([line, said, nod], [nod], reminder=True), 1, "FAIL happened-once: ")
     expect("happened: the answer to a line being forgotten needn't come", run([line, nod], [nod], forget=22.5), 0, "PASS happened-once")
+    expect("happened: nor when a person is forgotten", run([line, nod], [nod], forget=22.5, of_one=False), 0, "PASS happened-once")
     expect("happened: with no forget the answer has to come", run([line, nod], [nod]), 1, "what the lamp said 1 time(s) is there 0")
     _, printed = run([line, said, nod], [nod], forget=27.0)
     expect("happened: a forget empties the list of words", (int("FAIL forget-" in printed), printed), 0, "PASS forget-empties-list")

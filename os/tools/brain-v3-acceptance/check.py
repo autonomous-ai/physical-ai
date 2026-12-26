@@ -576,8 +576,9 @@ def happened_once(messages, report):
     began, until = lists[0][0].at_us, max(m.at_us for m, _ in lists) - HAPPENED_WITHIN_US
     came = lambda topic: [m for m in on(messages, topic) if began <= m.at_us <= until]
     wrong = []
-    # A forget takes what was heard and said before it off the list, and the answer to such a line never comes onto it.
-    forgot = [m.at_us for m in on(messages, "memory/forgot_one")]
+    # A forget, of one thing or of a person, takes what was heard and said before it off the list, and the answer to such a line never
+    # comes onto it.
+    forgot = [m.at_us for topic in ("memory/forgot_one", "memory/forgot") for m in on(messages, topic)]
     heard_at = {m.payload.get("line"): m.at_us for m in on(messages, "hearing/line")}
     let_go = lambda m: any(heard_at.get(m.payload.get("answers"), m.at_us) <= at and m.at_us > at - HAPPENED_WITHIN_US for at in forgot)
     heard = of("heard", "heard")
