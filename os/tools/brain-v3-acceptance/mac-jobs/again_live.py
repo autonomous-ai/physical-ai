@@ -1,4 +1,4 @@
-"""Play either observed first tool call after 'Start it again.' against scratch workers."""
+"""Play each observed tool call and an explicit second-start control on scratch workers."""
 
 import json
 import os
@@ -105,6 +105,8 @@ def prompts(case, early, repeat):
     question = "Shall I start it?"
     first = {"name": "start_agent_task", "arguments": {"task": WORK, "on": "office"}}
     second = first if case.variant == 0 else {"name": "stop_agent_task", "arguments": {}}
+    if case.variant == 2:
+        second = {**first, "arguments": {**first["arguments"], "beside": True}}
     turns = [
         {"role": "user", "when": WORK, "say": question},
         {"role": "user", "when": "Yes, go ahead", "calls": [first]},
@@ -147,7 +149,7 @@ if __name__ == "__main__":
     trial.Broker = Live
     trial.prompts = prompts
     folder = Path(sys.argv[2]).resolve()
-    variant = ["start", "stop"].index(sys.argv[3])
+    variant = ["start", "stop", "beside"].index(sys.argv[3])
     trial.trial(
         Path(sys.argv[1]),
         folder,

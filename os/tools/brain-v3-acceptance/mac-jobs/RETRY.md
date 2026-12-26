@@ -57,3 +57,13 @@ python3.12 -B "$scripts/one.py" "$bin" "$scratch/queued" queued
 ```
 
 The first worker already wrote its mark but the test adapter was withholding its answer. The task store showed 1 as `attempting` and 2 as `queued`. The replacement service recovered 1 and finished 2 before the test sent any replay. The latter probes checked that extra deliveries left the result alone. This tests the task service restarting with the same OS boot ID. A reboot of the entire lamp was outside this trial.
+
+## A new line with one job still running on 4ad228eeda
+
+[Observed calls and positive control](again-4ad228ee.json). Run the two commands under the new-line test above and the control below with three fresh scratch folders.
+
+```sh
+python3.12 -B "$scripts/again_live.py" "$bin" "$scratch/explicit" beside
+```
+
+The repeated start returned `already_under_way` with the first job still alive. The stop returned `stopped` and terminated it. Each had exactly one job, one worker and one mark. In the control I changed only the second call, adding `beside: true`. It started another worker while the first was still waiting. Both wrote once under different job numbers. These scripted calls check what the tools do. They do not measure how often a model chooses a stop or sets the flag.
