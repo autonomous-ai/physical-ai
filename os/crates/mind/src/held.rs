@@ -511,7 +511,15 @@ impl Held {
     /// The note for the line after one whose answer nobody heard any of, finished or not: that
     /// line, what was asked for it, and what was worded. So too each line just before that one
     /// whose answer nobody heard, as its own was then to see to them. None from before a stop.
-    pub fn unheard(&self, cut: &CutHeard, last: Option<&Judged>) -> Option<String> {
+    ///
+    /// What somebody known to be another asked is told as theirs: it is still to be done, and it isn't what
+    /// whoever speaks now said. Their words in need are told to nobody else; the lamp turns to them by itself.
+    pub fn unheard(
+        &self,
+        cut: &CutHeard,
+        last: Option<&Judged>,
+        speaks: &Speaks<'_>,
+    ) -> Option<String> {
         if !cut.unheard {
             return None;
         }
@@ -526,20 +534,37 @@ impl Held {
             })
             .last()?;
         let telling = self.telling.lock().ok()?;
-        let lines: Vec<String> = asked
-            .range(from..=at)
-            .map(|asked| {
-                let worded = telling
-                    .as_ref()
-                    .filter(|told| told.line == asked.line)
-                    .map(|told| told.words.trim());
-                unheard(asked, worded)
-            })
-            .collect();
+        let mut others = false;
+        let mut lines: Vec<String> = Vec::new();
+        for asked in asked.range(from..=at) {
+            let by_another = speaks.is(&asked.whose) == Some(false);
+            if by_another && asked.whose.care {
+                continue;
+            }
+            let worded = telling
+                .as_ref()
+                .filter(|told| told.line == asked.line)
+                .map(|told| told.words.trim());
+            let mut told = unheard(asked, worded);
+            if by_another {
+                told.push_str(" Somebody else said that, not the one who speaks to you now.");
+            }
+            others |= by_another;
+            lines.push(told);
+        }
+        if lines.is_empty() {
+            return None;
+        }
+        let said = if others {
+            "just before this line this was said to you, and nothing of your answer was heard, as \
+somebody spoke again"
+        } else {
+            "just before this line they said to you, and heard nothing of your answer, as they spoke \
+again"
+        };
         Some(format!(
-            "(For you to know: just before this line they said to you, and heard nothing of your \
-answer, as they spoke again:\n{}\nSee to what is still wanted of all of it, and of this line, in \
-this one answer.)",
+            "(For you to know: {said}:\n{}\nSee to what is still wanted of all of it, and of this \
+line, in this one answer.)",
             lines.join("\n")
         ))
     }
@@ -1073,7 +1098,7 @@ mod tests {
             "list_reminders {}".to_owned(),
         );
         assert_eq!(held.moved_for("l-1"), None);
-        let note = held.unheard(&cut, None).expect("told");
+        let note = held.unheard(&cut, None, &somebody()).expect("told");
         assert!(note.contains("What do I have to do today?"), "{note}");
         assert!(note.contains("asked for nothing"), "{note}");
         assert!(!note.contains("done twice"), "{note}");
@@ -1088,7 +1113,7 @@ mod tests {
         held.not_done("l-1", "c-4", "waiting_for_a_hand", None);
         assert!(!held.has_acted("l-1"));
         assert_eq!(held.moved_for("l-1").as_deref(), Some(dance));
-        let note = held.unheard(&cut, None).expect("told");
+        let note = held.unheard(&cut, None, &somebody()).expect("told");
         assert!(
             note.contains("moved for it already: act {\"name\":\"dance_529\"}.")
                 && !note.contains("asked for nothing"),
@@ -1109,7 +1134,7 @@ mod tests {
             "set_timer {\"minutes\":10}".to_owned(),
         );
         assert!(held.has_acted("l-1"));
-        let note = held.unheard(&cut, None).expect("told");
+        let note = held.unheard(&cut, None, &somebody()).expect("told");
         assert!(
             note.contains("asked for: set_timer {\"minutes\":10}. Asked again"),
             "{note}"
@@ -1217,10 +1242,13 @@ moving too, which makes a sound of its own. "
             heard: 0,
             unheard,
         };
-        assert!(held.unheard(&cut(true), None).is_none(), "a line not kept");
+        assert!(
+            held.unheard(&cut(true), None, &somebody()).is_none(),
+            "a line not kept"
+        );
         held.answering("l-1", Whose::default(), "Set a timer for ten minutes.", 10);
         held.answering("l-2", Whose::default(), "And turn on the light.", 20);
-        let note = held.unheard(&cut(true), None).expect("told");
+        let note = held.unheard(&cut(true), None, &somebody()).expect("told");
         assert!(note.contains("Set a timer for ten minutes."), "{note}");
         assert!(note.contains("asked for nothing"), "{note}");
         assert!(!note.contains("begun to answer"), "{note}");
@@ -1230,12 +1258,12 @@ moving too, which makes a sound of its own. "
             "set_timer {\"minutes\":10}".to_owned(),
         );
         held.telling("l-1", "d-1", "Ten minutes.");
-        let note = held.unheard(&cut(true), None).expect("told");
+        let note = held.unheard(&cut(true), None, &somebody()).expect("told");
         assert!(note.contains("set_timer {\"minutes\":10}"), "{note}");
         assert!(note.contains("\"Ten minutes.\""), "{note}");
         assert!(note.contains("done twice"), "{note}");
         held.not_done("l-1", "c-1", "busy", None);
-        let note = held.unheard(&cut(true), None).expect("told");
+        let note = held.unheard(&cut(true), None, &somebody()).expect("told");
         assert!(note.contains("was not done: busy"), "{note}");
         assert!(!note.contains("done twice"), "{note}");
         // A third line, over the second's answer: told of the second, and of the first once
@@ -1245,23 +1273,23 @@ moving too, which makes a sound of its own. "
             ..cut(true)
         };
         held.told_unheard(Some(&second));
-        let note = held.unheard(&second, None).expect("told");
+        let note = held.unheard(&second, None, &somebody()).expect("told");
         assert!(note.contains("turn on the light"), "{note}");
         assert!(!note.contains("Set a timer"), "{note}");
         held.told_unheard(Some(&cut(true)));
-        let note = held.unheard(&second, None).expect("told");
+        let note = held.unheard(&second, None, &somebody()).expect("told");
         let (timer, light) = (note.find("Set a timer"), note.find("turn on the light"));
         assert!(timer.is_some() && timer < light, "{note}");
         assert!(
-            held.unheard(&cut(false), None).is_none(),
+            held.unheard(&cut(false), None, &somebody()).is_none(),
             "its first words were played"
         );
         let stop = judged(CallKind::Stop);
-        assert!(held.unheard(&cut(true), Some(&stop)).is_none());
+        assert!(held.unheard(&cut(true), Some(&stop), &somebody()).is_none());
         held.forget_asked(9);
-        assert!(held.unheard(&cut(true), None).is_some());
+        assert!(held.unheard(&cut(true), None, &somebody()).is_some());
         held.forget_asked(10);
-        assert!(held.unheard(&cut(true), None).is_none());
+        assert!(held.unheard(&cut(true), None, &somebody()).is_none());
     }
 
     /// A settled verdict says again what was heard: it is no second pause.
@@ -1469,6 +1497,54 @@ moving too, which makes a sound of its own. "
             }
             let rest = vec![Bit::Text("Three four.".into())];
             assert_eq!(held.go_on(), Some(GoOn::Words(rest)));
+        }
+    }
+
+    /// Ana asked for something, and Ben spoke before any of the answer was heard. It is still wanted, and told as what
+    /// somebody else said. What she said in need he isn't told, and his own line before it stays.
+    #[test]
+    fn what_another_asked_is_told_as_theirs() {
+        for (care, who, told, as_anothers) in [
+            (false, Some("ana"), true, false),
+            (false, None, true, false),
+            (false, Some("ben"), true, true),
+            (true, Some("ana"), true, false),
+            (true, None, true, false),
+            (true, Some("ben"), false, false),
+        ] {
+            let held = Held::default();
+            let bens = says(Some("ben")).by;
+            let first = Whose {
+                by: bens,
+                care: false,
+            };
+            held.answering("l-0", first, "Turn on the light.", 1);
+            let by = says(Some("ana")).by;
+            held.answering("l-1", Whose { by, care }, "Cancel my reminders.", 2);
+            let cut = |line: &str| CutHeard {
+                line: line.into(),
+                heard: 0,
+                unheard: true,
+            };
+            let note = held.unheard(&cut("l-1"), None, &says(who));
+            assert_eq!(note.is_some(), told, "{care} {who:?}: {note:?}");
+            let note = note.unwrap_or_default();
+            assert_eq!(note.contains("Cancel my reminders."), told, "{note}");
+            assert_eq!(
+                note.contains("Somebody else said that"),
+                as_anothers,
+                "{note}"
+            );
+            assert_eq!(
+                note.contains("they said to you"),
+                told && !as_anothers,
+                "{note}"
+            );
+            held.told_unheard(Some(&cut("l-0")));
+            let note = held.unheard(&cut("l-1"), None, &says(Some("ben")));
+            let note = note.expect("his own line is told");
+            assert!(note.contains("Turn on the light."), "{note}");
+            assert_eq!(note.contains("Cancel my reminders."), !care, "{note}");
         }
     }
 

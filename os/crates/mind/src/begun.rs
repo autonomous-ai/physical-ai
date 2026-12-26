@@ -555,14 +555,14 @@ impl Mind {
         self.never_begun();
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
+        let speaks = held::Speaks::of(line, world);
         let unheard = line
             .cut
             .as_ref()
-            .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
+            .and_then(|cut| self.held.unheard(cut, judged.as_ref(), &speaks));
         let stopped_us = self.senses.stopped_us();
         // Taken with it.
         let cut_off = self.held.decision();
-        let speaks = held::Speaks::of(line, world);
         let cut_told = (self.held).for_the_next(judged.as_ref(), stopped_us, &speaks);
         let last = [cut_off, self.held.paused()];
         let held = Held::of(cut_told.filter(|cut| for_this(cut, line)), unheard);
@@ -600,16 +600,17 @@ impl Mind {
         self.never_begun();
         let cut = self.actors.cut(&self.spoken.recent());
         let judged = self.senses.judged();
+        let speaks = held::Speaks::of(line, world);
         let unheard = line
             .cut
             .as_ref()
-            .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
+            .and_then(|cut| self.held.unheard(cut, judged.as_ref(), &speaks));
         let held = self.held.to_tell_next(
             cut.as_deref(),
             line.cut.as_ref(),
             judged.as_ref(),
             self.senses.stopped_us(),
-            &held::Speaks::of(line, world),
+            &speaks,
         );
         let held = Held::of(held.filter(|cut| for_this(cut, line)), unheard);
         let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
