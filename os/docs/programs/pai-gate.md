@@ -37,7 +37,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
 | `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule`, `pai-sound` |
-| `gate/may_say` | kept | `pai-act`, `pai-speak`; by the design, not seen in the code: `pai-mind` |
+| `gate/may_say` | kept | `pai-act`, `pai-mind`, `pai-speak` |
 | `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
 | `gate/senses` | kept | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-voice`, `pai-world` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
