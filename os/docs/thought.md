@@ -522,8 +522,8 @@ after the newest entry of the history; a forget drops them. They are not `note` 
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
 feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no acts of
-their own, so nothing plays twice and `pai-talk` has the last say. The moves go by the body's own
-names (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
+their own, so nothing plays twice and `pai-talk` has the last say. The moves go by their acts' names in
+the library, and a look by the body's own (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
 as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
 
 **A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none, about the line the step was about as any talk is: the talker asks the person first, and nothing starts without a yes.

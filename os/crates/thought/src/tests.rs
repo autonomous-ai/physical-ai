@@ -257,20 +257,40 @@ fn a_look_that_names_its_side_keeps_it_with_words_after() {
     assert_eq!((loose.actions.len(), loose.dropped.len()), (0, 1));
 }
 
+/// Moves are listed once, in the acts' library: one written as the body's is asked for as the act of
+/// that name, with what its file takes. How the lamp stands and where it looks stays the body's.
 #[test]
-fn the_curious_moves_are_moves_and_take_an_aim_and_a_level() {
+fn a_move_of_the_librarys_is_asked_for_as_its_act() {
     let record = record::parse(
-        "thought: x\nactions:\n- body: peek at the mug\n- body: Tilt {\"level\": 2}\n- body: perk up\n- body: perk-up\n- body: bob {\"level\": 5}",
+        "thought: x\nactions:\n- body: peek at the mug\n- body: Tilt {\"level\": 2, \"size\": 0.5}\n- body: perk up\n- body: perk-up\n- body: bob {\"level\": 5}\n- body: nod",
     )
     .unwrap();
     let whats: Vec<&str> = record.actions.iter().map(|a| a.what.as_str()).collect();
-    assert_eq!(whats, ["peek", "tilt", "perk_up", "perk_up", "bob"]);
+    assert_eq!(whats, ["peek", "tilt", "perk_up", "perk_up", "bob", "nod"]);
+    assert!(record.actions.iter().all(|act| act.kind == Kind::Act));
+    let args: Vec<_> = record.actions.iter().map(|act| json!(act.args)).collect();
+    assert_eq!(args[1], json!({"size": 0.5}));
+    assert!(
+        args.iter()
+            .enumerate()
+            .all(|(n, args)| n == 1 || *args == json!({}))
+    );
+    for own in [
+        "stand",
+        "fold",
+        "shift",
+        "glance",
+        "turn away",
+        "look",
+        "look left",
+        "aim_desk",
+    ] {
+        let record = record::parse(&format!("thought: x\nactions:\n- body: {own}")).unwrap();
+        assert_eq!(record.actions[0].kind, Kind::Body, "{own}");
+    }
     // Another way of sitting (contract 0.148), with whatever it writes after it.
     let shift = record::parse("thought: x\nactions:\n- body: Shift a little").unwrap();
     assert_eq!(shift.actions[0].what, "shift");
-    assert_eq!(record.actions[0].args.get("at"), Some(&json!("at the mug")));
-    assert_eq!(record.actions[1].args.get("level"), Some(&json!(2)));
-    assert_eq!(record.actions[4].args.get("level"), Some(&json!(5)));
     assert_eq!(record.dropped.len(), 0);
     // Run into a word, it is no move.
     let loose = record::parse("thought: x\nactions:\n- body: peeking\n- talk: hi").unwrap();
@@ -1271,7 +1291,7 @@ fn a_step_the_contract_refuses_never_goes_out() {
     let args: serde_json::Map<String, serde_json::Value> =
         (0..9).map(|n| (format!("a{n}"), json!(n))).collect();
     let many = format!(
-        "thought: x\nactions:\n- body: nod {}",
+        "thought: x\nactions:\n- body: glance {}",
         serde_json::Value::Object(args)
     );
     assert!(record::parse(&many).is_err());
@@ -1546,7 +1566,7 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
         let kinds: Vec<_> = step.actions.iter().map(|act| act.kind).collect();
         assert_eq!(
             (kinds.as_slice(), left),
-            (&[Kind::Body][..], 1),
+            (&[Kind::Act][..], 1),
             "{listening}"
         );
         assert_eq!(step.actions[0].answers, None);
@@ -2182,13 +2202,13 @@ fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
             .collect()
     };
     let care = step(Some(Withheld::Care));
-    assert_eq!(kinds(&care), [ActionKind::Body, ActionKind::Talk]);
+    assert_eq!(kinds(&care), [ActionKind::Act, ActionKind::Talk]);
     // What a kept moment asks too, before it takes a note.
     assert!(kept_nowhere(&care, &care.actions[0]));
     for free in [None, Some(Withheld::Forgot)] {
         assert_eq!(
             kinds(&step(free)),
-            [ActionKind::Note, ActionKind::Body, ActionKind::Talk],
+            [ActionKind::Note, ActionKind::Act, ActionKind::Talk],
             "{free:?}"
         );
     }
@@ -2250,7 +2270,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     let kinds: Vec<ActionKind> = acts.iter().map(|act| act.action.kind).collect();
     assert_eq!(
         kinds,
-        [ActionKind::Body, ActionKind::Talk, ActionKind::Light]
+        [ActionKind::Act, ActionKind::Talk, ActionKind::Light]
     );
     // Each id is the action's place in the record, so the intention's place is skipped.
     let ids: Vec<&str> = acts.iter().map(|act| act.id.as_str()).collect();
@@ -2270,7 +2290,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     // The wire shape `pai-act` reads.
     let wire = serde_json::to_value(&acts[0]).unwrap();
     assert_eq!(wire["from"], "thought");
-    assert_eq!(wire["action"]["kind"], "body");
+    assert_eq!(wire["action"]["kind"], "act");
     assert_eq!(wire["action"]["what"], "nod");
     // A rest asks nothing.
     let rest = ThoughtStep {
@@ -4437,6 +4457,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
         ("shift", Kind::Body, "shift"),
         ("glance at the door", Kind::Body, "glance"),
         ("turn away", Kind::Body, "turn away"),
+        ("look left", Kind::Body, "look_left"),
     ] {
         let record = record::parse(&format!("actions:\n- act: {said}\n")).unwrap();
         let act = &record.actions[0];

@@ -1028,7 +1028,7 @@ impl Clock for Monotonic {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::HearingLine;
+    use pai_msgs::WorldState;
 
     /// c0a4, 11 Nov: systemd 252 refused `systemctl freeze` for the
     /// activating one-shot ("Unit has a pending job"), so the install was
@@ -1327,32 +1327,37 @@ mod tests {
             .unwrap();
         let mut said = |_: &str| {};
         let mut ears = BusEars::new(root.path(), &mut said);
-        let mut heard_pub = bus
-            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
             .unwrap();
         // Subscribed now; a publisher finds a new subscriber within 200 ms.
         thread::sleep(Duration::from_millis(300));
-        let line = |id: &str, words: Option<&str>| {
-            serde_json::json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1,
-                "words": words, "opened": "person"})
+        let now = |talk: bool, turn: &str| {
+            serde_json::json!({"conversation_open": talk, "signals": {"turn":
+                {"line": "l-1", "state": turn, "since_us": 1}}})
         };
-        heard_pub.publish_json(2, &line("l-1", None)).unwrap();
-        heard_pub
-            .publish_json(3, &line("l-2", Some("hello")))
-            .unwrap();
         // The state last, just before listening: one older than
         // `quiet::STATE_LASTS` (3 s) is not heard, so a stalled test thread
         // between its publish and the listening must not age it.
         state
             .publish_json(1, &VoiceState::of(pai_msgs::Voice::Speaking))
             .unwrap();
-        let heard = ears.listen(Duration::from_millis(500));
-        assert!(
-            heard.contains(&Heard::State(pai_msgs::Voice::Speaking)),
-            "{heard:?}"
-        );
-        let words = heard.iter().filter(|heard| **heard == Heard::Speech);
-        assert_eq!(words.count(), 1, "a sound with no words is none: {heard:?}");
+        // Two who talk to each other, and a talk nobody says anything in now, are no turn.
+        for (talk, turn, speech) in [
+            (false, "speaking", false),
+            (true, "ended", false),
+            (true, "speaking", true),
+        ] {
+            world
+                .publish_json(pai_bus::monotonic_us(), &now(talk, turn))
+                .unwrap();
+            let heard = ears.listen(Duration::from_millis(500));
+            assert_eq!(heard.contains(&Heard::Speech), speech, "{heard:?}");
+            if !talk {
+                let speaking = Heard::State(pai_msgs::Voice::Speaking);
+                assert!(heard.contains(&speaking), "{heard:?}");
+            }
+        }
         assert_eq!(ears.health(), None);
     }
 
