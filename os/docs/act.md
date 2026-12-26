@@ -242,7 +242,9 @@ before that.
   act, and `pai-voice` tells how the talk went under its id. The later ones take
   no turn: each goes on to `voice/say` as it came, or waits behind a first one
   that waits. After the talk's end, a stop, or a first one passed over, each is
-  refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk. A piece the
+  refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk for as long as the voice has it, though
+  its turn here ran out meanwhile (a turn is held for ten seconds after the last words came, and a story is longer): so the mind makes room, at the end
+  of a sentence, for what a person asked to be told that waits here, and asks the rest after it (contract 0.275). A piece the
   voice doesn't answer for in time is given up, and the whole talk is taken back from
   the voice with it: it may have the piece, and would wait for the rest. A first piece
   it had after all is `taken_back`, and the voice tells its end. One it does not give back is `no_answer`.
