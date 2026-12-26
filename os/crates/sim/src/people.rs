@@ -34,6 +34,7 @@ pub struct People {
     near: Publisher,
     /// With `--faces` (faces.rs): the real eyes. Without it the stand-in says what it always did.
     real: Option<Real>,
+    virtual_speaker: Option<crate::scene::VirtualSpeaker>,
 }
 
 struct Real {
@@ -56,6 +57,7 @@ impl People {
             said: None,
             near: bus.publisher_declared(EyesNear::TOPIC, &EyesNear::declaration(), "eyes")?,
             real: None,
+            virtual_speaker: crate::scene::VirtualSpeaker::on(bus, dir)?,
         })
     }
 
@@ -126,6 +128,10 @@ impl People {
                 .publish_json(pai_ipc::monotonic_us(), &Faces { faces: Vec::new() })?;
             return Ok(());
         }
+        let mut speaking = self
+            .virtual_speaker
+            .as_mut()
+            .map(|speaker| speaker.look(count == 1));
         let faces = (0..count)
             .map(|k| Face {
                 pitch: None,
@@ -138,7 +144,7 @@ impl People {
                 confidence: 0.99,
                 yaw: Some(0.0),
                 facing: Some(true),
-                speaking: None,
+                speaking: speaking.take(),
                 follows: None,
             })
             .collect();

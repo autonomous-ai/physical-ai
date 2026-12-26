@@ -716,6 +716,64 @@ struct Person {
     named: Option<String>,
 }
 
+/// Forgets by voice, fixture only. Same eyes as a scene's one seated speaker,
+/// on the host clock with the real ears. Their words come from page audio.
+pub(crate) struct VirtualSpeaker {
+    _alive: std::sync::mpsc::Sender<()>,
+    lips: Lips,
+    speaking: PathBuf,
+}
+
+impl VirtualSpeaker {
+    pub(crate) fn on(bus: &Bus, dir: &Path) -> io::Result<Option<Self>> {
+        let speaker = dir.join("virtual-person");
+        if !speaker.is_file() {
+            return Ok(None);
+        }
+        let input = fs::read_to_string(speaker)?;
+        let person = match input.trim() {
+            "known" => Some("p-24d4b96f58da6d4a".to_string()),
+            "unknown" => None,
+            _ => return Err(io::Error::other("unknown virtual fixture")),
+        };
+        // As in a scene, renew identity at the cadence of the eyes. Keep the service
+        // independent of the simulator drawing the ring and rendering its test card.
+        let mut known = Known::on(bus, false)?;
+        let (alive, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let here = person.map(|id| ("sim0".to_owned(), id));
+            loop {
+                known.look(here.clone(), None);
+                if !matches!(
+                    done.recv_timeout(LOOK_EVERY),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                ) {
+                    break;
+                }
+            }
+        });
+        Ok(Some(Self {
+            _alive: alive,
+            lips: Lips::default(),
+            speaking: dir.join("virtual-speaking"),
+        }))
+    }
+
+    pub(crate) fn look(&mut self, seen: bool) -> Speaking {
+        let talking = self.speaking.is_file() && seen;
+        Speaking {
+            state: if talking {
+                SpeakingState::Yes
+            } else {
+                SpeakingState::No
+            },
+            score: if talking { 0.03 } else { 0.0 },
+            from: Some(SpeakingFrom::Mesh),
+            lips: self.lips.look(talking, pai_ipc::monotonic_us()),
+        }
+    }
+}
+
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
 struct Known {
     waits: Server,
