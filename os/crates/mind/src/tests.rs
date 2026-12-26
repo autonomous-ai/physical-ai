@@ -8611,6 +8611,54 @@ fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
 }
 
 #[tokio::test]
+async fn the_next_exchange_reads_the_job_change_by_ask() {
+    let handed = Handed::with_start(Ok(()), Start::Asked);
+    let (mind, _, _) = tasked(
+        vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"write a plan", "tell":true})),
+            Turn::says(&["I asked."]),
+        ],
+        &handed,
+    );
+    hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
+    let id = handed.asks()[0].1.id.clone();
+    let own = [Own {
+        ago: Duration::ZERO,
+        theirs: false,
+        by: Sayer::default(),
+        text: "I asked.".into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-21".into()],
+        unheard: String::new(),
+    }];
+    let world = json!({"self":{"tasks":[{"id":7, "ask":id, "status":"done", "line_us":7,
+        "person":BEN, "on":"Office","tell":true,"note":"private answer"}]}});
+    let read = |person: Option<&str>| {
+        mind.as_talk(
+            &own,
+            &Sayer {
+                person: person.map(str::to_owned),
+                ..Sayer::default()
+            },
+            Some(&world),
+        )
+    };
+    let talk = read(Some(BEN));
+    let result: Value = serde_json::from_str(talk[1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        result,
+        json!({"was":{"state":"asked","tell":true},
+        "now":{"state":"done","task":7,"on":"Office","tell":true},"effect":"changed"})
+    );
+    for person in [None, Some("other")] {
+        let talk = read(person);
+        assert_eq!(talk.len(), 1);
+        assert!(talk[0]["tool_calls"].is_null());
+    }
+}
+
+#[tokio::test]
 async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() {
     let handed = Handed::with_start(Ok(()), Start::Blocked(12));
     let script = vec![
@@ -8625,7 +8673,8 @@ async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() 
     assert_eq!(
         told["content"],
         json!({"ok": true, "state":"asked","begun":false,
-        "waiting_for_answer_on_task":12})
+        "waiting_for_answer_on_task":12, "was":{"state":"asked","tell":false},
+        "now":{"state":"asked","tell":false,"begun":false}})
         .to_string()
     );
 }
@@ -8778,7 +8827,13 @@ async fn the_handoff_says_what_the_first_report_already_knows() {
         assert_eq!(result["begun"].as_bool(), why.map(|_| false));
         assert_eq!(result["reported_separately"], true);
         assert_ne!(result["ok"], true);
-        assert!(result["now"].is_null());
+        assert_eq!(result["was"], json!({"state":"asked","tell":false}));
+        assert_eq!(result["now"]["state"], state);
+        assert_eq!(
+            result["effect"].as_str(),
+            (state == "done").then_some("changed")
+        );
+        assert!(result["note"].is_null());
     }
 }
 
@@ -8841,9 +8896,13 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     assert_eq!(asks.len(), 1);
     assert_eq!(asks[0].1.on.as_deref(), Some("My laptop"));
     let asked = model.asked();
+    // This one reached the service and was refused, unlike an invalid place above.
     assert_eq!(
         asked[1].messages.last().unwrap()["content"],
-        why.to_string()
+        json!({"ok":false, "state":"failed", "why":"no_such_computer",
+            "was":{"state":"asked","tell":false,"on":"My laptop"},
+            "now":{"state":"failed","tell":false,"why":"no_such_computer"}})
+        .to_string()
     );
 }
 
@@ -8938,7 +8997,9 @@ async fn work_starts_on_the_line_that_asks_for_it() {
     ask.claim.check().unwrap();
     let asked = model.asked();
     let told = asked[1].messages.last().unwrap();
-    let begun = json!({"ok": true, "state": "started", "now": tasks::WORK_BEGUN, "on": "office"});
+    let begun = json!({"ok": true, "state": "started", "note": tasks::WORK_BEGUN, "on": "office",
+        "was":{"state":"asked","tell":false},
+        "now":{"state":"started","tell":false,"on":"office"}});
     assert_eq!(told["content"], begun.to_string());
     let published = serde_json::to_string(&kept.all()).unwrap();
     assert!(!published.contains("weather"), "no words");
@@ -8961,7 +9022,9 @@ async fn work_that_didnt_start_is_told_why() {
         let told = model.asked()[1].messages.last().unwrap().clone();
         assert_eq!(
             told["content"],
-            json!({"ok": false, "why": why}).to_string()
+            json!({"ok": false, "state":"failed", "why": why, "was":{"state":"asked","tell":false},
+                "now":{"state":"failed","tell":false,"why":why}})
+            .to_string()
         );
     }
 }

@@ -2501,8 +2501,15 @@ impl Mind {
             }
             // As the model asked them: so they go along with this exchange at the next line.
             let lasting = (calls.iter().zip(asked.iter().zip(&results)))
-                .filter(|(call, _)| undone::lasts(&call.name))
-                .map(|(_, (asked, result))| (asked.clone(), result.clone()));
+                .enumerate()
+                .filter(|(_, (call, _))| undone::lasts(&call.name))
+                .map(|(at, (call, (asked, result)))| {
+                    let mut kept = result.clone();
+                    if call.name == tasks::START_TASK && result["state"].is_string() {
+                        kept["ask"] = answer.ask_id(at).into();
+                    }
+                    (asked.clone(), kept)
+                });
             (self.held).did(&line.line, line.said_us(), lasting.collect());
             answer.called += calls.len();
             // Stopped once its words were heard: the acts they promised are asked, and nothing
@@ -4078,7 +4085,7 @@ impl Mind {
         }
         ask.tell = !is_skill && call.args["tell"] == true;
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
-        let (setting, told) = match started {
+        let (setting, mut told) = match started {
             Ok(tasks::Start::Blocked(id)) => (
                 "asked".to_owned(),
                 serde_json::json!({"ok": true, "state": "asked", "begun": false,
@@ -4125,9 +4132,16 @@ impl Mind {
             }
             Err(why) => {
                 let why = tasks::short_code(&why);
-                (why.clone(), serde_json::json!({"ok": false, "why": why}))
+                let mut refused = serde_json::json!({"ok": false, "why": why});
+                if !is_skill {
+                    refused["state"] = "failed".into();
+                }
+                (why, refused)
             }
         };
+        if !is_skill {
+            work::job_reply(&mut told, &call.args);
+        }
         (Some(Act::new("tasks", "run", Some(setting))), told)
     }
 
