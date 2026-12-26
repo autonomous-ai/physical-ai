@@ -345,7 +345,7 @@ impl Mind {
             let person = first.person.as_deref();
             let words = asked.whose.words(&line, person, first.world.as_ref());
             judging.push(match words {
-                Some(words) => self.judging(asked, words).await,
+                Some(words) => self.judging(asked, &left.questions, words).await,
                 None => None,
             });
         }
@@ -737,20 +737,41 @@ impl Mind {
         asks.collect()
     }
 
-    /// Asks the model what `words` are to what somebody was `asked`, if anybody can say.
-    pub(crate) async fn judging(&self, asked: &Asked, words: String) -> Option<Judging> {
+    /// Asks the model what `words` are to what somebody was `asked`, if anybody can say. `open` is all that
+    /// waits for an answer, this one with it.
+    pub(crate) async fn judging(
+        &self,
+        asked: &Asked,
+        open: &[Asked],
+        words: String,
+    ) -> Option<Judging> {
+        let others: Vec<Asked> = open.iter().filter(|one| *one != asked).cloned().collect();
         let mut asked = asked.clone();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let judge = tokio::task::spawn_blocking(move || {
             let (own, now_us) = (senses.own_lines(), clock::now_us());
+            let quoted = |question: &str| format!("\"{}\"", question.replace('"', "'"));
             let mut missing = Vec::new();
+            let asked_us = asked.last_us(&own, now_us);
+            let mut beside = Vec::new();
+            for one in others {
+                let whether = match one.of {
+                    For::Work { id, word } => {
+                        let question = crate::owed::question(actors.as_ref(), id, word);
+                        question.map(|(question, _)| quoted(&question))
+                    }
+                    For::Call { .. } => Some(one.whether.clone()),
+                };
+                let after = one.last_us(&own, now_us) > asked_us;
+                beside.extend(whether.map(|whether| (after, whether)));
+            }
             if let For::Work { id, word } = asked.of {
                 let (question, say) = crate::owed::question(actors.as_ref(), id, word)?;
-                asked.whether = format!("\"{}\"", question.replace('"', "'"));
+                asked.whether = quoted(&question);
                 missing = crate::owed::not_heard(say, &asked.told(&own, now_us));
                 asked.will = Some(question);
             }
-            let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
+            let judge = crate::asked_first::to_judge(&asked, &beside, &own, &words, now_us)?;
             let told = asked.told(&own, now_us);
             Some((judge, missing, asked.will.map(|will| (will, told))))
         });

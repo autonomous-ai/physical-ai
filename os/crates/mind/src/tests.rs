@@ -20518,14 +20518,24 @@ async fn with_two_questions_open_each_has_its_own_answer() {
         mind.asked_first.lock().unwrap().push(off.clone());
         hear(&mind, said_by("l-1", "Yes.", Some(0))).await;
         let asked = model.asked();
-        let judged = asked[1].messages.last().unwrap().to_string();
+        let (off_asks, mail) = ("whether to turn yourself off", "\"Shall I send it?\"");
         let (last, first) = match off_is_last {
-            true => ("turn yourself off", "Shall I send it?"),
-            false => ("Shall I send it?", "turn yourself off"),
+            true => (off_asks, mail),
+            false => (mail, off_asks),
         };
-        assert!(judged.contains(last) && !judged.contains(first), "{judged}");
-        let judged = asked[2].messages.last().unwrap().to_string();
-        assert!(judged.contains(first), "{judged}");
+        // Each is told of the other, and which of them came last.
+        for (n, this, when, other) in [(1, last, "before", first), (2, first, "after", last)] {
+            let judged = asked[n].messages.last().unwrap()["content"].clone();
+            let judged = judged.as_str().unwrap();
+            assert!(
+                judged.starts_with(&format!("The question: {this}\n")),
+                "{judged}"
+            );
+            assert!(
+                judged.contains(&format!("\n- asked {when} it: {other}\n")),
+                "{judged}"
+            );
+        }
         assert_eq!(handed.asks().len(), usize::from(sent));
         let waits = asked[0]
             .system
