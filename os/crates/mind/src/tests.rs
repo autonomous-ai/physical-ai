@@ -15360,6 +15360,93 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
 }
 
+/// Once an app has answered, even a written call gets another round for the answer alone.
+/// No function is offered again, and even a structured call in that round cannot reach the app.
+#[tokio::test]
+async fn a_written_call_after_an_app_does_not_swallow_its_answer() {
+    use crate::app_phrases::{APP_HELP, tests as phrases};
+    for help in [false, true] {
+        let mut apps = app_tools::tests::played(Ok(json!({"saved": "three days a week"})));
+        (apps.phrases, apps.helps) = (vec![phrases::lessons()], vec![phrases::lessons_help()]);
+        let stage = Stage {
+            apps: Some(apps),
+            ..Stage::default()
+        };
+        let (call, question, reply) = if help {
+            (
+                Turn::says(&[]).calling(APP_HELP, json!({"app":"english-lessons"})),
+                "How does the English lesson work?",
+                "You get ten questions.",
+            )
+        } else {
+            (
+                Turn::says(&[]).calling("gym_coach_set_plan", json!({"days":3})),
+                "I want to train three days a week",
+                "Three days a week it is.",
+            )
+        };
+        let written = Turn::says(&["[gym_coach_", "set_plan days=7] Every day now."]);
+        let (mind, model, _, stage) = acting(
+            vec![
+                call,
+                if help {
+                    written.calling("gym_coach_set_plan", json!({"days":7}))
+                } else {
+                    written
+                },
+                Turn::says(&[reply]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-1", question)).await;
+        assert_eq!(out.concat().trim(), reply);
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3);
+        assert!(asked[1].tools.is_empty() && asked[2].tools.is_empty());
+        let note = asked[2].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(
+            note.contains("no functions") && !note.contains("Call the function"),
+            "{note}"
+        );
+        assert!(!asked[2].words.contains("Every day now."));
+        let calls = stage.apps.as_ref().unwrap().asked.lock().unwrap();
+        assert_eq!(calls.len(), usize::from(!help));
+    }
+}
+
+/// A setting can be written by its own name. A reminder is offered by Schedule.
+/// Neither spelling is a function call and neither lets a false promise through.
+#[tokio::test]
+async fn a_written_call_counts_for_the_settings_and_schedule() {
+    for words in [
+        "[volume louder]",
+        "[watching_desk on]",
+        "[set_reminder tomorrow]",
+        "[light green seconds=60]",
+    ] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&[words, " All done."]),
+                Turn::says(&["I didn't do that."]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-1", "Please change it.")).await;
+        assert_eq!(out.concat().trim(), "I didn't do that.", "{words}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        assert!(asked[1].words.contains(words));
+        assert!(asked[1].words.contains("nothing was called"));
+        assert!(!asked[1].tools.is_empty());
+    }
+}
+
 /// A call written as words is said to nobody, in whatever pieces it comes, and nor is what the model wrote after it: that
 /// tells of a deed nobody did. The model is told so in the same answer, and calls.
 #[tokio::test]

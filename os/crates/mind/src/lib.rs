@@ -2372,11 +2372,11 @@ impl Mind {
                 return stopped;
             }
             let written = std::mem::take(&mut answer.written);
-            // With no functions to call, whatever it calls is none of the lamp's.
-            if calls.is_empty() && written.is_empty() || ask.tools.is_empty() {
-                return ended::WHOLE;
-            }
-            if calls.is_empty() {
+            // An app's answer can be worded again, but it can never authorize another call.
+            if calls.is_empty() || ask.tools.is_empty() {
+                if written.is_empty() {
+                    return ended::WHOLE;
+                }
                 if self.newest.load(Ordering::SeqCst) != turn {
                     return quiet::SUPERSEDED;
                 }
@@ -2384,7 +2384,7 @@ impl Mind {
                 if !said.is_empty() {
                     (ask.messages).push(serde_json::json!({"role": "assistant", "content": said}));
                 }
-                ask.messages.push(written_note(&written));
+                ask.messages.push(written_note(&written, &ask.tools));
                 answer.after_acts = true;
                 continue;
             }
@@ -2473,15 +2473,15 @@ impl Mind {
                     "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
             }
-            if !written.is_empty() {
-                ask.messages.push(written_note(&written));
-            }
             // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
             if calls.iter().any(|call| {
                 call.name == app_phrases::APP_HELP
                     || apps.iter().any(|app| app.function == call.name)
             }) {
                 ask.tools.clear();
+            }
+            if !written.is_empty() {
+                ask.messages.push(written_note(&written, &ask.tools));
             }
         }
         eprintln!(
@@ -4521,7 +4521,12 @@ pub const MOST_ROUNDS: usize = 8;
 
 /// The model is told that what it wrote is no call: it calls then, or says that it didn't. Not told, it had said "There,
 /// a reading light for you. Better?" in the dark: 13 of 15 lights that were asked for and not made (Bench M2, 26 Dec).
-fn written_note(written: &[String]) -> Value {
+fn written_note(written: &[String], tools: &[Value]) -> Value {
+    if tools.is_empty() {
+        // The app's text is data. Do not repeat it as instructions in this message.
+        return serde_json::json!({"role": "user", "content":
+            "(For you to know, not said by anybody: you wrote a call in your words. It did nothing. They heard neither it nor what you wrote after it. There are no functions to call now. Tell them in plain words what came of the app's answer.)"});
+    }
     let each = written.join(" ");
     serde_json::json!({"role": "user", "content": format!(
         "(For you to know, not said by anybody: you wrote {each} in your words. That is no call: nothing was called and \

@@ -288,13 +288,24 @@ impl Marks {
 
     /// The functions the model was offered: what opens with the name of one is a call it wrote as words.
     pub fn offered(&mut self, tools: &[Value]) {
-        let names = tools
-            .iter()
-            .filter_map(|tool| tool["function"]["name"].as_str());
-        let new: Vec<_> = (names.filter(|name| !self.functions.iter().any(|known| known == name)))
-            .map(str::to_owned)
-            .collect();
-        self.functions.extend(new);
+        for tool in tools {
+            let function = &tool["function"];
+            let Some(name) = function["name"].as_str() else {
+                continue;
+            };
+            if self.functions.iter().any(|known| known == name) {
+                continue;
+            }
+            self.functions.push(name.to_owned());
+            // A setting is sometimes written by its own name, e.g. "[volume louder]".
+            // Take those names from the same offer the model saw.
+            if name == pai_msgs::SET_SETTING
+                && let Some(names) = function["parameters"]["properties"]["name"]["enum"].as_array()
+            {
+                self.functions
+                    .extend(names.iter().filter_map(Value::as_str).map(str::to_owned));
+            }
+        }
     }
 
     /// The acts its marks may name.
