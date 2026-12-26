@@ -2094,6 +2094,7 @@ no longer pass it.
   | `id` | their memory id, with `PAI_MEMORY_STABLE_ID=on` |
   | `face` | their face's passing id (`f3`) while speaking is judged |
   | `held` | the name is kept by a hold, not matched, marked within 4 s (`PAI_FACE_STICKY`, [below](#held-through-a-miss)) |
+  | `by_place` | the name is held by the place alone: the face was out of a look since a print last read it as theirs (contract 0.374, below). Absent, it wasn't |
   | `unsure` | the one held unsure, `{name, id, face, age_ms}` (**Unsure until a print**, below) |
   | `v2` | the required-face v2 record, `{observation, age_ms}`, for the voice's required-face walk; the eyes give none since their trial was removed |
   | `age_ms` | how long ago the name was written or renewed, with the name only |
@@ -2135,6 +2136,20 @@ no longer pass it.
   alone. Root by hand may ask all three, in full. None is journaled.
   `known_subscribe`, the old who socket's, is answered `not_understood` on
   the bus.
+- **A name goes with the face, never with the place** (`by_place`, contract
+  [0.374](contract/0.374.md); `who::Held::by_place`). A hold keeps a name on
+  purpose ([below](#held-through-a-miss)), and a passing id goes on by the
+  place, so whoever sits down where somebody known was gets both. So a name
+  is by the place alone as soon as one look lacks the face since a print
+  last read it as theirs: nobody in it, or theirs not among the others. It
+  is so until a print is theirs again: a match, or one like their last
+  (`SAME_PERSON`). A check is due every half second meanwhile
+  (`who::recognise_due_unsure`).
+  - **pai-skills and pai-world are told nobody then,** at the look itself,
+    and the name again at the check that read it. The voice and root by hand
+    are given the name with `by_place`, as the hold is theirs.
+  - **The hold itself isn't changed:** a face turned away or covered that
+    never left the picture keeps its name.
 - **Everybody who is known** (`faces[]{id, face, age_ms}`, contract 0.159;
   `crates/eyes/src/others.rs`): the other near faces, up to three, the
   largest first, whose print matches somebody kept. The nearest person's
@@ -2150,7 +2165,9 @@ no longer pass it.
     NPU that fails is asked no more at that check.
   - **One person is on one face:** the more alike, and never the one known at
     the lamp.
-  - **Never held:** somebody who turns away isn't in it at the next check.
+  - **Never held:** somebody who turns away isn't in it at the next check,
+    and whoever is out of one look isn't in it from that look to the next
+    check (contract 0.374).
   - Matching the same people again wakes no wait; a wait hears their new age
     at its heartbeat. A forget, and a camera closed for its permit, empty it.
 - **The voice** keeps a wait on `eyes/known` on one thread a process
