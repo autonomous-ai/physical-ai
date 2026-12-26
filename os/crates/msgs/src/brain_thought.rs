@@ -704,6 +704,10 @@ pub struct TalkLook {
     pub line: String,
     /// Since when, on the host's monotonic clock. Another look for the same line goes on from the first.
     pub since_us: u64,
+    /// What it looks up for that line, each look's words as the model asked for them (contract 0.417): two questions in one
+    /// line are two looks. Absent of a line in a care turn, whose words are kept nowhere.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub what: Vec<String>,
     /// The ask of `pai-act` to tell what came, once there is one: by it a mind that starts again finds
     /// whether they have heard it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -715,6 +719,11 @@ impl TalkLook {
         check_id("looking.line", &self.line)?;
         if self.since_us == 0 {
             return invalid("it looks something up since 0".into());
+        }
+        for what in &self.what {
+            if crate::memory_note::one_line(what).as_deref() != Some(what.as_str()) {
+                return invalid("looking.what has words that aren't one line".into());
+            }
         }
         self.ask
             .as_ref()

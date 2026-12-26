@@ -439,8 +439,7 @@ pub(crate) fn schedule_arguments(tools: Option<&str>) -> Vec<String> {
     flags
 }
 
-/// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840) and `change_timer`,
-/// which the executive's catalog offers after the six.
+/// All timer and reminder functions from the schedule catalog.
 pub fn is_schedule_tool(name: &str) -> bool {
     pai_schedule::tools::is_tool(name)
 }
@@ -3673,6 +3672,7 @@ mod tests {
         expected.extend(SCHEDULE_NAMES);
         expected.push(pai_schedule::tools::MOVE);
         expected.push(pai_schedule::tools::CHANGE_TIMER);
+        expected.push(pai_schedule::tools::SKIP);
         assert_eq!(declared_names(&settings), expected);
         for tool in crate::agent_tasks::tools(&place) {
             let declared = declared(&settings)

@@ -85,6 +85,9 @@ pub(crate) struct Looked {
     /// How every ask of it begins.
     begins: String,
     asked: AskedFor,
+    /// What the model asked to have looked up. Empty of one that a mind before this one began.
+    words: String,
+    /// The same as it was searched, with the area in it if it was about here.
     query: String,
     /// What came, as the model is told it, once it has.
     found: Option<Value>,
@@ -120,17 +123,11 @@ pub(crate) type LookedUp = Arc<std::sync::Mutex<Vec<Looked>>>;
 impl Looked {
     /// An ask of it ended so: whether it is over. If not, it is asked for anew.
     fn ended(&mut self, end: &RobotOutcome) -> bool {
-        use crate::moment::quiet::{MODEL, NO_WORDS, UNSAID};
-        let why = end.why.as_deref().unwrap_or_default();
-        let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);
-        if why == MODEL {
+        if end.why.as_deref() == Some(crate::moment::quiet::MODEL) {
             self.next = Next::Lost;
         }
         self.request = None;
-        !unheard
-            || end.outcome == Went::Cut && end.heard.is_none()
-            || end.stopped_by_a_person()
-            || [NO_WORDS, UNSAID].contains(&why)
+        is_over(end)
     }
 
     /// What the lamp has said, of `own`, since they asked, but for its answer to that line and what
@@ -174,7 +171,11 @@ impl Looked {
     }
 
     /// The model's ask that words it.
-    fn ask(&self, words: Option<&str>) -> String {
+    ///
+    /// `besides`: what else is looked up for the same line. Not told, "the gold price I haven't looked up yet" was said
+    /// beside a flight while that look was under way, and the thinking looked too (the test lamp, 27 Dec). Told as "You
+    /// look up … as well", it looked that up once more in 16 of 20, and in none told so (on Qwen).
+    fn ask(&self, words: Option<&str>, besides: &[String]) -> String {
         let asked = words.map_or_else(String::new, |words| {
             let ago = clock::now_us().saturating_sub(self.asked.said_us);
             let ago = crate::ago(Duration::from_micros(ago));
@@ -193,6 +194,17 @@ impl Looked {
                 )
             })
             .collect();
+        let besides = match besides {
+            [] => String::new(),
+            besides => {
+                let what: Vec<String> = besides.iter().map(|one| json!(one).to_string()).collect();
+                format!(
+                    "\nTheir line took more than one look-up, and this is what one of them found. Still to come: {}. What is \
+                     found there comes to you by itself, in a turn of its own.",
+                    what.join(" and ")
+                )
+            }
+        };
         let heard = (self.asked.before.iter()).any(|look| !look.said.is_empty());
         let again = if self.reached() && heard {
             " They have heard what you told them, so you say only what is new. If the answer isn't in \
@@ -201,10 +213,11 @@ impl Looked {
                 .to_owned()
         } else if self.reached() {
             format!(
-                " They still wait for an answer if what they asked isn't in it, if it is too old \
-                 to hold now, or if the pages disagree. Then you look again with other words, and \
-                 tell them what comes in another turn: call {}. They asked already, so you don't \
-                 ask whether to. When other words brought no more, say what you have and how old \
+                " They still wait for an answer if what they asked isn't in it, or if the newest \
+                 dated page is too old to hold now. Then you look again with other words, and tell \
+                 them what comes in another turn: call {}. A page of another day, or whose date \
+                 isn't known, doesn't contradict the newest dated one. They asked already, so you \
+                 don't ask whether to. When other words brought no more, say what you have and how old \
                  it is.",
                 search::NAME
             )
@@ -212,7 +225,7 @@ impl Looked {
             String::new()
         };
         format!(
-            "You looked something up on the web for the person: {}.{asked} {}{before}\nTell them \
+            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}\nTell them \
              now, in one short spoken turn, in your own voice. {}{again}",
             json!(self.query),
             came(self.found.as_ref().unwrap_or(&Value::Null)),
@@ -225,6 +238,25 @@ impl Looked {
         let found = self.found.as_ref();
         found.is_some_and(|it| it["ok"] == true || it["why"] == search::why::NOTHING_FOUND)
     }
+}
+
+/// The model's ask that tells what the thinking looked up by itself (`thought/found`'s answer), as one of the
+/// talk's own is told. The thought's words for it aren't told beside the pages: of 40 it wrote on old pages
+/// alone, none said from when they were, and the voice, told only the pages, did in 35 of 38 (on Qwen, 27 Dec).
+/// How long ago it was found is told too: the talk may have waited until somebody turned to the lamp.
+pub(crate) fn of_its_own(found: &Value) -> String {
+    let ago = (found["found_s_ago"].as_u64())
+        .map(|ago| format!(", {}", crate::ago(Duration::from_secs(ago))))
+        .unwrap_or_default();
+    format!(
+        "You looked something up on the web of your own accord{ago}: {}. {}\nTell them now, in one short spoken \
+         turn, in your own voice. {} The newest dated page says how it stands. A page of another day, or whose \
+         date isn't known, doesn't contradict it. When the newest dated page is too old to hold now, say from \
+         when it is.",
+        found["query"],
+        came(&json!({"ok": true, "results": found["results"]})),
+        search::TELLING,
+    )
 }
 
 /// What came of a look, as the model is told it.
@@ -270,18 +302,24 @@ impl Mind {
         }
     }
 
-    /// Tells the world which lines something is still looked up for, when that has changed
-    /// (`talk/state`, contract 0.315): the thinking answered them itself, not knowing of it.
+    /// Tells the world which lines something is still looked up for, and what, when that has changed
+    /// (`talk/state`, contracts 0.315 and 0.417): the thinking answered them itself, not knowing of it.
     fn tell_looking(&self, looked: std::sync::MutexGuard<'_, Vec<Looked>>) {
         let mut looking: Vec<pai_msgs::TalkLook> = Vec::new();
         for one in looked.iter() {
-            if !looking.iter().any(|told| told.line == one.asked.line) {
+            let at = looking.iter().position(|told| told.line == one.asked.line);
+            let at = at.unwrap_or_else(|| {
                 looking.push(pai_msgs::TalkLook {
                     line: one.asked.line.clone(),
                     since_us: one.asked.looks_us,
+                    what: Vec::new(),
                     ask: one.request.as_ref().map(|request| request.id.clone()),
                 });
-            }
+                looking.len() - 1
+            });
+            // One the message can't carry would keep all of `talk/state` from being said.
+            let what = pai_msgs::memory_note::one_line(&one.words);
+            looking[at].what.extend(what.filter(|_| !one.asked.care));
         }
         let told = |talk: &pai_msgs::TalkState| talk.looking == looking;
         if !self.talk.lock().is_ok_and(|talk| told(&talk)) {
@@ -344,6 +382,7 @@ impl Mind {
                     before: Vec::new(),
                     written: Written::default(),
                 },
+                words: String::new(),
                 query: String::new(),
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
@@ -368,6 +407,7 @@ impl Mind {
         let one = Looked {
             begins: begins.clone(),
             asked,
+            words: query.words.clone(),
             query: query.words.clone(),
             found: None,
             request: None,
@@ -639,6 +679,22 @@ impl Mind {
         own: &[crate::Own],
     ) -> Option<(Wording, bool, Option<AskedFor>)> {
         let mut looked = self.looked.lock().ok()?;
+        let line = looked.iter().find(|one| one.tells(id))?.asked.line.clone();
+        // One that was told stays in the list until [`Self::tell_found`] comes by.
+        let told = |one: &Looked| {
+            let ask = one.request.as_ref().map(|request| request.id.as_str());
+            let end = |ask| {
+                self.actors
+                    .outcome(ask, Instant::now())
+                    .or_else(|| end_of(world, &one.begins, ask))
+            };
+            ask.and_then(end).is_some_and(|end| is_over(&end))
+        };
+        let besides: Vec<String> = (looked.iter())
+            .filter(|one| one.asked.line == line && !one.tells(id) && !one.words.is_empty())
+            .filter(|one| !told(one))
+            .map(|one| one.words.clone())
+            .collect();
         let one = looked.iter_mut().find(|one| one.tells(id))?;
         if self.let_go_of(one, world) {
             return None;
@@ -677,7 +733,7 @@ impl Mind {
             });
             again
         });
-        let ask = one.ask(words.as_deref()) + &since_note(&since);
+        let ask = one.ask(words.as_deref(), &besides) + &since_note(&since);
         one.knew = since.iter().map(|line| line.text.clone()).collect();
         one.before_whom = in_view(world);
         Some((Wording::Ask(ask), care, again))
@@ -742,6 +798,17 @@ pub(crate) fn in_view(world: &Value) -> Vec<String> {
         None => one["track"].to_string(),
     };
     people.map(who).collect()
+}
+
+/// Whether a turn that tells a find and ended so was its last: somebody heard some of it, or it isn't to be said.
+fn is_over(end: &RobotOutcome) -> bool {
+    use crate::moment::quiet::{NO_WORDS, UNSAID};
+    let why = end.why.as_deref().unwrap_or_default();
+    let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);
+    !unheard
+        || end.outcome == Went::Cut && end.heard.is_none()
+        || end.stopped_by_a_person()
+        || [NO_WORDS, UNSAID].contains(&why)
 }
 
 /// What the turn that tells a find is told of `since`: the thinking knew the number by itself and
@@ -1356,6 +1423,7 @@ mod tests {
             let first = looking();
             assert_eq!(first.len(), 1);
             assert_eq!(first[0].line, "l-1");
+            assert_eq!(first[0].what, ["rain in Hue"]);
             let since_us = first[0].since_us;
             assert!((1..=clock::now_us()).contains(&since_us));
             mind.tell_found();
@@ -1363,7 +1431,10 @@ mod tests {
             web.send(Ok(rain())).unwrap();
             worded(&mind, &turn_asked(&room, 1).await).await;
             mind.tell_found();
-            assert_eq!(looking(), first, "another look, since the first");
+            let again = looking();
+            assert_eq!(again.len(), 1);
+            assert_eq!(again[0].since_us, since_us, "another look, since the first");
+            assert_eq!(again[0].what, ["Hue tonight"]);
             if stopped {
                 room.stopped_us.store(u64::MAX, Ordering::SeqCst);
             } else {
@@ -1375,6 +1446,46 @@ mod tests {
             assert_eq!(looking(), []);
             let _ = web.send(Ok(rain()));
         }
+    }
+
+    /// Two questions in one line are two looks (contract 0.417): the world is told what each is for, and the turn that
+    /// tells the one knows of the other.
+    #[tokio::test]
+    async fn the_look_that_is_told_first_knows_of_the_other_one() {
+        let (room, web, mind, model) = lamp(vec![
+            Turn::says(&[])
+                .calling(search::NAME, json!({"query": "rain in Hue"}))
+                .calling(search::NAME, json!({"query": "gold price"})),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["Rain until six."]),
+        ]);
+        asked(&mind).await;
+        let looking = mind.talk.lock().unwrap().looking.clone();
+        assert_eq!(looking.len(), 1);
+        assert_eq!(looking[0].what, ["rain in Hue", "gold price"]);
+        web.send(Ok(rain())).unwrap();
+        worded(&mind, &turn_asked(&room, 1).await).await;
+        // Whichever came first.
+        let told = model.asked()[2].words.clone();
+        let knows = |what: &str| told.contains(&format!("Still to come: \"{what}\"."));
+        assert!(knows("rain in Hue") != knows("gold price"), "{told}");
+        // Heard, it isn't told as still to come, also before it has left the list.
+        ends(&room, "did", None, None);
+        let first = room.asked.lock().unwrap()[0].id.clone();
+        let world = room.world.lock().unwrap().clone();
+        let other = {
+            let mut looked = mind.looked.lock().unwrap();
+            let other = looked.iter_mut().find(|one| !one.tells(&first)).unwrap();
+            other.found = Some(rain());
+            let request = request_for(&other.begins, WHAT);
+            other.request.insert(request).id.clone()
+        };
+        let (wording, ..) = mind.found_wording(&other, &world, &[]).unwrap();
+        let Wording::Ask(ask) = wording else {
+            panic!("the model words it");
+        };
+        assert!(!ask.contains("Still to come"), "{ask}");
+        let _ = web.send(Ok(rain()));
     }
 
     /// A question about here is searched for the area a person set in the app. The model may ask so

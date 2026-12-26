@@ -36,6 +36,8 @@
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
 //! - `again`: the turn fits every time. Otherwise it is used once, so a
 //!   script reads as the conversation in order.
+//! - `whole`: used once only by a caller that stayed for all of it. A program that lets a question go
+//!   as its moment passes and asks it anew is then answered the same, as a model would.
 //! - `first_ms`: how long until its first words or call (300 by default);
 //!   `every_ms`: then between one word and the next (30 by default).
 //! - `each`: more to say, a piece for each of these the request holds: `[{"when": "tea", "say":
@@ -108,6 +110,8 @@ pub struct Turn {
     pub role: Option<String>,
     #[serde(default)]
     pub again: bool,
+    #[serde(default)]
+    pub whole: bool,
     #[serde(default = "Turn::default_first_ms")]
     pub first_ms: u64,
     #[serde(default = "Turn::default_every_ms")]
@@ -332,7 +336,7 @@ impl Shared {
         })
     }
 
-    /// The turn that answers `last`, marked used unless it fits again.
+    /// The turn that answers `last`, marked used unless it fits again, or until it is [`Turn::whole`].
     fn take(&self, last: &Last) -> Option<usize> {
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
         let at = self
@@ -341,10 +345,14 @@ impl Shared {
             .iter()
             .enumerate()
             .position(|(i, turn)| (turn.again || !used[i]) && turn.fits(last))?;
-        if !self.script.turns[at].again {
-            used[at] = true;
-        }
+        used[at] = !self.script.turns[at].again && !self.script.turns[at].whole;
         Some(at)
+    }
+
+    /// The turn `at` was answered to its end, and its caller heard it all.
+    fn heard_whole(&self, at: usize) {
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        used[at] = !self.script.turns[at].again;
     }
 
     fn clock(&self) -> Option<PathBuf> {
@@ -653,10 +661,23 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
             let streamed = body["stream"] == true;
             shared.keep(Some(at), body);
             let turn = shared.script.turns[at].answering(&last);
-            reply(stream, shared, at, &turn, streamed)
+            reply(stream, shared, at, &turn, streamed)?;
+            shared.heard_whole(at);
+            Ok(())
         }
         ("GET" | "POST", _) => answer(stream, 404, "only /chat/completions and /models"),
         _ => answer(stream, 405, "GET or POST"),
+    }
+}
+
+/// Whether the caller hung up. It sends nothing after its request.
+fn gone(stream: &TcpStream) -> io::Result<bool> {
+    stream.set_nonblocking(true)?;
+    let there = stream.peek(&mut [0u8; 1]);
+    stream.set_nonblocking(false)?;
+    match there {
+        Ok(read) => Ok(read == 0),
+        Err(error) => Ok(error.kind() != io::ErrorKind::WouldBlock),
     }
 }
 
@@ -751,6 +772,9 @@ fn reply(
         }
         at += wait;
         shared.until(&since, at);
+        if turn.whole && gone(stream)? {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
         let event = format!("data: {data}\n\n");
         write!(stream, "{:x}\r\n{event}\r\n", event.len())?;
         stream.flush()?;

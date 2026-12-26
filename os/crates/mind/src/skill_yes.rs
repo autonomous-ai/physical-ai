@@ -174,7 +174,7 @@ impl Mind {
         let yes = match self.their_yes(asked, question, turn, answer) {
             Yes::Said => true,
             Yes::SaidNo => false,
-            Yes::Already => return Some(asked_first::done_already()),
+            Yes::Already(told) => return Some(told),
             Yes::Cut => return Some(acts::not_taken(rules::why::CUT)),
             not_yet @ (Yes::AskFirst | Yes::TooSoon) => {
                 self.skill_files(&skill, needs.sha256.clone());

@@ -115,7 +115,7 @@ skills", never a skill's words.
 
 The conversation is the opening, then an entry for each thing that happened (below, "The history"). Each
 step's request appends a new moment, made of:
-- the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
+- the lamp's local time and date, `It is 09:32 on Tuesday 22 December 2026.` (`stream::time_told`, the system's
   zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
   lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
   is never told a wrong hour;
@@ -448,13 +448,17 @@ by its fixed rank and carries the act out, and its `robot/outcome` names the act
 (`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one
 after the other, and no step waits. The answer is one of the things that happened, with the words it
 belongs to, and is told in the next step that begins after it: `you looked up "small blue bird" on the
-web. A web page (birds.example, 2026-11-20) says: "…"` (at most 3 results, 500 characters of each, with the page's date when it has one). A page's words are told as a page's, never as somebody's. Nothing found, a
+web. A web page (birds.example, 2026-11-20) says: "…"` (at most 3 results, 500 characters of each, each with the page's date, or that it isn't known). A page's words are told as a page's, never as somebody's. Nothing found, a
 late answer, a service that is away or one that is looking up something else is told too, with its why, so
 it doesn't ask again blindly. It starts no step. How often it asks is the model's to say; past one step's
 worth (8) still waiting, the next is told as not asked. **A search's words leave the house:** a step whose
 words may be kept nowhere (`withheld`, 0.121 and 0.124) sends none, and is told that they stay here. The
 journal says that it looked and how many things came, never the words. A forget and a wake let go of every
-search still waiting, which is never asked, and of every answer on its way. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
+search still waiting, which is never asked, and of every answer on its way. **To tell somebody** what it found, its
+`talk` names the look-up by its words, `{"looked_up": "gold price today"}` (contract 0.423): the talk goes out with the
+look-up's id in their place, and `pai-mind` reads the pages by it on `thought/found`, which this program answers, and
+words them as it words its own finds. So one place says what the web says, by the newest page's date. Words no look-up
+has, or one that found nothing, are left out of the talk, which goes as any other. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
 
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,
@@ -615,7 +619,7 @@ quiet moment, with no step running and no change waiting, and what it holds is t
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
 the page and the entries since.
 
-**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday to 00:14 on Tuesday"), and in it
+**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday 21 December 2026 to 00:14 on Tuesday 22 December 2026"), and in it
 each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next
 morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
 tomorrow in 9 of 10, against none.
@@ -754,8 +758,9 @@ voice answers somebody each moment says so: `They are talking with you, and your
 blue?". It has said so far: "Blue light scatters"`. What to do about it is the model's to judge.
 
 **What its own voice still owes** (`signals.looking`, 0.315, `stream::Owed`): a look-up goes on after the answer that said "let me
-look". `Your voice is answering "will it rain in London tomorrow?": it has been looking it up for 3 s, and tells them itself what it
-finds.` The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
+look". `Your voice is answering "will it rain in London tomorrow?": it has been looking "rain London 27 December" up for 3 s, and tells
+them itself what it finds.` It names each look (0.417): two questions in one line are two, and not told what they were for, it took the
+second for forgotten and looked too. The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
 stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
 `asks them something back`, or, while it waits its turn, `it was asked for 4 min ago and hasn't begun, as it waits its turn`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and

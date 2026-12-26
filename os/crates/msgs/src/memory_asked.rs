@@ -8,6 +8,8 @@
 //! apart, and that the talk says as it is kept (`secret`).
 //!
 //! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?, secret?}` gives `{ok, id}`.
+//! - **In place of another:** with `takes`, an `asked_back` as below, that one goes in the same write.
+//!   Refused or failed, neither is changed.
 //! - **Between the two of them:** with `secret` the words are told in that person's own talk and on
 //!   the owner's own lines alone. Wherever somebody else could be told them, the room's list among
 //!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
@@ -141,6 +143,9 @@ pub struct Keep {
     /// Whether it is about something of theirs that is to stay between the two of them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub secret: bool,
+    /// The one whose place it takes, which goes as this one is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes: Option<TakeBack>,
 }
 
 impl Keep {
@@ -160,7 +165,13 @@ impl Keep {
             person: person.map(str::to_owned),
             until_unix_ms: None,
             secret: false,
+            takes: None,
         })
+    }
+
+    /// The same, in the place of `old`.
+    pub fn in_place_of(self, old: Option<TakeBack>) -> Self {
+        Self { takes: old, ..self }
     }
 
     /// The same, told to nobody else.
@@ -204,6 +215,9 @@ impl Keep {
         }
         if !self.fits() {
             return crate::invalid("text: more than memory holds".into());
+        }
+        if let Some(old) = &self.takes {
+            old.check()?;
         }
         check_person(self.person.as_deref())
     }
@@ -266,6 +280,11 @@ mod tests {
             assert!(TakeBack::of(Some(person), 1).check().is_err());
         }
         assert!(TakeBack::of(Some(PERSON), 1).check().is_ok());
+        for (old, fits) in [(1, true), (0, false)] {
+            let wish = Keep::of(Some(PERSON), 7, "Be a pirate.").unwrap();
+            let wish = wish.in_place_of(Some(TakeBack::of(None, old)));
+            assert_eq!(wish.check().is_ok(), fits);
+        }
         assert!(TakeBack::of(None, 0).check().is_err());
     }
 

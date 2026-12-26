@@ -125,11 +125,26 @@ pub(crate) fn turn_skills(
     args: &Value,
 ) -> Replied {
     match turned(bus, skills, id, args) {
-        Ok(reply) => Replied {
-            result: Some(json!(reply)),
-            ends: Some(Went::Did),
-            ..Replied::taken()
-        },
+        Ok(reply) => {
+            let mut result = json!(reply);
+            // A single switch reads like a single setting in the talk's list.
+            if let [change] = reply.changes.as_slice()
+                && let (Value::Object(fields), Value::Object(one)) = (&mut result, json!(change))
+            {
+                fields.remove("changes");
+                fields.extend(one);
+            }
+            let mut answer = Replied {
+                result: Some(result),
+                ends: Some(Went::Did),
+                ..Replied::taken()
+            };
+            if reply.until_restart {
+                answer.ends = Some(Went::Failed);
+                answer.why = "not_saved".into();
+            }
+            answer
+        }
         Err(error) => {
             *skills = None;
             Replied {
@@ -299,10 +314,32 @@ mod tests {
             json!({"skills": ["sip-of-water"]}),
             json!({"skills": ["startle"], "to": "off"}),
         ];
-        let (told, came) = (off.clone(), asks.clone());
+        let same = json!({"thing":"sip-of-water skill", "was":"off", "now":"off", "kept":true});
+        let lost = json!({"thing":"sip-of-water skill", "was":"on", "now":"off", "kept":false});
+        let both = json!({"skills":["sip-of-water","sit-back"],"to":"off"});
+        let mixed = json!({
+            "skills":{"sip-of-water":"off", "sit-back":"off"}, "effect":"partly",
+            "changes":[same, {"thing":"sit-back skill", "was":"on", "now":"off", "kept":true}]
+        });
+        let exchanges = [
+            (asks[0].clone(), Ok(off.clone())),
+            (asks[1].clone(), Ok(off.clone())),
+            (
+                asks[2].clone(),
+                Err(SkillsTurnReply::PART_OF_THE_ROBOT.to_owned()),
+            ),
+            (
+                asks[0].clone(),
+                Ok(json!({"skills":off["skills"],"effect":"already","changes":[same]})),
+            ),
+            (
+                asks[0].clone(),
+                Ok(json!({"skills":off["skills"],"until_restart":true,"changes":[lost]})),
+            ),
+            (both.clone(), Ok(mixed.clone())),
+        ];
         let skills = thread::spawn(move || {
-            let no = SkillsTurnReply::PART_OF_THE_ROBOT.to_owned();
-            for (ask, reply) in came.into_iter().zip([Ok(told.clone()), Ok(told), Err(no)]) {
+            for (ask, reply) in exchanges {
                 let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
                 assert_eq!(call.body, ask);
                 keeper.reply(call, reply).unwrap();
@@ -322,6 +359,24 @@ mod tests {
             (not.accepted, not.why.as_str(), not.ends),
             (false, "part_of_the_robot", Some(Went::Failed))
         );
+        let again = turn("s-4", &asks[0]);
+        assert_eq!(again.effect(), Some(pai_msgs::Effect::Already));
+        let mut expected = same;
+        expected["skills"] = off["skills"].clone();
+        expected["effect"] = json!("already");
+        assert_eq!(again.result, Some(expected));
+        let failed = turn("s-5", &asks[0]);
+        assert!(failed.accepted);
+        assert_eq!(failed.ends, Some(Went::Failed));
+        assert_eq!(failed.why, "not_saved");
+        assert_eq!(failed.effect(), None);
+        let mut expected = lost;
+        expected["skills"] = off["skills"].clone();
+        expected["until_restart"] = json!(true);
+        assert_eq!(failed.result, Some(expected));
+        let together = turn("s-6", &both);
+        assert_eq!(together.effect(), Some(pai_msgs::Effect::Partly));
+        assert_eq!(together.result, Some(mixed));
         skills.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -392,8 +447,11 @@ mod tests {
         assert!(went.accepted);
         assert_eq!(went.ends, Some(Went::Did));
         assert_eq!(went.result, Some(off("usage_reports")));
+        assert_eq!(went.effect(), None);
         // Off already: said so, and nothing is asked.
-        let again = set(&bus).result.unwrap();
+        let again = set(&bus);
+        assert_eq!(again.effect(), Some(pai_msgs::Effect::Already));
+        let again = again.result.unwrap();
         assert_eq!(
             again,
             json!({"name": "usage_reports", "value": "off", "already": true})

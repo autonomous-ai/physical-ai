@@ -98,11 +98,21 @@ fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
         let mut start = |ask: serde_json::Value| {
             let there = || mind_store.lock().unwrap().started.len();
             let before = there();
+            let id = ask["id"].as_str().unwrap();
+            let sent_us = pai_bus::monotonic_us();
+            starts.publish_json(sent_us, &ask).unwrap();
+            // A retry while the agent has it is still one job.
             starts.publish_json(pai_bus::monotonic_us(), &ask).unwrap();
             let begun = Instant::now() + Duration::from_secs(3);
             while there() == before && Instant::now() < begun {
                 std::thread::sleep(Duration::from_millis(2));
             }
+            let list = pai_ipc::act_ends::held(&mind_bus, "tasks")
+                .unwrap()
+                .unwrap();
+            let receipt = list.asks.iter().find(|one| one.id == id).unwrap();
+            assert!(receipt.at_us >= sent_us);
+            assert_eq!(there(), before + 1);
         };
         let to = work.goes_to("d-0-a1", "claude on office")?;
         assert_eq!(to["value"], "claude on office");
@@ -163,6 +173,18 @@ fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
             outcome.check().unwrap();
             told.push(outcome);
         }
+    }
+    let list = pai_ipc::act_ends::held(&bus, "tasks").unwrap().unwrap();
+    assert!(list.asks.is_empty());
+    for outcome in &told {
+        let held = list.end_of(&outcome.ask).unwrap();
+        assert_eq!(held.at_us, outcome.at_us);
+        assert!(held.task.is_some());
+        assert_eq!(held.effect, outcome.effect);
+        assert_eq!(
+            held.effect,
+            (outcome.outcome == Went::Did).then_some(pai_msgs::Effect::Changed)
+        );
     }
     let ends: Vec<_> = told
         .iter()

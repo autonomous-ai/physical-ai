@@ -389,7 +389,7 @@ pub enum Actor {
 impl Actor {
     /// The changes of a timer or reminder, each asked by its name (an ask's `call`) and done by
     /// `pai-schedule`. Reading the list is no act: it is asked of `schedule/call`.
-    pub const SCHEDULE_CALLS: [&str; 7] = [
+    pub const SCHEDULE_CALLS: [&str; 8] = [
         "set_timer",
         "set_reminder",
         "repeat_reminder",
@@ -397,6 +397,7 @@ impl Actor {
         "snooze_reminder",
         "move_reminder",
         "change_timer",
+        "skip_reminder",
     ];
 
     /// A line of the schedule's own door that isn't a read, whole in the ask's `args`: for a program
@@ -461,6 +462,41 @@ pub enum Went {
     Cut,
 }
 
+/// What an act that was done changed ([`RobotOutcome::effect`], contract 0.420), as the part that did it saw.
+/// That a request was taken, that its part answered and that something changed are three things: a light at
+/// its lowest, asked to go lower, was done like any other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect {
+    /// What was asked for is so now, and wasn't before.
+    Changed,
+    /// It was so before, or it goes no further that way.
+    Already,
+    /// Some of it changed, and some didn't.
+    Partly,
+    /// There was nothing to change: none by that name.
+    Nothing,
+}
+
+impl Effect {
+    /// What a part's reply says of it: its `effect`, or `already: true`. None when it doesn't say.
+    pub fn of_reply(result: &serde_json::Value) -> Option<Self> {
+        Self::deserialize(&result["effect"])
+            .ok()
+            .or_else(|| (result["already"] == true).then_some(Self::Already))
+    }
+
+    /// Behind "you did it", for a model. None where that says it all.
+    pub fn in_words(self) -> Option<&'static str> {
+        match self {
+            Self::Changed => None,
+            Self::Already => Some("and nothing changed: it was so already"),
+            Self::Partly => Some("but only a part of it changed"),
+            Self::Nothing => Some("and nothing changed: there was nothing to change"),
+        }
+    }
+}
+
 /// How one act went (`robot/outcome`): an actor that takes an ask ends it
 /// with exactly one of these, whose `ask` is that ask's id. Every program
 /// reads the same end on `act/progress` ([`crate::ActProgress`], 0.336).
@@ -479,6 +515,9 @@ pub struct RobotOutcome {
     /// makes one.
     pub what: String,
     pub outcome: Went,
+    /// Of one that was done: what it changed. Absent when its part doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<Effect>,
     /// Why, as a short code. Always given for `failed`.
     #[serde(default)]
     pub why: Option<String>,
@@ -640,6 +679,9 @@ impl RobotOutcome {
         }
         if self.outcome == Went::Did && self.by.is_some() {
             return invalid("an act that was done was cut or outranked by nobody".into());
+        }
+        if self.outcome != Went::Did && self.effect.is_some() {
+            return invalid("only an act that was done says what it changed".into());
         }
         if self.outcome == Went::Failed && self.why.is_none() {
             return invalid("a failed act says why".into());

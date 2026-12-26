@@ -3,7 +3,7 @@
 //! waits, and the end of one it never gave on. It takes the place of `robot/outcome`, whose readers
 //! move to it one by one; until then each end is told on both, made here from the one, so the two can't
 //! come to differ.
-use crate::{Actor, Declaration, Invalid, Kind, OutcomeFrom, RobotOutcome, Undone, Went};
+use crate::{Actor, Declaration, Effect, Invalid, Kind, OutcomeFrom, RobotOutcome, Undone, Went};
 use serde::{Deserialize, Serialize};
 
 /// How an act stands.
@@ -90,6 +90,9 @@ pub struct ActProgress {
     /// Of speech: how many of its characters were played to their end, spaces left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
+    /// Of one that was done: what it changed (0.420). Absent when its part doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<Effect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// Who ended it, or had the turn.
@@ -159,6 +162,7 @@ impl ActProgress {
             from: None,
             task: None,
             heard: None,
+            effect: None,
             why: None,
             by: None,
             by_ask: None,
@@ -192,6 +196,7 @@ impl ActProgress {
             },
             what: self.what.clone(),
             outcome,
+            effect: self.effect,
             why: self.why.clone(),
             by: self.by.clone(),
             by_ask: self.by_ask.clone(),
@@ -221,6 +226,7 @@ impl ActProgress {
             from: end.from,
             task: None,
             heard: end.heard,
+            effect: end.effect,
             why: end.why.clone(),
             by: end.by.clone(),
             by_ask: end.by_ask.clone(),
@@ -249,6 +255,9 @@ impl ActProgress {
         if self.heard.is_some() && self.kind != ActSort::Speech {
             return invalid("only speech is heard");
         }
+        if self.effect.is_some() && self.status != ActStatus::Done {
+            return invalid("only an act that was done says what it changed");
+        }
         if let Some(asked_by) = &self.asked_by {
             crate::check_id("asked_by", asked_by)?;
         }
@@ -261,6 +270,7 @@ impl ActProgress {
             who: Actor::Voice,
             what: self.what.clone(),
             outcome,
+            effect: self.effect,
             why: self.why.clone(),
             by: self.by.clone(),
             by_ask: self.by_ask.clone(),

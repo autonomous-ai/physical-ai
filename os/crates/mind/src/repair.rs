@@ -113,6 +113,7 @@ mod tests {
             who,
             what: what.into(),
             outcome: went,
+            effect: None,
             why: None,
             by: by.map(Into::into),
             by_ask: None,

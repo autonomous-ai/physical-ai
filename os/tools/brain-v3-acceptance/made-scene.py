@@ -1029,9 +1029,14 @@ def skills(draw):
         if k == up:
             events += [(now - 5, "stand"), (now + 18, "sit")]
         events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
-        thoughts.append({"first": "these are your skills, each with what it is for", "when": FITS[skill], "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
+        # The first hearing is still unaddressed. When the call verdict arrives the
+        # stream can drop that question and ask again. Save the one pick for the
+        # words as heard in the room, even if the earlier question was cancelled.
+        heard = f'heard in the room: "{FITS[skill]}"'
+        thoughts.append({"first": "these are your skills, each with what it is for", "when": heard, "whole": True,
+                         "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
         if kind:
-            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "first_ms": 400, "say": kind})
+            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
         turns.append({"when": note, "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,

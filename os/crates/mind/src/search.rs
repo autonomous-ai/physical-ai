@@ -143,9 +143,13 @@ pub fn query_of(args: &Value) -> Option<Query> {
     })
 }
 
+/// Told as the date of a page that has none. Left out, nobody said that its age isn't known, and the
+/// price on such a page was told as today's (the test lamp, 27 Dec).
+pub const NO_DATE: &str = "not known";
+
 /// What the model is told of `pai-search`'s answer: at most [`RESULTS`] results, each its title,
-/// address, text (`text`, or SearXNG's `content`) cut to [`TEXT_CHARS`], and the page's date when it
-/// has one; its own why when it gives one; else that nothing was found.
+/// address, text (`text`, or SearXNG's `content`) cut to [`TEXT_CHARS`], and the page's date, or that it
+/// isn't known ([`NO_DATE`]); its own why when it gives one; else that nothing was found.
 pub fn told(answer: &Value) -> Value {
     let cut = |text: &str, most: usize| text.trim().chars().take(most).collect::<String>();
     let results: Vec<Value> = answer["results"]
@@ -155,7 +159,7 @@ pub fn told(answer: &Value) -> Value {
         .iter()
         .filter_map(|result| {
             let url = result["url"].as_str()?;
-            let mut told = json!({
+            Some(json!({
                 "title": cut(result["title"].as_str().unwrap_or(url), TEXT_CHARS),
                 "url": url,
                 "text": cut(
@@ -165,11 +169,8 @@ pub fn told(answer: &Value) -> Value {
                         .unwrap_or_default(),
                     TEXT_CHARS,
                 ),
-            });
-            if let Some(date) = result["date"].as_str() {
-                told["date"] = json!(cut(date, TEXT_CHARS));
-            }
-            Some(told)
+                "date": cut(result["date"].as_str().unwrap_or(NO_DATE), TEXT_CHARS),
+            }))
         })
         .take(RESULTS)
         .collect();

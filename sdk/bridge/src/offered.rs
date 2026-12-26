@@ -180,7 +180,7 @@ pub const OFFERED: [&str; 170] = [
 
 /// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
 /// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
-pub const SERVICES: [&str; 71] = [
+pub const SERVICES: [&str; 72] = [
     "act/ask",
     "actions/call",
     "body/move",
@@ -249,6 +249,7 @@ pub const SERVICES: [&str; 71] = [
     "tasks/work",
     "tasks/work_list",
     "tasks/work_told",
+    "thought/found",
     "voice/set",
     "voice/talk",
     "volume/call",

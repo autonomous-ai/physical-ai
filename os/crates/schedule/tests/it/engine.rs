@@ -315,6 +315,235 @@ fn automatic_due_updates_preserve_the_last_mutation_receipt() {
     assert_eq!(e.answer(r, &now(2000)).unwrap(), first);
 }
 
+fn skip(e: &Engine<Disk>, day: &str, through: Option<&str>, time: Option<&str>) -> Request {
+    Request::Skip {
+        restore: false,
+        guard: guard(e),
+        id: 1,
+        day: day.into(),
+        through: through.map(str::to_owned),
+        time: time.map(str::to_owned),
+        asker: None,
+    }
+}
+
+#[test]
+fn one_impossible_skip_is_kept_unread_and_another_timer_still_rings() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    set(&mut e, &now(0), 60);
+    drop(e);
+    let mut data: Value = serde_json::from_slice(&disk.load().unwrap().unwrap()).unwrap();
+    // There is no representable day after this valid calendar date.
+    data["items"][0]["skipped"] = json!([{"from":"2026-10-14","through":"9999-12-31"}]);
+    let original = data["items"][0].clone();
+    disk.0.lock().unwrap().bytes = Some(serde_json::to_vec(&data).unwrap());
+    let mut e = open(disk.clone(), &now(0));
+    assert_eq!(e.unread(), 1);
+    assert_eq!(e.next().items.len(), 1);
+    e.tick(&now(60_000)).unwrap();
+    assert_eq!(due(&e, &now(60_000)).oldest.unwrap().id, 2);
+    ack(&mut e, &now(60_000), 2, 1);
+    let saved: Value = serde_json::from_slice(&disk.load().unwrap().unwrap()).unwrap();
+    assert_eq!(saved["items"][0], original);
+}
+
+#[test]
+fn skip_tomorrow_keeps_today_survives_restart_and_resumes_after_the_gap() {
+    const H: u64 = 3_600_000;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    let request = skip(&e, "tomorrow", Some("friday"), None);
+    let saved = e.answer(request.clone(), &now(0)).unwrap();
+    assert_eq!(saved["delivery"], 1, "{saved}");
+    drop(e);
+    let mut e = open(disk.clone(), &now(0));
+    assert_eq!(e.answer(request, &now(0)).unwrap(), saved);
+    assert_eq!(
+        e.next().items[0].left_out,
+        ["Thursday 2026-10-15 through Friday 2026-10-16"]
+    );
+    e.tick(&now(H)).unwrap();
+    assert_eq!(due(&e, &now(H)).oldest.unwrap().delivery, 1);
+    ack(&mut e, &now(H), 1, 1);
+    drop(e);
+    let mut e = open(disk, &now(25 * H));
+    for hour in [25, 49, 72] {
+        e.tick(&now(hour * H)).unwrap();
+        assert!(due(&e, &now(hour * H)).oldest.is_none());
+    }
+    let sat = now(73 * H);
+    e.tick(&sat).unwrap();
+    assert_eq!(due(&e, &sat).oldest.unwrap().delivery, 2);
+    ack(&mut e, &sat, 1, 2);
+    let resumed = get(&mut e, &sat, 1);
+    assert!(resumed.get("skipped").is_none());
+    assert_eq!(resumed["due_unix_ms"], WALL + 97 * H as i64);
+}
+
+#[test]
+fn skip_next_during_a_delivery_retires_only_that_delivery_and_keeps_the_interval() {
+    let mut e = open(Disk::default(), &now(0));
+    e.allow_every(true);
+    create(
+        &mut e,
+        &now(0),
+        When::Every {
+            minutes: Some(30),
+            hours: None,
+            from: None,
+            to: None,
+            zone: None,
+        },
+    );
+    let first = now(1800000);
+    e.tick(&first).unwrap();
+    assert_eq!(due(&e, &first).oldest.unwrap().delivery, 1);
+    let req = skip(&e, "next", None, None);
+    let one = e.answer(req, &first).unwrap();
+    assert_eq!(one["skipped"][0]["time"], "08:30", "{one}");
+    assert_eq!(one["due_unix_ms"], WALL + 3600000);
+    assert!(due(&e, &first).oldest.is_none());
+    let req = skip(&e, "today", None, Some("09:30"));
+    e.answer(req, &first).unwrap();
+    let nine = now(3600000);
+    e.tick(&nine).unwrap();
+    assert_eq!(due(&e, &nine).oldest.unwrap().delivery, 2);
+    ack(&mut e, &nine, 1, 2);
+    assert_eq!(get(&mut e, &nine, 1)["due_unix_ms"], WALL + 7200000);
+}
+
+#[test]
+fn skip_during_a_long_absence_never_becomes_the_latest_due_reminder() {
+    const H: u64 = 3_600_000;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    let req = skip(&e, "tomorrow", Some("friday"), None);
+    e.answer(req, &now(0)).unwrap();
+    drop(e);
+    let friday = now(50 * H);
+    let mut e = open(disk, &friday);
+    e.tick(&friday).unwrap();
+    let pending = get(&mut e, &friday, 1);
+    assert_eq!(pending["due_unix_ms"], WALL + H as i64);
+    ack(&mut e, &friday, 1, 1);
+    assert_eq!(get(&mut e, &friday, 1)["due_unix_ms"], WALL + 73 * H as i64);
+}
+
+#[test]
+fn skip_today_takes_a_snooze_and_preserves_the_series_and_a_future_skip() {
+    const H: u64 = 3600000;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    e.tick(&now(H)).unwrap();
+    e.answer(
+        Request::Snooze {
+            asker: None,
+            guard: guard(&e),
+            id: 1,
+            delivery: 1,
+            seconds: 300,
+        },
+        &now(H),
+    )
+    .unwrap();
+    let at = now(H + 60000);
+    let tomorrow = skip(&e, "tomorrow", None, None);
+    let saved = e.answer(tomorrow, &at).unwrap();
+    assert_eq!(saved["delivery"], 2);
+    assert_eq!(saved["due_unix_ms"], WALL + 3900000);
+    let today = skip(&e, "today", None, None);
+    let saved = e.answer(today, &at).unwrap();
+    assert_eq!(saved["delivery"], 3);
+    assert_eq!(saved["due_unix_ms"], WALL + 49 * H as i64);
+    drop(e);
+    let mut e = open(disk, &now(H + 300000));
+    for ms in [H + 300000, 25 * H] {
+        e.tick(&now(ms)).unwrap();
+        assert!(due(&e, &now(ms)).oldest.is_none());
+    }
+    e.tick(&now(49 * H)).unwrap();
+    assert_eq!(due(&e, &now(49 * H)).oldest.unwrap().delivery, 3);
+}
+
+#[test]
+fn skip_week_and_longer_keeps_the_local_clock_and_cadence() {
+    let daily = When::Daily {
+        time: "09:00".into(),
+        zone: Some("America/New_York".into()),
+    };
+    for (when, day, through, expected) in [
+        (daily.clone(), "this_week", None, "2026-10-19T09:00"),
+        (daily, "today", Some("2026-11-01"), "2026-11-02T09:00"),
+        (
+            When::Every {
+                minutes: Some(17),
+                hours: None,
+                from: None,
+                to: None,
+                zone: None,
+            },
+            "today",
+            None,
+            "2026-10-15T00:09",
+        ),
+        (
+            When::Every {
+                minutes: Some(45),
+                hours: None,
+                from: Some("22:00".into()),
+                to: Some("02:00".into()),
+                zone: None,
+            },
+            "today",
+            None,
+            "2026-10-15T00:15",
+        ),
+    ] {
+        let mut e = open(Disk::default(), &now(0));
+        e.allow_every(true);
+        create(&mut e, &now(0), when);
+        let req = skip(&e, day, through, None);
+        let saved = e.answer(req, &now(0)).unwrap();
+        assert!(
+            saved["local"].as_str().unwrap().starts_with(expected),
+            "{saved}"
+        );
+    }
+}
+
 #[test]
 fn a_lost_recurring_ack_receipt_cannot_ack_the_next_occurrence_after_restart() {
     let disk = Disk::default();
