@@ -3038,7 +3038,7 @@ impl Stream {
             } else {
                 format!(" at {when}")
             };
-            let response = if view.world["signals"]["eyes_shut"].is_object() {
+            let response = if view.now.eyes_shut.is_some() {
                 "You haven't heard anyone speak since. You can't see whether anyone has stirred."
             } else {
                 "In all that time you haven't seen anyone stir or heard anyone speak."
