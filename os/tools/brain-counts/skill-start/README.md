@@ -9,3 +9,37 @@ Each line of `moments.jsonl` is a separate invented moment, in the format of the
 3. Compare the selected name (before the colon) or `none` to `right.skill`. The reason in `right.why` is for the reader. Report misses and failed calls by ID. Twelve moments have one expected skill and twelve have none.
 
 These are examples for judging a moment. They add no triggers or timing rules to the lamp.
+
+## Virtual lamp
+
+From `os/`, run the five scenes individually. The first command builds the same programs as `tools/brain-v3-acceptance/run-scene.py`. That runner accepts `--no-build --bin DIR` for an existing sim-paths build with its built-in skills. Each play uses a new private directory.
+
+```sh
+python3.12 -BI tools/brain-counts/skill-start/play.py finish --root ~/.p
+for scene in interrupt fit fit-interrupt task
+do
+    python3.12 -BI tools/brain-counts/skill-start/play.py "$scene" --root ~/.p --no-build || exit 1
+done
+```
+
+To check a recording again, use `play.py interrupt --read DIR` with its case name and the folder printed by the runner. Keep the two `brain/*.asked.jsonl` inputs with `rec.jsonl`. The checker fails when a required link is absent or duplicated.
+
+The water scenes install the shipped skill. The person is looking away and mentions missing a drink at 18 s and again at 46 s. They never ask for a reminder. Both models are scripted. These scenes exercise delivery and memory within one session. They do not measure Qwen's judgment, real audio or persistence across restarts.
+
+- In `finish` and `interrupt`, a `thought/step` chooses the skill. In `fit` and `fit-interrupt`, the separate question about which skill fits sends an `act/request` directly (`crates/thought/src/main.rs:1524–1536`).
+- Follow the request ID through the skill's talk turn, `mind/decision`, the voice ask, the child and parent outcomes and the world's speech and outcome entries. Check the actual prompts that follow. Thinking receives the named skill's outcome. Talk gets the words as its own earlier question or a line marked “cut short”. The world can omit a duplicate say outcome when the words already tell it (`crates/world/src/happened.rs:426–440`).
+- In both interruptions the speaker starts at 22.5 s and finishes “Hey Lamp, not now” at 24.5 s. Use `speak` to exercise the start of speech (`crates/sim/src/brain.rs:694`). A final-only `say` did not interrupt the voice in a preliminary check. The script chooses the available temporary switch `off_until_tomorrow` and acknowledges that duration. The interruption itself happens before the words arrive. To test memory independently of the script's single choice, check the retained snooze and the actual skill list on the second cue.
+- Water has no task. With tasks enabled its list must remain empty. The separate `task` control uses the shipped `thought-skill` scene, its scripted agent and a 28 s simulated task. The original 60 s task outlasts the scene. An 18 s trial ended before the fourth move finished.
+
+## Recorded on build 7-u4, b9e752f06e
+
+Five final plays passed on the Mac simulator, zero on hardware. Times below are seconds from the recorder's first timestamp. Each water play has one allowed start, one skill line, one terminal event for each of speech and skill, and zero task requests. Each end reached both models' next inputs. “Listed again” means eligible in the next question. There was no second start.
+
+| Play | thought/step | act/request | skills/events allowed | voice/line | Voice end | Skill end | Listed again |
+|---|---:|---:|---:|---:|---:|---:|---|
+| finish | 19.384 | 19.400 | 19.400 | 20.437 | 25.100 | 25.100 | yes |
+| interrupt | 19.098 | 19.098 | 19.098 | 20.440 | 22.643 | 22.643 | no |
+| fit | separate | 19.268 | 19.268 | 20.438 | 25.070 | 25.070 | yes |
+| fit-interrupt | separate | 19.183 | 19.183 | 20.437 | 22.642 | 22.672 | no |
+
+The two cuts reached `world/state` as user interruptions. `skills/turn/done` followed at 24.984 and 24.951 s. In the task control one `act-it-out` request at 25.600 s appeared as started at 25.630. Its four moves finished at 29.696, 32.000, 42.955 and 47.263. The same task was done at 53.667.
