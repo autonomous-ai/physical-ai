@@ -758,9 +758,9 @@ pub struct PoseAsked<'a> {
 
 impl ActRequest {
     /// What the talk is to say as a person's Update now is about to start the lamp again.
-    const UPDATES: &str = "you are being updated right now, as somebody asked for in the app. In a \
-        moment you fall silent, and soon after you are back by yourself. Tell whoever is here, so that \
-        nobody wonders where you went. With nobody here there is nobody to tell";
+    const UPDATES: &str = "that you are being updated now and will be back by yourself soon. You fall \
+        silent in a few seconds, so it has to be over by then. It is the update they need to hear of, \
+        or they wonder what happened to you. With nobody here there is nobody to tell";
 
     /// The updater's ask as the update a person's app asked for, `round`, is about to start the lamp
     /// again: a talk, whose words the talker finds. They asked for the update and not to be told of it,

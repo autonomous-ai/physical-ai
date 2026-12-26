@@ -105,8 +105,8 @@ def updates(draw):
                      "The tides follow the moon, twice a day. The waves follow the wind, and some of them cross a whole ocean. "
                      "Near the top it is bright, and full of small green things. Far below it is dark, and quite cold."},
              # Asked with nobody there, the model leaves it unsaid; the first round is that one.
-             {"when": "you are being updated right now", "first_ms": 900, "say": "[quiet]"},
-             {"when": "you are being updated right now", "again": True, "first_ms": 900,
+             {"when": "you are being updated now", "first_ms": 900, "say": "[quiet]"},
+             {"when": "you are being updated now", "again": True, "first_ms": 900,
               "say": "I'm off to update myself. Back in a moment!"},
              {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases

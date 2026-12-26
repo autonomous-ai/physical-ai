@@ -257,8 +257,14 @@ Then write only [quiet]. If it is something else, say it now, {SAY_IT}"
 /// still saying an answer, which the model is told. Told that this would come right after it, the
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
 /// #12464, 24 Dec). `since`: what the lamp said that its stream didn't know as it chose this, for
-/// its own remark ([`since_ask`]).
-pub fn talk_ask(talk: &Talk, can: bool, saying: bool, since: &Since) -> String {
+/// its own remark ([`since_ask`]). `spoken`: the language of a remark of its own ([`spoken_in`]).
+pub fn talk_ask(
+    talk: &Talk,
+    can: bool,
+    saying: bool,
+    since: &Since,
+    spoken: Option<&str>,
+) -> String {
     let what = match talk.what.trim() {
         pai_msgs::MindTalk::OFFER_TASK if !can => "that you can't get to this right now",
         what => what,
@@ -280,10 +286,16 @@ a few words and ask if you should."
             format!("\nYour agent can't take this work right now: {task}.")
         });
     }
+    let spoken = spoken
+        .filter(|_| talk.answers.is_none())
+        .map(|spoken| format!("\n{spoken}"))
+        .unwrap_or_default();
     if let Some((ago, words)) = since {
         text.push_str(&since_ask(*ago, words));
+        text.push_str(&spoken);
         return text;
     }
+    text.push_str(&spoken);
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
             text.push_str("\nIt answers what the person just said to you: \"");
@@ -299,6 +311,20 @@ If it is already in what you are saying, or is better left unsaid now, write onl
         None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
     }
     text
+}
+
+/// What the model is told of the language to say its own remark in, which answers no line: the
+/// person's last words of the lines said lately, `own`, or the language the lamp is set to, by its
+/// code. Not told it, the model spoke English to somebody it had just spoken Vietnamese with.
+fn spoken_in(own: &[crate::Own], set: &str) -> String {
+    match own.iter().rev().find(|line| line.theirs && !line.as_is) {
+        Some(_) => "Say it in the language of the person's last words to you.".to_owned(),
+        None => {
+            let name = pai_msgs::LANGUAGES.iter().find(|(code, _)| *code == set);
+            let name = name.map_or(set, |(_, name)| *name);
+            format!("Say it in {name}, the language you are set to.")
+        }
+    }
 }
 
 /// [`Since`] `chosen_us`, of the lines said lately, `own`.
@@ -844,6 +870,9 @@ impl Mind {
             let why = told.called.why;
             system.push_str(crate::who_note(&told.line, face, why, world.as_ref()));
         }
+        let senses = self.senses.clone();
+        let set = tokio::task::spawn_blocking(move || senses.place().1).await;
+        let spoken = spoken_in(&own, set.as_deref().unwrap_or("en"));
         let ring = matches!(owed, Some(Owed::Plain(_)));
         let wording = Wording {
             id: &id,
@@ -861,6 +890,7 @@ impl Mind {
                         false,
                         !saying.is_empty(),
                         &said_since(&own, talk.chosen_us),
+                        Some(&spoken),
                     )
                 }
                 _ => talk_ask(
@@ -868,6 +898,7 @@ impl Mind {
                     can,
                     !saying.is_empty(),
                     &said_since(&own, talk.chosen_us),
+                    Some(&spoken),
                 ),
             },
             plain: match owed {
