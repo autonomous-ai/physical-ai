@@ -37,7 +37,7 @@ second, each value good for 3 s.
 | `voices_recent` | 0 with no line said aloud in 60 s, 1 with one | `hearing/line` |
 | `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
 | `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (never since the voice's hello on `voice/arrival` went, #2825: no program says `voice/arrival`, and pai-world no longer reads it, 21 Dec 2026), `other` | `voice/line`, `schedule/due` |
-| `conversation_open` | A turn under way (listening, thinking or speaking, as the voice said within 3 s), the window open, or a call let out within its 15 s carry | `voice/state`, `name/heard` |
+| `conversation_open` | A turn under way (listening, thinking or speaking, as the voice said within 3 s), the window open, or a call let out within its 15 s carry | `voice/state`, `call/verdict` |
 | `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
 | `privacy` | The privacy slide: `open`, `closed`, or `unknown` when the gate hasn't said it within 1.5 s or can't read it. A lamp shut by a mute alone has its slide `open`. Never guessed open | `gate/senses` |
@@ -210,7 +210,7 @@ An ask's id comes from the time of the message that started it (`body-<at_us>`, 
 - **What was said, and how it sounded:** every line heard while the lamp is awake is said, to the lamp or not, and the final one carries `words` (from `voice/heard`) and `sound` (how long, and its loudest over the room's quiet by `ears/level`), for `pai-thought`. What gets answered isn't decided here. The lamp's own words heard back are left out (`own_echo.rs`), and words whose line was never open are a line of their own.
 - **A mute and the privacy slide stop it:** when `gate/muted` says muted, or the voice's lease (`voice/privacy`) is closed, silent for 2 s or, on a lamp whose privacy route is on, not yet said, the open line ends, the lines still waiting are said with no words, and nothing more is said until the microphones are open. Words that come later for a line from before the mute are dropped.
 - This program never reads the words. Line ids are this process's start tag and a count (`<tag>-line-<n>`), so they're new after a restart.
-- The name and the touch are read from `name/heard` and `controls/touch` (a touch with touch controls off is not a call).
+- A call by its name is `call/verdict`'s, and the touch is read from `controls/touch` (a touch with touch controls off is not a call).
 
 pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over, whether it had words and whether it was `faced`, for `faced_line`. What was said goes to `happened` alone.
 

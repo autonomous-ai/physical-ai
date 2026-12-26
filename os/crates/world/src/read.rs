@@ -27,9 +27,6 @@ pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light
 /// voice's ring worker, and not at all while it draws something else.
 pub const LIGHT_DRAWN: &str = "light/drawn";
 
-/// How sure `pai-name` is, from 0 to 1, when the lamp counts as called in `called_ms_ago` and in
-/// whom somebody talks to, before `pai-mind` has judged the line.
-const CALLED_BY_NAME: f32 = 0.9;
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
 
@@ -398,9 +395,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .map(|v| world.presence(&v, at)),
         Input::NameHeard => message.parse::<NameHeard>().map(|v| {
             world.signals.name(&v, at);
-            if !v.rising && v.score >= CALLED_BY_NAME {
-                world.name_heard(at);
-            }
         }),
         Input::VoiceState => message
             .parse::<VoiceState>()

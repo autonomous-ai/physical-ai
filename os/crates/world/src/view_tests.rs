@@ -2502,17 +2502,20 @@ fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
     }
     for n in 0..2 {
         let at = T0 + 40 * S + n * 5 * S;
-        run.feed(
-            Input::NameHeard,
-            "name",
-            at,
-            json!({"score": 0.9, "ago_ms": 400}),
-        );
+        let call = called_by_name(&format!("call-{n}"), at);
+        run.feed(Input::Verdict, "call", at, call.clone());
+        run.feed(Input::Verdict, "call", at, call);
         run.world.view(at, false);
         let kinds = run.kinds();
         let steps: Vec<_> = kinds.iter().filter(|kind| kind.starts_a_step()).collect();
         assert_eq!(steps, [&WorldEventKind::Called], "call {n}: {kinds:?}");
     }
+}
+
+/// What `pai-mind` says at once of a line that calls the lamp by its name.
+fn called_by_name(line: &str, at_us: u64) -> Value {
+    json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": at_us,
+        "settled": false, "kind": "start"})
 }
 
 /// A line said by someone turned to the lamp, as the line itself says it, is one event, its id the
@@ -4785,12 +4788,7 @@ fn the_room_is_in_the_list_and_the_list_is_bounded() {
     let mut run = Replay::new();
     run.world.happened_after(800);
     run.world.view(T0, false);
-    run.feed(
-        Input::NameHeard,
-        "name",
-        T0,
-        json!({"score": 0.9, "ago_ms": 400}),
-    );
+    run.feed(Input::Verdict, "call", T0, called_by_name("l-0", T0));
     run.feed(
         Input::HearingTurn,
         "voice",
@@ -4944,15 +4942,20 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     }
     run.feed(Input::Camera, "gate", T0 + 3 * MS, json!({"open": true}));
 
-    assert_eq!(run.world.called_at, None, "62 of 100");
     run.feed(
         Input::NameHeard,
         "name",
         T0 + 90 * MS,
         name(0.9, 130, false),
     );
-    let called = run.world.called_at;
-    assert_eq!(called, Some(T0 + 90 * MS), "its name");
+    assert_eq!(run.world.called_at, None, "that is the mind's to say");
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 91 * MS,
+        called_by_name("l-2", T0),
+    );
+    assert_eq!(run.world.called_at, Some(T0 + 91 * MS));
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
     let name = later.name.unwrap();
     assert_eq!((name.sure_percent, name.rising), (90, false));

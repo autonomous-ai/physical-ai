@@ -40,10 +40,10 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 use std::collections::VecDeque;
 
 use pai_msgs::{
-    AgentState, CallVerdict, Faces, FacesAged, GateSenses, HearingLine, HumanFamiliar, LineBy,
-    LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence, SaidLine, ScheduleDue,
-    SlideState, SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, Voice, VoiceMute,
-    VoicePlayout, VoiceState, WorldState,
+    AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
+    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
+    SaidLine, ScheduleDue, SlideState, SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus,
+    Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -107,6 +107,8 @@ pub struct World {
     words_end_at: Option<u64>,
     words_kind: Option<SpokeKind>,
     called_at: Option<u64>,
+    /// The line that called it by its name last.
+    called_line: Option<String>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
     /// The lines said aloud that nobody has judged yet.
@@ -190,9 +192,20 @@ impl World {
         self.grown.presence(presence.someone, nobody_since, at_us);
     }
 
-    /// pai-name heard its name: the call a line may be let out on, and
-    /// the start of its 15 s carry. Each is news, also in a conversation.
-    pub fn name_heard(&mut self, at_us: u64) {
+    /// A line called it by its name, as `pai-mind` says (`call/verdict`): the call a line may be let
+    /// out on, and the start of its 15 s carry. Each is news, also in a conversation, and one that
+    /// is said again none.
+    fn called(&mut self, verdict: &CallVerdict, at_us: u64) {
+        let by_name = verdict.kind == Some(CallKind::Start)
+            && verdict.called.open
+            && verdict.called.why == Some(CalledWhy::Name);
+        if by_name && self.called_line.as_ref() != Some(&verdict.line) {
+            self.called_line = Some(verdict.line.clone());
+            self.name_heard(at_us);
+        }
+    }
+
+    fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
         self.grown.called(at_us);
     }
