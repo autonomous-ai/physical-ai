@@ -2979,11 +2979,13 @@ def rank_of(request):
 
 
 def spans(messages, who):
-    """(start_us, end_us, ask, went) of each `robot/outcome` of `who`, from its start (`at_us` less `took_ms`)."""
-    out = []
+    """(start_us, end_us, ask, went) of each `robot/outcome` of `who`, from when it began: `act/progress` says it, for
+    `took_ms` holds the wait for its turn too. One that never said so goes by `at_us` less `took_ms`."""
+    out, began_at = [], {m.payload.get("id"): m.at_us for m in on(messages, "act/progress") if m.payload.get("status") == "started"}
     for m in on(messages, "robot/outcome"):
         if m.payload.get("who") == who and m.payload.get("outcome") in ("did", "cut"):
-            out.append((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, m.payload.get("ask"), m.payload.get("outcome")))
+            start = began_at.get(m.payload.get("ask"), m.at_us - int(m.payload.get("took_ms") or 0) * 1000)
+            out.append((start, m.at_us, m.payload.get("ask"), m.payload.get("outcome")))
     return sorted(out)
 
 

@@ -1294,8 +1294,10 @@ def first_minute_test():
     expect("thought-nonstop: a last message on a clock 30 s ahead is not a gap", late.run("thought-nonstop"), 0, "PASS nonstop")
     expect("thought-nonstop: no light at all fails", nonstop_scene(light=False).run("thought-nonstop"), 1, "FAIL light-reached")
 
-    def rank_scene(turn_at=5.3, nod_at=6.6, nod_went="did", breath_went="cut", overlap=False, no_attention=False):
-        """He arrives at 5 s; attention asks the turn, the stream asks a nod, breathing runs from 3 s."""
+    def rank_scene(turn_at=5.3, nod_at=6.6, nod_went="did", breath_went="cut", overlap=False, no_attention=False,
+                   nod_waited=False):
+        """He arrives at 5 s; attention asks the turn, the stream asks a nod, breathing runs from 3 s. `nod_waited`: the nod's
+        `took_ms` holds its wait for the turn too, and `act/progress` says when it began."""
         r = Recording().world(1.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         def req(at, ident, frm, what):
@@ -1310,7 +1312,9 @@ def first_minute_test():
         if not no_attention:
             r.outcome(turn_at + 0.8, "a1-1", "a1", who="body", what="move.look_at_face", took_ms=800)
         start = (turn_at + 0.4) if overlap else nod_at
-        r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
+        if nod_waited:
+            r.add(start, "act/progress", {"id": "s1-1", "status": "started", "kind": "move", "what": "move.nod", "at_us": int(start * S)})
+        r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=1300 if nod_waited else 600)
         r.world(20.0)
         return r.run("act-rank")
     def turns_scene(glance="waits", glance_given=7.2, look_cut_by=None, lean_went="cut", rest_turn="passed", rest_why="before_ended"):
@@ -1585,6 +1589,8 @@ def first_minute_test():
     expect("sleep-wake-name: no stretch while it answers, passes", rouse_rec("sleep-wake-name", stretch_s=None), 0, "PASS no-stretch")
     expect("sleep-wake-name: a stretch while it answers fails", rouse_rec("sleep-wake-name", stretch_s=1.0), 1, "FAIL no-stretch")
     expect("act-rank: the turn first, the breath cut, the nod after, passes", rank_scene(), 0, "PASS rank-holds")
+    expect("act-rank: a nod whose took_ms holds its wait, and began after the turn, passes", rank_scene(nod_waited=True), 0, "PASS one-at-a-time")
+    expect("act-rank: a nod that says it began in the turn fails", rank_scene(nod_waited=True, overlap=True), 1, "FAIL one-at-a-time")
     expect("act-rank: the nod running on through the turn fails", rank_scene(overlap=True), 1, "FAIL one-at-a-time")
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")
     expect("act-rank: no turn asked doesn't make the case", rank_scene(no_attention=True), 1, "FAIL collide")

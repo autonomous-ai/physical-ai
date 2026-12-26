@@ -10,7 +10,7 @@ does, step by step). A run:
     (without them the stand-ins' doors name no caller: the mind's asks of the tasks stand-in time out, scene 11), and puts the
     built-in skills beside them. `--no-build` takes the programs already built, and still refuses a build
     that isn't a sim-paths one;
- 2. makes one folder for this run under `--root` (default `~/.lampsim`, private) and makes the scene's
+ 2. makes one folder for this run under `--root` (default `~/.p`, private) and makes the scene's
     clock in it, at the scene's own hour of the day;
  3. starts the lamp (`pai-sim run`) on two ports it found free, never fixed ones (other runs and other
     builders' lamps hold 7731 and 8765 on a shared computer), then the recorder on the lamp's own bus;
@@ -477,10 +477,11 @@ SCENES = {
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
-# A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
-# caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
-# ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
-LONGEST_FOLDER = 39
+# A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
+# the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
+# ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
+LONGEST_SOCKET = "/bus/tasks/remote_default_clear/reply/subs/rpc.4194304.0123456789abcdef.sock"
+LONGEST_FOLDER = 103 - len(LONGEST_SOCKET)
 
 
 class Failed(Exception):
@@ -630,8 +631,8 @@ def make_folder(root, scene):
             folder = f"{base}-{number}"
     if len(folder) > LONGEST_FOLDER:
         os.rmdir(folder)
-        raise Failed(f"{folder} is too long for the mind's socket (keep it under {LONGEST_FOLDER} bytes): "
-                     "give a shorter --root")
+        raise Failed(f"{folder} is too long for the lamp's sockets (at most {LONGEST_FOLDER} bytes): "
+                     "give a shorter --root, as ~/.p or /tmp/p")
     with open(os.path.join(folder, "scene"), "w") as out:
         out.write(scene + "\n")
     return folder
@@ -868,7 +869,7 @@ def play_gone(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("scene", choices=sorted(GONE))
     parser.add_argument("--seed", default="1")
-    parser.add_argument("--root", default="~/.lampsim")
+    parser.add_argument("--root", default="~/.p")
     parser.add_argument("--bin", default=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(OS, "target"), "release"))
     parser.add_argument("--no-build", action="store_true")
     arguments = parser.parse_args(argv)
@@ -889,7 +890,7 @@ def main(argv):
         return play_gone(argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("scene", choices=sorted(SCENES))
-    parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
+    parser.add_argument("--root", default="~/.p", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
