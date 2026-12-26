@@ -6526,7 +6526,7 @@ async fn muted_as_it_begins_the_lamps_own_job_is_done_once_it_is_open() {
     }
     // Muted, and open again.
     for open in [true, false, true] {
-        room.judged.keep_senses(&senses(open));
+        room.judged.keep_may_say(&may_say(open));
     }
     for _ in 0..300 {
         mind.due_yours(&yours_due(1), &on);
@@ -13442,11 +13442,15 @@ async fn a_programs_help_is_told_as_its_own_words() {
     );
 }
 
-/// The gate's word on the senses.
-fn senses(open: bool) -> pai_msgs::GateSenses {
-    pai_msgs::GateSenses {
-        open,
-        why: (!open).then(|| "muted".into()),
+/// The gate's word on what may be said, of a person who mutes the lamp now, or doesn't.
+fn may_say(open: bool) -> pai_msgs::GateMaySay {
+    use pai_msgs::{GateMaySay, MaySay};
+    match open {
+        true => GateMaySay::of(MaySay::All),
+        false => GateMaySay {
+            may: MaySay::Nothing,
+            ends_before_us: Some(crate::clock::now_us()),
+        },
     }
 }
 
@@ -13461,7 +13465,7 @@ async fn a_mute_ends_the_answers_to_all_that_was_heard_before_it() {
             .calling("remember", keep),
     ];
     let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-    room.judged.keep_senses(&senses(true));
+    room.judged.keep_may_say(&may_say(true));
     let mut louder = said_ago("h-1.2-3", "a bit louder", 1);
     louder.was = Some(LineWas {
         ended_us: Some(crate::clock::now_us() + 5_000_000),
@@ -13469,7 +13473,7 @@ async fn a_mute_ends_the_answers_to_all_that_was_heard_before_it() {
     });
     let muting = async {
         asked_times(&model, 1).await;
-        room.judged.keep_senses(&senses(false));
+        room.judged.keep_may_say(&may_say(false));
     };
     tokio::join!(mind.hear_aloud(louder), muting);
     assert!(stage.said.lock().unwrap().is_empty());
@@ -13717,20 +13721,21 @@ async fn a_good_night_that_made_room_is_said_to_its_end_before_it_sleeps() {
     assert!(muted());
 }
 
-/// Only going shut ends anything: a gate shut from the start, or one that says it again each second,
-/// ends nothing that was asked since.
+/// Only a person who asks for quiet ends anything, and once, however often the gate says it. Where nobody
+/// asked, by a fault or as the gate begins again, no answer ends.
 #[test]
-fn the_senses_shut_once_however_often_it_is_said() {
+fn only_a_person_who_asks_for_quiet_ends_an_answer() {
+    use pai_msgs::{GateMaySay, MaySay};
     let calls = crate::held::Calls::default();
-    calls.keep_senses(&senses(false));
-    assert_eq!(calls.shut_us(), 0);
-    calls.keep_senses(&senses(true));
-    calls.keep_senses(&senses(false));
-    let shut_us = calls.shut_us();
-    assert!(shut_us > 0);
-    std::thread::sleep(Duration::from_millis(2));
-    calls.keep_senses(&senses(false));
-    assert_eq!(calls.shut_us(), shut_us);
+    for may in [MaySay::All, MaySay::Set, MaySay::Nothing] {
+        calls.keep_may_say(&GateMaySay::of(may));
+        assert_eq!(calls.shut_us(), 0, "{may:?}");
+    }
+    let muted = may_say(false);
+    for may in [&muted, &muted, &may_say(true)] {
+        calls.keep_may_say(may);
+        assert_eq!(Some(calls.shut_us()), muted.ends_before_us);
+    }
 }
 
 /// A stop's verdict comes after the stop, and one heard before its line had begun is told again with
@@ -14817,21 +14822,21 @@ async fn words_of_need_from_somebody_nobody_saw_leave_nobody_known_to_be_in_need
 /// seconds later that it is still here.
 #[tokio::test]
 async fn a_mute_that_cuts_the_answer_to_such_words_keeps_the_lamp_quiet() {
-    use pai_msgs::GateSenses;
+    use pai_msgs::GateMaySay;
     let slow = Turn::says(&["I'm here. ", "Tell me more. ", "I'm listening."])
         .every(Duration::from_millis(700));
     let turns = vec![slow, Turn::says(&["Still here."])];
     let mut lamp = OnABus::new(says_all(), turns).await;
     let mut gate = (lamp.bus)
-        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
         .unwrap();
-    gate.publish_json(pai_bus::monotonic_us(), &senses(true))
+    gate.publish_json(pai_bus::monotonic_us(), &may_say(true))
         .unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
     lamp.asked(1).await;
     tokio::time::sleep(Duration::from_millis(900)).await;
-    gate.publish_json(pai_bus::monotonic_us(), &senses(false))
+    gate.publish_json(pai_bus::monotonic_us(), &may_say(false))
         .unwrap();
     let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
     tokio::time::sleep(wait + Duration::from_secs(2)).await;

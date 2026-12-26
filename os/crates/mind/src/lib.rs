@@ -1042,7 +1042,7 @@ pub trait Senses: Send + Sync + 'static {
     fn stopped_us(&self) -> u64 {
         0
     }
-    /// When the senses last shut, by a person's mute or the slide ([`held::Calls::shut_us`]): 0 by
+    /// When a person last asked for quiet, by a mute, the slide or sleep ([`held::Calls::shut_us`]): 0 by
     /// default.
     fn shut_us(&self) -> u64 {
         0
