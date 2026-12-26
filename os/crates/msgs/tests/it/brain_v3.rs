@@ -792,13 +792,12 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
         ..settled.clone()
     };
     assert_eq!((settled.check(), computers.check()), (Ok(()), Ok(())));
-    for bad in [CallVerdict {
+    let nobodys = CallVerdict {
         line: String::new(),
         kind: Some(CallKind::Stop),
         ..settled
-    }] {
-        assert!(bad.check().is_err(), "{bad:?}");
-    }
+    };
+    assert!(nobodys.check().is_err());
     let mut no_line = verdict();
     no_line.as_object_mut().unwrap().remove("line");
     let no_line: CallVerdict = serde_json::from_value(no_line).unwrap();
