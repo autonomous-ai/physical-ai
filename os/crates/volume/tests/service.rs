@@ -1259,18 +1259,20 @@ fn what_the_person_left_is_set_back_when_the_control_comes_unless_they_said_othe
 }
 
 /// The volume asked as one of the lamp's settings (contract 0.167): told as it is now, and whether
-/// it was so already. A setting that isn't the volume, and a value it doesn't take, change nothing.
+/// it was so already or what it was. A setting that isn't the volume, and a value it doesn't take, change nothing.
 #[test]
 fn the_volume_as_a_setting_is_told_as_it_is_now() {
     let running = Running::start(true, 40);
     let set =
         |name: &str, value: &str| running.ask("set_setting", json!({"name": name, "value": value}));
-    let now = |value: u8| json!({"name": "volume", "value": value});
+    let now = |value: u8, was: u8| json!({"name": "volume", "value": value, "was": was});
     assert_eq!(set("volume", "40")["result"]["value"], 40);
     let again = set("volume", "40");
     assert_eq!(again["result"]["already"], true, "{again}");
-    assert_eq!(set("volume", "mute")["result"], now(0));
-    assert_eq!(set("volume", "unmute")["result"], now(40));
+    assert_eq!(set("volume", "mute")["result"], now(0, 40));
+    assert_eq!(set("volume", "unmute")["result"], now(40, 0));
+    assert_eq!(set("volume", "71")["result"], now(71, 40));
+    assert_eq!(set("volume", "40")["result"], now(40, 71));
     for (name, value) in [("volume", "101"), ("usage_reports", "off")] {
         assert_eq!(set(name, value)["ok"], false, "{name} {value}");
     }

@@ -3872,7 +3872,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&apps_dir);
     }
 
-    /// #7415 piece 3b-2b: a trigger the voice holds is offered to an app only
+    /// #7415 piece 3b-2b: a trigger the mind tells is offered to an app only
     /// when apps are on, the app is running and its manifest has those exact
     /// words; the app's `app.took` within 3 s, once, is told to the voice.
     #[test]
@@ -3930,7 +3930,7 @@ mod tests {
         assert_eq!(event["ev"], "app.trigger");
         assert_eq!(event["turn"], "7");
         assert_eq!(event["trigger"], "start english practice");
-        // The app takes it: told to the voice once, a second took is not.
+        // The app takes it: told once, a second took is not.
         let t0 = std::time::Instant::now();
         let took = |turn: &str, at: u64| {
             let apps_dir = shared.apps_dir.lock().unwrap().clone();
@@ -4075,7 +4075,7 @@ mod tests {
     }
 
     /// #7415 piece 3b-2b on a real bus: the running app's triggers are said on
-    /// `apps/triggers`, the voice's `apps/trigger` reaches the app as
+    /// `apps/triggers`, the mind's `apps/trigger` reaches the app as
     /// `app.trigger`, and a turn the app took is said on `apps/took`.
     #[test]
     fn the_bus_side_says_the_triggers_offers_one_and_tells_a_took() {
