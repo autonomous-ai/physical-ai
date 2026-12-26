@@ -9801,7 +9801,7 @@ async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
 }
 
 /// What the story made room for may be the lamp's own to say, "I'm being updated": its words are found
-/// and said while the story waits, which a remark isn't while an answer is said (contract 0.314).
+/// and said while the story waits, which a remark isn't while an answer is said (contract 0.317).
 #[tokio::test]
 async fn a_part_of_the_lamp_says_its_own_in_the_room_a_story_made() {
     let own = Turn::says(&["I'm being updated, back soon."]);
