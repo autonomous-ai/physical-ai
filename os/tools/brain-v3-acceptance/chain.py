@@ -38,7 +38,7 @@ PAUSES = {"wait", "wait a moment", "hold on", "one moment", "pause"}
 
 # Which program says a topic, by the design: the name it signs with. The one mind signs as `mind` and as `call`.
 SAYS = {
-    "name/heard": {"name"}, "stop/heard": {"stop"}, "hearing/line": {"hear"}, "hearing/turn": {"hear"},
+    "name/heard": {"name"}, "stop/heard": {"stop"}, "hearing/line": {"hear"}, "hearing/turn": {"hear"}, "hearing/heard": {"hear"}, "stop/settled": {"mind", "call"},
     "call/verdict": {"call", "mind"}, "mind/decision": {"mind"}, "thought/step": {"thought"}, "gate/hold": {"gate"},
     "act/turns": {"act"}, "voice/line": {"speak"}, "voice/state": {"speak"}, "world/state": {"lamp_world"},
     "act/request light": {"expression"}, "act/request look": {"attention"}, "act/request stop": {"gate"}, "act/request thought": {"thought"},
@@ -60,6 +60,8 @@ FLOWS = {
         ("no move goes on or begins", "act/progress"),
         ("nothing is said again until somebody speaks", "voice/state"),
         ("the world knows what was cut", "act/progress, world/state"),
+        ("the ears tell that they are past the word", "hearing/heard"),
+        ("what the word was is settled, and its hold ends by that alone", "stop/settled, gate/hold"),
     ]),
     11: ("A reflex: a hand on its head stops its words", [
         ("the hand is told as it comes", "controls/touch"),
@@ -458,11 +460,32 @@ def stops(bus, case):
              else (WRONG, "only by its words" if case.get("word") else "not heard") if not heard
              else (UNSEEN, "whether anybody said it isn't known") if case.get("guessed") else by_whom(heard[:1], "stop/heard")]
     if case.get("nobody") or not heard and not case.get("word"):
-        return steps + [(NOTHING, "nothing to stop for")] * 6
+        return steps + [(NOTHING, "nothing to stop for")] * 8
     hold = bus.on("gate/hold", at, at + S, lambda b: b.get("scopes"))
     whole = [m for m in hold if "all" in m.body["scopes"] or ({"speak"} if case.get("word") == "pause" else {"speak", "move"}) <= set(m.body["scopes"])]
     steps.append(by_whom(whole[:1], "gate/hold") if whole else (WRONG, "never within a second"))
-    return steps + goes_still(bus, at, case["until"])
+    return steps + goes_still(bus, at, case["until"]) + settles(bus, heard, case["until"])
+
+
+def settles(bus, heard, until):
+    """How the hold of a stop word ends (contract 0.338): never by a clock."""
+    if not heard:
+        return [(NOTHING, "no sound of it to settle")] * 2
+    word = heard[-1].body.get("word_us") or heard[-1].at_us
+    past = bus.on("hearing/heard", heard[0].at_us, until, lambda b: (b.get("until_us") or 0) >= word)
+    known = bus.on("stop/settled", heard[0].at_us, until, lambda b: (b.get("until_us") or 0) >= word)
+    maybe = bus.on("gate/hold", heard[0].at_us - S // 10, until, lambda b: b.get("why") == "maybe_stop")
+    free = bus.on("gate/hold", maybe[-1].at_us, until, lambda b: b.get("why") != "maybe_stop") if maybe else []
+    steps = [by_whom(past[:1], "hearing/heard") if past else (WRONG, "never")]
+    if not known:
+        steps.append((WRONG, "never settled"))
+    elif free and free[0].at_us < known[0].at_us and not free[0].body.get("scopes"):
+        steps.append((WRONG, "let go before it was settled"))
+    elif maybe and (not free or free[0].at_us > known[0].at_us + S):
+        steps.append((WRONG, "held on after it"))
+    else:
+        steps.append(by_whom(known[:1], "stop/settled"))
+    return steps
 
 
 def on_the_head(body):

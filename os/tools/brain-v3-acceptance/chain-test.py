@@ -43,13 +43,16 @@ STOP = [
     (8, "voice/state", "speak", {"state": "speaking"}),
     (10, "stop/heard", "stop", {"score": .95}),
     (10, "gate/hold", "gate", {"scopes": ["move", "speak"], "why": "maybe_stop"}),
+    (10.2, "hearing/heard", "hear", {"until_us": 10 * S}),
+    (10.4, "stop/settled", "mind", {"until_us": 10 * S}),
+    (10.5, "gate/hold", "gate", {"scopes": ["all"], "why": "stop"}),
     end(10.1, "speak", "d2-s1", "stopped", by="person", cause="d2"),
     (10.1, "voice/state", "speak", {"state": "resting"}),
     world(10.3, "d2-s1"),
     world(30, "d2-s1"),
 ]
 # A hand on the head while it speaks: the same as a "stop" but for how it came.
-TAP = [m for m in STOP if m[1] not in ("stop/heard", "gate/hold")] + [
+TAP = [m for m in STOP if m[1] not in ("stop/heard", "gate/hold", "hearing/heard", "stop/settled")] + [
     (10.05, "controls/touch", "controls", {"source": "head", "gesture": "touch", "contact_id": 7, "began_us": 10 * S}),
     (10.3, "controls/touch", "controls", {"source": "head", "gesture": "tap", "contact_id": 7, "began_us": 10 * S}),
     (10.06, "act/request", "gate", {"id": "touch-1", "from": "gate", "action": {"kind": "stop", "what": "touch"}}),
@@ -179,6 +182,12 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(without(STOP, "gate/hold") + [(1, "gate/hold", "gate", {"scopes": []})]), "the gate holds the lamp still")
         nobody = [(at, topic, by, {key: value for key, value in body.items() if key != "by"}) for at, topic, by, body in STOP]
         self.breaks(1, stopped(nobody), "the cut words have one end, by a person")
+        # How its hold ends: by what is known, never by a clock.
+        settled = "what the word was is settled, and its hold ends by that alone"
+        self.breaks(1, stopped(but(STOP, "hearing/heard", until_us=9 * S)), "the ears tell that they are past the word")
+        self.breaks(1, stopped(but(STOP, "stop/settled", until_us=9 * S)), settled)
+        self.breaks(1, stopped(STOP + [(10.3, "gate/hold", "gate", {"scopes": []})]), settled)
+        self.breaks(1, stopped([(12, *m[1:]) if m[1] == "gate/hold" and m[3]["why"] == "stop" else m for m in STOP]), settled)
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
 
