@@ -788,14 +788,18 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
             .unwrap()
         };
         world.hearing_turn(&turn("speaking", now - 10 * S), now - 10 * S);
-        hears.publish_json(now, &turn("ended", now)).unwrap();
+        // Said until it is heard: a publisher finds a new subscriber only after a moment.
+        let mut ends = || {
+            hears.publish_json(now, &turn("ended", now)).unwrap();
+            thinks.alive().unwrap();
+        };
+        until(&mut world, &mut ears, &mut ends, |now| {
+            now.conversation_open
+        });
         let mut both = || {
             hears.alive().unwrap();
             thinks.alive().unwrap();
         };
-        until(&mut world, &mut ears, &mut both, |now| {
-            now.conversation_open
-        });
         if hears_again {
             drop(hears);
             let mut again = hearing();
@@ -806,8 +810,11 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
         // Its words are there, and wait for the mind: another hearing is nothing to them.
         let words = serde_json::json!({"line": line, "final": true, "called": {"open": false},
             "start_us": 1, "words": "and then"});
-        lines.publish_json(now, &words).unwrap();
-        until(&mut world, &mut ears, &mut both, |now| {
+        let mut says = || {
+            lines.publish_json(now, &words).unwrap();
+            both();
+        };
+        until(&mut world, &mut ears, &mut says, |now| {
             now.voices_recent == 1
         });
         drop(hears);
