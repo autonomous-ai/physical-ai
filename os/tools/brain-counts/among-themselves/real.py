@@ -1,7 +1,7 @@
 """What did the judge know of each line of a real run that nobody called the lamp in, and what did it lack? Runs where the recording is; no word anybody said is printed.
 
     python3 real.py RUNDIR|FILE.jsonl … [--journal FILE]                    the facts, the lines it took beside those it left alone
-    python3 real.py RUNDIR … --url … --key-file … [--meant]                 the same lines asked again, with each missing fact beside them
+    python3 real.py RUNDIR … --url … --key-file … [--meant] [--ways today] [--wording FILE]    the same lines asked again, with each missing fact beside them
 
 A row is {"at": ms, "t": topic, "b": body}, or the recorder's {"header": {"topic", …}, "payload": …}. Needed: call/verdict, hearing/line, world/state.
 In a list of people among themselves every line taken is wrong; with --meant every line was for the lamp, and one left alone is lost.
@@ -152,7 +152,7 @@ def words_in(path):
 
 def main():
     p = loop.options(__doc__)
-    p.add_argument("runs", nargs="+"); p.add_argument("--journal"); p.add_argument("--meant", action="store_true")
+    p.add_argument("runs", nargs="+"); p.add_argument("--journal"); p.add_argument("--meant", action="store_true"); p.add_argument("--ways", default=",".join(WAYS))
     a = p.parse_args()
     words_of, lines = words_in(a.journal), [one for run in a.runs for one in lines_of(rows_of(run))]
     took = lambda verdict: bool(verdict["called"].get("open"))
@@ -169,11 +169,12 @@ def main():
         return
     judge = loop.judge_of(p, a)
     asked = [one for one in lines if one[0].get("score") is None and not one[0].get("stop_sound")]
-    jobs = [(way, one) for way in WAYS for one in asked]
+    ways = a.ways.split(",")
+    jobs = [(way, one) for way in ways for one in asked]
     with concurrent.futures.ThreadPoolExecutor(a.at_once) as pool:
         said_to = list(pool.map(lambda job: judge(told_text(job[0], *job[1], words_of)), jobs))
     print(f"{len(asked)} of {len(lines)} lines; the lamp itself took {sum(took(one[0]) for one in asked)}.\n\n| way | {'left alone, so lost' if a.meant else 'taken for the lamp, wrongly'} | no answer |\n|---|---:|---:|")
-    for way in WAYS:
+    for way in ways:
         words = [word for (its, _), word in zip(jobs, said_to) if its == way]
         known = [word for word in words if word != "no answer"]
         print(f"| `{way}` | {sum((word == 'lamp') != a.meant for word in known)} of {len(known)} | {len(words) - len(known)} |")

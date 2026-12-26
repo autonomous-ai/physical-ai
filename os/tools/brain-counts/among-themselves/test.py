@@ -1,5 +1,7 @@
 """python3 test.py: both counts against rows made by hand, with no model."""
-import before, loop, real, short, then
+import glob
+
+import before, loop, real, short, then, wordings
 
 
 def verdict(at, line, why=None):
@@ -53,4 +55,13 @@ assert then.before_its_words(rows) == (2, 1), then.before_its_words(rows)
 _, _, start, lines = list(loop.plays())[0]
 found = then.pairs(lambda text: "person" if "Right after that" in text else "lamp", "then")((start, lines))
 assert [word for _, word in found] == ["person"] * 4 + ["lamp"], found
+# Every wording has the two sentences the program changes, and none of the lines it is tried on.
+tried = [line for lines in wordings.FOLLOW.values() for *_, line in lines] + [line for _, _, _, lines in loop.plays() for _, line, _ in lines]
+files = glob.glob("wordings/*.md")
+assert len(files) == 4
+for path in files:
+    text = loop.question(path)
+    assert "or whether anybody said it at all." in text and "or nobody when no person said it." in text, path
+    assert not [line for line in tried if len(line.split()) > 2 and line.strip(".?!").lower() in text.lower()], path
+assert wordings.follow(None, None, "Hm?", True).startswith("In view: nobody.\nSaid before, oldest first:\n- nothing")
 print("ok")

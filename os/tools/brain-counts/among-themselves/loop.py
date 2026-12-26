@@ -24,8 +24,9 @@ WAYS = ("today", "why", "since", "to", "why_to")
 VOICE_FROM_S = 1.5
 
 
-def question():
-    text = open(os.path.join(HERE, "../../../crates/mind/src/for_me.md")).read().rstrip()
+def question(path=None):
+    """The product's own, or another wording of it, which has to have the two sentences the program changes."""
+    text = open(path or os.path.join(HERE, "../../../crates/mind/src/for_me.md")).read().rstrip()
     code = open(os.path.join(HERE, "../../../crates/mind/src/for_me.rs")).read()
     # As `ask_of` changes it once the ears have said how sure they are, taken from the program itself.
     block = code[code.index("const OR_NOBODY"):]
@@ -120,13 +121,13 @@ def plays():
 def options(doc):
     p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url"); p.add_argument("--key-file"); p.add_argument("--model", default="qwen/qwen4-35b-a3b"); p.add_argument("--at-once", type=int, default=4)
-    p.add_argument("--judge", choices=("yes", "no")); p.add_argument("--show", action="store_true")
+    p.add_argument("--judge", choices=("yes", "no")); p.add_argument("--wording", help="a file with another wording of the question"); p.add_argument("--show", action="store_true")
     return p
 
 
-def judge_of(p, a):
+def judge_of(p, a, wording=None):
     """Who says whom a line was said to: the model, or with --judge always the same word."""
-    asked = question()
+    asked = question(wording or a.wording)
     if a.judge:
         def judge(text):
             return "lamp" if a.judge == "yes" else "person"
@@ -134,8 +135,9 @@ def judge_of(p, a):
         key = open(a.key_file).read().strip()
 
         def judge(text):
-            body = {"model": a.model, "messages": [{"role": "system", "content": asked}, {"role": "user", "content": text}], "temperature": 0, "max_tokens": 8,
-                    "chat_template_kwargs": {"enable_thinking": False}}
+            body = {"model": a.model, "messages": [{"role": "system", "content": asked}, {"role": "user", "content": text}], "temperature": 0, "max_tokens": 8}
+            # Each is told in its own way not to think first, as `pai-mind` tells it (`model.rs`).
+            body |= {"thinking": {"type": "disabled"}} if "deepseek" in a.model else {"chat_template_kwargs": {"enable_thinking": False}}
             request = urllib.request.Request(a.url, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + key})
             for turn in range(3):
                 try:
