@@ -59,11 +59,8 @@ và `"$sim" hear "good night lamp" ~/.lampsim/native` để mô phỏng lời n�
 
 ## Giọng nói và chẩn đoán
 
-- [Báo cáo đám mây](../cloud.md). `voice_turn_ms` đo thời gian từ lúc xác định
-  người dùng đã nói xong đến âm thanh đầu tiên của câu trả lời. Giá trị tương ứng
-  với `after_decision_ms` trong `answer_first_audio`. Không tính lời đèn tự nói.
-  `pai-voice` khởi động không có bộ phát `voice/turn_time`. Chỉ đặt biến môi trường
-  không bật được bộ đếm. Xem [định dạng bộ đếm](report-counters_vi.md).
+- [Báo cáo đám mây](../cloud.md). Thời gian trả lời không còn được gửi về nhà
+  (26/12). Xem [định dạng bộ đếm](report-counters_vi.md).
 - [Theo dõi nhiệt độ](../health.md). Ví dụ ở 96 °C, ba tiến trình bận nhất là
   `pai-eyes` 44%, `pai-voice` 20% và `pai-turn-end` 14% tính theo một lõi.
   Cảnh báo bắt đầu từ 95 °C và hết khi giảm xuống dưới 92 °C. Giới hạn tốc độ
