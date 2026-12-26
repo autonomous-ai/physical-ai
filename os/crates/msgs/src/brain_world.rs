@@ -209,7 +209,7 @@ pub struct WorldSelf {
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
-    /// Since when the lamp's own account has been signed out (`account/state`, contract 0.341): nothing
+    /// Since when the lamp's own account has been signed out (`account/state`, contract 0.343): nothing
     /// that goes over it works, its models among it. Absent while it is signed in, and when nobody says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signed_out_since_us: Option<u64>,
@@ -596,7 +596,7 @@ impl WorldView {
     pub const TASKS: &str = "self.tasks";
     /// How far signing a person's computer in has come (contract 0.235).
     pub const SIGN_IN: &str = "self.sign_in";
-    /// That the lamp's account is signed out (contract 0.341).
+    /// That the lamp's account is signed out (contract 0.343).
     pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever

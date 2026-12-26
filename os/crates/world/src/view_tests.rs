@@ -5645,7 +5645,7 @@ fn how_far_a_sign_in_is_stands_in_the_view_and_no_skill_is_given_it() {
     assert_eq!(held(&mut run, T0 + 61 * S), None);
 }
 
-/// `self.signed_out_since_us` (contract 0.341): one time through a spell, gone when somebody signs in
+/// `self.signed_out_since_us` (contract 0.343): one time through a spell, gone when somebody signs in
 /// again or nobody says it any more, and given to no skill.
 #[test]
 fn that_its_account_is_signed_out_is_told_with_since_when() {

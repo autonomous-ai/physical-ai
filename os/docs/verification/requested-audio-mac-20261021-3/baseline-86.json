@@ -943,7 +943,7 @@
       "log_sha256": "f08eb147b26253f2daf738361db4cf4dccbc4e812524d71bb8be5d4bebf5f649",
       "package": "lamp-voice",
       "result": "passed",
-      "seconds": 0.341403,
+      "seconds": 0.343403,
       "source_definitions": [
         {
           "file_sha256": "13bee3dc2e08bd4dbb9459fe5205f225a2b72b359727e18ce9fdcbfad31c4f2c",
