@@ -521,13 +521,16 @@ pub(crate) fn since_note(since: &[&crate::Own]) -> String {
                 let words: String = text.trim().chars().take(crate::OWN_CHARS).collect();
                 words.replace('"', "'").replace(['\n', '\r'], " ")
             };
-            let said = crate::held::you_said(&short(&line.text), &short(&line.unheard), line.cut);
+            // Not what they missed of it: with the answer read there, it took it as told and left them
+            // without one, 19 times of 24 (core-loop-m2, 26 Dec).
+            let said = crate::held::you_said(&short(&line.text), "", line.cut);
             format!("\n- {}, {said}", crate::ago(line.ago))
         })
         .collect();
     format!(
         "\nWhat you have said since they asked:{said}\nIf that was the answer already, and what \
-         you found says the same, they have it: write only [quiet]."
+         you found says the same, they have it: write only [quiet]. If you were cut \
+         short before the answer, they still wait for it: tell them."
     )
 }
 
