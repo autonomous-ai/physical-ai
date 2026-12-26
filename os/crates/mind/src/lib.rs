@@ -4665,7 +4665,14 @@ fn has_outcome(name: &str) -> bool {
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
-const READS: [&str; 5] = ["world", "time", "memory", "settings", "own lines"];
+const READS: [&str; 6] = [
+    "world",
+    "time",
+    "memory",
+    "settings",
+    "own lines",
+    "learned",
+];
 
 /// What `read` gave, and how long it took.
 async fn timed<T>(read: impl Future<Output = T>) -> (T, std::time::Duration) {
