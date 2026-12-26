@@ -3255,7 +3255,7 @@ mod tests {
             let mut turns = Turns::new();
             let going = json!([{"id": 7, "status": "started", "line_us": 100}]);
             turns.works_are(works('a', going));
-            let mut step = req("m1", "run-1", "thought", "body", "bob");
+            let mut step = req("m1", "run-1", "thought", "body", "look_up");
             (step.from, step.task) = (ActFrom::Agent, Some(7));
             let taken = turns.request(&step, &open(), &judged, 200);
             assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
@@ -5797,7 +5797,7 @@ mod tests {
             assert_eq!(asked(&shut), Taken::Passed("shut"), "{from}");
             assert!(matches!(asked(&held), Taken::Given(_)), "{from}");
         }
-        let mut nod = req("m1", "m1", "computer", "body", "nod");
+        let mut nod = req("m1", "m1", "computer", "body", "look_up");
         nod.action.args = [("source".to_owned(), json!("control:c_1"))].into();
         assert!(matches!(
             Turns::new().request(&nod, &shut, &judged, 0),
