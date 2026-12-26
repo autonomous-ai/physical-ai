@@ -97,8 +97,8 @@ pub struct HappenedLine {
     /// doubt. Never a name, and never a guess from who is in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
-    /// The eyes looked, and nobody in view said it: none was there, or nobody's lips fit it (contract
-    /// 0.373). Absent, `face` did, or it can't be told.
+    /// The eyes looked all through it, and nobody in view said it: none was there, or nobody's lips fit it
+    /// (contract 0.373). Absent, `face` did, or it can't be told.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unseen: bool,
     /// Someone was turned to the lamp as it was said.
