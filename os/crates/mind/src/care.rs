@@ -128,6 +128,11 @@ impl Mind {
         self.talk(|talk| talk.in_need_us = Some(line.said_us().max(1)));
     }
 
+    /// Somebody said words a while ago that may mean they might harm themselves ([`pai_care::HOLD`]).
+    pub(crate) fn somebody_in_need(&self) -> bool {
+        self.place.holds(Instant::now())
+    }
+
     /// The line with a place to turn, and who says it: the voice's word, or with no voice the
     /// mind's own, which its answer ends with.
     pub(crate) fn place_told(&self) -> VoiceCare {
