@@ -338,6 +338,22 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
     text
 }
 
+/// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has
+/// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). For the talk
+/// alone, until the thinking's steps are counted with it.
+pub fn head(world: &Value, now_us: u64) -> Option<String> {
+    let felt = world["signals"]["head"].clone();
+    let felt: pai_msgs::HeadFelt = serde_json::from_value(felt).ok()?;
+    let long = |since_us: u64| for_how_long(now_us.saturating_sub(since_us));
+    Some(match (felt.hand, felt.since_us.map(long)) {
+        (Some(true), Some(long)) => format!("A hand is on your head now, for {long}."),
+        (Some(false), Some(long)) => {
+            format!("No hand is on your head now, and you have felt none there for {long}.")
+        }
+        _ => "You can't tell now whether a hand is on your head.".to_owned(),
+    })
+}
+
 /// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks
 /// down or the head turns: told so then, the model took the face's coming back for a person's, and
 /// greeted them. The eyes say it (`signals.desk`, contract 0.170), also while a voice alone has

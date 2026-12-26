@@ -1178,9 +1178,10 @@ my desk. Is it raining?\"\n\
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
     let words = now::Now::of(world).words(now_us);
-    // Only the talk sees the name. The thinking shares Now::words, never this addition.
+    // Only the talk is told these two. The thinking shares Now::words, never this addition.
     let words: String = words
         .lines()
+        .chain(now::head(world, now_us).as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();

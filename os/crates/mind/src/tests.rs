@@ -7093,6 +7093,26 @@ fn with_nobody_seen_the_talker_is_told_the_last_face_and_the_last_words() {
     );
 }
 
+/// The talk is told of a hand on its head, and that there is none: told neither, it said that it felt
+/// one (a lamp, 26 Dec). The thinking isn't told yet, and an older `pai-world` says neither.
+#[test]
+fn the_talk_is_told_when_no_hand_is_on_its_head() {
+    let at = |head: serde_json::Value| json!({"at_ms": 725_000, "signals": {"head": head}});
+    let off = at(json!({"hand": false, "since_us": 5_000_000}));
+    assert_eq!(
+        now_note(&off),
+        "\nNo hand is on your head now, and you have felt none there for 12 min."
+    );
+    let on = at(json!({"hand": true, "since_us": 722_000_000}));
+    assert_eq!(now_note(&on), "\nA hand is on your head now, for 3 s.");
+    assert_eq!(
+        now_note(&at(json!({}))),
+        "\nYou can't tell now whether a hand is on your head."
+    );
+    assert_eq!(now_note(&at(serde_json::Value::Null)), "");
+    assert_eq!(now::Now::of(&off).words(725_000_000), "");
+}
+
 /// A height the Pose skill doesn't have is refused before any ask.
 #[tokio::test]
 async fn a_height_pose_does_not_have_asks_nothing() {
