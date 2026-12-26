@@ -593,7 +593,6 @@ fn as_own(kept: &VecDeque<Kept>, now_us: u64) -> Vec<crate::Own> {
                     .is_none_or(|heard| !crate::held::split(&line.text, heard).1.is_empty()),
             as_is: false,
             of: line.of.clone(),
-            misnamed: false,
             unheard: unheard.to_owned(),
         }
     });
@@ -1414,7 +1413,6 @@ impl Senses for BusSenses {
             cut: false,
             as_is: false,
             of: vec![line.clone()],
-            misnamed: false,
             unheard: String::new(),
         }));
         own.sort_by_key(|own| std::cmp::Reverse(own.ago));

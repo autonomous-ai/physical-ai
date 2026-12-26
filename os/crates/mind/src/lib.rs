@@ -240,10 +240,7 @@ impl Line {
 
     /// Whether an answer to `other` is told the same of how it was called ([`Self::why`]).
     fn called_as(&self, other: &Self) -> bool {
-        self.why == other.why
-            || self.worded()
-                && self.is_note() == other.is_note()
-                && name_note(self) == name_note(other)
+        self.why == other.why || self.worded() && self.is_note() == other.is_note()
     }
 
     /// Whether words of it came.
@@ -358,15 +355,10 @@ fn all_said(
             continue;
         }
         text.push_str(&format!(
-            "({ago} s ago, {who}, not answered yet:) {}{}{}{}\n",
+            "({ago} s ago, {who}, not answered yet:) {}{}{}\n",
             earlier.words.replace(['\n', '\r'], " "),
             if earlier.early {
                 " (as first heard: some words may be wrong or missing)"
-            } else {
-                ""
-            },
-            if misnamed(earlier.called.why, &earlier.words) {
-                MISNAMED
             } else {
                 ""
             },
@@ -555,46 +547,6 @@ fn person_with(n: Option<u64>, world: Option<&Value>) -> Option<String> {
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
-/// Beside an earlier line that [`misnamed`] is true of.
-const MISNAMED: &str = " (they called you by your name, which was written down wrong)";
-
-/// Whether the lamp's name was heard in a line whose `words` don't have it: its sound was known
-/// (`why`), and speech to text wrote it as another word, or left it out.
-fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
-    why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
-}
-
-/// What the model is told of a line said to the lamp when its words don't have its name. Told nothing
-/// of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp, 25 Dec).
-/// A line taken as said to it by its words alone may have the name in it too: "Hey Lamp" was written
-/// as another word 35 of 37 times (26 Dec). There it isn't sure, and is told so, as the judge is
-/// ([`for_me`]). That the word was written wrong is not enough: it is told that they never said it.
-/// This stands with the line being answered alone; beside an earlier one only the sure one does
-/// ([`MISNAMED`]), as told of each ordinary line it took their words for its name.
-fn name_note(line: &Line) -> &'static str {
-    use pai_msgs::CalledWhy::{ForMe, Name};
-    match line.why {
-        Some(Name | ForMe) if call::names_the_lamp(&line.words) => "",
-        Some(Name) => {
-            "\n\nThey called you by your name as they began this line: you know the sound of it. \
-             It was written down wrong, so its words have another word there, or none. If the line \
-             is only such a word, they said \"Lamp\" and nothing more: they are calling you and \
-             want to hear that you're there. They never said the word that was written, so they'd \
-             be puzzled to be asked about it. Where you asked about such a word before, the \
-             writing was wrong, not they."
-        }
-        Some(ForMe) => {
-            "\n\nThis line was said to you, and your name isn't in its words. If it is only a \
-             name, a place or another short word that asks nothing, then most likely they said \
-             \"Lamp\" and it was written down wrong. They are calling you and want to hear that \
-             you're there. They never said the word that was written, so they'd be puzzled to be \
-             asked about it. Where you asked about such a word before, the writing was wrong, not \
-             they. If it says more, it means what it says, and a name in it is whoever they mean."
-        }
-        _ => "",
-    }
-}
-
 /// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
 /// other.
 fn early_note(line: &Line) -> &'static str {
@@ -735,8 +687,6 @@ pub struct Own {
     pub as_is: bool,
     /// The line and the ask it was said for, as the voice names them.
     pub of: Vec<String>,
-    /// The lamp was called by its name in it, and `text` has another word there, or none.
-    pub misnamed: bool,
     /// Of one cut short: the words it never got to say ([`held::parts`]).
     pub unheard: String,
 }
@@ -768,8 +718,6 @@ struct LineKept {
     id: String,
     words: String,
     by: Sayer,
-    /// As [`Own::misnamed`].
-    misnamed: bool,
     /// As [`Line::care`].
     care: bool,
     at_us: u64,
@@ -2120,7 +2068,6 @@ impl Mind {
                     id: earlier.line.clone(),
                     words: earlier.words.clone(),
                     by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
-                    misnamed: misnamed(earlier.called.why, &earlier.words),
                     care: care.turn,
                     at_us: clock::now_us(),
                 });
@@ -2129,7 +2076,6 @@ impl Mind {
                 id: line.line.clone(),
                 words: line.words.clone(),
                 by: by.clone(),
-                misnamed: misnamed(line.why, &line.words),
                 care: line.care,
                 at_us: clock::now_us(),
             });
@@ -4247,7 +4193,6 @@ impl Mind {
                 cut: false,
                 as_is: !just.whole,
                 of: vec![just.line.clone()],
-                misnamed: false,
                 unheard: String::new(),
             }));
         }
@@ -4266,7 +4211,6 @@ impl Mind {
                         cut: false,
                         as_is: false,
                         of: vec![kept.id.clone()],
-                        misnamed: kept.misnamed,
                         unheard: String::new(),
                     })
                     .filter(|line| line.ago < OWN_KEEPS),

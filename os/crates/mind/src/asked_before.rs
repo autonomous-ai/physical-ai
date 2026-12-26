@@ -298,7 +298,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: vec![of.to_owned()],
-            misnamed: false,
             unheard: String::new(),
         };
         let own = [
@@ -378,7 +377,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         };
         let own = [
