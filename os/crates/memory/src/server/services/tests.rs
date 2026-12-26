@@ -1506,7 +1506,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let server = server.telling_forgets(ForgotOut::on(&scratch.0.join("b")).unwrap());
     let stop = server.stopper();
     let options = Options {
-        dir: store_dir,
+        dir: store_dir.clone(),
         keep_days: 30,
         local: LocalTime::Offset(0),
     };
@@ -1646,6 +1646,16 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         assert_eq!(socket(&path, line)["ok"], true, "{n}");
     }
     let me = json!({"op":"forget_person","person":PERSON,"said":true});
+    // A page that won't go: it isn't told as gone, and asking again finishes it.
+    let stuck = store_dir.join("Pages/learned.md");
+    let _ = fs::remove_file(&stuck);
+    fs::create_dir(&stuck).unwrap();
+    assert!(forget.call("stuck", &me, WAIT).is_err());
+    fs::remove_dir(&stuck).unwrap();
+    assert!(all.recv(WAIT).unwrap().is_some(), "the store has let go");
+    let wish = json!({"op":"remember","person":format!("r-{}", &PERSON[2..]),
+        "at_unix_ms":NOW - 40_000,"text":"Never sing."});
+    assert_eq!(socket(&path, wish)["ok"], true);
     let answer = forget.call("me", &me, WAIT).unwrap();
     // Nobody's name was typed in at setup here.
     assert_eq!(

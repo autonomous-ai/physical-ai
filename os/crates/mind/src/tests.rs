@@ -14034,6 +14034,10 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
         assert!(said[1].contains("ask_them_first"), "{}", said[1]);
         assert!(!said[0].contains(IT_WAS_ASKED) && said[2].contains(IT_WAS_ASKED));
         assert!(said[3].contains("you_still_know"), "{}", said[3]);
+        // Memory can't tell whose the days are: said before the yes, and after.
+        for told in [&said[1], &said[3]] {
+            assert!(told.contains("for everybody who lives here"), "{told}");
+        }
         assert_eq!(said[3].contains("not_theirs_to_forget"), !owner);
         tokio::time::sleep(Duration::from_millis(100)).await;
         let kept = json!(*stage.journalled.lock().unwrap()).to_string();

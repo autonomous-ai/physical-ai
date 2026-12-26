@@ -673,10 +673,13 @@ impl Server {
                 None => {}
             }
         }
+        // Before the answer too: who asked says that it is gone.
+        if !self.pages_forget(forgot.as_ref(), log) {
+            result = Err("failed".to_owned());
+        }
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
         }
-        self.pages_forget(forgot.as_ref(), log);
         // What is told is without it first: a part told of the forget reads it again.
         if op == Operation::Forget {
             self.tell_what_is_known(store, clock(), log);

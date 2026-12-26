@@ -64,15 +64,18 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
 /// What the model is told when they haven't said yes: what would go, and to ask.
 pub fn ask_first() -> Value {
     json!({"ok": false, "why": crate::tasks::ASK_FIRST,
-        "would_go": ["what they told you and asked of you", "your talks with them",
-            "what you noticed and wrote down on your days with them, and the pictures you kept",
+        "would_go": ["what they told you and asked of you, and your talks with them", EVERYBODYS,
             "their reminders and timers"],
         "from_who_set_you_up_also": ["the name typed in at setup, and the town set in the app",
             "what your agent and they worked on"],
         "stays": "their face, with their name",
-        "next": "Nothing is forgotten yet. Say in one short sentence what goes, that it can't be \
-                 undone, and ask whether you should. Then wait."})
+        "next": "Nothing is forgotten yet. Say shortly what goes, everybody's days too, and that it \
+                 can't be undone, and ask whether you should. Then wait."})
 }
+
+/// What goes with one person's, as memory can't tell whose it is.
+const EVERYBODYS: &str = "every day you wrote down, every picture you kept and what you learned of the home, \
+                          for everybody who lives here";
 
 /// Nobody can tell who asks.
 pub fn nobody() -> Value {
@@ -89,7 +92,10 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
         Ok(_) => return nothing_went("refused"),
         Err(code) => return nothing_went(&code),
     };
-    let mut gone = vec!["what they told you, your talks and what you noticed"];
+    let mut gone = vec![
+        "what they told you and asked of you, and your talks",
+        EVERYBODYS,
+    ];
     let mut not_gone = Vec::new();
     let mut part = |what, went: bool| if went { &mut gone } else { &mut not_gone }.push(what);
     let body = json!({"op": pai_schedule::tools::FORGET_OP, "person": person});
