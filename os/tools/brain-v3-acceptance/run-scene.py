@@ -618,7 +618,7 @@ def run(arguments):
         scene_file = os.path.join(WAITING, spec["file"])
     if not os.path.isfile(scene_file) and not spec.get("made"):
         raise Failed(f"{scene_file} is missing")
-    integrated = scene == "made-new-lamp" and 201 <= int(arguments.seed) <= 240
+    integrated = scene == "made-new-lamp" and 301 <= int(arguments.seed) <= 360
     if integrated:
         folder = os.environ["PHONE_FOLDER"]
         if not os.path.isfile(os.path.join(folder, "etc", "setup-done")):
