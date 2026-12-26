@@ -54,6 +54,27 @@ pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
         Reply::TooSoon | Reply::Other => return None,
     })
 }
+
+/// The agent's `question` that still waits, once they said something that answers none.
+pub(crate) fn still_waits(question: &str) -> String {
+    format!(
+        "waits for an answer, which it hasn't got yet: {}",
+        json!(question)
+    )
+}
+
+/// The same beside the line, with what the question leaves out, `more`: they may have asked for just that.
+/// Among all the work, far above their words, the talk had the text and took a picture to read it from
+/// (Bench M2 (b) on #12992, 22 of 50).
+pub(crate) fn still_asked(question: &str, more: &str) -> String {
+    format!(
+        "(For you to know: you asked them {}, and that isn't answered yet. This is all of the text it is \
+         about, for when they want to hear it: {})",
+        json!(question),
+        json!(more)
+    )
+}
+
 /// What the talk is told of a yes given before they had heard all of the agent's `question`, and which
 /// addresses of it they have to hear to the letter and haven't, `missing`.
 pub(crate) fn not_all_heard(question: &str, missing: &[String]) -> String {

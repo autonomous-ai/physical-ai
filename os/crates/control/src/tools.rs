@@ -563,7 +563,7 @@ impl Tools {
             _ => return failed("away"),
         };
         let question = format!("Shall I do this? {}", would.read_back);
-        let answer = match self.answer_of(task, &question, &would.goes_to) {
+        let answer = match self.answer_of(task, &question, &would.goes_to, would.more.as_deref()) {
             Ok(answer) => answer,
             Err(code) => return failed(&code),
         };
@@ -595,7 +595,7 @@ impl Tools {
     /// long as the question stands and the work goes on. `pai-tasks` has it asked, by `tasks/progress`.
     fn ask_person(&self, task: u64, args: &Value) -> Value {
         let question = args["question"].as_str().unwrap_or_default();
-        match self.answer_of(task, question, &[]) {
+        match self.answer_of(task, question, &[], None) {
             Ok(answer) => {
                 json!({"ok": true, "result": {"they_said": answer["words"], "yes": answer["yes"]}})
             }
@@ -603,15 +603,25 @@ impl Tools {
         }
     }
 
-    /// What the person says to `question`, of which they have to hear `say` as it stands: their words
-    /// and whether those were a yes, or the short code of why there is no answer.
-    fn answer_of(&self, task: u64, question: &str, say: &[String]) -> Result<Value, String> {
+    /// What the person says to `question`, of which they have to hear `say` as it stands, and which
+    /// leaves out `more`: their words and whether those were a yes, or the short code of why there is
+    /// no answer.
+    fn answer_of(
+        &self,
+        task: u64,
+        question: &str,
+        say: &[String],
+        more: Option<&str>,
+    ) -> Result<Value, String> {
         let call = |calls: &Calls, ask: Value| {
             let said = calls.call_attached(&new_id(), &ask, None, 0, STATUS_WAIT);
             said.map(|(said, _)| said)
                 .map_err(|error| error.to_string())
         };
-        let asked = json!({"id": task, "question": question, "say": say});
+        let mut asked = json!({"id": task, "question": question, "say": say});
+        if let Some(more) = more {
+            asked["more"] = json!(more);
+        }
         let word = match call(&self.ask, asked) {
             Ok(said) => said["word"].clone(),
             Err(why) if pai_msgs::is_code(&why) => return Err(why),

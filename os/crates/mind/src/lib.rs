@@ -3352,9 +3352,16 @@ impl Mind {
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.
             (For::Work { id, .. }, Reply::TooSoon) => {
-                let told = tasks::not_all_heard(&will, &judging.missing);
+                let (told, beside) = (tasks::not_all_heard(&will, &judging.missing), None);
                 (self.newest.load(Ordering::SeqCst) == turn)
-                    .then_some(Came::Agent(work::Answered { id, told }))
+                    .then_some(Came::Agent(work::Answered { id, told, beside }))
+            }
+            // They may have asked for what the question leaves out: the talk has it at hand.
+            (For::Work { id, .. }, Reply::Other) => {
+                let beside = Some(tasks::still_asked(&will, &judging.more?));
+                let told = tasks::still_waits(&will);
+                (self.newest.load(Ordering::SeqCst) == turn)
+                    .then_some(Came::Agent(work::Answered { id, told, beside }))
             }
             (For::Work { id, word }, reply) => {
                 let brought = self.bring(turn, line, words, (id, word, reply), answer);
@@ -3394,7 +3401,8 @@ impl Mind {
             Some(_) => tasks::NOT_BROUGHT,
         };
         let told = told.to_owned();
-        Some(work::Answered { id, told })
+        let beside = None;
+        Some(work::Answered { id, told, beside })
     }
 
     /// What waits for a yes goes with the talk it was asked in, as the world tells it.

@@ -2000,9 +2000,11 @@ impl<H: Http, M: Mail> Services<H, M> {
         let args = &writes::times_here(args, &writes::Clock::here())?;
         // Nothing was handed over yet, whatever it ends with.
         let (service, entry, pending) = (self.ready(args).await).map_err(|not| not.why)?;
+        let (read_back, more) = pending.asked();
         let would = pai_msgs::WouldDo {
             goes_to: pending.goes_to(),
-            read_back: pending.read_back.clone(),
+            read_back,
+            more,
             account: entry.account(),
         };
         let Some(agreed) = agreed else {

@@ -117,6 +117,9 @@ pub struct Answered {
     /// The work that waited.
     pub id: u64,
     pub told: String,
+    /// What stands beside the line itself: a question they still talk of, with what it leaves out
+    /// ([`crate::tasks::still_asked`]).
+    pub beside: Option<String>,
 }
 
 /// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
@@ -284,6 +287,7 @@ mod tests {
         let answered = Answered {
             id: 12,
             told: "they said yes".to_owned(),
+            beside: None,
         };
         let now = told(&work(), To::Room, 12 * MIN_US, Some(&answered));
         assert!(
