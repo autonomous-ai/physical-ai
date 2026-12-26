@@ -52,13 +52,11 @@ struct Said {
     outcomes: VecDeque<RobotOutcome>,
     /// The newest acts that wait or began, by ask, as `act/progress` last told them.
     goes: VecDeque<ActProgress>,
-    /// The asks whose work `pai-tasks` has, each with how it stands there and where it is done, as
-    /// `tasks/progress` last had it.
-    works: Vec<(String, Stands, Option<String>)>,
+    /// Keep the work with its store. The answer to a start and a later read
+    /// must be able to refer to the very same report.
+    works: Option<Arc<TasksProgress>>,
     /// The publisher instance on the last report.
     writer: Option<String>,
-    /// When that `pai-tasks` began.
-    since_us: Option<u64>,
 }
 
 /// How work stands that `pai-tasks` has.
@@ -158,18 +156,15 @@ impl Kept {
 
     pub(crate) fn works_from(&self, works: TasksProgress, writer: Option<String>) {
         if let Ok(mut said) = self.said.lock() {
-            said.works = works
-                .tasks
-                .into_iter()
-                .filter_map(|work| {
-                    let stands = Stands::of(&work);
-                    Some((work.ask?, stands, work.on))
-                })
-                .collect();
-            said.since_us = works.since_us;
+            said.works = Some(Arc::new(works));
             said.writer = writer;
         }
         self.arrived.notify_all();
+    }
+
+    /// The same report that answers whether a request has begun.
+    pub(crate) fn progress(&self) -> Option<Arc<TasksProgress>> {
+        self.said.lock().ok()?.works.clone()
     }
 
     /// The outcome of `ask`, kept already or coming before `until`; none by then.
@@ -181,15 +176,15 @@ impl Kept {
     /// hasn't by `until`.
     pub fn began(&self, ask: &str, at_us: u64, until: Instant) -> Option<Began> {
         self.wait_for(until, |said| {
-            if let Some((_, stands, on)) = said.works.iter().find(|(work, ..)| work == ask) {
+            if let Some(work) = said.work(ask) {
                 // Its end may be here before the list that has it.
                 let ended = said.of(ask).map(|end| end.outcome);
-                return match (stands, ended) {
+                return match (Stands::of(work), ended) {
                     (Stands::Never, _) | (Stands::Waits(_), Some(Went::Dropped | Went::Failed)) => {
                         Some(Began::Never)
                     }
                     (Stands::Waits(id), None) => id.map(Began::Blocked),
-                    _ => Some(Began::Begun(on.clone())),
+                    _ => Some(Began::Begun(work.on.clone())),
                 };
             }
             // A work that began and ended has its outcome; it was no refusal.
@@ -201,7 +196,8 @@ impl Kept {
                     let why = end.why.clone().unwrap_or_else(|| "refused".to_owned());
                     Some(Began::Not(why))
                 }
-                None => (said.since_us > Some(at_us)).then_some(Began::Lost),
+                None => (said.works.as_ref().and_then(|report| report.since_us) > Some(at_us))
+                    .then_some(Began::Lost),
             }
         })
     }
@@ -210,7 +206,7 @@ impl Kept {
     /// what becomes of it.
     pub fn has(&self, ask: &str) -> bool {
         let said = self.said.lock();
-        said.is_ok_and(|said| said.works.iter().any(|(work, ..)| work == ask))
+        said.is_ok_and(|said| said.work(ask).is_some())
     }
 
     /// A failure can reach us before the report that owes it. Both
@@ -223,14 +219,23 @@ impl Kept {
         until: Instant,
         bus: &Bus,
     ) -> Option<Began> {
-        let reply = self.began(ask, at_us, until)?;
+        let reply = self.began(ask, at_us, until).or_else(|| {
+            // A refusal before dispatch can have no task row. Its end was
+            // saved before publication, even when this listener missed it.
+            let list = pai_ipc::act_ends::held(bus, "tasks").ok()??;
+            let act = list.end_of(ask)?;
+            act.check().ok()?;
+            let end = act.end().filter(|end| end.who == pai_msgs::Actor::Tasks)?;
+            self.keep(end);
+            self.began(ask, at_us, Instant::now())
+        })?;
         if !matches!(reply, Began::Never | Began::Not(_)) {
             return Some(reply);
         }
         let (writer, why) = {
             let said = self.said.lock().ok()?;
-            match said.works.iter().find(|(work, ..)| work == ask) {
-                Some((_, Stands::Waits(_), _)) => {}
+            match said.work(ask).map(Stands::of) {
+                Some(Stands::Waits(_)) => {}
                 Some(_) => return Some(Began::Never),
                 None => return Some(reply),
             }
@@ -278,6 +283,14 @@ impl Kept {
 }
 
 impl Said {
+    fn work(&self, ask: &str) -> Option<&TaskWork> {
+        self.works
+            .as_ref()?
+            .tasks
+            .iter()
+            .find(|work| work.ask.as_deref() == Some(ask))
+    }
+
     fn of(&self, ask: &str) -> Option<&RobotOutcome> {
         self.outcomes.iter().find(|outcome| outcome.ask == ask)
     }

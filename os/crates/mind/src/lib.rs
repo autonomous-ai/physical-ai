@@ -2151,6 +2151,7 @@ impl Mind {
             face_n,
             kept: Vec::new(),
             wishes: Vec::new(),
+            work_read: None,
             heard: false,
             stopped: None,
             text: String::new(),
@@ -2403,6 +2404,7 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
+        answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
@@ -3200,7 +3202,10 @@ impl Mind {
             }
             if call.name == work::READ {
                 let person = self.who_said(answer, call).await;
-                results.push(self.read_work(&line.line, call, person).await);
+                results.push(
+                    self.read_work(&line.line, call, person, answer.work_read.as_deref())
+                        .await,
+                );
                 continue;
             }
             if call.name == acts::FORGET_ME {
@@ -4005,11 +4010,11 @@ impl Mind {
             }
         }
         if call.args[tasks::BESIDE] != true
-            && let Some(going) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
+            && let Some((going, why)) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
         {
-            let told = serde_json::json!({"ok": false, "why": tasks::UNDER_WAY, "going": going,
+            let told = serde_json::json!({"ok": false, "why": why, "going": going,
                 "now": tasks::WORK_UNDER_WAY});
-            let not = Some(tasks::UNDER_WAY.to_owned());
+            let not = Some(why.to_owned());
             return (Some(Act::new("tasks", "run", not)), told);
         }
         ask.tell = !is_skill && call.args["tell"] == true;
@@ -4058,7 +4063,7 @@ impl Mind {
         skill: Option<&str>,
         ask: &TaskAsk,
         answer: &Answer,
-    ) -> Option<Vec<String>> {
+    ) -> Option<(Vec<String>, &'static str)> {
         let person = ask.person.as_deref();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -4077,15 +4082,23 @@ impl Mind {
         });
         let going = work::under_way(&works, skill, ask.cause.as_deref(), person);
         let now_us = clock::now_us();
-        let mut going: Vec<_> = going.map(|one| work::each(one, to, now_us)).collect();
-        // Asked for, and pai-tasks has said nothing of it yet: it is going for all anybody knows.
+        // Keep the same guard against a second start without claiming the first began.
+        let mut why = tasks::UNCONFIRMED;
+        let mut going: Vec<_> = going
+            .map(|one| {
+                if one.waits_for != Some(pai_msgs::WaitsFor::Turn) {
+                    why = tasks::UNDER_WAY;
+                }
+                work::each(one, to, now_us)
+            })
+            .collect();
         let unanswered = tasks.unanswered().into_iter().filter(|one| {
             one.skill.as_deref() == skill
                 && one.cause != ask.cause
                 && !work::another_person(one.person.as_deref(), person)
         });
         going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));
-        (!going.is_empty()).then_some(going)
+        (!going.is_empty()).then_some((going, why))
     }
 
     async fn skills(&self) -> Value {
@@ -4573,6 +4586,8 @@ struct Answer {
     kept: Vec<(u64, String)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
+    /// The numbered work this answer was offered, including its store.
+    work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.

@@ -5207,6 +5207,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         heeded: false,
         handed_on: false,
         wishes: Vec::new(),
+        work_read: None,
         names_it: false,
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
@@ -8390,6 +8391,123 @@ async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() 
     );
 }
 
+#[tokio::test]
+async fn a_promise_to_do_work_is_corrected_when_the_second_look_only_asked() {
+    for start in [Start::Asked, Start::Blocked(9)] {
+        let handed = Handed::with_start(Ok(()), start.clone());
+        let script = vec![
+            Turn::says(&["My agent is writing it."]),
+            Turn::says(&[])
+                .calling(START_TASK, json!({"task":"make a shopping list"}))
+                .undone(),
+            Turn::says(&["I only asked."]),
+        ];
+        let (mind, model, _) = tasked(script, &handed);
+        let (_, out) = hear(&mind, said_by("l-20", "Make a shopping list", Some(1))).await;
+        assert_eq!(handed.asks().len(), 1);
+        assert!(out.concat().contains("I only asked."), "{out:?}");
+        let told = model.asked()[2].messages.last().unwrap().clone();
+        let result: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+        assert_eq!(result["state"], "asked");
+        if let Start::Blocked(id) = start {
+            assert_eq!(result["waiting_for_answer_on_task"], id);
+        }
+    }
+}
+
+#[test]
+fn work_recovers_a_refusal_when_its_live_end_was_missed() {
+    use pai_msgs::ActHolds;
+    use std::time::Instant;
+    let kept = crate::outcomes::Kept::default();
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut out = bus
+        .publisher_declared(&ActHolds::topic("tasks"), &ActHolds::declaration(), "tasks")
+        .unwrap();
+    let mut list = ActHolds::default();
+    list.ends(serde_json::from_value(json!({"id":"ask-1","status":"stopped","kind":"work","what":"run","why":"busy","began":false,"at_us":5,"took_ms":0})).unwrap());
+    list.told("ask-1");
+    out.publish_json(6, &list).unwrap();
+    assert_eq!(kept.reply_to("ask-2", 1, Instant::now(), &bus), None);
+    assert_eq!(
+        kept.reply_to("ask-1", 1, Instant::now(), &bus),
+        Some(crate::outcomes::Began::Not("busy".to_owned()))
+    );
+}
+
+#[test]
+fn work_can_be_read_from_the_start_listener_unless_the_store_is_ambiguous() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let starts = Arc::new(crate::outcomes::Kept::default());
+    let tasks = tasks::ActTasks::new(bus, starts.clone());
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::with_tasks(
+        Scripted::new(vec![]),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Arc::new(tasks),
+    );
+    let mut report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+        "store_id": "0a1b2c3d".repeat(4), "tasks": [{"id": 12, "status": "done", "line_us": 5,
+            "person": ANA, "goal": "trains to Hue", "note": "x".repeat(299)+"…"}]}))
+    .unwrap();
+    starts.works(report.clone());
+    let offered = mind.report_for(&report.tasks).unwrap();
+    assert_eq!(offered.store_id, report.store_id);
+    report.store_id = "aa".repeat(16);
+    mind.work(&report);
+    assert!(mind.report_for(&report.tasks).is_none());
+    assert_ne!(offered.store_id, report.store_id);
+}
+
+#[tokio::test]
+async fn unconfirmed_work_is_visible_without_a_second_start() {
+    use pai_msgs::TasksRequest;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut requests = bus
+        .subscribe_typed(
+            TasksRequest::TOPIC,
+            TasksRequest::READER,
+            TasksRequest::TYPE,
+        )
+        .unwrap();
+    let tasks = tasks::ActTasks::new(bus, Arc::new(crate::outcomes::Kept::default()));
+    let mut script = handing("my private list").to_vec();
+    script.extend(handing("my private list"));
+    let model = Scripted::new(script);
+    let mut world = standing();
+    world["self"]["tasks"] = json!([]);
+    let senses = Given {
+        world: Some(world),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Arc::new(tasks),
+    );
+    hear(&mind, said_by("l-80", "Make my list", None)).await;
+    let (said, _) = hear(&mind, said_by("l-81", "How far is it?", None)).await;
+    let prompt = model.asked()[2].messages[0]["content"].to_string();
+    assert!(prompt.contains("hasn't said yet that it began"), "{prompt}");
+    assert!(!prompt.contains("No work has been handed over"));
+    assert!(!prompt.contains("my private list"));
+    assert_eq!(said.acts, [task("run", tasks::UNCONFIRMED)]);
+    assert!(requests.recv(Duration::from_millis(50)).unwrap().is_some());
+    assert!(requests.recv(Duration::from_millis(50)).unwrap().is_none());
+}
+
 /// A job is announced once. Said as it is handed over, those words were the answer, and the model isn't asked again;
 /// with nothing said, or when nobody took the work, it is.
 #[tokio::test]
@@ -8998,7 +9116,12 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
         let started = handed.asks().iter().any(|(verb, ..)| *verb == "start");
         assert_eq!(started, starts, "{one}");
         if !starts {
-            assert_eq!(said.acts, [task("run", tasks::UNDER_WAY)]);
+            let reason = if one["waits_for"] == "turn" {
+                tasks::UNCONFIRMED
+            } else {
+                tasks::UNDER_WAY
+            };
+            assert_eq!(said.acts, [task("run", reason)]);
             let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
             assert!(told.contains("(number 7), asked for"), "{told}");
             assert!(
