@@ -4638,6 +4638,7 @@ mod tests {
             scopes: vec![scope.to_owned()],
             why: None,
             word_us: None,
+            told_to_wait: None,
         };
         for (scope, kept) in [
             ("own", true),
@@ -5727,6 +5728,7 @@ mod tests {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };

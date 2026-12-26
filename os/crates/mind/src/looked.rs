@@ -321,6 +321,7 @@ impl Mind {
                 waits_since: None,
                 next: Next::Lost,
                 knew: Vec::new(),
+                before_whom: Vec::new(),
             });
         }
         self.tell_looking(looked);
