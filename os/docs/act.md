@@ -203,7 +203,8 @@ before that.
   name (`from: computer`) it takes a light, a move the program drew, and a gesture, which is the library's act of
   that name, for its moves alone (`args.moves_alone`, [0.347](contract/0.347.md)), as the ring is the
   program's own to light: `body/gesture` tells it `began` with its first move and `over` once it is done, or
-  `dropped` with why, once each (`sdk/bridge/src/gestures.rs`). Nothing else (`not_allowed`): a laptop's program gains no talk, skill or other call by it. The light is what the bridge
+  `dropped` with why, once each, also when `act/now` has it no longer and no end was said, as when `pai-act`
+  went away (`sdk/bridge/src/gestures.rs`). Nothing else (`not_allowed`): a laptop's program gains no talk, skill or other call by it. The light is what the bridge
   makes of the seven light functions of `actions/call`, which programs already out call by name.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
   person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, `pai-cloud` for the app, and
