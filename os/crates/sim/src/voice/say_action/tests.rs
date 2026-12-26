@@ -135,7 +135,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
         bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap(),
     ));
-    let state = super::super::standing(&bus, false, None).unwrap();
+    let state = super::super::standing(&bus, false, None, false).unwrap();
     {
         let bus = bus.clone();
         thread::spawn(move || {
@@ -414,7 +414,7 @@ fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes(
             .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap(),
     ));
-    let state = super::super::standing(&scene, false, None).unwrap();
+    let state = super::super::standing(&scene, false, None, false).unwrap();
     {
         let (asks, scene) = (Bus::new(dir.join("b")).unwrap(), scene.clone());
         thread::spawn(move || serve(&asks, &scene, lines, state, None));
@@ -497,7 +497,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
     let publisher = bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice");
     let voices = Voices {
         lines: Arc::new(Mutex::new(publisher.unwrap())),
-        state: super::super::standing(&bus, false, None).unwrap(),
+        state: super::super::standing(&bus, false, None, false).unwrap(),
         bus: bus.clone(),
         phonon: None,
         talks: Arc::new(Mutex::new(talk_topics(&bus).unwrap())),

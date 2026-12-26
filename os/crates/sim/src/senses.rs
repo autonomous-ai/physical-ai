@@ -189,6 +189,16 @@ impl Senses {
 
     /// One tick, several a tenth of a second: `count` is how many are in view.
     pub fn step(&mut self, now_us: u64, count: usize) -> io::Result<()> {
+        self.step_with_hearing(now_us, count, true)
+    }
+
+    /// Keep non-audio senses running, draining claps and sound levels under mute.
+    pub fn step_with_hearing(
+        &mut self,
+        now_us: u64,
+        count: usize,
+        hearing: bool,
+    ) -> io::Result<()> {
         while let Some(message) = self.voice.recv(Duration::ZERO)? {
             if let Ok(voice) = serde_json::from_slice::<VoiceState>(&message.payload) {
                 let speaking = voice.state == Voice::Speaking;
@@ -202,6 +212,11 @@ impl Senses {
         if taken(&self.dir.join("loud")).is_some() {
             self.loud_until_us = now_us.saturating_add(SOUND_FOR_US);
         }
+        if !hearing {
+            self.claps = 0;
+            self.loud_until_us = 0;
+            self.clapped = false;
+        }
         let due = |said: Option<u64>, every: Duration| {
             said.is_none_or(|at| now_us.saturating_sub(at) >= every.as_micros() as u64)
         };
@@ -213,7 +228,7 @@ impl Senses {
             // A quiet tenth between two claps, or they are one longer sound.
             let clap = self.claps > 0 && !self.clapped;
             self.clapped = clap;
-            if !self.real_voice {
+            if !self.real_voice && hearing {
                 let level = RoomSound {
                     level_db: match (clap, now_us < self.loud_until_us) {
                         (true, _) => CLAP_DB,

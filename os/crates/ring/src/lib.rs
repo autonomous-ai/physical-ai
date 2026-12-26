@@ -19,7 +19,7 @@ pub mod asleep;
 mod privacy;
 pub mod setup;
 pub mod waking;
-pub use privacy::{DIM_CEILING, PrivacyLook, PrivacyObservation};
+pub use privacy::{DIM_CEILING, PrivacyLook, PrivacyObservation, privacy_red};
 
 #[cfg(target_os = "linux")]
 pub mod linux;

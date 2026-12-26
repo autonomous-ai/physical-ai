@@ -191,9 +191,14 @@ impl<S: FrameSink> GuardedRing<S> {
 }
 
 fn muted_pixels(at: MonoTime) -> [Rgb; PIXEL_COUNT] {
-    let phase = (at.as_micros() % BREATH_US) as f64 / BREATH_US as f64;
+    [Rgb::new(privacy_red(at.as_micros()), 0, 0); PIXEL_COUNT]
+}
+
+/// Red channel of the default physical mute sign. The simulator films this same breath.
+pub fn privacy_red(at_us: u64) -> u8 {
+    let phase = (at_us % BREATH_US) as f64 / BREATH_US as f64;
     let red = (2.0 + 4.0 * (1.0 - (phase * std::f64::consts::TAU).cos())).round() as u8;
-    [Rgb::new(red.min(10), 0, 0); PIXEL_COUNT]
+    red.min(10)
 }
 
 /// The dimmer look's highest red (#8696): the same breath under half of

@@ -575,10 +575,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             turns.publish_json(now_us, &ended)?;
         }
-        // Said again for as long as they speak, as the real voice says it ([`HearingTurn::EVERY`]).
-        if let Some(turn) = &begun {
-            turns.publish_json(now_us, turn)?;
-        }
         while let Some(look) = looks.recv(Duration::ZERO)? {
             if let Ok(faces) = look.parse::<Faces>() {
                 faced.look(&faces, now_us);
@@ -593,7 +589,24 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         while let Some(lease) = leases.recv(Duration::ZERO)? {
             if let Ok(lease) = lease.parse::<MicrophonePrivacy>() {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
+                // End an unfinished utterance at the switch, even if it reopens
+                // before the next words arrive. No transcript can complete it.
+                if shut && let Some(turn) = begun.take() {
+                    turns.publish_json(
+                        now_us,
+                        &HearingTurn {
+                            state: TurnState::Ended,
+                            since_us: now_us.max(1),
+                            words: Some(false),
+                            ..turn
+                        },
+                    )?;
+                    cut_an_answer = false;
+                }
             }
+        }
+        if let Some(turn) = &begun {
+            turns.publish_json(now_us, turn)?;
         }
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();

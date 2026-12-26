@@ -155,12 +155,14 @@ fn standing(
     bus: &Bus,
     for_expression: bool,
     scene: Option<Clock>,
+    controls_slide: bool,
 ) -> std::io::Result<Arc<Mutex<State>>> {
     let state = Arc::new(Mutex::new(State::new(
         bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")?,
         bus,
     )));
     let mut lease = Lease::new(bus, scene)?;
+    lease.controls_slide = controls_slide;
     // The voice's software mute, never on here: a computer's camera, microphone and speaker open only on its word.
     // A scene that mutes says it itself, and this says none meanwhile.
     let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
@@ -262,6 +264,7 @@ struct Lease {
     scene: Option<Clock>,
     /// When it was last said, on the bus's clock, and of which slide.
     said: (u64, Slide),
+    controls_slide: bool,
 }
 
 impl Lease {
@@ -283,6 +286,7 @@ impl Lease {
             sequence: 0,
             scene,
             said: (0, Slide::NotWired),
+            controls_slide: false,
         })
     }
 
@@ -319,7 +323,7 @@ impl Lease {
         self.sequence += 1;
         self.said = now;
         let (at_us, slide) = now;
-        let lease = MicrophonePrivacy {
+        let mut lease = MicrophonePrivacy {
             stamp: ClockStamp {
                 clock_id: self.clock_id.clone(),
                 at_us,
@@ -338,7 +342,23 @@ impl Lease {
             },
             no_slide: slide == Slide::NotWired,
         };
-        let _ = self.publisher.publish_json(at_us, &lease);
+        if self.controls_slide {
+            let reading = crate::controls::slide_reading(&self.bus, &self.clock_id);
+            let now = pai_ipc::monotonic_us();
+            lease.stamp.at_us = now;
+            lease.no_slide = false;
+            lease.observed_us = 0;
+            lease.expires_at_us = now + pai_msgs::MICROPHONE_PRIVACY_FRESH_US;
+            lease.physical_muted = None;
+            lease.permitted = false;
+            if let Some(s) = reading.filter(|s| s.fresh_at(&self.clock_id, now)) {
+                lease.observed_us = s.stamp.at_us;
+                lease.expires_at_us = s.stamp.at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US;
+                lease.physical_muted = s.muted;
+                lease.permitted = s.muted == Some(false);
+            }
+        }
+        let _ = self.publisher.publish_json(lease.stamp.at_us, &lease);
     }
 }
 
@@ -370,12 +390,23 @@ pub fn serve_say_in(
     for_expression: bool,
     scene: Option<Clock>,
 ) -> std::io::Result<()> {
+    serve_say_with_controls(path, bus, for_expression, scene, false)
+}
+
+/// Like `serve_say_in`, optionally taking the slide from the live controls reader.
+pub fn serve_say_with_controls(
+    path: &Path,
+    bus: &Bus,
+    for_expression: bool,
+    scene: Option<Clock>,
+    controls_slide: bool,
+) -> std::io::Result<()> {
     let lines = Arc::new(Mutex::new(bus.publisher_declared(
         SaidLine::TOPIC,
         &SaidLine::declaration(),
         "voice",
     )?));
-    let state = standing(bus, for_expression, scene)?;
+    let state = standing(bus, for_expression, scene, controls_slide)?;
     // Phonon speaks the lines when the container asked for it (`PAI_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
     // `voice/say` on the bus, beside the socket: the mind's words have no other way. Its asks on the

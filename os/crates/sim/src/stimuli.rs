@@ -126,8 +126,18 @@ impl Stimuli {
 
     /// One look, a few times a second.
     pub fn step(&mut self) -> io::Result<()> {
+        self.step_with_hearing(true)
+    }
+
+    /// Consume even the sounds made while shut. They must never play on reopening.
+    pub fn step_with_hearing(&mut self, hearing: bool) -> io::Result<()> {
+        if !hearing {
+            self.sound_on = None;
+        }
         let now_us = pai_ipc::monotonic_us();
-        if let Some(text) = take(&self.dir.join("hear")) {
+        if let Some(text) = take(&self.dir.join("hear"))
+            && hearing
+        {
             let words = Speech {
                 text: text.trim().to_owned(),
                 finished: true,
@@ -169,7 +179,9 @@ impl Stimuli {
                 ),
             )?;
         }
-        if let Some(class) = take(&self.dir.join("sound")) {
+        if let Some(class) = take(&self.dir.join("sound"))
+            && hearing
+        {
             let class = class.trim().to_owned();
             if SOUND_CLASSES.contains(&class.as_str()) {
                 self.sound_on = Some((class, Instant::now()));
@@ -312,6 +324,7 @@ pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
     }
     let (file, text) = match words {
         ["people", n] if n.parse::<u8>().is_ok() => ("people", (*n).to_owned()),
+        ["slide", value @ ("open" | "closed")] => (crate::controls::SLIDE, (*value).to_owned()),
         ["hear", text] => ("hear", (*text).to_owned()),
         ["sound", class] if SOUND_CLASSES.contains(class) => ("sound", (*class).to_owned()),
         ["touch", kind @ ("tap" | "pet")] => ("touch", (*kind).to_owned()),
@@ -374,6 +387,33 @@ mod tests {
             let gone = serde_json::to_value(sound_scores(class, false, 6_000_000)).unwrap();
             assert_eq!(gone["scores"][class].as_f64(), Some(0.0));
         }
+    }
+
+    #[test]
+    fn muted_words_and_sounds_do_not_wait_for_reopen() {
+        let root = crate::test_root().join(format!("lsm-mute-{}", std::process::id()));
+        let dir = root.join("lamp");
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut s = Stimuli::on(&bus, &dir, "test").unwrap();
+        let mut heard = bus
+            .subscribe_typed(Speech::TOPICS[0], "test", Speech::TYPE)
+            .unwrap();
+        do_word(&dir, &["hear", "secret"]).unwrap().unwrap();
+        do_word(&dir, &["sound", "door"]).unwrap().unwrap();
+        s.step_with_hearing(false).unwrap();
+        s.step_with_hearing(true).unwrap();
+        assert!(s.sound_on.is_none() && !dir.join("loud").exists());
+        assert!(heard.recv(Duration::ZERO).unwrap().is_none());
+        do_word(&dir, &["hear", "after"]).unwrap().unwrap();
+        s.step_with_hearing(true).unwrap();
+        let words = heard
+            .recv(Duration::from_secs(1))
+            .unwrap()
+            .unwrap()
+            .parse::<Speech>()
+            .unwrap();
+        assert_eq!(words.text, "after");
     }
 
     #[test]

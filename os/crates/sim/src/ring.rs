@@ -107,6 +107,8 @@ pub struct Ring {
 /// and since when it moves in it, how long it eases in, and a computer's own pixels.
 #[derive(Clone, Debug)]
 pub struct Given {
+    /// A physical mute covers every pixel. Unknown switch position blanks the ring.
+    pub privacy_red: Option<u8>,
     pub light: Light,
     pub pattern: Option<(LightPattern, u64)>,
     pub fade_ms: Option<u32>,
@@ -118,6 +120,7 @@ pub struct Given {
 impl Default for Given {
     fn default() -> Self {
         Given {
+            privacy_red: None,
             light: rest(),
             pattern: None,
             fade_ms: None,
@@ -204,6 +207,11 @@ impl Ring {
 
     /// One look: take what came, draw, say it. Never waits long.
     pub fn step(&mut self, clock_id: &str) -> io::Result<()> {
+        self.step_with_privacy(clock_id, None)
+    }
+
+    /// Settle normal requests underneath the physical switch, ready to restore on open.
+    pub fn step_with_privacy(&mut self, clock_id: &str, privacy_red: Option<u8>) -> io::Result<()> {
         let now = pai_ipc::monotonic_us();
         // The newest wall-clock stamp of a person's light read in this look: a request sent at or before it is the older wish.
         let mut person_in_look: Option<u64> = None;
@@ -251,24 +259,27 @@ impl Ring {
                 .map(|held| &held.request),
         };
         // As the real ring: said once the light has been shown long enough, and again after each renewal while it is.
-        self.reaching = shown.map(|request| match self.reaching.take() {
-            Some(was)
-                if was.request.claim.source == request.claim.source
-                    && was.request.light == request.light
-                    && was.request.id == request.id =>
-            {
-                Reaching {
-                    said: was.said && was.request.claim.until_us == request.claim.until_us,
-                    since_us: was.since_us,
-                    request: request.clone(),
-                }
-            }
-            _ => Reaching {
-                request: request.clone(),
-                since_us: now,
-                said: false,
-            },
-        });
+        self.reaching =
+            shown
+                .filter(|_| privacy_red.is_none())
+                .map(|request| match self.reaching.take() {
+                    Some(was)
+                        if was.request.claim.source == request.claim.source
+                            && was.request.light == request.light
+                            && was.request.id == request.id =>
+                    {
+                        Reaching {
+                            said: was.said && was.request.claim.until_us == request.claim.until_us,
+                            since_us: was.since_us,
+                            request: request.clone(),
+                        }
+                    }
+                    _ => Reaching {
+                        request: request.clone(),
+                        since_us: now,
+                        said: false,
+                    },
+                });
         if let Some(reaching) = self.reaching.as_mut()
             && !reaching.said
             && now.saturating_sub(reaching.since_us) >= REACHED_AFTER_US
@@ -312,6 +323,7 @@ impl Ring {
             });
         self.pattern = moving.as_ref().map(|moving| moving.pattern);
         self.given = Given {
+            privacy_red,
             light: light.clone(),
             pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
             fade_ms: shown.and_then(|request| request.fade_ms),
@@ -330,15 +342,22 @@ impl Ring {
             (None, None) => [colour_of(&light); PIXELS],
         };
         self.moving = moving;
+        if let Some(red) = privacy_red {
+            self.pixels = [[red, 0, 0]; PIXELS];
+            self.pattern = None;
+        }
         // As the real ring: the person's own light, whatever is shown over it, and said at once when
         // it changes, though what is drawn stays as it was.
         let own = self.person.clone().unwrap_or_else(rest);
-        let changed = self.shown.as_ref() != Some(&light) || self.own_said.as_ref() != Some(&own);
+        let changed = self.shown.as_ref() != privacy_red.is_none().then_some(&light)
+            || self.own_said.as_ref() != Some(&own);
         if changed || now.saturating_sub(self.last_said_us) >= 1_000_000 {
             self.last_said_us = now;
-            self.shown = Some(light.clone());
+            self.shown = privacy_red.is_none().then(|| light.clone());
             let said = json!({"on": light.on, "colour": light.colour, "level": light.level});
-            self.drawn.publish_json(now, &said)?;
+            if privacy_red.is_none() {
+                self.drawn.publish_json(now, &said)?;
+            }
             self.state.publish_json(now, &own)?;
             self.own_said = Some(own);
         }
@@ -389,6 +408,11 @@ impl Ring {
             "on": shown.on, "colour": shown.colour, "level": shown.level,
             "pixels": self.pixels.iter().map(|p| format!("#{:02x}{:02x}{:02x}", p[0], p[1], p[2])).collect::<Vec<_>>(),
         });
+        if let Some(red) = self.given.privacy_red {
+            view["on"] = json!(red != 0);
+            view["colour"] = json!("red");
+            view["level"] = json!(1);
+        }
         if let (Some(pattern), Some(object)) = (self.pattern, view.as_object_mut()) {
             object.insert("pattern".to_owned(), json!(kind_name(pattern.kind)));
         }

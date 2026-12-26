@@ -3,7 +3,7 @@
 //! for. No stand-in: on a desktop it runs as it does on a lamp with no slide
 //! (`PAI_PRIVACY_CONTROLS=no-slide`, no pins file, so it reads no pin and reports its input as
 //! missing) and says `no_privacy_slide` on every state, on this boot's clock, as the voice's
-//! fence requires (`crates/voice/src/privacy_bus.rs`). No button or slide is simulated.
+//! fence requires (`crates/voice/src/privacy_bus.rs`). The optional `--slide` reads a simulated switch through the product file reader.
 //!
 //! With `--pads` its head can be touched: it reads the product's four pads (and its button) from `DIR/pads`, by their names (`none`:
 //! no hand), as they would read their lines ([`with_pads`]), so what is a tap, a stroke or a hold is the product's own.
@@ -31,6 +31,11 @@ pub const ROUTE: (&str, &str) = ("PAI_PRIVACY_CONTROLS", "no-slide");
 
 /// The flag that gives the real `pai-controls` a head to touch ([`with_pads`]); it starts it too.
 pub const PADS_FLAG: &str = "--pads";
+/// Use the product slide reader on a real-time virtual lamp, in addition to the pads.
+pub const SLIDE_FLAG: &str = "--slide";
+/// The switch persists across restarts. Only an explicit open position permits hearing.
+pub const SLIDE: &str = "slide";
+
 /// The file in `DIR` that names the pads touched now.
 pub const PADS: &str = "pads";
 /// The product's pins: the pads' names, lines and pace are taken from it.
@@ -40,11 +45,18 @@ const PRODUCT_CONFIG: &str = include_str!("../../../deploy/product/settings/cont
 
 /// The launch with a head: the product's pads, and its button (`primary`), read from `DIR/pads` (`--touch-from`), which
 /// says no hand yet. The reset and the slide stay out: a computer has no line to read them from.
-pub fn with_pads(mut launch: Launch, dir: &Path) -> io::Result<Launch> {
+pub fn with_pads(launch: Launch, dir: &Path) -> io::Result<Launch> {
+    with_inputs(launch, dir, false)
+}
+
+/// Give the product reader a file for each input instead of GPIO. Never give it a reset pin.
+pub fn with_inputs(mut launch: Launch, dir: &Path, slide: bool) -> io::Result<Launch> {
     let mut pins: serde_json::Value = serde_json::from_str(PRODUCT_PINS)?;
     if let Some(pins) = pins.as_object_mut() {
         pins.remove("reset");
-        pins.remove("privacy");
+        if !slide {
+            pins.remove("privacy");
+        }
     }
     let (config, file) = (dir.join("controls.json"), dir.join("controls-pins.json"));
     let touched = dir.join(PADS);
@@ -60,12 +72,62 @@ pub fn with_pads(mut launch: Launch, dir: &Path) -> io::Result<Launch> {
         "--touch-from".to_owned(),
         touched.display().to_string(),
     ]);
+    if slide {
+        let switch = dir.join(SLIDE);
+        match std::fs::File::create_new(&switch) {
+            Ok(mut file) => std::io::Write::write_all(&mut file, b"open")?,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+            Err(e) => return Err(e),
+        }
+        launch.env.retain(|(key, _)| key != ROUTE.0);
+        launch.env.push((ROUTE.0.into(), "on".into()));
+        launch
+            .args
+            .extend(["--privacy-from".into(), switch.display().to_string()]);
+    }
     Ok(launch)
 }
 
-/// Whether `--controls` was given to `pai-sim run`, or `--pads`, which needs it.
+/// Only a fresh acquisition by the controls process counts. A missing or stale
+/// sample denies hearing but is not evidence that the switch is physically shut.
+pub fn slide_reading(bus: &Bus, clock: &str) -> Option<PrivacySwitch> {
+    let msg = bus.latest(ControlsState::TOPIC).ok()??;
+    if msg.expired
+        || msg.header.source != "controls"
+        || msg.header.type_name.as_deref() != Some(ControlsState::TYPE)
+    {
+        return None;
+    }
+    let state = msg.parse::<ControlsState>().ok()?;
+    state.check().ok()?;
+    if !state.enabled || state.no_privacy_slide || state.stamp.at_us > pai_ipc::monotonic_us() {
+        return None;
+    }
+    state
+        .privacy
+        .filter(|s| s.fresh_at(clock, pai_ipc::monotonic_us()))
+}
+
+/// The switch should not queue sound between two ring ticks if it was shut and
+/// reopened in that time. Only admit stimuli from the current open interval.
+pub fn open_for_input(dir: &Path) -> bool {
+    let switch = dir.join(SLIDE);
+    let Ok(since) = switch.metadata().and_then(|m| m.modified()) else {
+        return false;
+    };
+    std::fs::read_to_string(switch).is_ok_and(|s| s.trim() == "open")
+        && ["hear", "sound", "clap"].iter().all(|name| {
+            match dir.join(name).metadata().and_then(|m| m.modified()) {
+                Ok(at) => at >= since,
+                Err(e) => e.kind() == io::ErrorKind::NotFound,
+            }
+        })
+}
+
+/// Whether `--controls` was given to `pai-sim run`, or `--pads` or `--slide`, which need it.
 pub fn wanted(args: &[String]) -> bool {
-    args.iter().any(|arg| arg == FLAG || arg == PADS_FLAG)
+    args.iter()
+        .any(|arg| arg == FLAG || arg == PADS_FLAG || arg == SLIDE_FLAG)
 }
 
 /// What to run: the program, its arguments and the environment it is given.
@@ -319,6 +381,47 @@ mod tests {
             "no pins file, no touch path: nothing to read"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn slide_is_wired_to_the_product_reader_and_stays_closed_over_restart() {
+        let dir = folder("slide");
+        std::fs::write(dir.join(PROGRAM), "#!/bin/sh\n").unwrap();
+        let plain = launch(&dir, Path::new("/lamp/bus"), "boot-1234").unwrap();
+        let made = with_inputs(plain.clone(), &dir, true).unwrap();
+        assert_eq!(made.env, [(ROUTE.0.to_owned(), "on".to_owned())]);
+        let switch = dir.join(SLIDE);
+        assert!(
+            made.args
+                .ends_with(&["--privacy-from".into(), switch.display().to_string()])
+        );
+        assert_eq!(std::fs::read_to_string(&switch).unwrap(), "open");
+        let pins: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("controls-pins.json")).unwrap())
+                .unwrap();
+        assert!(pins.get("privacy").is_some() && pins.get("reset").is_none());
+        crate::stimuli::do_word(&dir, &["slide", "closed"])
+            .unwrap()
+            .unwrap();
+        with_inputs(plain, &dir, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&switch).unwrap(), "closed");
+        assert!(crate::stimuli::do_word(&dir, &["slide", "bogus"]).is_none());
+    }
+
+    #[test]
+    fn a_quick_reopen_does_not_admit_an_earlier_sound() {
+        let dir = folder("slide-time");
+        assert!(!open_for_input(&dir));
+        let words = std::fs::File::create(dir.join("hear")).unwrap();
+        words
+            .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1))
+            .unwrap();
+        std::fs::write(dir.join(SLIDE), "open").unwrap();
+        assert!(!open_for_input(&dir));
+        words.set_modified(std::time::SystemTime::now()).unwrap();
+        assert!(open_for_input(&dir));
+        std::fs::write(dir.join(SLIDE), "closed").unwrap();
+        assert!(!open_for_input(&dir));
     }
 
     #[test]

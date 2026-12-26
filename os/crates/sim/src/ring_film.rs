@@ -150,6 +150,9 @@ fn doing(voice: Voice) -> Mood {
 
 /// The 32 pixels, six hex digits each, in the ring's own order.
 fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> String {
+    if let Some(red) = given.privacy_red {
+        return format!("{red:02x}0000").repeat(pai_ring::PIXEL_COUNT);
+    }
     if let Some(lit) = ring_light::lit(&given.light)
         && lit != face.lit()
     {
@@ -169,6 +172,25 @@ fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> S
 mod tests {
     use super::*;
     use pai_msgs::{Light, LightPattern, PatternKind, WorldState};
+
+    #[test]
+    fn physical_mute_covers_speech_and_drops_on_reopen() {
+        let mut face = Face::new();
+        let mut g = given(5, None);
+        for (at, red) in [(0, 2), (2_000_000, 10), (4_000_000, 2)] {
+            assert_eq!(pai_ring::privacy_red(at), red);
+            g.privacy_red = Some(red);
+            assert_eq!(
+                draw(&mut face, &g, Mood::Speaking, 100, at),
+                format!("{red:02x}0000").repeat(32)
+            );
+        }
+        g.privacy_red = None;
+        assert_ne!(
+            draw(&mut face, &g, Mood::Speaking, 100, 4_100_000),
+            "020000".repeat(32)
+        );
+    }
 
     fn given(level: u8, pattern: Option<LightPattern>) -> Given {
         Given {
