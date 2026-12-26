@@ -1,6 +1,7 @@
 {
   "model": "lamp-asked",
   "turns": [
+    {"first": "Did they call you?", "again": true, "first_ms": 200, "every_ms": 10, "say": "yes"},
     {"ends": "said: \"Thanks.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"go on\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"I need to focus\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},

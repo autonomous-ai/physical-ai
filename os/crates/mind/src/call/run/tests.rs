@@ -246,9 +246,12 @@ async fn heard_the_name(names: &mut pai_bus::Publisher) {
 async fn twenty_calls(room: &str, why: CalledWhy) {
     let mut answers = Vec::new();
     for _ in 0..20 {
-        if why == CalledWhy::ForMe {
-            answers.push(Turn::says(&["lamp"]));
-        }
+        // Whom it was said to, or whether they called; then which word is the name.
+        answers.push(Turn::says(&[if why == CalledWhy::Name {
+            "yes"
+        } else {
+            "lamp"
+        }]));
         answers.push(Turn::says(&["yes"]));
     }
     let model = Scripted::new(answers);
@@ -288,10 +291,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
                 (why == CalledWhy::Name).then_some(CallKind::Start)
             );
             let questions = model.asked();
-            assert_eq!(
-                questions.len(),
-                if why == CalledWhy::Name { n } else { n * 2 }
-            );
+            assert_eq!(questions.len(), n * 2);
             assert!(questions.last().unwrap().words.contains(written));
             let mind = lamp.mind.as_ref().unwrap();
             let heard = mind.senses.heard_line(&id).unwrap();
@@ -323,7 +323,8 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
 
 #[tokio::test]
 async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
-    let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["unclear"])]);
+    let answers = ["yes", "yes", "yes", "no", "yes", "unclear"];
+    let model = Scripted::new(answers.map(|word| Turn::says(&[word])).into());
     let talker = Scripted::new((0..4).map(|_| Turn::says(&["Okay."])).collect());
     let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
@@ -335,10 +336,10 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
         )
         .unwrap();
     for (id, words, questions) in [
-        ("l-1", "Louder.", 0),
-        ("l-2", "Yes.", 0),
-        ("l-3", "Hey, no, the other one.", 1),
-        ("l-4", "Hey, play.", 2),
+        ("l-1", "Louder.", 1),
+        ("l-2", "Yes.", 2),
+        ("l-3", "Hey, no, the other one.", 4),
+        ("l-4", "Hey, play.", 6),
     ] {
         heard_the_name(&mut names).await;
         lamp.room();
@@ -352,7 +353,7 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
         assert_eq!(talker.asked().last().unwrap().words, words);
     }
     assert!(
-        model.asked()[0]
+        model.asked()[3]
             .words
             .contains("Proposed word after the greeting: \"no\"")
     );
@@ -425,24 +426,55 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     assert_eq!(told, [true, false]);
 }
 
-/// The name decides at once, with nobody asked, while the model still thinks about the line before.
+/// The name calls the lamp at once. Whether they called it is asked before the line is settled, also while the model still
+/// thinks about the line before; its no takes the call back, and with no answer the name stands.
 #[tokio::test]
-async fn a_line_with_the_name_waits_for_no_answer_and_asks_nobody() {
-    let slow = Turn::says(&["lamp"]).every(Duration::from_secs(2));
-    let model = Scripted::new(vec![slow]);
-    let mut lamp = Lamp::new("name", Some(model.clone()));
+async fn a_line_with_the_name_is_settled_by_whether_they_called() {
+    for (answer, open) in [(Some("yes"), true), (Some("no"), false), (None, true)] {
+        let slow = Turn::says(&["lamp"]).every(Duration::from_secs(2));
+        let mut turns = vec![slow];
+        turns.extend(answer.map(|word| Turn::says(&[word])));
+        let model = Scripted::new(turns);
+        let name = format!("name-{}", answer.unwrap_or("none"));
+        let mut lamp = Lamp::new(&name, Some(model.clone()));
+        lamp.room();
+        lamp.says("l-1", "And tomorrow?");
+        while model.asked().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        lamp.says("l-2", "Hey Lamp, that's all you have to say to it.");
+        let asked = Instant::now();
+        let called = lamp.settled("l-2").await.called;
+        assert_eq!(called.open, open, "{answer:?}");
+        assert_eq!(called.why, open.then_some(CalledWhy::Name));
+        assert!(
+            asked.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            asked.elapsed()
+        );
+        assert_eq!(model.asked().len(), 2, "{answer:?}");
+    }
+}
+
+/// The answer is made beside that question, and none of it is said when nobody called.
+#[tokio::test]
+async fn an_answer_begun_for_a_name_that_was_no_call_is_dropped() {
+    let question = Scripted::new(vec![Turn::says(&["no"]).every(Duration::from_millis(500))]);
+    let talker = Scripted::new(vec![Turn::says(&["Lamb sounds good."])]);
+    let mut lamp = Lamp::with_talker("no-call", Some(question), Some(talker.clone()));
+    let answering = lamp.answering();
     lamp.room();
-    lamp.says("l-1", "And tomorrow?");
-    lamp.says("l-2", "Hey Lamp, what time is it?");
-    let asked = Instant::now();
-    let called = lamp.settled("l-2").await.called;
-    assert_eq!(called.why, Some(CalledWhy::Name));
-    assert!(
-        asked.elapsed() < Duration::from_secs(1),
-        "{:?}",
-        asked.elapsed()
-    );
-    assert_eq!(model.asked().len(), 1);
+    lamp.says("l-1", "Hey Lamp, that's all you have to say to it.");
+    talk_begun(&talker).await;
+    assert!(!lamp.settled("l-1").await.called.open);
+    let mind = lamp.mind.clone().unwrap();
+    let by = Instant::now() + Duration::from_secs(5);
+    while mind.has_a_talk_begun("l-1") {
+        assert!(Instant::now() < by, "never dropped");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    lamp.stop.store(true, Ordering::Relaxed);
+    answering.join().unwrap().unwrap();
 }
 
 /// With no model, no answer or no view of the room, nobody can tell: not called, and settled at once.

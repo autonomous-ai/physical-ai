@@ -1,7 +1,7 @@
 //! Was the lamp called? (Brain v3, `docs/call.md`). It was `pai-call`, a program of its own.
 //!
 //! For each line a person begins (`hearing/turn`), one verdict on
-//! `call/verdict`. Two facts call a line at once, and nobody is asked:
+//! `call/verdict`. Two facts call a line at once:
 //!
 //! - a **hand** on it: a tap of the head or a press of the main button let go no
 //!   more than [`TAPPED_BEFORE_US`] before the line began, or while it is
@@ -17,8 +17,13 @@
 //! to the lamp? The model says ([`Call::answered`]), and no rule of this program's weighs it. How
 //! long ago the lamp spoke, or was called, is for the model to weigh, and calls nothing by itself.
 //! No answer is told apart from a no ([`Answer::NobodyKnows`]). A line over with no word in it is
-//! never asked about. A name heard in the sound settles the call, but not the spelling.
-//! The talk can ask which word in a greeting, if any, stands for that name.
+//! never asked about.
+//!
+//! **Its name calls it at once, and the lamp looks up. Whether they called it is asked all the same**
+//! before the line is settled, while the answer is being made: people say its name to each other when
+//! they speak of it, and "Hey, lamb for dinner?" sounds like it (hear-m2, #12964, 26 Dec). The judge's
+//! no ([`Answer::NotCalled`]) takes the call back, and nothing was said. With nobody to ask, and with no
+//! answer, the name stands. The talk also asks which word in a greeting, if any, stands for that name.
 //!
 //! At a **pause** in a line still open (`hearing/line`'s `until_us`) the same is asked of the words
 //! so far, and beside it whether they have finished ([`Call::pauses_to_ask`]). Whether they have
@@ -122,6 +127,9 @@ pub enum Answer {
     /// The addressee judge also identified an opening call by name.
     ByName,
     NotForIt,
+    /// The line has the lamp's name in it, and the judge, who knew that, says that nobody called: they spoke of
+    /// it, or of something that sounds like it.
+    NotCalled,
     /// It asks the lamp to stop, or to wait: said only of a line whose sound was like one
     /// ([`Sounds::stop`]).
     Asks(CallKind),
@@ -163,7 +171,7 @@ pub struct AtAPause {
     pub until_us: u64,
     /// How long they had been quiet each time the model said they were in the middle of it.
     pub waited: Vec<Duration>,
-    /// Ask too whom it was said to: nothing else calls it, and that wasn't asked yet.
+    /// Ask too whom it was said to: nothing but its name calls it, and that wasn't asked yet.
     pub to_whom: bool,
 }
 
@@ -324,12 +332,15 @@ impl Call {
         let mut ask = Vec::new();
         for id in std::mem::take(&mut self.pauses) {
             let line = self.lines.iter_mut().find(|line| line.id == id);
-            let Some((judged, pause)) =
-                line.and_then(|line| Some((line.judged, line.pause.as_mut()?)))
-            else {
+            let Some((open, pause)) = line.and_then(|line| {
+                // One its name calls is asked about too: whether they called it.
+                let named =
+                    (line.called).is_some_and(|(called, _)| called.why == Some(CalledWhy::Name));
+                Some((!line.judged || named, line.pause.as_mut()?))
+            }) else {
                 continue;
             };
-            let to_whom = !judged && pause.to == ToWhom::NotKnown;
+            let to_whom = open && pause.to == ToWhom::NotKnown;
             if to_whom {
                 pause.to = ToWhom::Asked;
             }
@@ -646,6 +657,15 @@ impl Call {
         }
     }
 
+    /// The line at `index` was called by the lamp's name, and the judge says that nobody called: it is judged anew, by that.
+    fn was_not_called(&mut self, index: usize) {
+        let line = &mut self.lines[index];
+        let by_name = (line.called).is_some_and(|(called, _)| called.why == Some(CalledWhy::Name));
+        if by_name && line.answer == Some(Answer::NotCalled) && !line.settled {
+            (line.called, line.judged, line.named) = (None, false, false);
+        }
+    }
+
     /// The model took the line at `index` for the stop or the "wait" its sound was like: said as any
     /// other. Where it gave no answer, what was heard stands, a pause, as where no word came.
     fn asks_by_the_model(&mut self, index: usize, now_us: u64) {
@@ -867,6 +887,9 @@ impl Call {
         let known = self.lines.iter().find(|known| known.id == line);
         Sounds {
             nearly: self.nearly_named(line),
+            named: known
+                .and_then(|line| self.best_hearing(line))
+                .filter(|&score| score >= LEAST_SCORE),
             stop: known.is_some_and(|line| line.stop_at_us.is_some()),
         }
     }
@@ -889,16 +912,13 @@ impl Call {
         self.take_for_talk(now_us, |_| false)
     }
 
-    /// The detector can settle who was called before the words come. Where
-    /// an opening word may stand for that name, the talk needs one more fact
-    /// from the judge. This never changes the early call or who it was for.
-    fn take_for_talk(
-        &mut self,
-        now_us: u64,
-        needs_name: impl Fn(&str) -> bool,
-    ) -> Vec<CallVerdict> {
+    /// The name calls the lamp at once, before the words come, so that it looks up. Whether they called it is asked
+    /// all the same before the line is settled, where its words can be asked about (`can_ask`, by the line's id): people
+    /// say its name to each other too. A no takes the call back. With nobody to ask, and with no answer, the name stands.
+    fn take_for_talk(&mut self, now_us: u64, can_ask: impl Fn(&str) -> bool) -> Vec<CallVerdict> {
         for index in 0..self.lines.len() {
             self.asks_by_the_model(index, now_us);
+            self.was_not_called(index);
         }
         let mut verdicts = std::mem::take(&mut self.more);
         for index in 0..self.lines.len() {
@@ -967,7 +987,7 @@ impl Call {
                     .is_some_and(|(called, _)| called.why == Some(CalledWhy::Name))
                     && line.asked.is_none()
                     && line.answer.is_none()
-                    && (line.waits || needs_name(&line.id))
+                    && (line.waits || can_ask(&line.id))
                 {
                     line.wait_for_answer(&mut self.to_ask);
                     continue;
@@ -1031,7 +1051,7 @@ impl Call {
             Some(CalledWhy::Computer)
         } else if tapped || line.opened == Some(OpenedBy::Touch) {
             Some(CalledWhy::Touch)
-        } else if self.is_named(line) {
+        } else if line.answer != Some(Answer::NotCalled) && self.is_named(line) {
             Some(CalledWhy::Name)
         } else if let Some(answer) = line.answer {
             matches!(answer, Answer::ForTheLamp | Answer::ByName).then_some(CalledWhy::ForMe)

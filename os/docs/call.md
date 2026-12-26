@@ -11,8 +11,8 @@ Scope: `crates/mind/src/call.rs`, `crates/mind/src/call/`. Brain v3's call, firs
 ([brain-v3-contract.md](brain-v3-contract.md)).
 
 `pai-call` answers one question for each line a person begins: was it meant for the lamp? The name and
-a tap answer it at once, **before the line's words are known**. For any other line a model is asked,
-once its words are in. (The product owner, 24 Dec, #12831: the model decides, in place of the 20 s
+a tap answer it at once, **before the line's words are known**. A tap is that for good. A line with the
+name is asked about once its words are in, whether they called it, and any other line, whom it was said to. (The product owner, 24 Dec, #12831: the model decides, in place of the 20 s
 after the lamp's words, the 15 s after a call and the 14 s wait for the stream.) The voice sends every line to
 be transcribed, so those words are there to ask about.
 
@@ -90,6 +90,11 @@ A line is called, in this order:
    lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
+   **The model has the last word** (`crates/mind/src/called_by_name.md`): did they call the lamp, or speak of it, or of
+   something that sounds like it? It is asked at a pause and as the line ends, beside the answer that is being
+   made, and nothing of that answer is said before the line is settled. Its no is a settled verdict with
+   `called.open: false` after an early one that was open: whoever acts on the early one ends that by it. **With no
+   model, no answer or no words, the name stands.** The words are told with how sure the name's sound was.
 
 3. **`for_me`**, any other line: a model is asked, once, when the line's words are in, or at the pause
    that had the same words ("At a pause", below) ([mind.md](mind.md),
