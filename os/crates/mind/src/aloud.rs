@@ -1261,7 +1261,7 @@ impl Mind {
     }
 
     /// Why nothing answers now: the internet can't be reached, the lamp's account is signed out
-    /// (`self.signed_out_since_us`, contract 0.331), or only what the lamp asks there.
+    /// (`self.signed_out_since_us`, contract 0.343), or only what the lamp asks there.
     fn trouble_now(&self) -> &'static str {
         let signed_out = |world: Value| world["self"]["signed_out_since_us"].is_u64();
         match self.senses.online() {
