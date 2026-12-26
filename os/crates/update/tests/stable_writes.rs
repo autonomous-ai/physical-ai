@@ -496,9 +496,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
+        // Twenty skills say when they are for in a sentence of their SKILL.md (`when`). Text only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "cb39784deb88e4a6a5dc33818f941679351f777b51a04d69ed382fa021ce44ac",
+            "b33255c9e54900e178ece875c372e9c4ab87357084379d94ad3ddac430800159",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
