@@ -18,6 +18,8 @@ path = "src/main.rs"
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-msgs = { path = "../msgs" }
+# Words of harm, by the one list the voice and the mind read.
+pai-care = { path = "../care" }
 # The parts it routes to: light requests on the bus, the monotonic clock.
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }

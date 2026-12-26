@@ -24,8 +24,9 @@ Every example shown, real or made up, is read back as its Rust type by a
 program built against `pai-msgs`: one that is not stops the run. The same
 checks, but those of what stays on the lamp, are written to
 `sdk/bridge/tests/reference_examples.rs`, which CI runs, so a type the
-examples no longer fit fails CI. CI doesn't run `gen.py --check`: a page left
-behind its sources doesn't fail it, so run that after changing a source.
+examples no longer fit fails CI. On `first/brain-v3` the clippy run does
+`gen.py --check` too (`.github/workflows/lampos-clippy.yml`): a page left
+behind its sources fails it, so run that after changing a source.
 
 A source whose shape changed (a table without its columns, a catalogue the
 generator cannot call, a service it does not describe) stops the run with
@@ -37,6 +38,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import base64
+import difflib
 import hashlib
 import json
 import os
@@ -1987,17 +1989,17 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
 SERVICES = {
     "voice/say": {
         "socket": "say",
-        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
+        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit. On a lamp whose old voice is gone the bridge asks `pai-act` to say them, for the program: always as written and only words, in the order of the lamp's own talk, and taken back when the caller leaves before they begin.",
         "request": [
             ("text", "string", "The words: nonblank, at most 900 UTF-8 bytes, with no control characters."),
-            ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority)."),
-            ("priority", "integer 0 to 9", "5 unless given; from 8 up a say needs only 1 s of quiet."),
+            ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority). Through `pai-act` they are said as written either way."),
+            ("priority", "integer 0 to 9", "5 unless given; from 8 up a say needs only 1 s of quiet. Through `pai-act` it changes nothing."),
             ("expires_in_ms", "integer", "How long the say may wait to begin: {say_expires_ms} unless given, from 1 to 3,600,000."),
-            ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for."),
+            ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for. Through `pai-act` it changes nothing."),
             ("skill", "string", "Who asks: `bridge` unless given."),
-            ("cue", "string", "In place of words: `hum`, the lamp's short hum."),
+            ("cue", "string", "In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why."),
         ],
-        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted); `unsaid` (with `why`).",
+        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).",
         "example": ({"text": "Hello"}, {"outcome": "spoken"}),
         "also": ({"text": "Hello", "priority": 9}, {"outcome": "refused", "why": "the lamp is muted"}),
     },
@@ -2653,6 +2655,11 @@ def main() -> int:
         if "topics.md" in pages and lesson_topics.lesson(lesson_topics.LESSON.read_text(), pages["topics.md"]) != lesson_topics.LESSON.read_text():
             stale.append(rel(lesson_topics.LESSON))
         if stale:
+            for name in stale:
+                if name in pages:
+                    was = (HERE / name).read_text() if (HERE / name).exists() else ""
+                    sys.stderr.writelines(difflib.unified_diff(was.splitlines(True), pages[name].splitlines(True),
+                                                               name, f"{name}, by the sources", n=0))
             print(f"gen.py: not current: {', '.join(stale)}; run python3.12 sdk/reference/gen.py", file=sys.stderr)
             return 1
         print("gen.py: every page is current")

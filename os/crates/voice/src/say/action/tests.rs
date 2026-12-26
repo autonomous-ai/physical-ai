@@ -125,6 +125,8 @@ impl Fixture {
         let hold = GateHold {
             scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
             why: (!scopes.is_empty()).then(|| "asleep".to_owned()),
+            word_us: None,
+            told_to_wait: None,
         };
         gate.publish_json(self.bus.now().monotonic_us, &hold)
             .unwrap();

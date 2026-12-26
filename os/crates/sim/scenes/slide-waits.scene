@@ -1,0 +1,16 @@
+# What waits behind a closed slide. A question is cut by it: no answer comes from a sleeping lamp, nor when it opens. Two
+# reminders fall due while it is closed: each is told once, after it opens. And a line said as it opens is heard.
+# Run it with `run-scene.py slide-waits`, at real time.
+0:00 remind 0:45 Time for the call.
+0:00 remind 0:55 Water the plant.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what's the time?
+0:15.6 slide closed
+0:25 slide open
+0:40 slide closed
+1:05 slide open
+1:30 slide closed
+1:36 slide open
+1:36.4 say Hey Lamp, what day is it?
+1:50 end

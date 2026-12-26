@@ -45,7 +45,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-act`, `pai-mind`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-body` |
+| `name/heard` | – | `pai-act`, `pai-hear`, `pai-mind`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-body` |
 | `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-voice`, `pai-world` |
 
 ## Its code and tests

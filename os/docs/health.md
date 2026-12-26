@@ -30,7 +30,9 @@ a part reports whether or not anybody listens. The skill Not feeling well
 since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
 
 Asked how it is, the lamp answers from `world/state` ([world.md](world.md)), whose `self.health` is this
-topic's level with the worst part's name. Until 24 Dec 2026 the voice told its
+topic's level with the worst part's name, and whose `self.unwell` has each part that isn't well in its
+own words. So a part's message is read by the lamp's own mind: a plain sentence, with nothing of a
+person in it. Until 24 Dec 2026 the voice told its
 own chat of it (`PAI_HEALTH_FACTS`); both are gone.
 
 ## The commands
@@ -192,12 +194,6 @@ time go in, a `Health` comes out):
   its start. `warn` when none does ("the head reads no touch") or while a pad
   touched since the start is left out (controls.md, "Said when no pad is
   there").
-- **The dev monitor** is its own item, `dev monitor`, sent by pai-cloud
-  only while the owner's dev monitor is on (#7432, cloud.md, "The dev
-  monitor"): `ok`, "on since 3 h 12 min ago, off by itself in 20 h 48 min".
-  Off, pai-cloud says it stopped on purpose (above), so the item goes,
-  also once as it starts with the dev monitor off; it
-  turns itself off a day after it was turned on.
 - **The lamp's level** is the worst item's, and `stale` at least when a
   part is missing.
 - **The lamp's message** is empty when the level is ok. Otherwise it is

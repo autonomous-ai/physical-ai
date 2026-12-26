@@ -4,6 +4,7 @@
 //! what it answers is here: which service it is, and what follows a refusal, is not.
 use crate::phonon::Frames;
 use base64::{Engine, engine::general_purpose::STANDARD};
+use pai_ipc::near::{self, Near};
 use pai_msgs::{
     Audio,
     chosen_voice::ELEVENLABS_VOICES,
@@ -146,6 +147,19 @@ impl Setting {
         }))
     }
 
+    /// The address and the key's header of what costs nothing to ask: the list of models. None where the voice is on the
+    /// lamp itself.
+    fn models(&self) -> Option<(String, [String; 2])> {
+        let header = match self.provider {
+            Provider::Phonon => return None,
+            Provider::OpenAi => ["authorization".to_owned(), format!("Bearer {}", self.key)],
+            Provider::Gemini => ["x-goog-api-key".to_owned(), self.key.clone()],
+            Provider::ElevenLabs => ["xi-api-key".to_owned(), self.key.clone()],
+            Provider::Gradium | Provider::HeyGen => ["x-api-key".to_owned(), self.key.clone()],
+        };
+        Some((format!("{}/models", self.base().ok()?), header))
+    }
+
     /// ElevenLabs is asked at its own address, or through the relay under a path of its own.
     fn base(&self) -> Result<String, Fault> {
         let base = self.base_url.trim_end_matches('/');
@@ -208,6 +222,9 @@ pub struct Service {
     anew: reqwest::Client,
     /// Held by the sentence that is being made, where the service makes one at a time.
     one: Arc<Mutex<()>>,
+    /// It is the relay's nearer server, and who names it: the same voice stands behind it, at the
+    /// relay's own address.
+    near: Option<Near>,
 }
 
 impl Service {
@@ -238,6 +255,7 @@ impl Service {
             client: client().build().map_err(|_| Fault::Setting)?,
             anew: anew.build().map_err(|_| Fault::Setting)?,
             one: Arc::default(),
+            near: None,
             setting,
         })
     }
@@ -247,6 +265,40 @@ impl Service {
         let set = &self.setting;
         let (voice, model) = (&set.voice, &set.model);
         format!("{:?}\n{voice}\n{model}\n{}", set.provider, set.speed)
+    }
+
+    /// As [`Service::new`], of the relay's nearer server, which `near` named.
+    pub fn nearer(setting: Setting, near: Near) -> Result<Self, Fault> {
+        let service = Self::new(setting)?;
+        Ok(Self {
+            near: Some(near),
+            ..service
+        })
+    }
+
+    #[cfg(test)]
+    pub fn setting(&self) -> &Setting {
+        &self.setting
+    }
+
+    pub fn is_nearer(&self) -> bool {
+        self.near.is_some()
+    }
+
+    /// It is a nearer server that failed, or another is named now: the rest of an answer that was
+    /// begun there goes on at the relay's own address.
+    pub fn is_left(&self) -> bool {
+        let near = self.near.as_ref();
+        near.is_some_and(|near| near.is_left(&self.setting.base_url))
+    }
+
+    /// It couldn't begin a sentence, or not end one: the nearer server is then left alone until the
+    /// relay has been asked again, unless what it said is the service's word on the sentence.
+    pub fn failed(&self, why: Fault) {
+        let word = matches!(why, Fault::Refused(status) if !near::fails(status));
+        if let Some(near) = self.near.as_ref().filter(|_| !word) {
+            near.failed(&self.setting.base_url, &format!("{why:?}"));
+        }
     }
 
     pub fn provider(&self) -> Provider {
@@ -268,6 +320,18 @@ impl Service {
         match self.setting.provider {
             Provider::Phonon => Some(self.one.clone().lock_owned().await),
             _ => None,
+        }
+    }
+
+    /// Opens the connection that the next sentence is asked on, as a new one is a part of the wait for its first sound.
+    /// Whatever is answered is let go; without it the sentence opens its own, as ever.
+    pub async fn ready(&self) {
+        let Some((url, [header, key])) = self.setting.models() else {
+            return;
+        };
+        if let Ok(answer) = self.client.get(url).header(header, key).send().await {
+            // Read to its end: only then is the connection kept.
+            let _ = answer.bytes().await;
         }
     }
 

@@ -452,18 +452,19 @@ def task_chain(messages, lines, heard, start_ms, end_ms, voice_asked):
     decisions = set()
     for line in lines or {None}:
         decisions |= decisions_on(messages, line, start_ms, end_ms)
-    asks, ended = [], None
+    # A decision is told again as it acts and as its words are over, each time with all its acts: the last one counts.
+    asked, ended = {}, None
     for ms, t, pl in messages:
         if not start_ms <= ms < end_ms:
             continue
         if t == "mind/decision" and pl.get("id") in decisions:
-            asks += [[a.get("verb"), a.get("setting")] for a in pl.get("acts") or [] if a.get("actor") == "tasks"]
+            asked[pl["id"]] = [[a.get("verb"), a.get("setting")] for a in pl.get("acts") or [] if a.get("actor") == "tasks"]
         elif t == "robot/outcome" and pl.get("who") == "tasks" and act_name(pl.get("what"))[0] in TASK_STARTS:
             ask = re.fullmatch(r"(.+)-a\d+", pl.get("ask") or "")
             mine = (ask and ask.group(1) in decisions) or (pl.get("cause") and pl["cause"] in lines)
             if (mine or (voice_asked and not pl.get("cause"))) and not (ended and ended[0] == "did"):
                 ended = [pl.get("outcome"), pl.get("why")]
-    return asks, ended
+    return [ask for asks in asked.values() for ask in asks], ended
 
 
 def light_changed(messages, start_ms, end_ms):

@@ -70,6 +70,8 @@ rustix = { version = "=1.1.5", features = ["pipe", "fs", "event", "net", "proces
 [dev-dependencies]
 # A stand-in Schedule behind the door its tools ask at.
 pai-schedule = { path = "../schedule", features = ["test-seam"] }
+# The real world, for what a skill is told of whether anybody is there (main.rs).
+pai-world = { path = "../world" }
 # Release-pair fixtures write their bus as the installed one (`compat`), and
 # pai-body's writer-checked look is named by the test seam (main.rs,
 # `the_body_takes_a_look_sent_as_pai_skills_and_no_other`), as is a test's

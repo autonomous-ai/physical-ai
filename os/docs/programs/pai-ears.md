@@ -38,6 +38,7 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 |---|---|---|
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `mic1/audio` | – | `pai-voice` |
+| `speaker/played` | – | `pai-hear`, `pai-sound` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 
 From the hardware: microphone 1.
@@ -55,13 +56,13 @@ From the hardware: microphone 1.
 
 | It answers | Asked by |
 |---|---|
-| `ears/somebody` | `pai-hear` |
+| `ears/somebody` | no program |
 
 ## Its code and tests
 
 - **Code:** `os/crates/ears`
 - **On a lamp:** `os/deploy/product/pai-ears.service`
-- **Tests:** beside the code and in `os/crates/ears/tests/body_sounds_stay_home.rs`, `os/crates/ears/tests/pcm_bus.rs`
+- **Tests:** beside the code and in `os/crates/ears/tests/body_sounds_stay_home.rs`, `os/crates/ears/tests/its_own_sounds.rs`, `os/crates/ears/tests/pcm_bus.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-ears`
 - **Scenes that check a topic it writes:** `thought-knock`
 

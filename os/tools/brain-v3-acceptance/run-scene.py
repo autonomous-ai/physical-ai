@@ -65,6 +65,9 @@ STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
 ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json")
 TOLD_TO_SLEEP = os.path.join(SCENE_FILES, "told-to-sleep.model.json")
+SLIDE_LOOK = os.path.join(SCENE_FILES, "slide-look.model.json")
+SLIDE_JOB = os.path.join(SCENE_FILES, "slide-job.model.json")
+SLIDE_WAITS = os.path.join(SCENE_FILES, "slide-waits.model.json")
 SLIDE_SLEEPS = os.path.join(SCENE_FILES, "slide-sleeps.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 TASK_STOP_MODEL = os.path.join(SCENE_FILES, "task-stop.model.json")
@@ -72,6 +75,8 @@ TASK_STOP_LATE = os.path.join(SCENE_FILES, "task-stop-late.model.json")
 TASK_TWO = os.path.join(SCENE_FILES, "task-two.model.json")
 TASK_WRITE = os.path.join(SCENE_FILES, "task-write.model.json")
 TASK_PLAN = os.path.join(SCENE_FILES, "task-plan.model.json")
+TASK_LONG = os.path.join(SCENE_FILES, "task-long.model.json")
+TASK_LONG_ANSWER = os.path.join(SCENE_FILES, "task-long.answer.txt")
 TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
@@ -106,6 +111,7 @@ THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 ACT_DANCE = os.path.join(SCENE_FILES, "act-dance.model.json")
+ACT_DANCE_WAIT = os.path.join(SCENE_FILES, "act-dance-wait.model.json")
 ACT_ASKS_DOING = os.path.join(SCENE_FILES, "act-asks-doing.model.json")
 SETTINGS = os.path.join(SCENE_FILES, "settings.model.json")
 ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
@@ -121,9 +127,9 @@ ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod
                   "--thought-script", os.path.join(SCENE_FILES, "act-nod-called.thought.json"))
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
-SKILL_DANCE_MOVES = ("skill-moves.py", "bob", "tilt", "music_groove", "bob")
-# Moves first, so that the lamp's own "Here I go." is over; its work lasts as long as the ten acts.
-ACT_SOUNDS_MOVES = ("skill-moves.py", "bob", "bob", "bob", "bob", *("act.four_sounds",) * 10)
+SKILL_DANCE_MOVES = ("skill-moves.py", "act.bob", "act.tilt", "act.music_groove", "act.bob")
+# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts.
+ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.bob",) * 4, *("act.four_sounds",) * 10)
 ACT_SOUNDS = (*SKILL_DANCE[:2], "--tasks-for", "150", *SKILL_DANCE[4:])
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
@@ -208,6 +214,9 @@ SCENES = {
                      run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_TWO)),
     "task-fails": dict(file="task-fails.scene", at="10:00", speed=1,
                        run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-fail", "--mind-script", TASK_FAILS)),
+    "task-long": dict(file="task-long.scene", at="10:00", speed=1,
+                      run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                           "--mind-script", TASK_LONG)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),
@@ -341,6 +350,7 @@ SCENES = {
     "act-two-marks": dict(file="act-two-marks.scene", at="10:00", speed=1, run=ACT_TWO_MARKS),
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
     "act-asks-doing": dict(file="act-asks-doing.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_ASKS_DOING)),
     "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
     **{name: dict(file=f"{name}.scene", at="10:00", speed=1, beside=ACT_SOUNDS_MOVES, run=ACT_SOUNDS)
@@ -389,6 +399,10 @@ SCENES = {
     "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "told-to-sleep": dict(file="told-to-sleep.scene", at="10:00", speed=1, run=("--brain", "--mind-script", TOLD_TO_SLEEP)),
     "slide-sleeps": dict(file="slide-sleeps.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_SLEEPS)),
+    "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
+    "slide-look": dict(file="slide-look.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_LOOK)),
+    "slide-job": dict(file="slide-job.scene", at="10:00", speed=1,
+                      run=("--brain", "--tasks", "--tasks-for", "15", "--mind-script", SLIDE_JOB)),
     "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
@@ -396,6 +410,7 @@ SCENES = {
                               run=("--brain", "--mind-script", FIRST_PAUSE, "--thought-script", THOUGHT_NONSTOP)),
     "first-hold-wait": dict(file="first-hold-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
     "first-hold-stop": dict(file="first-hold-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
+    "first-hold-new-wish": dict(file="first-hold-new-wish.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-mood": dict(file="thought-mood.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_MOOD)),
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),

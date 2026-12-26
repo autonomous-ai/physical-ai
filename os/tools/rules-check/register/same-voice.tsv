@@ -1,0 +1,5 @@
+same-voice/lately.rs DIFFERENT_BELOW	signal	not new, from pai-voice's same_voice.rs: the model's bar between one voice and two, measured on lamp-4ace; it gives a number and drops nothing
+same-voice/lately.rs KEPT	plumbing	not new, from pai-voice's voices_lately.rs: as many prints as world/state tells lines, so a number lasts as long as anybody can be told it
+same-voice/lately.rs SAME_FROM	signal	the model's other bar, measured on a lamp's mic2 with the voices known (26 Dec): from here on two prints are one voice's; between the bars no number is said, as the model can't tell; it drops nothing
+same-voice/whose.rs LOOK	plumbing	the loop's longest wait for an ask before it looks at the gate's word
+same-voice/whose.rs REPORT	plumbing	how often it says on diagnostics that it runs

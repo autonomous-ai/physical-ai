@@ -203,6 +203,8 @@ impl Desk {
         let why = match stop.by {
             StopBy::Said => "stopped",
             StopBy::Touch => "touched",
+            // They may want the rest: `pai-mind` keeps it.
+            StopBy::Wait => "user_interrupted",
         };
         for saying in &mut self.asks {
             if saying.ask.asked_us <= stop.said() {
@@ -300,17 +302,6 @@ impl Desk {
             return;
         }
         self.settled(&verdict.line, verdict.called.open);
-        if verdict.kind == Some(CallKind::Pause) {
-            // "Wait" ends what was being said as they began, also where its line was let go before:
-            // of a sound nobody could read, `hearing/turn` says that it had no words.
-            let began_us =
-                (verdict.at_us).saturating_sub(u64::from(verdict.waited_ms).saturating_mul(1_000));
-            for saying in &mut self.asks {
-                if saying.ask.asked_us <= began_us && saying.words.way.under_way() {
-                    saying.end("user_interrupted", Some(PERSON.to_owned()));
-                }
-            }
-        }
     }
 
     /// Whether a mind is there to say it.
@@ -370,10 +361,11 @@ impl Desk {
         }
     }
 
-    /// The senses are shut, by the slide or because a person muted the lamp: nobody's words begin, also those that were
-    /// asked for before. What sounds already goes to its end, as `pai-act` has it.
-    pub fn shut(&mut self) {
-        for saying in self.asks.iter_mut().filter(|one| one.begun.is_none()) {
+    /// The senses are shut: what nobody has heard yet stays silent. `ends`: a person shut them, by the slide or by a mute,
+    /// and then what sounds ends too, whoever's words they are.
+    pub fn shut(&mut self, ends: bool) {
+        let asks = self.asks.iter_mut();
+        for saying in asks.filter(|one| ends || one.begun.is_none()) {
             saying.end("shut", Some(GATE.to_owned()));
         }
     }

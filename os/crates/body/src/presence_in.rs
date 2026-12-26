@@ -18,32 +18,57 @@ pub const TOPIC: &str = WorldState::TOPIC;
 /// there makes the lamp livelier ([`PresenceIn::someone`]). One file read each.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
-/// The one part of `world/state` read here: the rest is passed over, not kept.
+/// The two parts of `world/state` read here: the rest is passed over, not kept.
 #[derive(serde::Deserialize)]
-struct Here {
+struct Read {
     here: Option<WorldHere>,
+    signals: Option<Signals>,
 }
 
-/// What `message`, read at `now_us`, says of someone at the lamp while it is fresh; `None` when it
-/// is not known. An arrival is a fresh `false` becoming `true`.
-pub fn someone_in(message: &Message, now_us: u64) -> Option<bool> {
+/// Whether somebody is in need (contract 0.339): after words that may mean they might harm
+/// themselves. The body says of it no more than that it was held.
+#[derive(serde::Deserialize)]
+struct Signals {
+    in_need_us: Option<u64>,
+}
+
+impl Read {
+    fn someone(&self) -> Option<bool> {
+        self.here.as_ref().map(|here| here.someone)
+    }
+
+    fn still(&self) -> bool {
+        self.signals
+            .as_ref()
+            .is_some_and(|signals| signals.in_need_us.is_some())
+    }
+}
+
+/// What `message`, read at `now_us`, says while it is fresh; `None` when nothing is known.
+fn read(message: &Message, now_us: u64) -> Option<Read> {
     if message.expired
         || message.header.at_us > now_us
         || now_us - message.header.at_us > WorldState::LASTS.as_micros() as u64
     {
         return None;
     }
-    let said = message.parse::<Here>().ok()?;
-    said.here.map(|here| here.someone)
+    message.parse().ok()
 }
 
-/// The body's end of `world/state`'s `here`.
+/// What `message` says of someone at the lamp; `None` when it is not known. An arrival is a fresh `false`
+/// becoming `true`.
+pub fn someone_in(message: &Message, now_us: u64) -> Option<bool> {
+    read(message, now_us)?.someone()
+}
+
+/// The body's end of `world/state`'s `here`, and of whether it keeps still.
 pub struct PresenceIn {
     bus: Bus,
     /// On a virtual lamp's scene, the bus on its clock ([`Self::on_scene`]).
     scene: Option<Bus>,
     looked: Option<Instant>,
     someone: Option<bool>,
+    still: bool,
 }
 
 impl PresenceIn {
@@ -53,6 +78,7 @@ impl PresenceIn {
             scene: None,
             looked: None,
             someone: None,
+            still: false,
         }
     }
 
@@ -67,6 +93,17 @@ impl PresenceIn {
     /// Whether someone is at the lamp, fresh, as last read ([`someone_in`]); `None` when it is not
     /// known. Never waits longer than a file read.
     pub fn someone(&mut self) -> Option<bool> {
+        self.look();
+        self.someone
+    }
+
+    /// Whether the lamp keeps still for somebody. A world that says nothing more lets it go.
+    pub fn still(&mut self) -> bool {
+        self.look();
+        self.still
+    }
+
+    fn look(&mut self) {
         let now = Instant::now();
         if self.looked.is_none_or(|at| now - at >= LOOK_EVERY) {
             self.looked = Some(now);
@@ -82,11 +119,10 @@ impl PresenceIn {
                 message.expired = message.header.expired_by(&now);
                 now_us = now.monotonic_us;
             }
-            self.someone = said
-                .as_ref()
-                .and_then(|message| someone_in(message, now_us));
+            let said = said.as_ref().and_then(|message| read(message, now_us));
+            self.someone = said.as_ref().and_then(Read::someone);
+            self.still = said.as_ref().is_some_and(Read::still);
         }
-        self.someone
     }
 }
 
@@ -143,6 +179,29 @@ mod tests {
         ] {
             assert_eq!(someone_in(&message, now), None, "{label}");
         }
+    }
+
+    /// It keeps still as long as the world passes the mind's word on, and no longer than the world lives.
+    #[test]
+    fn it_keeps_still_while_the_world_says_so() {
+        let at = 10_000_000;
+        let lasts = WorldState::LASTS.as_micros() as u64;
+        let still =
+            |value: Value, now_us| read(&said(at, value), now_us).is_some_and(|said| said.still());
+        let world =
+            |signals: Value| json!({"here": {"someone": true, "since_us": 1}, "signals": signals});
+        assert!(still(world(json!({"in_need_us": 5})), at + lasts));
+        assert!(
+            !still(world(json!({"in_need_us": 5})), at + lasts + 1),
+            "old"
+        );
+        assert!(!still(world(json!({})), at) && !still(here(true), at));
+        // As `pai-world` writes it.
+        let signals = pai_msgs::WorldSignals {
+            in_need_us: Some(5),
+            ..Default::default()
+        };
+        assert!(still(world(json!(signals)), at));
     }
 
     /// On a scene, an arrival the world says on its clock is read as one, and the same value is
