@@ -28,4 +28,3 @@ body = { gesture = "stretching" }
 # (the third's arbitration and leases, #940): until then a light step would
 # change the person's own light for good.
 say = "{sitting} They have been sitting a while. In one short, playful line, suggest a quick stretch, as the lamp stretches too."
-
