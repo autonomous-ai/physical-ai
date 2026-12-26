@@ -18,106 +18,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  plan:
+  review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      machines: ${{ steps.read.outputs.machines }}
-      build_run: ${{ steps.read.outputs.build_run }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - id: read
+      - name: light suite including the immediate step after a manual override
+        working-directory: os
         run: |
-          python3 -I - >> "$GITHUB_OUTPUT" <<'PY'
-          import json
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          # Eight at most, so that no release build waits for a machine.
-          print("machines=" + json.dumps(list(range(min(int(plan["machines"]), 8)))))
-          print("build_run=" + str(int(plan["build_run"])))
-          PY
-
-  play:
-    needs: plan
-    name: machine ${{ matrix.machine }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: ${{ fromJSON(needs.plan.outputs.machines) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: brain-v3-virtual-lamp
-          path: ${{ runner.temp }}
-          run-id: ${{ needs.plan.outputs.build_run }}
-          github-token: ${{ github.token }}
-      - name: unpack the virtual lamp
-        run: |
-          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          # Short: a private service's socket holds 103 bytes with its folder, and `tasks/remote_default_clear`'s didn't fit in ~/.lampsim.
-          mkdir -m 700 -p "$HOME/.p"
-          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
-            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
-          fi
-          ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: play
-        env:
-          MACHINE: ${{ matrix.machine }}
-        run: |
-          python3 -I - <<'PY'
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          each = int(plan["plays_each"])
-          first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
-              print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
-              print("::endgroup::", flush=True)
-          PY
-      - name: keep the logs and the recordings
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: plays-${{ matrix.machine }}
-          path: |
-            /home/runner/.p/**/check.log
-            /home/runner/.p/**/cases.json
-            /home/runner/.p/**/made.scene
-            /home/runner/.p/**/sim.log
-            /home/runner/.p/**/rec.jsonl
-            /home/runner/.p/**/brain/*.asked.jsonl
-            /home/runner/.p/**/memory/Record/day.*.jsonl
-          if-no-files-found: warn
-          include-hidden-files: true
-          retention-days: 7
-
-  count:
-    needs: play
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: plays-*
-          path: ${{ runner.temp }}/plays
-      - name: the count
-        run: |
-          python3 -I - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          row = ["--row", plan["row"]] if plan.get("row") else []
-          sys.stdout.flush()
-          subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
-          PY
+          rustup toolchain install 1.96.0 --profile minimal
+          cargo +1.96.0 test --locked -p pai-light --lib
