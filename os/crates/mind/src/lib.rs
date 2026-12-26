@@ -1330,7 +1330,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 29] = [
+const NOT_TOLD: [&str; 30] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1463,7 +1463,8 @@ pub fn prompt_remembering(
         // Lynn": the main test lamp, 23 Dec).
         text.push_str(
             "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
-             everyone who has talked with you. A line says whose it is when that is known; a name \
+             everyone who has talked with you. What they said there was answered then, and none of \
+             it waits for you now. A line says whose it is when that is known; a name \
              in one that isn't from the person here now may be somebody else's:",
         );
         for line in recalled {
