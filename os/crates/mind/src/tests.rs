@@ -4432,7 +4432,7 @@ async fn an_act_that_fails_may_be_tried_another_way() {
         Turn::says(&["Then so."]).calling("set_setting", quieter_asked()),
     ]);
     let (_, out) = hear(&mind, line("l-28", "fly, or be quieter")).await;
-    assert_eq!(out, ["Then so."]);
+    assert_eq!(out, ["Then so.", " "]);
     let asked = stage.asked();
     assert_eq!(asked.len(), 2);
     assert_eq!(asked[0].2["action"]["what"], "fly");

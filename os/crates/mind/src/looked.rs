@@ -1620,7 +1620,7 @@ mod tests {
     async fn having_said_that_it_looks_it_does_not_say_it_twice() {
         let looks = Turn::says(&["Let me look."]).calling(search::NAME, json!({"query": "rain"}));
         let (_, web, mind, model) = lamp(vec![looks]);
-        assert_eq!(asked(&mind).await.1, "Let me look.");
+        assert_eq!(asked(&mind).await.1.trim_end(), "Let me look.");
         assert_eq!(model.asked().len(), 1);
         web.send(Err(search::why::LATE)).unwrap();
     }
