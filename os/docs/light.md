@@ -26,8 +26,7 @@ It has no motor, camera, microphone or speaker of its own.
 stays dark. The ring never has two writers:
 
 - Its unit says `Conflicts=pai-voice.service`: the old voice, which drew the
-  ring before, can't run beside it. `arm.py` puts the two on a test lamp only
-  one in place of the other (`--new-voice`).
+  ring before, can't run beside it.
 - Each start of it opens the ring like an eye: its unit wants
   `pai-waking.service`, whose face shows until `pai-light` asks for the ring
   ([ring-choreography.md](ring-choreography.md), "The waking face").

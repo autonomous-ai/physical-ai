@@ -11,9 +11,21 @@ use std::{
     time::Duration,
 };
 
+/// Which of a line's sound it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    /// The line's own.
+    Line,
+    /// Of whoever called the lamp in the middle of it, from the name on.
+    Caller,
+    /// Of whoever speaks in it now, after that.
+    Now,
+}
+
 /// A line, up to its pause since `since_us` where it is about that, and its sound from the cleaned microphone.
 pub struct Asked {
     pub line: String,
+    pub of: Of,
     pub since_us: u64,
     pub sound: Vec<i16>,
 }
@@ -61,11 +73,11 @@ impl Asker {
         })
     }
 
-    /// Asks whose voice it is. `told` gets the line and the voice's number.
+    /// Asks whose voice it is. `told` gets the line, which of its sound that was, and the voice's number, if it can be told.
     pub fn of_whose(
         bus: &Bus,
         within: Duration,
-        told: impl Fn(String, u64) + Send + 'static,
+        told: impl Fn(String, Of, Option<u64>) + Send + 'static,
     ) -> io::Result<Self> {
         let service = Service {
             name: WhoseVoice::SERVICE,
@@ -73,9 +85,7 @@ impl Asker {
             server: WhoseVoice::SERVER,
         };
         Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
-            if let Some(voice) = whose.voice {
-                told(asked.line, voice);
-            }
+            told(asked.line, asked.of, whose.voice);
         })
     }
 
@@ -112,10 +122,10 @@ impl Asker {
         Ok(Self(shared))
     }
 
-    /// In place of one that still waits for the same line: that had less of it.
+    /// In place of one that still waits for the same of a line: that had less of it.
     pub fn ask(&self, asked: Asked) {
         let mut waits = open(&self.0);
-        waits.asked.retain(|waits| waits.line != asked.line);
+        (waits.asked).retain(|waits| (&waits.line, waits.of) != (&asked.line, asked.of));
         waits.asked.push(asked);
         self.0.1.notify_one();
     }
@@ -170,6 +180,7 @@ mod tests {
             let (line, sound) = (line.to_owned(), vec![1; samples]);
             asker.ask(Asked {
                 line,
+                of: Of::Line,
                 since_us: 1,
                 sound,
             });

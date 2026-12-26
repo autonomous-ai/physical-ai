@@ -44,11 +44,11 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-skills`, `pai-world` |
+| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `light/command` | kept | `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | not yet: `pai-mind` |
 
 ## Asks
 

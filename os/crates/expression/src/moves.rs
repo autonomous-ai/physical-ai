@@ -131,7 +131,6 @@ impl Moves {
             said_us: None,
             caller: None,
             task: None,
-            work: None,
             piece: None,
         })
     }

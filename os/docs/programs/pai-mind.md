@@ -33,6 +33,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|---|
 | `act/library` | – | `pai-act` |
 | `act/now` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/help` | – | `pai-control` |
@@ -59,7 +60,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `relay/near` | kept | `pai-cloud` |
-| `robot/outcome` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` (not yet) | event | `pai-light` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
@@ -121,10 +122,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
-| `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/read` | `pai-tasks` |
-| `tasks/run` (not yet) | `pai-tasks` |
-| `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
 | `voice/say` (the design's; not seen in the code) | `pai-voice` |

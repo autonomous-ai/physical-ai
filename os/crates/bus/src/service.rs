@@ -663,6 +663,8 @@ pub struct Server {
     fixture: Option<Caller>,
     pending: Vec<Pending>,
     kept: VecDeque<(Key, Outcome)>,
+    /// When a private service's callers were last looked through, by their folder's own time.
+    callers_changed: Option<(i64, i64)>,
 }
 
 impl AsFd for Server {
@@ -801,6 +803,7 @@ impl Server {
             fixture: None,
             pending: Vec::new(),
             kept: VecDeque::new(),
+            callers_changed: None,
         })
     }
 
@@ -900,6 +903,17 @@ impl Server {
             };
             let path = self.bus.root().join(self.replies.topic()).join("subs");
             let dir = Held::open(self.bus.root(), &path)?;
+            // Each answer here goes straight to its caller, so no publish looks through the readers.
+            // A caller that was killed leaves its socket: cleared once somebody has come or gone since.
+            if self.callers_changed.is_none() || dir.changed_at().ok() != self.callers_changed {
+                self.callers_changed = dir.changed().ok().flatten();
+                // Only the finished name: a caller that comes binds another first.
+                for (left, _) in dir.names().unwrap_or_default() {
+                    if left.ends_with(".sock") {
+                        crate::subscribe::cleared_at(&dir, &left);
+                    }
+                }
+            }
             let name = reply_name(pid, &header.boot);
             let target = socket()?;
             let Ok(id) = dir.connect(&target, &name) else {

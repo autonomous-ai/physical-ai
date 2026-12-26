@@ -117,17 +117,15 @@ impl Pending {
     }
 }
 
-/// The most bytes of each of the two files, pai-voice's own bound
-/// (`pai_voice::made_skill`'s 8 KiB).
+/// The most bytes of each of the two files: 8 KiB.
 pub const MOST_FILE_BYTES: usize = 8 * 1_024;
 
 pub const TOO_LONG: &str = "one of its files is longer than 8 KiB";
 /// With [`AGENT_ENVIRONMENT`] on: a bare `SKILL.md` is an agent skill's
-/// file, run by the lamp's agent (`pai_voice::upload_agent`), at most
+/// file, run by the lamp's agent, at most
 /// [`MOST_AGENT_BYTES`].
 pub const AGENT_ENVIRONMENT: &str = "PAI_UPLOAD_TO_AGENT";
-/// The most bytes of a bare `SKILL.md` with [`AGENT_ENVIRONMENT`] on
-/// (`pai_voice::upload_agent::MOST_BYTES`).
+/// The most bytes of a bare `SKILL.md` with [`AGENT_ENVIRONMENT`] on.
 pub const MOST_AGENT_BYTES: usize = 64 * 1_024;
 pub const AGENT_TOO_LONG: &str = "its SKILL.md is longer than 64 KiB";
 pub const FROM_THE_STORE: &str =

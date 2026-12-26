@@ -19,6 +19,7 @@ fn mark(id: &str, at: u32, voice: Option<&str>) -> WordMark {
         id: id.to_owned(),
         at,
         voice: voice.map(str::to_owned),
+        holds: false,
     }
 }
 
@@ -335,4 +336,40 @@ fn what_it_says_is_told_with_its_place_before_it_sounds() {
     assert_eq!(words, text);
     assert_eq!(told[1].at as usize, told[0].words.chars().count());
     assert!(talk.saying("say-1").is_empty(), "nothing is told twice");
+}
+
+/// A feeling is told to the voice with every sentence, as each is made into sound by itself: from its mark up to the next
+/// one, in the middle of a sentence too, whatever else a phrase is said like. Calm is told by nothing.
+#[test]
+fn a_feeling_is_in_every_sentence_up_to_the_next() {
+    let feels = |id: &str, at: u32, voice: Option<&str>| WordMark {
+        holds: true,
+        ..mark(id, at, voice)
+    };
+    let words = "Oh no. I am sorry. Come here. Shall I tell you a joke? It is late.";
+    let place = |of: &str| u32::try_from(words.find(of).unwrap()).unwrap();
+    let marks = vec![
+        feels("f1", 0, Some("softly, sadly")),
+        mark("m1", place("Come"), Some("whispers")),
+        feels("f2", place("tell"), Some("playfully")),
+        feels("f3", place("It is"), None),
+    ];
+    let said = |marks: Vec<WordMark>| {
+        let mut scene = Scene::new();
+        scene
+            .talk
+            .take(TalkPiece {
+                marks,
+                ..piece(1, words, WHOLE)
+            })
+            .unwrap();
+        scene.sound();
+        scene.all.concat()
+    };
+    assert_eq!(
+        said(marks),
+        "[softly, sadly] Oh no. [softly, sadly] I am sorry. [softly, sadly] [whispers] Come here. \
+         [softly, sadly] Shall I [playfully] tell you a joke? It is late."
+    );
+    assert_eq!(said(Vec::new()), words);
 }

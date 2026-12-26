@@ -10,12 +10,12 @@ mod happened;
 mod here;
 pub mod known;
 mod open_line;
-pub mod outcome;
 pub mod read;
 pub mod replay;
 mod signals;
 mod speaker;
 mod talk;
+pub mod under_way;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
@@ -32,11 +32,7 @@ pub const PUBLISHER: &str = pai_msgs::WorldState::SOURCE;
 pub const SUBSCRIBER: &str = "world";
 /// Every name pai-world publishes under. A new one is added here, and a
 /// test holds each to the bus's own rule (`tests/program.rs`).
-pub const PUBLISHERS: [&str; 2] = [PUBLISHER, OUTCOMES];
-/// The bus name the bridge's `robot/outcome` is published under
-/// ([`outcome`]): pai-world reads that topic from every actor, and passes
-/// over what it published itself, which it took in as it made it.
-pub const OUTCOMES: &str = "world_outcomes";
+pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 /// Every name pai-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
@@ -45,7 +41,7 @@ use std::collections::VecDeque;
 use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
     HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
-    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, Speech, SpokeKind, TalkingTo,
+    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
     TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
@@ -102,8 +98,12 @@ pub struct World {
     seen_here: Option<(u64, Option<u64>)>,
     /// With nobody in view, since when, by the eyes' own word before anything is held.
     unseen_since: Option<u64>,
-    /// Somebody who said something to the lamp and wasn't seen saying it.
-    heard_here: Option<here::Heard>,
+    /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
+    /// nobody in view.
+    unseen_here: Option<here::Unseen>,
+    /// What lies on its pads, and a pat's hand while it rests.
+    laid: here::Laid,
+    laid_pat: here::Laid,
     /// `room/presence` held 20 s, as it read before the eyes could see the
     /// room empty: a call is carried through a turn away
     /// (`pai_msgs::HeldPresence`).
@@ -214,6 +214,9 @@ impl World {
                 .filter(|was| since.saturating_sub(*was) < 1_000_000);
             was.unwrap_or(since)
         });
+        if presence.someone {
+            self.unseen_here = self.unseen_here.and_then(here::Unseen::seen);
+        }
         let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
@@ -227,20 +230,36 @@ impl World {
 
     /// Somebody in the room whom the eyes didn't see said something to the lamp.
     fn somebody_heard(&mut self, at_us: u64) {
-        self.heard_here = Some(here::Heard::said(at_us));
+        self.unseen_here = Some(here::Unseen::heard(self.unseen_here, at_us));
         self.who_is_here(at_us);
+    }
+
+    /// Its pads feel a hand. With somebody in view it is taken for theirs, and they are the eyes' to
+    /// follow.
+    pub fn somebody_felt(&mut self, at_us: u64) {
+        if self.unseen_since.is_some() {
+            self.unseen_here = Some(here::Unseen::felt(self.unseen_here, at_us));
+            self.who_is_here(at_us);
+        }
+    }
+
+    /// These contacts lie on its pads now, and no other.
+    pub fn hands_lie(&mut self, contacts: &[(pai_msgs::TouchSource, Option<u64>)], at_us: u64) {
+        if self.laid.lie(contacts, at_us) {
+            self.somebody_felt(at_us);
+        }
     }
 
     /// A sure body is in view. The eyes tell of one at most: with somebody there by their word, it is
     /// theirs.
     pub fn body_seen(&mut self, at_us: u64) {
         let sees_nobody = (self.seen_here).is_some_and(|(_, unseen_since)| unseen_since.is_some());
-        if let Some(heard) = self.heard_here.as_mut().filter(|_| sees_nobody) {
-            heard.body(at_us);
+        if let Some(unseen) = self.unseen_here.as_mut().filter(|_| sees_nobody) {
+            unseen.body(at_us);
         }
     }
 
-    /// Whether anybody is at the lamp, by sight and hearing together. While the eyes don't look
+    /// Whether anybody is at the lamp, by sight, hearing and touch together. While the eyes don't look
     /// nobody can be said to be away, so nothing is said of it then.
     fn who_is_here(&mut self, at_us: u64) {
         let Some((seen_at, unseen_since)) = self.seen_here else {
@@ -249,10 +268,10 @@ impl World {
         if at_us.saturating_sub(seen_at) > PRESENCE_US {
             return;
         }
-        let heard = self.heard_here;
+        let unseen = self.unseen_here;
         let nobody_since = unseen_since
-            .filter(|_| !heard.is_some_and(|heard| heard.here(at_us)))
-            .map(|since| heard.map_or(since, |heard| since.max(heard.last_us())));
+            .filter(|_| !unseen.is_some_and(|unseen| unseen.here(at_us)))
+            .map(|since| unseen.map_or(since, |unseen| since.max(unseen.last_us())));
         self.presence = Some((seen_at, nobody_since));
         self.grown
             .presence(nobody_since.is_none(), nobody_since, at_us);
@@ -278,7 +297,7 @@ impl World {
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
-        self.grown.outcomes.voice_state(state, at_us);
+        self.grown.under_way.voice_state(state, at_us);
         let was = self.voice.replace((at_us, state.state));
         if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
         {
@@ -291,7 +310,7 @@ impl World {
     /// itself is not known, and the window it kept went with it: a voice
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
-        self.grown.outcomes.voice_gone(at_us);
+        self.grown.under_way.voice_gone();
         self.signals.lines_over(at_us);
         self.signals.voice_gone();
         self.voice_unknown();
@@ -418,16 +437,9 @@ impl World {
         }
     }
 
-    /// Words the lamp says, with their request (`voice/said`): only the old voice says them, for when
-    /// its reply began. `pai-speak` tells how its own words went. This goes with that voice.
-    pub fn said(&mut self, speech: &Speech, at_us: u64) {
-        self.grown.outcomes.said(speech, at_us);
-    }
-
     /// A line the lamp says (`voice/line`): a reply when it has played to
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
-        self.grown.outcomes.line(line, at_us);
         self.grown.happened.said(line, at_us);
         // It only says that the care line followed the answer before it.
         if line.own == Some(pai_msgs::OwnLine::Care) {

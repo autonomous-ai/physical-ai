@@ -63,6 +63,14 @@ pub fn read(goal: &Goal, now_us: u64) -> Result<Read, &'static str> {
     of(&goal.body, unit, &goal.call_id, now_us)
 }
 
+/// The ask that `goal` is, by its name, and what it is asked for: none for a later piece of a talk.
+pub fn named(goal: &Goal) -> Option<(String, Option<String>)> {
+    let later = goal.body.get("n").and_then(Value::as_u64) > Some(1);
+    let id = goal.call_id.clone();
+    let cause = text(&goal.body, "cause").filter(|cause| is_id(cause));
+    (!later && is_id(&id)).then_some((id, cause))
+}
+
 fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
     let is_talk = body.get("talk").is_some_and(|talk| !talk.is_null());
     let file = text(body, "file").map(PathBuf::from);
