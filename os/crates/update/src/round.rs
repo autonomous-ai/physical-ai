@@ -3183,18 +3183,15 @@ impl Run<'_, '_> {
     /// `install::SECOND` at `install::SECOND_PATH`, as `install` writes its
     /// private settings (`install::settings_with_mode`, 0600, the same
     /// records): written when missing or still install's own and not the
-    /// build's, and a lamp's own kept. Only when the build's voice unit
+    /// build's, and a lamp's own kept. Only when a unit of the build
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            (matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                || TALK_UNITS.contains(&change.unit.as_str()))
-                && (unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
-                    == Some(crate::install::SECOND_PATH)
-                    || change.after.lines().any(|line| {
-                        line.strip_prefix("LoadCredential=second:")
-                            == Some(crate::install::SECOND_PATH)
-                    }))
+            unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
+                == Some(crate::install::SECOND_PATH)
+                || change.after.lines().any(|line| {
+                    line.strip_prefix("LoadCredential=second:") == Some(crate::install::SECOND_PATH)
+                })
         });
         if !named {
             return Ok(());
