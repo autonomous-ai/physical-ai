@@ -26,7 +26,7 @@ use tokio_tungstenite::{
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// The voice's stand-in while it is held: says every 100 ms, as the voice,
+/// The gate's stand-in while it is held: says every 100 ms, as the gate,
 /// that the slide is open and the lamp not muted; without it `camera/jpeg`
 /// sends nothing.
 struct Says {
@@ -36,21 +36,16 @@ struct Says {
 
 impl Says {
     fn open(bus: &Bus) -> Self {
-        use pai_msgs::{MicrophonePrivacy, VoiceMute};
-        let mut leases = bus
-            .publisher_declared(
-                MicrophonePrivacy::TOPIC,
-                &MicrophonePrivacy::declaration(),
-                "voice",
-            )
+        use pai_msgs::{GateSenses, VoiceMute};
+        let mut senses = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
             .unwrap();
         let mut mutes = bus
             .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
             .unwrap();
         let mut say = move || {
             let now_us = pai_bus::monotonic_us();
-            let lease = json!({"permitted": true, "physical_muted": false});
-            let _ = leases.publish_json(now_us, &lease);
+            let _ = senses.publish_json(now_us, &json!({"open": true}));
             let _ = mutes.publish_json(now_us, &json!({"muted": false}));
         };
         say();
@@ -141,8 +136,8 @@ impl Lamp {
         config.rescan = Duration::from_millis(100);
         config.camera_every = Duration::from_millis(20);
         config.kit = lamp_bridge::KitGate::new(|| true);
-        // A camera test starts the voice's stand-in, `Says`.
-        config.voice = lamp_bridge::VoiceFrom::Simulator;
+        // A camera test starts the gate's stand-in, `Says`.
+        config.gate = lamp_bridge::GateFrom::Simulator;
         config.apps.root = root.join("apps");
         config.unpublished_for = Duration::from_millis(300);
         configure(&mut config);

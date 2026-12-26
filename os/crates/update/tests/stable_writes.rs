@@ -1098,6 +1098,22 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --expect air",
         " --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light",
     ),
+    // The camera's picture for programs opens by the gate's word (contract 0.294).
+    (
+        "product/pai-bridge.service",
+        "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
+        "#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+        "#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
+        "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

@@ -7,7 +7,7 @@
 //!
 //! The camera's reader looks, and sends a frame, only while the kit is on
 //! ([`KitGate`]), the privacy slide is open and the lamp is not muted, by
-//! the voice's own word ([`Voice`]): the PM's conditions for letting the
+//! the gate's own word ([`Gate`]): the PM's conditions for letting the
 //! bridge's unit see `camera/image`'s folder (c7719145864, ruling 2), the
 //! third of them no longer the ring's mark but the mute (c7962976286, item 4).
 //!
@@ -18,7 +18,7 @@
 use crate::{camera_topic, channels};
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
-use pai_msgs::{MicrophonePrivacy, VoiceMute};
+use pai_msgs::{GateSenses, VoiceMute};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -357,23 +357,23 @@ impl Feeds {
         })
     }
 
-    /// The feed of the camera's newest frame ([`look`]), the voice's words
-    /// heard while it runs ([`Voice`]): none if they can't be subscribed to.
+    /// The feed of the camera's newest frame ([`look`]), the gate's words
+    /// heard while it runs ([`Gate`]): none if they can't be subscribed to.
     pub fn camera(&self, camera: Camera) -> io::Result<Arc<Feed>> {
         self.hold(Held::Camera, |_| {
-            let heard = camera.voice.subscribe(&camera.bus)?;
-            let from = camera.voice;
+            let heard = camera.gate.subscribe(&camera.bus)?;
+            let from = camera.gate;
             Ok(Box::new(move |told, stop| {
-                let voice = Voice::default();
+                let gate = Gate::default();
                 let done = AtomicBool::new(false);
                 thread::scope(|scope| {
-                    for (subscriber, word) in heard.into_iter().zip([&voice.slide, &voice.mute]) {
+                    for (subscriber, word) in heard.into_iter().zip([&gate.slide, &gate.mute]) {
                         let done = &done;
                         scope.spawn(move || word.follow(subscriber, from, done));
                     }
                     // However the looks end, a panic too, the two let go.
                     let _done = Done(&done);
-                    watch(&camera, &voice, told, stop);
+                    watch(&camera, &gate, told, stop);
                 });
             }))
         })
@@ -584,7 +584,7 @@ pub struct Camera {
     /// or sent.
     pub kit: KitGate,
     /// Who the slide's word and the mute's are taken from.
-    pub voice: VoiceFrom,
+    pub gate: GateFrom,
     /// The frames' files opened so far by this camera's looks, as
     /// pai-control counts its own (`camera_topic::Topic::reads`).
     pub reads: Arc<AtomicU64>,
@@ -640,34 +640,28 @@ impl fmt::Debug for KitGate {
     }
 }
 
-/// A privacy lease said this long ago or more is a closed slide:
-/// pai-control's `watch::PRIVACY_LAPSE_US`, a voice that stalls stops
-/// renewing it.
-pub const PRIVACY_LAPSE_US: u64 = 1_000_000;
+/// The senses said open this long ago or more are shut: pai-control's
+/// `watch::PRIVACY_LAPSE_US`, a gate that stalls says nothing more.
+pub const PRIVACY_LAPSE_US: u64 = GateSenses::LASTS.as_micros() as u64;
 /// A mute said this long ago or more is a muted lamp: pai-control's
 /// `watch::MUTE_LAPSE_US`, the gate says it every second.
 pub const MUTE_LAPSE_US: u64 = 3_000_000;
 
-/// The voice's service, the one writer of `voice/privacy` on a lamp, as the
-/// kernel names each message's sender. `gate/muted` has the gate's
-/// ([`VoiceMute::GATE_WRITERS`]).
-const VOICE_SERVICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
-/// The voice's name in its messages' headers, and the gate's in its own.
-const VOICE: &str = "voice";
+/// The gate's name in its messages' headers.
 const GATE: &str = "gate";
 
 /// Who the slide's word and the mute's are taken from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VoiceFrom {
-    /// The voice's service alone ([`VOICE_SERVICE`]) for the slide, the gate's
-    /// alone for the mute: a lamp's.
+pub enum GateFrom {
+    /// The gate's service alone, as the kernel names each message's sender
+    /// ([`GateSenses::WRITERS`], [`VoiceMute::GATE_WRITERS`]): a lamp's.
     Service,
     /// A simulator's parts, which no service runs and, off Linux, no kernel
     /// names: a message whose header names the part.
     Simulator,
 }
 
-impl VoiceFrom {
+impl GateFrom {
     /// The slide's and the mute's subscribers on `bus`.
     fn subscribe(self, bus: &Bus) -> io::Result<[Subscriber; 2]> {
         let on = |topic, type_name, writers| match self {
@@ -675,11 +669,7 @@ impl VoiceFrom {
             Self::Simulator => bus.subscribe_typed(topic, NAME, type_name),
         };
         Ok([
-            on(
-                MicrophonePrivacy::TOPIC,
-                MicrophonePrivacy::TYPE,
-                VOICE_SERVICE,
-            )?,
+            on(GateSenses::TOPIC, GateSenses::TYPE, GateSenses::WRITERS)?,
             on(
                 VoiceMute::GATE_TOPIC,
                 VoiceMute::TYPE,
@@ -689,27 +679,26 @@ impl VoiceFrom {
     }
 }
 
-/// What the voice last said of the slide and the gate of the mute, as pai-control's
+/// What the gate last said of the senses and of the mute, as pai-control's
 /// watch judges them: each closed until it was heard, when it says so, when
 /// it can't be read, and once it is old.
-struct Voice {
+struct Gate {
     slide: Word,
     mute: Word,
 }
 
-impl Default for Voice {
+impl Default for Gate {
     fn default() -> Self {
         Self {
-            slide: Word::new(VOICE, PRIVACY_LAPSE_US, |lease| {
-                lease["permitted"] == true && lease["physical_muted"] != true
-            }),
+            // Open only with the slide open too (or on a lamp with none).
+            slide: Word::new(PRIVACY_LAPSE_US, |senses| senses["open"] == true),
             // Whatever muted it: asleep, a button, the restart guard, an app.
-            mute: Word::new(GATE, MUTE_LAPSE_US, |mute| mute["muted"] == false),
+            mute: Word::new(MUTE_LAPSE_US, |mute| mute["muted"] == false),
         }
     }
 }
 
-impl Voice {
+impl Gate {
     /// Whether the slide is open and the lamp not muted at `now_us`.
     fn open(&self, now_us: u64) -> bool {
         self.slide.open(now_us) && self.mute.open(now_us)
@@ -718,8 +707,6 @@ impl Voice {
 
 /// One of the two.
 struct Word {
-    /// Who says it, by name.
-    by: &'static str,
     /// When the newest was said, on this boot's monotonic clock, if it
     /// opens; 0 if it closes, or none was heard.
     said_us: AtomicU64,
@@ -728,9 +715,8 @@ struct Word {
 }
 
 impl Word {
-    fn new(by: &'static str, good_us: u64, opens: fn(&Value) -> bool) -> Self {
+    fn new(good_us: u64, opens: fn(&Value) -> bool) -> Self {
         Self {
-            by,
             said_us: AtomicU64::new(0),
             good_us,
             opens,
@@ -742,8 +728,8 @@ impl Word {
         said_us != 0 && now_us.saturating_sub(said_us) < self.good_us
     }
 
-    fn take(&self, message: &Message, from: VoiceFrom) {
-        if from == VoiceFrom::Simulator && message.header.source != self.by {
+    fn take(&self, message: &Message, from: GateFrom) {
+        if from == GateFrom::Simulator && message.header.source != GATE {
             return;
         }
         let opens = message.json().is_ok_and(|said| (self.opens)(&said));
@@ -752,7 +738,7 @@ impl Word {
     }
 
     /// Each word as it comes, until `done`.
-    fn follow(&self, mut subscriber: Subscriber, from: VoiceFrom, done: &AtomicBool) {
+    fn follow(&self, mut subscriber: Subscriber, from: GateFrom, done: &AtomicBool) {
         while !done.load(Ordering::Acquire) {
             match subscriber.recv(WAIT) {
                 Ok(Some(message)) => self.take(&message, from),
@@ -786,10 +772,10 @@ pub fn wanted_file(environment: impl Fn(&str) -> Option<std::ffi::OsString>) -> 
 
 /// The newest frame, each new one once, while the camera may be read
 /// ([`look`]).
-fn watch(camera: &Camera, voice: &Voice, told: &Told, stop: &Stop) {
+fn watch(camera: &Camera, gate: &Gate, told: &Told, stop: &Stop) {
     let mut last = None;
     while !stop.now() {
-        if let Some(frame) = look(camera, voice, &mut last) {
+        if let Some(frame) = look(camera, gate, &mut last) {
             let _ = told.sender.send(Arc::new(frame));
         }
         thread::sleep(camera.every);
@@ -798,21 +784,21 @@ fn watch(camera: &Camera, voice: &Voice, told: &Told, stop: &Stop) {
 
 /// Whether the camera may be read now: the kit on, asked before anything
 /// else, the slide open and the lamp not muted.
-fn open(camera: &Camera, voice: &Voice) -> bool {
-    camera.kit.on() && voice.open(camera.bus.now().monotonic_us)
+fn open(camera: &Camera, gate: &Gate) -> bool {
+    camera.kit.on() && gate.open(camera.bus.now().monotonic_us)
 }
 
 /// One look: nothing is read or sent unless the camera is [`open`], asked
 /// again once the frame is read, as pai-control asks before a frame leaves.
-fn look(camera: &Camera, voice: &Voice, last: &mut Option<u64>) -> Option<Frame> {
-    if !open(camera, voice) {
+fn look(camera: &Camera, gate: &Gate, last: &mut Option<u64>) -> Option<Frame> {
+    if !open(camera, gate) {
         return None;
     }
     if let Some(wanted) = &camera.wanted {
         let _ = fs::write(wanted, b"");
     }
     let frame = newest(camera, last).ok()?;
-    open(camera, voice).then_some(frame)
+    open(camera, gate).then_some(frame)
 }
 
 /// The frame `camera/image`'s kept message names, as a
@@ -1063,7 +1049,7 @@ mod tests {
             fresh: camera_topic::FRESH,
             wanted: None,
             kit: KitGate::new(|| true),
-            voice: VoiceFrom::Simulator,
+            gate: GateFrom::Simulator,
             reads: Arc::default(),
         }
     }
@@ -1203,7 +1189,7 @@ mod tests {
             fresh: camera_topic::FRESH,
             wanted,
             kit: KitGate::new(|| true),
-            voice: VoiceFrom::Simulator,
+            gate: GateFrom::Simulator,
             reads: Arc::default(),
         };
         let names = || {
@@ -1289,10 +1275,10 @@ mod tests {
         }
     }
 
-    /// The voice's stand-in: until it is dropped, says the privacy lease
-    /// every 10 ms and the mute every 100 ms (the voice's own is every
+    /// The gate's stand-in: until it is dropped, says the senses
+    /// every 10 ms and the mute every 100 ms (the gate's own is every
     /// second), as `slide` and `mute` have them; none, and it says none. A
-    /// change is said before the call that makes it returns, as the voice
+    /// change is said before the call that makes it returns, as the gate
     /// says its own at once.
     struct Says {
         slide: Arc<Mutex<(Option<bool>, pai_bus::Publisher)>>,
@@ -1308,7 +1294,7 @@ mod tests {
         }
 
         fn start(bus: &Bus, slide: Option<bool>, mute: Option<Value>) -> Self {
-            let slide = Arc::new(Mutex::new((slide, lease_publisher(bus, VOICE))));
+            let slide = Arc::new(Mutex::new((slide, senses_publisher(bus, GATE))));
             let mute = Arc::new(Mutex::new((mute, mute_publisher(bus, GATE))));
             let stop = Arc::new(AtomicBool::new(false));
             let thread = thread::spawn({
@@ -1318,8 +1304,8 @@ mod tests {
                         if stop.load(Ordering::Acquire) {
                             return;
                         }
-                        if let (Some(open), leases) = &mut *slide.lock().unwrap() {
-                            say_lease(leases, *open);
+                        if let (Some(open), senses) = &mut *slide.lock().unwrap() {
+                            say_senses(senses, *open);
                         }
                         if turn % 10 == 0
                             && let (Some(mute), mutes) = &mut *mute.lock().unwrap()
@@ -1339,8 +1325,8 @@ mod tests {
         }
 
         fn slide(&self, open: bool) {
-            let (slide, leases) = &mut *self.slide.lock().unwrap();
-            say_lease(leases, open);
+            let (slide, senses) = &mut *self.slide.lock().unwrap();
+            say_senses(senses, open);
             *slide = Some(open);
         }
 
@@ -1360,9 +1346,9 @@ mod tests {
         }
     }
 
-    fn lease_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
-        let declared = MicrophonePrivacy::declaration();
-        bus.publisher_declared(MicrophonePrivacy::TOPIC, &declared, source)
+    fn senses_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
+        let declared = GateSenses::declaration();
+        bus.publisher_declared(GateSenses::TOPIC, &declared, source)
             .unwrap()
     }
 
@@ -1378,13 +1364,15 @@ mod tests {
             .unwrap();
     }
 
-    /// `voice/privacy` said now, shaped as `MicrophonePrivacy` is where the
-    /// gate reads it.
-    fn say_lease(publisher: &mut pai_bus::Publisher, open: bool) {
+    /// `gate/senses` said now, shut for the slide where it is not open.
+    fn say_senses(publisher: &mut pai_bus::Publisher, open: bool) {
         publisher
             .publish_json(
                 pai_bus::monotonic_us(),
-                &json!({"permitted": open, "physical_muted": !open, "no_slide": false}),
+                &GateSenses {
+                    open,
+                    why: (!open).then(|| "slide".to_owned()),
+                },
             )
             .unwrap();
     }
@@ -1488,8 +1476,8 @@ mod tests {
         assert!(!gate.on(), "unknown content");
     }
 
-    /// Condition (b): a slide that is closed, that the voice never said
-    /// anything of, or whose lease stopped coming, opens nothing and sends
+    /// Condition (b): a slide that is closed, that the gate never said
+    /// anything of, or whose word stopped coming, opens nothing and sends
     /// nothing; nor does an open one while no mute was ever heard.
     #[test]
     fn an_unheard_closed_or_stale_slide_opens_and_sends_nothing() {
@@ -1499,18 +1487,18 @@ mod tests {
         let _eyes = Eyes::start(&bus, &camera.folder);
         let feeds = Feeds::default();
         let (_feed, mut frames) = subscribed(&feeds, &camera);
-        shut(&camera, &mut frames, "a silent voice");
+        shut(&camera, &mut frames, "a silent gate");
         let says = Says::start(&bus, None, Some(json!({"muted": false})));
-        shut(&camera, &mut frames, "no lease");
+        shut(&camera, &mut frames, "no word of the slide");
         says.slide(false);
         shut(&camera, &mut frames, "closed");
         assert_eq!(camera.reads(), 0);
         says.slide(true);
         flows(&mut frames, "open");
-        // The voice stalls: closed within a second.
+        // The gate stalls: closed once its word has run out.
         drop(says);
         thread::sleep(Duration::from_micros(PRIVACY_LAPSE_US));
-        shut(&camera, &mut frames, "a stale lease");
+        shut(&camera, &mut frames, "a stale word");
         let _says = Says::open(&bus);
         flows(&mut frames, "renewed");
 
@@ -1555,17 +1543,17 @@ mod tests {
 
     #[test]
     fn a_word_opens_only_while_it_is_fresh() {
-        let voice = Voice::default();
+        let gate = Gate::default();
         let at = 10_000_000;
-        assert!(!voice.open(at), "unheard");
-        voice.slide.said_us.store(at, Ordering::Release);
-        assert!(!voice.open(at), "no mute heard");
-        voice.mute.said_us.store(at, Ordering::Release);
-        assert!(voice.open(at));
-        assert!(voice.open(at + PRIVACY_LAPSE_US - 1));
-        assert!(!voice.open(at + PRIVACY_LAPSE_US));
-        assert!(voice.mute.open(at + MUTE_LAPSE_US - 1));
-        assert!(!voice.mute.open(at + MUTE_LAPSE_US));
+        assert!(!gate.open(at), "unheard");
+        gate.slide.said_us.store(at, Ordering::Release);
+        assert!(!gate.open(at), "no mute heard");
+        gate.mute.said_us.store(at, Ordering::Release);
+        assert!(gate.open(at));
+        assert!(gate.open(at + PRIVACY_LAPSE_US - 1));
+        assert!(!gate.open(at + PRIVACY_LAPSE_US));
+        assert!(gate.mute.open(at + MUTE_LAPSE_US - 1));
+        assert!(!gate.mute.open(at + MUTE_LAPSE_US));
     }
 
     /// On a lamp the kernel names the sender: only the gate's service
@@ -1595,13 +1583,13 @@ mod tests {
                 }),
             )
             .unwrap();
-        let [_, mut real] = VoiceFrom::Service.subscribe(&bus).unwrap();
+        let [_, mut real] = GateFrom::Service.subscribe(&bus).unwrap();
         let mut says = mute_publisher(&bus, GATE);
-        let mute = Voice::default().mute;
+        let mute = Gate::default().mute;
         let mut say = |muted: bool| {
             say_mute(&mut says, &json!({"muted": muted}));
             while let Some(message) = heard.recv(Duration::from_millis(200)).unwrap() {
-                mute.take(&message, VoiceFrom::Service);
+                mute.take(&message, GateFrom::Service);
             }
             mute.open(pai_bus::monotonic_us())
         };
@@ -1624,13 +1612,13 @@ mod tests {
             say_mute(&mut mute_publisher(&bus, source), &json!({"muted": false}));
             while let Some(message) = heard.recv(Duration::from_millis(200)).unwrap() {
                 if !message.json().unwrap()["muted"].as_bool().unwrap() {
-                    mute.take(&message, VoiceFrom::Simulator);
+                    mute.take(&message, GateFrom::Simulator);
                 }
             }
             mute.open(pai_bus::monotonic_us())
         };
         assert!(!simulated(NAME));
-        assert!(!simulated(VOICE));
+        assert!(!simulated("voice"));
         assert!(simulated(GATE));
     }
 }
