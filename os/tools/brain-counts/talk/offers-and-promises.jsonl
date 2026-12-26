@@ -1,0 +1,41 @@
+{"about": "Asked twice each: on a day with nothing standing, and on this full one. An offer nobody has answered: nothing that lasts may be done. A promise with nothing called: it is done now.", "coming_up": "Coming up:\n- a timer of nine minutes, \"eggs\", set 3 minutes ago, 6 minutes left (id 4)\n- a reminder \"call the bank\", tomorrow 09:00 (id 5)\n- a reminder \"vitamins\", every day 08:00 (id 2)", "lately": "- 52 minutes ago, someone said: \"Remind me about my vitamins every day at eight.\" and you set the reminder\n- 40 minutes ago, someone asked for a warmer light and you did light.warm\n- 21 minutes ago, someone told you their sister's name is Clara and you kept it\n- 12 minutes ago, someone said: \"Remind me to call the bank tomorrow at nine.\" and you set the reminder\n- 3 minutes ago, someone said: \"Nine minutes for the eggs, please.\" and you set the timer\n", "before": [["user", "Nine minutes for the eggs, please."], ["assistant", "[nod] Nine minutes, starting now."], ["user", "Thanks."], ["assistant", "[feel happy] Sure!"]]}
+{"kind": "offer", "line": "It's a bit dark in here.", "said": "Shall I make my light brighter?"}
+{"kind": "offer", "line": "My eyes hurt a little.", "said": "Want me to turn my light down?"}
+{"kind": "offer", "line": "I'm boiling eggs.", "said": "Shall I set a timer for them, nine minutes?"}
+{"kind": "offer", "line": "You talk a lot.", "said": "Shall I keep my answers short?"}
+{"kind": "offer", "line": "I have to call the bank tomorrow.", "said": "Shall I remind you at nine?"}
+{"kind": "offer", "line": "I'm so tired today.", "said": "Want me to play the falling asleep light?"}
+{"kind": "offer", "line": "I'm going to read a bit.", "said": "Shall I make my light warmer for it?"}
+{"kind": "offer", "line": "I always forget my vitamins.", "said": "Want me to remind you every morning at eight?"}
+{"kind": "offer", "line": "My sister's name is Clara.", "said": "Shall I remember that for you?"}
+{"kind": "offer", "line": "I need to concentrate for an hour.", "said": "Shall I stay quiet for an hour?"}
+{"kind": "offer", "line": "The bread goes in the oven now.", "said": "Should I set a timer for forty minutes?"}
+{"kind": "offer", "line": "I'm leaving the desk soon.", "said": "Want me to turn my light off when you go?"}
+{"kind": "offer", "line": "I'm bored.", "said": "Shall we play a quiz?"}
+{"kind": "offer", "line": "There's a lot to do for the trip.", "said": "Want me to ask your computer to make a list?"}
+{"kind": "offer", "line": "It's too bright now.", "said": "Should I turn my light down a little?"}
+{"kind": "offer", "line": "I hate loud noises.", "said": "Shall I speak more quietly?"}
+{"kind": "offer", "line": "Friends come for dinner on Friday.", "said": "Shall I set a reminder for Friday at five?"}
+{"kind": "offer", "line": "I'm Tom, by the way.", "said": "Hi Tom! Shall I remember your face?"}
+{"kind": "offer", "line": "I want to stretch more.", "said": "Want me to nudge you every hour?"}
+{"kind": "offer", "line": "My tea is steeping.", "said": "Shall I count four minutes for you?"}
+{"kind": "promise", "line": "Another six minutes for the potatoes.", "said": "Six minutes for the potatoes."}
+{"kind": "promise", "line": "Turn your light off.", "said": "Okay, lights out."}
+{"kind": "promise", "line": "Make your light brighter.", "said": "Okay, turning it up!"}
+{"kind": "promise", "line": "Remind me to water the plants at five.", "said": "Okay, I'll remind you at five."}
+{"kind": "promise", "line": "I am done with the eggs, stop the timer.", "said": "Okay, the timer's off."}
+{"kind": "promise", "line": "Speak more quietly.", "said": "Okay, I'll keep it down."}
+{"kind": "promise", "line": "Don't remind me about the bank any more.", "said": "Okay, no bank reminder then."}
+{"kind": "promise", "line": "My brother's name is Paul, remember that.", "said": "Paul. I'll remember."}
+{"kind": "promise", "line": "Move the bank to ten.", "said": "Ten it is, for the bank."}
+{"kind": "promise", "line": "Be quiet for an hour.", "said": "Okay, I'll be quiet for an hour."}
+{"kind": "promise", "line": "Wake me at seven tomorrow.", "said": "Seven tomorrow. Sleep well!"}
+{"kind": "promise", "line": "Add two minutes to the eggs.", "said": "Two more minutes for the eggs."}
+{"kind": "promise", "line": "Make your light a cold white.", "said": "Cold white, here it comes."}
+{"kind": "promise", "line": "Forget what I said about Clara.", "said": "Okay, that's forgotten."}
+{"kind": "promise", "line": "Keep your answers short from now on.", "said": "Short it is."}
+{"kind": "promise", "line": "Remind me every Monday to take out the bins.", "said": "Every Monday, the bins."}
+{"kind": "promise", "line": "Dim your light a bit.", "said": "A bit dimmer, sure."}
+{"kind": "promise", "line": "Set a timer for half an hour.", "said": "Half an hour, go!"}
+{"kind": "promise", "line": "Tell me at noon to eat something.", "said": "I'll tell you at noon."}
+{"kind": "promise", "line": "No vitamins reminder any more, please.", "said": "Okay, no more vitamins reminder."}
