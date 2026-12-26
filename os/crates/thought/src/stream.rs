@@ -194,6 +194,8 @@ pub enum OwedFrom {
     AgentSaid,
     /// The same, and whoever asked isn't here: whoever is has nothing to do with it.
     Kept,
+    /// Its agent is at work for somebody who isn't here, or waits for their answer.
+    Elsewhere,
     /// Its agent asked them something, and they were told that.
     TheirAnswer,
 }
@@ -230,16 +232,19 @@ impl Owed {
                 let (words, care) = heard_as(&view.world, work.cause.as_deref()?);
                 // The voice goes by the same ([`pai_mind::owed::told_to`]), so neither tells Bo of Ana's.
                 let to = pai_mind::owed::told_to(work, &view.world, view.private);
-                let words = if to == Some(false) {
-                    String::new()
-                } else {
-                    words
+                // A job outlasts the line that asked for it: then it is told by what it is for, or it
+                // could be started again.
+                let words = match (to, words.is_empty()) {
+                    (Some(true), true) => work.goal.clone().unwrap_or_default(),
+                    (Some(true), false) => words,
+                    _ => String::new(),
                 };
                 Some(Self {
                     words,
                     since_us: work.line_us,
                     from: match (work.untold, work.waits_for) {
                         (Some(_), _) if to.is_none() => OwedFrom::Kept,
+                        (None, _) if to.is_none() => OwedFrom::Elsewhere,
                         (Some(_), _) => OwedFrom::AgentSaid,
                         (None, Some(pai_msgs::WaitsFor::Person)) => OwedFrom::TheirAnswer,
                         (None, None) => OwedFrom::Agent,
@@ -272,6 +277,7 @@ impl Owed {
                     .to_owned()
             }
             OwedFrom::Kept => return KEPT.to_owned(),
+            OwedFrom::Elsewhere => return ELSEWHERE.to_owned(),
             OwedFrom::TheirAnswer => {
                 "your agent asked them something back, and waits for their answer".to_owned()
             }
@@ -295,6 +301,10 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
 /// whoever comes in their place gets both (3 of 4 plays told a visitor the news; core-loop-m2, 26 Dec).
 const KEPT: &str = "Your agent has news for somebody who isn't here now. Your voice keeps it, and tells \
 them itself when they are back.\n";
+
+/// Its agent works, and whoever asked for it isn't here: what it is about is theirs.
+const ELSEWHERE: &str = "Your agent has work of somebody who isn't here now. Your voice tells them itself \
+what comes of it.\n";
 
 /// A timer or a reminder is due, and nobody has heard it yet: whoever is back hears it with the voice's own
 /// hello (contract 0.310), so the thinking leaves both to it.

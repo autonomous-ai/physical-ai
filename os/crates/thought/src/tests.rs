@@ -4366,29 +4366,36 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
 #[tokio::test]
 async fn the_moment_keeps_what_ana_asked_from_who_is_there_in_her_place() {
     let (ana, bo) = ("p-0123456789abcdef", "p-fedcba9876543210");
-    let told = async |people: serde_json::Value, private: bool| {
-        let view = View {
-            works: serde_json::from_value(json!({"store_id": "5".repeat(32), "since_us": 1,
-                "tasks": [{"id": 1, "status": "done", "line_us": 6, "cause": "l-1", "person": ana,
-                    "note": "It is at nine.", "untold": 3}]}))
-            .unwrap(),
-            world: json!({"people_in_view": 1, "people": people, "here": {"someone": true},
+    let of =
+        async |work: serde_json::Value, line: &str, people: serde_json::Value, private: bool| {
+            let mut one = json!({"id": 1, "line_us": 6, "cause": line, "person": ana,
+            "goal": "find out when the test is"});
+            let work = work.as_object().unwrap().clone();
+            one.as_object_mut().unwrap().extend(work);
+            let view = View {
+                works: serde_json::from_value(
+                    json!({"store_id": "5".repeat(32), "since_us": 1, "tasks": [one]}),
+                )
+                .unwrap(),
+                world: json!({"people_in_view": 1, "people": people, "here": {"someone": true},
                 "happened": {"n": 1, "entries": [{"n": 1, "kind": "heard", "ref": "l-1",
                     "heard": {"words": "when is my test?"}}]}}),
-            private,
-            ..awake()
+                private,
+                ..awake()
+            };
+            let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+            let mut stream = Stream::new(model.clone(), "opening".into());
+            stream.poll(10_000_000, &view, Fresh::default());
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let words = model.asked()[0].words.clone();
+            let line = |begins: &str| {
+                let mut lines = words.lines().filter(|line| line.starts_with(begins));
+                lines.next().map(str::to_owned)
+            };
+            (line("Your voice is answering"), line("Your agent has"))
         };
-        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
-        let mut stream = Stream::new(model.clone(), "opening".into());
-        stream.poll(10_000_000, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        let words = model.asked()[0].words.clone();
-        let line = |begins: &str| {
-            let mut lines = words.lines().filter(|line| line.starts_with(begins));
-            lines.next().map(str::to_owned)
-        };
-        (line("Your voice is answering"), line("Your agent has news"))
-    };
+    let news = || json!({"status": "done", "note": "It is at nine.", "untold": 3});
+    let told = |people, private| of(news(), "l-1", people, private);
     let (hers, kept) = told(json!([{"slot": 1, "person": ana}]), true).await;
     let hers = hers.expect("told");
     assert!(hers.contains("when is my test?") && hers.contains("says hello to them"));
@@ -4405,6 +4412,26 @@ async fn the_moment_keeps_what_ana_asked_from_who_is_there_in_her_place() {
     assert!(hers.is_some());
     let (hers, kept) = told(json!([{"slot": 1}]), false).await;
     assert!(hers.is_none() && kept.is_some());
+    // While it is still at it, or waits for her answer, the same: Bo isn't told what about.
+    let here = json!([{"slot": 1, "person": ana}]);
+    let gone = json!([{"slot": 1, "person": bo}]);
+    for work in [
+        json!({"status": "started"}),
+        json!({"status": "started", "note": "Which test?", "waits_for": "person"}),
+    ] {
+        let (hers, _) = of(work.clone(), "l-1", here.clone(), true).await;
+        assert!(hers.expect("told").contains("when is my test?"));
+        // Her line has left the history: what the work is for stands in its place.
+        let (hers, _) = of(work.clone(), "l-9", here.clone(), true).await;
+        assert!(hers.expect("told").contains("find out when the test is"));
+        let (hers, elsewhere) = of(work, "l-1", gone.clone(), true).await;
+        assert_eq!(hers, None);
+        assert!(
+            elsewhere
+                .expect("told")
+                .contains("work of somebody who isn't here")
+        );
+    }
 }
 
 /// While its voice answers somebody the moment says so, with their words and the answer so far
