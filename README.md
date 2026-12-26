@@ -1,18 +1,269 @@
-<p align="center">
-  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="robots/lamp/images/hackathon-banner.webp" alt="#1 Lamp Hackathon: win a real Lamp" width="100%"></a>
-</p>
-
-> **Hack a robot & win a real robot ($1,000 value).** We're launching an online hackathon for Lamp, our little robot. No Lamp needed. You'll build in the Lamp Simulator. **[Sign up](https://www.autonomous.ai/lamp-hackathon)**
-
----
+# PhysicalAI
 
 https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 AI agents have a mind but no body. Robots have a body but no mind.
 
-**PhysicalAI** is the open-source operating system that brings them together. **Give any agent a body**: eyes, ears, voice, and joints. **Give any robot a mind**: it sees, hears, talks, thinks, and acts.
+**PhysicalAI is an open-source operating system that brings the two together.** It gives a robot eyes, ears, a voice and joints that any program can use, and it gives an AI agent a place in the room.
 
-Welcome to the age of agentic robotics.
+Our first robot is Lamp, a desk lamp that looks up when you say its name. You don't need one to start. A virtual Lamp runs on your computer.
+
+**On this page:** [How it works](#how-it-works) · [Get started](#get-started) · [Build something of your own](#build-something-of-your-own) · [The hackathon](#the-hackathon) · [Contribute](#contribute)
+
+## How it works
+
+Think about what happens when a friend walks into your room. You notice them. You decide to say hello. You look up and speak.
+
+A robot running PhysicalAI does the same three things, and a different small program does each part.
+
+```text
+      SENSE                    DECIDE                     ACT
+  what is happening?       what should I do?         do it, in the room
+
+  eyes   someone is here   a reflex   at once        body    nod, turn, look up
+  ears   a loud clap       a chat     in seconds     light   glow warm
+  voice  words said        an agent   in minutes     voice   "Welcome back"
+```
+
+**Why many small programs?** A robot has to keep working when one part fails. If the program that sees crashes, the robot should still hear you. So each program has one job, and none of them reaches inside another.
+
+**How do they work together?** They send messages, in two ways:
+
+- A **topic** is news. The eyes announce "someone is here" on a topic called `room/presence`. Any program can listen. The eyes don't know or care who does.
+- A **service** is a request. Your program asks the voice to say "Hi" and waits to hear that it was said.
+
+That is the main idea of the whole system. Your own program is one more small program: it listens to topics and asks for services, just like the ones we wrote.
+
+**Decisions come at three speeds.** A *reflex* is a few lines of code that react at once. A *chat model* finds words in a few seconds. An *agent*, such as Claude Code or Codex, takes a longer task and reports back. A good robot answers with a reflex first and thinks second. Nobody likes talking to a lamp that freezes for three seconds.
+
+[The architecture guide](ARCHITECTURE.md) follows one "Hey Lamp" from the microphone to the nod, and explains why the system is built this way. It takes about ten minutes to read.
+
+<a id="1-set-up"></a>
+
+## Get started
+
+You'll write a reflex: when someone arrives, the robot nods. It's only a few lines, and the first version will be wrong in an interesting way. Give it half an hour, and type the code yourself.
+
+### 1. Make a robot
+
+You need Python 3.10 to 3.13, ideally in a [virtual environment](sdk/guide/python-setup.md).
+
+```sh
+pip install physical-ai-sdk
+pai robot new lamp my-lamp         # a virtual lamp, on your computer
+pai robot use my-lamp              # every command now talks to it
+```
+
+`pai robot new` prints an address, such as `127.0.0.1:49877`. Open it in your browser to see your lamp.
+
+Say something through it:
+
+```sh
+pai say "Hello, world"
+```
+
+### 2. Watch what it notices
+
+Before you write any code, listen in. Leave this running in a terminal of its own:
+
+```sh
+pai topic sub room/presence
+```
+
+A message arrives about twice a second, even though nothing in the room has changed:
+
+```text
+someone: true
+nobody_s: 0
+by: face
+```
+
+`someone` says whether anyone is there. `nobody_s` says for how many seconds nobody has been. To see everything else the robot can tell you, run `pai topic ls`.
+
+### 3. Write a reflex
+
+Save this as `reflex.py`:
+
+```python
+import pai
+
+robot = pai.connect()
+
+for message in pai.listen("room/presence"):
+    if message["someone"]:
+        robot.gesture("nod")
+```
+
+**Before you run it, write down what you think the robot will do.** Then run `python reflex.py`.
+
+It nods. Then it nods again, and it won't stop. Press Ctrl-C and look at step 2 once more. Why does it happen?
+
+### 4. Fix it
+
+The topic tells you how things *are*, again and again. You wanted to know when something *changed*. Try to fix the program yourself before you open this.
+
+<details>
+<summary>One way to fix it</summary>
+
+```python
+import pai
+
+robot = pai.connect()
+was_here = None                    # we don't know yet
+
+for message in pai.listen("room/presence"):
+    here = message["someone"]
+    if here and was_here is False:
+        robot.gesture("nod")
+    was_here = here
+```
+
+</details>
+
+In the virtual room someone is always there, so play the part of the eyes yourself. With your program running, send these from another terminal. The person leaves, then comes back:
+
+```sh
+pai topic pub room/presence '{"someone": false, "nobody_s": 90}'
+pai topic pub room/presence '{"someone": true, "nobody_s": 0}'
+```
+
+One nod. Only do this with a virtual robot. A real one has its own eyes.
+
+### 5. Break it again
+
+Each of these teaches something you'll need later. Guess first, then try.
+
+1. Start `was_here` as `False` instead of `None`. What changes when the program starts, and would you want that in your home?
+2. Run `pai topic sub body/gesture` while it nods. How does the robot say that a nod has begun, and that it's over?
+3. Someone turns away for two seconds and turns back. Should the robot greet them again? Use `nobody_s` to decide.
+4. Add `robot.say("Welcome back")` after the nod. Then put it before the nod. Which feels more alive?
+
+You now know the pattern behind most of what runs on the robot. The [tutorials](sdk/guide/tutorials/README.md) continue from here.
+
+## Build something of your own
+
+There are five things you can build. Start near the top if you're new.
+
+| You want to | You build | You'll learn | Start here |
+|---|---|---|---|
+| React to the room | A **program** | Topics, services and timing | [Tutorials](sdk/guide/tutorials/README.md) |
+| Give the robot a habit, without code | A **skill** | When a robot should act, and when it should leave people alone | [Physical Skills](#part-2-physical-skills) |
+| Make a place to practise in | An **environment** | How to test behaviour and score it fairly | [Create an environment](sdk/guide/create-environment.md) |
+| Bring a different AI | An **agent** | How long tasks start, report and stop | [Agents](agents/README.md) |
+| Bring a different body | A **robot** | Motors, limits and safety | [Porting guide](os/docs/porting.md) |
+
+No idea yet? Here are [20 things to build](sdk/guide/ideas.md), from a magic 8-ball to two lamps that call each other.
+
+<a id="part-2-physical-skills"></a>
+
+### Physical Skills
+
+A skill is two small text files. One says what it does, and the other says when it starts. *Head pat*, for example, starts when someone strokes the lamp's head, and answers with a short happy line. Read [its files](skills/head-pat/), then [write your first one](sdk/guide/tutorials/skills/02-first-skill.md).
+
+Skills need a real robot or the [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker). The virtual lamp from `pai robot new` can check and store a skill, but it can't run one yet.
+
+<a id="part-4-build-full-programs"></a>
+
+### Full programs
+
+The [examples](sdk/examples/README.md) go from a [nod when you sit down](sdk/examples/hello-nod/README.md) to a [focus timer](sdk/examples/focus-buddy/README.md) that runs all day. Read one, change one thing, and see if you guessed the result.
+
+You can also write in [JavaScript](sdk/js/README.md) or in [any language](sdk/reference/wire.md) that speaks WebSocket.
+
+<a id="deploy-on-your-robot"></a>
+
+### Put it on the robot
+
+While you're building, your program runs on your laptop and talks to the robot over Wi-Fi. When it's ready, send it over. It then runs without your laptop.
+
+```sh
+pai program deploy reflex.py
+pai program logs reflex
+pai program stop reflex
+```
+
+With a real robot, first find it with `pai robot ls` and choose it with `pai robot use NAME`. Use a network you trust: anyone on it can control the robot.
+
+https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
+
+## The hackathon
+
+The hackathon is a good reason to learn all this. You write a program for a room full of people, watch how they react, and work out what to change. **It runs from Dec 26 to Jan 10 (PST), and the highest total wins a real Lamp.**
+
+There are two ways to take part. You can **play a room**, or **make one for others to play**.
+
+### Play a room
+
+Start with FILAMENT, a club where your robot is the DJ:
+
+```sh
+pai env open dj-club
+cd dj-club
+```
+
+1. **Read `PROBLEM.md`.** It says what the night asks of you. `TOPICS.md` lists every message in the room.
+2. **Read `main.py` before you change it.** It plays the songs in order and pays no attention to the dancers. That's your first problem.
+3. **Change one thing, and guess what it will do.** Then run `pai env test` and watch the whole night.
+4. **When the guess is wrong, find out why.** That's where the points are.
+
+When you're ready for an official run, run `pai login`, then `pai env submit` inside the `dj-club` folder. It sends in your program. Keep secrets out of it. Your terminal gives you a link, not a score: you watch your run first, and then the site shows how it did.
+
+FILAMENT is one of four rooms that count. See [the others, the rules and the leaderboard](https://robot.autonomous.ai).
+
+**Can I use a coding agent?** Yes. But an agent can only fix what you can describe. People who watch their runs and know what `music/now` tells them ask better questions. Do the half hour above by hand first.
+
+### Make a room for others
+
+You can also build an environment of your own and publish it, so that everyone else can try to solve it. Think of a moment where a robot could help, or could easily get it wrong: a shy guest at a party, a child who won't go to bed, a shop at closing time. Then, outside the `dj-club` folder:
+
+```sh
+pai env new my-room
+pai env open my-room
+```
+
+This makes two folders. `environments/my-room/` is the room itself, and `my-room/` is where you play it, like anyone else would.
+
+1. **Decide what doing well means.** Write the problem and its goals in `challenge.json`. This is the hard part. If you can't say what a good evening looks like, no robot can aim for it.
+2. **Bring it to life.** The people and what they do are in `scene.json`. The furniture is in `room/my-room.ts`.
+3. **Prove that it's fair.** Write a good program and a weak one in `examples/`. Then run the check below. If the weak one does as well as the good one, your goals are measuring the wrong thing.
+4. **Give it to a friend** before you publish it. They'll do something you never thought of.
+
+```sh
+pai env check environments/my-room --require-score
+pai env submit environments/my-room --dry-run      # see what would be sent
+pai login
+pai env submit environments/my-room                # publish it
+```
+
+The site checks your room and tells you what to fix. At first only you can see it. Once our team approves it, anyone can play it, and it gets its own leaderboard with your name on the room.
+
+Rooms made by the community are for fun. They don't add to your hackathon total. But making one teaches you more than playing ten, and a good one lives on after the hackathon. The [environment guide](sdk/guide/create-environment.md) has the details, and [Discussions](https://github.com/autonomous-ai/physical-ai/discussions) is the place to invite people to play yours.
+
+### After the hackathon
+
+The rooms stay open, and so does the project. Many of the best things to work on are the ones you'll have been annoyed by.
+
+## Contribute
+
+PhysicalAI is young, and there's a lot to do. A first contribution can be small: a skill, an example, a room, or a page that confused you.
+
+- **[How to contribute](CONTRIBUTING.md)** takes you from an idea to a merged change.
+- **[Discussions](https://github.com/autonomous-ai/physical-ai/discussions)** is where people ask questions, show what they made and argue about how a lamp should behave.
+- **Something broken?** [Open an issue](https://github.com/autonomous-ai/physical-ai/issues). For a security problem, [report it privately](.github/SECURITY.md).
+
+### Find your way around
+
+| Folder | What's in it |
+|---|---|
+| [`sdk/`](sdk/README.md) | The `pai` command, the Python and JavaScript libraries, tutorials and examples |
+| [`environments/`](environments/README.md) | The rooms you practise in |
+| [`skills/`](skills/) | The skills that come with the robot. Good short reading. |
+| [`os/`](os/README.md) | What runs on the robot, in Rust: voice, vision, motion and light |
+| [`robots/`](robots/) | One folder for each kind of robot |
+| [`agents/`](agents/README.md) | How AI agents connect |
+| [`models/`](models/) | Small models that run on the robot, and how they were trained |
+
+**Look something up:** [key concepts](sdk/guide/concepts.md) · [`pai` commands](sdk/guide/cli.md) · [Python](sdk/python/README.md) · [topics and services](sdk/reference/README.md) · [notes for coding agents](sdk/AGENTS.md)
 
 <p><b>Supported agents</b> · <a href="agents">Bring your own</a></p>
 <p>
@@ -30,198 +281,4 @@ Welcome to the age of agentic robotics.
   <a href="robots/unitree-go2w"><img src="sdk/media/cards/robot-go2-w.webp" alt="Unitree Go2-W, a four-legged robot on wheels" width="24%"></a>
 </p>
 
-<a id="1-set-up"></a>
-
-## Get started
-
-```sh
-pip install physical-ai-sdk        # Python 3.10+, on macOS, Linux or Windows
-```
-
-**No robot needed.** Use a virtual [Lamp](robots/lamp) or [Reachy Mini](robots/reachy-mini) and drop it into [FILAMENT](environments/dj-club), a DJ club environment:
-
-```sh
-pai robot new lamp my-lamp         # a virtual lamp named my-lamp
-pai robot use my-lamp              # make it the robot every command uses
-pai env open dj-club               # the club opens in your browser
-cd dj-club && pai env test         # your lamp DJs the night
-```
-
-<p><img src="sdk/media/get-started/dj-club.webp" alt="FILAMENT in the browser: the lamp at the DJ booth between two turntables, a crowd dancing, and panels for what the lamp sees, hears and says" width="100%"></p>
-
-**Compete.** Stay in `dj-club/`. Read `PROBLEM.md` for the scoring rules and
-`TOPICS.md` for beat timing. Edit `main.py` yourself or ask Claude Code or Codex
-to improve the DJ. Test the set and check which files would be uploaded.
-
-```sh
-pai env test
-pai env submit --dry-run
-```
-
-Remove any secrets or unrelated files. When you're ready to enter, sign in
-and submit for an official score and rank on [the leaderboard](https://robot.autonomous.ai/dj-club?leaderboard).
-
-```sh
-pai login
-pai env submit
-```
-
-**Make your own environment,** or fork one of the [existing environments](environments/):
-
-```sh
-cd ..                              # out of dj-club/
-pai env new my-place
-pai env fork dj-club my-club
-```
-
-**Have a real robot?** Use a trusted network: anyone on it can control the robot.
-
-```sh
-pai robot ls                       # robots on your network
-pai robot use lamp-1a2b            # the name on its label; it nods
-pai env open live                  # see what it sees and hears, live
-```
-
-## Write your first program
-
-From the CLI:
-
-```sh
-pai say "Hello, world"
-pai think "Say good morning"       # its quick mind answers
-pai think --slow "Plan my evening" # its agent takes the task
-```
-
-In Python, save this as `hello.py` and run `python hello.py`:
-
-```python
-import pai
-
-robot = pai.connect()              # the robot you chose; or pai.connect("my-lamp")
-robot.say("Hello, world")
-robot.gesture("nod")
-```
-
-In JavaScript (Node.js 22+): `npm install @autonomous-ai/physical-ai`, then:
-
-```js
-import * as pai from "@autonomous-ai/physical-ai";
-
-const robot = await pai.connect();
-await robot.say("Hello, world");
-await robot.gesture("nod");
-robot.close();
-```
-
-## Key concepts
-
-| | What it is | Command |
-|---|---|---|
-| **Robot** | A body: a real one on your network, or a virtual one on your computer. | `pai robot` |
-| **Environment** | A place to practice in, with physics, people and a score. | `pai env` |
-| **Skill** | Two small files, no code: when it starts, what it says, how it moves and glows. | `pai skill` |
-| **Program** | Your code, run from your laptop or deployed on the robot. | `pai program` |
-
-On the robot, programs each do one job: `pai-eyes` sees, `pai-voice` listens and speaks, `pai-body` moves. Yours run beside them. They talk in two ways:
-
-```text
-  TOPICS    One program shares news with anyone listening. Nobody waits.
-
-     pai-eyes ───▶ room/presence ──┬──▶ a skill
-                                   └──▶ your program
-
-  SERVICES  One program asks and waits for one answer.
-
-     your program ───── voice/say  "Hi there" ──▶ pai-voice
-     your program ◀──── spoken ────────────────── pai-voice
-```
-
-`pai topic` and `pai service` let you watch and try both from the terminal. [More on topics and services](sdk/guide/concepts.md#topics-tell-services-answer-requests)
-
-## How you build for it
-
-```text
-  YOUR LAPTOP                                 YOUR ROBOT
- ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
- │  your program  (Python)    │              │           ┌─▶ pai-eyes     │
- │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ pai-voice    │
- │  live view     (browser)   │              │           └─▶ pai-body …   │
- └────────────────────────────┘              └────────────────────────────┘
-               │                                            ▲
-               └──────────── pai program deploy ────────────┘
-                 your program then runs on the robot, no laptop needed
-```
-
-Python, JavaScript or [any language](sdk/reference/wire.md) over WebSocket.
-
-## Tutorials
-
-### Part 1: CLI
-
-Control your robot from the terminal. No code.
-
-1. [At a glance](sdk/guide/tutorials/cli/01-at-a-glance.md): run `pai robot ls`, say hello and open the live view.
-2. [Topics](sdk/guide/tutorials/cli/02-topics.md): read what the robot senses, live.
-3. [Services](sdk/guide/tutorials/cli/03-services.md): make it speak and nod.
-4. [Your topic](sdk/guide/tutorials/cli/04-your-topic.md): publish your own messages.
-5. [Move and light](sdk/guide/tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
-6. [Think](sdk/guide/tutorials/cli/06-think.md): a quick line from your robot's chat model.
-7. [Think slow](sdk/guide/tutorials/cli/07-think-slow.md): a task for your robot's agent, and the available models.
-8. [Live view](sdk/guide/tutorials/cli/08-live-view.md): see what your robot sees and hears, in your browser.
-9. [What your robot senses](sdk/guide/tutorials/cli/09-senses.md): pat the head for a nod.
-
-### Part 2: Physical Skills
-
-Make your robot move, light up and speak with two small files. No code. No robot? Use a virtual one: `pai robot new lamp my-lamp`.
-
-1. [Physical Skills on your robot](sdk/guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
-2. [Your first Physical Skill](sdk/guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
-3. [Proactive Skills](sdk/guide/tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
-4. [Celebrate](sdk/guide/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): a late departure triggers a minute of warm light and a rest request.
-6. [Plan my evening](sdk/guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
-
-### Part 3: Code your robot
-
-The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sdk/reference/wire.md).
-
-1. [Connect](sdk/guide/tutorials/01-connect.md): your first program.
-2. [Topics](sdk/guide/tutorials/02-topics.md): listen to the joints, read a kept value.
-3. [Services](sdk/guide/tutorials/03-services.md): say one word, request one nod.
-4. [Publish](sdk/guide/tutorials/04-publish.md): your own topic, read back.
-5. [A reflex](sdk/guide/tutorials/05-reflex.md): a nod when someone sits down.
-6. [A move](sdk/guide/tutorials/06-move.md): three poses, in degrees from standing.
-7. [Camera and microphone](sdk/guide/tutorials/07-camera-and-mic.md): frames and sound, without recording.
-8. [Think](sdk/guide/tutorials/08-think.md): a line from your robot's chat model.
-9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
-10. [What your robot senses](sdk/guide/tutorials/10-senses.md): speak when the air turns stuffy.
-
-### Part 4: Build full programs
-
-Complete programs in [examples/](sdk/examples/), simple to advanced.
-
-1. [Hello nod](sdk/examples/hello-nod/README.md): back at your desk, a small nod and a warm glow.
-2. [A curious look](sdk/examples/new_gesture.py): a gesture of your own.
-3. [Clap twice for light](sdk/examples/clap-light/README.md): two claps switch the light, in your color.
-4. [See you](sdk/examples/see-you/README.md) (think): you leave after a long sitting; it turns your way with one warm line.
-5. [Light that listens](sdk/examples/sound_light.py): the room's loudness gently brightens the light.
-6. [Stretch reminder](sdk/examples/sitting_nudge.py): one nudge after a long sitting.
-7. [Look this way](sdk/examples/turn_to_face.py): it turns toward your face.
-8. [Replay a minute](sdk/examples/record_replay.py): record a minute of topics, play it back.
-9. [A little dance](sdk/examples/little-dance/README.md): music plays, it sways in time, then listens.
-10. [Plan my evening](sdk/examples/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
-11. [Focus buddy](sdk/examples/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
-
-**Looking for an idea?** [20 things to build](sdk/guide/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
-
-### Deploy on your robot
-
-Run it on the robot, no laptop needed.
-
-1. **A Physical Skill:** `pai skill deploy pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** `pai program deploy hello.py`. Then `pai program logs hello` and `pai program stop hello` ([guide](sdk/guide/cli.md#program-deploy--put-a-program-on-the-lamp)).
-3. **No hardware:** the same on a virtual robot (programs only).
-
-https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
-
-**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md) · [JavaScript SDK](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)
+PhysicalAI is open source under the [Apache 2.0 license](LICENSE).
