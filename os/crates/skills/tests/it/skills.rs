@@ -602,7 +602,8 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.2.0",
-            "quiet-focus" => "1.1.0",
+            // Dusty air replaces its timer with a choice by the lamp.
+            "dusty-air" | "quiet-focus" => "1.1.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             _ => "1.0.0",
