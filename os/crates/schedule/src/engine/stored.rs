@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(
             (SCHEMA, vocabulary.as_str()),
             (
-                5,
+                6,
                 "repeat: weekdays days daily weekly every; weekday: monday tuesday wednesday thursday friday saturday sunday"
             ),
             "a new stored value needs a `schema` bump (see SCHEMA): raise it, then write this line again"

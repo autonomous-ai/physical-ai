@@ -6102,20 +6102,28 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
         }
     }
     use crate::tasks::START_SKILL;
-    for accepted in [true, false] {
-        let words = "Look for my keys every weekday at half past eight.";
+    for (accepted, bounded) in [(true, false), (true, true), (false, true)] {
+        let words = if bounded {
+            "Look for my keys every weekday at half past eight through Friday."
+        } else {
+            "Look for my keys every weekday at half past eight."
+        };
         let when = json!({"kind":"weekdays", "time":"08:30"});
+        let mut timing = when.clone();
+        if bounded {
+            timing["until"] = json!("friday");
+        }
         let model = Scripted::new(vec![
             Turn::says(&[]).calling(
                 START_SKILL,
-                json!({"skill":"find","task":words,"when":when}),
+                json!({"skill":"find","task":words,"when":timing}),
             ),
             Turn::says(&["Okay."]),
         ]);
         let reply = if accepted {
             Ok(
                 json!({"ok":true,"store_id":"0123456789abcdef0123456789abcdef","revision":1,
-                "id":7,"local":"2026-12-28T08:30"}),
+                "id":7,"local":"2026-12-28T08:30","until":bounded.then_some("2027-01-01")}),
             )
         } else {
             Err("not_there".into())
@@ -6144,6 +6152,8 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
                 .unwrap();
             assert_eq!(set["cause"], "line-42");
             assert_eq!(set["when"], when);
+            assert_eq!(set["until"].as_str(), bounded.then_some("friday"));
+            assert_eq!(result[0]["until"].as_str(), bounded.then_some("2027-01-01"));
             assert_eq!(set["skill"], "find");
             assert_eq!(result[0]["state"], "scheduled");
         }

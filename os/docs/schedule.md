@@ -26,6 +26,15 @@ Use `start_skill.when` only for the time the work should begin. “Find a train 
 starts the search now. “At eight tomorrow, find a train for nine” starts the search at eight.
 In both cases the departure time stays in the task.
 
+For “Read the news at eight every morning through Friday”, send
+`{"kind":"daily","time":"08:00","until":"friday"}` in `start_skill.when`.
+The last day is included. A lowercase weekday means the next such day, counting today.
+Use a date like `2027-01-01` to name a particular Friday. The schedule resolves the day
+once in the repeat’s time zone and returns the date as `until`. If the first start falls
+after that day, or the request has no repeat, the schedule refuses the end date.
+The last day limits new starts. Work already handed to the agent can finish.
+A restart after that day retires any remaining occurrence without sending it.
+
 `schedule/due` carries separate notices for speech and work. A skill can start while the lamp waits for a chance to say a reminder.
 Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It gets the instruction only while that occurrence is pending.
 Saving a task starts the handoff. While it is queued or being sent, the schedule keeps the occurrence due and offers other work too.
@@ -79,7 +88,7 @@ A start already offered before shutdown keeps its delivery for recovery. A block
 After two hours or on the next local day, whichever comes first, the lamp names the missed skill and explains what blocked it.
 Its next scheduled run has its own delivery. Hearing about a missed run cannot cancel that next one.
 
-An installed skill’s own time needs schema 4. A list of days needs schema 5. The lamp
+An installed skill’s own time needs schema 4. A list of days needs schema 5. A repeat with an end date needs schema 6. The lamp
 uses the oldest schema that fits. A build too old to read the schema sets the whole
 store aside, including ordinary reminders. Reading older stores still works.
 

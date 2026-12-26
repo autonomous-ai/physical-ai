@@ -80,6 +80,8 @@ pub enum Request {
     /// A person's instruction to run a named skill at a time. Only the talker can set it.
     SetSkill {
         guard: Guard,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<String>,
         skill: String,
         text: String,
         cause: String,

@@ -31,7 +31,10 @@ impl<P: Persistence> Engine<P> {
     }
 
     pub(super) fn active(&self, item: &Item) -> bool {
-        self.pages_live || !item.text.installed()
+        // A pending run can survive a reboot with an untrusted clock.
+        // Wait for the date before handing out a bounded repeat again.
+        (self.pages_live || !item.text.installed())
+            && (item.until.is_none() || self.last_clock.wall_trusted)
     }
 
     /// A missing answer pauses these starts. Only a complete list can
@@ -75,6 +78,7 @@ impl<P: Persistence> Engine<P> {
                 .checked_add(1)
                 .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
             next.items.push(Item {
+                until: None,
                 id,
                 text: Content::Installed { skill, schedule },
                 created_unix_ms: now.unix_ms,

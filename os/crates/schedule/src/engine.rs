@@ -28,10 +28,14 @@ mod stored;
 /// 3: a scheduled skill or a Monday-to-Friday repeat.
 /// 4: an installed page's own time, started only while the page is on.
 /// 5: one repeat on a list of local days.
-const SCHEMA: u32 = 5;
+/// 6: the inclusive last day of a repeat.
+const SCHEMA: u32 = 6;
 
 /// Write the oldest schema whose readers understand the whole schedule.
 fn written_schema(state: &State) -> u32 {
+    if state.items.iter().any(|i| i.until.is_some()) {
+        return 6;
+    }
     if state
         .items
         .iter()
@@ -160,6 +164,20 @@ fn storage(_: impl fmt::Display) -> Error {
         "Schedule storage is unavailable; restart and inspect it before retrying.",
     )
 }
+fn last_day(request: &Request, deadline: &Deadline, set_ms: i64) -> Result<Option<String>, Error> {
+    let Request::SetSkill {
+        until: Some(raw), ..
+    } = request
+    else {
+        return Ok(None);
+    };
+    let repeat = deadline
+        .repeat
+        .as_ref()
+        .ok_or_else(|| err("bad_time", "Only a repeat can have a last day."))?;
+    repeat.last_day(raw, set_ms).map(Some).map_err(bad_time)
+}
+
 fn bad_time(_: impl fmt::Display) -> Error {
     err(
         "bad_time",
@@ -243,6 +261,9 @@ struct Missed {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Item {
+    /// Inclusive civil date in the repeat's own zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    until: Option<String>,
     /// The last missed start of this page. Its next time is independent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     missed: Option<Missed>,
@@ -264,6 +285,21 @@ struct Item {
 }
 
 impl Item {
+    fn set_reply(&self) -> Value {
+        let mut reply = json!({"id":self.id,"delivery":1,"due_unix_ms":self.deadline.unix_ms,"local":self.deadline.local});
+        if let Some(day) = &self.until {
+            reply["until"] = json!(day);
+        }
+        reply
+    }
+
+    fn past_end(&self, now: &ClockSample) -> Result<bool, Error> {
+        match (&self.until, &self.deadline.repeat) {
+            (Some(day), Some(repeat)) => repeat.past(day, now).map_err(bad_time),
+            _ => Ok(false),
+        }
+    }
+
     fn effective(&self) -> &Deadline {
         self.snooze.as_ref().unwrap_or(&self.deadline)
     }
@@ -598,6 +634,14 @@ impl State {
                 return Err(invalid());
             }
             item.deadline.check().map_err(|_| invalid())?;
+            if let Some(day) = &item.until {
+                let repeat = item.deadline.repeat.as_ref().ok_or_else(invalid)?;
+                if !matches!(item.text, Content::Skill { .. })
+                    || repeat.last_day(day, item.created_unix_ms).as_ref().ok() != Some(day)
+                {
+                    return Err(invalid());
+                }
+            }
             if let Some(snooze) = &item.snooze {
                 snooze.check().map_err(|_| invalid())?;
                 if snooze.repeat.is_some() || snooze.elapsed.is_none() {
@@ -639,7 +683,13 @@ impl State {
                     {
                         return Err(invalid());
                     }
-                    json!({"id":item.id,"delivery":1,"due_unix_ms":item.deadline.unix_ms,"local":item.deadline.local})
+                    if last_day(&receipt.request, &item.deadline, item.created_unix_ms)
+                        .map_err(|_| invalid())?
+                        != item.until
+                    {
+                        return Err(invalid());
+                    }
+                    item.set_reply()
                 }
                 Request::Cancel { id, .. } => {
                     if *id == 0 || self.items.iter().any(|i| i.id == *id) {
@@ -1055,6 +1105,21 @@ impl<P: Persistence> Engine<P> {
         self.observe(now)?;
         let mut next = self.state.clone();
         let mut changed = false;
+        // A restart or a long refusal can skip the last day entirely.
+        // Retire it before publishing work, even if it was already pending.
+        for index in (0..next.items.len()).rev() {
+            if next.items[index].past_end(now)? {
+                let ended = next.items.remove(index);
+                if next
+                    .last_receipt
+                    .as_ref()
+                    .is_some_and(|r| r.response["id"] == ended.id)
+                {
+                    next.last_receipt = None;
+                }
+                changed = true;
+            }
+        }
         for item in &mut next.items {
             // A blocked start still belongs to its original day. Never
             // treat yesterday's delivery as today's newly due occurrence.
@@ -1286,7 +1351,12 @@ impl<P: Persistence> Engine<P> {
             waiting: late_by_ms.is_none_or(|ms| ms > SAID_LATE_MS),
             again: None,
         };
-        match time::next_ahead(&item.deadline, now).map_err(bad_time)? {
+        let following = time::next_ahead(&item.deadline, now).map_err(bad_time)?;
+        match following.filter(|d| {
+            item.until
+                .as_ref()
+                .is_none_or(|day| d.repeat.as_ref().is_some_and(|repeat| repeat.through(day)))
+        }) {
             Some(deadline) => {
                 let item = &mut next.items[index];
                 item.delivery = item
@@ -1313,7 +1383,7 @@ impl<P: Persistence> Engine<P> {
     fn item_view(&self, item: &Item, now: &ClockSample) -> Value {
         let remaining = time::remaining_ms(item.effective(), now).ok().flatten();
         let (late, late_by_ms) = self.late(item, now);
-        json!({
+        let mut view = json!({
             "id": item.id, "delivery": item.delivery, "text": item.text.label(),
             "kind": if !item.text.spoken() { "skill" } else if item.timer() { "timer" } else { "reminder" },
             "request_id": item.request_id,
@@ -1322,7 +1392,11 @@ impl<P: Persistence> Engine<P> {
             "original_due_unix_ms": item.deadline.unix_ms,
             "repeat": item.deadline.repeat, "snoozed": item.snooze.is_some(),
             "remaining_ms": remaining.map(|r| r.max(0)), "late": late, "late_by_ms": late_by_ms
-        })
+        });
+        if let Some(day) = &item.until {
+            view["until"] = json!(day);
+        }
+        view
     }
 
     /// [`Self::item_view`] with when it was set ([`Request::ListSet`]), in
@@ -1754,19 +1828,22 @@ impl<P: Persistence> Engine<P> {
                 next.next_id = id
                     .checked_add(1)
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
-                next.items.push(Item {
+                let item = Item {
                     id,
+                    until: last_day(&request, &deadline, now.unix_ms)?,
                     text: content,
                     missed: None,
                     created_unix_ms: now.unix_ms,
                     request_id: guard.request_id.clone(),
-                    deadline: deadline.clone(),
+                    deadline,
                     snooze: None,
                     delivery: 1,
                     pending: None,
                     person: person.clone(),
-                });
-                json!({"id":id,"delivery":1,"due_unix_ms":deadline.unix_ms,"local":deadline.local})
+                };
+                let reply = item.set_reply();
+                next.items.push(item);
+                reply
             }
             Request::Cancel { id, asker, .. } => {
                 // Just said: ended for good, never said again (C68).

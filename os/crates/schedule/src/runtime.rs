@@ -1066,6 +1066,7 @@ mod tests {
             request_id: "line-1".into(),
         };
         let set = Request::SetSkill {
+            until: None,
             guard: guard.clone(),
             skill: "agenda".into(),
             text: "Read my calendar".into(),

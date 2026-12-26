@@ -214,7 +214,8 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                         "seconds":{"type":"integer","description":"Delay for after."},
                         "time":{"type":"string","description":"HH:MM in 24-hour time."},
                         "day":{"type":"string","description":"For at only, today, tomorrow or YYYY-MM-DD."},
-                        "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
+                        "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."},
+                        "until":{"type":"string","description":"Last day included in a repeat, if they gave one. YYYY-MM-DD or the next named weekday, such as friday, counting today."}
                     }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
                     "description": "What they asked for, whole, in their words."}},
@@ -305,7 +306,7 @@ pub fn schedule_skill(
     ask: &TaskAsk,
     skill: &str,
     task: &str,
-    when: Value,
+    mut when: Value,
 ) -> Result<Value, String> {
     let cause = ask
         .cause
@@ -325,16 +326,28 @@ pub fn schedule_skill(
         }
     };
     let status = call("status", json!({"op":"status"}))?;
-    let reply = call(
-        "set",
-        json!({"op":"set_skill", "skill":skill, "text":task,
+    let until = when
+        .as_object_mut()
+        .and_then(|fields| fields.remove("until"));
+    let mut body = json!({"op":"set_skill", "skill":skill, "text":task,
         "cause":cause, "person":ask.person, "when":when,
-        "guard":{"request_id":ask.id,"store_id":status["store_id"],"revision":status["revision"]}}),
-    )?;
-    Ok(
-        json!({"ok":true,"state":"scheduled","id":reply["id"],"local":reply["local"],
-        "now":"Tell them when your agent will do it. It has not started yet."}),
-    )
+        "guard":{"request_id":ask.id,"store_id":status["store_id"],"revision":status["revision"]}});
+    if let Some(day) = until {
+        if !day.is_string() {
+            return Err("bad_time".into());
+        }
+        body["until"] = day;
+    }
+    let reply = call("set", body)?;
+    let mut result = json!({"ok":true,"state":"scheduled","id":reply["id"],"local":reply["local"],
+        "now":"Tell them when your agent will do it. It has not started yet."});
+    if let Some(day) = reply["until"].as_str() {
+        result["until"] = json!(day);
+        result["now"] = json!(
+            "Tell them when the work begins and its last day, inclusive. It has not started yet."
+        );
+    }
+    Ok(result)
 }
 
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes

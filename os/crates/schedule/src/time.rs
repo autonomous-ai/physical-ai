@@ -256,6 +256,34 @@ impl Deadline {
 }
 
 impl Repeat {
+    /// Resolve a named day once, in the repeat's own zone. Keep the civil
+    /// date across changes of offset and across restarts.
+    pub(crate) fn last_day(&self, raw: &str, set_ms: i64) -> Result<String, TimeError> {
+        let (_, zone, first, _) = self.parts();
+        let date = match serde_json::from_value::<Weekday>(raw.into()) {
+            Ok(day) => {
+                let today = timestamp(set_ms)?.to_zoned(named_zone(zone)?).date();
+                let ahead = (day.index() - today.weekday().to_monday_zero_offset()).rem_euclid(7);
+                add_days(today, i64::from(ahead))?
+            }
+            Err(_) => parse_date(raw)?,
+        };
+        if date < parse_date(first)? {
+            return Err(TimeError::InvalidDay);
+        }
+        Ok(date.to_string())
+    }
+
+    pub(crate) fn past(&self, end: &str, now: &ClockSample) -> Result<bool, TimeError> {
+        let (_, zone, _, _) = self.parts();
+        Ok(now.wall_trusted
+            && timestamp(now.unix_ms)?.to_zoned(named_zone(zone)?).date() > parse_date(end)?)
+    }
+
+    pub(crate) fn through(&self, end: &str) -> bool {
+        self.parts().2 <= end
+    }
+
     fn parts(&self) -> (&str, &str, &str, Option<Weekday>) {
         match self {
             Self::Daily { time, zone, date }
