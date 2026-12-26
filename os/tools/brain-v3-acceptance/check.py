@@ -6378,6 +6378,12 @@ def scene_first_hold_silent(messages, report, args, requests):
     body_obeys(messages, report, held, lifted)
 
 
+def named_first(messages, heard, line, word):
+    """What first says which word the sound was: the ears' reading of it (`hearing/word`, contract 0.356), or its line."""
+    return next((m for m in on(messages, "hearing/word") if heard.at_us <= m.at_us < line.at_us
+                 and re.search(rf"\b{word}\b", str(m.payload.get("words") or "").lower())), line)
+
+
 def held_until(messages, report, held, words):
     """However long the words take, the hold lasts until they are in (contract 0.338)."""
     early = lifted_after(messages, held, held.at_us)
@@ -6412,10 +6418,11 @@ def scene_first_hold_wait(messages, report, args, requests):
         return
     heard, held = found
     if held:
-        lifted = lifted_after(messages, held, waits[0].at_us)
-        held_until(messages, report, held, waits[0])
-        report.check(lifted is not None and lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US, "wait-lifts",
-                     f"move no longer held {max(0, lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
+        named = named_first(messages, heard, waits[0], "wait")
+        lifted = lifted_after(messages, held, named.at_us)
+        held_until(messages, report, held, named)
+        report.check(lifted is not None and lifted.at_us - named.at_us <= HOLD_LIFTS_US, "wait-lifts",
+                     f"move no longer held {max(0, lifted.at_us - named.at_us) / 1000:.0f} ms after the wait" if lifted
                      else "move still held after the wait")
     states = on(messages, "voice/state")
     go = [m for m in lines if m.at_us > waits[0].at_us and re.search(r"\bgo on\b", m.payload["text"].lower())]
@@ -6438,14 +6445,15 @@ def scene_first_hold_stop(messages, report, args, requests):
     if not found or not need(report, stops, "the-stop", "a heard \"stop\""):
         return
     heard, held = found
+    named = named_first(messages, heard, stops[0], "stop")
     if held:
-        held_until(messages, report, held, stops[0])
-    at = stops[0].at_us
+        held_until(messages, report, held, named)
+    at = named.at_us
     gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
     report.check(bool(gated), "gate-stop", f"a person's stop {(gated[0].at_us - at) / 1000:.0f} ms after the stop"
                  if gated else "no person's stop within 1 s of the stop")
     states = on(messages, "voice/state")
-    spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us <= at + UNANSWERED_FOR_US
+    spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us <= stops[0].at_us + UNANSWERED_FOR_US
              and m.payload.get("state") == "speaking"]
     report.check(not spoke, "stays-stopped", "nothing spoken from the sound to 10 s after the stop" if not spoke
                  else f"speaking at {ns(spoke)}")
