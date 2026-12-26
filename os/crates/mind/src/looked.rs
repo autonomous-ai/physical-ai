@@ -121,8 +121,10 @@ impl Looked {
         };
         own.iter()
             .filter(|line| line.lamps() && line.ago.as_micros() < asked_ago.into())
-            // Of which they heard something.
+            // What they heard. Of a line cut short with nothing told of what they missed nobody knows
+            // that: they may be without the answer that stands in it.
             .filter(|line| !line.text.trim().is_empty())
+            .filter(|line| !line.cut || !line.unheard.is_empty())
             .filter(|line| {
                 let mut of = line.of.iter();
                 !of.any(|of| *of == self.asked.line || self.tells(of)) && !told(&line.text)
@@ -905,6 +907,35 @@ mod tests {
             ends(&room, if by_itself { "dropped" } else { "did" }, why, None);
             mind.tell_found();
             assert!(mind.looked.lock().unwrap().is_empty(), "it is over");
+        }
+    }
+
+    /// The remark was cut short. Of what they heard the turn is told; when nobody knows how much that
+    /// was, nothing, and the find is told: the answer may have been in the rest.
+    #[tokio::test]
+    async fn a_remark_cut_short_counts_for_what_they_heard_of_it() {
+        for unheard in ["all evening.", ""] {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["It rains until six."]),
+            ]);
+            asked(&mind).await;
+            let cut = crate::Own {
+                cut: true,
+                unheard: unheard.to_owned(),
+                ..own("I think it rains", "d-9-s1")
+            };
+            room.own.lock().unwrap().push(cut);
+            web.send(Ok(rain())).unwrap();
+            assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+            let told = model.asked()[2].messages.last().unwrap().to_string();
+            assert_eq!(
+                told.contains("I think it rains"),
+                !unheard.is_empty(),
+                "{told}"
+            );
+            assert!(unheard.is_empty() || !told.contains(unheard), "{told}");
         }
     }
 
