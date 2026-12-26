@@ -1,0 +1,722 @@
+[
+ {
+  "id": "nm-01-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-02-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-03-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-04-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-05-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-06-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ },
+ {
+  "id": "nm-07-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how's the weather today?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-08-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how's the weather today?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-09-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how's the weather today?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-10-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how's the weather today?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-11-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how's the weather today?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-12-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how's the weather today?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ },
+ {
+  "id": "nm-13-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, are you awake?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-14-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, are you awake?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-15-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, are you awake?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-16-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, are you awake?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-17-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, are you awake?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-18-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, are you awake?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ },
+ {
+  "id": "nm-19-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how long do eggs take?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-20-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how long do eggs take?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-21-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how long do eggs take?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-22-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how long do eggs take?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-23-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how long do eggs take?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-24-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, how long do eggs take?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ },
+ {
+  "id": "nm-25-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, can you help me with something?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-26-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, can you help me with something?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-27-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, can you help me with something?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-28-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, can you help me with something?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-29-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, can you help me with something?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-30-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, can you help me with something?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ },
+ {
+  "id": "nm-31-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what's the capital of Peru?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-32-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what's the capital of Peru?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-33-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what's the capital of Peru?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-34-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what's the capital of Peru?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-35-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what's the capital of Peru?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-36-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what's the capital of Peru?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ },
+ {
+  "id": "nm-37-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, I've got a question for you."
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-38-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, I've got a question for you."
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-39-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, I've got a question for you."
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-40-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, I've got a question for you."
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-41-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, I've got a question for you."
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-42-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, I've got a question for you."
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ },
+ {
+  "id": "nm-43-sam",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what day is it tomorrow?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Samantha"
+ },
+ {
+  "id": "nm-44-dan",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what day is it tomorrow?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Daniel"
+ },
+ {
+  "id": "nm-45-kar",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what day is it tomorrow?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Karen"
+ },
+ {
+  "id": "nm-46-moi",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what day is it tomorrow?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Moira"
+ },
+ {
+  "id": "nm-47-tes",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what day is it tomorrow?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Tessa"
+ },
+ {
+  "id": "nm-48-ris",
+  "row": "name",
+  "kind": "called by name, quiet",
+  "say": [
+   [
+    1.0,
+    "Hey Lamp, what day is it tomorrow?"
+   ]
+  ],
+  "want": "the name heard, the line taken as said to it",
+  "max": 9,
+  "quiet": 1.2,
+  "voice": "Rishi"
+ }
+]

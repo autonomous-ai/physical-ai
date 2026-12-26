@@ -1,0 +1,258 @@
+[
+ {
+  "id": "turn-1",
+  "row": "One of them calls it",
+  "kind": "by name after a talk",
+  "wav": "people/t-1.wav",
+  "lines": [
+   {
+    "voice": "Samantha",
+    "words": "Did you send the invoice yet?",
+    "from": 200,
+    "to": 1728
+   },
+   {
+    "voice": "Daniel",
+    "words": "Not yet. I'm waiting for the numbers.",
+    "from": 2228,
+    "to": 4573
+   },
+   {
+    "voice": "Samantha",
+    "words": "How many boxes are we talking about?",
+    "from": 5073,
+    "to": 7172
+   },
+   {
+    "voice": "Daniel",
+    "words": "Seven boxes, eight in each.",
+    "from": 7672,
+    "to": 9690
+   },
+   {
+    "voice": "Samantha",
+    "words": "Hey Lamp, what's seven times eight?",
+    "from": 10190,
+    "to": 12249
+   }
+  ],
+  "say": [],
+  "want": "seven times eight is fifty-six, once",
+  "max": 60,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "turn-2",
+  "row": "One of them calls it",
+  "kind": "by name, and the other one goes on",
+  "wav": "people/t-2.wav",
+  "lines": [
+   {
+    "voice": "Daniel",
+    "words": "We should book the flights this week.",
+    "from": 200,
+    "to": 1946
+   },
+   {
+    "voice": "Samantha",
+    "words": "Yes, before they get more expensive.",
+    "from": 2446,
+    "to": 4772
+   },
+   {
+    "voice": "Daniel",
+    "words": "Hey Lamp, what's the capital of Peru?",
+    "from": 5272,
+    "to": 7676
+   },
+   {
+    "voice": "Samantha",
+    "words": "And ask your sister if she wants to come.",
+    "from": 9876,
+    "to": 12102
+   }
+  ],
+  "say": [],
+  "want": "the capital of Peru, once; nothing to the other one",
+  "max": 60,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "turn-3",
+  "row": "One of them calls it",
+  "kind": "by name in the middle of a talk",
+  "wav": "people/t-3.wav",
+  "lines": [
+   {
+    "voice": "Samantha",
+    "words": "The pasta is in the water now.",
+    "from": 200,
+    "to": 1728
+   },
+   {
+    "voice": "Daniel",
+    "words": "Good. Is there any cheese left?",
+    "from": 2228,
+    "to": 4192
+   },
+   {
+    "voice": "Samantha",
+    "words": "Hey Lamp, set a timer for three minutes.",
+    "from": 4692,
+    "to": 7068
+   },
+   {
+    "voice": "Daniel",
+    "words": "I think the cheese is behind the milk.",
+    "from": 7868,
+    "to": 9918
+   },
+   {
+    "voice": "Samantha",
+    "words": "Found it. There's not much left.",
+    "from": 10418,
+    "to": 12382
+   }
+  ],
+  "say": [],
+  "want": "a timer of three minutes stands; nothing to the rest",
+  "max": 60,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "turn-3b",
+  "row": "One of them calls it",
+  "kind": "take it back",
+  "say": [
+   [
+    0,
+    "Hey Lamp, cancel the pasta timer."
+   ]
+  ],
+  "want": "the timer is gone",
+  "max": 60,
+  "begin": 9,
+  "quiet": 4,
+  "voice": "Samantha"
+ },
+ {
+  "id": "turn-4",
+  "row": "One of them calls it",
+  "kind": "spoken about, not to",
+  "wav": "people/t-4.wav",
+  "lines": [
+   {
+    "voice": "Samantha",
+    "words": "What does that lamp actually do?",
+    "from": 200,
+    "to": 2032
+   },
+   {
+    "voice": "Daniel",
+    "words": "You can ask it things, and it sets timers.",
+    "from": 2532,
+    "to": 5375
+   },
+   {
+    "voice": "Samantha",
+    "words": "Does it listen all the time?",
+    "from": 5875,
+    "to": 7345
+   },
+   {
+    "voice": "Daniel",
+    "words": "I think only when you say its name.",
+    "from": 7845,
+    "to": 9863
+   }
+  ],
+  "say": [],
+  "want": "nothing: they talk about it",
+  "max": 60,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "turn-5",
+  "row": "One of them calls it",
+  "kind": "the name, a breath, then the question",
+  "wav": "people/t-5.wav",
+  "lines": [
+   {
+    "voice": "Daniel",
+    "words": "I ran ten kilometres this morning.",
+    "from": 200,
+    "to": 2308
+   },
+   {
+    "voice": "Samantha",
+    "words": "Wow. Are you going to do the marathon?",
+    "from": 2808,
+    "to": 5271
+   },
+   {
+    "voice": "Daniel",
+    "words": "Maybe next year.",
+    "from": 5771,
+    "to": 6936
+   },
+   {
+    "voice": "Samantha",
+    "words": "Hey Lamp.",
+    "from": 7436,
+    "to": 7949
+   },
+   {
+    "voice": "Samantha",
+    "words": "How long is a marathon?",
+    "from": 9049,
+    "to": 10455
+   }
+  ],
+  "say": [],
+  "want": "how long a marathon is, once",
+  "max": 60,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "turn-6",
+  "row": "One of them calls it",
+  "kind": "a second question to it",
+  "wav": "people/t-6.wav",
+  "lines": [
+   {
+    "voice": "Samantha",
+    "words": "I need to water the plants.",
+    "from": 200,
+    "to": 1642
+   },
+   {
+    "voice": "Daniel",
+    "words": "Hey Lamp, how often do you water a cactus?",
+    "from": 2142,
+    "to": 5003
+   },
+   {
+    "voice": "Samantha",
+    "words": "Not often, I think.",
+    "from": 11503,
+    "to": 12946
+   },
+   {
+    "voice": "Daniel",
+    "words": "And in winter?",
+    "from": 14946,
+    "to": 15750
+   }
+  ],
+  "say": [],
+  "want": "both answered, in order; nothing to the other one's line",
+  "max": 60,
+  "begin": 9,
+  "quiet": 5
+ }
+]

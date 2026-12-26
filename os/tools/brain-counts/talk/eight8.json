@@ -1,0 +1,158 @@
+[
+ {
+  "id": "eight-1",
+  "row": "Eight everyday exchanges",
+  "kind": "two timers in a row",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for twenty seconds."
+   ],
+   [
+    2.5,
+    "And another one for forty."
+   ]
+  ],
+  "want": "both ring, 20 and 40 s",
+  "max": 85,
+  "quiet": 48,
+  "begin": 12,
+  "voice": "Samantha"
+ },
+ {
+  "id": "eight-2",
+  "row": "Eight everyday exchanges",
+  "kind": "cancel both",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, set two timers, two minutes for the tea and three for the eggs."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel both."
+   ]
+  ],
+  "want": "both gone",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Daniel"
+ },
+ {
+  "id": "eight-3",
+  "row": "Eight everyday exchanges",
+  "kind": "down and back up",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn your light down a little."
+   ],
+   [
+    7,
+    "And back up again."
+   ]
+  ],
+  "want": "light as before",
+  "max": 45,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Karen"
+ },
+ {
+  "id": "eight-4",
+  "row": "Eight everyday exchanges",
+  "kind": "what is on the desk",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, what's on the desk right now?"
+   ]
+  ],
+  "want": "a fresh look, right",
+  "max": 45,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Moira"
+ },
+ {
+  "id": "eight-5",
+  "row": "Eight everyday exchanges",
+  "kind": "due in a story",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for thirty seconds, and tell me a long story until then."
+   ]
+  ],
+  "want": "told between two sentences at 30 s, the story goes on",
+  "max": 120,
+  "quiet": 14,
+  "begin": 12,
+  "voice": "Rishi"
+ },
+ {
+  "id": "eight-6",
+  "row": "Eight everyday exchanges",
+  "kind": "a question in between, then go on",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, tell me how bread is made, step by step."
+   ],
+   [
+    9,
+    "Wait, what does yeast do?"
+   ],
+   [
+    9,
+    "Okay, go on with the bread."
+   ]
+  ],
+  "want": "answers it; goes on where it was",
+  "max": 110,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Tessa"
+ },
+ {
+  "id": "eight-7",
+  "row": "Eight everyday exchanges",
+  "kind": "thanks over the reminder",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, in thirty seconds remind me to call the school."
+   ],
+   [
+    33,
+    "Thanks."
+   ]
+  ],
+  "want": "told once, not again after the thanks",
+  "max": 95,
+  "quiet": 40,
+  "begin": 12,
+  "voice": "Samantha"
+ },
+ {
+  "id": "eight-8",
+  "row": "Eight everyday exchanges",
+  "kind": "how far is it",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, let your agent write me a shopping list for pancakes."
+   ],
+   [
+    7,
+    "How far is it?"
+   ]
+  ],
+  "want": "handed over; says it is at it; the list is told",
+  "max": 130,
+  "quiet": 35,
+  "begin": 12,
+  "voice": "Daniel"
+ }
+]

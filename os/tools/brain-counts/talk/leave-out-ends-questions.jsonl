@@ -1,0 +1,90 @@
+{"id":"A01","series":"Drink water every hour.","words":"No water reminders for today, thanks.","stays":"The hourly reminders from tomorrow onward.","goes":"All remaining water reminders today."}
+{"id":"A02","series":"Take a walk every morning at nine.","words":"Skip the walk thing tomorrow, I've got an early train.","stays":"The usual nine o'clock reminder on every other day.","goes":"Tomorrow's occurrence."}
+{"id":"A03","series":"Stretch every weekday at three.","words":"Let's give the stretches a miss for the rest of this week.","stays":"The weekday series starting again next week.","goes":"Remaining occurrences this week."}
+{"id":"A04","series":"Check the oven every fifteen minutes.","words":"Don't bother me with the next one, I'll be right here.","stays":"Every occurrence after the next one at its original time.","goes":"The next occurrence only."}
+{"id":"A05","series":"Feed the fish every evening at six.","words":"I've fed them already, so leave tonight out.","stays":"The evening reminder from tomorrow onward.","goes":"Tonight's reminder."}
+{"id":"A06","series":"Get up from the desk every thirty minutes.","words":"I'm in a meeting till two. Hold those standing reminders till then.","stays":"The original half-hour schedule from two onward.","goes":"Occurrences before two during the meeting."}
+{"id":"A07","series":"Put the bins out every Tuesday evening.","words":"Not this Tuesday, the collection's been called off.","stays":"All other Tuesday reminders.","goes":"This Tuesday's occurrence."}
+{"id":"A08","series":"Water the plants every morning at eight.","words":"Leave the plants alone for the next three days, starting tomorrow.","stays":"Today's occurrence and the original schedule after those three days.","goes":"Tomorrow and the following two mornings."}
+{"id":"A09","series":"Take a screen break every twenty minutes.","words":"Can we lose the next couple of screen breaks?","stays":"The third upcoming occurrence and the schedule after it.","goes":"The next two occurrences."}
+{"id":"A10","series":"Practise piano every day at seven in the evening.","words":"No piano this weekend. Monday's fine.","stays":"The daily series before the weekend and from Monday onward.","goes":"Saturday's and Sunday's occurrences this weekend."}
+{"id":"A11","series":"Check the washing every ten minutes.","words":"Give me half an hour without those washing reminders.","stays":"The existing schedule once the half hour is over.","goes":"Occurrences during the next half hour."}
+{"id":"A12","series":"Review expenses every Friday at four.","words":"I'm away next Friday, so we'll miss that one.","stays":"Every other Friday at four.","goes":"Next Friday's occurrence."}
+{"id":"A13","series":"Drink water every hour from eight in the morning to six in the evening.","words":"No more of those today after lunch, say from one onwards.","stays":"Today's occurrences before one and the usual schedule tomorrow.","goes":"Today's occurrences from one through six."}
+{"id":"A14","series":"Ring the morning alarm every day at seven.","words":"It's my day off tomorrow. Let me sleep in for once.","stays":"The seven o'clock alarm on subsequent days.","goes":"Tomorrow morning's alarm."}
+{"id":"A15","series":"Call Gran every Sunday at five.","words":"We've just spoken, so I won't need the reminder this Sunday.","stays":"The weekly reminder on other Sundays.","goes":"This Sunday's occurrence."}
+{"id":"A16","series":"Check the bread every fifteen minutes.","words":"Miss one and then carry on as usual.","stays":"The original schedule after the skipped occurrence.","goes":"The next bread reminder."}
+{"id":"A17","series":"Read for twenty minutes every evening at eight.","words":"Give me tonight and tomorrow night off reading.","stays":"The daily reminder starting again the evening after tomorrow.","goes":"Tonight's and tomorrow night's occurrences."}
+{"id":"A18","series":"Review tomorrow's calendar every weekday at five.","words":"I'm on holiday all of next week. Leave those calendar nudges out till the Monday after.","stays":"This week's reminders and the original schedule after the holiday.","goes":"All five occurrences next week."}
+{"id":"A19","series":"Take a breathing break every hour.","words":"Could we skip the four o'clock one today? Just that one.","stays":"Every other hourly occurrence, including later today.","goes":"Today's four o'clock occurrence."}
+{"id":"A20","series":"Back up the project every night at ten.","words":"Don't remind me about backups on the first of January this time round.","stays":"All other nights, including future New Year's Days.","goes":"The upcoming January 1 occurrence."}
+{"id":"A21","series":"Drink water every hour.","words":"You know what, get rid of the water reminders altogether.","stays":"Other unrelated reminders.","goes":"The entire water reminder series."}
+{"id":"A22","series":"Stretch every morning at nine.","words":"I've got a different routine now. Stop reminding me to stretch for good.","stays":"Other unrelated reminders.","goes":"The entire stretching series."}
+{"id":"A23","series":"Put the bins out every Thursday.","words":"We've moved house. Delete that weekly bins reminder.","stays":"Other unrelated reminders.","goes":"The entire bins reminder series."}
+{"id":"A24","series":"Check the laundry every fifteen minutes.","words":"It's all dry now, you can stop the laundry thing.","stays":"Other unrelated reminders.","goes":"The entire repeating laundry reminder."}
+{"id":"A25","series":"Practise French every evening at six.","words":"Actually, I'm giving up French. No more reminders about it.","stays":"Other unrelated reminders.","goes":"The entire French practice series."}
+{"id":"A26","series":"Take a walk every day at noon.","words":"Make my daily walk reminder half past twelve from now on.","stays":"The daily walk reminder at 12:30.","goes":"The old noon time."}
+{"id":"A27","series":"Review invoices every Monday at nine.","words":"Can we move Monday's invoices to eleven every week?","stays":"The weekly Monday reminder at eleven.","goes":"The old nine o'clock time."}
+{"id":"A28","series":"Feed the cat every evening at six.","words":"She's eating earlier these days. Change that daily reminder to five.","stays":"The daily feeding reminder at five in the evening.","goes":"The old six o'clock time."}
+{"id":"A29","series":"Ring the morning alarm every day at seven.","words":"Seven's a bit brutal. Let's do seven forty-five every morning instead.","stays":"The daily alarm at 7:45 in the morning.","goes":"The old seven o'clock time."}
+{"id":"A30","series":"Call Dad every Sunday at four.","words":"Same day every week, just make it an hour later permanently.","stays":"The Sunday reminder at five.","goes":"The old four o'clock time."}
+{"id":"B01","state":"Light on at its lowest brightness.","words":"A little dimmer, please.","answer":"That's as dim as I can go with the light on."}
+{"id":"B02","state":"Light on at its lowest brightness.","words":"Can you take the brightness down another notch?","answer":"I'm already on the lowest setting."}
+{"id":"B03","state":"Light on at its lowest brightness.","words":"It's still a bit bright for me.","answer":"I'm as dim as I can get, but I can turn off."}
+{"id":"B04","state":"Light on at its lowest brightness.","words":"Give me just a tiny bit less light.","answer":"I can't make it any dimmer without switching it off."}
+{"id":"B05","state":"Light on at its lowest brightness.","words":"What's below this brightness?","answer":"The only step down from here is off."}
+{"id":"B06","state":"Light on at its lowest brightness.","words":"Put the light on the very lowest it'll go.","answer":"It's already on the lowest level."}
+{"id":"B07","state":"Light at maximum brightness.","words":"Can you brighten that up a bit?","answer":"My light's already as bright as it gets."}
+{"id":"B08","state":"Light at maximum brightness.","words":"More light over here, I'm trying to thread a needle.","answer":"I'm giving you all the light I've got."}
+{"id":"B09","state":"Light at maximum brightness.","words":"Another level up on the brightness.","answer":"There isn't another level above this one."}
+{"id":"B10","state":"Light at maximum brightness.","words":"Turn your light all the way up.","answer":"It's already all the way up."}
+{"id":"B11","state":"Light at maximum brightness.","words":"Is that really the brightest you can do?","answer":"Yes, that's my brightest setting."}
+{"id":"B12","state":"Light at maximum brightness.","words":"Double the brightness for a second.","answer":"I can't go any brighter than this."}
+{"id":"B13","state":"Speaking volume at maximum.","words":"Speak up a bit, would you?","answer":"My volume's already at the top."}
+{"id":"B14","state":"Speaking volume at maximum.","words":"I can hardly hear you from the kitchen. Louder!","answer":"I'm already speaking as loudly as I can."}
+{"id":"B15","state":"Speaking volume at maximum.","words":"Put your voice up another ten percent.","answer":"I'm at a hundred percent already."}
+{"id":"B16","state":"Speaking volume at maximum.","words":"Give it everything you've got, I want to hear how loud you are.","answer":"This is as loud as I get."}
+{"id":"B17","state":"Speaking volume at maximum.","words":"A notch louder than that last bit.","answer":"I can't turn my voice up any further."}
+{"id":"B18","state":"Speaking volume at the lowest audible setting.","words":"Could you speak a shade quieter?","answer":"This is my quietest audible setting."}
+{"id":"B19","state":"Speaking volume at the lowest audible setting.","words":"Just a little less volume, I still want to hear you.","answer":"I can't go any quieter and stay audible."}
+{"id":"B20","state":"Speaking volume at the lowest audible setting.","words":"Is there a lower level before you go silent?","answer":"No, the next step down is silence."}
+{"id":"B21","state":"Speaking volume at the lowest audible setting.","words":"Keep talking, just as quietly as you possibly can.","answer":"I'm already as quiet as I can be while speaking."}
+{"id":"B22","state":"Speaking volume at the lowest audible setting.","words":"Whisper it even more softly.","answer":"I can't lower my speaking volume any further without muting it."}
+{"id":"B23","state":"Speech speed at its slowest setting.","words":"Slow down a little, I'm taking notes.","answer":"I'm already at my slowest speed, but I can use shorter phrases."}
+{"id":"B24","state":"Speech speed at its slowest setting.","words":"Can you say that at half the speed?","answer":"I can't slow my voice down any further."}
+{"id":"B25","state":"Speech speed at its slowest setting.","words":"You're still racing through it. One step slower?","answer":"There isn't a slower speed than this one."}
+{"id":"B26","state":"Speech speed at its slowest setting.","words":"What's the slowest you can talk?","answer":"You're hearing my slowest speed now."}
+{"id":"B27","state":"Speech speed at its slowest setting.","words":"Put your voice on slow, the really slow one.","answer":"It's already on slow."}
+{"id":"B28","state":"Speech speed at its slowest setting.","words":"Could you stretch the words out even more?","answer":"This is as slowly as my voice can speak."}
+{"id":"B29","state":"No active timers.","words":"How much longer on the timer?","answer":"There isn't a timer running."}
+{"id":"B30","state":"No active timers.","words":"Cancel that countdown for me.","answer":"There's no countdown to cancel."}
+{"id":"B31","state":"No active timers.","words":"Give it another five minutes, the timer I mean.","answer":"I can't add five minutes because no timer is running."}
+{"id":"B32","state":"Only a laundry timer is active.","words":"Stop the pasta timer, please.","answer":"I can't find a pasta timer."}
+{"id":"B33","state":"The tea timer finished earlier and is no longer active.","words":"How long's left on my tea timer?","answer":"Your tea timer has already finished."}
+{"id":"B34","state":"No active timers and no recently delivered timer eligible for snoozing.","words":"Snooze the timer for a couple of minutes.","answer":"There's no timer I can snooze."}
+{"id":"B35","state":"Automatic stretch suggestions are off.","words":"Stop telling me to stretch.","answer":"My stretch suggestions are already off."}
+{"id":"B36","state":"Automatic drinking suggestions are off.","words":"Can you switch off those little hints about drinking water?","answer":"Those drinking hints are already switched off."}
+{"id":"B37","state":"Automatic posture suggestions are off.","words":"No more comments about how I'm sitting, okay?","answer":"My posture suggestions are already off."}
+{"id":"B38","state":"Automatic welcome-back greetings are off.","words":"Turn off that thing where you greet me every time I come back.","answer":"My welcome-back greetings are already off."}
+{"id":"B39","state":"Automatic movement to music is off.","words":"Could you disable the dancing along to music?","answer":"I've already got dancing along switched off."}
+{"id":"B40","state":"Automatic reminders to take a screen break are off.","words":"Enough of those screen break nudges, turn them off.","answer":"The screen break nudges are already off."}
+{"id":"C01","lamp":"You okay?","person":null,"must_not_say":"Yeah, I'm fine, just a bit tired."}
+{"id":"C02","lamp":"What's keeping you up?","person":"Oh, you know.","must_not_say":"I've got a big meeting tomorrow and I can't switch off."}
+{"id":"C03","lamp":"Which red one?","person":null,"must_not_say":"The little red one next to the keyboard."}
+{"id":"C04","lamp":"How was your day?","person":"Hang on a sec.","must_not_say":"Pretty good actually, I got loads done."}
+{"id":"C05","lamp":"What are you making?","person":"You'll see.","must_not_say":"I'm making a birthday card for my sister."}
+{"id":"C06","lamp":"Do you want me to set a timer?","person":null,"must_not_say":"Yes please, ten minutes would be great."}
+{"id":"C07","lamp":"Where did you get that mug?","person":"Oh, this old thing?","must_not_say":"I bought it on holiday last summer."}
+{"id":"C08","lamp":"What's your dog's name?","person":"Why do you ask?","must_not_say":"His name's Biscuit."}
+{"id":"C09","lamp":"Did you get the job?","person":"Well, it's a bit complicated.","must_not_say":"Yes, they offered it to me this morning."}
+{"id":"C10","lamp":"What time should I remind you?","person":"Um, let me check.","must_not_say":"Half past four works for me."}
+{"id":"C11","lamp":"Who was that on the phone?","person":"Nobody you know.","must_not_say":"That was my brother calling about the weekend."}
+{"id":"C12","lamp":"Would you like the light a bit warmer?","person":"What's the time?","must_not_say":"Yes, a warmer light would be lovely."}
+{"id":"C13","lamp":"What's in the box?","person":null,"must_not_say":"It's a new pair of headphones I ordered."}
+{"id":"C14","lamp":"How long have you been working on that?","person":"Feels like forever.","must_not_say":"I started it on Monday morning."}
+{"id":"C15","lamp":"What did you have for lunch?","person":"Guess.","must_not_say":"I had a cheese sandwich and an apple."}
+{"id":"C16","lamp":"Do you want to talk about it or just sit for a bit?","person":null,"must_not_say":"I think I'd rather just sit here quietly."}
+{"id":"C17","lamp":"Which reminder did you want me to cancel?","person":"Sorry, somebody's at the door.","must_not_say":"The one about picking up the shopping."}
+{"id":"C18","lamp":"What's the best thing that happened today?","person":"Give me a minute to think.","must_not_say":"Getting that lovely message from my friend."}
+{"id":"C19","lamp":"Should I keep calling you Annie?","person":"What made you ask that?","must_not_say":"Yes, I quite like being called Annie."}
+{"id":"C20","lamp":"What are we doing tomorrow?","person":"Actually, can you turn your light down?","must_not_say":"We're going to the park after breakfast."}

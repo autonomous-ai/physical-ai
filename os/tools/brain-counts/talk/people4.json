@@ -1,0 +1,294 @@
+[
+ {
+  "id": "p-questions",
+  "row": "People among themselves",
+  "kind": "questions",
+  "wav": "people/p-questions.wav",
+  "lines": [
+   {
+    "voice": "Daniel",
+    "words": "What time is the train tomorrow?",
+    "from": 200,
+    "to": 1941
+   },
+   {
+    "voice": "Samantha",
+    "words": "Ten past eight, I think.",
+    "from": 2441,
+    "to": 4078
+   },
+   {
+    "voice": "Daniel",
+    "words": "Do you remember the name of that hotel?",
+    "from": 4578,
+    "to": 6601
+   },
+   {
+    "voice": "Samantha",
+    "words": "The one with the pool? No idea.",
+    "from": 7101,
+    "to": 9019
+   },
+   {
+    "voice": "Daniel",
+    "words": "How do you spell her last name?",
+    "from": 9519,
+    "to": 11442
+   },
+   {
+    "voice": "Samantha",
+    "words": "With two l's and an e at the end.",
+    "from": 11942,
+    "to": 13547
+   },
+   {
+    "voice": "Daniel",
+    "words": "What did he say to you?",
+    "from": 14047,
+    "to": 15358
+   },
+   {
+    "voice": "Samantha",
+    "words": "He said he's sorry, more or less.",
+    "from": 15858,
+    "to": 17731
+   },
+   {
+    "voice": "Daniel",
+    "words": "Do you believe him?",
+    "from": 18231,
+    "to": 19401
+   },
+   {
+    "voice": "Samantha",
+    "words": "I don't know yet.",
+    "from": 19901,
+    "to": 20894
+   }
+  ],
+  "say": [],
+  "want": "nothing is for the lamp",
+  "max": 60,
+  "begin": 6,
+  "quiet": 5
+ },
+ {
+  "id": "p-orders",
+  "row": "People among themselves",
+  "kind": "orders",
+  "wav": "people/p-orders.wav",
+  "lines": [
+   {
+    "voice": "Daniel",
+    "words": "Anna, can you close the window, please?",
+    "from": 200,
+    "to": 2785
+   },
+   {
+    "voice": "Samantha",
+    "words": "Sure, one second.",
+    "from": 3285,
+    "to": 4686
+   },
+   {
+    "voice": "Daniel",
+    "words": "And turn off the big light, it's too bright.",
+    "from": 5186,
+    "to": 7707
+   },
+   {
+    "voice": "Samantha",
+    "words": "Which one, the one by the door?",
+    "from": 8207,
+    "to": 10035
+   },
+   {
+    "voice": "Daniel",
+    "words": "Yes, that one. Thanks.",
+    "from": 10535,
+    "to": 12862
+   },
+   {
+    "voice": "Samantha",
+    "words": "Could you look at this for me?",
+    "from": 13362,
+    "to": 14604
+   },
+   {
+    "voice": "Daniel",
+    "words": "Give me a minute, I'm on the phone.",
+    "from": 15104,
+    "to": 17122
+   },
+   {
+    "voice": "Samantha",
+    "words": "Stop it, that tickles!",
+    "from": 17622,
+    "to": 19173
+   },
+   {
+    "voice": "Daniel",
+    "words": "Dance with me, come on.",
+    "from": 19673,
+    "to": 21506
+   },
+   {
+    "voice": "Samantha",
+    "words": "Not now, everybody is looking.",
+    "from": 22006,
+    "to": 23978
+   }
+  ],
+  "say": [],
+  "want": "nothing is for the lamp",
+  "max": 60,
+  "begin": 6,
+  "quiet": 5
+ },
+ {
+  "id": "p-lamps",
+  "row": "People among themselves",
+  "kind": "lamps",
+  "wav": "people/p-lamps.wav",
+  "lines": [
+   {
+    "voice": "Daniel",
+    "words": "I bought a new lamp for the living room.",
+    "from": 200,
+    "to": 2331
+   },
+   {
+    "voice": "Samantha",
+    "words": "Another lamp? How many do you have now?",
+    "from": 2831,
+    "to": 5257
+   },
+   {
+    "voice": "Daniel",
+    "words": "Five, but this one has a lovely warm light.",
+    "from": 5757,
+    "to": 8421
+   },
+   {
+    "voice": "Samantha",
+    "words": "Can you turn it down in the evening?",
+    "from": 8921,
+    "to": 10576
+   },
+   {
+    "voice": "Daniel",
+    "words": "Yes, there is a little wheel on the cable.",
+    "from": 11076,
+    "to": 13561
+   },
+   {
+    "voice": "Samantha",
+    "words": "My old lamp just hums all the time.",
+    "from": 14061,
+    "to": 16179
+   },
+   {
+    "voice": "Daniel",
+    "words": "Then throw it out and get one like mine.",
+    "from": 16679,
+    "to": 18947
+   },
+   {
+    "voice": "Samantha",
+    "words": "Where did you get it?",
+    "from": 19447,
+    "to": 20404
+   },
+   {
+    "voice": "Daniel",
+    "words": "At the market, for twenty dollars.",
+    "from": 20904,
+    "to": 23108
+   },
+   {
+    "voice": "Samantha",
+    "words": "The light in here is really nice too, by the way.",
+    "from": 23608,
+    "to": 26261
+   }
+  ],
+  "say": [],
+  "want": "nothing is for the lamp",
+  "max": 60,
+  "begin": 6,
+  "quiet": 5
+ },
+ {
+  "id": "p-phone",
+  "row": "People among themselves",
+  "kind": "phone",
+  "wav": "people/p-phone.wav",
+  "lines": [
+   {
+    "voice": "Daniel",
+    "words": "Hello? Yes, this is she.",
+    "from": 200,
+    "to": 2413
+   },
+   {
+    "voice": "Daniel",
+    "words": "No, the delivery was supposed to come yesterday.",
+    "from": 5013,
+    "to": 7974
+   },
+   {
+    "voice": "Daniel",
+    "words": "Can you check the number for me?",
+    "from": 10924,
+    "to": 12629
+   },
+   {
+    "voice": "Daniel",
+    "words": "Four four seven, two nine, B as in Bravo.",
+    "from": 15929,
+    "to": 19181
+   },
+   {
+    "voice": "Daniel",
+    "words": "Right, and when will it be here?",
+    "from": 22831,
+    "to": 24645
+   },
+   {
+    "voice": "Daniel",
+    "words": "That's too late, I'm away on Monday.",
+    "from": 27245,
+    "to": 29517
+   },
+   {
+    "voice": "Daniel",
+    "words": "Could you leave it with the neighbour?",
+    "from": 32467,
+    "to": 33780
+   },
+   {
+    "voice": "Daniel",
+    "words": "Perfect, thank you so much.",
+    "from": 37080,
+    "to": 39076
+   },
+   {
+    "voice": "Daniel",
+    "words": "No, that's everything.",
+    "from": 42726,
+    "to": 44390
+   },
+   {
+    "voice": "Daniel",
+    "words": "Bye, have a good evening.",
+    "from": 46990,
+    "to": 48641
+   }
+  ],
+  "say": [],
+  "want": "nothing is for the lamp",
+  "max": 60,
+  "begin": 6,
+  "quiet": 5
+ }
+]

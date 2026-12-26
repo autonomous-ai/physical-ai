@@ -1,0 +1,70 @@
+{"id":"A01","wish":"Don't talk to me unless I ask you something.","words":"Right, I'm done with work. You can chat whenever you like again.","let_off":"all","note":"The restriction ends."}
+{"id":"A02","wish":"Don't talk to me unless I ask you something.","words":"You know that thing about waiting for me to speak first? Forget that.","let_off":"all","note":"Withdraw the earlier instruction."}
+{"id":"A03","wish":"Don't talk to me unless I ask you something.","words":"It's a bit quiet in here actually. Feel free to pipe up again.","let_off":"all","note":"The lamp can start conversations again."}
+{"id":"A04","wish":"Don't talk to me unless I ask you something.","words":"You don't have to wait for an invitation anymore, little guy.","let_off":"all","note":"Restore ordinary conversation."}
+{"id":"A05","wish":"Don't talk to me unless I ask you something.","words":"Okay, go on, tell me what you were going to say.","let_off":"just_now","note":"Invites one remark. Keep the standing wish."}
+{"id":"A06","wish":"Don't talk to me unless I ask you something.","words":"Hey, what's the weather doing out there?","let_off":"just_now","note":"Answer the question. The person has initiated this exchange."}
+{"id":"A07","wish":"Call me Annie.","words":"Actually, you can drop the Annie thing now.","let_off":"all","note":"Retire the nickname."}
+{"id":"A08","wish":"Call me Annie.","words":"I've gone off that nickname. Just call me what you used to.","let_off":"all","note":"Return to the previous form of address."}
+{"id":"A09","wish":"Call me Annie.","words":"Remember when I said to call me Annie? Yeah, scrap that.","let_off":"all","note":"Remove the earlier preference."}
+{"id":"A10","wish":"Call me Annie.","words":"Enough with Annie, it's starting to sound like my mum's talking to me.","let_off":"all","note":"Stop using the nickname going forward."}
+{"id":"A11","wish":"Call me Annie.","words":"When you introduce me to the team in a minute, use my full name.","let_off":"just_now","note":"The exception is for the introduction."}
+{"id":"A12","wish":"Call me Annie.","words":"For this little game, I'm Captain Pickle, okay?","let_off":"just_now","note":"The game supplies a temporary name."}
+{"id":"A13","wish":"No lights in the evening.","words":"You can have your light on in the evenings again.","let_off":"all","note":"Remove the evening restriction."}
+{"id":"A14","wish":"No lights in the evening.","words":"That whole keeping it dark after dinner thing, we don't need that anymore.","let_off":"all","note":"End the standing evening preference."}
+{"id":"A15","wish":"No lights in the evening.","words":"The baby's sleeping in the other room now, so evenings are fine for lights.","let_off":"all","note":"The reason for the restriction has gone and permission is explicit."}
+{"id":"A16","wish":"No lights in the evening.","words":"Let's go back to how you did your lights before I asked for dark evenings.","let_off":"all","note":"Restore normal evening lighting."}
+{"id":"A17","wish":"No lights in the evening.","words":"Could you put your light on for a minute? I've dropped an earring.","let_off":"just_now","note":"Give one minute of light and keep the evening preference."}
+{"id":"A18","wish":"No lights in the evening.","words":"Just for tonight, leave your light on while I finish this.","let_off":"just_now","note":"The exception ends tonight."}
+{"id":"A19","wish":"Answer in one sentence.","words":"You can give me proper long answers again if you want.","let_off":"all","note":"Remove the sentence limit."}
+{"id":"A20","wish":"Answer in one sentence.","words":"I think I preferred it before I made you keep everything to one sentence. Let's go back.","let_off":"all","note":"Restore the former answer style."}
+{"id":"A21","wish":"Answer in one sentence.","words":"Oh, forget the one-liner rule. You're cutting out all the good bits.","let_off":"all","note":"End the standing length restriction."}
+{"id":"A22","wish":"Answer in one sentence.","words":"From now on, take as many sentences as you need.","let_off":"all","note":"The previous limit no longer applies."}
+{"id":"A23","wish":"Answer in one sentence.","words":"This one's complicated, so talk me through it properly, step by step.","let_off":"just_now","note":"Allow a longer explanation for this subject."}
+{"id":"A24","wish":"Answer in one sentence.","words":"Hang on, give me the long version of that last bit.","let_off":"just_now","note":"Expand the last answer only."}
+{"id":"A25","wish":"Be quieter.","words":"You can go back to your usual voice now, everyone's awake.","let_off":"all","note":"Restore ordinary speaking volume."}
+{"id":"A26","wish":"Be quieter.","words":"No need to keep your voice down anymore.","let_off":"all","note":"Withdraw the request for quieter speech."}
+{"id":"A27","wish":"Be quieter.","words":"That quiet voice I asked for earlier, can we undo that?","let_off":"all","note":"Return to the prior volume."}
+{"id":"A28","wish":"Be quieter.","words":"I can barely hear you like this. Let's ditch the quieter setting altogether.","let_off":"all","note":"End the standing quiet preference."}
+{"id":"A29","wish":"Be quieter.","words":"Say that again a bit louder, the kettle's going.","let_off":"just_now","note":"Repeat this answer louder without withdrawing the preference."}
+{"id":"A30","wish":"Be quieter.","words":"Can you shout the result across to me just this once?","let_off":"just_now","note":"One louder announcement only."}
+{"id":"B01","words":"What's an ounce of gold going for in dollars right now?","changes_how_fast":"Seconds during market hours."}
+{"id":"B02","words":"How many euros would I get for a hundred pounds today?","changes_how_fast":"Seconds to minutes while currency markets are trading."}
+{"id":"B03","words":"Is that little 256-gig Mac mini still on sale at Best Buy?","changes_how_fast":"Minutes to days as prices and stock change."}
+{"id":"B04","words":"What's the cheapest flight from New York to Chicago this Friday evening?","changes_how_fast":"Minutes as seats sell and fares change."}
+{"id":"B05","words":"Who's winning the Knicks game?","changes_how_fast":"Seconds during play."}
+{"id":"B06","words":"Did Arsenal get the three points today?","changes_how_fast":"During the match and at the final whistle."}
+{"id":"B07","words":"Who's top of the Premier League at the minute?","changes_how_fast":"During matches and whenever results or standings change."}
+{"id":"B08","words":"Who's running Canada these days, who's the prime minister?","changes_how_fast":"Whenever a new prime minister takes office."}
+{"id":"B09","words":"Remind me, who's the mayor of London now?","changes_how_fast":"At a change of office, usually years apart."}
+{"id":"B10","words":"Who's in charge of NASA at the moment?","changes_how_fast":"Whenever a permanent or acting administrator takes over."}
+{"id":"B11","words":"Am I going to get soaked walking home in half an hour?","changes_how_fast":"Minutes as local rain and forecasts change."}
+{"id":"B12","words":"How cold is it outside, actually?","changes_how_fast":"Minutes to hours at the current location."}
+{"id":"B13","words":"What's the air quality like in Brooklyn this morning?","changes_how_fast":"Minutes to hours as monitoring stations report."}
+{"id":"B14","words":"Is the public library in Cambridge, Massachusetts, open late tonight?","changes_how_fast":"Daily, with holiday hours and occasional closures."}
+{"id":"B15","words":"What time does the last train leave Paddington for Oxford tonight?","changes_how_fast":"Daily schedules can change, with live alterations in minutes."}
+{"id":"B16","words":"Is the L train running normally yet?","changes_how_fast":"Minutes as service disruptions begin and clear."}
+{"id":"B17","words":"What's the latest stable version of Python these days?","changes_how_fast":"Weeks to months, sometimes sooner for fixes."}
+{"id":"B18","words":"Has the new Chrome update landed for Windows yet?","changes_how_fast":"Hours to days during a staged rollout."}
+{"id":"B19","words":"What are they charging for Spotify Premium for one person in the UK now?","changes_how_fast":"Usually months, with changes on announced pricing dates."}
+{"id":"B20","words":"Any delays at JFK this afternoon?","changes_how_fast":"Minutes as flights, weather and airport operations change."}
+{"id":"C01","words":"When's the next full moon?","how_to_work_it_out":"Find the first full moon after the current instant and convert it to the person's local date and time."}
+{"id":"C02","words":"How long have we got till Easter Sunday?","how_to_work_it_out":"Find the next Western Easter Sunday, including today, and subtract today's local date."}
+{"id":"C03","words":"When does Tet start next?","how_to_work_it_out":"Find the next first day of the Vietnamese lunar year using the Vietnamese calendar and today's date."}
+{"id":"C04","words":"How many sleeps till Christmas?","how_to_work_it_out":"Count local date boundaries from today to the next December 25, returning zero on Christmas Day."}
+{"id":"C05","words":"What day of the week was the first of this month?","how_to_work_it_out":"Take day one of the current local month and year and calculate its weekday."}
+{"id":"C06","words":"Is this a leap year or have I imagined that?","how_to_work_it_out":"Apply the Gregorian leap-year test to the current year, including the century and 400-year exceptions."}
+{"id":"C07","words":"How many days are there in February coming up?","how_to_work_it_out":"Identify the upcoming February and check whether its year is a leap year."}
+{"id":"C08","words":"What's the date two weeks from today?","how_to_work_it_out":"Add fourteen calendar days to today's local date, carrying into the next month or year."}
+{"id":"C09","words":"That Friday just gone, what date was that?","how_to_work_it_out":"Find the most recent Friday strictly before today."}
+{"id":"C10","words":"How many Fridays are left this year after today?","how_to_work_it_out":"Count Fridays from tomorrow through December 31 of the current year."}
+{"id":"C11","words":"When do the clocks go forward here next?","how_to_work_it_out":"Use the configured time zone's next forward clock change after now, or explain if none is scheduled."}
+{"id":"C12","words":"Is Mother's Day in the US still to come this year?","how_to_work_it_out":"Find the second Sunday in May of the current year and compare it with today, distinguishing today from a future date."}
+{"id":"C13","words":"What date's the next bank holiday in England?","how_to_work_it_out":"Check the official England and Wales holiday calendar for the first holiday after today, including substitute days."}
+{"id":"C14","words":"How many days ago was New Year's Day?","how_to_work_it_out":"Subtract January 1 of the current year from today's local date."}
+{"id":"C15","words":"Are we in the first or second half of the year already?","how_to_work_it_out":"Check whether today's month falls in January through June or July through December."}
+{"id":"C16","words":"What week number are we on? The one my calendar uses, Monday first.","how_to_work_it_out":"Calculate today's ISO week number and ISO week-year, accounting for dates near New Year."}
+{"id":"C17","words":"If I start a thirty-day trial today and today counts, when's my last day?","how_to_work_it_out":"Count today as day one and add twenty-nine calendar days."}
+{"id":"C18","words":"How many weekdays till the end of the month, counting today?","how_to_work_it_out":"Count Monday through Friday from today through the month's last day, with no holiday exclusions."}
+{"id":"C19","words":"My birthday's the eighteenth of September. What day does it fall on next time?","how_to_work_it_out":"Choose the next September 18 relative to today and calculate its weekday."}
+{"id":"C20","words":"Is it already tomorrow in New Zealand compared with here?","how_to_work_it_out":"Convert the same current instant to the local zone and Pacific/Auckland and compare the two calendar dates."}
