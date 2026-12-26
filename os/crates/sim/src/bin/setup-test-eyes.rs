@@ -20,6 +20,7 @@ fn main() {
     let stranger = std::env::var_os("SETUP_NEW_PERSON").is_some();
     let mut ids = pai_eyes::bus_out::Ids::default();
     let mut changed_person = false;
+    let leaning = std::env::var_os("SETUP_LEAN").is_some();
     let mut looks = bus
         .subscribe_typed(Faces::TOPIC, "setup_eyes", Faces::TYPE)
         .unwrap();
@@ -84,7 +85,14 @@ fn main() {
         let largest = nearest.map(|(_, face)| face);
         // Identity is independent of the tracker. A stranger may inherit
         // the original id. Their actual print must still be different.
-        let seed = if changed_person { seed + 153.0 } else { seed };
+        // In the lean-in trial only, the nearer face belongs to the
+        // speaker. No ID, tool response or timing determines the print.
+        let speaker = leaning && largest.is_some_and(|face| face.ymax - face.ymin > 0.5);
+        let seed = if speaker || changed_person {
+            seed + 153.0
+        } else {
+            seed
+        };
         let heights: Vec<_> = faces
             .iter()
             .flat_map(|v| v.faces.iter())
@@ -101,6 +109,9 @@ fn main() {
         let mut sample = || {
             if largest?.facing == Some(false) {
                 return None;
+            }
+            if leaning {
+                eprintln!("sample {}", if speaker { "parent" } else { "child" });
             }
             let vector: Vec<_> = (1..=128)
                 .map(|i| (i as f32 * (0.37 + seed / 200.0)).sin())
