@@ -130,7 +130,7 @@ pub struct Live {
     /// Asked at every pause, for whoever needs words there. None when there was none in time.
     pub at_pauses: Option<Stream>,
     /// Hears the same and is asked once, when the line is over: its words are the line's, if the other had to settle some
-    /// before that. None for a line that the better reader reads whole.
+    /// before that. It has heard the talk's lines before ([`crate::talk`]). None for a line that the better reader reads whole.
     pub in_one: Option<Stream>,
 }
 

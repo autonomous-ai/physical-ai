@@ -4,7 +4,7 @@
 //! It is opened before a line needs it and kept while nobody speaks. When it breaks, that is said once
 //! ([`Said::Gone`]) and the line's sound is read whole by another way: nothing here waits or tries again.
 use crate::{
-    net,
+    net, talk,
     turn::BLOCK,
     words::{self, Heard},
 };
@@ -125,21 +125,41 @@ pub enum Said {
 enum Out {
     Sound(Vec<u8>),
     Ask,
+    /// A line begins: what is heard from now on is told there.
+    Line(mpsc::UnboundedSender<Said>),
     /// The line is read: nothing more comes.
     Close,
 }
 
 /// Dropped, it is cut at once, and sound still waiting to go out goes nowhere: the senses may have shut.
-/// [`Stream::close`] ends one whose line is read.
+/// [`Stream::close`] ends one whose line is read. One line's part of a talk's leaves that open either way.
 pub struct Stream {
     carries: Option<AbortHandle>,
     out: mpsc::Sender<Out>,
     said: mpsc::UnboundedReceiver<Said>,
     /// The nearer server, if it is open there.
     nearer: Option<Nearer>,
+    /// The talk's, of which this is one line's part.
+    of: Option<Arc<Stream>>,
+    /// Until all of the line has gone in.
+    turn: Option<talk::Turn>,
 }
 
 impl Stream {
+    /// The part of `talk` for the line that begins now: its times begin with it. None when the talk's is gone.
+    pub(crate) fn line(talk: &Arc<Self>, turn: talk::Turn) -> Option<Self> {
+        let (says, said) = mpsc::unbounded_channel();
+        talk.out.try_send(Out::Line(says)).ok()?;
+        Some(Self {
+            carries: None,
+            out: talk.out.clone(),
+            said,
+            nearer: talk.nearer.clone(),
+            of: Some(talk.clone()),
+            turn: Some(turn),
+        })
+    }
+
     /// At the nearer server while there is one; at the relay's own address where there is none, or it
     /// doesn't open.
     pub async fn open(service: &Service) -> io::Result<Self> {
@@ -159,6 +179,10 @@ impl Stream {
     pub fn failed(&self, why: &str) {
         if let Some(nearer) = &self.nearer {
             nearer.failed(why);
+        }
+        // The next line of the talk begins with another.
+        if let Some(carries) = self.of.as_ref().and_then(|talk| talk.carries.as_ref()) {
+            carries.abort();
         }
     }
 
@@ -186,14 +210,19 @@ impl Stream {
         let (out, sounds) = mpsc::channel(QUEUE);
         let (says, said) = mpsc::unbounded_channel();
         let carries = tokio::spawn(async move {
-            let why = carry(socket, sounds, &says).await;
-            let _ = says.send(Said::Gone(why));
+            let mut lines = vec![(0.0, says)];
+            let why = carry(socket, sounds, &mut lines).await;
+            for (_, says) in lines {
+                let _ = says.send(Said::Gone(why.clone()));
+            }
         });
         Ok(Self {
             carries: Some(carries.abort_handle()),
             out,
             said,
             nearer: None,
+            of: None,
+            turn: None,
         })
     }
 
@@ -209,12 +238,14 @@ impl Stream {
 
     /// Asks for the words of everything sent so far, now. The answer has [`Heard::asked_for`].
     pub fn ask(&mut self) -> bool {
-        self.out.try_send(Out::Ask).is_ok()
+        let asked = self.out.try_send(Out::Ask).is_ok();
+        self.turn = None;
+        asked
     }
 
     /// The line is read, so the service is told that this is all.
     pub fn close(mut self) {
-        if self.out.try_send(Out::Close).is_ok() {
+        if self.of.is_none() && self.out.try_send(Out::Close).is_ok() {
             self.carries = None;
         }
     }
@@ -237,6 +268,10 @@ impl Drop for Stream {
         if let Some(carries) = &self.carries {
             carries.abort();
         }
+        // The words of this line end here, before the next one's begin.
+        if self.turn.is_some() {
+            self.ask();
+        }
     }
 }
 
@@ -251,18 +286,28 @@ fn told(error: tungstenite::Error) -> io::Error {
     })
 }
 
-/// Carries sound out and results in until either side ends; why it ended.
+/// Carries sound out and results in until either side ends; why it ended. `lines` are those whose results still come, each
+/// with the second at which it began.
 async fn carry(
     socket: WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
     mut sounds: mpsc::Receiver<Out>,
-    says: &mpsc::UnboundedSender<Said>,
+    lines: &mut Vec<(f64, mpsc::UnboundedSender<Said>)>,
 ) -> String {
     let (mut write, mut read) = socket.split();
+    let mut heard_s = 0.0;
     loop {
         tokio::select! {
             out = timeout(KEEP_ALIVE, sounds.recv()) => {
                 let message = match out {
-                    Ok(Some(Out::Sound(bytes))) => Message::binary(bytes),
+                    Ok(Some(Out::Sound(bytes))) => {
+                        heard_s += (bytes.len() / 2) as f64 / 16_000.0;
+                        Message::binary(bytes)
+                    }
+                    Ok(Some(Out::Line(says))) => {
+                        lines.retain(|(_, says)| !says.is_closed());
+                        lines.push((heard_s, says));
+                        continue;
+                    }
                     Ok(Some(Out::Ask)) => Message::text(r#"{"type":"Finalize"}"#),
                     Err(_) => Message::text(r#"{"type":"KeepAlive"}"#),
                     Ok(Some(Out::Close) | None) => {
@@ -278,8 +323,11 @@ async fn carry(
             }
             message = read.next() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    if let Some(heard) = words::heard(&text) {
-                        let _ = says.send(Said::Heard(heard));
+                    if let Some(heard) = words::heard(&text)
+                        && let Some((from, says)) =
+                            lines.iter().rev().find(|(from, _)| *from < heard.to)
+                    {
+                        let _ = says.send(Said::Heard(heard.since(*from)));
                     }
                 }
                 Some(Ok(Message::Close(_))) | None => return "speech to text closed it".to_owned(),
@@ -384,6 +432,33 @@ mod tests {
             opened.ends_with("&keyterm=Lamp&keyterm=Hey%20Lamp Token the-key"),
             "{opened}"
         );
+    }
+
+    /// Two lines of a talk in one connection: each has the words of its own sound, in its own time. The second one's sound
+    /// goes in when all of the first one's has. When one hangs, the next one doesn't begin there.
+    #[tokio::test]
+    async fn a_talks_lines_go_through_one_connection_one_after_the_other() {
+        let (address, got) = listener(3).await;
+        let (service, talk) = (service(address), talk::Talk::default());
+        let mut first = talk.line(&service).await.unwrap();
+        assert!(first.hear(&[7; 16_000]));
+        let soon = Duration::from_millis(50);
+        assert!(timeout(soon, talk.line(&service)).await.is_err());
+        assert!(first.ask());
+        let mut second = talk.line(&service).await.unwrap();
+        assert!(second.hear(&[7; 8_000]) && second.ask());
+        for (line, to) in [(&mut first, 1.0), (&mut second, 0.5)] {
+            let Some(Said::Heard(heard)) = line.said().await else {
+                panic!("no words")
+            };
+            assert_eq!((heard.words.as_str(), heard.to), ("Hey Lamp.", to));
+        }
+        first.close();
+        assert!(second.there());
+        assert_eq!(got.lock().unwrap().len(), 1);
+        second.failed("no last words in time");
+        assert!(matches!(second.said().await, None | Some(Said::Gone(_))));
+        assert!(talk.line(&service).await.is_none());
     }
 
     /// A service that reads nothing until the line's stream has ended, given `most` bytes of sound or as much as is
