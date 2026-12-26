@@ -254,21 +254,29 @@ none.",
     text
 }
 
-/// Did what the lamp has said since already do what its stream chose? A question of its own, as
+/// Did what the lamp has said already do what its stream chose? A question of its own, as
 /// [`crate::owed`] asks one. Asked in one with the wording, whether it was the same "or better left
 /// unsaid now", the model kept quiet on something new beside it in 10 of 12; asked so, it took nothing
-/// new for done in 29, and found 15 of 20 that were (core-loop-m2 on #12964, 26 Dec).
+/// new for done in 29, and found 15 of 20 that were (core-loop-m2 on #12964, 26 Dec). It is told what they
+/// said, too: without their question it held an answer against nothing, and a line had two.
 const DID_IT: &str = "A small lamp on a desk has just said something aloud. Now a second thought \
-of its own comes up: something it means to do with its next words. You are given the words it \
-said, and that thought. Did those words already do it, for the same person? A greeting did a \
-hello to the one it greeted. Words that told of something did it, also when the thought puts it \
-in other words, more roughly or more vaguely. It is not done when the thought is for somebody \
-else, when something in it has changed since or is news, when it asks or offers something they \
-weren't asked or offered, when the words only promised it for later, or when they were cut off \
-before it. Answer with one word: yes or no.";
+of its own comes up: something it means to do with its next words. You are given what was said \
+last, by them and by the lamp, oldest first, and that thought. Did the lamp's words already do \
+it, for the same person? A greeting did a hello to the one it greeted. Words that told of \
+something did it, also when the thought puts it in other words, more roughly or more vaguely. It \
+is not done when the thought is for somebody else, when something in it has changed since or is \
+news, when it asks or offers something they weren't asked or offered, when the words only \
+promised it for later, or when they were cut off before it. Answer with one word: yes or no.";
 
-/// What the lamp said since the step that chose a `talk` began, and how long ago the last of it.
-pub type Since = Option<(Duration, String)>;
+/// What was said by both sides since the step that chose a `talk` began, or since their last line, when that came
+/// before: its answer may be what the thought is of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Since {
+    /// How long ago the step that chose it began.
+    pub chosen: Duration,
+    /// Oldest first.
+    pub said: Vec<crate::lately::Line>,
+}
 
 /// What `talk` is to say, as the model is told it.
 fn what_to_say(talk: &Talk, can: bool) -> &str {
@@ -298,8 +306,9 @@ words and ask if you should."
 /// `can`: the lamp has an agent for the work it offers, if any. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
-/// #12464, 24 Dec). `since`: what the lamp said that its stream didn't know as it chose this, for
-/// its own remark: it didn't do it already ([`DID_IT`]), but a remark may no longer fit after it.
+/// #12464, 24 Dec). `since`: what was said last, by both sides, and when this came to mind among it, for its own
+/// remark: that didn't do it already ([`DID_IT`]), but a remark may no longer fit after it. Told the lamp's words
+/// alone, it began a story behind "Thanks, that's enough for now" (the main test lamp, 27 Dec).
 /// `spoken`: the language of a remark of its own ([`spoken_in`]). `found`: what the look-up it tells of
 /// came to, told as the talk's own finds are and not by the thought's words for it.
 pub fn talk_ask(
@@ -307,21 +316,27 @@ pub fn talk_ask(
     found: Option<&Value>,
     can: bool,
     saying: bool,
-    since: &Since,
+    since: Option<&Since>,
     spoken: Option<&str>,
 ) -> String {
-    let since = (since.as_ref()).filter(|_| talk.answers.is_none() && !saying);
+    let since = since.filter(|_| talk.answers.is_none() && !saying);
     let mut text = match found {
         Some(found) => crate::looked::of_its_own(found),
         None => format!("{TALK_ASK} {}", what_to_say(talk, can)),
     };
     text.push_str(&talk.with);
     text.push_str(&its_work(talk, can));
-    if let Some((ago, words)) = since {
-        let ago = crate::ago(*ago);
-        text.push_str(&format!(
-            "\nSince you chose it, you said, {ago}: \"{words}\""
-        ));
+    if let Some(since) = since {
+        let said = since.said.iter().map(|line| (line.ago, line.told.as_str()));
+        let mut all: Vec<_> = said.collect();
+        all.push((since.chosen, "this came to your mind"));
+        all.sort_by_key(|(ago, _)| std::cmp::Reverse(*ago));
+        text.push_str(
+            "\nThe last of what was said, and when this came to your mind, oldest first:",
+        );
+        for (ago, what) in all {
+            text.push_str(&format!("\n- {}, {what}", crate::ago(ago)));
+        }
     }
     if let Some(spoken) = spoken.filter(|_| talk.answers.is_none()) {
         text.push_str(&format!("\n{spoken}"));
@@ -365,34 +380,43 @@ language with you, say it in that one; else say it in {name}."
     )
 }
 
-/// [`Since`] `chosen_us`, of the lines said lately, `own`: all of them, in the order they were said.
-fn said_since(own: &[crate::Own], chosen_us: Option<u64>) -> Since {
-    let chosen = crate::clock::now_us().saturating_sub(chosen_us?);
-    let mut since: Vec<_> = own
-        .iter()
-        .filter(|line| line.lamps() && line.ago.as_micros() < chosen.into())
-        .collect();
-    since.sort_by_key(|line| std::cmp::Reverse(line.ago));
-    let ago = since.last()?.ago;
-    let words = since.iter().map(|line| {
-        let words: String = line.text.chars().take(crate::OWN_CHARS).collect();
-        words.replace('"', "'").replace(['\n', '\r'], " ")
-    });
-    Some((ago, words.collect::<Vec<_>>().join(" ")))
-}
-
 impl Mind {
+    /// [`Since`] `chosen_us`, of the lines said lately, `own`, as whoever is here `now` may be told them.
+    fn said_since(
+        &self,
+        own: &[crate::Own],
+        chosen_us: Option<u64>,
+        now: &Sayer,
+        world: Option<&Value>,
+    ) -> Option<Since> {
+        let chosen = crate::clock::now_us().saturating_sub(chosen_us?);
+        let chosen = Duration::from_micros(chosen);
+        let theirs = own.iter().filter(|line| line.theirs).map(|line| line.ago);
+        let from = theirs.min().map_or(chosen, |last| last.max(chosen));
+        let said = self.lines_since(own, now, world, from);
+        (!said.is_empty()).then_some(Since { chosen, said })
+    }
+
     /// Whether what the lamp said since the stream chose `talk` already did it ([`DID_IT`]), known
     /// by `until`. It is asked of all the wording is told to say, the work it offers too. With no
     /// clear yes it is worded: better once more than never.
-    async fn did_it(&self, talk: &Talk, since: &Since, until: Instant) -> bool {
-        let Some((_, said)) = since else {
+    async fn did_it(&self, talk: &Talk, since: Option<&Since>, until: Instant) -> bool {
+        let Some(since) = since.filter(|since| since.said.iter().any(|line| !line.theirs)) else {
             return false;
         };
+        let said = since.said.iter().map(|line| {
+            let what = match line.theirs {
+                true => line.told.clone(),
+                false => format!("the lamp said: \"{}\"", line.words),
+            };
+            format!("{}, {what}\n", crate::ago(line.ago))
+        });
         let can = self.tasks.is_some();
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
         let asked = format!(
-            "It said: \"{said}\"\nThe thought: \"{}\"",
+            "{}The thought, {}: \"{}\"",
+            said.collect::<String>(),
+            crate::ago(since.chosen),
             thought.replace('"', "'")
         );
         let ask = crate::model::Ask::line(DID_IT, &asked, Vec::new());
@@ -988,8 +1012,9 @@ impl Mind {
                 Some(lines) => lines,
                 None => self.last_lines(&answering).await,
             };
-            let since = said_since(&own, talk.chosen_us);
-            let did = known && self.did_it(&talk, &since, until).await;
+            let alone = Sayer::alone(world.as_ref());
+            let since = self.said_since(&own, talk.chosen_us, &alone, world.as_ref());
+            let did = known && self.did_it(&talk, since.as_ref(), until).await;
             (own, since, did)
         };
         // The pages it tells of are the thinking's to give; without them its own words are told.
@@ -1039,7 +1064,7 @@ impl Mind {
         if let Some(account) = &account {
             let _ = secret.set(pai_msgs::memory_record::Withheld::SignIn);
             talk.what = crate::sign_in::question(account);
-            if own_words && self.did_it(&talk, &since, until).await {
+            if own_words && self.did_it(&talk, since.as_ref(), until).await {
                 let kept = Taken {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
@@ -1147,7 +1172,7 @@ impl Mind {
                         found.as_ref(),
                         can,
                         !saying.is_empty(),
-                        &since,
+                        since.as_ref(),
                         Some(&spoken),
                     );
                     if own_words && self.somebody_in_need() {
