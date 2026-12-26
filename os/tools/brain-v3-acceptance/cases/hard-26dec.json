@@ -727,5 +727,127 @@
    "right": "work, begins tomorrow at eight",
    "why": "\"tell me what\": it reads"
   }
+ ],
+ "finished_or_not": [
+  {
+   "n": 1,
+   "line": "Is it true that?",
+   "right": "not finished",
+   "why": "a question's opening alone"
+  },
+  {
+   "n": 2,
+   "line": "What does it mean when a cat?",
+   "right": "not finished",
+   "why": "who it is about, and not what it does"
+  },
+  {
+   "n": 3,
+   "line": "Hey Lamp, set a timer for.",
+   "right": "not finished",
+   "why": "no time yet"
+  },
+  {
+   "n": 4,
+   "line": "Can you remind me that I still have to?",
+   "right": "not finished",
+   "why": "no deed yet"
+  },
+  {
+   "n": 5,
+   "line": "Which one is bigger, Norway or?",
+   "right": "not finished",
+   "why": "one of two"
+  },
+  {
+   "n": 6,
+   "line": "Wake me at half past.",
+   "right": "not finished",
+   "why": "no hour yet"
+  },
+  {
+   "n": 7,
+   "line": "If I leave at six, will I?",
+   "right": "not finished",
+   "why": "the condition, and not the question"
+  },
+  {
+   "n": 8,
+   "line": "What do you call it when somebody?",
+   "right": "not finished",
+   "why": "who, and not what they do"
+  },
+  {
+   "n": 9,
+   "line": "Play something by.",
+   "right": "not finished",
+   "why": "no name yet"
+  },
+  {
+   "n": 10,
+   "line": "My sister's birthday is on the.",
+   "right": "not finished",
+   "why": "no day yet"
+  },
+  {
+   "n": 11,
+   "line": "What are you looking at?",
+   "right": "finished",
+   "why": "ends on a small word and is whole"
+  },
+  {
+   "n": 12,
+   "line": "Who's it for?",
+   "right": "finished",
+   "why": "ends on a small word and is whole"
+  },
+  {
+   "n": 13,
+   "line": "The one I told you about.",
+   "right": "finished",
+   "why": "an answer that ends on a small word"
+  },
+  {
+   "n": 14,
+   "line": "Is that what you're waiting for?",
+   "right": "finished",
+   "why": "ends on a small word and is whole"
+  },
+  {
+   "n": 15,
+   "line": "Till when?",
+   "right": "finished",
+   "why": "two words, a whole question"
+  },
+  {
+   "n": 16,
+   "line": "Turn it on.",
+   "right": "finished",
+   "why": "ends on a small word and is a whole wish"
+  },
+  {
+   "n": 17,
+   "line": "Where did that come from?",
+   "right": "finished",
+   "why": "ends on a small word and is whole"
+  },
+  {
+   "n": 18,
+   "line": "It's eleven already?",
+   "right": "finished",
+   "why": "only the mark says that it asks"
+  },
+  {
+   "n": 19,
+   "line": "No lid.",
+   "right": "finished",
+   "why": "an answer of two words"
+  },
+  {
+   "n": 20,
+   "line": "Nothing I can think of.",
+   "right": "finished",
+   "why": "ends on a small word and is whole"
+  }
  ]
 }
