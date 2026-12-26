@@ -1244,7 +1244,7 @@ fn run(args: Args) -> Result<(), String> {
                                 not_sent.push(stream::Did {
                                     at_us: now,
                                     ask: start.id,
-                                    what: start.skill,
+                                    what: start.skill.unwrap_or(start.words),
                                     went: format!("dropped, {error}, your ask"),
                                 });
                             }

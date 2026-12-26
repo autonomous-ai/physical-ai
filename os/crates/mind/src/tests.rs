@@ -5870,7 +5870,7 @@ async fn a_read_is_told_at_once_with_no_state() {
 // Long work for the lamp's agent (`tasks`): the person's asking starts it.
 
 use crate::repair;
-use crate::tasks::{AskedWhich, NotStopped, START_TASK, STOP_TASK, TaskAsk, Tasks};
+use crate::tasks::{AskedWhich, NotStopped, START_TASK, STOP_TASK, Start, TaskAsk, Tasks};
 
 /// Long work handed over: each ask kept with its verb and work, and a start answered as given.
 struct Handed {
@@ -5898,15 +5898,14 @@ impl Tasks for Handed {
             .push(("change", ask.clone(), format!("{op}: {work}")));
         self.answer.clone().map(|()| json!({"ok":true}))
     }
-    fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
-        let kept = ("start", ask.clone(), task.to_owned());
+    fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+        let kept = match skill {
+            Some(skill) => ("skill", ask.clone(), format!("{skill}: {task}")),
+            None => ("start", ask.clone(), task.to_owned()),
+        };
         self.asks.lock().unwrap().push(kept);
-        self.answer.clone().map(|()| "office".to_owned())
-    }
-    fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String> {
-        let kept = ("skill", ask.clone(), format!("{skill}: {task}"));
-        self.asks.lock().unwrap().push(kept);
-        self.answer.clone()
+        let on = || Start::Begun(Some("office".to_owned()));
+        self.answer.clone().map(|()| on())
     }
     fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {
         let kept = ("sign_in", ask.clone(), what.to_string());
@@ -6697,7 +6696,7 @@ async fn work_starts_on_the_line_that_asks_for_it() {
     ask.claim.check().unwrap();
     let asked = model.asked();
     let told = asked[1].messages.last().unwrap();
-    let begun = json!({"ok": true, "state": "started", "on": "office", "now": tasks::WORK_BEGUN});
+    let begun = json!({"ok": true, "state": "started", "now": tasks::WORK_BEGUN, "on": "office"});
     assert_eq!(told["content"], begun.to_string());
     let published = serde_json::to_string(&kept.all()).unwrap();
     assert!(!published.contains("weather"), "no words");
@@ -6757,78 +6756,23 @@ fn the_longest_ask_id_is_an_id() {
     assert!(pai_msgs::is_id(&format!("{}-a4-c-a34", new_id("d"))));
 }
 
-/// On the bus, against a stand-in `pai-act`: work is a `task` with the whole of it, under its act's
-/// own id, asked in the person's line. What refuses it is told by its code.
-#[tokio::test]
-async fn work_is_started_by_the_action_layer() {
-    use pai_bus::service::{Server, Writer};
-    use pai_msgs::{ActAskReply, ActRequest};
-    let root = bus_root();
-    let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let mut door = Server::bind_private(
-        &bus,
-        ActAskReply::SERVICE,
-        ActAskReply::STEM,
-        "act",
-        &[Writer::same_user()],
-    )
-    .unwrap();
-    let serving = std::thread::spawn(move || {
-        [
-            json!({"turn": "given", "result": {"begun": true, "target": "lamp"}}),
-            json!({"turn": "refused", "why": "conflict"}),
-        ]
-        .map(|answer| {
-            let call = door.recv(Duration::from_secs(10)).unwrap().unwrap();
-            let request: ActRequest = serde_json::from_value(call.body.clone()).unwrap();
-            request.check().unwrap();
-            door.reply(call, Ok(answer)).unwrap();
-            request
-        })
-    });
-    let work = format!(
-        "Build me a weather app. {}",
-        "It rains a lot here. ".repeat(40)
-    );
-    let model = Scripted::new(turns(vec![
-        handing(&work).into(),
-        handing("Build me a game").into(),
-    ]));
-    let senses = Given {
-        world: None,
-        recalled: vec![],
-        recall_wait: Duration::ZERO,
-    };
-    let act = Arc::new(tasks::ActTasks::new(bus.clone(), Arc::default()));
-    let kept = Arc::new(Kept::default());
-    let mind = Mind::with_tasks(model, Arc::new(senses), kept, Stage::none(), act);
-
-    let (first, _) = hear(&mind, said_by("l-80", "Build me a weather app", Some(1))).await;
-    assert_eq!(first.acts, [task("run", "accepted")]);
-    let (second, _) = hear(&mind, said_by("l-81", "Build me a game", Some(1))).await;
-    assert_eq!(second.acts, [task("run", "conflict")]);
-    let [whole, _] = serving.join().unwrap();
-    assert_eq!(whole.id, format!("{}-a1", first.id));
-    assert_eq!(whole.asked_by.as_deref(), Some("l-80"));
-    assert_eq!(whole.work.as_deref(), Some(work.trim()), "whole");
-}
-
-/// A skill is asked of `pai-tasks` with the line and when it ended, and its asker knows that it
-/// began by the work that names the ask, that it didn't by the ask's end, and at once when nobody
-/// is there.
+/// Work and a skill are asked of `pai-tasks` by one message each: whole, with the line, when it ended
+/// and where the person said it goes. That it began, and where, is known by the work that names the
+/// ask; that it didn't, by the ask's end; and at once when nobody is there. A `pai-tasks` that began
+/// anew without the work is asked again under the same number; one that says nothing has the ask.
 #[test]
-fn a_skill_is_asked_for_and_known_to_have_begun_or_not() {
+fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     use pai_msgs::{RobotOutcome, TasksProgress, TasksRequest};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let kept = Arc::new(crate::outcomes::Kept::default());
     let act = tasks::ActTasks::new(bus.clone(), Arc::clone(&kept));
-    let ask = |id: &str| tasks::TaskAsk {
+    let ask = |id: &str, on: Option<&str>| tasks::TaskAsk {
         id: id.to_owned(),
         cause: Some("l-1".to_owned()),
         line_us: Some(7),
         person: None,
-        on: None,
+        on: on.map(str::to_owned),
         claim: pai_msgs::Claim {
             source: "pai-mind".to_owned(),
             priority: pai_msgs::Priority::Person,
@@ -6836,9 +6780,12 @@ fn a_skill_is_asked_for_and_known_to_have_begun_or_not() {
             until_us: 9,
         },
     };
-    let words = "Where are my keys?";
-    let skill = |id: &str| tasks::Tasks::skill(&act, &ask(id), "look-for-things", words);
-    assert_eq!(skill("d-0-a1"), Err("not_there".to_owned()));
+    let words = format!("Where are my keys? {}", "It rains a lot here. ".repeat(40));
+    let start = |id: &str, on: Option<&str>| {
+        let skill = on.is_none().then_some("look-for-things");
+        tasks::Tasks::start(&act, &ask(id, on), skill, &words)
+    };
+    assert_eq!(start("d-0-a1", None), Err("not_there".to_owned()));
     let mut asks = bus
         .subscribe_typed(TasksRequest::TOPIC, "tasks", TasksRequest::TYPE)
         .unwrap();
@@ -6846,26 +6793,48 @@ fn a_skill_is_asked_for_and_known_to_have_begun_or_not() {
         let ask = asks.recv(Duration::from_secs(3)).unwrap().unwrap();
         ask.parse::<TasksRequest>().unwrap()
     };
-    std::thread::scope(|scope| {
-        let first = scope.spawn(|| skill("d-1-a1"));
-        let asked = seen();
-        assert_eq!(
-            (asked.cause.as_deref(), asked.line_us, asked.words.as_str()),
-            (Some("l-1"), Some(7), words)
-        );
-        let works: TasksProgress = serde_json::from_value(json!({"store_id": "a".repeat(32),
-            "tasks": [{"id": 3, "status": "started", "line_us": 7, "ask": "d-1-a1"}]}))
+    let works = |since_us: u64, tasks: Value| {
+        let works: TasksProgress = serde_json::from_value(
+            json!({"store_id": "a".repeat(32), "since_us": since_us, "tasks": tasks}),
+        )
         .unwrap();
         kept.works(works);
-        assert_eq!(first.join().unwrap(), Ok(()));
-        let next = scope.spawn(|| skill("d-2-a1"));
+    };
+    let begun = |id: &str, on: &str| json!([{"id": 3, "status": "started", "line_us": 7, "ask": id, "on": on}]);
+    std::thread::scope(|scope| {
+        let skill = scope.spawn(|| start("d-1-a1", None));
+        let asked = seen();
+        assert_eq!(
+            (asked.cause.as_deref(), asked.line_us, &asked.words),
+            (Some("l-1"), Some(7), &words)
+        );
+        assert_eq!(
+            (asked.skill.as_deref(), asked.on),
+            (Some("look-for-things"), None)
+        );
+        works(1, begun("d-1-a1", "robot"));
+        let there = |on: &str| Ok(Start::Begun(Some(on.to_owned())));
+        assert_eq!(skill.join().unwrap(), there("robot"));
+        let refused = scope.spawn(|| start("d-2-a1", None));
         assert_eq!(seen().id, "d-2-a1");
         let end: RobotOutcome = serde_json::from_value(json!({"ask": "d-2-a1", "who": "tasks",
             "what": "run", "outcome": "dropped", "why": "skill_off", "at_us": 9, "took_ms": 1}))
         .unwrap();
         kept.keep(end);
-        assert_eq!(next.join().unwrap(), Err("skill_off".to_owned()));
+        assert_eq!(refused.join().unwrap(), Err("skill_off".to_owned()));
+        let lost = scope.spawn(|| start("d-3-a1", Some("office")));
+        let first = seen();
+        assert_eq!(
+            (first.skill.as_deref(), first.on.as_deref()),
+            (None, Some("office"))
+        );
+        works(first.at_us + 1, json!([]));
+        let again = seen();
+        assert_eq!((again.id, again.words), (first.id, first.words));
+        works(first.at_us + 1, begun("d-3-a1", "office"));
+        assert_eq!(lost.join().unwrap(), there("office"));
     });
+    assert_eq!(start("d-4-a1", Some("office")), Ok(Start::Asked));
 }
 
 /// A start with no work in it asks nothing of pai-tasks; the model is told `no_task`.

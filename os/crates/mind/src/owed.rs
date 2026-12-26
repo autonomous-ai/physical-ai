@@ -197,7 +197,6 @@ fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
         withheld: None,
         forgot_us: None,
         drawn: None,
-        work: None,
         piece: None,
         said_us: None,
         caller: None,

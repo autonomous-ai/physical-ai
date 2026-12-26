@@ -1330,6 +1330,7 @@ def scene_task(messages, report, args, requests):
                  if len(runs) == 1 and did
                  else f"the runs the tasks ended: {[(m.n, m.payload.get('ask'), m.payload.get('outcome'), m.payload.get('cause')) for m in runs]}"
                  f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {line})")
+    begun_once(messages, report)
     # The agents' news back (#11876, the System 2 arrows): the run's task said working on `tasks/status`, read by
     # pai-world into `world/state`'s `tasks_running`, and settled again by the run's end.
     states = [m for m in on(messages, "world/state") if m.n > ask.n]
@@ -3720,7 +3721,7 @@ def scene_skill_dance_mind_gone(messages, report, args, requests):
 
 
 def begun_once(messages, report):
-    """Each skill asked for on `tasks/request` began one work, by the `ask` that `tasks/progress` tells."""
+    """Each ask on `tasks/request`, a skill's or other work's, began one work, by the `ask` that `tasks/progress` tells."""
     works = {(w.get("ask"), w.get("id")) for m in on(messages, "tasks/progress") for w in m.payload.get("tasks") or []}
     began = {m.payload.get("id"): sum(ask == m.payload.get("id") for ask, _ in works) for m in on(messages, "tasks/request")}
     once = bool(began) and all(count == 1 for count in began.values())

@@ -1,17 +1,12 @@
-//! The stand-in's `tasks/run` for Brain v3's mind, as pai-tasks serves it
-//! (`crates/tasks/src/runtime/bus_tasks.rs`, `goal` and `tell`): a goal is a
-//! `confirm` of work the action layer prepared, taken only from `pai-act.service`.
-//! Each goal is an ask, and ends with one `robot/outcome` of the tasks
-//! (`what: run`): its `ask` the goal's call id, its `cause` the confirm's.
-//! A confirm the stand-in refuses is `dropped` with its code; a confirmed one
-//! is told as a task (`tasks/step`, `tasks/status`) and, once that has ended,
-//! finished `succeeded` and told `did`, or `cancelled` and `cut` when it was
-//! stopped, or `failed` with `--tasks-fail`. A skill is asked for on `tasks/request` (contract 0.217), weighed as
-//! pai-tasks weighs it, and starts at once with its `words`, with nothing
-//! prepared before it. The mind never cancels a run (it is
-//! no caller of `tasks/cancel`), so a cancel is not served.
-use super::{RUN, Store, reply, tell};
-use pai_bus::action::{Goal, Outcome, Server};
+//! The stand-in's starts for Brain v3's minds, as pai-tasks takes them
+//! (`crates/tasks/src/runtime/bus_tasks.rs`, `start` and `tell`): work and a skill
+//! are asked for on `tasks/request` (contract 0.217), weighed as pai-tasks weighs
+//! them, and start at once with their `words`, with nothing prepared before them.
+//! Each ask ends with one end of the tasks (`what: run`): a refused one is
+//! `dropped` with its code; one that began is told as a task (`tasks/step`,
+//! `tasks/status`) and, once that has ended, told `did`, or `cut` when it was
+//! stopped, or `failed` with `--tasks-fail`.
+use super::{Store, reply, tell};
 use pai_bus::{Bus, Publisher};
 use pai_ipc::act_ends::ActEnds;
 use pai_ipc::start_asks::{Starts, Weighed};
@@ -21,33 +16,29 @@ use std::io;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-/// One goal as an ask: its id (the goal's call id), its cause (the
-/// confirm's, when it is an id) and when it came, on the outcomes' clock.
+/// One ask: its id, the line it came from and when it came, on the outcomes' clock.
 struct Ask {
     id: String,
     cause: Option<String>,
     began_us: u64,
 }
 
-/// A goal whose task was told, and how it ended ([`super::Work`]'s `stands`).
+/// An ask whose task was told, and how it ended ([`super::Work`]'s `stands`).
 type Did = (String, u8);
 
-/// The goal server, the outcomes' publisher and the goals whose task is
-/// being told.
+/// The asks, their ends' publisher and the asks whose task is being told.
 pub(super) struct Door {
-    server: Server,
     outcomes: ActEnds,
     clock: Bus,
     told: (Sender<Did>, Receiver<Did>),
-    asks: Vec<(String, Ask)>,
+    asks: Vec<Ask>,
     starts: Starts,
 }
 
 impl Door {
-    /// The goals of `server` (`tasks/run`, as pai-tasks binds it), and
-    /// how each run went on `outcomes`, stamped with its clock when that is the
+    /// `tasks/request` and the asks' ends on `outcomes`, stamped with its clock when that is the
     /// scene's.
-    pub(super) fn new(server: Server, outcomes: &Bus) -> io::Result<Self> {
+    pub(super) fn new(outcomes: &Bus) -> io::Result<Self> {
         let mut ends = ActEnds::on(outcomes, "tasks")?;
         if outcomes.this_boot() == Some(crate::scene::BOOT_ID) {
             ends.stamp_monotonic_clock();
@@ -59,7 +50,6 @@ impl Door {
         })?;
         Ok(Self {
             starts,
-            server,
             outcomes: ends,
             clock: outcomes.clone(),
             told: channel(),
@@ -67,8 +57,8 @@ impl Door {
         })
     }
 
-    /// One look: runs whose news has ended are finished and told `did`, and
-    /// a new goal is taken or refused. Whether anything was done.
+    /// One look: runs whose news has ended are told so, and what is asked for is
+    /// taken or refused. Whether anything was done.
     pub(super) fn tick(
         &mut self,
         store: &Mutex<Store>,
@@ -76,99 +66,43 @@ impl Door {
         status: &Arc<Mutex<Publisher>>,
     ) -> bool {
         let mut busy = false;
-        while let Ok((key, how)) = self.told.1.try_recv() {
+        while let Ok((id, how)) = self.told.1.try_recv() {
             busy = true;
-            let (outcome, state, went, why) = match how {
-                super::STOPPED => {
-                    let why = "cancelled";
-                    (Outcome::Cancelled, why, Went::Cut, Some(why))
-                }
-                super::FAILED => (Outcome::Failed, "failed", Went::Failed, Some("failed")),
-                _ => (Outcome::Succeeded, "answered", Went::Did, None),
+            let (went, why) = match how {
+                super::STOPPED => (Went::Cut, Some("cancelled")),
+                super::FAILED => (Went::Failed, Some("failed")),
+                _ => (Went::Did, None),
             };
-            let _ = self.server.finish(&key, outcome, &json!({"state": state}));
-            if let Some(at) = self.asks.iter().position(|(k, _)| *k == key) {
-                let (_, ask) = self.asks.swap_remove(at);
+            if let Some(at) = self.asks.iter().position(|ask| ask.id == id) {
+                let ask = self.asks.swap_remove(at);
                 self.tell(&ask, went, why);
             }
         }
         for asked in self.starts.look(self.clock.now().monotonic_us) {
             busy = true;
-            self.skill(asked, store, steps, status);
-        }
-        if let Ok(Some(goal)) = self.server.recv_goal(std::time::Duration::ZERO) {
-            busy = true;
-            self.take(goal, store, steps, status);
+            self.start(asked, store, steps, status);
         }
         busy
     }
 
-    fn take(
-        &mut self,
-        goal: Goal,
-        store: &Mutex<Store>,
-        steps: &Arc<Mutex<Publisher>>,
-        status: &Arc<Mutex<Publisher>>,
-    ) {
-        let mut confirm = goal.body.clone();
-        // As pai-tasks: a goal refused before its confirm is read names no cause.
-        let mut ask = Ask {
-            id: goal.call_id.clone(),
-            cause: None,
-            began_us: self.clock.now().monotonic_us,
-        };
-        let Some(fields) = confirm.as_object_mut() else {
-            self.refuse(goal, &ask, "bad_request");
-            return;
-        };
-        if fields.entry("op").or_insert(json!("confirm")) != "confirm" {
-            self.refuse(goal, &ask, "wrong_operation");
-            return;
-        }
-        ask.cause = confirm["cause"]
-            .as_str()
-            .filter(|cause| pai_msgs::is_id(cause))
-            .map(str::to_owned);
-        let mut started = None;
-        let answer = reply(&confirm, true, store, |task, work| {
-            started = Some((task, work));
-        });
-        let Some((task, work)) = started else {
-            let code = answer["error"].as_str().unwrap_or("refused").to_owned();
-            self.refuse(goal, &ask, &code);
-            return;
-        };
-        match self.server.accept(goal) {
-            Ok(key) => {
-                eprintln!("pai-sim: --tasks: {RUN} answered: a run begins");
-                let _ = self.server.feedback(&key, &json!({"id": task}));
-                self.follow(key, ask, (task, work), steps, status);
-            }
-            // Confirmed, and the goal not taken: as pai-tasks, the work may
-            // run anyway, so it is `failed`, `uncertain`.
-            Err(_) => self.tell(&ask, Went::Failed, Some("uncertain")),
-        }
-    }
-
-    /// Tells how started work goes, and its one end under `key`.
+    /// Tells how started work goes, and its one end.
     fn follow(
         &mut self,
-        key: String,
         ask: Ask,
         (task, work): (u64, super::Work),
         steps: &Arc<Mutex<Publisher>>,
         status: &Arc<Mutex<Publisher>>,
     ) {
         let told = self.told.0.clone();
-        let ended = key.clone();
-        self.asks.push((key, ask));
+        let ended = ask.id.clone();
+        self.asks.push(ask);
         tell(task, work, steps.clone(), status.clone(), move |how| {
             let _ = told.send((ended, how));
         });
     }
 
-    /// A skill asked for by name: no offer before it, so its words are the work.
-    fn skill(
+    /// Work or a skill asked for: no offer before it, so its words are the work.
+    fn start(
         &mut self,
         (asked, may): Weighed,
         store: &Mutex<Store>,
@@ -191,20 +125,31 @@ impl Door {
             && (store.lock().expect("store").started.values()).any(|work| {
                 work.going()
                     && work.cause.is_none()
-                    && work.skill.as_ref() == Some(&asked.skill)
+                    && work.skill == asked.skill
                     && work.text == asked.words
             });
         if own_under_way {
             eprintln!("pai-sim: --tasks: {topic} answered: that work is under way");
             return self.tell(&ask, Went::Dropped, Some("already_under_way"));
         }
+        let place = match &asked.skill {
+            Some(_) => Ok(pai_msgs::ROBOT.to_owned()),
+            None => super::place(store, asked.on.as_deref()),
+        };
+        let on = match place {
+            Ok(on) => on,
+            Err(why) => {
+                eprintln!("pai-sim: --tasks: {topic} refused: {why}");
+                return self.tell(&ask, Went::Dropped, Some(why));
+            }
+        };
         let mut start = json!(asked);
         start["op"] = json!("prepare");
         start["text"] = start["words"].take();
         let offered = reply(&start, true, store, |_, _| {});
         let mut confirm = json!({"op": "confirm", "ask": asked.id, "id": offered["id"],
             "prepared_digest": offered["prepared_digest"], "skill": asked.skill,
-            "line_us": asked.line_us});
+            "on": on, "line_us": asked.line_us});
         if let Some(cause) = asked.cause {
             confirm["cause"] = json!(cause);
         }
@@ -214,17 +159,11 @@ impl Door {
         });
         match started {
             Some(work) => {
-                eprintln!("pai-sim: --tasks: {topic} answered: a skill begins");
-                self.follow(format!("{topic}/{}", ask.id), ask, work, steps, status);
+                eprintln!("pai-sim: --tasks: {topic} answered: a run begins");
+                self.follow(ask, work, steps, status);
             }
             None => self.tell(&ask, Went::Dropped, Some("refused")),
         }
-    }
-
-    fn refuse(&mut self, goal: Goal, ask: &Ask, code: &str) {
-        eprintln!("pai-sim: --tasks: {RUN} refused: {code}");
-        let _ = self.server.refuse(goal, code);
-        self.tell(ask, Went::Dropped, Some(code));
     }
 
     /// The ask's one `robot/outcome`, as pai-tasks' `tell` says it.

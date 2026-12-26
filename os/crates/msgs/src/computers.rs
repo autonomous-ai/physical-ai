@@ -10,6 +10,11 @@ pub const ROBOT: &str = "robot";
 /// The first computer's alias, the one made from no name.
 pub const OFFICE: &str = "office";
 
+/// No such computer among them.
+pub const NO_COMPUTER: &str = "no_such_computer";
+/// No agent there that could do the work.
+pub const NO_AGENT: &str = "no_agent_there";
+
 /// One computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Computer<'a> {
@@ -60,6 +65,19 @@ pub fn computers(answer: &Value) -> Vec<Computer<'_>> {
             }
         })
         .collect()
+}
+
+/// The computer `to` names, by `pai-tasks`' own name for it, and the agent on it that does the work:
+/// the one named, else its own; or why there is none.
+pub fn computer_for(answer: &Value, to: &crate::GoesTo) -> Result<(String, String), &'static str> {
+    let computers = computers(answer);
+    let computer = (computers.iter().find(|one| one.name == to.computer)).ok_or(NO_COMPUTER)?;
+    let agent = match &to.agent {
+        Some(named) => computer.agents.iter().find(|agent| *agent == named),
+        None => computer.agents.first(),
+    };
+    let agent = agent.ok_or(NO_AGENT)?;
+    Ok((computer.alias.to_owned(), (*agent).to_owned()))
 }
 
 /// Where new work goes now, as [`crate::Setting`]'s `work_goes_to` names it: the agent and computer a

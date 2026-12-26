@@ -1109,7 +1109,6 @@ impl GateStop {
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: Some(self.said()),
             caller: None,

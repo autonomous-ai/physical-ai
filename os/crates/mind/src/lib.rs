@@ -3169,48 +3169,48 @@ impl Mind {
             };
             return (Some(Act::new("tasks", "stop", Some(setting))), told);
         }
-        let (verb, outcome) = if call.name == tasks::START_SKILL {
-            let given = |key: &str| {
-                let said = call.args[key].as_str().map(str::trim);
-                said.filter(|said| !said.is_empty()).map(str::to_owned)
-            };
-            let (Some(skill), Some(task)) = (given("skill"), given("task")) else {
-                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
-            };
-            let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
-            ("run", started.map(|()| None))
-        } else {
-            let Some(task) = call.args["task"]
-                .as_str()
-                .map(str::trim)
-                .filter(|task| !task.is_empty())
-                .map(str::to_owned)
-            else {
-                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
-            };
-            // A place that is none is said back, never left out: the work would go elsewhere.
-            if let Some(on) = call.args["on"].as_str().filter(|on| !on.trim().is_empty()) {
-                ask.on = pai_msgs::GoesTo::place(on);
-                if ask.on.is_none() {
-                    let told = serde_json::json!({"ok": false, "why": "no_such_computer"});
-                    return (None, told);
-                }
-            }
-            let started = blocking(move || tasks.start(&ask, &task)).await;
-            ("run", started.map(Some))
+        let given = |key: &str| {
+            let said = call.args[key].as_str().map(str::trim);
+            said.filter(|said| !said.is_empty()).map(str::to_owned)
         };
-        let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
-        let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
-        let told = match code {
-            None if call.name == tasks::START_SKILL => {
+        let is_skill = call.name == tasks::START_SKILL;
+        let skill = given("skill").filter(|_| is_skill);
+        let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
+            return (None, serde_json::json!({"ok": false, "why": "no_task"}));
+        };
+        // A place that is none is said back, never left out: the work would go elsewhere.
+        if let Some(on) = given("on").filter(|_| !is_skill) {
+            ask.on = pai_msgs::GoesTo::place(&on);
+            if ask.on.is_none() {
+                let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
+                return (None, told);
+            }
+        }
+        let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
+        let (setting, told) = match started {
+            Ok(tasks::Start::Asked) => (
+                "asked".to_owned(),
+                serde_json::json!({"ok": true, "state": "asked", "now": tasks::WORK_ASKED}),
+            ),
+            Ok(tasks::Start::Begun(_)) if is_skill => (
+                "accepted".to_owned(),
                 serde_json::json!({"ok": true, "state": "started",
-                    "body_and_light": tasks::SKILL_HAS, "voice": "yours", "now": tasks::SKILL_BEGUN})
+                    "body_and_light": tasks::SKILL_HAS, "voice": "yours", "now": tasks::SKILL_BEGUN}),
+            ),
+            Ok(tasks::Start::Begun(on)) => {
+                let mut told =
+                    serde_json::json!({"ok": true, "state": "started", "now": tasks::WORK_BEGUN});
+                if let Some(on) = on {
+                    told["on"] = on.into();
+                }
+                ("accepted".to_owned(), told)
             }
-            None => serde_json::json!({"ok": true, "state": "started",
-                "on": outcome.ok().flatten(), "now": tasks::WORK_BEGUN}),
-            Some(why) => serde_json::json!({"ok": false, "why": why}),
+            Err(why) => {
+                let why = tasks::short_code(&why);
+                (why.clone(), serde_json::json!({"ok": false, "why": why}))
+            }
         };
-        (Some(Act::new("tasks", verb, Some(setting))), told)
+        (Some(Act::new("tasks", "run", Some(setting))), told)
     }
 
     async fn skills(&self) -> Value {

@@ -235,10 +235,14 @@ FAILED = []
 
 
 def task_scene(ran="accepted", ended="did", cause="l1", ask="d1-a1", twice=False, other=False, news=True, settles=True,
-               work_told=1, let_go=True):
-    """Scene 11: the ask at 10 s runs the task, and the tasks end the run at 14 s."""
+               work_told=1, let_go=True, begun=1):
+    """Scene 11: the ask at 10 s runs the task, `begun` works for it, and the tasks end the run at 14 s."""
     r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
                                                          "finished": True})
+    r.add(10.2, "tasks/request", {"id": "d1-a1", "from": "talk", "words": "tidy my notes", "cause": "l1"})
+    for n in range(begun):
+        r.add(10.3 + n / 100, "tasks/progress", {"store_id": "s", "tasks": [
+            {"id": 1 + i, "status": "started", "line_us": 1, "cause": "l1", "ask": "d1-a1"} for i in range(n + 1)]})
     r.add(10.4, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "quiet": None,
                                   "acts": [{"actor": "tasks", "verb": "run", "setting": ran}]})
     if news:
@@ -4424,6 +4428,8 @@ def main():
     expect("task-stop: work that goes on fails", task_stop_scene(ended=None).run("task-stop"), 1, "FAIL run-cut")
     expect("task-stop: told twice fails", task_stop_scene(twice=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task-stop: ended before the line fails", task_stop_scene(early=True).run("task-stop"), 1, "FAIL run-cut")
+    expect("task: an ask that began two works fails", task_scene(begun=2).run("task"), 1, "FAIL begun-once")
+    expect("task: an ask whose work was never told fails", task_scene(begun=0).run("task"), 1, "FAIL begun-once")
     expect("task: a start refused fails", task_scene(ran="conflict").run("task"), 1, "FAIL run-on-the-asking")
     expect("task-write: passes", task_scene().run("task-write"), 0, "PASS task-did")
     expect("task-plan: passes", task_scene().run("task-plan"), 0, "PASS task-did")

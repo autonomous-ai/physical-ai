@@ -14,13 +14,10 @@
 //! as pai-tasks serves them to `pai-control.service` (#11774), pai-sim
 //! named in its parts' table as standing in for `pai-tasks.service`.
 //!
-//! Brain v3's mind is answered as pai-tasks answers it (its `bus_tasks.rs`,
-//! `MIND_OPS`): `tasks/status` and `tasks/prepare` on the bus, and the
-//! `tasks/run` goal, a `confirm` of what was prepared ([`run`]). Each run
-//! ends with one `robot/outcome` of the tasks (`what: run`), whose `ask` is
-//! the goal's call id and whose `cause` is the confirm's: `did` once the
-//! scripted news has ended, `cut` when it was stopped, `dropped` with the code
-//! of a refused confirm.
+//! Brain v3's minds are answered as pai-tasks answers them (its `bus_tasks.rs`):
+//! work is asked for on `tasks/request` ([`run`]). Each run ends with one end of
+//! the tasks (`what: run`) under its ask's id: `did` once the scripted news has
+//! ended, `cut` when it was stopped, `dropped` with the code of a refusal.
 //!
 //! A person's stop is answered too (`tasks_now`, `get_task`, `stop`), and ends
 //! the work it names. `--tasks-for SECONDS` makes each task last so long, in
@@ -151,7 +148,9 @@ struct Work {
     line_us: u64,
     /// The skill it runs, when it is one.
     skill: Option<String>,
-    /// The ask that started it, for one.
+    /// Where it is done, as `status` names the place.
+    on: Option<String>,
+    /// The ask that started it.
     ask: Option<String>,
     lasts: Duration,
     fails: bool,
@@ -196,6 +195,7 @@ impl Work {
             cause: self.cause.clone(),
             skill: self.skill.clone(),
             person: self.person.clone(),
+            on: self.on.clone(),
             goal: Some(self.text.chars().take(80).collect()),
             note: None,
             why: None,
@@ -239,13 +239,9 @@ pub fn serve(
         Ok(listener)
     };
     let (public, app) = (listen("request.sock")?, listen("app.sock")?);
-    let mut doors = Doors::bind(
-        outcomes,
-        |name, type_name, callers| {
-            pai_bus::service::Server::bind_private(bus, name, type_name, "tasks", callers)
-        },
-        |callers| pai_bus::action::Server::bind_private(bus, RUN, RUN_TYPE, "tasks", callers),
-    );
+    let mut doors = Doors::bind(outcomes, |name, type_name, callers| {
+        pai_bus::service::Server::bind_private(bus, name, type_name, "tasks", callers)
+    });
     if !doors.reads.is_empty() || doors.runs.is_some() {
         crate::units::standing_in("pai-tasks.service", "pai");
     }
@@ -298,12 +294,8 @@ pub fn serve(
     }
 }
 
-/// The `tasks/run` goal, as pai-tasks binds it.
-const RUN: &str = "tasks/run";
-const RUN_TYPE: &str = "pai_msgs/TasksRun";
-
 /// The stand-in's doors on the bus: each op's server and whether its route is
-/// trusted, and the action layer's `tasks/run`.
+/// trusted, and what the minds ask for.
 struct Doors {
     reads: Vec<(pai_bus::service::Server, bool)>,
     runs: Option<run::Door>,
@@ -314,13 +306,12 @@ impl Doors {
     /// `tasks/<op>`, `pai_msgs/Tasks<Op>`), each taken only from its callers
     /// as the table names them: pai-control's two reads, the talker's read and its word that
     /// somebody heard how their work ended, and the
-    /// action layer's status, prepare, the three of a stop and where work goes, of
-    /// which only the prepare, the stop and a change of the last are on a trusted
-    /// route; and its `tasks/run`. A door that can't be bound is said and left out.
+    /// action layer's status, the three of a stop and where work goes, of
+    /// which only the stop and a change of the last are on a trusted
+    /// route. A door that can't be bound is said and left out.
     fn bind(
         outcomes: &Bus,
         service: impl Fn(&str, &str, &[pai_bus::Writer]) -> io::Result<pai_bus::service::Server>,
-        action: impl FnOnce(&[pai_bus::Writer]) -> io::Result<pai_bus::action::Server>,
     ) -> Self {
         let mut reads = Vec::new();
         for (op, callers, trusted) in [
@@ -328,7 +319,6 @@ impl Doors {
             ("targets", &[CONTROL, ACT, MIND][..], false),
             ("remote_default", &[ACT][..], true),
             ("remote_default_clear", &[ACT][..], true),
-            ("prepare", &[ACT][..], true),
             ("tasks_now", &[ACT][..], false),
             ("get_task", &[ACT][..], false),
             ("stop", &[ACT][..], true),
@@ -346,10 +336,10 @@ impl Doors {
                 }
             }
         }
-        let runs = match action(&[ACT]).and_then(|server| run::Door::new(server, outcomes)) {
+        let runs = match run::Door::new(outcomes) {
             Ok(door) => Some(door),
             Err(error) => {
-                eprintln!("pai-sim: --tasks: {RUN} is not served on the bus: {error}");
+                eprintln!("pai-sim: --tasks: nothing asked for is taken on the bus: {error}");
                 None
             }
         };
@@ -380,7 +370,7 @@ impl Doors {
                     continue;
                 }
                 let answer = refused_as_code(answer);
-                // Said for every ask that reaches a door: a prepare that never shows here was
+                // Said for every ask that reaches a door: a stop that never shows here was
                 // refused by the bus before it (no caller named, a build without `sim-paths`).
                 match &answer {
                     Ok(_) => eprintln!(
@@ -422,9 +412,21 @@ fn answer(
     writeln!(&stream, "{reply}")
 }
 
+/// Where work asked for goes: `on` as `status` names the place, else where the person's work goes.
+fn place(store: &Mutex<Store>, on: Option<&str>) -> Result<String, &'static str> {
+    let targets = reply(&json!({"op": "targets"}), true, store, |_, _| {});
+    let to = match on.map(str::to_owned).or(pai_msgs::work_goes_to(&targets)) {
+        Some(on) if on != pai_msgs::ROBOT => {
+            pai_msgs::GoesTo::said(&on).ok_or(pai_msgs::NO_COMPUTER)?
+        }
+        _ => return Ok(pai_msgs::ROBOT.to_owned()),
+    };
+    pai_msgs::computer_for(&targets, &to).map(|_| to.computer)
+}
+
 /// One request's answer: pai-tasks' shapes, its route's rule (prepare and
-/// confirm only on a trusted route: the app socket, or the action layer's prepare,
-/// run and stop on the bus), and `started` called for a confirmed task.
+/// confirm only on a trusted route: the app socket, or a mind's ask and the action
+/// layer's stop on the bus), and `started` called for a confirmed task.
 fn reply(
     request: &Value,
     on_app: bool,
@@ -508,6 +510,7 @@ fn reply(
                         cause: named("cause"),
                         line_us: request["line_us"].as_u64().unwrap_or(now_us),
                         skill: named("skill"),
+                        on: named("on"),
                         ask: named("ask"),
                         lasts: store.lasts,
                         fails: store.fails,
@@ -816,6 +819,7 @@ mod tests {
             cause: None,
             line_us: 1,
             skill: None,
+            on: None,
             ask: None,
             lasts: LASTS,
             fails: false,

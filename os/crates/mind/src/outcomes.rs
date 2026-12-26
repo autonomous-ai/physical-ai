@@ -39,8 +39,20 @@ const SUBSCRIBER: &str = "mind";
 struct Said {
     /// The newest outcomes, by ask.
     outcomes: VecDeque<RobotOutcome>,
-    /// The asks whose work began, as `tasks/progress` last had it.
-    begun: Vec<String>,
+    /// The asks whose work began, each with where it is done, as `tasks/progress` last had it.
+    begun: Vec<(String, Option<String>)>,
+    /// When that `pai-tasks` began.
+    since_us: Option<u64>,
+}
+
+/// What an ask for work came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Began {
+    /// It began, there.
+    Begun(Option<String>),
+    Not(String),
+    /// The `pai-tasks` that had the ask is gone, and the one there now knows of no such work.
+    Lost,
 }
 
 /// What each ask came to, and a wake for whoever waits on one.
@@ -68,8 +80,9 @@ impl Kept {
             said.begun = works
                 .tasks
                 .into_iter()
-                .filter_map(|work| work.ask)
+                .filter_map(|work| Some((work.ask?, work.on)))
                 .collect();
+            said.since_us = works.since_us;
         }
         self.arrived.notify_all();
     }
@@ -79,19 +92,24 @@ impl Kept {
         self.wait_for(until, |said| said.of(ask).cloned())
     }
 
-    /// Whether the skill asked for as `ask` began, or why it didn't, once `pai-tasks` said so; none
-    /// when it hasn't by `until`.
-    pub fn began(&self, ask: &str, until: Instant) -> Option<Result<(), String>> {
+    /// What came of the work asked for as `ask` at `at_us`, once `pai-tasks` said so; none when it
+    /// hasn't by `until`.
+    pub fn began(&self, ask: &str, at_us: u64, until: Instant) -> Option<Began> {
         self.wait_for(until, |said| {
-            if said.begun.iter().any(|begun| begun == ask) {
-                return Some(Ok(()));
+            if let Some((_, on)) = said.begun.iter().find(|(begun, _)| begun == ask) {
+                return Some(Began::Begun(on.clone()));
             }
             // A work that began and ended has its outcome; it was no refusal.
-            let outcome = said.of(ask)?;
-            Some(match outcome.outcome {
-                Went::Did | Went::Cut => Ok(()),
-                _ => Err(outcome.why.clone().unwrap_or_else(|| "refused".to_owned())),
-            })
+            match said.of(ask) {
+                Some(end) if matches!(end.outcome, Went::Did | Went::Cut) => {
+                    Some(Began::Begun(None))
+                }
+                Some(end) => {
+                    let why = end.why.clone().unwrap_or_else(|| "refused".to_owned());
+                    Some(Began::Not(why))
+                }
+                None => (said.since_us > Some(at_us)).then_some(Began::Lost),
+            }
         })
     }
 

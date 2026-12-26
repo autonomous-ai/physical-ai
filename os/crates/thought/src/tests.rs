@@ -4778,8 +4778,8 @@ async fn a_skill_the_thinking_starts_is_the_lamps_own() {
         (&None, None, &None)
     );
     assert_eq!(
-        (start.skill.as_str(), start.words.as_str()),
-        ("act-it-out", "be a cat")
+        (start.skill.as_deref(), start.words.as_str()),
+        (Some("act-it-out"), "be a cat")
     );
 }
 
