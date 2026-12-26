@@ -339,6 +339,8 @@ pub struct Attention {
     /// Who the name's first sign picked, and when: for [`RISING_US`] they
     /// alone are `called`, and then the line's caller above counts again.
     rising: Option<(String, u64)>,
+    /// When the newest first sign of the name was told, by its own stamp ([`Self::name_sign`]).
+    sign_us: Option<u64>,
     /// The newest heard lines a call was taken from, and when it was ([`Self::line_called`]).
     lines_called: std::collections::VecDeque<(String, Option<u64>)>,
     /// Who says the line heard now ([`Self::line_heard`]).
@@ -569,6 +571,12 @@ impl Attention {
         let seen = &self.seen[track];
         let near = self.whose.is_empty() || self.near.contains(track);
         !(seen.speaking || seen.facing || near)
+    }
+
+    /// The first sign of the name that [`Self::name_rising`] takes next: a turn for it says which it
+    /// answers, as its line has no id yet.
+    pub fn name_sign(&mut self, at_us: u64) {
+        self.sign_us = Some(at_us);
     }
 
     /// The lamp's name rising at `now_us` (`name/heard`, read on this part's
@@ -1132,6 +1140,9 @@ impl Attention {
             .filter(|_| why == Why::Called && self.rising.is_none())
             .map(|(called, _)| called.clone());
         let line = called.or(line);
+        let sign = self
+            .sign_us
+            .filter(|_| why == Why::Called && self.rising.is_some());
         self.asked = Some((held.track.clone(), held.why));
         self.sign_turned = self.rising.is_some();
         self.arrivals.remove(&held.track);
@@ -1158,6 +1169,7 @@ impl Attention {
                 ]
                 .into_iter()
                 .chain(line.map(|line| ("line".to_owned(), line.into())))
+                .chain(sign.map(|sign_us| ("named_us".to_owned(), sign_us.into())))
                 .collect(),
             },
             when: None,

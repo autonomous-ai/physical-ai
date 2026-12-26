@@ -105,6 +105,7 @@ impl WorldIn {
             && !first
         {
             let ago_ms = name.at_us.saturating_sub(name.began_us) / 1_000;
+            attention.name_sign(name.at_us);
             attention.name_rising(u32::try_from(ago_ms).unwrap_or(u32::MAX), now_us);
         }
         if let Some(verdict) = &signals.verdict {
@@ -358,6 +359,32 @@ mod tests {
         let said = json!({ "faces": someone(over + 1), "name": like });
         world.feed(&mut attention, &picture(said), over + 1);
         assert_ne!(attention.focus(over + 1).why, called);
+    }
+
+    /// The turn to who says the name says which sign of it it answers, by the stamp `world/state` has;
+    /// one for somebody who comes says none.
+    #[test]
+    fn a_turn_for_the_name_says_which_sign_it_answers() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let mut asks = |name: Option<u64>, now_us: u64| {
+            let mut said = json!({ "faces": someone(now_us) });
+            if let Some(at_us) = name {
+                said["name"] = json!({ "began_us": at_us - 100_000, "at_us": at_us,
+                    "sure_percent": 95, "rising": true });
+            }
+            world.feed(&mut attention, &picture(said), now_us);
+            let args = attention
+                .ask(now_us, "0f3c-boot")
+                .map(|ask| ask.action.args);
+            args.map(|args| (args["why"].clone(), args.get("named_us").cloned()))
+        };
+        asks(None, T0);
+        let (at, now) = (T0 + 2 * S, T0 + 2 * S + 40_000);
+        assert_eq!(
+            asks(Some(at), now),
+            Some((json!("called"), Some(json!(at))))
+        );
+        assert_eq!(asks(Some(at), now + 40_000), None, "asked once");
     }
 
     /// "Hey Lamp, ..." is called and settled by its name, in the first picture
