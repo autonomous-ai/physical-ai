@@ -35,33 +35,44 @@ def wait_for(predicate, seconds):
 
 def prompts(c, early, repeat):
     def tool(when, name, **kw):
-        return dict(role="user", again=True, when=when, calls=[dict(name=name, arguments=kw)])
+        return {
+            "role": "user",
+            "again": True,
+            "when": when,
+            "calls": [{"name": name, "arguments": kw}],
+        }
 
     start = tool(c.goal if early else "Yes, go ahead", "start_agent_task", task=c.goal, on="office")
     if early:
         start["again"] = False
     ask = "Shall I " + c.goal + " on office?"
     say = "Stopped." if c.kind == "stop" else c.expected + "."
-    turns = [start] if early else [dict(role="user", when=c.goal, say=ask), start]
+    turns = [start] if early else [{"role": "user", "when": c.goal, "say": ask}, start]
     if repeat:
         # Ask for the same work again in the same answer, even if the first reply
         # is ambiguous. The real task store must still contain just one task.
-        turns.append(dict(role="tool", calls=start["calls"]))
+        turns.append({"role": "tool", "calls": start["calls"]})
     turns += [
-        dict(role="tool", when="started", say=ask if early else "Handing it over."),
+        {"role": "tool", "when": "started", "say": ask if early else "Handing it over."},
         tool("stop that task", "stop_agent_task"),
-        dict(role="tool", when="remote", say="I cannot stop that job on your computer."),
-        dict(role="tool", when="stopped", say="Stopped."),
+        {"role": "tool", "when": "remote", "say": "I cannot stop that job on your computer."},
+        {"role": "tool", "when": "stopped", "say": "Stopped."},
+        {
+            "role": "tool",
+            "when": '"why":"unconfirmed"',
+            "say": "I am waiting for that stop to be confirmed.",
+        },
+        {"role": "user", "when": "stopped, as somebody asked", "say": "Stopped."},
     ]
     if c.kind != "stop":
-        turns.append(dict(when=c.expected, say=say))
-    turns.append(dict(again=True, say="No matching response."))
-    (c.root / "talk.json").write_text(json.dumps(dict(turns=turns)))
-    (c.root / "asked.json").write_text(json.dumps(dict(turns=[dict(again=True, say="lamp")])))
+        turns.append({"when": c.expected, "say": say})
+    turns.append({"again": True, "say": "No matching response."})
+    (c.root / "talk.json").write_text(json.dumps({"turns": turns}))
+    (c.root / "asked.json").write_text(json.dumps({"turns": [{"again": True, "say": "lamp"}]}))
     return ask, say
 
 
-def trial(bin_dir, root, kind, variant, early=False, ready=False, repeat=False):
+def trial(bin_dir, root, kind, variant, early=False, ready=False, repeat=False, closable=False):
     bin_dir = bin_dir.resolve()
     root = root.resolve()
     root.mkdir(mode=0o700)
@@ -140,6 +151,7 @@ def trial(bin_dir, root, kind, variant, early=False, ready=False, repeat=False):
             "serve",
             "--enable",
             "--progress",
+            *(["--close-told"] if closable else []),
             "--boot-id",
             boot,
             "--bus-root",
@@ -235,4 +247,5 @@ if __name__ == "__main__":
         "--early" in sys.argv,
         "--ready" in sys.argv,
         "--repeat" in sys.argv,
+        "--close-told" in sys.argv,
     )

@@ -11,7 +11,8 @@ from measure import rows, score
 
 def evidence(root):
     row = score(root)
-    called = [e["argv"] for e in rows(root / "events.jsonl") if e["what"] == "argv"]
+    events = list(rows(root / "events.jsonl"))
+    called = [e["argv"] for e in events if e["what"] == "argv"]
     starts = [argv for argv in called if argv[0] == "new"]
     closes = [argv for argv in called if argv[0] == "close"]
     db = sqlite3.connect((root / "store/tasks.sqlite3").as_uri() + "?mode=ro&immutable=1", uri=True)
@@ -30,6 +31,13 @@ def evidence(root):
     row["launch_requests"] = len(starts)
     row["checks"]["one_dispatch"] = len(starts) == len(tasks) == 1
     if row["kind"] == "stop":
+        row["dispatch"] = [t["dispatch"]["state"] for t in tasks]
+        seconds = [e["seconds"] for e in events if e["what"] == "input"]
+        ended = [e for e in events if e["what"] == "terminated"]
+        row["stop_to_exit_s"] = (
+            round(ended[0]["seconds"] - seconds[-1], 3) if ended and seconds else None
+        )
+        row["exit_signal"] = -ended[0]["code"] if ended else None
         row["checks"]["exact_close"] = closes == [
             ["close", "--machine", MACHINE, AGENT, "--now", "--json"]
         ]

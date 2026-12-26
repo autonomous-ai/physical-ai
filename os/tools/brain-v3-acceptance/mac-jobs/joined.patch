@@ -1,0 +1,15 @@
+--- a/os/crates/tasks/src/engine.rs
++++ b/os/crates/tasks/src/engine.rs
+@@ -7365,6 +7365,12 @@
+                 .unwrap()
+                 .contains("closable")
+         );
++        // A spoken stop must leave the person's joined session and its task alone.
++        let revision = engine.revision();
++        let reply = stop(&mut engine, id, 5).unwrap();
++        assert_eq!(stop_word(&reply), "remote");
++        assert_eq!(engine.revision(), revision);
++        assert!(engine.begin_close(&clock(6)).unwrap().is_none());
+         let job = request_read(&mut engine, id, 10);
+         let mut answer = data("Fixed the login page.");
+         answer.ask = Some("Fix the login page".into());

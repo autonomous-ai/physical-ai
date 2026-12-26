@@ -64,9 +64,19 @@ python3.12 -B "$scripts/trial.py" "$CARGO_TARGET_DIR/debug" "$scratch/twice" lis
 python3.12 -B "$scripts/check_dispatch.py" "$scratch/twice"
 for n in 0 1 2 3 4
 do
-  python3.12 -B "$scripts/trial.py" "$CARGO_TARGET_DIR/debug" "$scratch/stop$n" stop "$n" --ready
+  python3.12 -B "$scripts/trial.py" "$CARGO_TARGET_DIR/debug" "$scratch/stop$n" stop "$n" --ready --close-told
 done
 python3.12 -B "$scripts/check_dispatch.py" "$scratch"/stop[0-4]
 ```
 
 The repeat must leave one stored task and one new process. A stop must send exactly one close with the original machine and agent. A refusal or an unconfirmed stop is never counted as stopped.
+
+The deployed task service passes `--close-told`. Omit it for the negative control. In that mode the worker stays blocked and the trial driver cleans up its own child after scoring. The strict check still fails.
+
+For a joined session, apply `joined.patch` only in a disposable test checkout of the combined build. Run `cargo test -p pai-tasks --lib -- joined_the_persons_session` from `os`. This asserts that a spoken stop leaves the same store revision, tells the caller `remote` and schedules no close. It then completes and acknowledges the existing session's task normally.
+
+## Offline inputs for the late-answer count
+
+`python3.12 -B "$scripts/late.py" > "$scratch/late20.jsonl"` writes 20 request bodies, one per line. It makes no network calls. The template is the virtual lamp's talk request after a real unconfirmed start in the fifth repeat, with a fictional project and a scripted first tool call. The other 19 change the task in the two lines the lamp remembers and the arguments it sent. All include the same approval, result, 30 tools and temperature. The simulator model name is a placeholder.
+
+To count retries, the assigned model tester takes the first model completion per input after the tool result. Count each reply with another `start_agent_task` once. Record every such call's raw task and destination, and any missing replies separately. Execute no tools.

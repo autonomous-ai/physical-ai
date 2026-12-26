@@ -25,4 +25,7 @@ while True:
         last = data
         time.sleep(0.4)
         continue
+    # The Harness watch stream ends with code 4 on a stop (pai-tasks WatchEnd).
+    if sys.argv[1] == "watch" and data and data["event"] == "stopped":
+        sys.exit(4)
     sys.exit(code)
