@@ -632,8 +632,23 @@ fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
     thread::sleep(Duration::from_millis(50));
     assert_eq!(line(&mut room), "words", "the lamp sounds");
 
+    // It begins to speak over a line that began in the quiet: "words" is of the other alone, the rest of the first.
+    room.hears(1_000, false);
+    room.hears(500, true);
+    let now = room.clock.unwrap();
+    let sounds = SpeakerPlayed {
+        start_us: now,
+        end_us: now + 20_000,
+        ..sounds
+    };
+    played.publish_json(monotonic_us(), &sounds).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    room.hears(1_000, true);
+    room.hears(700, false);
+    assert_eq!(room.over().words.as_deref(), Some("words"), "of both");
+
     played.alive().unwrap();
-    room.hears(500, false);
+    room.hears(1_000, false);
     room.hears(500, true);
     let (plain, _) = room.plain.take().unwrap();
     drop(plain);
