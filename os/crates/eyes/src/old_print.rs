@@ -10,12 +10,10 @@ use pai_msgs::UpdateStatus;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const NAMES: [&str; 2] = ["owner-voice.json", "owner-voice.json.new"];
-
 /// The print and its half-written copy beside `people`, as far as they are there.
 fn there(people: &Path) -> Vec<PathBuf> {
-    let paths = NAMES.map(|name| people.with_file_name(name));
-    let mut paths = Vec::from(paths);
+    let beside = |name| people.with_file_name(name);
+    let mut paths = vec![beside("owner-voice.json"), beside("owner-voice.json.new")];
     paths.retain(|path| path.symlink_metadata().is_ok());
     paths
 }
