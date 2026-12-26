@@ -3553,8 +3553,21 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
     }
+    let answer =
+        json!({"text": "Ten past three.", "by": "lamp", "source": "reply", "answers": "l-1"});
+    let rings = json!({"text": "Tea!", "by": "skill", "source": "exact", "app": "reminders"});
+    for line in [answer, rings] {
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+    }
     let kept = senses.own_lines();
-    assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "line 19"));
+    assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "Tea!"));
+    // What it brought up by itself is there yet, and nothing else.
+    let remarks = senses.own_remarks(0);
+    assert_eq!(remarks[0].text, "What \"kind\"?");
+    assert_eq!(remarks.last().unwrap().text, "line 19");
+    // Somebody came a minute ago: what was said to those before them is gone.
+    let minute_ago = crate::clock::now_us().saturating_sub(60_000_000);
+    assert_ne!(senses.own_remarks(minute_ago)[0].text, "What \"kind\"?");
     // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
     if cfg!(not(target_os = "linux")) {
         let mut memory = bus
@@ -16364,10 +16377,12 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
 }
 
 /// The thinking brings up once more what somebody left open: it isn't told of its own words. Once it is
-/// worded the model is asked which of the lamp's lines it is once more, and only then whether they took that
-/// one up and whether somebody may be hurt. Left open and nobody hurt: it stays unsaid and is taken, its nod
-/// with it. Any other word says it, and so does no answer. Where the lamp has said nothing to them nobody is
-/// asked, nor for an answer to a line; and with no word from anybody since, not whether they took it up.
+/// worded the model is asked what it is about and which of the lamp's lines was about that too, and only then
+/// whether that line was about the thing it named, whether they took that one up, whether it tells of a change and
+/// whether somebody may be hurt. The same thing, left open, with nothing changed and nobody hurt: it stays
+/// unsaid and is taken, its nod with it. Any other word says it, and so does no answer. Where the lamp has said
+/// nothing to them nobody is asked, nor for an answer to a line; and with no word from anybody since, not
+/// whether they took it up.
 #[tokio::test]
 async fn it_brings_up_nothing_twice_that_they_left_open() {
     use crate::model::End;
@@ -16380,44 +16395,60 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "left open",
             time,
-            words(&["1.", "no", "No."]),
+            words(&["their name: 1.", "no", "Yes.", "No.", "no"]),
             false,
-            3,
+            5,
             false,
         ),
         // Whose line it is stands with it, however it reads.
         (
             "somebody quotes the lamp",
             Some("Two days ago, you said it was Mum's bag."),
-            words(&["1", "yes", "no"]),
+            words(&["name: 1", "yes", "yes", "no", "no"]),
             false,
-            3,
+            5,
             true,
         ),
         (
             "nobody said a word",
             None,
-            words(&["1", "no"]),
+            words(&["name: 1", "yes", "no", "no"]),
             false,
-            2,
+            4,
             false,
         ),
-        ("something new", time, words(&["no"]), false, 1, true),
-        ("no such line", time, words(&["7"]), false, 1, true),
+        ("something new", time, words(&["name: no"]), false, 1, true),
+        ("no such line", time, words(&["name: 7"]), false, 1, true),
         (
             "they took it up",
             time,
-            words(&["1", "yes", "no"]),
+            words(&["name: 1", "yes", "yes", "no", "no"]),
             false,
-            3,
+            5,
+            true,
+        ),
+        (
+            "a wrong line",
+            time,
+            words(&["name: 1", "no", "no", "no", "no"]),
+            false,
+            5,
+            true,
+        ),
+        (
+            "something has changed",
+            time,
+            words(&["name: 1", "no", "yes", "yes", "no"]),
+            false,
+            5,
             true,
         ),
         (
             "somebody may be hurt",
             time,
-            words(&["1", "no", "yes"]),
+            words(&["name: 1", "no", "yes", "no", "yes"]),
             false,
-            3,
+            5,
             true,
         ),
         ("it failed", time, failed(End::Failed), false, 1, true),
@@ -16468,7 +16499,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             let told = "It has said:\n1. 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
             assert!(asks[1].words.contains(told), "{}", asks[1].words);
         }
-        if asked == 3 {
+        if asked == 5 {
             let told = &asks[2].words;
             for words in [
                 "The lamp said, 4 min ago: \"What's your name?\"",
@@ -16477,6 +16508,10 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             ] {
                 assert!(told.contains(words), "{told}");
             }
+            let told = "The lamp said, 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
+            assert!(asks[4].words.contains(told), "{}", asks[4].words);
+            let told = "name\nThe lamp said: \"What's your name?\"";
+            assert!(asks[3].words.contains(told), "{}", asks[3].words);
         }
     }
 }
