@@ -4036,7 +4036,7 @@ fn plain_name(name: &str) -> bool {
 }
 
 /// `name` and `description` from `SKILL.md`'s front matter (Agent Skills),
-/// and its `when`, if it has one (#6218), as it stands: [`with_when`] bounds it.
+/// and its `when`, if it has one (#6218), as it stands: [`checked_when`] bounds it.
 fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> {
     let body = text
         .strip_prefix("---\n")
@@ -4051,16 +4051,6 @@ fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> 
     };
     let field = |key: &str| optional(key).ok_or(format!("SKILL.md's front matter has no {key}"));
     Ok((field("name")?, field("description")?, optional("when")))
-}
-
-/// `skill` with `SKILL.md`'s `when`: about its function's call, or the sentence its moment is picked by.
-fn with_when(skill: Skill, when: Option<String>) -> Skill {
-    let most = match skill.tool {
-        Some(_) => WHEN_MOST_BYTES,
-        None => WHEN_PICKED_MOST_BYTES,
-    };
-    let when = checked_when(when, most, "SKILL.md's");
-    Skill { when, ..skill }
 }
 
 /// A field's path: names joined by dots, none empty (Jarvis on #1920: a
@@ -4539,7 +4529,7 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let Some(overlay) = table.remove("present") else {
         let file =
             toml::from_str(&manifest_text).map_err(|error| format!("skill.toml: {error}"))?;
-        return manifest(dir, name, description, texts, file).map(|skill| with_when(skill, when));
+        return manifest(dir, name, description, texts, file, when);
     };
     let toml::Value::Table(overlay) = overlay else {
         return Err("skill.toml: [present] is a table".into());
@@ -4555,10 +4545,17 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let own = read_file(table.clone())?;
     table.extend(overlay);
     let with = read_file(table).map_err(|why| format!("[present]: {why}"))?;
-    let own = manifest(dir, name.clone(), description.clone(), texts, own)?;
-    let with =
-        manifest(dir, name, description, texts, with).map_err(|why| format!("[present]: {why}"))?;
-    Ok(with_when(if present { with } else { own }, when))
+    let own = manifest(
+        dir,
+        name.clone(),
+        description.clone(),
+        texts,
+        own,
+        when.clone(),
+    )?;
+    let with = manifest(dir, name, description, texts, with, when)
+        .map_err(|why| format!("[present]: {why}"))?;
+    Ok(if present { with } else { own })
 }
 
 /// All that `skill.toml` may say of a skill an agent does by its page.
@@ -4599,7 +4596,16 @@ fn manifest(
     description: String,
     (description_text, manifest_text): (&str, &str),
     mut file: SkillFile,
+    when: Option<String>,
 ) -> Result<Skill, String> {
+    // A skill with no tool can be picked by its author's sentence alone (0.326).
+    // Validate it before accepting it as the skill's only way to start.
+    let most = if file.tool.is_some() {
+        WHEN_MOST_BYTES
+    } else {
+        WHEN_PICKED_MOST_BYTES
+    };
+    let when = checked_when(when, most, "SKILL.md's");
     let read =
         |file: &str| fs::read_to_string(dir.join(file)).map_err(|error| format!("{file}: {error}"));
     if let Some(time) = &file.schedule {
@@ -4802,11 +4808,15 @@ fn manifest(
         }
     } else if file.page {
         page_alone(description_text, manifest_text)?;
-    } else if (triggers.is_empty() && file.tool.is_none() && file.schedule.is_none() && !by_words)
+    } else if (triggers.is_empty()
+        && file.tool.is_none()
+        && file.schedule.is_none()
+        && !by_words
+        && when.is_none())
         || file.steps.is_empty()
     {
         return Err(
-            "skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]"
+            "skill.toml needs a trigger or a tool (or its own [schedule] or SKILL.md when), and at least one [[do]]"
                 .into(),
         );
     }
@@ -6234,7 +6244,7 @@ fn manifest(
     let mut skill = Skill {
         name,
         description,
-        when: None,
+        when,
         pushed_by: None,
         enabled: file.enabled,
         limits: file.limits.map(routine::LimitsFile::checked).transpose()?,
@@ -13606,6 +13616,40 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pick_alone_needs_a_valid_sentence_and_a_permitted_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("stretch");
+        fs::create_dir(&folder).unwrap();
+        let page = |when: &str| {
+            fs::write(
+                folder.join("SKILL.md"),
+                format!("---\nname: stretch\ndescription: Offer a stretch.\n{when}\n---\n"),
+            )
+            .unwrap();
+        };
+        let file = folder.join("skill.toml");
+        let permission = "[permissions]\nspeak = true\n";
+        let step = "[[do]]\nsay = { note = 'Offer a stretch.' }\n";
+        fs::write(&file, format!("{permission}{step}")).unwrap();
+        for bad in [
+            "",
+            "when: ",
+            &format!("when: {}", "a".repeat(WHEN_PICKED_MOST_BYTES + 1)),
+        ] {
+            page(bad);
+            assert!(load(&folder).unwrap_err().contains("needs a trigger"));
+        }
+        page("when: They might welcome a stretch.");
+        let skill = load(&folder).unwrap();
+        assert_eq!(skill.when.as_deref(), Some("They might welcome a stretch."));
+        assert!(skill.triggers.is_empty());
+        fs::write(&file, permission).unwrap();
+        assert!(load(&folder).unwrap_err().contains("[[do]]"));
+        fs::write(&file, step).unwrap();
+        assert!(load(&folder).unwrap_err().contains("speak"));
+    }
 
     /// A path that holds a field that stays reads it too (Reviewer 4's P3
     /// on #11811): `self.mood` or `self` on `world/state` reads
