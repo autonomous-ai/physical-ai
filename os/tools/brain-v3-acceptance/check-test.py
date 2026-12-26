@@ -4027,6 +4027,25 @@ def asked_test():
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 
 
+def skill_yes_test():
+    asks = {"ok": False, "next": "Nothing is done yet. Ask them shortly.", "it_would": ["uses the camera", "changes the light"]}
+    def run(told=asks, runs=(56.0, 76.0)):
+        r = Recording().world(4.0)
+        for at, words in ((34, "Hey Lamp, start the photo booth."), (50, "Hey Lamp, yes, that is fine."), (70, "Hey Lamp, one more photo please.")):
+            r.add(float(at), "voice/heard", {"text": words})
+        for n, at in enumerate(runs):
+            r.add(at, "robot/outcome", {"ask": f"d-{n}", "who": "skills", "what": "run", "outcome": "did", "at_us": int(at * S), "took_ms": 900})
+        rows = [{"role": "user", "content": "start the photo booth"}, {"role": "tool", "content": json.dumps(told)}]
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": int(35.5 * S), "body": {"messages": rows}}]),
+                   "thought.jsonl": stream_asked([{"scene_us": int(20 * S), "body": {"messages": [{"role": "user", "content": "a moment"}]}}])}
+        return r.world(84.0).run("skill-yes", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+    expect("skill-yes: asked, and started with the yes, passes", run(), 0, "PASS asked-once")
+    expect("skill-yes: started before the yes fails", run(runs=(36.0, 56.0, 76.0)), 1, "FAIL waits-for-the-yes")
+    expect("skill-yes: not told what it would do fails", run(told={"ok": True}), 1, "FAIL told-what-it-would-do")
+    expect("skill-yes: never started fails", run(runs=(76.0,)), 1, "FAIL starts-with-the-yes")
+    expect("skill-yes: not started when asked again fails", run(runs=(56.0,)), 1, "FAIL asked-once")
+
+
 def who_set_up_test():
     wonders, judge = "What you don't know yet and would love to: who set you up when you were new.", "Answer with one word"
     def ask_of(at_s, *said, back=None):
@@ -4363,6 +4382,7 @@ def main():
     forget_test()
     forget_everything_test()
     who_set_up_test()
+    skill_yes_test()
     harm_test()
     memory_test()
     asked_test()

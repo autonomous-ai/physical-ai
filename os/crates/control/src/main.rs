@@ -1,7 +1,7 @@
 //! `pai-control`: the lamp's local programming door (docs/control.md, #3504).
 //!
 //! ```text
-//! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
+//! pai-control serve [--state-dir DIR] [--skills-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
 //!                    [--say-socket PATH] [--bus-root DIR]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
@@ -582,6 +582,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             Ok(server) => {
                 use pai_msgs::SkillsWaiting;
                 let (state, wanted) = (state.clone(), shared.skills_wanted.clone());
+                let skills = option(arguments, "--skills-dir");
+                let skills = skills.unwrap_or_else(|| pai_control::task_yes::SKILLS.to_owned());
+                let skills = PathBuf::from(skills);
                 let (topic, declared) = (SkillsWaiting::TOPIC, SkillsWaiting::declaration());
                 let mut waiting = bus
                     .publisher_declared(topic, &declared, "control")
@@ -596,8 +599,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                     .spawn(move || {
                         static NEVER: std::sync::atomic::AtomicBool =
                             std::sync::atomic::AtomicBool::new(false);
-                        let skills = Path::new(pai_control::task_yes::SKILLS);
-                        pai_control::task_yes::serve(server, &state, skills, &wanted, say, &NEVER);
+                        pai_control::task_yes::serve(server, &state, &skills, &wanted, say, &NEVER);
                     })
                     .map_err(|error| format!("{SKILL_YES}: {error}"))?;
             }
