@@ -1839,8 +1839,8 @@ fn recalled_entries_become_lines_for_the_model() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None),
         [
-            "earlier, they said: how do I take my coffee (you answered then: Black.)",
-            "kept (number 2): takes coffee black"
+            "earlier, an unidentified speaker said: how do I take my coffee (you answered then: Black.)",
+            "kept (number 2), from an unidentified speaker: takes coffee black"
         ]
     );
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
@@ -1856,14 +1856,14 @@ fn a_recalled_exchange_with_one_side_tells_that_side() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None),
         [
-            "earlier, they said: I have a cat",
+            "earlier, an unidentified speaker said: I have a cat",
             "earlier, you said: Good morning."
         ]
     );
 }
 
 /// A recalled line says whose it is when memory knows, so a name is taken from the person's own
-/// lines; an unknown or missing speaker, or a word that is neither, says nothing.
+/// lines. A missing or unrecognized speaker leaves the words with no known speaker.
 #[test]
 fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     let entry = |speaker: Value| {
@@ -1908,14 +1908,16 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     ]});
     assert_eq!(
         bus_door::recalled_lines(&changed, None),
-        ["kept (number 3), changed since, now: the dentist is on Monday"]
+        [
+            "kept (number 3), from an unidentified speaker, changed since, now: the dentist is on Monday"
+        ]
     );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
         assert_eq!(
             entry(unknown),
             [
-                "earlier, they said: I'm Sam (you answered then: Hi.)",
-                "kept (number 2): has a cat"
+                "earlier, an unidentified speaker said: I'm Sam (you answered then: Hi.)",
+                "kept (number 2), from an unidentified speaker: has a cat"
             ]
         );
     }
@@ -1939,10 +1941,10 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
             "on Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
-             Wednesday 2 December 2026):\n  - kept (number 2): sister visits often",
+             Wednesday 2 December 2026):\n  - kept (number 2), from an unidentified speaker: sister visits often",
             "on Thursday 17 December 2026 (the day before was Wednesday 16 December 2026; the day after was \
              Friday 18 December 2026):\n  - the person here now said: my sister came over yesterday (you \
-             answered then: Nice.)\n  - they said: good night"
+             answered then: Nice.)\n  - an unidentified speaker said: good night"
         ]
     );
 }
@@ -1961,7 +1963,7 @@ fn a_recall_made_ahead_becomes_lines_for_the_model() {
         bus_door::ahead_lines(&reply, None),
         [
             "about them: Sails on weekends.",
-            "kept (number 9): likes short answers",
+            "kept (number 9), from an unidentified speaker: likes short answers",
             "known: prefers tea"
         ]
     );
@@ -17460,6 +17462,56 @@ fn from(face: &str, words: &str) -> Line {
     Line {
         face: Some(face.into()),
         ..line("l-1", words)
+    }
+}
+
+/// The speaker of a kept thing is still unknown when the next question
+/// comes from a known person or from the same face with no memory ID.
+#[tokio::test]
+async fn an_unidentified_speakers_fact_stays_unattributed_on_recall() {
+    let words = "I take my coffee black.";
+    let (mind, _, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling("remember", json!({"text":words, "speaker":ANA})),
+            Turn::says(&["Okay."]),
+        ],
+        Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true, "id":4}))),
+    );
+    hear(&mind, from("8", "Remember I take my coffee black.")).await;
+    let asks = stage.asked();
+    assert_eq!(asks.len(), 1);
+    let saved = &asks[0].2;
+    assert_eq!(saved["op"], "remember");
+    assert_eq!(saved["text"], words);
+    assert!(saved.get("speaker").is_none());
+
+    let reply = json!({"entries":[{"kind":"kept","id":4,"text":saved["text"]}]});
+    for known in [true, false] {
+        let mut world = standing();
+        let mut person = json!({"track":"f","face":{"n":1,"ids":["f"]}});
+        if known {
+            person["person"] = json!(ANA);
+        }
+        world["people"] = json!([person]);
+        let senses = Given {
+            world: Some(world),
+            recalled: bus_door::found(&reply, None).lines,
+            recall_wait: Duration::ZERO,
+        };
+        let model = Scripted::new(vec![Turn::says(&["Let me think."])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        hear(&mind, from("f", "How do I take my coffee?")).await;
+        let prompt = &model.asked()[0].system;
+        assert!(
+            prompt
+                .contains("kept (number 4), from an unidentified speaker: I take my coffee black.")
+        );
+        assert!(!prompt.contains("from the person here now: I take my coffee black."));
     }
 }
 

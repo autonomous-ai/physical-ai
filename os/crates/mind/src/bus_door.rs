@@ -927,7 +927,7 @@ pub fn lent<C, R>(
 /// A recall's entries for the model, oldest first: each day once, with the day before it and the
 /// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
 /// under it what was said and kept that day. Told with each entry, the days were a third of all
-/// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
+/// the model was given (Bench M2, 25 Dec). Each says whose it is or that the speaker was unidentified.
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
@@ -953,17 +953,17 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
 
 fn recalled_line(entry: &Value) -> Option<String> {
     if entry["kind"] == "kept" {
-        let whose = match whose(entry) {
-            "they" => String::new(),
-            whose => format!(", from {whose}"),
-        };
+        let whose = whose(entry);
         let text = entry["text"].as_str()?;
         let since = if entry["changed"] == true {
             ", changed since, now"
         } else {
             ""
         };
-        return Some(format!("kept{}{whose}{since}: {text}", number(entry)));
+        return Some(format!(
+            "kept{}, from {whose}{since}: {text}",
+            number(entry)
+        ));
     }
     if entry["kind"] != "exchange" {
         return None;
@@ -1044,7 +1044,7 @@ fn whose(entry: &Value) -> &str {
     match entry["speaker"].as_str() {
         Some("this") => "the person here now",
         Some("other") => entry["name"].as_str().unwrap_or("somebody else"),
-        _ => "they",
+        _ => "an unidentified speaker",
     }
 }
 
