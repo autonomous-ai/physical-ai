@@ -82,6 +82,9 @@ const SAME_WITHIN_US: u64 = 1_500_000;
 #[derive(Debug, Default)]
 pub struct Ids {
     next: u32,
+    /// IDs are allocated in order. Only a match can put an ID from an earlier
+    /// picture in this one. A new box is still just the tracker's candidate.
+    before_look: u32,
     /// The id, the box (xmin, ymin, xmax, ymax) and when it was last seen.
     seen: Vec<(u32, [f32; 4], u64)>,
     /// Where the camera pointed when the next look's picture was taken
@@ -164,8 +167,14 @@ impl Ids {
         }
     }
 
+    /// For a face in the current picture, did the tracker match a previous box?
+    fn matched(&self, id: u32) -> bool {
+        id <= self.before_look
+    }
+
     /// The ids of these boxes, in their order.
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
+        self.before_look = self.next;
         self.seen
             .retain(|(_, _, at)| now_us.saturating_sub(*at) <= SAME_WITHIN_US);
         // Every box kept is where that face would be in this picture.
@@ -397,7 +406,7 @@ pub fn edges(face: &faces::Face, filled: (usize, usize)) -> [f32; 4] {
     ]
 }
 
-/// The faces the detector found, as the message. `filled` is how much of
+/// The faces the tracker matched, as the message. `filled` is how much of
 /// the detector's picture the camera frame fills, in its units.
 ///
 /// A face too narrow to measure, or with an eye or the nose outside the
@@ -476,7 +485,7 @@ fn message_observed(
         .enumerate()
         // A box with no size is not a face in the picture.
         .filter(|(_, ((_, edges), _))| edges[0] < edges[2] && edges[1] < edges[3])
-        .map(|(index, ((face, edges), id))| {
+        .filter_map(|(index, ((face, edges), id))| {
             let width_share = face.width / width;
             let from_middle = ((face.x + face.width / 2.0) / width * 2.0 - 1.0).abs();
             let measured = width_share >= facing::LEAST_WIDTH
@@ -502,7 +511,12 @@ fn message_observed(
                     mouths.judge(id, &face.marks, turn, open, now_us)
                 }
             });
-            Face {
+            // The mouth and gaze can learn from the first picture. A reader
+            // outside the eyes only sees a face once its track matches.
+            if !ids.matched(id) {
+                return None;
+            }
+            Some(Face {
                 pitch: None,
                 looking: ids.gaze.looking(id, now_us),
                 speaking,
@@ -516,7 +530,7 @@ fn message_observed(
                 yaw: turn
                     .map(|degrees| degrees.to_radians() * if to_the_right { 1.0 } else { -1.0 }),
                 facing: turn.map(|degrees| facing::facing(Some(degrees), width_share, from_middle)),
-            }
+            })
         })
         .collect::<Vec<Face>>();
     ids.said = (
@@ -1029,6 +1043,7 @@ impl BusOut {
             .and_then(|taken| now_us.checked_sub(taken))
             .and_then(|age| u32::try_from(age / 1_000).ok());
         let again = (self.ids.last.iter())
+            .filter(|id| self.ids.matched(**id))
             .filter_map(|id| Some((format!("f{id}"), format!("f{}", self.ids.was(*id)?))))
             .collect();
         let seen = FacesAged {
@@ -1047,6 +1062,8 @@ impl BusOut {
             let picture_tall = filled.1.max(1) as f32;
             let tallest = found
                 .iter()
+                .zip(&self.ids.last)
+                .filter_map(|(face, &id)| self.ids.matched(id).then_some(face))
                 .map(|face| (face, edges(face, filled)))
                 .filter(|(_, edge)| edge[0] < edge[2] && edge[1] < edge[3])
                 .filter(|(face, _)| {
@@ -1094,6 +1111,11 @@ impl BusOut {
     /// the activity read's call cue (#10529).
     pub fn said_speaking(&self) -> (usize, usize) {
         self.ids.said
+    }
+
+    /// A new track needs another picture, including beside an established face.
+    pub fn confirming(&self) -> bool {
+        self.ids.last.iter().any(|&id| !self.ids.matched(id))
     }
 
     /// The passing id the last look gave the face at `index`.
@@ -1267,9 +1289,40 @@ mod tests {
     }
 
     #[test]
+    fn only_matches_reach_the_bus_even_when_the_detector_changes_order() {
+        let mut ids = Ids::default();
+        let a = face(50.0, 100.0, 100.0, 160.0, 0.0);
+        let b = face(350.0, 100.0, 100.0, 160.0, 0.0);
+        let mut look = |at, found: &[faces::Face]| {
+            let said = message(found, &[], PICTURE, &mut ids, at);
+            said.check().unwrap();
+            said.faces.into_iter().map(|f| f.id).collect::<Vec<_>>()
+        };
+        assert!(look(0, &[a]).is_empty());
+        assert_eq!(look(80_000, &[b, a]), ["f1"]);
+        assert_eq!(look(160_000, &[a, b]), ["f1", "f2"]);
+        assert_eq!(look(240_000, &[b]), ["f2"]);
+        assert!(look(2_000_000, &[a]).is_empty());
+        assert!(look(2_080_000, &[b]).is_empty());
+        assert_eq!(look(2_160_000, &[b]), ["f4"]);
+    }
+
+    // Geometry tests start with an established track.
+    fn tracked(
+        found: &[faces::Face],
+        opens: &[Option<f32>],
+        filled: (usize, usize),
+        ids: &mut Ids,
+        at: u64,
+    ) -> Faces {
+        message(found, opens, filled, ids, at);
+        message(found, opens, filled, ids, at + 1)
+    }
+
+    #[test]
     fn a_face_becomes_a_box_in_fractions_with_an_angle_and_whether_it_faces_the_lamp() {
         let mut ids = Ids::default();
-        let seen = message(
+        let seen = tracked(
             &[
                 face(240.0, 120.0, 160.0, 200.0, 0.0),
                 face(40.0, 100.0, 120.0, 150.0, 0.95),
@@ -1298,7 +1351,7 @@ mod tests {
         // The same turn in the middle of the picture is a face turned away,
         // and the other way round it has the other sign.
         let turned = |nose| {
-            message(
+            tracked(
                 &[face(260.0, 100.0, 120.0, 150.0, nose)],
                 &[],
                 PICTURE,
@@ -1318,7 +1371,7 @@ mod tests {
     fn a_tracked_face_says_where_its_eyes_look_from_its_vote() {
         let mut ids = Ids::default();
         let one = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
-        let id = message(&one, &[], PICTURE, &mut ids, 0).faces[0].id.clone();
+        let id = tracked(&one, &[], PICTURE, &mut ids, 0).faces[0].id.clone();
         let number: u32 = id[1..].parse().unwrap();
         // The worker's gaze of each look arrives by the next.
         let look = |ids: &mut Ids, gaze: Option<(f32, u64)>, at: u64| {
@@ -1358,7 +1411,7 @@ mod tests {
         message(&[], &[], PICTURE, &mut ids, 4_600_000);
         assert!(ids.gaze.looking(number, 4_600_000).is_none());
         assert_eq!(
-            message(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
+            tracked(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
             None
         );
     }
@@ -1370,7 +1423,7 @@ mod tests {
             face(40.0, 100.0, 120.0, 150.0, 0.0),
             face(300.0, 200.0, 40.0, 50.0, 0.0),
         ];
-        let seen = message(&faces, &[], PICTURE, &mut Ids::default(), 100);
+        let seen = tracked(&faces, &[], PICTURE, &mut Ids::default(), 100);
         assert_eq!(seen.faces.len(), faces.len());
         assert!(
             seen.faces
@@ -1383,7 +1436,7 @@ mod tests {
     fn a_face_too_small_or_cut_off_has_no_angle_and_no_judgement() {
         let mut ids = Ids::default();
         // 40 of 640 across is under the least width that can be measured.
-        let small = message(
+        let small = tracked(
             &[face(300.0, 200.0, 40.0, 50.0, 0.0)],
             &[],
             PICTURE,
@@ -1392,7 +1445,7 @@ mod tests {
         );
         assert_eq!((small.faces[0].yaw, small.faces[0].facing), (None, None));
         // An eye outside the picture was guessed, not seen.
-        let cut = message(
+        let cut = tracked(
             &[face(-60.0, 100.0, 160.0, 200.0, 0.0)],
             &[],
             PICTURE,
@@ -1403,7 +1456,7 @@ mod tests {
         assert_eq!(cut.faces[0].xmin, 0.0);
         cut.check().unwrap();
         // A box wholly outside has no size and is left out; none is a list of none.
-        let outside = message(
+        let outside = tracked(
             &[face(700.0, 100.0, 100.0, 100.0, 0.0)],
             &[],
             PICTURE,
@@ -1411,7 +1464,7 @@ mod tests {
             0,
         );
         assert!(outside.faces.is_empty());
-        assert!(message(&[], &[], PICTURE, &mut ids, 0).faces.is_empty());
+        assert!(tracked(&[], &[], PICTURE, &mut ids, 0).faces.is_empty());
     }
 
     #[test]
@@ -1686,9 +1739,9 @@ mod tests {
                 follows,
                 ..Ids::default()
             };
-            message(&first, &[], PICTURE, &mut ids, 0);
+            tracked(&first, &[], PICTURE, &mut ids, 0);
             message(&[], &[], PICTURE, &mut ids, 100_000);
-            serde_json::to_string(&message(&back, &[], PICTURE, &mut ids, 200_000)).unwrap()
+            serde_json::to_string(&tracked(&back, &[], PICTURE, &mut ids, 200_000)).unwrap()
         };
         let on = said(true);
         assert!(on.contains("\"follows\":\"f1\""), "{on}");
@@ -1715,6 +1768,9 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
         out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, 5);
+        let first: Faces = bus.latest(Faces::TOPIC).unwrap().unwrap().parse().unwrap();
+        assert!(first.faces.is_empty());
+        out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, 6);
         out.tick(6);
         let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
         let seen: Faces = latest.parse().unwrap();
@@ -1738,6 +1794,12 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
+        out.saw(
+            &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
+            900_000,
+        );
         let mut said = |taken_us: Option<u64>, now_us: u64| {
             if let Some(taken_us) = taken_us {
                 out.set_taken(taken_us);
@@ -1919,6 +1981,7 @@ mod tests {
         take(&mut hears);
         // A face at 28 s.
         let seen = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        out.saw(&seen, &[], PICTURE, 28 * s - 80_000);
         out.saw(&seen, &[], PICTURE, 28 * s);
         out.tick(28 * s);
         take(&mut hears);
@@ -2109,7 +2172,13 @@ mod tests {
         look(&mut out, s, Some(true));
         look(&mut out, 2 * s, None);
         assert_eq!(someone(&out, 2 * s), (false, Some(false)), "a body alone");
-        // A face at 3 s, then gone; a sure body each second to 30 s.
+        // A confirmed face at 3 s, then gone; a sure body each second to 30 s.
+        out.saw(
+            &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
+            3 * s - 80_000,
+        );
         out.saw(
             &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
             &[],
@@ -2168,6 +2237,12 @@ mod tests {
             score: 0.61,
             ..face(240.0, 120.0, 80.0, 96.0, 0.0)
         };
+        out.saw(&[near], &[], PICTURE, 10 * s - 80_000);
+        assert_eq!(
+            someone(&out, 10 * s - 80_000),
+            (false, Some(false)),
+            "a single near detection"
+        );
         out.saw(&[near], &[], PICTURE, 10 * s);
         assert_eq!(someone(&out, 10 * s), (true, Some(true)), "a near face");
         // Near by the detector's own height, cut by the picture's top edge to
@@ -2178,6 +2253,7 @@ mod tests {
             score: 0.61,
             ..face(240.0, -90.0, 80.0, 96.0, 0.0)
         };
+        out.saw(&[cut], &[], PICTURE, 20 * s - 80_000);
         out.saw(&[cut], &[], PICTURE, 20 * s);
         assert_eq!(
             someone(&out, 20 * s),
@@ -2207,11 +2283,23 @@ mod tests {
             &[face(240.0, 400.0, 160.0, 200.0, 0.0)],
             &[],
             PICTURE,
+            920_000,
+        );
+        out.saw(
+            &[face(240.0, 400.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
             1_000_000,
         );
         let away = &out.presence.as_ref().unwrap().away;
         assert_eq!(away.cause(), "face, 0.17 of the picture tall");
         // Wholly below the picture, beside a face 96 tall: only the second counts.
+        out.saw(
+            &[face(40.0, 100.0, 80.0, 96.0, 0.0)],
+            &[],
+            PICTURE,
+            1_920_000,
+        );
         out.saw(
             &[
                 face(240.0, 500.0, 300.0, 400.0, 0.0),
@@ -2499,6 +2587,10 @@ mod tests {
             ids.mouths.as_mut().unwrap().set_span(Some(0));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             let seen = message(&looks, &[Some(open)], PICTURE, &mut ids, look * 250_000);
+            if look == 0 {
+                assert!(seen.faces.is_empty());
+                continue;
+            }
             let said = seen.faces[0].speaking.unwrap();
             assert!(
                 said.state != pai_msgs::SpeakingState::Yes
@@ -2619,6 +2711,10 @@ mod tests {
         };
         for look in 0..2u64 {
             let seen = message(&looks, &[], PICTURE, &mut on, look * 150_000);
+            if look == 0 {
+                assert!(seen.faces.is_empty());
+                continue;
+            }
             assert_eq!(seen.faces.len(), 2);
             for tracked in &seen.faces {
                 // New faces: too few looks to tell yet.

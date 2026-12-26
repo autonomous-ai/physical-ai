@@ -36,7 +36,7 @@
 //! - **A first sight** ([`FirstSight`], the Dec 22 design's first second,
 //!   #11876 piece 11): the look that finds a face after nobody is followed
 //!   by [`FIRST_SIGHT_LOOKS`] looks [`FIRST_SIGHT_EVERY`] apart, not
-//!   `LOOK_EVERY`'s 250 ms, so the body's three sights in a row
+//!   `LOOK_EVERY`'s 250 ms, so the body's three confirmed sights in a row
 //!   (`pai_body::gaze`'s `SIGHTS`) come about 0.25 s after the first, not
 //!   0.5 s, and an arrival turns the head within a second. The empty room's
 //!   `GLANCE_EVERY` stays as it was, for the heat.
@@ -217,13 +217,12 @@ fn micros(duration: Duration) -> u64 {
     u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
 }
 
-/// How far apart the looks that follow a first sight come: three of the
-/// product's frames at 25 a second (two at 15, in a dim room), so each takes
-/// a frame the last did not.
-pub const FIRST_SIGHT_EVERY: Duration = Duration::from_millis(120);
-/// How many looks follow a first sight at [`FIRST_SIGHT_EVERY`]: with the
-/// first, the body's three sights in a row.
-pub const FIRST_SIGHT_LOOKS: u8 = 2;
+/// The body turns after three sightings. The detector's first box starts
+/// a track, so all three sightings now come after it. Share the same first
+/// sight budget (two 120 ms intervals) between them, keeping the third
+/// sight at 240 ms. The loop takes a fresh camera frame for each look.
+pub const FIRST_SIGHT_LOOKS: u8 = 3;
+pub const FIRST_SIGHT_EVERY: Duration = Duration::from_millis(2 * 120 / FIRST_SIGHT_LOOKS as u64);
 
 /// The looks that follow a first sight: a face found when none was being
 /// followed. Each found face keeps the quick looks going until
