@@ -556,9 +556,19 @@ HAPPENED_WITHIN_US = 2_000_000
 WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; check-test.py reads it from the code)
 
 
+def ends_its_words(was, now):
+    """Whether `now` is the entry `was`, of words that were told as they began, with their cut: the same act, and no word that wasn't in it."""
+    before, after = was.get("said") or {}, now.get("said") or {}
+    return (was.get("ref") == now.get("ref") and "ended" not in before and bool(after.get("ended")) and bool(after.get("cut"))
+            and str(before.get("text")).startswith(str(after.get("text"))))
+
+
 def still_says(was, now):
     """Whether an entry says what it did. Who said a line may be read only after it was told, so an entry that names nobody may get its `face`, `who` and
-    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays."""
+    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays.
+    Words told as they begin are told in the same entry how they ended when they are cut, with what of them was heard (`docs/world.md`, "An announcement")."""
+    if ends_its_words(was, now):
+        return True
     def parts(entry):
         heard = dict(entry.get("heard") or {})
         by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen")}
@@ -578,7 +588,7 @@ def happened_once(messages, report):
         if views:
             report.check(False, "happened-once", "`pai-world` says the world and no list of what happened in it")
         return
-    told, changed, unordered = {}, set(), []
+    told, changed, unordered, told_ended = {}, set(), [], set()
     for m, listed in lists:
         entries = listed.get("entries") or []
         numbers = [e.get("n", 0) for e in entries]
@@ -587,6 +597,8 @@ def happened_once(messages, report):
         for e in entries:
             if not still_says(told.get(e.get("n"), e), e):
                 changed.add(e.get("n"))
+            if ends_its_words(told.get(e.get("n"), e), e):
+                told_ended.add(e.get("ref"))
             told[e.get("n")] = e
     report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
                  if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
@@ -650,8 +662,9 @@ def happened_once(messages, report):
                                                           or p.get("who") == "skills" and what == "say" and lines_of.get(p.get("ask"), set()) & set(went)
                                                           or what == "say" and p.get("ask") in went_with)
         # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
-        # can't say. Words that tell their own end (`ended`) leave none for it.
-        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("ended") for ref, s in said):
+        # can't say. Words that told their own end (`ended`) from the first leave none for it; who had read them before is told it beside them.
+        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and (
+                p.get("ask") in told_ended or not any(ref == p.get("ask") and s.get("ended") for ref, s in said)):
             continue
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
