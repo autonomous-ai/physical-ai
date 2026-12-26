@@ -415,6 +415,36 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
+/// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
+/// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
+#[test]
+fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let looks = json!([{"line": "l-1", "since_us": T0}]);
+    let says = |run: &mut Replay, at: u64, looking: &Value| {
+        let talk =
+            json!({"at_us": at, "answers": "l-1", "said": "Let me look.", "looking": looking});
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        let signals = view.signals.unwrap();
+        assert!(signals.talk.is_none(), "it answers nobody now");
+        json!(signals.looking)
+    };
+    says(&mut run, T0, &looks);
+    assert_eq!(told(&mut run, T0), looks);
+    run.feed(Input::Forgot, "memory", T0 + s, json!({}));
+    says(&mut run, T0 + 2 * s, &looks);
+    assert_eq!(told(&mut run, T0 + 5 * s), looks);
+    assert_eq!(told(&mut run, T0 + 5 * s + MS), json!([]));
+    says(&mut run, T0 + 6 * s, &looks);
+    says(&mut run, T0 + 7 * s, &json!([]));
+    assert_eq!(told(&mut run, T0 + 7 * s), json!([]));
+}
+
 /// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162): each
 /// new word is a new moment, words to another line or from before a forget aren't told, and it lasts
 /// as long as the voice says so.
