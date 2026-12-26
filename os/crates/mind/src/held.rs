@@ -310,6 +310,7 @@ impl Held {
                 as_is: true,
                 of: Vec::new(),
                 misnamed: false,
+                unheard: String::new(),
             })
         })
         .filter(|call| call.ago < crate::OWN_KEEPS)
@@ -509,12 +510,17 @@ impl Cut {
     pub fn told(&self, line: Option<&LineWas>) -> String {
         match self {
             Self::Paused(note) => note.clone(),
-            Self::Off { was, began } => {
-                let by_stop = line
-                    .is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words));
-                cut_off(was, began.elapsed(), by_stop)
-            }
+            Self::Off { was, began } => cut_off(was, began.elapsed(), self.tells_the_sound(line)),
         }
+    }
+
+    /// Whether what is told of it holds that the sound over the lamp's words was like a stop. Then
+    /// nothing else says so too: told twice, the model took a real question over its words for a stop
+    /// 7 times of 70, and once told 3. Its own name alone it took for one 6 times of 32, and 0, and
+    /// was silent to it 7 times, and 3 (hear-m2, 26 Dec).
+    pub fn tells_the_sound(&self, line: Option<&LineWas>) -> bool {
+        matches!(self, Self::Off { .. })
+            && line.is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words))
     }
 }
 
@@ -531,6 +537,37 @@ pub(crate) fn split(words: &str, heard: u32) -> (&str, &str) {
         left -= 1;
     }
     (words.trim(), "")
+}
+
+/// A line of the lamp's as a model is told it: the words `heard`, and those it never got to say,
+/// `unheard`, none when it said them after all or nobody told how much was heard.
+pub fn you_said(heard: &str, unheard: &str, cut: bool) -> String {
+    match (heard, unheard) {
+        _ if !cut => format!("you said: \"{heard}\""),
+        (_, "") => format!("you said: \"{heard}\" (cut short)"),
+        ("", _) => format!(
+            "you had just begun to say: \"{unheard}\" (cut short, and they heard almost none of it)"
+        ),
+        _ => format!("you said: \"{heard}\" (cut short, and they did not hear: \"{unheard}\")"),
+    }
+}
+
+/// Of a line cut short with `heard` of its characters heard, what was heard and what was not. What the
+/// lamp said `after` all, in a later line of its own, is no longer unheard: a story that made room for
+/// the tea has its rest said after it.
+pub fn parts<'a>(
+    words: &'a str,
+    heard: u32,
+    after: impl Iterator<Item = &'a str>,
+) -> (&'a str, &'a str) {
+    let squeezed = |text: &str| -> String { text.split_whitespace().collect() };
+    let (said, rest) = split(words, heard);
+    let left = squeezed(rest);
+    let mut after = after;
+    match after.any(|later| squeezed(later).contains(&left)) {
+        true => (said, ""),
+        false => (said, rest),
+    }
 }
 
 /// What the model is told beside the line that follows a pause.
@@ -670,6 +707,30 @@ fn was(words: &str, heard: Option<u32>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Of a line cut short both parts are told, until the rest is said after all; cut before a word
+    /// was over, it is told as hardly begun, and never as said.
+    #[test]
+    fn of_a_line_cut_short_heard_and_unheard_are_told_apart() {
+        let story = "One day. Then a whale came.";
+        let none = || std::iter::empty::<&str>();
+        assert_eq!(parts(story, 7, none()), ("One day.", "Then a whale came."));
+        assert_eq!(parts(story, 0, none()), ("", story));
+        assert_eq!(parts(story, 99, none()), (story, ""));
+        let after = ["Your tea is ready.", "Then a  whale came. It sang."];
+        assert_eq!(parts(story, 7, after.into_iter()), ("One day.", ""));
+        let told = |(heard, unheard)| you_said(heard, unheard, true);
+        assert_eq!(
+            told(parts(story, 7, none())),
+            "you said: \"One day.\" (cut short, and they did not hear: \"Then a whale came.\")"
+        );
+        assert!(told(parts(story, 0, none())).starts_with("you had just begun to say: \"One day."));
+        assert_eq!(
+            told((story, "")),
+            format!("you said: \"{story}\" (cut short)")
+        );
+        assert_eq!(you_said(story, "", false), format!("you said: \"{story}\""));
+    }
 
     /// A call its actor answered in words is among the last lines until the same function is called
     /// again; one refused with a code alone isn't, and neither is one for the line answered now.

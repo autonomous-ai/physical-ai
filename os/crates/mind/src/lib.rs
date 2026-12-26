@@ -11,6 +11,7 @@
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
+pub mod accounts;
 pub mod acts;
 pub mod aloud;
 pub mod app_tools;
@@ -44,6 +45,7 @@ pub mod rules;
 pub mod search;
 pub mod see;
 pub mod sign_in;
+pub mod sounding;
 pub mod status;
 pub mod tasks;
 pub mod time;
@@ -202,8 +204,10 @@ impl Line {
 }
 
 /// What the lamp was at as `line` was said, as the model is told it: the facts a stop is judged
-/// with, beside the words. Nothing for a line said to a still and silent lamp.
-fn over_note(line: &Line) -> String {
+/// with, beside the words. `told`: that its sound was like a stop is told beside the words it cut
+/// ([`held::Cut::tells_the_sound`]), and not here again. Nothing for a line said to a still and silent
+/// lamp.
+fn over_note(line: &Line, told: bool) -> String {
     let Some(was) = &line.was else {
         return String::new();
     };
@@ -218,15 +222,23 @@ fn over_note(line: &Line) -> String {
         (false, false) => return String::new(),
     };
     // Under the lamp's own sound the words come out wrong: of 16 stops heard over a story on the test
-    // lamp, 5 were written as something else and answered (hear-m2, 26 Dec).
+    // lamp, 5 were written as something else and answered (hear-m2, 26 Dec). Its words the sound has
+    // cut, but a move or a show only waits and goes on, so that is told as it is, with what it can do:
+    // of 92 stops written wrong it then stopped at 28 and asked at 10, and told only that it went
+    // still, at 23 and none.
     let sound = match (was.stop_sound, over(pai_msgs::OverWhat::Words)) {
+        (true, true) if told => {
+            " Your own voice lay over theirs, so their words may be written wrong."
+        }
         (true, true) => {
             " The sound itself was like somebody saying stop, so you went still. Your own voice lay \
              over theirs, so their words may be written wrong."
         }
         (true, false) => {
-            " The sound itself was like somebody saying stop, so you went still. The noise of your \
-             moving lay over it, so their words may be written wrong."
+            " The sound itself was like somebody saying stop, so you went still for a moment, no \
+             more: that stops nothing by itself. If it was a stop, call stop now. If you cannot tell, \
+             ask them whether you should stop. The noise of your moving lay over it, so their words \
+             may be written wrong."
         }
         (false, _) => "",
     };
@@ -365,6 +377,19 @@ impl Sayer {
         let people = world?["people"].as_array()?;
         let there = |n: u64| people.iter().any(|person| person["face"]["n"] == n);
         (there(one) && there(two)).then_some(false)
+    }
+}
+
+impl Sayer {
+    /// The one person in view: whom the lamp's own words are for. Nobody can say with another there.
+    fn alone(world: Option<&Value>) -> Self {
+        let people = world.and_then(|world| world["people"].as_array());
+        let one = people.and_then(|people| <&[Value; 1]>::try_from(people.as_slice()).ok());
+        Self {
+            face: None,
+            face_n: one.and_then(|[one]| one["face"]["n"].as_u64()),
+            person: remembered::alone_in_view(world),
+        }
     }
 }
 
@@ -587,7 +612,7 @@ pub struct Own {
     /// Who said one of theirs.
     pub by: Sayer,
     pub text: String,
-    /// Cut short: `text` is what was written, not all of what was said.
+    /// Cut short: `text` is what was heard of it, once the voice has told how much that was.
     pub cut: bool,
     /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
     /// nobody told.
@@ -596,6 +621,8 @@ pub struct Own {
     pub of: Vec<String>,
     /// The lamp was called by its name in it, and `text` has another word there, or none.
     pub misnamed: bool,
+    /// Of one cut short: the words it never got to say ([`held::parts`]).
+    pub unheard: String,
 }
 
 impl Own {
@@ -716,8 +743,13 @@ pub trait Senses: Send + Sync + 'static {
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
     /// What memory finds for a line, and the numbers of what was kept among it: by default
-    /// [`Self::recall`]'s lines.
-    fn find(&self, asked: &remembered::Asked) -> remembered::Found {
+    /// [`Self::recall`]'s lines. What is there before all of it is handed to `so_far`, for whoever
+    /// waits no longer.
+    fn find(
+        &self,
+        asked: &remembered::Asked,
+        _so_far: &dyn Fn(remembered::Found),
+    ) -> remembered::Found {
         remembered::Found {
             lines: self.recall(&asked.line, &asked.words),
             kept: Vec::new(),
@@ -725,7 +757,7 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// The same, asked by the model itself: with why, when memory gives none.
     fn think_back(&self, asked: &remembered::Asked) -> Result<remembered::Found, &'static str> {
-        Ok(self.find(asked))
+        Ok(self.find(asked, &|_| ()))
     }
     /// What memory keeps before the talk, of `person` too: nothing by default.
     fn remembered(&self, _person: Option<&str>) -> remembered::Remembered {
@@ -779,6 +811,16 @@ pub trait Senses: Send + Sync + 'static {
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
+        Err(search::why::UNAVAILABLE)
+    }
+    /// The function that reads the accounts linked now ([`accounts`]): none by default, or while
+    /// nothing can be read.
+    fn account_reads(&self) -> Option<Value> {
+        None
+    }
+    /// What a read in a linked account gives for `args`, asked for the person's line `line`, or why it
+    /// gave nothing. Blocking.
+    fn read_account(&self, _line: &str, _args: &Value) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
     }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
@@ -882,6 +924,16 @@ pub trait Senses: Send + Sync + 'static {
     /// default, or once it is gone.
     fn voice_asks(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it,
+    /// by `pai-act`'s word (`act/now`): never by default, or once it is gone.
+    fn asked_beside(&self, _line: &str) -> bool {
+        false
+    }
+    /// The sentence of the lamp's that sounds now: how many characters of its answer's words there
+    /// are up to its end, and how long until then ([`sounding::Sounding::ends`]). None by default.
+    fn sentence_ends(&self) -> Option<(u32, std::time::Duration)> {
+        None
     }
     /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
     fn judged(&self) -> Option<held::Judged> {
@@ -992,6 +1044,8 @@ pub struct Mind {
     last_say: Arc<std::sync::Mutex<Option<aloud::Asked>>>,
     /// The mind's own line with a place to turn, and whether one is owed ([`care`]).
     place: pai_care::Care,
+    /// Who said words that may mean they might harm themselves, and when, for their lines after.
+    hard: std::sync::Mutex<Vec<care::Hard>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
     /// A newer line came: what the older one's answer waits for ends.
@@ -1082,6 +1136,8 @@ functions does, you call it, and a few words go with it.\n",
 - They come back in from outside. You: \"Was it cold out there?\"\n\
 - They told you this morning about the dentist, and now they're back. You: \"How was the dentist?\"\n\
 - They answer the question you asked. You: \"Oh, nice.\"\n\
+- They say \"Lamp\" and nothing else. You turn to them: \"Mm-hm?\"\n\
+- They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"\n\
 - They ask what time it is. You: \"Ten past twelve.\"\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
@@ -1466,6 +1522,7 @@ impl Mind {
             answering: AtomicU64::new(0),
             last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
+            hard: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
@@ -1734,7 +1791,7 @@ impl Mind {
             marks_out: marks,
             forgot: false,
             heeded: false,
-            nothing_of_it: false,
+            names_it: false,
             pictures: Default::default(),
             telling: self.telling(
                 &id,
@@ -1839,7 +1896,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-        } else if !answer.nothing_of_it
+        } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
         {
             // One still to be answered is kept with that answer.
@@ -1903,6 +1960,7 @@ impl Mind {
         let (first, mut begun) = self.first_of(line, answer).await;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
+        answer.telling.leave_out(first.unwritten);
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
@@ -2210,24 +2268,23 @@ impl Mind {
                 .marks_out
                 .as_ref()
                 .filter(|_| answer.said && mark.timed());
-            let when = out.map(|out| {
-                if let Ok(mut out) = out.lock() {
-                    out.push(pai_msgs::WordMark {
-                        id: name.clone(),
-                        at,
-                        voice,
-                    });
-                }
-                pai_msgs::ActPhrase {
-                    of: answer.cause_id.clone(),
-                    mark: name.clone(),
-                }
+            let when = out.map(|_| pai_msgs::ActPhrase {
+                of: answer.cause_id.clone(),
+                mark: name.clone(),
             });
-            if begun.is_some() {
-                continue;
-            }
             let id = format!("{}-{name}", answer.id);
-            if let Some(request) = mark.request(id, &answer.cause_id, when) {
+            let request = (begun.is_none())
+                .then(|| mark.request(id, &answer.cause_id, when))
+                .flatten();
+            if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
+                let mark = pai_msgs::WordMark {
+                    id: name,
+                    at,
+                    voice,
+                };
+                out.push((mark, request.clone()));
+            }
+            if let Some(request) = request {
                 self.actors.request(&request);
                 answer.acts.extend(mark.act());
             }
@@ -2500,6 +2557,10 @@ impl Mind {
                 results.push(self.web_search(line, call).await);
                 continue;
             }
+            if call.name == accounts::NAME {
+                results.push(self.read_in_account(line, call).await);
+                continue;
+            }
             if call.name == see::NAME {
                 results.push(self.see(line, call, there, answer).await);
                 continue;
@@ -2574,8 +2635,9 @@ impl Mind {
                         awaited.push((results.len(), answer.ask_id(at), most));
                     }
                     if calls[at].name == acts::FORGET {
+                        self.let_go_of_hard();
                         answer.forgot |= result["ok"] == true;
-                        answer.nothing_of_it |= result["why"] == acts::NOTHING_FOUND;
+                        answer.names_it = true;
                     }
                     answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
                     answer.acts.extend(act);
@@ -2955,6 +3017,7 @@ impl Mind {
         for line in &mut said {
             if let Some(secret) = self.untold(&line.of) {
                 line.text = secret.told().to_owned();
+                line.unheard.clear();
             }
         }
         if let Ok(mut saying) = self.saying.lock() {
@@ -2986,6 +3049,7 @@ impl Mind {
                 as_is: !just.whole,
                 of: Vec::new(),
                 misnamed: false,
+                unheard: String::new(),
             }));
         }
         self.held.forget(forgot_us);
@@ -3004,6 +3068,7 @@ impl Mind {
                         as_is: false,
                         of: Vec::new(),
                         misnamed: kept.misnamed,
+                        unheard: String::new(),
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );
@@ -3078,8 +3143,20 @@ impl Mind {
     /// act: nothing joins the decision's acts.
     async fn web_search(&self, line: &Line, call: &Call) -> Value {
         match search::query_of(&call.args) {
-            Some(query) => self.look_up(line, query).await,
+            Some(query) => self.look_up(line, looked::What::Web(query)).await,
             None => serde_json::json!({"ok": false, "why": search::why::NO_QUERY}),
+        }
+    }
+
+    /// A `service_read` the model called: begun, and told when it is there, as a search is.
+    async fn read_in_account(&self, line: &Line, call: &Call) -> Value {
+        match self.senses.account_reads() {
+            Some(tool) if !line.is_note() && call.args.is_object() => {
+                let args = call.args.clone();
+                self.look_up(line, looked::What::Account { args, tool })
+                    .await
+            }
+            _ => serde_json::json!({"ok": false, "why": search::why::UNAVAILABLE}),
         }
     }
 
@@ -3152,10 +3229,19 @@ impl Mind {
             person,
             days: None,
         };
-        let asked = tokio::task::spawn_blocking(move || senses.find(&asked));
+        let so_far = Arc::new(std::sync::Mutex::new(remembered::Found::default()));
+        let came = Arc::clone(&so_far);
+        let asked = tokio::task::spawn_blocking(move || {
+            senses.find(&asked, &|found| {
+                if let Ok(mut so_far) = came.lock() {
+                    *so_far = found;
+                }
+            })
+        });
         match tokio::time::timeout(RECALL_WITHIN, asked).await {
             Ok(Ok(found)) => found,
-            _ => remembered::Found::default(),
+            // Memory is still at the line's meaning: what its words found has been there a while.
+            _ => so_far.lock().map(|found| found.clone()).unwrap_or_default(),
         }
     }
 }
@@ -3237,9 +3323,9 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
-    /// Memory had nothing of what this line asked it to forget. Kept, the line itself would be
-    /// something of it: asked again, memory would forget that and the lamp say it was done.
-    nothing_of_it: bool,
+    /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
+    /// would be something of it: asked again, memory would forget that and the lamp say it was done.
+    names_it: bool,
     /// Its rows of the day's record.
     telling: record::Telling,
 }
@@ -3261,8 +3347,10 @@ fn end_of(ended: &str) -> pai_msgs::AnswerEnd {
     }
 }
 
-/// Where an answer's marked phrases begin, for who gives the voice its words.
-pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
+/// Where an answer's marked phrases begin, for who gives the voice its words, each with what was
+/// asked of `pai-act` to go with it, if anything was.
+pub type WordMarks = Arc<std::sync::Mutex<Vec<Marked>>>;
+pub(crate) type Marked = (pai_msgs::WordMark, Option<pai_msgs::ActRequest>);
 
 /// The most a stopped answer waits for the rest of its model's round: what its words promised
 /// is asked within this, or not at all.

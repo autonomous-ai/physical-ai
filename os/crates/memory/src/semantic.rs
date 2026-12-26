@@ -1986,6 +1986,12 @@ mod tests {
             let found = op(&mut store, ask);
             assert_eq!(found["ok"], true, "{found}");
             let entries = found["entries"].as_array().unwrap();
+            // Another one's id is there for their name, and nobody else's is.
+            for entry in entries {
+                let id = entry[crate::days_protocol::SPEAKER_ID].as_str();
+                assert_eq!(id.is_some(), entry["speaker"] == "other", "{entry}");
+                assert!(id.is_none() || id != person, "{entry}");
+            }
             let mut numbers: Vec<u64> = entries.iter().map(|e| e["id"].as_u64().unwrap()).collect();
             numbers.sort_unstable();
             numbers.dedup();

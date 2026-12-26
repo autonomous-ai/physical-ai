@@ -258,12 +258,7 @@ rest = {{ op = "wake" }}
 
     fn pulse(&mut self) {
         self.voice
-            .publish_json(
-                monotonic_us(),
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(monotonic_us(), &VoiceState::of(Voice::Resting))
             .unwrap();
         let stamp = ClockStamp {
             clock_id: CLOCK.into(),

@@ -179,6 +179,26 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_name_keeps_the_speaker_distinct_from_a_person_in_their_story() {
+        for who in [Value::Null, json!("   ")] {
+            let ask = ask(&json!({
+                "who":who, "list":["The person is Kai."],
+                "talk":[{"heard":"My colleague Kai left today. I run the shop."}]
+            }))
+            .unwrap();
+            let body = given(&ask);
+            assert_eq!(body.get("who"), Some(&Value::Null));
+            assert_eq!(
+                body["talk"][0]["heard"],
+                "My colleague Kai left today. I run the shop."
+            );
+            let prompt = ask[0]["content"].as_str().unwrap();
+            assert!(prompt.contains("one identified speaker"));
+            assert!(prompt.contains("someone in the story"));
+        }
+    }
+
+    #[test]
     fn only_the_newest_lines_are_sent_and_long_ones_are_cut() {
         let talk: Vec<Value> = (0..MOST_NEW + 5)
             .map(|n| json!({"heard": format!("line {n} {}", "x".repeat(2_000))}))

@@ -416,7 +416,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // of who a line was said to: `pai-call` says that.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "13e218cc805cd60919ec8f880c92304a30ac0004b8f4d29ff090922cdfa37de1",
+            "467a1236558c93b64a95d7df3a891b4bdfd38d1622f3c596c25d7e7056a8be74",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -642,7 +642,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "Environment=PAI_SKILL_SECRETS=on\n",
         "Environment=PAI_SKILL_SECRETS=on\n\
-         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
+         # Which accounts are linked, and a read in one, answered to pai-mind on the bus (docs/contract/0.191.md, 0.273.md).\n\
          # In the private room whoever asks is the owner, as in pai-voice.service.\n\
          Environment=PAI_PRIVATE_ROOM=on\n",
     ),
@@ -650,7 +650,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "ProtectSystem=strict\n",
         "ProtectSystem=strict\n\
-         # The bus, for services/linked alone.\n\
+         # The bus, for services/linked, services/read and services/offered.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
     // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.

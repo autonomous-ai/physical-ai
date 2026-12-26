@@ -33,10 +33,10 @@ pub const STALE_AFTER_MS: u64 = 15 * 60 * 1000;
 
 /// The codes a `prepare` is refused with, early, from what is known.
 pub const COMPUTER_OFFLINE: &str = "computer_offline";
-pub const ENGINE_MISSING: &str = "engine_missing";
-pub const ENGINE_NOT_SIGNED_IN: &str = "engine_not_signed_in";
+pub const AGENT_MISSING: &str = "agent_missing";
+pub const AGENT_NOT_SIGNED_IN: &str = "agent_not_signed_in";
 /// Every early refusal, so the service can look again at once after one.
-pub const EARLY_REFUSALS: [&str; 3] = [COMPUTER_OFFLINE, ENGINE_MISSING, ENGINE_NOT_SIGNED_IN];
+pub const EARLY_REFUSALS: [&str; 3] = [COMPUTER_OFFLINE, AGENT_MISSING, AGENT_NOT_SIGNED_IN];
 
 /// One value as read, and when (Unix ms).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,13 +191,13 @@ impl Computer {
         let known = self.engines.get(engine.argument())?;
         if known.not_found() {
             return Some((
-                ENGINE_MISSING,
+                AGENT_MISSING,
                 "That agent wasn't found on that computer; nothing was handed over.",
             ));
         }
         if known.signed_in.as_ref().is_some_and(|r| !r.value) {
             return Some((
-                ENGINE_NOT_SIGNED_IN,
+                AGENT_NOT_SIGNED_IN,
                 "That agent isn't signed in on that computer; nothing was handed over.",
             ));
         }
@@ -636,7 +636,7 @@ mod tests {
         assert_eq!(had.installed(EngineKind::Claude), Some(true));
         assert_eq!(
             had.refusal(EngineKind::Claude).map(|r| r.0),
-            Some(ENGINE_NOT_SIGNED_IN)
+            Some(AGENT_NOT_SIGNED_IN)
         );
         // The computer couldn't say: the no is forgotten, the yes kept.
         known.probed(&id, &[row("claude", None, None)], NOW + 1);
@@ -710,9 +710,9 @@ mod tests {
         let c = known.computer(&id, NOW).unwrap();
         assert_eq!(
             c.refusal(EngineKind::Claude).unwrap().0,
-            ENGINE_NOT_SIGNED_IN
+            AGENT_NOT_SIGNED_IN
         );
-        assert_eq!(c.refusal(EngineKind::Codex).unwrap().0, ENGINE_MISSING);
+        assert_eq!(c.refusal(EngineKind::Codex).unwrap().0, AGENT_MISSING);
         assert!(c.missing(EngineKind::Codex) && !c.missing(EngineKind::Opencode));
         assert!(
             !c.missing(EngineKind::Hermes),

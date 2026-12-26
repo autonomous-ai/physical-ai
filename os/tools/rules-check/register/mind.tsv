@@ -1,3 +1,4 @@
+mind/accounts.rs WITHIN	plumbing	the longest wait for one read of an account, past what pai-services takes itself; no answer waits for it
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
@@ -25,6 +26,8 @@ mind/lib.rs the model never stopped calling	plumbing	the journal's line for that
 mind/looked.rs They asked already, so you don't ask whether to.	plumbing	tells the model what it can't see at this turn: the person asked for the look-up and still waits, so no leave is missing (asked for in 11 of 100 where the answer was still missing, 26 Dec); whether it looks again is the model's own
 mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
 mind/model.rs CALL_OPENS	plumbing	the wire's own form: how a model's template opens a call, which the service failed to read as one; never a person's or the lamp's words
+mind/model.rs THERE_AFTER	plumbing	when HTTP/2 asks whether the connection is still there; a slow model answers the ping and is waited for as before
+mind/model.rs THERE_WITHIN	plumbing	how long the ping's answer may take before the connection is opened anew; it says nothing about the model or the person
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
 mind/owed.rs Words that tell only of another one, however like it, don't tell this one.	plumbing	what the question "have they had it?" asks; the model answers it, and a no tells it once more (near-alike ones taken for told: 43 of 85 without it and what else was due, 0 with both)
@@ -36,6 +39,7 @@ mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn aske
 mind/see.rs FRAME	plumbing	the pause before the eyes are asked again for a picture newer than the turn's end
 mind/see.rs LONGEST	signal	the size of the picture the talk's model is shown, the size counted to read a label; it decides nothing
 mind/see.rs WITHIN	plumbing	how long the eyes have to make a picture; past it the model is told the camera is away, and a camera that is shut answers at once
+mind/sounding.rs JOIN_US	plumbing	how long after the newest piece of the lamp's own sound nothing sounds any more
 mind/status.rs WITHIN	plumbing	how long an ask of another program waits, as every ask of an actor
 mind/typed.rs ANSWER_WITHIN	plumbing	The longest the command that types a line waits for the running mind to say it was taken.
 mind/typed.rs ASKED_WITHIN	plumbing	The longest the mind waits for the one line of whoever opened its socket.

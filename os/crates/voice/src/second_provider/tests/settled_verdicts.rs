@@ -1092,10 +1092,11 @@ async fn the_radios_words_after_the_question_are_not_the_askers() {
 const OVER_US: u64 = 7_000_000;
 
 /// 4 s of a radio, 2 s of somebody who asks the lamp over it, and the radio
-/// again; `alone` is what speech to text hears in their sound alone. How long
-/// after their last word the line ended, what the mind was asked, and the
-/// line's words. The radio's next line then ends as soon as the answer waits,
-/// unless somebody calls the lamp in it.
+/// again, twice: the second question is asked in a line that is the radio's
+/// already, and goes as the first. `alone` is what speech to text hears in
+/// their sound alone. How long after their last word the line ended, what the
+/// mind was asked, and the line's words. The radio's next line then ends as
+/// soon as the answer waits, unless somebody calls the lamp in it.
 async fn over_a_radio(request: u64, alone: [&str; 2]) -> (u64, Vec<(String, u64)>, String) {
     /// A sample is its voice's number, and a print tells how much of each it has.
     struct Made(VecDeque<(u64, Result<Vec<f32>, String>)>);
@@ -1110,11 +1111,18 @@ async fn over_a_radio(request: u64, alone: [&str; 2]) -> (u64, Vec<(String, u64)
         }
     }
     let _thread = thread_held();
-    let line = format!("radio-line-{request}");
-    crate::hearing::opened_as(request, &line);
+    // Asked over it, and asked again in the line that goes on as the radio's.
+    let asks = [request, request + 5];
+    let line = |of| format!("radio-line-{of}");
+    for of in asks {
+        crate::hearing::opened_as(of, &line(of));
+    }
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
+                Ok("the oil price fell hey lamp what time is it for a third day".to_owned()),
+                Ok(alone[0].to_owned()),
+                Ok(alone[1].to_owned()),
                 Ok("the oil price fell hey lamp what time is it for a third day".to_owned()),
                 Ok(alone[0].to_owned()),
                 Ok(alone[1].to_owned()),
@@ -1128,7 +1136,7 @@ async fn over_a_radio(request: u64, alone: [&str; 2]) -> (u64, Vec<(String, u64)
     let told: Arc<Mutex<Vec<(String, u64)>>> = Arc::default();
     let (so_far, mind) = (told.clone(), answers.clone());
     let mut engine = engine
-        .telling_words_so_far(Arc::new(move |_, words, until_us| {
+        .telling_words_so_far(Arc::new(move |of, words, until_us| {
             let until_us = until_us.expect("asked of a pause");
             so_far.lock().unwrap().push((words.to_owned(), until_us));
             let finished = if words.ends_with('?') {
@@ -1136,59 +1144,73 @@ async fn over_a_radio(request: u64, alone: [&str; 2]) -> (u64, Vec<(String, u64)
             } else {
                 Finished::No
             };
-            mind.take(judged(&line, until_us, finished));
+            mind.take(judged(&line(of), until_us, finished));
         }))
         .settling(Arc::new(Settled::default()))
         .judging_pauses(answers)
         .telling_the_asker_gone(Box::new(Made(VecDeque::new())));
-    engine.submit(start(request));
     let block_us =
         pai_audio::CAPTURE_SAMPLES as u64 * 1_000_000 / u64::from(pai_audio::CAPTURE_RATE);
-    let (from_us, called_us, over_us) = (1_000_000, 5_000_000, OVER_US);
-    let mut finished_at = None;
-    for sequence in 1..=1_400 {
-        let at_us = from_us + sequence * block_us;
-        let voice = if at_us > called_us && at_us <= over_us {
-            2
-        } else {
-            1
-        };
-        if at_us == called_us + 700_000 {
-            crate::asker_gone::name_began(called_us);
-        }
-        engine.submit(ProviderInput::Audio {
-            request,
-            privacy_generation: 1,
-            sequence,
-            read_completed_at_us: at_us,
-            samples: vec![voice; pai_audio::CAPTURE_SAMPLES],
-        });
-        tokio::time::sleep(Duration::from_micros(block_us)).await;
-        while let Ok(event) = tokio::time::timeout(Duration::ZERO, engine.next()).await {
-            assert!(
-                !matches!(event, ProviderOutput::PauseJudged { .. }),
-                "{event:?}"
-            );
-            if let ProviderOutput::AskerFinished { request: of } = event {
-                assert_eq!(of, request);
-                assert_eq!(finished_at.replace(at_us), None, "once");
+    let mut went = Vec::new();
+    for (round, request) in asks.into_iter().enumerate() {
+        engine.submit(start(request));
+        let from_us = 1_000_000 + round as u64 * 20_000_000;
+        let (called_us, over_us) = (from_us + 4_000_000, from_us + OVER_US - 1_000_000);
+        let mut finished_at = None;
+        for sequence in 1..=1_400 {
+            let at_us = from_us + sequence * block_us;
+            let voice = if at_us > called_us && at_us <= over_us {
+                2
+            } else {
+                1
+            };
+            if at_us == called_us + 700_000 {
+                crate::asker_gone::name_began(called_us);
+            }
+            engine.submit(ProviderInput::Audio {
+                request,
+                privacy_generation: 1,
+                sequence,
+                read_completed_at_us: at_us,
+                samples: vec![voice; pai_audio::CAPTURE_SAMPLES],
+            });
+            tokio::time::sleep(Duration::from_micros(block_us)).await;
+            while let Ok(event) = tokio::time::timeout(Duration::ZERO, engine.next()).await {
+                assert!(
+                    !matches!(event, ProviderOutput::PauseJudged { .. }),
+                    "{event:?}"
+                );
+                if let ProviderOutput::AskerFinished { request: of } = event {
+                    assert_eq!(of, request);
+                    assert_eq!(finished_at.replace(at_us), None, "once");
+                }
+            }
+            // The line's sound goes on for a moment, until it is ended.
+            if finished_at.is_some_and(|finished| at_us >= finished + 3 * block_us) {
+                break;
             }
         }
-        if finished_at.is_some() {
-            break;
+        let finished_at = finished_at.expect("the line ends");
+        // Over: their words are the line's, and speech to text is asked for no more.
+        engine.submit(end(request));
+        let whole = loop {
+            let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+                .await
+                .expect("the line's words");
+            if let ProviderOutput::Transcript { text, .. } = event {
+                break text;
+            }
+        };
+        went.push((
+            finished_at - over_us,
+            std::mem::take(&mut *told.lock().unwrap()),
+            whole,
+        ));
+        for (_, until_us) in &mut went[round].1 {
+            *until_us -= from_us - 1_000_000;
         }
     }
-    let finished_at = finished_at.expect("the line ends");
-    // Over: their words are the line's, and speech to text is asked for no more.
-    engine.submit(end(request));
-    let whole = loop {
-        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
-            .await
-            .expect("the line's words");
-        if let ProviderOutput::Transcript { text, .. } = event {
-            break text;
-        }
-    };
+    assert_eq!(went[0], went[1], "asked again over the same radio");
     // The radio talks on, and that is the next line; the one after is somebody
     // who calls the lamp in the middle of it.
     for (next, called) in [(request + 10, false), (request + 20, true)] {
@@ -1226,6 +1248,5 @@ async fn over_a_radio(request: u64, alone: [&str; 2]) -> (u64, Vec<(String, u64)
         assert_eq!(ended, !called, "a call in it: {called}");
         engine.submit(end(next));
     }
-    let told = told.lock().unwrap().clone();
-    (finished_at - over_us, told, whole)
+    went.swap_remove(0)
 }
