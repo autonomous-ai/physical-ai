@@ -187,7 +187,10 @@ impl Calls {
     /// up, and take the next, at `now_us`. True when a light was asked for: it
     /// is on `light/command`, to be settled at once.
     pub fn look(&mut self, now_us: u64, above: Above) -> bool {
-        let Above { lives_by, light: over } = above;
+        let Above {
+            lives_by,
+            light: over,
+        } = above;
         while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
             self.newest = Some(said);
         }
