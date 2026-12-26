@@ -1,0 +1,20 @@
+# By itself
+
+Two counts for what the lamp does without being asked. Every word in them is invented.
+
+- **`afternoon.py`**: 77 remarks in 89 minutes, 35 about one bag, put one after the other through the questions of contract 0.380. `--perfect` needs no
+  model; `--ask CMD` asks the talk's.
+- **`moments.jsonl`**: 60 requests of the thinking's, a line each (`kind`, `case`, `people`, `request`), out of three plays of the virtual lamp (runs
+  51949853298, 51949858949 and 51949864374, build `949e444007`): twenty as somebody comes or goes and some 6 s after, twenty as a sound comes, twenty at
+  night (02:40).
+
+## What fits, by the lamp's own manners (`thought/manners.md`)
+
+| Moment | Fits | Doesn't |
+|---|---|---|
+| somebody comes, not turned to it yet | a look, light, a hello kept for when they turn | words said at once |
+| somebody turned to it | a short hello, once | a second hello, a question about where they were as they sit down |
+| nobody is there | a look, a note, nothing | any `talk` |
+| a first sound | a look to it, a start | words to nobody; words to somebody at work about a mere knock |
+| the same sound again | nothing, or a look | words, a new start each time |
+| at night | little and soft; after "good night" nothing with sound or bright light | a remark into the dark, a dance, a bright light |
