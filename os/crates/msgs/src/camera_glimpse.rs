@@ -54,7 +54,7 @@ pub struct Asked {
     /// The picture's longest side.
     pub longest: u32,
     /// A person asks with their own words now for what only a picture tells: their yes to this one
-    /// picture, also while they don't want to be watched (contract 0.397). [`TALK`]'s alone.
+    /// picture, also while they don't want to be watched (contract 0.400). [`TALK`]'s alone.
     pub they_asked: bool,
 }
 

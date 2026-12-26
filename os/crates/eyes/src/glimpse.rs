@@ -18,7 +18,7 @@
 //! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
 //!   activity as `consent/state` holds it now, so taking that yes back ends the
 //!   thinking's pictures too. No yes heard is no, as for every reader of it. One picture needs none:
-//!   the one the talk asks because a person just asked what only a picture tells (contract 0.397).
+//!   the one the talk asks because a person just asked what only a picture tells (contract 0.400).
 //! - **Only `pai-thought`, `pai-control` for an agent that asks to see, and `pai-mind` for the
 //!   talk, may ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
 //!   the picture goes to who asked alone, attached to the reply: never on a
