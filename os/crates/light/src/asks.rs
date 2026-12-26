@@ -615,6 +615,7 @@ mod tests {
     enum Then {
         Nothing,
         OwnLight(u64),
+        OwnWhileThere(u64),
         /// A stop, when a person asked for the light, if one did, and whose it is.
         Stop(StopBy, u64, Option<u64>, &'static str),
         /// For whoever is there, or while nobody is, and who is there at each second by the world, which may say
@@ -716,7 +717,7 @@ mod tests {
             },
             until: match then {
                 Then::Until(until, _) => Some(until),
-                Then::StopWhileThere(..) => Some(Until::Nobody),
+                Then::StopWhileThere(..) | Then::OwnWhileThere(_) => Some(Until::Nobody),
                 Then::OwnUnseen(..) => Some(Until::Someone),
                 _ => None,
             },
@@ -725,7 +726,7 @@ mod tests {
             let says = match then {
                 Then::Until(_, says) => says(at),
                 Then::OwnUnseen(..) => Some(unseen(false, false)),
-                Then::StopWhileThere(..) => Some(IN_VIEW),
+                Then::StopWhileThere(..) | Then::OwnWhileThere(_) => Some(IN_VIEW),
                 _ => None,
             };
             if let Some(here) = says {
@@ -746,7 +747,9 @@ mod tests {
                 ring.publish_json(at * S, &reached).unwrap();
             }
             match then {
-                Then::OwnLight(own_s) | Then::OwnUnseen(own_s) if own_s == at => {
+                Then::OwnLight(own_s) | Then::OwnUnseen(own_s) | Then::OwnWhileThere(own_s)
+                    if own_s == at =>
+                {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
@@ -769,7 +772,7 @@ mod tests {
             // The light they live by, for as long as the ring shows it, and only one that stays while they do.
             let stays = matches!(
                 then,
-                Then::Until(Until::Nobody, _) | Then::StopWhileThere(..)
+                Then::Until(Until::Nobody, _) | Then::StopWhileThere(..) | Then::OwnWhileThere(_)
             );
             let lives_by = (shows && stays && at >= shown_s).then(|| light.clone());
             assert_eq!(asks.lives_by(at * S), lives_by, "{name} at {at}");
@@ -976,6 +979,15 @@ mod tests {
             (end.outcome, end.by.as_deref()),
             (Went::Cut, Some("person"))
         );
+    }
+
+    // main.rs calls lives_by before the next Asks::look. At the
+    // end of this one the app's own pink 2 has replaced blue 3.
+    #[test]
+    fn the_next_step_after_an_override_uses_the_persons_own_light() {
+        let (last, ends) = a_while("step-own", 70, 2, Then::OwnWhileThere(10));
+        assert_eq!(last, 9);
+        assert_eq!(ends[0].outcome, Went::Cut);
     }
 
     /// A person's stop, said or pressed, ends a light of the lamp's own and a skill's. It
