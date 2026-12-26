@@ -741,6 +741,10 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 already`, `they spoke first`, `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
+**Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean
+they might harm themselves. Your body keeps still beside them.` Told with each moment as long as `pai-mind`'s care hold holds, and the
+rows of such a step have no words (`withheld`: `care`).
+
 ## `thought/step`
 
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per

@@ -1473,6 +1473,9 @@ impl Act {
                 .as_ref()
                 .filter(|(at, _)| fresh(*at))
                 .and_then(|(_, ask)| ask.clone()),
+            in_need: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
+                .and(self.world_seen.as_ref())
+                .is_some_and(|world| world["signals"]["in_need_us"].is_u64()),
         }
     }
 

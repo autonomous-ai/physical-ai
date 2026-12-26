@@ -127,6 +127,10 @@ pub fn failed_wait(failures: u32) -> Duration {
 /// it is told in the first step, even when it came just before the rule said so.
 pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 
+/// What the thinking is told, after how long ago, while somebody is in need ([`View::in_need_us`]).
+const IN_NEED: &str = "they said words that may mean they might harm themselves. Your body keeps \
+still beside them.";
+
 /// The line of a person's its voice is answering, and how far the answer is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Talk {
@@ -352,6 +356,8 @@ pub struct View {
     pub voice: Option<(u64, Vec<String>)>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
+    /// Somebody here is in need, since when (`signals.in_need_us`, contract 0.339).
+    pub in_need_us: Option<u64>,
     /// What its voice looks up for somebody and has yet to tell them (`signals.looking`, contract 0.315).
     pub owes: Vec<Owed>,
     /// The timers and reminders its voice keeps, in words ([`timers_told`]).
@@ -422,6 +428,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         works: None,
         voice: None,
         talk: Talk::of(state),
+        in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
         timers: String::new(),
         time: String::new(),
@@ -2013,6 +2020,10 @@ impl Stream {
         }
         text.push_str(&view.now.words(now_us));
         text.push_str(&self.under_way(view, now_us));
+        if let Some(said_us) = view.in_need_us {
+            let ago = ago(now_us.saturating_sub(said_us));
+            text.push_str(&format!("Somebody is in need: {ago} {IN_NEED}\n"));
+        }
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
         }
@@ -2338,6 +2349,7 @@ impl Stream {
         // The talk's words are told too, and may come here before the line itself does.
         let talk = view.talk.as_ref().and_then(|talk| talk.withheld);
         let care = fresh.care
+            || view.in_need_us.is_some()
             || (view.owes.iter().cloned().chain(Owed::of_the_agent(view))).any(|owed| owed.care);
         if let Some(why) = care.then_some(Withheld::Care).or(talk) {
             self.withheld = Some(why);

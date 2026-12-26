@@ -1655,6 +1655,14 @@ pub struct BusDecisions {
     talk: Mutex<Publisher>,
 }
 
+/// The last `talk/state` a mind before this one said, however old: the bus is empty when the lamp
+/// starts. Read before [`BusDecisions::new`], whose mind says its own over it.
+pub fn talk_before(bus: &Bus) -> Option<pai_msgs::TalkState> {
+    let message = bus.latest(pai_msgs::TalkState::TOPIC).ok()??;
+    let talk = message.parse::<pai_msgs::TalkState>().ok()?;
+    talk.check().is_ok().then_some(talk)
+}
+
 impl BusDecisions {
     pub fn new(bus: &Bus) -> io::Result<Self> {
         let declaration = pai_msgs::MindDecision::declaration();

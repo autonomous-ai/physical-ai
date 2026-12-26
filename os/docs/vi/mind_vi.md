@@ -401,6 +401,10 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
 - **Thế giới được cho biết** (0.315): `looking` của `talk/state` có câu đó và từ khi nào, từ lúc gọi cho đến khi điều tìm được đã được
   kể hoặc đã bỏ. "Để mình xem" là một câu trả lời đã xong, nên nếu không có điều này, dòng suy nghĩ tưởng câu hỏi là việc của nó.
+- **Mind khởi động lại giữa chừng** (`Mind::take_up`): lượt tra mất theo mind đã bắt đầu nó, còn "để mình xem" vẫn là một lời
+  hứa. Vì vậy mind mới đọc `talk/state` cuối cùng để biết đang tra cho câu nào, và người đã hỏi nghe
+  `pai_msgs::TURN_LOST`, theo đúng các quy tắc trong danh sách này. Câu hỏi không được giữ lại nên nó không thể tự tra lại. Câu mà
+  câu trả lời còn dang dở là việc của `pai-act` ([act.md](../act.md#with-no-mind)).
 - **Sau những câu trả lời đi trước nó:** câu "để mình xem", và mọi câu trả lời đã biết về lượt tra, phải nói
   xong rồi mới kể kết quả, kể cả khi web nhanh hơn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.

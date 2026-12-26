@@ -1710,6 +1710,9 @@ impl Mind {
         if let Ok(mut talk) = self.talk.lock() {
             let state = &mut *talk;
             change(state);
+            if !self.place.holds(std::time::Instant::now()) {
+                state.in_need_us = None;
+            }
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
