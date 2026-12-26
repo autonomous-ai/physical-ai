@@ -91,6 +91,8 @@ pub struct World {
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
     known_faces: Vec<known::KnownFace>,
+    /// The face from a photo in view whose person is still to be asked about it, by its passing id.
+    photo_face: Option<String>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -174,6 +176,12 @@ impl World {
             self.grown.knows(&one.face, &one.person);
         }
         self.known_faces = known;
+    }
+
+    /// The face in view that somebody added from a photo, while its person has not been asked
+    /// about it: its passing id, as the eyes say ([`known`]).
+    pub fn photo_face(&mut self, face: Option<String>) {
+        self.photo_face = face;
     }
 
     /// Nobody at the lamp for a while clears who was talking to whom.

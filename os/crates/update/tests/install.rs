@@ -3825,9 +3825,8 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
 
 /// A face from the app's photo is on in the product (#5750): pai-cloud
 /// sends the app's photo to the eyes in parts on the bus's eyes/photo
-/// (#10152), the eyes take its face, and the voice asks its person once at
-/// the lamp. Each needs
-/// the others, so all three are pinned together; the eyes' speaker id
+/// (#10152), the eyes take its face, and `pai-mind` asks its person once at
+/// the lamp (contract 0.291), with no switch of its own. The eyes' speaker id
 /// (`PAI_PHOTO_SPEAKER`) stays off until the voice's yes carries one.
 #[test]
 fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
@@ -3857,7 +3856,7 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
         "pai-cloud.service names the old photo folder"
     );
     let voice = section(unit("pai-voice.service"), "Service");
-    assert!(voice.contains(&"Environment=PAI_PHOTO_FACES=on"));
+    assert!(!voice.iter().any(|line| line.contains("PAI_PHOTO_FACES")));
     // Set: the voice is given eyes, asked on its bus (#10152). It names the
     // service, no path: the eyes bind no who socket.
     assert!(voice.contains(&"Environment=PAI_EYES_WHO_SOCKET=eyes/who"));

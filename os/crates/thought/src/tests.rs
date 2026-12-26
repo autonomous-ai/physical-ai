@@ -503,9 +503,9 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     // Which passing ids a face has had, and whose it is, are for programs, not for the model
     // (contracts 0.139 and 0.159).
     let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"],
-        "person": "p-0123456789abcdef", "near": true, "away_s": 3_600}]});
+        "person": "p-0123456789abcdef", "near": true, "away_s": 3_600, "photo": true}]});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
-    // How long they had been away is told in words (0.245).
+    // How long they had been away (0.245), and that their face came from a photo, is told in words.
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
 }
 

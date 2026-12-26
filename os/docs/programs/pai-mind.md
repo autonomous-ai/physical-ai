@@ -100,7 +100,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/ask` | `pai-act` |
 | `actions/call` | `pai-actions` |
 | `camera/glimpse` | `pai-eyes` |
-| `eyes/who` (not yet) | `pai-eyes` |
+| `eyes/who` | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |

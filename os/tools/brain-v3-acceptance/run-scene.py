@@ -132,6 +132,8 @@ THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
              "--thought-script", os.path.join(SCENE_FILES, "come-back.thought.json"))
+PHOTO_QUESTION = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
+                         "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
 MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
 MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
@@ -237,6 +239,7 @@ SCENES = {
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
+    "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "mind-arrives": dict(file="mind-arrives.scene", at="10:00", speed=1,
                          run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_ARRIVES_THOUGHT)),
     "mind-bang": dict(file="mind-bang.scene", at="10:00", speed=1,

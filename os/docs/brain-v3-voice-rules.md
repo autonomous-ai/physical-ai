@@ -175,7 +175,6 @@ What the lamp says unasked, and when. `pai-choice` decides this now.
 | `offer_quiet_one_again` | `coordinator.rs:15753` | **Gone (24 Dec):** the mind has a due one said ([0.177](contract/0.177.md)). A reminder left quiet was offered again when someone came | Choice | — | — |
 | say gate (`skill_sound_now`, `Talk`, `take_asked`) | `coordinator.rs:12961` | A skill's say goes only at rest, after talk plus 60 s, and only asked ones in the care hold | Choice. `quoted_refused` (`:16945`) is dropped with `pai-addons` (decision 5) | — | `PAI_SAY=on`, `PAI_SKILL_SAY_WAITS=on` |
 | `told_who`, `told_hello` | `coordinator.rs:13047` | Welcome back is told who is there and the part of the day | Mind | — | `PAI_SAY=on` |
-| photo face ask | `coordinator.rs:13866` | A face added from a photo is asked about once, while it is quiet | Choice (its yes stays R12) | 130 | `PAI_PHOTO_FACES=on` |
 | computer's turn (`control_turns`) | `coordinator.rs:13188` | A computer's turn is refused while a person talks or the lamp's words wait | Contract: priority, a person's over the rest (lines 58, 61) | — | — |
 | setup walk (`sentence_window`, `step_call`, `sleep_not_now`, `tell_walk`) | `coordinator.rs:5967`, `:5873`, `:18165`, `:18119` | The first-run walk's own lines, its practice call, and "not now" to sleep | Mind | 102 | `PAI_ONBOARDING=on` |
 | `look_note::SEARCH_LOOKS_AT_MOST`, `body_pushed` | `coordinator/look_note.rs:11`, `coordinator.rs:7716` | A skill's search takes at most 8 looks, and a push ends it | Dropped: `pai-skills` keeps its own bound | — | — |
@@ -224,7 +223,6 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 | `keep_claim_of` | `remember.rs:1806` | A reply claiming a keep or face save with no call is held, then a fixed "not kept" line | Mind | 44, 80 | always |
 | `seen_yes::stop_instead` | `seen_yes.rs:943` | A call turning off remarks is redone as a stop of the noticing when the line names the looking | Mind | 35 | `PAI_NOTICING_BY_DEFAULT=on` |
 | `seen_yes::run_in` | `seen_yes.rs:1106` | Desk noticing turns on from anyone's spoken ask, and off from anyone's stop or any forget | Contract: consent, as today (line 156) | — | `PAI_NOTICING_BY_DEFAULT=on` |
-| `photo_faces::turn` | `photo_faces.rs:114` | A face from a photo is asked about once, in a fixed line | Choice for the ask; the yes kept: R12 (`pai-eyes`) | — | `PAI_PHOTO_FACES=on` |
 | `offers_a_keep` | `remember.rs:1983` | An offer to keep said beside a keep is cut | Dropped: it erased the rest of a useful answer | 45 | always |
 | `yes_alone` | `remember/heard.rs:362` | A bare second "yes" after a keep is told "already done" | Dropped: the mind has the talk | 53 | `PAI_MEMORY_DONE_YES_AGAIN=on` |
 | `forget_may_run` | `remember.rs:442` | A forget runs only on a spoken line that asks to forget; an unasked one waits for a known person's yes | Kept: R12 (`pai-memory`) | 145 | always |

@@ -60,6 +60,10 @@ pub struct WorldPerson {
     /// only of one the eyes know, who was here before since `pai-world` began. None is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away_s: Option<u32>,
+    /// Somebody added their face from a photo, and they have not been asked yet whether it may be
+    /// kept. Never the name it was added under. It stays on the lamp, and no skill is given it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub photo: bool,
 }
 
 /// One face, for as long as the eyes hold it: by their word alone, never by a guess.
@@ -565,6 +569,8 @@ impl WorldView {
     pub const PERSON: &str = "people.person";
     /// Whose very face each one's is (contract 0.270).
     pub const FACE: &str = "people.face";
+    /// Whose face somebody added from a photo, and is still to be asked about ([`WorldPerson::photo`]).
+    pub const PHOTO: &str = "people.photo";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
@@ -586,6 +592,7 @@ impl WorldView {
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
+            Self::PHOTO,
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,

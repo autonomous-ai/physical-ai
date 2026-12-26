@@ -22,7 +22,7 @@
 //! any part changes or is renewed, and at least every
 //! [`pai_msgs::known::SUBSCRIBE_HEARTBEAT`]. The who socket's subscription
 //! (`{"known_subscribe":true}`) went with that socket (#10152).
-use pai_msgs::known::{FRESH, KnownAnswer, KnownFace, KnownUnsure, SUBSCRIBE_HEARTBEAT};
+use pai_msgs::known::{FRESH, KnownAnswer, KnownFace, KnownUnsure, PhotoFace, SUBSCRIBE_HEARTBEAT};
 use std::time::Instant;
 
 /// Whose a wait is, as the caller check named it
@@ -99,6 +99,9 @@ pub struct KnownNow {
     /// when they were matched ([`crate::others`], [`Self::keep_others`]).
     others: Vec<(String, String)>,
     others_at: Option<Instant>,
+    /// The passing id of the face at the lamp that came from a photo and is still to be asked
+    /// about, and when it was matched ([`Self::keep_photo`]).
+    photo: Option<(String, Instant)>,
     /// The names of those who said yes to being named (the old `tellable`).
     tellable: Vec<String>,
     /// Each change of `tellable` counted (the old file's modified time).
@@ -217,6 +220,16 @@ impl KnownNow {
         }
     }
 
+    /// The face from a photo at the lamp whose person has not been asked yet, as matched at `at`;
+    /// or none. Counted as [`Self::keep_others`] is.
+    pub fn keep_photo(&mut self, face: Option<&str>, at: Instant) {
+        let same = self.photo.as_ref().map(|(face, _)| face.as_str()) == face;
+        self.photo = face.map(|face| (face.to_owned(), at));
+        if !same {
+            self.touched();
+        }
+    }
+
     /// The names of those who said yes to being named, as they are now;
     /// counted only when they change (#4493).
     pub fn keep_tellable(&mut self, names: &[String]) {
@@ -289,6 +302,10 @@ impl KnownNow {
                     age_ms: age_ms(at),
                 })
                 .collect(),
+            photo: self.photo.as_ref().map(|(face, at)| PhotoFace {
+                face: face.clone(),
+                age_ms: age_ms(*at),
+            }),
             age_ms: self.record.as_ref().map(|record| age_ms(record.at)),
             changed_us: self.changed_us,
             names_rev: self.names_rev,
@@ -737,6 +754,34 @@ mod tests {
         known.keep_others(Vec::new(), now);
         assert_eq!(known.revision(), revision + 3);
         assert!(known.answer(now).faces.is_empty());
+    }
+
+    /// A face from a photo still to be asked about is told to pai-world by its passing id, with no
+    /// name and nobody known; the skills hear nothing of it. Only another face than before wakes a
+    /// wait.
+    #[test]
+    fn a_face_from_a_photo_is_told_to_the_world_alone_until_it_was_asked_about() {
+        let mut known = KnownNow::default();
+        let start = Instant::now();
+        known.keep(None, None, None);
+        let revision = known.revision();
+        known.keep_photo(Some("f4"), start);
+        let later = start + Duration::from_secs(2);
+        known.keep_photo(Some("f4"), later);
+        assert_eq!(known.revision(), revision + 1, "matched again");
+        let world = Of::World.told(known.answer(later + Duration::from_millis(300)));
+        let photo = PhotoFace {
+            face: "f4".into(),
+            age_ms: 300,
+        };
+        assert_eq!(
+            (world.photo, world.name, world.id),
+            (Some(photo), None, None)
+        );
+        assert_eq!(Of::Skills.told(known.answer(later)).photo, None);
+        known.keep_photo(None, later);
+        assert_eq!(known.revision(), revision + 2);
+        assert_eq!(Of::World.told(known.answer(later)).photo, None);
     }
 
     /// A renewal is sent (its age is new) but is no change of who is known:

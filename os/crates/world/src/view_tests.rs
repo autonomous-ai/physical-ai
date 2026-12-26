@@ -2192,6 +2192,35 @@ fn a_guess_does_not_cost_somebody_their_number_when_the_list_is_full() {
     assert!(people[0].here_s > 100, "{}", people[0].here_s);
 }
 
+/// Somebody whose face came from a photo is said so by their own face, whichever of its passing ids
+/// the eyes name, until the eyes say they were asked: nobody else is, and nobody is known by it.
+#[test]
+fn a_face_from_a_photo_is_said_of_its_own_person_until_they_were_asked() {
+    let mut run = Replay::new();
+    let (left, right) = (
+        |id: &str| face_json(id, 0.2, true, None),
+        face_json("f2", 0.3, true, None),
+    );
+    desk_second(&mut run, T0, 60, &[]);
+    seen_here(&mut run, T0 + S, &[left("f1"), right.clone()]);
+    run.world.photo_face(Some("f1".into()));
+    let said = |run: &mut Replay, at: u64| -> Vec<(String, bool, Option<String>)> {
+        let people = run.world.view(at, false).people.into_iter();
+        let mut said: Vec<_> = people
+            .map(|one| (one.track, one.photo, one.person))
+            .collect();
+        said.sort();
+        said
+    };
+    let one = |track: &str, photo: bool| (track.to_owned(), photo, None);
+    assert_eq!(said(&mut run, T0 + S), [one("f1", true), one("f2", false)]);
+    // One the eyes named that is in view no more is nobody's.
+    run.world.photo_face(Some("f9".into()));
+    assert_eq!(said(&mut run, T0 + S), [one("f1", false), one("f2", false)]);
+    run.world.photo_face(None);
+    assert_eq!(said(&mut run, T0 + S), [one("f1", false), one("f2", false)]);
+}
+
 /// A print never makes two people one: not while the one it names is in view, and not once the eyes
 /// know the face by name. An id nobody has is nobody's.
 #[test]

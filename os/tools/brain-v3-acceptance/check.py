@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns")
+SCENES += ("come-back", "made-returns", "photo-question")
 SCENES += ("memory-put-right", "words-of-harm")
 SCENES += ("asked-from-then-on",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -4670,6 +4670,28 @@ def scene_come_back(messages, report, args, requests):
     report.check(strange == len(beside), "stranger-is-nobody", f"{strange} of {len(beside)} request(s) say the other is not known")
     hello = [m for m in lines_of_its_own(messages) if m.at_us >= back]
     report.check(len(hello) == 1, "one-hello", f"{len(hello)} line(s) said after they came back")
+
+
+def scene_photo_question(messages, report, args, requests):
+    """Somebody whose face came from a photo is at the lamp (contract 0.291): the thinking is told it, without the name, until the lamp
+    asked them; it is asked once; and on their yes the lamp knows them."""
+    told = lambda r: any("added their face to you from a photo" in t for t in texts(r, newest=True))
+    asks = [r for r in args.thought_requests or [] if told(r)]
+    if not need(report, asks, "told", "a request of the thinking that has the face from a photo"):
+        return
+    named = [r for r in asks if any("Lan" in t for t in texts(r, newest=True))]
+    report.check(not named, "told-without-the-name", f"{len(named)} of {len(asks)} request(s) that tell it have the name")
+    said = lines_of_its_own(messages)
+    if not report.check(len(said) == 1, "asked-once", f"{len(said)} line(s) of its own said"):
+        return
+    late = [r for r in asks if request_us(r) > said[0].at_us + 1_500_000]
+    report.check(not late, "not-told-again", f"{len(late)} request(s) still tell it 1.5 s after the question")
+    kept = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "keep_photo_face"]
+    did = [m for m in kept if m.payload.get("outcome") == "did"]
+    report.check(len(kept) == len(did) == 1, "kept-on-their-yes", f"keep_photo_face ended {[m.payload.get('outcome') for m in kept]}")
+    knew = events(messages, "known")
+    report.check(len(knew) == 1 and bool(did) and knew[0].at_us > said[0].at_us, "known-after-their-yes",
+                 f"`world/events` known told {len(knew)} time(s)")
 
 
 def scene_mind_bang(messages, report, args, requests):

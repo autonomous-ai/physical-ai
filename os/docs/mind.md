@@ -236,6 +236,8 @@ library, and goes as `kind: act` too.
 
 **The sign-in the stream asks about** (contract 0.235). A `talk` whose `what` is `sign_in` is the question whether a person's computer may sign in as the account they approved there. The mind asks `pai-act` for that account only as it is about to word it, since the time for their yes counts from then. With none waiting, or none read in time, it says nothing (`not_offered`). Its decision and its rows are marked `withheld: sign_in`.
 
+**The question about a face from a photo** (contract 0.291). A `talk` whose `what` is `photo_face` asks the person at the lamp whether it may remember them, as somebody added their face from a photo. The mind asks the eyes for the name it was added under (`eyes/who`, `photo_here`) only as it is about to word it. With no such face there, one asked already, or no answer in time, it says nothing (`not_offered`). As the voice takes its first words it tells the eyes (`photo_asked`): from then on they take the yes or no that `keep_photo_face` brings.
+
 **Work the stream offers** (contract 0.109). A `talk` with a `task` is an offer of work for the lamp's agent. The model is told to say in a few words what the work is and ask. Nothing is started, and nothing waits: the person's yes is a line of theirs, which the talk answers by handing the work over (`start_agent_task`), knowing what it asked from the lines before. On a lamp with no agent the talk is said without its offer; one that is nothing but the offer (`MindTalk::OFFER_TASK`) and answers nobody stays unsaid (`quiet: not_offered`).
 
 It never takes an **owed** impulse: a reminder's words stay with its skill and never travel on the

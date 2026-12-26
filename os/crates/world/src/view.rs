@@ -1223,6 +1223,13 @@ impl World {
             .map(|known| known.person.clone())
     }
 
+    /// Whether `face` is the one from a photo that is still to be asked about.
+    fn photo_to_ask(&self, face: &str) -> bool {
+        let whose = |id: &str| self.grown.kept(id).map(|kept| &kept.face);
+        (self.photo_face.as_deref())
+            .is_some_and(|one| whose(one).is_some() && whose(one) == whose(face))
+    }
+
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
         self.grown.happened.judged(verdict);
@@ -1613,6 +1620,7 @@ impl World {
                     // the eyes' read of it stays on the lamp (#10529).
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
+                    photo: self.photo_to_ask(&face.id),
                 }
             })
             .collect()

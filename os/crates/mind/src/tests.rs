@@ -6091,6 +6091,71 @@ async fn the_lamp_asks_by_itself_whether_to_sign_in() {
     assert!(!unsaid.said && model.asked().len() == 2);
 }
 
+/// A talk that is the question about a face from a photo has the name read from the eyes as it is
+/// worded, and the eyes are told once it is being said: from then on they take a yes or no. With no
+/// such face at the lamp, one asked already, or eyes that don't answer, nothing is said and nobody
+/// is marked asked.
+#[tokio::test]
+async fn the_lamp_asks_by_itself_whether_it_may_keep_a_face_from_a_photo() {
+    let asked: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": pai_msgs::MindTalk::PHOTO_FACE}))
+            .unwrap();
+    let by = || std::time::Instant::now() + Duration::from_secs(3);
+    let here = |name: Value, asked: Value| Ok(json!({"photo_here": name, "asked": asked}));
+    for (eyes, said) in [
+        (here(json!("Lan"), json!(false)), true),
+        (here(json!("Lan"), json!(true)), false),
+        (here(Value::Null, Value::Null), false),
+        (Ok(json!({"error": "photos_off"})), false),
+        (Err("no_answer".to_owned()), false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Shall I remember you?"])]);
+        let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, eyes.clone()));
+        let (senses, kept) = (Arc::new(Aware(None)), Arc::new(Kept::default()));
+        let mind = Mind::new(model.clone(), senses, kept, stage.clone());
+        let decision = mind.talk_by(mind.talk_of(&asked), by(), |_| {}).await;
+        assert_eq!(decision.said, said, "{eyes:?}: {decision:?}");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while said && stage.asked().len() < 2 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the eyes were never told"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let of_eyes: Vec<Value> = stage.asked().into_iter().map(|(_, _, body)| body).collect();
+        if !said {
+            assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
+            assert_eq!(of_eyes, [json!({"photo_here": true})]);
+            assert!(model.asked().is_empty());
+            continue;
+        }
+        assert_eq!(
+            of_eyes,
+            [json!({"photo_here": true}), json!({"photo_asked": "Lan"})]
+        );
+        let words = &model.asked()[0].words;
+        assert!(words.contains("from a photo, as Lan"), "{words}");
+        assert!(
+            words.contains("Whether they are Lan, only the photo says so far"),
+            "{words}"
+        );
+        assert!(!words.contains("photo_face"), "{words}");
+    }
+    // The voice takes none of its words: they were not asked.
+    let refusing = Stage {
+        voice_refuses: Some("busy"),
+        ..Stage::default()
+    };
+    let stage = Arc::new(refusing.answering(acts::EYES_WHO, here(json!("Lan"), json!(false))));
+    let model = Scripted::new(vec![Turn::says(&["Shall I remember you?"])]);
+    let (senses, kept) = (Arc::new(Aware(None)), Arc::new(Kept::default()));
+    let mind = Mind::new(model, senses, kept, stage.clone());
+    let decision = mind.talk_by(mind.talk_of(&asked), by(), |_| {}).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!decision.said && stage.asked().len() == 1, "{decision:?}");
+}
+
 /// The work going is told with the next line only once the lamp really asked which, and never after
 /// a forget. Its words are for who asked for it: another's line, or one nobody can place, hears
 /// that it is somebody's.
@@ -6800,7 +6865,7 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
     // Whose a face is, and how long they had been away before (0.245), is for the programs and the
     // thinking.
     let world = json!({"people": [{"track": "f1", "ids": ["f1"], "near": true,
-        "person": "p-0123456789abcdef", "away_s": 3_600}]});
+        "person": "p-0123456789abcdef", "away_s": 3_600, "photo": true}]});
     assert_eq!(
         told_world(&world),
         json!({"people": [{"track": "f1", "near": true}]})

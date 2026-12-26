@@ -1203,6 +1203,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 } else {
                     eprintln!("pai-eyes: a face from a photo was confirmed by its person");
                     who.photo_here = None;
+                    who.known_now.keep_photo(None, Instant::now());
                     who.photo_seen.retain(|(seen, _)| seen != name);
                 }
                 kept_reply(kept, who.counting.counted(), who.people.names().len())
@@ -2327,6 +2328,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             Some(unconfirmed) => {
                                 let asked = unconfirmed.asked(&name).unwrap_or(false);
                                 if asked {
+                                    who.known_now.keep_photo(None, Instant::now());
                                     // The meeting counts from the asking.
                                     who.photo_seen.retain(|(seen, _)| seen != &name);
                                     who.photo_seen.push((name, pai_ipc::monotonic_us()));
@@ -2364,6 +2366,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         "pai-eyes: a face from a photo was let go: its person said no"
                                     );
                                     who.photo_here = None;
+                                    who.known_now.keep_photo(None, Instant::now());
                                     who.photo_seen.retain(|(seen, _)| seen != &name);
                                 }
                                 serde_json::json!({"let_go": gone})
@@ -2515,6 +2518,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // Nobody else is known while it cannot see either.
             if let Some(who) = who.as_mut() {
                 who.known_now.keep_others(Vec::new(), Instant::now());
+                who.known_now.keep_photo(None, Instant::now());
             }
             // With the hold on (`PAI_FACE_KNOWN_HOLD`),
             // the camera closed lets the one known go at once: nothing is
@@ -3686,6 +3690,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         if let Some(gap) = &printed.gap {
                                             eprintln!("{gap}");
                                         }
+                                        // One still to be asked about is said to
+                                        // pai-world, by its passing id alone.
+                                        let asked = |name: &str| {
+                                            who.unconfirmed
+                                                .as_ref()
+                                                .is_none_or(|unconfirmed| unconfirmed.was_asked(name))
+                                        };
+                                        let to_ask = (printed.matched.as_deref())
+                                            .is_some_and(|name| !asked(name));
+                                        who.known_now.keep_photo(
+                                            near_id.as_deref().filter(|_| to_ask),
+                                            checked,
+                                        );
                                         if let Some(name) = printed.matched
                                             && let Some(unconfirmed) = who.unconfirmed.as_mut()
                                             && let Some(print) = print.as_ref()
@@ -3735,6 +3752,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     }
                                     pai_eyes::identity::Decision::Cleared => {
                                         who.known_now.keep(None, None, None);
+                                        who.known_now.keep_photo(None, checked);
                                         if who.counting.counted()
                                             && let Some(bus) = bus_out.as_mut()
                                         {

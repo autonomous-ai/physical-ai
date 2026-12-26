@@ -57,6 +57,14 @@ fn line(
         let away = for_how_long(u64::from(away) * 1_000_000);
         text.push_str(&format!(" Before that you had not seen them for {away}."));
     }
+    if one.photo {
+        text.push_str(&format!(
+            " Somebody added their face to you from a photo, and they haven't been asked whether you may \
+             remember them. The action \"talk: {}\" asks them, with the name it was added under filled \
+             in as you say it.",
+            pai_msgs::MindTalk::PHOTO_FACE
+        ));
+    }
     let Some(of) = of.filter(|_| alone) else {
         return text;
     };
@@ -147,5 +155,17 @@ mod tests {
             ]
         );
         assert!(told(&json!({}), None, |_| None).is_empty());
+    }
+
+    /// Somebody whose face came from a photo is told as nobody it knows, with how they are asked,
+    /// until they were.
+    #[test]
+    fn a_face_from_a_photo_is_told_with_the_talk_that_asks_about_it() {
+        let mut came = person("f1", None, 4, None);
+        came["photo"] = json!(true);
+        let told = all(json!([came, person("f2", None, 60, None)]), false);
+        assert!(told[0].starts_with("In view (f1): somebody; who it is isn't known just now, for 4 s. Somebody added their face"), "{told:?}");
+        assert!(told[0].contains("\"talk: photo_face\""), "{told:?}");
+        assert!(!told[1].contains("photo"), "{told:?}");
     }
 }

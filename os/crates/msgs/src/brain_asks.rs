@@ -277,6 +277,10 @@ impl MindTalk {
     /// owner approved (0.235): the mind asks for the account as it words it, and with none waiting
     /// it isn't said.
     pub const SIGN_IN: &str = "sign_in";
+    /// The `what` of a talk that is the question whether the lamp may keep the face somebody added of
+    /// them from a photo: the mind asks the eyes for the name it was added under as it words it, and
+    /// with no such face at the lamp it isn't said.
+    pub const PHOTO_FACE: &str = "photo_face";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;

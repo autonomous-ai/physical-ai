@@ -13573,6 +13573,7 @@ mod tests {
             "people.person",
             "people.face",
             "people.face.n",
+            "people.photo",
         ] {
             assert!(reads("world/state", path), "{path}");
         }

@@ -208,6 +208,12 @@ pub const MEMORY_FORGET: Service = Service {
     stem: "pai_msgs/Forget",
     private: true,
 };
+/// The eyes: the name a face from a photo was added under, and that its person was asked about it.
+pub const EYES_WHO: Service = Service {
+    name: pai_msgs::known::WHO_SERVICE,
+    stem: pai_msgs::known::WHO_TYPE,
+    private: true,
+};
 pub const GATE_ASK_STOP: Service = Service {
     name: pai_msgs::GateAskStopRequest::SERVICE,
     stem: pai_msgs::GateAskStopRequest::STEM,
@@ -954,8 +960,11 @@ fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
+    const EYES: &[Writer] = &[Writer::new("pai-eyes.service", "pai")];
     if service == ACT_ASK {
         ACT
+    } else if service == EYES_WHO {
+        EYES
     } else if service == SCHEDULE_CALL {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
@@ -1063,6 +1072,9 @@ impl BusActors {
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
+            pai_msgs::known::WHO_SERVICE => {
+                private(bus, pai_msgs::known::WHO_SERVICE, EYES_WHO.stem, service)
+            }
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
