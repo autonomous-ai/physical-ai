@@ -242,7 +242,7 @@ its topic goes.
 ## When the old voice may go
 
 Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
-the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't on the lamp yet. The state of 26 December, 17:35; what isn't here and turns out to be missing gets a row.
+the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't on the lamp yet. The state of 26 December, 18:25; what isn't here and turns out to be missing gets a row.
 
 | What | Head | In | Who |
 |---|---|---|---|
@@ -267,7 +267,7 @@ the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't o
 | What other programs have it say: setup, a computer, a skill | `mirror/one-door-6` `1d92c8a3f7` | 7 | Mirror PM |
 | The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line | `hearing-dec-22/their-lines-through-act` | 7 | Hearing, Bus |
 | "Speak Spanish", "use another voice": hearing in that language | `90d900d20e` | 7 | Radio |
-| "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sound-acts-7-h` `d0875e6e6e` | no | Touch |
+| "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sound-acts-7-h` `d0875e6e6e` | 7 | Touch |
 | "Shall I remember you?" | `welcome/joined-7` `4ef2eab0b3` | no | Welcome |
 | "I'm updating" | `tests-9674/updates-by-act-6k` `1cec7addd0` | no | tests-9674 |
 | An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | 7 | World, and Hearing in the swap |
@@ -291,15 +291,23 @@ the first build that has it, asked of git: 7 is `first/build-7-m`, which isn't o
 | A mute ends what sounds, whoever's words they are, and nothing begins; a microphone that can't hear is no writer | `hearing-dec-22/muted-before-it-sounds` `d940665537` | 7 | Hearing |
 | The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0036615509` | 7 | Hearing |
 | The character somebody wrote for it in the app (`/etc/pai/setup/character`) | `mood-2/character-from-the-app` `c373e1a900` | no | Mood 2 |
-| Which model and which agent it runs on, when asked | `stage/what-it-runs-on` `d246847af0` | no | Stage |
+| Which model and which agent it runs on, when asked | `stage/what-it-runs-on` `d246847af0` | 7 | Stage |
 | How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `3a7d03a551` (0.362) | 7 | the Playground's results |
 | Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | `bus/what-is-not-well-7` `c2c55eb492` | 7 | Bus |
 | What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | `welcome/joined-7` `4ef2eab0b3` | no | Builder 2b |
-| An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | `brain-loop/knows-its-own-verdict` `d279a53310` | no | Brain Loop |
-| Sixteen released names that only the old voice said (`voice/decision`, `exchange`, `turn`, `turn_record`, `turn_time`, `timing`, `sound`, `progress`, `activity`, `playout`, `privacy` and five more): each tells a program that nobody says it any more | with the deletion, not before | no | the laptop team |
-| The code itself: `pai-skills` built on 106 places of `os/crates/voice` | `customize/skills-no-voice` | no | Customize |
-| The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/without-the-old-voice` `9a60637ac4` | no | Hearing |
-| The code itself: the tests of `pai-memory`, `pai-control`, `pai-cloud`, `pai-update`, `pai-sim`, and `pai-voice-eval` | being written | no | Builder #2, voice-removals-b |
+| An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | `brain-loop/knows-its-own-verdict` `958c531a08` | no | Brain Loop |
+| Sixteen released names that only the old voice said (`voice/decision`, `exchange`, `turn`, `turn_record`, `turn_time`, `timing`, `sound`, `progress`, `activity`, `playout`, `privacy` and five more): each tells a program that nobody says it any more | `eighth/voice-names` `1e6af9881a`, with the deletion, not before and not after | no | the laptop team |
+| The code itself: `pai-skills` built on 106 places of `os/crates/voice` | `customize/skills-no-voice` `3f455c5c2f` | no | Customize |
+| The code itself: `pai-speak` and `pai-sound` compared themselves with it | `hearing-dec-22/asked-on-7` `7d6a67d2f1` | no | Hearing |
+| The code itself: `pai-memory` | `b2/memory-what-is-asked` `8e8badfe32` | no | Builder #2 |
+| The code itself: `pai-control` and `pai-cloud` | `sounds/without-the-old-voice` `802b336d72` | no | Sounds |
+| The code itself: `pai-sim`, and the sentences that still name it as something that runs | `mood-2/sim-without-the-old-voice` `6317a64b62` | no | Mood 2 |
+| The code itself: `pai-voice-eval` | `echo/voice-eval-alone` `2f2920d103` | no | Echo |
+| The code itself: `pai-update`, and the bundle for developers | being written | no | Quiet |
+| Asking for the yes to what a skill from the store, an older one or a changed one may do, and having it written down | none yet | no | Welcome |
+| How many skills were made, by voice and in the app, in the daily reports: `pai-cloud` asks for `counts`, and `pai-tasks` has no such answer (`reports/skills.rs`) | none yet | no | asked of the PM |
+| The most that who asks for a person may claim of the body and the light (`MOST_BY_UNIT` in `arbitration.rs`): only the old voice may ask at a person's rank | none yet | no | Arena, Touch: does `pai-act` need the row? |
+| The app's mood of the body (`MOOD` in `targets.rs`) is taken from the old voice and the bridge | none yet | no | Light or Mood 2: does anybody but the bridge still send one? |
 | How a feeling sounds, in its sentence | `699c196a6f`, over 7-h | no | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59` (0.343) | 7 | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7 | Builder #2 |
