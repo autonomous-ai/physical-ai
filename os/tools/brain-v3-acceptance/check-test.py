@@ -582,6 +582,12 @@ def ask(at_s, text, messages=2):
                                                 + [{"role": "user", "content": text}]}}
 
 
+def ask_of_skills(at_s, text):
+    """The question whether a skill fits, asked of the stream's model beside its steps."""
+    opening = f"You are a lamp on somebody's desk, and {check.SKILLS_QUESTION}:\n- sip-of-water: ..."
+    return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "system", "content": opening}, {"role": "user", "content": text}]}}
+
+
 def note_scene(what=check.DAY_NOTE, about=None):
     """The day note is the only action left after the retired personal note is refused."""
     r = Recording().world(4.0)
@@ -3985,20 +3991,23 @@ def seam_wish_left_test():
     why = "0 s ago, your talk: tell them which day it is (not said, your voice is answering them now)"
     was = "your talk: tell them which day it is (not said, your voice answered them)"
 
-    def run(line="you heard: \"hey lamp, what day is it?\"", first=why, second=was, asked=False, says=1):
+    def run(line="you heard: \"hey lamp, what day is it?\"", first=why, second=was, asked=False, says=1, beside=()):
         r = Recording().world(4.0)
         r.add(25.0, "voice/heard", {"text": "Hey Lamp, what day is it?", "finished": True})
         for n in range(says):
             r.add(26.5 + n, "voice/line", {"text": "It's Friday."})
         if asked:
             r.add(26.0, "act/request", {"id": "t-1-0", "cause": "t-1", "from": "thought", "action": {"kind": "talk", "what": "tell them which day it is"}})
-        r.files = {"thought.jsonl": stream_asked([ask(20, "nothing new"), ask(25.2, line), ask(27, first), ask(29, second)])}
+        r.files = {"thought.jsonl": stream_asked([ask(20, "nothing new"), ask(25.2, line), *beside, ask(27, first), ask(29, second)])}
         return r.world(44.0).run("seam-wish-left", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-wish-left: left to the talk and told why passes", run(), 0, "PASS told-why")
     expect("seam-wish-left: the next step told nothing fails", run(first="nothing new since your last step"), 1, "FAIL told-why")
     expect("seam-wish-left: the wish told with no why fails", run(first="0 s ago, your talk: tell them which day it is"), 1, "FAIL told-why")
     expect("seam-wish-left: gone at the step after fails", run(second="nothing new since your last step"), 1, "FAIL stays-told: 1 of 1 later steps")
     expect("seam-wish-left: still read at the step after passes", run(), 0, "PASS stays-told")
+    skills = [ask_of_skills(at, "just now: you heard: \"hey lamp, what day is it?\"") for at in (25.3, 25.7)]
+    expect("seam-wish-left: whether a skill fits, asked while the step runs, is no step", run(beside=skills), 0, "PASS told-why")
+    expect("seam-wish-left: beside those a step told nothing still fails", run(beside=skills, first="nothing new"), 1, "FAIL told-why")
     expect("seam-wish-left: the thinking's own talk asked for all the same fails", run(asked=True), 1, "FAIL left-to-the-talk")
     expect("seam-wish-left: the day said twice fails", run(says=2), 1, "FAIL answered-once")
     expect("seam-wish-left: a line no step had shows nothing, fails", run(line="nothing new"), 1, "FAIL case-heard: no step had the line")
@@ -4006,7 +4015,7 @@ def seam_wish_left_test():
 
 def same_ask_test():
     told = '{ago} s ago, you said: "do you like the tea?" and nobody has answered yet'
-    def run(times=(10.0,), asks=5, after=told, between=None):
+    def run(times=(10.0,), asks=5, after=told, between=None, beside=()):
         r = Recording().world(4.0)
         for i in range(asks if between else 0):
             r.outcome(9.8 if i == 0 else 9.0 + i, f"{i}-0", None, who="voice", what="talk", outcome="did" if i == 0 else "dropped", took_ms=700 if i == 0 else 0)
@@ -4016,9 +4025,10 @@ def same_ask_test():
         for at in times:
             r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
         steps = [ask(at, after.format(ago=int(at - max(t for t in times if t <= at)))) for at in (12.0, 20.0, 30.0)] if times else []
-        r.files = {"thought.jsonl": stream_asked(([ask(9.2, between)] if between else []) + steps)}
+        r.files = {"thought.jsonl": stream_asked(([ask(9.2, between)] if between else []) + steps + list(beside))}
         return r.run("seam-same-ask", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-same-ask: said once, and each step told, passes", run(), 0, "PASS said-once")
+    expect("seam-same-ask: whether a skill fits is no step", run(beside=[ask_of_skills(21.0, "just now: you said it")]), 0, "PASS told-unanswered")
     expect("seam-same-ask: said three times is told as a count", run(times=(10.0, 18.0, 26.0)), 0, "WARN said-again")
     expect("seam-same-ask: a step not told its own line fails", run(after="nobody has answered yet"), 1, "FAIL told-its-own-line")
     expect("seam-same-ask: an age far off fails", run(after='90 s ago, you said: "do you like the tea?" nobody has answered yet'), 1,

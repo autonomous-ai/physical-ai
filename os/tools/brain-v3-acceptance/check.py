@@ -1898,9 +1898,19 @@ def newest_text(request):
 START_CHAT = [{"role": "system", "content": "Answer with one word."}, {"role": "user", "content": "Say ok."}]
 
 
+# How the two questions on its skills open (`thought/src/fits.rs`): asked beside the steps, of the same model. The first is told
+# what just happened too, the line just said among it, but neither the wish of a step still running nor "nobody has answered yet".
+SKILLS_QUESTION = "these are your skills, each with what it is for"
+SKILL_KIND_QUESTION = "you are about to use one of your skills"
+
+
 def stepped(requests):
-    """The stream's asks for its steps: the start's one-line chat left out."""
-    return [r for r in requests or [] if r.get("body", r).get("messages") != START_CHAT]
+    """The stream's asks for its steps: the start's one-line chat and the questions on its skills left out."""
+    def beside(r):
+        said = (r.get("body", r).get("messages") or [])[:1]
+        opens = next(texts({"messages": said}), "")
+        return SKILLS_QUESTION in opens or SKILL_KIND_QUESTION in opens
+    return [r for r in requests or [] if r.get("body", r).get("messages") != START_CHAT and not beside(r)]
 
 
 def from_the_arrival(requests):
@@ -5511,7 +5521,7 @@ def scene_seam_wish_left(messages, report, args, requests):
     next step is told its own words with why they weren't said. A later step still reads it, in what came before: told for one step alone,
     the wish came back in the step after, 7 of 30, and 0 of 30 where it stayed (core-loop-m2, #12964 8067988522)."""
     line, wish = "what day is it", "tell them which day it is"
-    steps = sorted((r for r in args.thought_requests or [] if r.get("scene_us")), key=lambda r: r["scene_us"])
+    steps = sorted((r for r in stepped(args.thought_requests) if r.get("scene_us")), key=lambda r: r["scene_us"])
     judged = next((i for i, r in enumerate(steps) if line in " ".join(texts(r, newest=True)) and "just now, somebody said" not in " ".join(texts(r))), None)
     after = steps[judged + 1:] if judged is not None else []
     if not report.check(len(after) > 1, "case-heard", f"{len(after)} step(s) after the one that had the line" if judged is not None else "no step had the line"):
@@ -6319,7 +6329,6 @@ def scene_made_new_lamp(messages, report, args, requests):
 
 
 SKILL_SAID_WITHIN_US = 15_000_000
-SKILLS_QUESTION = "these are your skills, each with what it is for"
 
 
 def scene_made_skills(messages, report, args, requests):
@@ -6731,7 +6740,7 @@ def scene_seam_same_ask(messages, report, args, requests):
     said = [m for m in on(messages, "voice/line") if words in (m.payload.get("text") or "").lower()]
     if not need(report, said, "said", "the question on `voice/line`"):
         return
-    steps_after = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= said[0].at_us + 1_000_000]
+    steps_after = [r for r in stepped(args.thought_requests) if (r.get("scene_us") or 0) >= said[0].at_us + 1_000_000]
     if not report.check(bool(steps_after), "stream-went-on", f"{len(steps_after)} ask(s) of the stream 1 s or more after it"):
         return
     wrong, silent = [], []
@@ -6747,7 +6756,7 @@ def scene_seam_same_ask(messages, report, args, requests):
                  if wrong else f"all {len(steps_after)} steps after it are told its words and how long ago")
     report.check(not silent, "told-unanswered", f"{len(silent)} of {len(steps_after)} steps aren't told that nobody has answered"
                  if silent else "each is told that nobody has answered yet")
-    sent, blind, half = asked_not_said(messages, args.thought_requests or [])
+    sent, blind, half = asked_not_said(messages, stepped(args.thought_requests))
     if sent:
         report.check(not blind and not half, "told-not-said-yet", f"of {sent} steps sent between its ask and the words, {blind} are told nothing of it"
                    f" and {half} only that something waits to be said" if blind or half else f"all {sent} steps sent between its ask and the words are told that it asked")
