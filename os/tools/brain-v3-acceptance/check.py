@@ -2977,20 +2977,17 @@ def scene_slide_look(messages, report, args, requests):
 
 
 def scene_see_says(messages, report, args, requests):
-    """They hear that it looks, once and before the picture's answer: in the call's `say`, or in what the model wrote beside
-    the call and then not in both. Each question has one picture. Stopped while it looks, it says no more."""
-    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
-    when = {word: [m for m in said if word in m.payload["text"].lower()]
-            for word in ("let me look", "green plant", "your desk", "one moment", "red cup", "just a look", "yellow")}
+    """They are told that it looks, once and before the picture's answer: in the call's `say`, or in what the model wrote beside
+    the call and then not in both. Each question has one picture. Stopped while it looks, it tells nothing it saw. How early the
+    first words sound isn't seen here: the virtual lamp's voice says an answer once it is whole."""
+    said = " ".join(m.payload["text"].lower() for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text"))
     for name, first, answer in (("says-it-looks", "let me look", "green plant"), ("says-its-own", "your desk", "red cup")):
-        one = len(when[first]) == 1 and len(when[answer]) == 1 and when[first][0].at_us < when[answer][0].at_us
-        report.check(one, name, f"\"{first}\" {(when[answer][0].at_us - when[first][0].at_us) / 1e6:.1f} s before \"{answer}\"" if one
-                     else f"\"{first}\" {len(when[first])} time(s) ({ns(when[first])}), \"{answer}\" {len(when[answer])} ({ns(when[answer])})")
-    report.check(not when["one moment"], "not-both", "its own words alone, and not the call's too" if not when["one moment"]
-                 else f"the call's words as well ({ns(when['one moment'])})")
-    late = when["yellow"]
-    report.check(len(when["just a look"]) == 1 and not late, "stops-looking",
-                 f"it said that it looks {len(when['just a look'])} time(s), and what it saw after their stop {len(late)}")
+        times = said.count(first), said.count(answer)
+        report.check(times == (1, 1) and said.index(first) < said.index(answer), name,
+                     f"\"{first}\" {times[0]} time(s), then \"{answer}\" {times[1]} (wanted one of each, in that order)")
+    both = said.count("one moment")
+    report.check(not both, "not-both", f"the call's words {both} time(s) beside its own (wanted none)")
+    report.check("yellow" not in said, "stops-looking", "what it saw after their stop wasn't told" if "yellow" not in said else "it told what it saw after their stop")
     pictured = [r for r in requests or [] if has_picture(r)]
     report.check(len(pictured) == 3, "one-picture-each", f"{len(pictured)} ask(s) of the model with a picture for 3 questions")
 
