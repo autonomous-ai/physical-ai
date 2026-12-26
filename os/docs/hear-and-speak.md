@@ -238,7 +238,7 @@ the first build that has it, asked of git: `7-g` is `first/build-7-g`. The state
 | A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | 7-f | Hear 2 |
 | The nearest server, in all three programs | `bench-m2/near-with-own-key` `ec38eb5b6e` | no | Bench M2 |
 | The self-test of the loudspeaker (`pai-selftest` → `pai-sound`) | `echo/speaker-check-in-sound` `d03ff5da1c` | 7-f | Echo |
-| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | no | Hearing |
+| The end-of-turn model's own place; the three programs and `pai-stop` in the product; the move from the old system | `hearing-dec-22/three-in-the-product` | 7-g | Hearing |
 | A `pai-speak` that dies in mid-sentence | `hearing-dec-22/speak-starts` `525b5125bc` | 7-f | Hearing |
 | "Stop" with no mind there; "wait" | `fourth/stop-over-6b` `e54cf02755` | 7-f | Builder 4 |
 | No program is given up on, and a missing one is told | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
