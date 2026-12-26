@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whether the talk answers right about what the lamp sees (`see`, docs/mind.md).
 
-    count.py OUT.jsonl --base URL --key-file FILE --model NAME [--asks FILE] [--stream nothing|saw]
+    count.py OUT.jsonl --base URL --key-file FILE --model NAME [--asks FILE] [--stream nothing|saw] [--play FILE]
                        [--times N] [--folder DIR] [--only ID,ID] [--kinds KIND,KIND] [--lift]
                        [--longest 640|1280] [--see FILE]
 
@@ -11,6 +11,7 @@ question's picture, until it calls nothing more. Two questions at a time. Adds o
 OUT.jsonl as it ends, and prints a table. The key is read from its file and never printed. The pictures are
 fetched from their sources into DIR, or a folder that goes when it ends. --see gives the model `see` with the words and
 inputs FILE has for the talk (the SDK's catalog.json), in place of those the requests were made with.
+--play asks with the requests a play on the virtual lamp made (its brain/model.asked.jsonl), in place of --asks.
 """
 import argparse
 import base64
@@ -85,6 +86,29 @@ def with_see(row, see):
         if "tools" in body:
             body["tools"] = [see if tool["function"]["name"] == "see" else tool for tool in body["tools"]]
     return row
+
+
+def of_play(lines):
+    """The pair of requests a play's `pai-mind` made as it looked: the one the model answered with `see`, and the next,
+    with the picture. The first such pair of the file, where nothing but `see` was called and nothing came before.
+    A scene's camera is on the computer's clock and its lines on the scene's, so how late the picture was `taken` is the
+    time between the two requests instead."""
+    asked = [json.loads(line) for line in lines]
+    for told in asked:
+        second = told["body"]
+        messages = second["messages"]
+        if [message["role"] for message in messages] != ["system", "user", "assistant", "tool"]:
+            continue
+        seen = isinstance(messages[-1]["content"], list)
+        if not seen or [call["function"]["name"] for call in messages[2].get("tool_calls") or []] != ["see"]:
+            continue
+        first = next((row for row in asked if row["body"]["messages"] == messages[:2]), None)
+        if first:
+            beside = json.loads(messages[-1]["content"][0]["text"])
+            beside["taken"] = f"{(told['scene_us'] - first['scene_us']) / 1e6:.1f} s after they said it"
+            messages[-1]["content"][0]["text"] = json.dumps(beside, separators=(",", ":"), ensure_ascii=False)
+            return {"first": first["body"], "second": second}
+    raise ValueError("no look in this play")
 
 
 def first_of(asks, question, model):
@@ -181,6 +205,8 @@ def main(argv=None):
     parser.add_argument("--asks", type=pathlib.Path, default=HERE / "asks.jsonl", help="another wording")
     parser.add_argument("--stream", choices=("nothing", "saw"), default="nothing",
                         help="what the stream had seen by itself: nothing yet, or something 20 s ago")
+    parser.add_argument("--play", type=pathlib.Path,
+                        help="a play's brain/model.asked.jsonl: its requests are asked, whoever its world has in view")
     parser.add_argument("--times", type=int, default=1)
     parser.add_argument("--folder", type=pathlib.Path, help="keep the pictures here, out of the repo: some show people")
     parser.add_argument("--only", default="", help="these questions alone, by id")
@@ -199,7 +225,11 @@ def main(argv=None):
     if kinds - {question["kind"] for question in questions}:
         parser.error("--kinds names a kind that isn't there")
     questions = [question for question in questions if not kinds or question["kind"] in kinds]
-    asks = [json.loads(line) for line in args.asks.read_text().splitlines()]
+    if args.play:
+        pair, everyone = of_play(args.play.read_text().splitlines()), {question["people"] for question in questions}
+        asks = [dict(pair, people=people, stream=args.stream) for people in everyone]
+    else:
+        asks = [json.loads(line) for line in args.asks.read_text().splitlines()]
     if args.see:
         see = see_of(args.see)
         asks = [with_see(row, see) for row in asks]
@@ -217,7 +247,7 @@ def main(argv=None):
         with concurrent.futures.ProcessPoolExecutor(AT_ONCE) as pool, args.out.open("a") as out:
             for row in pool.map(one, questions * args.times):
                 rows.append(row)
-                row.update(asks=args.asks.name, stream=args.stream, longest=args.longest,
+                row.update(asks="play" if args.play else args.asks.name, stream=args.stream, longest=args.longest,
                            see="now" if args.see else "as asked then")
                 out.write(json.dumps(row, ensure_ascii=False) + "\n")
                 out.flush()
