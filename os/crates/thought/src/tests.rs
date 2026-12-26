@@ -719,7 +719,8 @@ async fn what_was_asked_of_it_stands_in_the_moment_while_it_holds() {
     stream.poll(1_000, &view, Fresh::default());
     until_said(&mut stream, 2_000, &view).await;
     let words = model.asked()[0].words.clone();
-    assert!(words.trim_end().ends_with(holds), "{words}");
+    let last = format!("{holds} {}", crate::day::GO_BY_IT);
+    assert!(words.trim_end().ends_with(&last), "{words}");
     // The step under way began while it held; the one after it finds it gone.
     until_said(&mut stream, 3_000, &awake()).await;
     until_said(&mut stream, 4_000, &awake()).await;

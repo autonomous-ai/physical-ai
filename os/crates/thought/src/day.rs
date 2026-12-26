@@ -8,7 +8,7 @@
 use pai_bus::service::Client;
 use pai_bus::{Bus, Writer};
 use pai_local_time::LocalTime;
-use pai_msgs::memory_page::{self, Answer, Page, Timed};
+use pai_msgs::memory_page::{self, Answer, One, Page};
 use pai_msgs::{MemoryForgot, MemoryForgotOne, MemoryPages, SkillsChanged};
 use std::time::Duration;
 
@@ -69,8 +69,8 @@ pub struct Day {
     pub routines: Vec<pai_msgs::routines::Routine>,
     /// What was asked of the lamp from then on, a line each with whose it is; empty for nothing.
     pub asked: String,
-    /// Those of them that were asked for a time: once the first of these ends, the list is another.
-    pub timed: Vec<Timed>,
+    /// The same one by one, with their times: once the first of these ends, the list is another.
+    pub each: Vec<One>,
     /// What everybody asked of it, for a moment with nobody there ([`Self::told_alone`]).
     pub of_all: Answer,
     /// Yesterday's page, with its day, empty for none.
@@ -94,7 +94,22 @@ impl Day {
 
     /// Whether something on one of the lists was asked for a time that is over by now.
     pub fn one_ended(&self, now_unix_ms: Option<u64>) -> bool {
-        one_ended(&self.timed, now_unix_ms) || one_ended(&self.of_all.timed, now_unix_ms)
+        one_ended(&self.each, now_unix_ms) || one_ended(&self.of_all.each, now_unix_ms)
+    }
+
+    /// What was asked of it that holds beside whoever is in view in `world`: what the person it lives
+    /// with asked and the room's, and somebody else's own while they are the one there, as the talk is
+    /// told it (contract 0.263).
+    pub fn asked_beside(&self, world: &serde_json::Value) -> Vec<One> {
+        let people: Vec<pai_msgs::WorldPerson> =
+            serde_json::from_value(world["people"].clone()).unwrap_or_default();
+        let there = match people.as_slice() {
+            [one] => one.person.as_ref(),
+            _ => None,
+        };
+        let theirs = |one: &&One| there.is_some() && one.person.as_ref() == there;
+        let theirs = self.of_all.each.iter().filter(theirs);
+        self.each.iter().chain(theirs).cloned().collect()
     }
 
     fn told_with(&self, how: &str, asked: &str) -> Option<String> {
@@ -112,25 +127,33 @@ impl Day {
     }
 }
 
-/// Each thing asked of the lamp for a time once more, for the moment itself, with when it was asked:
-/// what was said since may have let the lamp off it. In the opening alone, thousands of words above
-/// it, "speak only when asked" was gone by in 27 of 32 moments; so told, in 8 (core-loop-m2 on
-/// #12964, 26 Dec). One without an end stays in the opening alone: let off in soft words, it isn't
-/// always taken back, and told here it might keep the lamp silent for good.
-pub fn holds(timed: &[Timed], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -> Vec<String> {
-    let held = |one: &&Timed| now_unix_ms.is_none_or(|now| now < one.until_unix_ms);
-    let told = |one: &Timed| {
+/// Each thing asked of the lamp once more, for the moment itself, with whose it is and when it was
+/// asked. In the opening alone, thousands of words above it, "speak only when asked" was gone by in 27
+/// of 32 moments (core-loop-m2 on #12964, 26 Dec), and ten remarks came in an hour on the lamp with
+/// that wish on the list (the PM on #12992, 27 Dec). One taken back is on no list, so in no moment.
+pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -> Vec<String> {
+    let told = |one: &One| {
         let at = zone.map(|zone| pai_mind::time::at(zone, one.at_unix_ms));
         let at = at.map_or_else(String::new, |at| format!(" at {at}"));
         let (by, text) = (&one.by, &one.text);
         format!("What {by} asked of you{at}, and it holds: {text}")
     };
-    timed.iter().filter(held).map(told).collect()
+    let held = |one: &&One| !over(one, now_unix_ms);
+    each.iter().filter(held).map(told).collect()
+}
+
+/// What follows the last of them in a step's moment. It had noted "ask him, when he puts the pen down",
+/// and went by that; and it kept back what they had asked to be told since (#12992, 27 Dec).
+pub const GO_BY_IT: &str = "See whether what you are about to say or do, and what you noted, is \
+something they asked for since, or goes by this.";
+
+fn over(one: &One, now_unix_ms: Option<u64>) -> bool {
+    matches!((one.until_unix_ms, now_unix_ms), (Some(until), Some(now)) if until <= now)
 }
 
 /// Whether one of them is over by now, so that memory's list is another one.
-pub fn one_ended(timed: &[Timed], now_unix_ms: Option<u64>) -> bool {
-    now_unix_ms.is_some_and(|now| timed.iter().any(|one| one.until_unix_ms <= now))
+pub fn one_ended(each: &[One], now_unix_ms: Option<u64>) -> bool {
+    each.iter().any(|one| over(one, now_unix_ms))
 }
 
 /// How near now a routine's time must be to be told as due: within this many minutes either way,
@@ -233,7 +256,7 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     Day {
         routines,
         asked: asked.text,
-        timed: asked.timed,
+        each: asked.each,
         of_all: of_all.unwrap_or_default(),
         yesterday,
         answered,
@@ -358,7 +381,7 @@ mod tests {
         let day = Day {
             routines: Vec::new(),
             asked: "- the person you live with: Speak only when asked.\n".into(),
-            timed: Vec::new(),
+            each: Vec::new(),
             of_all: Answer::default(),
             yesterday: Some((
                 "2026-12-21".into(),
@@ -388,7 +411,7 @@ mod tests {
         let empty = Day {
             routines: Vec::new(),
             asked: "\n".into(),
-            timed: Vec::new(),
+            each: Vec::new(),
             of_all: Answer::default(),
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
@@ -399,33 +422,74 @@ mod tests {
     }
 
     /// Asked for a time, at 14:10 on Saturday 26 December 2026, for an hour.
-    fn hum() -> Timed {
+    fn hum() -> One {
         let at_unix_ms = 1_798_294_200_000;
-        Timed {
+        One {
             by: "somebody here".into(),
+            person: None,
             text: "Hum.".into(),
             at_unix_ms,
-            until_unix_ms: at_unix_ms + 3_600_000,
+            until_unix_ms: Some(at_unix_ms + 3_600_000),
         }
     }
 
-    /// One asked for a time is said in the moment, with whose it is and since when, until it ends.
+    /// Each is said in the moment, with whose it is and since when: one asked for a time until it ends,
+    /// and any other for as long as it is on the list.
     #[test]
-    fn what_was_asked_for_a_time_is_told_in_the_moment_until_it_ends() {
-        let (timed, ends) = ([hum()], hum().until_unix_ms);
+    fn what_was_asked_is_told_in_the_moment_while_it_holds() {
+        let ends = hum().until_unix_ms.unwrap();
+        let quiet = One {
+            text: "Speak only when asked.".into(),
+            until_unix_ms: None,
+            ..hum()
+        };
+        let each = [hum(), quiet];
         let zone = LocalTime::zone("UTC").unwrap();
+        let told = |text: &str| {
+            format!("What somebody here asked of you at 14:10 on Saturday, and it holds: {text}")
+        };
+        let speak = told("Speak only when asked.");
         assert_eq!(
-            holds(&timed, Some(&zone), Some(ends - 1)),
-            ["What somebody here asked of you at 14:10 on Saturday, and it holds: Hum."]
+            holds(&each, Some(&zone), Some(ends - 1)),
+            [told("Hum."), speak.clone()]
         );
         assert_eq!(
-            holds(&timed, None, None),
+            holds(&each[..1], None, None),
             ["What somebody here asked of you, and it holds: Hum."]
         );
-        assert!(!one_ended(&timed, Some(ends - 1)));
-        assert!(holds(&timed, Some(&zone), Some(ends)).is_empty());
-        assert!(one_ended(&timed, Some(ends)));
-        assert!(!one_ended(&[], Some(ends)));
+        assert!(!one_ended(&each, Some(ends - 1)));
+        assert_eq!(holds(&each, Some(&zone), Some(ends)), [speak]);
+        assert!(one_ended(&each, Some(ends)));
+        assert!(!one_ended(&each[1..], Some(ends)));
+    }
+
+    /// A visitor's own reach the moment while they are the one there, and nobody else's do.
+    #[test]
+    fn what_somebody_else_asked_holds_while_they_are_the_one_there() {
+        let of = |by: &str, person: &str| One {
+            by: by.into(),
+            person: Some(person.into()),
+            ..hum()
+        };
+        let day = Day {
+            each: vec![hum()],
+            of_all: Answer {
+                each: vec![hum(), of("Ben", "p-ben"), of("Ana", "p-ana")],
+                ..Answer::default()
+            },
+            ..Day::default()
+        };
+        let whose = |people: serde_json::Value| -> Vec<String> {
+            let each = day.asked_beside(&json!({ "people": people }));
+            each.into_iter().map(|one| one.by).collect()
+        };
+        let one = |track: &str, person: Option<&str>| json!({"track": track, "person": person, "known": person.is_some(), "near": true,
+                "facing": true, "speaking": false, "here_s": 5});
+        let ben = one("t1", Some("p-ben"));
+        assert_eq!(whose(json!([ben])), ["somebody here", "Ben"]);
+        assert_eq!(whose(json!([ben, one("t2", None)])), ["somebody here"]);
+        assert_eq!(whose(json!([one("t2", None)])), ["somebody here"]);
+        assert_eq!(whose(json!([])), ["somebody here"]);
     }
 
     #[test]
@@ -473,7 +537,7 @@ mod tests {
                         json!({"page": "person", "day": null, "text": "Lan.\n## Routines\n- 09:30 mon-fri: coffee\n"})
                     }
                     Some("asked") => {
-                        json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n", "timed": [hum()]})
+                        json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n", "each": [hum()]})
                     }
                     Some("asked_by_all") => {
                         json!({"page": "asked_by_all", "day": null, "text": "- Ana: Keep the lamp lit.\n"})
@@ -536,7 +600,7 @@ mod tests {
             Day {
                 routines: Vec::new(),
                 asked: "- somebody here: Hum.\n".into(),
-                timed: vec![hum()],
+                each: vec![hum()],
                 of_all: Answer {
                     page: "asked_by_all".into(),
                     text: "- Ana: Keep the lamp lit.\n".into(),
@@ -556,11 +620,11 @@ mod tests {
              Your page for yesterday, 2026-12-21:\n- 09:05 a note"
         );
         // One of theirs that is over is another list too.
-        let ends = hum().until_unix_ms;
+        let ends = hum().until_unix_ms.unwrap();
         let day = Day {
-            timed: Vec::new(),
+            each: Vec::new(),
             of_all: Answer {
-                timed: vec![hum()],
+                each: vec![hum()],
                 ..Answer::default()
             },
             ..day
@@ -616,7 +680,7 @@ mod tests {
         let pages = Day {
             routines: Vec::new(),
             asked: String::new(),
-            timed: Vec::new(),
+            each: Vec::new(),
             of_all: Answer::default(),
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
