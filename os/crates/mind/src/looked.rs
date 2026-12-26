@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// What the ask of `pai-act` says of it: that there is one, and none of its words.
-const WHAT: &str = "tell the person what you looked up for them";
+pub(crate) const WHAT: &str = "tell the person what you looked up for them";
 /// What the model is told as it calls the function: it says so, unless it just did.
 const BEGUN: &str = "You are looking it up now, and have nothing yet. Say in a few words that you \
 are looking. What comes you tell them yourself, in a line of its own, as soon as it is there.";
@@ -274,6 +274,7 @@ impl Mind {
         looked.push(one);
         self.tell_looking(looked);
         let (senses, mind) = (self.senses.clone(), self.me.clone());
+        let on = tokio::runtime::Handle::current();
         tokio::task::spawn_blocking(move || {
             let country = || pai_local_time::country_of(senses.world()?["zone"].as_str()?);
             let area = query.here.then(|| senses.area()).flatten();
@@ -297,8 +298,37 @@ impl Mind {
                 one.query = searched.unwrap_or(query.words);
             }
             mind.tell_found();
+            // It waits behind "let me look": the words are written meanwhile, not only once that is over.
+            // On the test lamp the find was there after 0.8 s, and told 5 to 16 s after it (26 Dec).
+            // Behind other words of the lamp's too, nobody knows yet what it will have said by then.
+            let saying = mind.last_say.lock().is_ok_and(|say| say.is_some());
+            let waits = |one: &Looked| !saying && one.told_in.is_some() && one.request.is_none();
+            let begins = mind.looked.lock().ok().and_then(|mut looked| {
+                let one = looked.iter_mut().find(|one| one.begins == begins)?;
+                (waits(one) && one.next == Next::Word).then(|| {
+                    one.next = Next::Writing;
+                    begins
+                })
+            });
+            if let Some(begins) = begins {
+                on.spawn(async move {
+                    if !mind.word_ahead(&begins).await {
+                        mind.found_next(&[begins], Next::Word);
+                    }
+                });
+            }
         });
         true
+    }
+
+    /// [`Self::tell_found`], from where nothing may block.
+    pub(crate) fn find_soon(&self) {
+        let mind = self.me.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Some(mind) = mind.upgrade() {
+                mind.tell_found();
+            }
+        });
     }
 
     /// The turn `ids`, which tells what was looked up for `asked`, called `calls`: another look, with
@@ -346,11 +376,12 @@ impl Mind {
 
     /// The turn `ids`, which tells what was looked up, is over before the model's first words.
     /// `written` ends as the model does, with what it wrote and called, or none if it failed: the
-    /// next turn says that.
+    /// next turn says that. `ahead`: no turn was there yet, so one that failed is worded in its turn.
     pub(crate) fn found_late(
         &self,
         ids: &[String],
         asked: Option<AskedFor>,
+        ahead: bool,
         written: impl Future<Output = Option<(String, Vec<Call>)>> + Send + 'static,
     ) {
         if !ids.iter().any(|id| self.tells_found(id)) {
@@ -368,8 +399,10 @@ impl Mind {
                     mind.look_again(&ids, asked, &calls, "");
                 }
                 Some((words, _)) if !words.is_empty() => mind.found_words(&ids, &words),
+                _ if ahead => mind.found_next(&ids, Next::Word),
                 _ => mind.found_next(&ids, Next::Lost),
             }
+            mind.find_soon();
         });
     }
 
@@ -844,6 +877,106 @@ mod tests {
         assert!(mind.looked.lock().unwrap().is_empty());
     }
 
+    /// The call itself says what they hear meanwhile, so it is all the model is asked for. Has it said it
+    /// in its own words, those are heard and not both; with neither, it is asked for them.
+    #[tokio::test]
+    async fn the_call_says_that_the_lamp_looks_and_it_says_so_once() {
+        for (own_words, say, heard, rounds) in [
+            ("", "Let me check Hue.", "Let me check Hue.", 1),
+            ("Hm, rain?", "Let me check Hue.", "Hm, rain?", 1),
+            ("", " ", "One moment.", 2),
+            ("", "[feel curious] Rain in Hue?", "Rain in Hue?", 1),
+        ] {
+            let words = if own_words.is_empty() {
+                vec![]
+            } else {
+                vec![own_words]
+            };
+            let (room, _web, mind, model) = lamp(vec![
+                Turn::says(&words)
+                    .calling(search::NAME, json!({"query": "rain in Hue", "say": say})),
+                Turn::says(&["One moment."]),
+            ]);
+            let (_, said) = asked(&mind).await;
+            assert_eq!(said.trim(), heard);
+            assert_eq!(model.asked().len(), rounds, "{say}");
+            for _ in 0..500 {
+                if !room.queries.lock().unwrap().is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert_eq!(*room.queries.lock().unwrap(), ["rain in Hue"]);
+        }
+        let needs = |says| search::tool(false, says)["function"]["parameters"]["required"].clone();
+        assert_eq!(
+            (needs(true), needs(false)),
+            (json!(["query", "say"]), json!(["query"]))
+        );
+    }
+
+    /// What came is worded while "let me look" is still being said, and only said once that is over: the
+    /// model isn't asked then, when they wait for it. Said something else meanwhile, the lamp words it
+    /// anew; stopped, it tells nobody; and a model that failed ahead is asked again in the turn.
+    #[tokio::test]
+    async fn it_is_worded_while_the_lamp_still_says_that_it_looks() {
+        for (meanwhile, says) in [
+            ("", "It rains until six."),
+            (REMARK, "Rain it is."),
+            ("stop", ""),
+            ("fails", "Rain it is."),
+        ] {
+            let ahead = match meanwhile {
+                "fails" => Turn {
+                    end: End::Failed,
+                    ..Turn::says(&[])
+                },
+                _ => Turn::says(&["It rains until six."]),
+            };
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                ahead,
+                Turn::says(&["Rain it is."]),
+            ]);
+            asked(&mind).await;
+            // The voice is at the answer.
+            mind.aloud.store(1, Ordering::SeqCst);
+            web.send(Ok(rain())).unwrap();
+            for _ in 0..500 {
+                let writes = |one: &Looked| one.found.is_none() || one.next == Next::Writing;
+                if model.asked().len() == 3 && !mind.looked.lock().unwrap().iter().any(writes) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert_eq!(model.asked().len(), 3, "worded as it came");
+            assert!(
+                room.asked.lock().unwrap().is_empty(),
+                "and no turn asked for"
+            );
+            assert!(room.said.lock().unwrap().is_empty());
+            match meanwhile {
+                REMARK => room.own.lock().unwrap().push(own(REMARK, "d-9-s1")),
+                "stop" => room.stopped_us.store(u64::MAX, Ordering::SeqCst),
+                _ => {}
+            }
+            mind.aloud.store(0, Ordering::SeqCst);
+            mind.looked_answered("l-1");
+            if says.is_empty() {
+                mind.tell_found();
+                assert!(mind.looked.lock().unwrap().is_empty());
+                assert!(room.asked.lock().unwrap().is_empty());
+                continue;
+            }
+            mind.find_soon();
+            assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+            assert_eq!(*room.said.lock().unwrap(), [says]);
+            let again = usize::from(!meanwhile.is_empty());
+            assert_eq!(model.asked().len(), 3 + again, "{meanwhile}");
+        }
+    }
+
     /// The world is told for which line it looks something up, and since when: from the call, past "let
     /// me look" and another look, until what came is told, or a person ends it (contract 0.315).
     #[tokio::test]
@@ -897,8 +1030,8 @@ mod tests {
             *room.area.lock().unwrap() = set.then(|| AREA.to_owned());
             web.send(Ok(rain())).unwrap();
             asked(&mind).await;
-            assert_eq!(mind.search_tool().await, search::tool(set));
-            assert_eq!(search::tool(set).to_string().contains("`here`"), set);
+            assert_eq!(mind.search_tool(true).await, search::tool(set, true));
+            assert_eq!(search::tool(set, true).to_string().contains("`here`"), set);
             worded(&mind, &turn_asked(&room, 1).await).await;
             let asked = model.asked();
             for early in &asked[..2] {
