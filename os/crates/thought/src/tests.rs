@@ -1683,6 +1683,46 @@ async fn what_it_would_say_names_the_line_it_came_from() {
     }
 }
 
+/// A step later the same line is still what it answers, in a moment that tells no new one. What it would
+/// say names that line, so that whoever says it knows whether the talk has answered it. An idea of its own
+/// names none.
+#[tokio::test]
+async fn a_step_that_still_answers_an_earlier_line_names_it() {
+    for (listening, names) in [
+        ("for me: he asks whether I like tea", true),
+        ("nothing", false),
+    ] {
+        let says =
+            format!("listening: {listening}\nactions:\n- talk: yes, I like tea\n- act: nod\n");
+        let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[says.as_str()])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let fresh = Fresh {
+            line_ids: vec!["line-1000000".into()],
+            ..worded(1_000_000, "Do you like tea?")
+        };
+        stream.poll(1_000_000, &awake(), fresh);
+        until_said(&mut stream, 2_000_000, &awake()).await;
+        let out = until_said(&mut stream, 3_000_000, &awake()).await;
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let actions = &step.expect("a second step").actions;
+        let talk = actions.iter().find(|action| action.kind == Kind::Talk);
+        let talk = talk.expect("its talk, left to whoever says it");
+        assert_eq!(talk.answers, None);
+        let named = talk.args.get(pai_msgs::MindTalk::HEARD);
+        let line = json!("line-1000000");
+        assert_eq!(named, names.then_some(&line), "{listening}");
+        assert!(
+            (actions.iter())
+                .all(|one| one.kind == Kind::Talk
+                    || !one.args.contains_key(pai_msgs::MindTalk::HEARD)),
+            "{actions:?}"
+        );
+    }
+}
+
 /// What was left to the talker is told with why, as what is so to the next step and as what was from then on: its
 /// record comes back without it, and with nothing said of it the model wishes it again. Why is what is known of
 /// the line now, never the step's own "for me": whom it was for, and what the voice made of it.
