@@ -482,6 +482,38 @@ mod tests {
         assert_eq!(Heard::of(&silent, 102 * S, &world), None);
     }
 
+    /// Not a check: what the judge is told of each line of `os/tools/radio-count/cases.json`, said
+    /// while the lamp answers beside a radio, to `$RADIO_ASKS`. The answer isn't in the room's list
+    /// until it is over.
+    #[test]
+    #[ignore = "writes what os/tools/radio-count asks"]
+    fn the_asks_of_the_radio_count() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../tools/radio-count/cases.json")).unwrap();
+        let mut out = Vec::new();
+        for (room, before) in cases["before"].as_array().unwrap().iter().enumerate() {
+            let heard = |at: u64, id: String, words: &serde_json::Value, voice: Option<u64>| {
+                serde_json::json!({"kind": "heard", "at_us": at * S, "ref": id,
+                    "heard": {"words": words, "faced": false,
+                        "sound": {"for_ms": 2_000, "voice": voice}}})
+            };
+            let mut entries = vec![heard(96, "l-1".into(), &before["asked"], Some(4))];
+            for (n, words) in before["radio"].as_array().unwrap().iter().enumerate() {
+                entries.push(heard(98 + n as u64, format!("l-{}", n + 2), words, None));
+            }
+            let world = world(look(1), serde_json::json!(entries));
+            for case in cases["lines"].as_array().unwrap() {
+                let mut line = line(None);
+                line.words = Some(case["words"].as_str().unwrap().into());
+                let heard = Heard::of(&line, 102 * S, &world).unwrap();
+                let ask = serde_json::json!({"case": case, "room": room,
+                    "system": QUESTION.trim_end(), "user": told(&heard)});
+                out.push(ask.to_string());
+            }
+        }
+        std::fs::write(std::env::var("RADIO_ASKS").unwrap(), out.join("\n") + "\n").unwrap();
+    }
+
     #[test]
     fn voices_are_told_apart_with_no_face_and_one_person_is_never_told_as_two() {
         let heard = |at: u64, id: &str, words: &str, face: Option<&str>, voice: Option<u64>| {

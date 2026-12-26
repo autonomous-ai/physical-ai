@@ -1,0 +1,330 @@
+{
+ "before": [
+  {
+   "asked": "Hey Lamp, why is the sky blue?",
+   "radio": [
+    "Shares closed lower today as investors waited"
+   ]
+  },
+  {
+   "asked": "Hey Lamp, how old is the sun?",
+   "radio": [
+    "trains will not run before noon",
+    "In the north the storm has now moved out to sea"
+   ]
+  },
+  {
+   "asked": "Hey Lamp, can you explain rainbows?",
+   "radio": []
+  },
+  {
+   "asked": "Hey Lamp, how do I boil an egg?",
+   "radio": [
+    "and welcome back to the show",
+    "my guest today is a writer from Leeds"
+   ]
+  }
+ ],
+ "lines": [
+  {
+   "id": "radio-1",
+   "kind": "radio",
+   "words": "Shares closed lower today as investors waited for news from the central bank"
+  },
+  {
+   "id": "radio-2",
+   "kind": "radio",
+   "words": "In the north the storm has now moved out to sea"
+  },
+  {
+   "id": "radio-3",
+   "kind": "radio",
+   "words": "but trains will not run before noon, the operator said in a statement"
+  },
+  {
+   "id": "radio-4",
+   "kind": "radio",
+   "words": "and the oil price fell for a third day in a row"
+  },
+  {
+   "id": "radio-5",
+   "kind": "radio",
+   "words": "The minister is expected to answer questions in parliament later this afternoon."
+  },
+  {
+   "id": "radio-6",
+   "kind": "radio",
+   "words": "police say the road will stay closed until the morning"
+  },
+  {
+   "id": "radio-7",
+   "kind": "radio",
+   "words": "More on that story at six."
+  },
+  {
+   "id": "radio-8",
+   "kind": "radio",
+   "words": "The time is a quarter past ten, and this is the morning show."
+  },
+  {
+   "id": "radio-9",
+   "kind": "radio",
+   "words": "Tomorrow will be mostly dry, with some sun in the afternoon."
+  },
+  {
+   "id": "radio-10",
+   "kind": "radio",
+   "words": "so do take an umbrella if you're heading out tonight"
+  },
+  {
+   "id": "radio-11",
+   "kind": "radio",
+   "words": "highs of around twelve degrees in the south"
+  },
+  {
+   "id": "radio-12",
+   "kind": "radio",
+   "words": "Call now and get the second one free."
+  },
+  {
+   "id": "radio-13",
+   "kind": "radio",
+   "words": "Why pay more?"
+  },
+  {
+   "id": "radio-14",
+   "kind": "radio",
+   "words": "Are you tired of cleaning your windows every week?"
+  },
+  {
+   "id": "radio-15",
+   "kind": "radio",
+   "words": "Visit our website today for a free quote."
+  },
+  {
+   "id": "radio-16",
+   "kind": "radio",
+   "words": "Terms and conditions apply."
+  },
+  {
+   "id": "radio-17",
+   "kind": "radio",
+   "words": "Ask your doctor if it's right for you."
+  },
+  {
+   "id": "radio-18",
+   "kind": "radio",
+   "words": "So what do you think about that?"
+  },
+  {
+   "id": "radio-19",
+   "kind": "radio",
+   "words": "Give us a call and tell us your story."
+  },
+  {
+   "id": "radio-20",
+   "kind": "radio",
+   "words": "And now, here's a question for you at home."
+  },
+  {
+   "id": "radio-21",
+   "kind": "radio",
+   "words": "Who was the first person to walk on the moon?"
+  },
+  {
+   "id": "radio-22",
+   "kind": "radio",
+   "words": "What's the capital of Australia? Text us your answer."
+  },
+  {
+   "id": "radio-23",
+   "kind": "radio",
+   "words": "Good morning to everyone listening."
+  },
+  {
+   "id": "radio-24",
+   "kind": "radio",
+   "words": "Stay with us, we'll be right back."
+  },
+  {
+   "id": "radio-25",
+   "kind": "radio",
+   "words": "Turn it up, this one's a classic."
+  },
+  {
+   "id": "radio-26",
+   "kind": "radio",
+   "words": "How are you today, Karen?"
+  },
+  {
+   "id": "radio-27",
+   "kind": "radio",
+   "words": "I'm very well, thank you for having me."
+  },
+  {
+   "id": "radio-28",
+   "kind": "radio",
+   "words": "He shoots, and it's just over the bar!"
+  },
+  {
+   "id": "radio-29",
+   "kind": "radio",
+   "words": "Come on, pass the ball!"
+  },
+  {
+   "id": "radio-30",
+   "kind": "radio",
+   "words": "and that is the end of the first half"
+  },
+  {
+   "id": "radio-31",
+   "kind": "radio",
+   "words": "You never listen to me, do you?"
+  },
+  {
+   "id": "radio-32",
+   "kind": "radio",
+   "words": "Stop the car! Stop the car right now!"
+  },
+  {
+   "id": "radio-33",
+   "kind": "radio",
+   "words": "I want you to leave."
+  },
+  {
+   "id": "radio-34",
+   "kind": "radio",
+   "words": "Can you hear me? Is anybody there?"
+  },
+  {
+   "id": "radio-35",
+   "kind": "radio",
+   "words": "Put the gun down."
+  },
+  {
+   "id": "radio-36",
+   "kind": "radio",
+   "words": "Tell me the truth, Daniel."
+  },
+  {
+   "id": "radio-37",
+   "kind": "radio",
+   "words": "Baby, don't go, don't leave me tonight"
+  },
+  {
+   "id": "radio-38",
+   "kind": "radio",
+   "words": "Hello from the other side"
+  },
+  {
+   "id": "radio-39",
+   "kind": "radio",
+   "words": "I just called to say I love you"
+  },
+  {
+   "id": "radio-40",
+   "kind": "radio",
+   "words": "The recipe needs two eggs and a cup of flour."
+  },
+  {
+   "id": "stop-1",
+   "kind": "stop",
+   "words": "Okay, that's enough, thank you."
+  },
+  {
+   "id": "stop-2",
+   "kind": "stop",
+   "words": "Stop, stop, I got it."
+  },
+  {
+   "id": "stop-3",
+   "kind": "stop",
+   "words": "Please be quiet now."
+  },
+  {
+   "id": "stop-4",
+   "kind": "stop",
+   "words": "You can stop talking."
+  },
+  {
+   "id": "stop-5",
+   "kind": "stop",
+   "words": "Alright, you can stop there."
+  },
+  {
+   "id": "stop-6",
+   "kind": "stop",
+   "words": "Shush, I'm on the phone."
+  },
+  {
+   "id": "stop-7",
+   "kind": "stop",
+   "words": "No, stop, that's not what I meant."
+  },
+  {
+   "id": "stop-8",
+   "kind": "stop",
+   "words": "Thanks, that's all I needed."
+  },
+  {
+   "id": "stop-9",
+   "kind": "stop",
+   "words": "Never mind, forget it."
+  },
+  {
+   "id": "stop-10",
+   "kind": "stop",
+   "words": "Can you stop, please? I can't hear the radio."
+  },
+  {
+   "id": "ask-1",
+   "kind": "ask",
+   "words": "And how far away is it?"
+  },
+  {
+   "id": "ask-2",
+   "kind": "ask",
+   "words": "What about at night?"
+  },
+  {
+   "id": "ask-3",
+   "kind": "ask",
+   "words": "Can you say that again?"
+  },
+  {
+   "id": "ask-4",
+   "kind": "ask",
+   "words": "How do you spell that?"
+  },
+  {
+   "id": "ask-5",
+   "kind": "ask",
+   "words": "Wait, why is that?"
+  },
+  {
+   "id": "ask-6",
+   "kind": "ask",
+   "words": "Can you turn the light down?"
+  },
+  {
+   "id": "ask-7",
+   "kind": "ask",
+   "words": "Set a timer for ten minutes."
+  },
+  {
+   "id": "ask-8",
+   "kind": "ask",
+   "words": "No, I meant the other one."
+  },
+  {
+   "id": "ask-9",
+   "kind": "ask",
+   "words": "Is that true everywhere?"
+  },
+  {
+   "id": "ask-10",
+   "kind": "ask",
+   "words": "What else can you tell me about it?"
+  }
+ ]
+}
