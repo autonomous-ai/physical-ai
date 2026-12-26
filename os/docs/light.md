@@ -217,11 +217,16 @@ claim}`, and answers its asker with what comes back
   person's stop (`act/request` from `pai-gate`, read here itself) ends one the
   lamp asked for itself, or a skill or an agent did, in work a person asked for too (`cut`, `stop`,
   by `person`). One a person asked for (`said_us`, which `pai-act` sends along for those alone) stays, as their own light does, and so does a computer's.
-- **For while nobody is there** ([0.381](contract/0.381.md)): with `until_someone` beside its `seconds`, which the thinking alone may say, it
-  ends sooner, as `world/state`'s `here` says that somebody is there: they have their own light at once, as it was.
-  A world that is silent for its 3 s or can't tell ends it too, so no light stays out on somebody the lamp doesn't
-  see. One asked for with somebody there never shows (`dropped`). `off` goes out over 30 s, as something falling
-  asleep does. It counts nothing itself: whether the light goes out with nobody there, and when, is the thinking's.
+- **For while nobody is there, or for as long as they are** ([0.381](contract/0.381.md), [0.387](contract/0.387.md)):
+  with `until` beside its `seconds`, which the thinking alone may say, a light ends sooner, by who is there.
+  `someone`: as `world/state`'s `here` says that somebody is there, they have their own light at once, as it was. A
+  world that is silent for its 3 s or can't tell ends it too, so no light stays out on somebody the lamp doesn't see.
+  `off` goes out over 30 s, as something falling asleep does.
+  `nobody`: it stays until `here` says that nobody is there and the eyes see enough to say so. In the dark, with the
+  camera shut or the world silent it stays, so none grows bright on somebody who fell asleep. While it shows, a step,
+  a level or a colour they ask for goes from it and not from their own light under it.
+  One asked for too late never shows (`dropped`). It counts nothing itself: whether a light is for them, and when, is
+  the thinking's.
 - **An agent's is its work's own** (`claim.source` `agent:<task>`), so it never takes the place of one a
   person asked for. `pai-act` takes it back here (`op: "withdraw"`) when the agent does, by its id, and
   as the work ends or is stopped, whichever it has. It ends `cut`, or `dropped` if it was never shown,

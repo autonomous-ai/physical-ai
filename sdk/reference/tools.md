@@ -76,7 +76,7 @@ Your own light, for so many seconds; then it is as it was. pattern is how it mov
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
 - `seconds`: integer.
 - `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
-- `until_someone` (may be left out): boolean. For while nobody is there: as it was again the moment somebody comes.
+- `until` (may be left out): `someone`, `nobody`. As it was again sooner: the moment somebody comes, or once everybody has gone.
 
 For agent:
 
