@@ -329,6 +329,11 @@ impl ClientTopics {
         self.made.contains_key(topic)
     }
 
+    /// Whether `topic` is a client's: one publishes on it, or made it.
+    pub fn is_a_clients(&self, topic: &str) -> bool {
+        self.held.contains_key(topic) || self.is_made(topic)
+    }
+
     /// A client's channel on `topic` stopped publishing: unadvertised, or
     /// the client went.
     pub fn released(&mut self, topic: &str, now: Instant) {

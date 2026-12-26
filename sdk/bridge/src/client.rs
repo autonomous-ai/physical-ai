@@ -454,6 +454,14 @@ impl Client {
                 .await;
             return;
         };
+        if channel.source == Source::Bus {
+            let a_clients = self.shared.client_topics().is_a_clients(&channel.topic);
+            let why = crate::offered::why_not(&channel.topic, &channel.schema_name, a_clients);
+            if let Some(why) = why {
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
+        }
         let held = match channel.source {
             Source::Bus if channel.topic == pai_msgs::ImageRef::TOPIC => {
                 self.shared.feeds.image(self.shared.camera()).map(Some)

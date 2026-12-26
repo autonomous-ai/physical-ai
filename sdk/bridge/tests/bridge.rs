@@ -24,6 +24,8 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest},
 };
 
+/// The type of what a program publishes of its own.
+const PROGRAMS: &str = "kit/Json";
 const WAIT: Duration = Duration::from_secs(10);
 
 /// The gate's stand-in while it is held: says every 100 ms, as the gate,
@@ -469,7 +471,7 @@ impl Client {
 
 #[tokio::test]
 async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_ones() {
-    let declared = Declaration::new("test_msgs/State", 1, Kind::Latest);
+    let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
     let lamp = Lamp::start(|bus, _| {
         let mut state = bus
             .publisher_declared("test/state", &declared, "fixture")
@@ -485,7 +487,7 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
     assert_eq!(client.info["supportedEncodings"], json!(["json"]));
     let channel = client.channel("test/state").await;
     assert_eq!(channel["encoding"], "json");
-    assert_eq!(channel["schemaName"], "test_msgs/State");
+    assert_eq!(channel["schemaName"], PROGRAMS);
     assert_eq!(channel["schemaEncoding"], "jsonschema");
     assert_eq!(channel["schema"], r#"{"type":"object"}"#);
     assert_eq!(channel["lamp_kind"], "latest");
@@ -1290,7 +1292,7 @@ async fn a_topic_a_client_made_goes_once_no_client_publishes_on_it() {
 #[tokio::test]
 async fn a_topic_on_the_bus_before_stays_when_its_client_goes() {
     let lamp = Lamp::start(|bus, _| {
-        let state = Declaration::new("test_msgs/State", 1, Kind::Latest);
+        let state = Declaration::new(PROGRAMS, 1, Kind::Latest);
         let mut kept = bus
             .publisher_declared("test/state", &state, "fixture")
             .unwrap();
@@ -1341,12 +1343,12 @@ async fn a_latest_topic_a_client_made_stays_once_its_publisher_goes() {
 #[tokio::test]
 async fn a_client_may_advertise_a_topic_that_keeps_its_newest_value() {
     let lamp = Lamp::start(|bus, _| {
-        let said = Declaration::new("test_msgs/Said", 1, Kind::Event);
+        let said = Declaration::new(PROGRAMS, 1, Kind::Event);
         drop(
             bus.publisher_declared("test/said", &said, "fixture")
                 .unwrap(),
         );
-        let state = Declaration::new("test_msgs/State", 1, Kind::Latest);
+        let state = Declaration::new(PROGRAMS, 1, Kind::Latest);
         drop(
             bus.publisher_declared("test/state", &state, "fixture")
                 .unwrap(),
@@ -1685,7 +1687,7 @@ async fn body_targets_have_the_product_type_and_age_even_on_first_advertisement(
 async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     let lamp = Lamp::start(|bus, _| {
         // Declared latest: what the client sends there is kept.
-        let kept = Declaration::new("test_msgs/Kept", 1, Kind::Latest);
+        let kept = Declaration::new(PROGRAMS, 1, Kind::Latest);
         drop(
             bus.publisher_declared("test/kept", &kept, "fixture")
                 .unwrap(),
@@ -2339,7 +2341,7 @@ async fn status(client: &mut Client) -> String {
 #[tokio::test]
 async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive() {
     const LAST: u64 = 699;
-    let declared = Declaration::new("test_msgs/Big", 1, Kind::Latest);
+    let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
     let lamp = Lamp::start(|_, _| {}).await;
     let mut publisher = lamp
         .bus
@@ -2908,13 +2910,63 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     );
 }
 
+/// A topic of the lamp's that is on no list: whoever asks for it is told so in a sentence, and gets
+/// nothing of it; what is on the list comes beside it, and so does a program's own.
+#[tokio::test]
+async fn a_topic_that_is_not_offered_says_so() {
+    const TOPICS: [(&str, &str); 4] = [
+        ("agent/step", "pai_msgs/AgentStep"),
+        ("new/thing", "pai_msgs/NewThing"),
+        ("robot/health", "pai_msgs/Health"),
+        ("my/state", PROGRAMS),
+    ];
+    let lamp = Lamp::start(|bus, _| {
+        for (topic, type_name) in TOPICS {
+            let declared = Declaration::new(type_name, 1, Kind::Latest);
+            let mut kept = bus.publisher_declared(topic, &declared, "fixture").unwrap();
+            kept.publish_json(1, &json!({"of": topic})).unwrap();
+        }
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    for (n, (topic, _)) in (1..).zip(TOPICS) {
+        client.subscribe(n, topic).await;
+    }
+    let (mut told, mut came) = (Vec::new(), Vec::new());
+    while told.len() < 2 || came.len() < 2 {
+        match client.next().await {
+            Event::Json(json) if json["op"] == "status" => {
+                assert_eq!(json["level"], 2);
+                told.push(json["message"].as_str().unwrap().to_owned());
+            }
+            Event::Data {
+                subscription,
+                payload,
+            } => came.push((subscription, payload["of"].clone())),
+            _ => {}
+        }
+    }
+    for (topic, said) in ["agent/step", "new/thing"].iter().zip(&told) {
+        assert_eq!(
+            *said,
+            format!(
+                "{topic}: programs aren't offered this topic, so nothing will come on it; the \
+                 reference (topics.md) has those they are"
+            )
+        );
+    }
+    came.sort_by_key(|(subscription, _)| *subscription);
+    assert_eq!(came, [(3, json!("robot/health")), (4, json!("my/state"))]);
+}
+
 #[tokio::test]
 async fn a_client_holds_a_subscription_to_each_of_150_topics() {
     const TOPICS: usize = 150;
     let lamp = Lamp::start(|bus, _| {
+        let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
         for n in 0..TOPICS {
             let mut kept = bus
-                .publisher(&format!("many/t{n:03}"), Kind::Latest, "fixture")
+                .publisher_declared(&format!("many/t{n:03}"), &declared, "fixture")
                 .unwrap();
             kept.publish_json(1, &json!({"n": n})).unwrap();
         }
@@ -2950,7 +3002,7 @@ async fn a_client_holds_a_subscription_to_each_of_150_topics() {
 
 #[tokio::test]
 async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
-    let said = Declaration::new("test_msgs/Said", 1, Kind::Event);
+    let said = Declaration::new(PROGRAMS, 1, Kind::Event);
     let lamp = Lamp::start(|bus, _| {
         let mut events = bus
             .publisher_declared("test/said", &said, "fixture")
@@ -2960,7 +3012,7 @@ async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
         // event topic: still no kept value to give.
         let mut stray = bus.publisher("test/said", Kind::Latest, "stray").unwrap();
         stray.publish_json(1, &json!("stray kept")).unwrap();
-        let kept = Declaration::new("test_msgs/Kept", 1, Kind::Latest);
+        let kept = Declaration::new(PROGRAMS, 1, Kind::Latest);
         let mut kept = bus
             .publisher_declared("test/kept", &kept, "fixture")
             .unwrap();

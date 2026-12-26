@@ -1823,6 +1823,10 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
         "",
+        "**Offered by a list.** A new topic of the lamp's is offered to programs once it is on the list "
+        "(`sdk/bridge/src/offered.rs`). A program that listens to one that isn't gets a status that says so, and "
+        "no messages.",
+        "",
         "## Index",
         "",
     ]
