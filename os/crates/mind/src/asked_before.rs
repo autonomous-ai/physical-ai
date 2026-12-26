@@ -49,81 +49,50 @@ const HURT: &str = include_str!("may_be_hurt.md");
 /// company, not the room's occupancy clock. No words or names are kept here.
 #[derive(Default)]
 pub(crate) struct Company {
-    people: Vec<Sayer>,
+    people: Vec<Listener>,
     since_us: u64,
     heard_us: u64,
     observed_us: u64,
-    earlier: Option<Earlier>,
+    // Previous known listeners whose new face may not have a name yet.
+    earlier: Vec<(String, u64)>,
 }
 
-/// The eyes can give a face its number before they know who it is. The
-/// earlier remarks must stay out of the question until we know it was
-/// the same company, but they must still be there to ask about then.
-struct Earlier {
+/// Whose earlier questions to keep. A continuing track is evidence for
+/// keeping quiet, never an identity to give to memory or to the model.
+struct Listener {
+    who: Sayer,
+    track: Option<String>,
     since_us: u64,
-    known: Vec<String>,
-    waiting: Vec<u64>,
+}
+
+impl Listener {
+    fn continues(&self, next: &Self) -> bool {
+        match (&self.who.person, &next.who.person) {
+            (Some(a), Some(b)) => a == b,
+            _ => {
+                self.who.face_n.is_some() && self.who.face_n == next.who.face_n
+                    || self.track.is_some() && self.track == next.track
+            }
+        }
+    }
 }
 
 impl Company {
+    // While recognition is pending, keep the earlier lines but do not
+    // show them to the judge for a possibly different person.
     fn keep_us(&self) -> u64 {
         self.earlier
-            .as_ref()
-            .map_or(self.since_us, |old| old.since_us)
+            .iter()
+            .fold(self.since_us, |at, (_, then)| at.min(*then))
     }
 
-    fn recognized(&mut self, who: &Sayer) {
-        let (Some(old), Some(face), Some(id)) = (&mut self.earlier, who.face_n, &who.person) else {
-            return;
-        };
-        if !old.waiting.contains(&face) {
-            return;
-        }
-        if !old.known.contains(id) {
-            self.earlier = None;
-            return;
-        }
-        old.waiting.retain(|n| *n != face);
-        if old.waiting.is_empty() {
-            self.since_us = old.since_us;
-            self.earlier = None;
-        }
-    }
-
-    /// Keep an identity across a new face track, and across recognition
-    /// coming or going on the very same face.
-    fn present(&mut self, who: &Sayer) -> bool {
-        let same = |then: &&mut Sayer| match (&then.person, &who.person) {
-            (Some(a), Some(b)) => a == b,
-            _ => then.face_n.is_some() && then.face_n == who.face_n,
-        };
-        let Some(then) = self.people.iter_mut().find(same) else {
-            return false;
-        };
-        then.face_n = who.face_n.or(then.face_n);
-        if who.person.is_some() {
-            then.person.clone_from(&who.person);
-            self.recognized(who);
-        }
-        true
-    }
-
-    pub(crate) fn observe(&mut self, world: &Value, now_us: u64, forgot_us: u64) {
-        if now_us < self.observed_us {
-            return;
-        }
-        let last_look = self.observed_us;
-        self.observed_us = now_us;
-        if forgot_us > self.keep_us() {
-            self.earlier = None;
-            self.people.clear();
-            self.since_us = forgot_us;
-        }
-        // A known speaker may already be out of view by the next look.
-        // A heard line without an identity is never evidence of a change.
+    fn last_speaker(&mut self, world: &Value) -> Option<Listener> {
         let mut speaker = None;
-        let entries = world["happened"]["entries"].as_array();
-        for entry in entries.into_iter().flatten() {
+        for entry in world["happened"]["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
             let Some(at) = entry["at_us"].as_u64() else {
                 continue;
             };
@@ -142,64 +111,88 @@ impl Company {
                 face_n: entry["face"]["n"].as_u64(),
                 face: None,
             };
-            if !self.present(&who) {
-                self.earlier = None;
-                self.people = vec![who.clone()];
-                self.since_us = at;
-            }
-            speaker = Some(who);
+            speaker = Some(Listener {
+                who,
+                track: None,
+                since_us: at,
+            });
         }
-        let Some(people) = world["people"].as_array() else {
+        speaker
+    }
+
+    pub(crate) fn observe(&mut self, world: &Value, now_us: u64, forgot_us: u64) {
+        if now_us < self.observed_us {
             return;
-        };
+        }
+        let last_look = self.observed_us;
+        self.observed_us = now_us;
+        if forgot_us > self.keep_us() {
+            self.people.clear();
+            self.earlier.clear();
+            self.since_us = forgot_us;
+        }
         let mut here = Vec::new();
-        let mut arrived = None;
-        let mut newcomers = Vec::new();
-        for one in people {
+        for one in world["people"].as_array().into_iter().flatten() {
             let who = Sayer::in_view(one);
-            if who.face_n.is_none() && who.person.is_none() {
+            let track = one["track"]
+                .as_str()
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            if who.face_n.is_none() && who.person.is_none() && track.is_none() {
                 continue;
             }
-            if !self.present(&who)
-                && let Some(age) = one["here_s"].as_u64()
-            {
-                newcomers.push(who.clone());
-                let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
-                // A seat's held track can predate its new occupant (0.270).
-                // They weren't among the people at the preceding look.
-                arrived = Some(at.max(arrived.unwrap_or(last_look)));
-            }
-            here.push(who);
+            let age = one["here_s"].as_u64().unwrap_or_default();
+            let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
+            here.push(Listener {
+                who,
+                track,
+                since_us: at.max(last_look).max(forgot_us),
+            });
         }
-        if let Some(at) = arrived {
-            // Hold one previous boundary only while the new tracks could
-            // all belong to people who were here. A definite arrival ends it.
-            let known: Vec<_> = self
+        if let Some(speaker) = self.last_speaker(world) {
+            if let Some(seen) = here.iter_mut().find(|p| p.continues(&speaker)) {
+                seen.who.person = speaker.who.person;
+                seen.since_us = seen.since_us.min(speaker.since_us);
+            } else {
+                here.push(speaker);
+            }
+        }
+        if here.is_empty() {
+            return;
+        }
+
+        let mut unknown_arrived = false;
+        for person in &mut here {
+            if let Some(old) = self.people.iter().find(|old| old.continues(person)) {
+                person.since_us = old.since_us;
+                if person.who.person.is_none() {
+                    person.who.person.clone_from(&old.who.person);
+                }
+            } else if person.who.person.is_none() {
+                unknown_arrived = true;
+            }
+            if let Some(id) = &person.who.person
+                && let Some((_, then)) = self.earlier.iter().find(|(known, _)| known == id)
+            {
+                person.since_us = person.since_us.min(*then);
+            }
+        }
+        if unknown_arrived {
+            self.earlier = self
                 .people
                 .iter()
-                .filter_map(|p| p.person.as_ref())
-                .filter(|id| !here.iter().any(|p| p.person.as_ref() == Some(id)))
-                .cloned()
+                .filter_map(|p| Some((p.who.person.clone()?, p.since_us)))
                 .collect();
-            self.earlier = (known.len() >= newcomers.len()
-                && newcomers.iter().all(|p| p.person.is_none()))
-            .then(|| Earlier {
-                since_us: self.since_us,
-                known,
-                waiting: newcomers.iter().filter_map(|p| p.face_n).collect(),
-            });
-            self.since_us = self.since_us.max(at);
-            self.people = here;
-            // Somebody speaking beside the camera can share the room with
-            // somebody in view. Keep both for the speaker's next line.
-            if let Some(who) = speaker
-                && !self.present(&who)
-            {
-                self.people.push(who);
-            }
-        } else if self.people.is_empty() {
-            self.people = here;
         }
+        if here.iter().all(|p| p.who.person.is_some()) {
+            self.earlier.clear();
+        }
+        // Ana can still hear a repeat when Ben joins. When Ana leaves,
+        // only what Ben was there for counts.
+        if let Some(at) = here.iter().map(|p| p.since_us).min() {
+            self.since_us = at;
+        }
+        self.people = here;
     }
 }
 
@@ -486,8 +479,23 @@ mod tests {
                 "happened":{"entries":[{"at_us":at,"heard":{"person":BEN}}]},
             });
             company.observe(&room, at, 0);
-            assert_eq!(company.since_us, 10 * S);
+            assert_eq!(
+                company.since_us, 0,
+                "the other listener was here from the start"
+            );
         }
+    }
+
+    #[test]
+    fn a_stranger_turns_away_and_the_track_goes_on_with_a_new_face_number() {
+        let mut company = Company::default();
+        let one = |n, t: &str, age| json!({"people":[{"face":{"n":n},"track":t,"here_s":age}]});
+        company.observe(&one(1, "f1", 10), 20 * S, 0);
+        company.observe(&json!({"people":[]}), 30 * S, 0);
+        company.observe(&one(2, "f1", 22), 32 * S, 0);
+        assert_eq!(company.since_us, 10 * S);
+        company.observe(&one(3, "f3", 1), 100 * S, 0);
+        assert_eq!(company.since_us, 99 * S);
     }
 
     #[test]
@@ -519,7 +527,11 @@ mod tests {
         assert_eq!(company.since_us, 10 * S);
         let two = json!({"people":[face(2,Some(ANA),5),face(3,None,1)]});
         company.observe(&two, 905 * S, 0);
-        assert_eq!(company.since_us, 904 * S, "somebody else joined them");
+        assert_eq!(
+            company.since_us,
+            10 * S,
+            "Ana can still hear it when Ben joins"
+        );
         company.observe(&one(face(3, Some(BEN), 2)), 906 * S, 0);
         assert_eq!(company.since_us, 904 * S, "recognition came later");
         company.observe(&one(face(4, None, 90)), 907 * S, 0);
@@ -663,7 +675,7 @@ mod tests {
         };
         let all = Some("1. 4 min ago: \"Ooh, a red bag!\"\n2. 2 min ago: \"Ten.\"".to_owned());
         assert_eq!(here(&[600]), all);
-        assert_eq!(here(&[30, 600]), None, "a new face joined them");
+        assert_eq!(here(&[30, 600]), all, "one of them was there");
         assert_eq!(here(&[200]), Some("1. 2 min ago: \"Ten.\"".to_owned()));
         assert_eq!(here(&[30]), None);
         assert_eq!(its(json!({})), all, "nobody it sees");
