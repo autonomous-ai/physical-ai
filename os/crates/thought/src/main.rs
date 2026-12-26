@@ -1466,8 +1466,8 @@ fn run(args: Args) -> Result<(), String> {
                         for ask in pai_thought::lookup::asked(&step) {
                             lookups.ask(ask);
                         }
-                        let felt = pai_thought::feeling::named(&step.answers.mood).flatten();
-                        mood = Some(pai_thought::seen::Felt::of(&step.answers.mood));
+                        let felt = step.felt.map(|felt| felt.kind);
+                        mood = Some(pai_thought::seen::Felt::of(felt, &step.answers.mood));
                         if let Some(note) = step
                             .actions
                             .iter()

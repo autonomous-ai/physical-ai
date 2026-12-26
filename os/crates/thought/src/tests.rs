@@ -171,8 +171,8 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // Alone, it stays with what it found and has the next thing in mind. An example that ends in a
     // move is copied: a move every 3 s in an empty room (core-loop-m2, 24 Dec).
     let staying = record::parse(examples[2]).unwrap();
-    assert_eq!(staying.answers.mood, "curious, small");
-    assert!(crate::feeling::named(&staying.answers.mood).is_some());
+    assert_eq!(staying.answers.mood, crate::feeling::STILL);
+    assert!(crate::feeling::known(&staying.answers.mood));
     assert!(staying.actions.is_empty());
 }
 
@@ -2797,6 +2797,85 @@ async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
     assert_eq!(after.last(), Some(&None));
     for asked in model.asked() {
         assert!(!asked.words.contains("You feel"), "{}", asked.words);
+    }
+}
+
+/// A step with nothing new to feel says `still`: it asks for no feeling, and goes out with the one that
+/// `pai-expression` holds. So a sadness that faded there is not said for as long as steps have nothing new.
+#[tokio::test]
+async fn still_asks_for_nothing_and_goes_by_what_is_held() {
+    use crate::stream::act_requests;
+    use serde_json::Value;
+    let moods = ["sad", "still", "still", "still"];
+    let records = moods.map(|mood| RECORD.replace("calm", mood));
+    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let mut stream = Stream::new(model, "opening".into());
+    let mood = |felt: Value| {
+        let breath = json!({"phase": 0.5, "pace": 1.0, "at_us": 1});
+        json!({"self": {"mood": {"energy": 0.3, "warmth": 0.6, "breath": breath, "felt": felt}}})
+    };
+    let held =
+        |until_us: u64| mood(json!({"kind": "sad", "until_us": until_us, "since_us": 1_500_000}));
+    let mut said = Vec::new();
+    // Until 91 s it holds; looked at after its end it doesn't, though the world still has it.
+    for (at_us, world) in [
+        (1_000_000, Value::Null),
+        (2_000_000, held(91_000_000)),
+        (3_000_000, held(91_000_000)),
+        (92_000_000, held(91_000_000)),
+        (93_000_000, mood(Value::Null)),
+    ] {
+        let view = View { world, ..awake() };
+        let out = stream.poll(at_us, &view, Fresh::default());
+        said.extend(out.iter().filter_map(|out| match out {
+            Out::Step(step, _) => {
+                let asks = act_requests(step, at_us);
+                let feels = asks.iter().any(|ask| ask.id.ends_with("-feel"));
+                Some((step.felt.map(|felt| felt.since_us), feels))
+            }
+            _ => None,
+        }));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        said,
+        [
+            (Some(1_000_000), true),
+            (Some(1_500_000), false),
+            (None, false),
+            (None, false)
+        ]
+    );
+}
+
+/// Nor does `still` bring back a feeling from before a forget: `pai-expression` knows of none and may hold it yet.
+#[tokio::test]
+async fn still_after_a_forget_takes_up_no_feeling_from_before() {
+    let still = RECORD.replace("calm", "still");
+    for (since_us, felt) in [(1_500_000, None), (2_500_000, Some(2_500_000))] {
+        let model = Scripted::new(vec![Turn::says(&[&still])]);
+        let mut stream = Stream::new(model, "opening".into());
+        let asleep = View {
+            awake: false,
+            ..awake()
+        };
+        stream.poll(2_000_000, &asleep, Fresh::default());
+        assert!(stream.afresh("opening".into()).is_none());
+        let breath = json!({"phase": 0.5, "pace": 1.0, "at_us": 1});
+        let sad = json!({"kind": "sad", "until_us": 91_000_000, "since_us": since_us});
+        let mood = json!({"energy": 0.3, "warmth": 0.6, "breath": breath, "felt": sad});
+        let view = View {
+            world: json!({"self": {"mood": mood}}),
+            ..awake()
+        };
+        stream.poll(3_000_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let out = stream.poll(4_000_000, &view, Fresh::default());
+        let said = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step.felt.map(|felt| felt.since_us)),
+            _ => None,
+        });
+        assert_eq!(said, Some(felt));
     }
 }
 
