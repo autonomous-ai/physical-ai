@@ -2,7 +2,7 @@
 //! [--seen-dir DIR] [--clock-file FILE --boot-id ID]`: the stream (`docs/thought.md`). It reads the world and the
 //! lines heard from the bus, steps with the model the settings file reaches, and
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
-use pai_bus::{Bus, Message, Subscriber};
+use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
@@ -193,9 +193,9 @@ fn with_acts(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
 
 /// The skills on the lamp, for the opening: asked of `pai-skills` (`skills/brief` with `all`,
 /// contract 0.33) on the host's clock, until it answers or `wait` passes (one ask for none).
-/// `Ok(None)`: it answered with no skill. `Err`: it gave no answer, and the opening goes without
+/// None in it: it answered with no skill. `Err`: it gave no answer, and the opening goes without
 /// for now, saying nothing it doesn't know.
-fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
+fn skills_listed(bus: &Bus, wait: Duration) -> Result<Listed, String> {
     let body = serde_json::json!({"skill": "", "all": true});
     let until = std::time::Instant::now() + wait;
     let reply = loop {
@@ -219,11 +219,21 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
             Err(_) => std::thread::sleep(Duration::from_millis(200)),
         }
     };
-    let told = skills_told(&reply);
-    if told.is_none() {
+    let listed = Listed {
+        told: skills_told(&reply),
+        on: pai_thought::fits::skills(&reply),
+    };
+    if listed.on.is_empty() {
         eprintln!("pai-thought: the skills' list is empty");
     }
-    Ok(told)
+    Ok(listed)
+}
+
+/// The skills on the lamp: what the opening tells of them, and those that may fit a moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Listed {
+    told: Option<String>,
+    on: Vec<pai_thought::fits::Skill>,
 }
 
 /// The skills' list as the opening tells it, one line a skill, from `skills/brief`'s reply
@@ -296,6 +306,41 @@ fn skills_told(reply: &Value) -> Option<String> {
     });
     let told: Vec<String> = runs.into_iter().chain(works).collect();
     (!told.is_empty()).then(|| told.join("\n\n"))
+}
+
+/// Asks `act` of `pai-act`, and says in the journal when that failed.
+fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) {
+    let sent = act.check().map_err(|why| why.to_string());
+    let sent = sent.and_then(|()| acts.publish_json(now, act).map_err(|e| e.to_string()));
+    if let Err(error) = sent {
+        eprintln!(
+            "pai-thought: {} {} not sent: {error}",
+            ActRequest::TOPIC,
+            act.id
+        );
+    }
+}
+
+/// Asks `start` of `pai-tasks`: what is told of it when nobody took it.
+fn ask_start(starts: &mut Publisher, now: u64, start: TasksRequest) -> Option<stream::Did> {
+    let sent = start.check().map_err(|why| why.to_string());
+    let sent = sent.and_then(|()| starts.publish_json(now, &start).map_err(|e| e.to_string()));
+    let sent = sent.and_then(|sent| match sent.delivered {
+        0 => Err("nobody is there to take it".to_owned()),
+        _ => Ok(()),
+    });
+    let error = sent.err()?;
+    eprintln!(
+        "pai-thought: {} {} not sent: {error}",
+        TasksRequest::TOPIC,
+        start.id
+    );
+    Some(stream::Did {
+        at_us: now,
+        ask: start.id,
+        what: start.skill,
+        went: format!("dropped, {error}, your ask"),
+    })
 }
 
 /// What is waiting on `subscriber`, without waiting.
@@ -628,9 +673,13 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("runtime: {error}"))?;
     let mut chat: Option<ChatModel> = None;
     let mut asked_model = String::new();
+    // The one asked whether a skill fits the moment: it thinks first, as nobody waits for it.
+    let mut picks: Option<Arc<dyn Model>> = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
             let (line, from) = door_line(&args)?;
+            let first = route::thinking_first(path, None, &line);
+            picks = Some(Arc::new(first.map_err(|error| error.to_string())?));
             let (made, path) = route::chat(path, None, &line).map_err(|error| error.to_string())?;
             eprintln!(
                 "pai-thought: the stream's model is {} on {path} ({from})",
@@ -658,7 +707,7 @@ fn run(args: Args) -> Result<(), String> {
             "pai-thought: the skills' list not given yet: {why}; asked once pai-skills is up"
         );
     }
-    let skills = skills.ok().flatten();
+    let skills = skills.unwrap_or_default();
     if let Some((file, boot)) = &args.clock {
         let reading =
             pai_mind::clock::Reading::attach(file).map_err(|error| format!("clock: {error}"))?;
@@ -681,7 +730,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut acts_told = library.now();
     let opening_alone = opening;
     let mut base_opening = with_acts(
-        &with_skills(&opening_alone, skills_told.as_deref()),
+        &with_skills(&opening_alone, skills_told.told.as_deref()),
         &acts_told,
     );
     let (opening, first_day) = opening_with_day(&asks, &base_opening);
@@ -692,7 +741,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut routines = first_day.routines.clone();
     let mut asked = first_day.timed.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
-    type Skills = Result<Option<String>, String>;
+    type Skills = Result<Listed, String>;
     let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
     // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
@@ -822,6 +871,9 @@ fn run(args: Args) -> Result<(), String> {
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
             .showing(args.pictures);
+        if let Some(picks) = &picks {
+            stream = stream.picking_with(Arc::clone(picks));
+        }
         // The lamp's zone, followed as setup changes it (`/etc/localtime`), so each moment says
         // the time. No zone, no time told: the stream thinks on without it.
         let zone = match pai_local_time::LocalTime::zone("system") {
@@ -1100,7 +1152,7 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     eprintln!(
                         "pai-thought: the opening takes the skills' newer list: {} skills",
-                        skills.as_deref().map_or(0, |list| list.lines().count())
+                        skills.on.len()
                     );
                     skills_told = skills;
                 }
@@ -1115,7 +1167,7 @@ fn run(args: Args) -> Result<(), String> {
                 acts_told = now;
             }
             let with = with_acts(
-                &with_skills(&opening_alone, skills_told.as_deref()),
+                &with_skills(&opening_alone, skills_told.told.as_deref()),
                 &acts_told,
             );
             if with != base_opening {
@@ -1207,6 +1259,7 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
             }
+            stream.may_pick(&skills_told.on, day_told.as_deref());
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
@@ -1250,42 +1303,10 @@ fn run(args: Args) -> Result<(), String> {
                         say_back!();
                         // After the record, in its order: a rest asks nothing.
                         for act in stream::act_requests(&step, now) {
-                            if let Err(error) =
-                                act.check().map_err(|why| why.to_string()).and_then(|()| {
-                                    acts.publish_json(now, &act).map_err(|e| e.to_string())
-                                })
-                            {
-                                eprintln!(
-                                    "pai-thought: step {}: {} {} not sent: {error}",
-                                    step.id,
-                                    ActRequest::TOPIC,
-                                    act.id
-                                );
-                            }
+                            ask_act(&mut acts, now, &act);
                         }
                         for start in stream::skill_requests(&step, now) {
-                            let sent = start.check().map_err(|why| why.to_string());
-                            let sent = sent.and_then(|()| {
-                                starts.publish_json(now, &start).map_err(|e| e.to_string())
-                            });
-                            let sent = sent.and_then(|sent| match sent.delivered {
-                                0 => Err("nobody is there to take it".to_owned()),
-                                _ => Ok(()),
-                            });
-                            if let Err(error) = sent {
-                                eprintln!(
-                                    "pai-thought: step {}: {} {} not sent: {error}",
-                                    step.id,
-                                    TasksRequest::TOPIC,
-                                    start.id
-                                );
-                                not_sent.push(stream::Did {
-                                    at_us: now,
-                                    ask: start.id,
-                                    what: start.skill,
-                                    went: format!("dropped, {error}, your ask"),
-                                });
-                            }
+                            not_sent.extend(ask_start(&mut starts, now, start));
                         }
                         for ask in pai_thought::lookup::asked(&step) {
                             lookups.ask(ask);
@@ -1318,6 +1339,23 @@ fn run(args: Args) -> Result<(), String> {
                                 act.id
                             );
                         }
+                    }
+                    Out::Fits(fit) => {
+                        eprintln!(
+                            "pai-thought: {}: the skill {}{} fits this moment",
+                            fit.id,
+                            fit.skill.name,
+                            (fit.step.iter()).map(|step| format!(", {step},")).collect::<String>()
+                        );
+                        if let Some(act) = fit.act_request() {
+                            ask_act(&mut acts, now, &act);
+                        }
+                        if let Some(start) = fit.skill_request() {
+                            not_sent.extend(ask_start(&mut starts, now, start));
+                        }
+                    }
+                    Out::FitUnknown(why) => {
+                        eprintln!("pai-thought: whether a skill fits this moment isn't known: {why}");
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),

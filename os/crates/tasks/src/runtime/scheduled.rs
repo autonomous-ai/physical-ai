@@ -1,8 +1,9 @@
 //! A time set by a person is enough to start their skill. The heartbeat
 //! names the delivery. Its words and the original line come only from the
-//! schedule owner, and it retains the delivery until our store has it.
+//! schedule owner, and it retains the delivery until our store has the page
+//! or the action owner takes the local skill.
 use super::*;
-use pai_msgs::{ActFrom, ScheduleDue};
+use pai_msgs::{ActAskReply, ActFrom, ActRequest, ActTurn, ScheduleDue};
 use pai_schedule::client::SERVICE;
 use pai_schedule::{client, runtime::CLIENT_DEADLINE};
 use sha2::{Digest, Sha256};
@@ -40,6 +41,14 @@ impl Starts {
         let (notices, work) = mpsc::sync_channel(1);
         let mut calls =
             pai_ipc::private_call::client(bus, SERVICE, client::TYPE, "tasks", client::SERVER)?;
+        let mut actions = pai_ipc::private_call::client(
+            bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "tasks",
+            ActTurn::WRITERS,
+        )?;
+        let mut runs = LocalRuns::default();
         let mut sequence = 0u64;
         // The bus thread must stay free for stops while the schedule owner
         // reads its store or commits a receipt.
@@ -47,11 +56,20 @@ impl Starts {
             .name("tasks-due".into())
             .spawn(move || {
                 while let Ok(value) = work.recv() {
-                    collect(&value, &send, |body| {
-                        sequence = sequence.wrapping_add(1);
-                        let id = format!("work-{}-{sequence}", pai_bus::monotonic_us());
-                        calls.call(&id, &body, CLIENT_DEADLINE).ok()
-                    });
+                    collect(
+                        &value,
+                        &send,
+                        |work| {
+                            runs.start(work, |act| {
+                                actions.call(&act.id, &json!(act), CLIENT_DEADLINE).ok()
+                            })
+                        },
+                        |body| {
+                            sequence = sequence.wrapping_add(1);
+                            let id = format!("work-{}-{sequence}", pai_bus::monotonic_us());
+                            calls.call(&id, &body, CLIENT_DEADLINE).ok()
+                        },
+                    );
                 }
             })?;
         Ok(Self {
@@ -65,6 +83,7 @@ impl Starts {
 fn collect(
     due: &ScheduleDue,
     send: &SyncSender<Start>,
+    mut run: impl FnMut(&TasksRequest) -> Result<(), String>,
     mut call: impl FnMut(Value) -> Option<Value>,
 ) {
     let Some(work) = due.skill.as_ref().filter(|_| due.check().is_ok()) else {
@@ -74,7 +93,7 @@ fn collect(
     // A refusal leaves this work due. Walk the rest of this queue so
     // an unavailable agent cannot hold up another person's work.
     for _ in 0..pai_msgs::SCHEDULE_MAX_ITEMS {
-        let Some(next) = offer(due, occurrence, send, &mut call) else {
+        let Some(next) = offer(due, occurrence, send, &mut run, &mut call) else {
             break;
         };
         occurrence = next;
@@ -85,6 +104,7 @@ fn offer(
     due: &ScheduleDue,
     (id, delivery): (u64, u64),
     send: &SyncSender<Start>,
+    run: &mut impl FnMut(&TasksRequest) -> Result<(), String>,
     call: &mut impl FnMut(Value) -> Option<Value>,
 ) -> Option<(u64, u64)> {
     let reply =
@@ -122,10 +142,15 @@ fn offer(
         line_us: None,
         person,
     };
-    let (accepted, result) = mpsc::sync_channel(1);
     request.check().ok()?;
-    send.send((request, accepted)).ok()?;
-    match result.recv().ok()? {
+    let result = if reply["work"]["at_its_time"] == true {
+        run(&request)
+    } else {
+        let (accepted, result) = mpsc::sync_channel(1);
+        send.send((request, accepted)).ok()?;
+        result.recv().ok()?
+    };
+    match result {
         Ok(()) => {
             call(json!({"op":"ack_skill", "id":id, "delivery":delivery,
                 "guard":{"store_id":due.store_id, "revision":revision, "request_id":request_id}}));
@@ -139,5 +164,162 @@ fn offer(
             }
             serde_json::from_value(reply["next"].clone()).ok()
         }
+    }
+}
+
+/// A lost schedule receipt repeats the offer. Remember each accepted
+/// delivery, and retry an unanswered act with its original bus call id.
+#[derive(Default)]
+struct LocalRuns {
+    attempts: VecDeque<(String, Option<ActRequest>)>,
+}
+
+impl LocalRuns {
+    fn start(
+        &mut self,
+        work: &TasksRequest,
+        mut ask: impl FnMut(&ActRequest) -> Option<Value>,
+    ) -> Result<(), String> {
+        let attempt = self
+            .attempts
+            .iter()
+            .position(|(id, _)| id == &work.id)
+            .and_then(|index| self.attempts.remove(index));
+        let act = match attempt {
+            Some((_, None)) => {
+                self.attempts.push_back((work.id.clone(), None));
+                return Ok(());
+            }
+            Some((_, Some(act))) => act,
+            None => ActRequest::scheduled_skill(
+                pai_ipc::actions_call::call_id("due"),
+                work.cause.clone().ok_or("missing_cause")?,
+                work.skill.clone(),
+                work.at_us,
+            ),
+        };
+        act.check().map_err(|_| "bad_request")?;
+        let reply = ask(&act)
+            .and_then(|v| serde_json::from_value::<ActAskReply>(v).ok())
+            .filter(|r| r.check().is_ok());
+        if let Some(why) = reply.as_ref().and_then(|r| r.why.clone()) {
+            // An explicit refusal takes no turn. A later offer may try anew.
+            return Err(why);
+        }
+        if self.attempts.len() == pai_msgs::SCHEDULE_MAX_ITEMS as usize {
+            self.attempts.pop_front();
+        }
+        let unanswered = reply.is_none();
+        self.attempts
+            .push_back((work.id.clone(), unanswered.then_some(act)));
+        if unanswered {
+            Err("act_unavailable".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn scheduled_skill_code_is_not_sent_to_the_agent_and_ack_waits_for_the_turn() {
+        let store = "0123456789abcdef0123456789abcdef";
+        let due = ScheduleDue {
+            stamp: pai_msgs::ClockStamp {
+                clock_id: "boot-a".into(),
+                at_us: 1_000,
+                sequence: 1,
+            },
+            store_id: store.into(),
+            revision: 1,
+            enabled: true,
+            ready: true,
+            pending: 0,
+            waiting_for_clock: 0,
+            oldest: None,
+            missed_skill: false,
+            skill: Some(pai_msgs::ScheduleNotice {
+                id: 2,
+                delivery: 3,
+                due_unix_ms: 1_000,
+                late: false,
+                late_by_ms: Some(0),
+            }),
+        };
+        let (send, agent) = mpsc::sync_channel(1);
+        let mut runs = LocalRuns::default();
+        let mut starts = 0;
+        let mut calls = Vec::new();
+        for _ in 0..3 {
+            collect(
+                &due,
+                &send,
+                |work| {
+                    runs.start(work, |request| {
+                        assert_eq!(request.action.what, "bell");
+                        starts += 1;
+                        Some(if starts == 1 {
+                            json!({"turn":"refused","why":"busy"})
+                        } else {
+                            json!({"turn":"given"})
+                        })
+                    })
+                },
+                |body| {
+                    let get = body["op"] == "get_skill";
+                    calls.push(body);
+                    get.then(||json!({"ok":true,"store_id":store,"id":2,"delivery":3,"revision":1,
+                    "work":{"skill":"bell","cause":"installed-2-3","words":"Run bell.","at_its_time":true}}))
+                },
+            );
+        }
+        assert!(agent.try_recv().is_err());
+        assert_eq!(starts, 2);
+        assert_eq!(calls.len(), 6);
+        assert_eq!(calls[1]["op"], "skill_blocked");
+        assert_eq!(calls[1]["why"], "busy");
+        assert_eq!(calls[3]["op"], "ack_skill");
+        assert_eq!(calls[3], calls[5]);
+    }
+
+    #[test]
+    fn scheduled_skill_code_retries_only_an_unanswered_call_and_remembers_acceptance() {
+        let mut runs = LocalRuns::default();
+        let mut work = TasksRequest {
+            id: "first".into(),
+            from: ActFrom::Talk,
+            at_us: 1_000,
+            skill: "night-light".into(),
+            words: "Run the scheduled skill night-light.".into(),
+            cause: Some("installed-1-1".into()),
+            line_us: None,
+            person: None,
+        };
+        let mut sent = Vec::new();
+        for reply in [
+            None,
+            Some(json!({"turn":"refused","why":"busy"})),
+            Some(json!({"turn":"given"})),
+        ] {
+            let given = reply.as_ref().is_some_and(|r| r["turn"] == "given");
+            let result = runs.start(&work, |act| {
+                sent.push(act.clone());
+                reply.clone()
+            });
+            assert_eq!(result.is_ok(), given);
+        }
+        assert_eq!(sent[0], sent[1]);
+        assert_ne!(sent[1].id, sent[2].id);
+        assert_eq!(sent[0].action.what, "night-light");
+        assert_eq!(sent[0].action.args["at_its_time"], true);
+        runs.start(&work, |_| panic!("lost ack ran a skill twice"))
+            .unwrap();
+        work.id = "second".into();
+        work.cause = Some("installed-1-2".into());
+        runs.start(&work, |_| Some(json!({"turn":"waits","behind":"another"})))
+            .unwrap();
+        runs.start(&work, |_| panic!("already queued")).unwrap();
     }
 }

@@ -43,12 +43,12 @@ With ordinary timers and reminders alone the store still uses schema 1 or 2.
 
 ### A time that belongs to a skill
 
-The [page’s own time](skill-format.md#a-pages-own-time) comes from the enabled list.
+The [skill’s own time](skill-format.md#a-pages-own-time) comes from the enabled list.
 `pai-schedule` listens to `skills/changed` and reads `skills/brief` on a separate thread.
-Only a complete answer can remove a time. A saved page waits for confirmation on restart.
+Only a complete answer can remove a time. A saved skill waits for confirmation on restart.
 A reload that keeps the same name and time keeps the same occurrence and delivery id.
 If the store fills up, existing reminders keep their places. Health warns, and both the diagnostic and
-`status` give the number of enabled page times that did not fit in `unscheduled_skills`.
+`status` give the number of enabled skill times that did not fit in `unscheduled_skills`.
 Read `{"op":"unscheduled_skills"}` with `schedule/call` or its local socket for the names. The bridge routes it like `list_set`.
 The reply lists up to eight names in `skills`. If it has a `next_after`, send that value as `after` to get the next page.
 When `confirmed` is false, the current list or clock is unavailable. An empty reply then tells you nothing about capacity.
@@ -58,12 +58,20 @@ A different time replaces the old one. Disabling or removing the skill withdraws
 A time the person set separately stays theirs to cancel. The task owner opens the page at launch,
 so the skill owner still checks whether the skill is on and permitted.
 
-When the lamp was off at a page’s own time, the scheduler advances to the next future occurrence.
-It keeps the latest missed delivery for that page. The talker reads its name and time privately,
+Only `pai-tasks` collects the delivery. An agent page goes into the task store. For a skill with
+steps, the private `get_skill` reply includes `work.at_its_time: true`. The task owner asks
+`act/ask` for that skill with `args.at_its_time: true` and acknowledges it when the action
+owner accepts the turn. A refusal leaves it due. The task owner remembers accepted
+deliveries in memory while it retries lost receipts. A restart between acceptance and
+receipt can repeat a local step.
+
+When the lamp was off at a skill’s own time, the scheduler advances to the next future occurrence.
+It keeps the latest missed delivery for that skill. The talker reads its name and time privately,
 waits until somebody is there and says what was missed. Acknowledging that news leaves later runs alone.
 A start that had already been offered before shutdown keeps its existing delivery for recovery.
 
-The store writes schema 4 while a page has its own time. An earlier build sets the whole
+An installed skill’s own time needs schema 4. A list of days needs schema 5. The lamp
+uses the oldest schema that fits. A build too old to read the schema sets the whole
 store aside, including ordinary reminders. Reading older stores still works.
 
 ## Who asks, and how
@@ -645,6 +653,7 @@ not calculate an epoch timestamp from a conversation's opening time.
 | `{"kind":"at","time":"09:00","day":"tomorrow"}` | The next local calendar date, not now plus 24 hours. |
 | `{"kind":"at","time":"09:00","day":"2028-02-29","zone":"Asia/Ho_Chi_Minh"}` | An exact valid calendar date and explicit IANA zone. |
 | `{"kind":"daily","time":"09:00"}` | Every local date at 09:00, initially strictly after now. |
+| `{"kind":"days","days":["monday","friday"],"time":"09:00"}` | Every Monday and Friday at 09:00 local time. Use one to seven different lowercase day names. |
 | `{"kind":"weekly","weekday":"monday","time":"09:00"}` | Every Monday at 09:00, initially strictly after now. Weekdays are full lowercase English names. |
 | `{"kind":"every","hours":1}` | Every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, 15 minutes to 24 hours in all (the first builder on #4710, 2 Nov 17:4x: "a lamp reminding someone every few minutes is a nag"). |
 | `{"kind":"every","minutes":90,"from":"08:00","to":"18:00"}` | Every 90 minutes inside a daily window: its start (08:00), then each step while still inside it; after its end, its next start. `from` and `to` are both given or neither, any `HH:MM`; a window across midnight (`22:00` to `02:00`) runs into the next day, and equal ones are the whole day, the same as none. |

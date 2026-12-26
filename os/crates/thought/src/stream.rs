@@ -368,8 +368,22 @@ pub struct View {
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
     pub kept_since_us: Option<u64>,
-    /// The `world/state` all this is from, whole, for the day's record alone (`day_rows`).
+    /// The `world/state` all this is from, whole, for the day's record (`day_rows`), and who
+    /// is there, for a skill's moment ([`Stream::changed`]).
     pub world: Value,
+}
+
+impl View {
+    /// The newest forget that all of this view knows of. The world lets go of what was forgotten a
+    /// moment after memory does, and says when it has.
+    fn forgot_us(&self) -> u64 {
+        let world_knows =
+            (!self.world.is_null()).then(|| self.world["happened"]["forgot_us"].as_u64());
+        let talk_knows = self.talk.as_ref().and_then(|talk| talk.forgot_us);
+        (self.knows_us)
+            .min(world_knows.map_or(u64::MAX, Option::unwrap_or_default))
+            .min(talk_knows.unwrap_or(u64::MAX))
+    }
 }
 
 /// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
@@ -700,6 +714,47 @@ fn attended(to: pai_msgs::AttendsTo, which: Option<&str>) -> String {
     }
 }
 
+/// How a skill it picked for the moment stands until what became of it is told.
+const PICKED: &str = "picked for this moment, under way";
+
+/// Whether they have their head down or are leaned in close, and since when, and for how long music has
+/// played in the room: `world/state` has both, and a skill may be for them ("once they look up").
+fn as_they_sit(view: &View, now_us: u64) -> String {
+    let mut text = String::new();
+    if let Some(desk) = view.now.desk {
+        let is = match desk.state {
+            pai_msgs::Activity::HeadDown => Some("had their head down"),
+            pai_msgs::Activity::LeaningIn => Some("been leaned in close"),
+            pai_msgs::Activity::AtDesk => Some("had their head up"),
+            pai_msgs::Activity::Away => None,
+        };
+        if let Some(is) = is {
+            let since = pai_mind::now::for_how_long(now_us.saturating_sub(desk.since_us));
+            text.push_str(&format!("They have {is} for {since}.\n"));
+        }
+    }
+    if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
+        let long = pai_mind::now::for_how_long(s.saturating_mul(1_000_000));
+        text.push_str(&format!("Music has been playing here for {long}.\n"));
+    }
+    text
+}
+
+/// A part of the lamp that has failed or stopped answering, as `world/state`'s `self.health` names it;
+/// nothing while it is well.
+fn own_health(view: &View) -> String {
+    match view.world["self"]["health"].as_str() {
+        Some(health) if health != "ok" => format!("A part of you isn't well: {health}.\n"),
+        _ => String::new(),
+    }
+}
+
+/// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
+fn whole_minute(at_us: u64) -> u64 {
+    const MINUTE: u64 = 60_000_000;
+    at_us - at_us % MINUTE
+}
+
 /// How long ago, said simply.
 pub(crate) fn ago(us: u64) -> String {
     pai_mind::ago(Duration::from_micros(us))
@@ -797,6 +852,70 @@ pub enum Out {
     /// What a step kept to say until somebody turned to the lamp ([`Stream::kept_until_turned`]):
     /// they have, so its voice is asked.
     Say(Box<pai_msgs::ActRequest>),
+    /// A skill that fits this moment ([`crate::fits`]), to be started now.
+    Fits(Box<Fit>),
+    /// Whether a skill fits couldn't be answered: why. It is asked again once the facts change.
+    FitUnknown(String),
+}
+
+/// A skill picked for the moment, by a question of its own beside the steps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fit {
+    /// The question's id, the cause of what it starts.
+    pub id: String,
+    pub skill: crate::fits::Skill,
+    pub step: Option<String>,
+    pub withheld: Option<Withheld>,
+    pub forgot_us: u64,
+    /// When it was asked: what came after it the pick doesn't know of, a stop above all.
+    pub asked_us: u64,
+}
+
+impl Fit {
+    fn ask(&self) -> String {
+        format!("{}-0", self.id)
+    }
+
+    /// The act that runs it, asked of `pai-act` as a step's own is; none for one an agent does.
+    pub fn act_request(&self) -> Option<pai_msgs::ActRequest> {
+        let on = self.step.iter().map(|step| ("on".to_owned(), json!(step)));
+        (!self.skill.page).then(|| pai_msgs::ActRequest {
+            id: self.ask(),
+            at_us: self.asked_us,
+            cause: Some(self.id.clone()),
+            from: pai_msgs::ActFrom::Thought,
+            action: record::Action {
+                kind: ActionKind::Skill,
+                what: self.skill.name.clone(),
+                answers: None,
+                args: on.collect(),
+            },
+            when: None,
+            asked_by: None,
+            withheld: self.withheld,
+            forgot_us: Some(self.forgot_us),
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
+        })
+    }
+
+    /// The work that does it, asked of `pai-tasks`, for one an agent does by its page.
+    pub fn skill_request(&self) -> Option<pai_msgs::TasksRequest> {
+        self.skill.page.then(|| pai_msgs::TasksRequest {
+            id: self.ask(),
+            at_us: self.asked_us,
+            from: pai_msgs::ActFrom::Thought,
+            skill: self.skill.name.clone(),
+            words: self.skill.does.clone(),
+            cause: None,
+            line_us: None,
+            person: None,
+        })
+    }
 }
 
 /// The conversation: the opening, the day so far, and an entry for each thing that happened since.
@@ -1249,6 +1368,15 @@ pub struct Stream {
     attended: std::collections::VecDeque<(String, u64)>,
     /// Where the thing it attends to is, being asked ([`Self::find`]).
     finding: Option<crate::find::Finding>,
+    /// The model asked whether a skill fits: its own, thinking first ([`Self::picking_with`]).
+    picks: Arc<dyn Model>,
+    /// The skills that are on, and what memory gives of the day, told beside them.
+    skills: (Vec<crate::fits::Skill>, String),
+    /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
+    /// record may not have, the newest forget it knows of, and its rows there.
+    fitting: Option<Asking>,
+    /// The facts it was last asked with, and how many times it was asked.
+    fitted: (String, u64),
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
@@ -1301,6 +1429,16 @@ pub struct Stream {
     polled_us: u64,
 }
 
+/// A question whether a skill fits, under way.
+struct Asking {
+    fitting: crate::fits::Fitting,
+    began: Instant,
+    asked_us: u64,
+    withheld: Option<Withheld>,
+    forgot_us: u64,
+    about: Option<About>,
+}
+
 /// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
 /// it took moves with them.
 fn keep_newest<T>(items: &mut Vec<T>, most: usize) -> usize {
@@ -1346,6 +1484,7 @@ fn told(items: &[(u64, String)], now_us: u64) -> String {
 impl Stream {
     pub fn new(model: Arc<dyn Model>, opening: String) -> Self {
         Self {
+            picks: Arc::clone(&model),
             model,
             conversation: Conversation::new(opening),
             running: None,
@@ -1368,6 +1507,9 @@ impl Stream {
             attends: None,
             attended: std::collections::VecDeque::new(),
             finding: None,
+            skills: (Vec::new(), String::new()),
+            fitting: None,
+            fitted: (String::new(), 0),
             recent: std::collections::VecDeque::new(),
             words_us: None,
             spoke_us: None,
@@ -1541,6 +1683,8 @@ impl Stream {
         self.attends = None;
         self.attended.clear();
         self.finding = None;
+        self.let_fitting_go("fresh_start");
+        self.fitted.0.clear();
         self.conversation = Conversation::new(opening);
         // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
         self.carried_us = Some(self.polled_us);
@@ -1721,6 +1865,19 @@ impl Stream {
         let asked = (self.asked.iter().rev())
             .find(|(ask, _)| *ask == did.ask)
             .map(|(_, words)| words.clone());
+        // What became of a skill it picked is told where it was picked.
+        let picked = self
+            .past
+            .iter_mut()
+            .rev()
+            .find_map(|past| match &mut past.what {
+                What::Act(act) if act.did.ask == did.ask && act.did.went == PICKED => Some(act),
+                _ => None,
+            });
+        if let Some(picked) = picked {
+            picked.did = did;
+            return;
+        }
         if let Some(What::Act(last)) = self.past.back_mut().map(|past| &mut past.what)
             && (&last.did.what, &last.did.went, &last.asked) == (&did.what, &did.went, &asked)
         {
@@ -1873,7 +2030,14 @@ impl Stream {
     /// all it came to.
     /// `voice` is what the voice does with a line left to it: in the newest step it is answering them
     /// now, in the history it answered them (0 of 30 wished again so; "answered" in both, 3).
-    fn happened(&self, after_us: Option<u64>, by_us: u64, voice: &str) -> Vec<(u64, String)> {
+    /// `new` are the lines the moment tells as new by themselves.
+    fn happened(
+        &self,
+        after_us: Option<u64>,
+        by_us: u64,
+        voice: &str,
+        new: &[String],
+    ) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
         };
@@ -1884,7 +2048,7 @@ impl Stream {
             let told = match &past.what {
                 What::World(what) => line(what.clone()),
                 What::Found(found) => line(found.told()),
-                What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
+                What::Heard(heard) if new.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
                     let who = match heard.to_lamp {
@@ -1963,7 +2127,7 @@ impl Stream {
         let mut told = Vec::new();
         for entry in &self.conversation.history {
             let mut text = entry.words();
-            let happened = self.happened(after_us, entry.until_us, "answered them");
+            let happened = self.happened(after_us, entry.until_us, "answered them", &self.line_ids);
             if happened.is_empty() && entry.actions.is_empty() {
                 text.push_str(" nothing new, and you did nothing.");
             } else if happened.is_empty() {
@@ -2126,7 +2290,7 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us, "is answering them now");
+        let mut happened = self.happened(since, now_us, "is answering them now", &self.line_ids);
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
@@ -2200,6 +2364,273 @@ impl Stream {
         }
     }
 
+    /// With `model` asked whether a skill fits the moment.
+    pub fn picking_with(mut self, model: Arc<dyn Model>) -> Self {
+        self.picks = model;
+        self
+    }
+
+    /// The skills it may pick ([`crate::fits::skills`]), and what memory gives of the day, told beside
+    /// them: a wish of the person's ("don't tell me how to sit") is in it.
+    pub fn may_pick(&mut self, skills: &[crate::fits::Skill], page: Option<&str>) {
+        let page = page.unwrap_or_default().trim();
+        if self.skills.0 != skills {
+            self.skills.0 = skills.to_vec();
+        }
+        if self.skills.1 != page {
+            page.clone_into(&mut self.skills.1);
+        }
+    }
+
+    /// The facts a skill may fit, in whole minutes: how long somebody has sat, what the air is like,
+    /// who is there, what is under way. No picture: what is seen comes as what happened.
+    fn facts(&self, view: &View, now_us: u64) -> String {
+        let now_us = whole_minute(now_us);
+        let mut text = String::new();
+        for routine in &view.due {
+            text.push_str(&format!("A routine due now, from their page: {routine}\n"));
+        }
+        for one in view.who.iter().chain(&view.asked) {
+            text.push_str(one);
+            text.push('\n');
+        }
+        text.push_str(&view.now.words(now_us));
+        text.push_str(&as_they_sit(view, now_us));
+        text.push_str(&own_health(view));
+        text.push_str(&self.under_way(view, now_us));
+        if let Some(talk) = &view.talk {
+            text.push_str(&talk.told());
+        }
+        text
+    }
+
+    /// What of [`Self::facts`] is a change for a skill: who is there, how long somebody has sat, the
+    /// air, a routine due, work under way. Their head down and music are told, but are no change: with
+    /// somebody there it is asked each minute they sit. The lamp's own doing is told, but is no change: its body's
+    /// share alone moved in nearly every step, and each asked again (#12964 c8085397522). So is how they
+    /// sit and for how long they were seen at work, measured anew with each look: which work it is
+    /// counts. Dark or light before its eyes counts from the next whole minute on, since a film turns it
+    /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
+    /// it is out time alone changes nothing.
+    fn changed(&self, view: &View, now_us: u64) -> String {
+        let minute = whole_minute(now_us);
+        let burns = (view.now.light.as_ref())
+            .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
+        let nobody = view.now.unseen.is_some();
+        let now_us = if nobody && !burns { 0 } else { minute };
+        let people = view.world["people"].as_array().into_iter().flatten();
+        let people: Vec<_> = people
+            .map(|one| (one["track"].as_str(), one["person"].as_str()))
+            .collect();
+        let persons_light =
+            (view.now.light.clone()).filter(|light| light.whose == pai_msgs::LightOwner::Person);
+        let desk = view.now.desk.map(|mut desk| {
+            desk.posture = None;
+            if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
+                (work.last_us, work.for_s) = (now_us, 0);
+            }
+            desk
+        });
+        let eyes = view.now.eyes.map(|eyes| match eyes.since_us {
+            Some(at) if at >= minute => pai_msgs::SeenLight {
+                dark: !eyes.dark,
+                since_us: eyes.before_us,
+                before_us: None,
+            },
+            _ => pai_msgs::SeenLight {
+                before_us: None,
+                ..eyes
+            },
+        });
+        let now = pai_mind::now::Now {
+            desk,
+            eyes,
+            posture: None,
+            sits: None,
+            unseen: None,
+            doing: Vec::new(),
+            waiting: Vec::new(),
+            light: persons_light,
+            ..view.now.clone()
+        };
+        format!(
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}",
+            nobody.then_some(now_us),
+            view.due,
+            view.asked,
+            now.words(now_us),
+            own_health(view),
+            self.under_way(view, minute)
+        )
+    }
+
+    /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed)
+    /// or happened since it was last asked. One question at a time.
+    fn fits(&mut self, now_us: u64, view: &View) {
+        if self.fitting.is_some() || self.skills.0.is_empty() {
+            return;
+        }
+        let mut fits = self.changed(view, now_us);
+        for past in self.past.iter().filter(|past| past.is_news()) {
+            // `pai-call`'s word on a line is news too.
+            let to_lamp = match &past.what {
+                What::Heard(heard) => heard.to_lamp,
+                _ => None,
+            };
+            fits.push_str(&format!("{} {to_lamp:?}\n", past.at_us));
+        }
+        if fits == self.fitted.0 {
+            return;
+        }
+        let mut text = String::new();
+        if let Some(summary) = &self.conversation.summary {
+            text.push_str(&format!("The day so far:\n{summary}\n\n"));
+        }
+        let day = self.history();
+        if !day.is_empty() {
+            let day: Vec<&str> = day.iter().map(|(line, _)| line.as_str()).collect();
+            text.push_str(&format!(
+                "Your day so far, oldest first:\n{}\n\n",
+                day.join("\n")
+            ));
+        }
+        text.push_str("Now:\n");
+        if !view.time.is_empty() {
+            text.push_str(&format!("It is {}.\n", view.time));
+        }
+        text.push_str(&self.facts(view, now_us));
+        let since = self.conversation.until_us();
+        // A line just said is in nothing else it is told.
+        let mut happened = self.happened(since, now_us, "is answering them now", &[]);
+        happened.extend(self.not_said_yet());
+        happened.sort_by_key(|(at_us, _)| *at_us);
+        if !happened.is_empty() {
+            text.push_str("Just now, oldest first:\n");
+        }
+        for (at_us, what) in happened {
+            let when = ago(now_us.saturating_sub(at_us));
+            text.push_str(&format!("  - {when}, {what}\n"));
+        }
+        self.fitted = (fits, self.fitted.1 + 1);
+        let (skills, page) = &self.skills;
+        let n = self.fitted.1;
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, skills, page, text, n);
+        let forgot_us = view.forgot_us();
+        let about = self.record.as_ref().map(|(record, model)| {
+            let mut about = record.about(&self.fit_id(n));
+            about.knows(forgot_us);
+            if let Some(why) = self.withheld {
+                about.withhold(why);
+            }
+            let given = crate::day_rows::Given {
+                cause: "skills",
+                cause_id: None,
+                pictures: Vec::new(),
+                model,
+                world: &view.world,
+            };
+            crate::day_rows::given(&about, now_us, &given, &ask);
+            about
+        });
+        self.fitting = Some(Asking {
+            fitting,
+            began: Instant::now(),
+            asked_us: now_us,
+            withheld: self.withheld,
+            forgot_us,
+            about,
+        });
+    }
+
+    fn fit_id(&self, n: u64) -> String {
+        format!("{}-fits", step_id(&self.run, n))
+    }
+
+    /// The answer of [`Self::fits`], once it has come: the skill it picked, told as an act of the lamp's
+    /// own from now on, so that neither a step nor the next question asks for it again.
+    fn fit_found(&mut self, now_us: u64) -> Option<Out> {
+        let asking = self.fitting.as_mut()?;
+        let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
+            crate::fits::Fits::Waits => return None,
+            crate::fits::Fits::Asks(ask) => {
+                if let Some(about) = &asking.about {
+                    crate::day_rows::asked_again(about, now_us, &ask);
+                }
+                return None;
+            }
+            crate::fits::Fits::Ended(picked, said) => (picked, said),
+        };
+        let asking = self.fitting.take()?;
+        if let Some(about) = &asking.about {
+            let took_ms = asking.began.elapsed().as_millis() as u64;
+            let (how, text, why) = match &said {
+                Ok(text) => ("whole", Some(text.as_str()), None),
+                Err(why) => ("failed", None, Some(why.as_str())),
+            };
+            crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
+        }
+        let Some((skill, step)) = picked else {
+            return match said {
+                Ok(text) if crate::fits::is_none(&text) => None,
+                Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
+                Err(why) => Some(Out::FitUnknown(why)),
+            };
+        };
+        // Somebody has spoken since: "stop", or "no more of that". It is asked anew with their words, as
+        // they are a change, and this answer, given without them, is nobody's.
+        let spoke = |past: &Happening| {
+            matches!(past.what, What::Heard(_)) && past.came_us > asking.asked_us
+        };
+        if self.past.iter().any(spoke) {
+            return None;
+        }
+        let fit = Fit {
+            id: self.fit_id(asking.fitting.n),
+            skill,
+            step,
+            withheld: asking.withheld,
+            forgot_us: asking.forgot_us,
+            asked_us: asking.asked_us,
+        };
+        let step = fit
+            .step
+            .as_ref()
+            .map_or(String::new(), |step| format!(", {step}"));
+        let words = format!("skill {}{step}", fit.skill.name);
+        self.asked.push_back((fit.ask(), words.clone()));
+        if fit.skill.page {
+            self.starting.push(Starting {
+                ask: fit.ask(),
+                skill: fit.skill.name.clone(),
+                at_us: now_us,
+            });
+        } else {
+            let act = Act {
+                did: Did {
+                    at_us: now_us,
+                    ask: fit.ask(),
+                    what: fit.skill.name.clone(),
+                    went: PICKED.to_owned(),
+                },
+                asked: Some(words),
+                times: 1,
+            };
+            self.happens(now_us, now_us, What::Act(act));
+        }
+        Some(Out::Fits(Box::new(fit)))
+    }
+
+    /// Lets a question whether a skill fits go, for `why`: what it was told no longer holds.
+    fn let_fitting_go(&mut self, why: &'static str) {
+        if let Some(asking) = self.fitting.take()
+            && let Some(about) = &asking.about
+        {
+            let took_ms = asking.began.elapsed().as_millis() as u64;
+            let now_us = pai_mind::clock::now_us();
+            crate::day_rows::came_back(about, now_us, took_ms, why, None, None);
+        }
+    }
+
     fn begin(&mut self, cause: Cause, view: &View, now_us: u64) {
         // Only pictures of now: one past `PICTURE_KEEPS` is let go, and while pictures rest none
         // is shown.
@@ -2247,13 +2678,7 @@ impl Stream {
             Cause::Clock => None,
         };
         self.free_words(view.kept_since_us);
-        // The world lets go of what was forgotten a moment after memory does, and says when it has.
-        let world_knows =
-            (!view.world.is_null()).then(|| view.world["happened"]["forgot_us"].as_u64());
-        let talk_knows = view.talk.as_ref().and_then(|talk| talk.forgot_us);
-        let forgot_us = (view.knows_us)
-            .min(world_knows.map_or(u64::MAX, Option::unwrap_or_default))
-            .min(talk_knows.unwrap_or(u64::MAX));
+        let forgot_us = view.forgot_us();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&step_id(&self.run, id));
             about.knows(forgot_us);
@@ -2310,8 +2735,12 @@ impl Stream {
                 self.unanswered.push(line.clone());
             }
         }
-        let out = self.step(now_us, view, fresh);
+        let mut out = self.step(now_us, view, fresh);
         self.answer_lines_let_go(now_us);
+        if view.awake {
+            out.extend(self.fit_found(now_us));
+            self.fits(now_us, view);
+        }
         out
     }
 
@@ -2393,6 +2822,7 @@ impl Stream {
                 out.push(running.cut("asleep"));
             }
             self.finding = None;
+            self.let_fitting_go("asleep");
             // Falling asleep (the rule's, or offline) forgets what was waiting too: nothing
             // said before it is told once the lamp wakes.
             self.forget();
@@ -3249,6 +3679,9 @@ pub fn picture(world: &Value) -> String {
     }
     // What the lamp is doing, the line someone is saying (`turn`), the time of `here` and whether it
     // is dark before its eyes are told in words ([`Now`]): a monotonic time means nothing to the model.
+    if let Some(Value::Object(air)) = picture.get_mut("air") {
+        air.remove("since_us");
+    }
     if let Some(Value::Object(here)) = picture.get_mut("here") {
         here.remove("since_us");
         here.remove("nobody_since_us");

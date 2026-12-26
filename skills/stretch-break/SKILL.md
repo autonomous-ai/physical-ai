@@ -1,6 +1,7 @@
 ---
 name: stretch-break
 description: When someone has been at the desk a long time without getting up, the lamp stretches once and says one short, playful line, as an invitation to take a break; never a lecture.
+when: When somebody has sat at the desk most of an hour without a break, the lamp stretches once and says one short, playful line, as an invitation to do the same. One hint about their body an hour is enough, whichever it is, and none while they have their head down at work.
 ---
 
 # Stretch break

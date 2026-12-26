@@ -7171,6 +7171,31 @@ fn a_yawn_the_work_at_the_desk_and_how_they_sit_are_told_in_words() {
     assert_eq!(sits(0.0, "general"), "In the last 1 min they sat well.\n");
 }
 
+/// That somebody has just left the desk, how the air feels and since when are told in plain words.
+#[test]
+fn who_has_just_left_the_desk_and_how_the_air_is_are_told_in_plain_words() {
+    let told = |world: Value| {
+        let mut world = world;
+        world["at_ms"] = json!(10_000_000);
+        now_note(&world)
+    };
+    let left = json!({"at_us": 9_999_000_000_u64, "sitting_s": 7_260, "side": "left"});
+    assert_eq!(
+        told(json!({"signals": {"stood_up": left}})),
+        "\nSomeone has just stood up and left the desk, after sitting there for 2 h 1 min."
+    );
+    let air = |air: Value| told(json!({"air": air}));
+    assert_eq!(
+        air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 9_640_000_000_u64})),
+        "\nThe air has been stuffy for 6 min."
+    );
+    assert_eq!(
+        air(json!({"feel": "very_stuffy"})),
+        "\nThe air is very stuffy."
+    );
+    assert_eq!(air(json!({"feel": "unknown"})), "");
+}
+
 /// How long someone has been here and how the lamp stands are told in plain words, also when the
 /// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
 /// and "does it even know it's sitting?").

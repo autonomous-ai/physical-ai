@@ -193,7 +193,7 @@ struct May {
     /// A skill made on this lamp (`made: here`, `pai_skills::usage::made_by`):
     /// its say is asked `made`, quoted with no functions (#6062).
     made: bool,
-    /// The run is the skill's own, its trigger holding (`Run::from`): its
+    /// The run is the lamp's own ([`pai_skills::Run::lamps_own`]): its
     /// note is asked `"moment": true`, one the voice's model may leave
     /// unsaid (#10683). Never a run a person asked for.
     moment: bool,
@@ -1723,7 +1723,7 @@ fn serve(
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
     eprintln!(
-        "pai-skills: skills from {}, a skill's own trigger offered to the stream, run on skills/run, a skill's light asked of pai-act",
+        "pai-skills: skills from {}, a skill's moment picked by the stream, run on skills/run, a skill's light asked of pai-act",
         dir.display(),
     );
     loop {
@@ -2257,11 +2257,6 @@ struct ImpulseSide {
     /// impulse.
     minds: Subscriber,
     decided: HashMap<String, String>,
-    /// The runs each skill's own trigger made, by skill, oldest first, the newest for each
-    /// item (one for a skill without items): offered to the stream, never started by itself
-    /// ([`dispatch`]). `skills/run` runs the oldest whose step the ask names, or any, while
-    /// its moment still holds, with the moment's details ([`Engine::still`]).
-    offered: HashMap<String, VecDeque<Run>>,
 }
 
 impl ImpulseSide {
@@ -2356,7 +2351,6 @@ impl ImpulseSide {
             heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
-            offered: HashMap::new(),
         })
     }
 
@@ -2637,58 +2631,24 @@ impl ImpulseSide {
             return refuse("no_skill");
         };
         let now_us = clock::now_us();
-        // The run its own trigger offered, while its moment still holds, with the moment's
-        // details: when the ask names that step (`args.on`), or none.
-        let on = body["args"]["on"].as_str();
-        let mut offered: Option<Run> = None;
-        let mut item_left = false;
-        if let Some(queue) = self.offered.get_mut(skill) {
-            if let Some(at) = queue
+        // At its own time (contract 0.358), by the one who takes what is due: switching it on was its
+        // owner's ask, so it runs as asked for, its own steps, and its words are said.
+        let at_its_time = body["args"]["at_its_time"] == true;
+        if at_its_time
+            && !engine
+                .skills()
                 .iter()
-                .position(|run| on.is_none_or(|on| step_of(engine, run) == Some(on)))
-                && let Some(run) = queue.remove(at)
-            {
-                match engine.still(&run, now_us) {
-                    // The trigger's own run, its calls made again now: a moment, as it was.
-                    Some(calls) if !calls.is_empty() => {
-                        let mut run = run;
-                        run.calls = calls;
-                        offered = Some(run);
-                    }
-                    // An item that left before its turn: let go, as a queued item's was.
-                    _ => item_left = run.from.as_ref().is_some_and(|(_, item)| item.is_some()),
-                }
-            }
-            if queue.is_empty() {
-                self.offered.remove(skill);
-            }
+                .any(|loaded| loaded.name == skill && !loaded.page && loaded.schedule.is_some())
+        {
+            // Never fall back to a manual run after a removal or a change of kind.
+            return refuse("needs_owner");
         }
-        if item_left {
-            publish(
-                out,
-                SkillEvent {
-                    skill: skill.to_owned(),
-                    stage: SkillStage::Done,
-                    why: "not made: its item no longer holds as its turn came".into(),
-                    allowed: None,
-                },
-            );
-            return refuse("no_longer_holds");
-        }
-        let was_offered = offered.is_some();
-        let made = match offered {
-            Some(mut run) => {
-                // Its answer, as the Policy's was told: the stream asked for it.
-                run.events = vec![SkillEvent {
-                    skill: skill.to_owned(),
-                    stage: SkillStage::Answered,
-                    why: String::new(),
-                    allowed: Some(true),
-                }];
-                run.ask = None;
-                Ok((run, false))
-            }
-            _ => made_for(engine, skill, id, &body["args"], now_us),
+        let made = if at_its_time {
+            engine
+                .run_now_on(skill, None, now_us)
+                .map(|run| (run, false))
+        } else {
+            made_for(engine, skill, id, &body["args"], now_us)
         };
         let (mut run, by_function) = match made {
             Ok(made) => made,
@@ -2701,15 +2661,22 @@ impl ImpulseSide {
         for event in &mut run.events {
             event.why = "let through on skills/run".into();
         }
-        let act = asked_for(body, ActFor::Own);
-        // A linked service written or read waits for the person's own yes at its tool (rule
-        // R12), never started on another part's word. Work handed to an agent goes on a
+        let act = if at_its_time {
+            ActFor::Person
+        } else {
+            asked_for(body, ActFor::Own)
+        };
+        // A linked service written waits for the person's own yes at its tool (rule R12), never
+        // started on another part's word. One read is started for the lamp's own pick (the PM's
+        // ruling, 26 Dec) and at the skill's own time, and says nothing until its own check has seen the owner there, alone
+        // ([`pai_skills::service_read`]). Work handed to an agent goes on a
         // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
         // decides, by no words of the person's), and on nobody else's. Its hand-over still
         // holds the owner's yes for the folder and its grants, and the day's bounds.
-        let persons = by_function && act == ActFor::Person;
+        let persons = (by_function || at_its_time) && act == ActFor::Person;
         if run.calls.iter().any(|call| match call {
-            Call::ServiceWrite(_) | Call::ServiceRead(_) => true,
+            Call::ServiceWrite(_) => true,
+            Call::ServiceRead(_) => act == ActFor::Person && !at_its_time,
             Call::Task(_) => !persons,
             _ => false,
         }) {
@@ -2754,18 +2721,22 @@ impl ImpulseSide {
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
-        // Past every refusal: an offered run told as let through and made as its trigger's
-        // (its waits count from here), a function's run marked as one (its `[again]` counts
-        // from here), any other as asked by voice.
-        if was_offered {
-            publish_events(&mut run, out);
-            engine.made(skill, now_us);
-        } else if by_function {
+        // Past every refusal: a function's run marked as one (its `[again]` counts from here),
+        // any other as asked by voice.
+        if by_function {
             runs.ran_before
                 .insert(skill.to_owned(), engine.tool_ran_at(skill));
             engine.tool_ran(skill, now_us);
         } else {
             engine.ran_now(skill, now_us);
+            // That a skill runs is known by this word: a person's "stop" reads it ([`pai_msgs::Acting`]).
+            run.events = vec![SkillEvent {
+                skill: skill.to_owned(),
+                stage: SkillStage::Answered,
+                why: "let through on skills/run".into(),
+                allowed: Some(true),
+            }];
+            publish_events(&mut run, out);
         }
         // A person waits for what it finds, as at the voice's own call of its function
         // (`tool_call`): its answer lifts the quiet, and its failure is told. Never marked as
@@ -2779,6 +2750,7 @@ impl ImpulseSide {
         );
         let asked = Asked::of(body, id);
         run.asked = Some(asked.ask.clone());
+        run.picked = act == ActFor::Own;
         run.said_us = body["said_us"].as_u64();
         self.running.insert(skill.to_owned(), asked);
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
@@ -3055,19 +3027,6 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
 }
 
-/// The name of the step (its trigger's) `run` was made on, if it has one.
-fn step_of<'a>(engine: &'a Engine, run: &Run) -> Option<&'a str> {
-    let (index, _) = run.from.as_ref()?;
-    engine
-        .skills()
-        .iter()
-        .find(|skill| skill.name == run.skill)?
-        .triggers
-        .get(*index)?
-        .name
-        .as_deref()
-}
-
 /// All `skills/brief` would answer now: each skill with its brief, and the stream's list.
 type Briefed = (Vec<(String, Option<String>)>, Vec<pai_msgs::SkillListed>);
 
@@ -3150,6 +3109,19 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
+        let when = pai_skills::moment::told(skill).and_then(|when| match when {
+            pai_skills::moment::Told::Authors(when) => one_line(&when),
+            // What its author says it does stands first and whole: cut off behind the triggers' words,
+            // nothing said what it was for.
+            pai_skills::moment::Told::Triggers(when) => {
+                let end = if does.ends_with(['.', '!', '?', '…']) {
+                    ""
+                } else {
+                    "."
+                };
+                Some(format!("{does}{end} {}", one_line(&when)?))
+            }
+        });
         let mut on: Vec<String> = Vec::new();
         if skill.triggers.len() > 1 {
             for name in skill
@@ -3165,6 +3137,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             does,
+            when,
             asked: skill.tool.is_some(),
             page: skill.page,
             schedule: skill
@@ -3430,12 +3403,6 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                 turn_answer(engine, body, clock::now_us())
             });
         }
-        // Turned off, by voice or in the app: what it had offered goes with it.
-        if !side.offered.is_empty() {
-            let now_us = clock::now_us();
-            side.offered
-                .retain(|skill, _| !engine.stopped(skill, now_us));
-        }
         if let Some(message) = side.impulses.due_message(now)
             && let Err(error) = side.topic.publish_json(now, &message)
         {
@@ -3565,11 +3532,11 @@ fn observe(
 }
 
 fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
-    // The Dec 22 design: in the program, the stream (`pai-thought`) picks when a skill runs,
-    // by `skills/run`. A skill's own trigger starts nothing but what keeps its own clock
-    // ([`pai_skills::impulses::keeps_own_clock`]: a warning) and the
-    // lamp's own sleep, which is asked of nobody (`ask` none). A test's runner without the
-    // program's side runs every skill as before.
+    // In the program, the stream (`pai-thought`) picks the moment of a skill from its own sentence and
+    // the facts, and asks for it on `skills/run`. A skill's own trigger starts nothing: that it came is
+    // told on `skills/events`, and no more, but for what keeps its own clock ([`pai_skills::impulses::keeps_own_clock`]: a warning) and
+    // what is asked of nobody (`ask` none). A test's runner without the program's side runs every
+    // skill as before.
     let stream_picks = IMPULSES.with(|side| side.borrow().is_some());
     for mut run in made {
         publish_events(&mut run, out);
@@ -3578,30 +3545,6 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
             && (run.ask.is_some() || pai_skills::impulses::direct(&run.skill).is_some())
             && !pai_skills::impulses::keeps_own_clock(&run.skill)
         {
-            // Offered, not made: `skills/run` runs it while its moment holds
-            // (`ImpulseSide::offered`). Its events so far (triggered, asked) are told; its answer
-            // and end come when the stream asks for it.
-            eprintln!(
-                "pai-skills: skill:{}: offered: the stream picks when a skill runs",
-                run.skill
-            );
-            IMPULSES.with(|slot| {
-                if let Some(side) = slot.borrow_mut().as_mut() {
-                    let item = run.from.as_ref().and_then(|(_, item)| item.clone());
-                    let queue = side.offered.entry(run.skill.clone()).or_default();
-                    match &item {
-                        // Each item keeps its own, the newest for it.
-                        Some(_) => queue.retain(|kept| {
-                            kept.from.as_ref().and_then(|(_, item)| item.as_ref()) != item.as_ref()
-                        }),
-                        None => queue.clear(),
-                    }
-                    queue.push_back(run);
-                    while queue.len() > 16 {
-                        queue.pop_front();
-                    }
-                }
-            });
             continue;
         }
         // Brain v3 (contract 0.7): the four that ask their actor directly
@@ -3700,7 +3643,7 @@ impl Runs {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
                     let skill = run.skill.clone();
-                    let moment = run.from.is_some();
+                    let moment = run.lamps_own();
                     let hides = runner.hides_moves(&run);
                     let begun = start(
                         run.skill,
@@ -3746,7 +3689,7 @@ fn start_or_queue(
         // say began is kept for when it is done ([`Runs::told_begun`]).
         let starts = !runs.busy.contains(&run.skill);
         let skill = run.skill.clone();
-        let moment = run.from.is_some();
+        let moment = run.lamps_own();
         let hides = runner.hides_moves(&run);
         let begun = start(
             run.skill,
@@ -4257,11 +4200,11 @@ fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs
 }
 
 impl Runner {
-    /// Whether `run` hides what it did (#1671): a run a trigger held, of a
-    /// skill that reads what stays on the lamp. A run no trigger held (a
-    /// tool's, one its owner asked for by voice, an end) is said as ever.
+    /// Whether `run` hides what it did (#1671): one of the lamp's own, of a
+    /// skill that reads what stays on the lamp. Any other (a tool's, one its
+    /// owner asked for by voice, an end) is said as ever.
     fn hides_moves(&self, run: &Run) -> bool {
-        run.from.is_some() && self.hidden.borrow().contains(&run.skill)
+        run.lamps_own() && self.hidden.borrow().contains(&run.skill)
     }
 
     /// The sockets for a run of `skill`, held to what it may use.
@@ -13281,8 +13224,7 @@ mod tests {
     }
 
     /// A direct act's own trigger (Light out's) starts nothing in the program once the stream
-    /// picks when a skill runs (the Dec 22 design): no actor is asked, its run is offered to
-    /// the stream, and no ask is left open. Only a warning, which the gate never holds, still starts itself.
+    /// picks when a skill runs: no actor is asked, and no ask is left open. Only a warning, which the gate never holds, still starts itself.
     #[test]
     fn a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when() {
         let dir = tempfile::Builder::new()
@@ -13328,7 +13270,7 @@ mod tests {
             .unwrap();
         let mut runs = Runs::default();
         // Light out's own trigger made a run: in the program, the stream (`skills/run`) picks
-        // when a skill runs, so it is not made: it is offered.
+        // when a skill runs, so it is not made.
         let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
         run.from = Some((0, None));
         dispatch(vec![run], &mut runs, &mut out, &runner);
@@ -13341,7 +13283,6 @@ mod tests {
             let side = slot.as_ref().unwrap();
             assert!(!side.running.contains_key("light-out"));
             assert!(!side.pending_direct.contains_key("light-out"));
-            assert!(side.offered.contains_key("light-out"));
         });
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
@@ -14837,6 +14778,11 @@ mod tests {
         assert!(told.whole.contains("move perk: asked"), "{}", told.whole);
         assert_eq!(told.said, told.whole);
         assert_eq!(told.moves, ["perk"]);
+        // Picked by the lamp for the moment, it is the lamp's own, as one its trigger started.
+        let mut run = pai_skills::Run::made("feelings", Vec::new(), Vec::new());
+        assert!(!rig.runner.hides_moves(&run));
+        run.picked = true;
+        assert!(rig.runner.hides_moves(&run));
     }
 
     /// A hidden run whose move is refused (a feelings skill without `body`)
@@ -14975,6 +14921,54 @@ mod tests {
         ]));
         assert_eq!(list.len(), 1, "left out of the list");
         assert!(list[0].takes[0].about.starts_with("How tall to stand"));
+    }
+
+    /// Who picks a skill's moment is told its author's own sentence, alone; for a file that says its
+    /// moment in its trigger only, what it does, whole, and then that trigger in words. The talk is
+    /// told what it does, with no moment in front.
+    #[test]
+    fn the_list_says_when_a_skill_is_for_in_its_authors_words() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let load = |path: &str| pai_skills::load_with(&root.join(path), true).unwrap();
+        let mail = load("skills/morning-mail");
+        let back = load("sdk/guide/tutorials/skills/back-at-desk");
+        let (when, does) = (mail.when.clone(), back.description.clone());
+        assert!(when.is_some());
+        let listed = listed(&Engine::new(vec![
+            mail.clone(),
+            back,
+            load("skills/posture"),
+        ]));
+        let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
+        assert_eq!(of("morning-mail").when, when);
+        assert_eq!(of("morning-mail").does, mail.description);
+        assert_eq!(of("back-at-desk").does, does);
+        let told = of("back-at-desk").when.as_deref().unwrap();
+        assert!(told.starts_with(&does), "{told}");
+        assert!(
+            told.ends_with(
+                " When somebody comes to the desk after 5 min or more away, at most once in 30 min."
+            ),
+            "{told}"
+        );
+        // One of the lamp's own that says when it is for is picked by it, and one that doesn't is the
+        // thinking's own small act.
+        assert!(of("posture").when.is_some());
+        assert_eq!(of("music-sway").when, None);
+    }
+
+    /// Every skill that ships and may be put on by itself says when it is for in one sentence, so none
+    /// is picked by the words of a trigger.
+    #[test]
+    fn every_shipped_skill_that_is_put_on_says_when_it_is_for() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        for (folder, skill) in pai_skills::load_each(&root) {
+            let skill = skill.unwrap_or_else(|why| panic!("{}: {why}", folder.display()));
+            let picked = skill.kind != pai_skills::SkillKind::Core
+                && !skill.unpicked()
+                && !skill.triggers.is_empty();
+            assert!(!picked || skill.when.is_some(), "{}", skill.name);
+        }
     }
 
     /// The list says which skill's camera still waits for its owner's yes, and no longer once it is

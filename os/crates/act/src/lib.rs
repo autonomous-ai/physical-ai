@@ -641,6 +641,7 @@ impl Act {
                 // never on this topic. An agent's act comes there too, by its door.
                 Ok(request)
                     if request.check().is_ok()
+                        && !names_a_set_time(&request)
                         && request.piece.is_none()
                         && request.caller.is_none()
                         && request.from != pai_msgs::ActFrom::Agent =>
@@ -916,10 +917,7 @@ impl Act {
             self.read_works(now_us);
         }
         let unit = call.caller.unit.as_deref();
-        if !ActAskReply::may_ask(unit, request.from)
-            || !ActAskReply::may_name(unit, request.source())
-            || !its_asker_may(unit, &request)
-        {
+        if !may_ask_for(unit, &request) {
             (self.note)("act/ask: more than its asker may ask, refused".into());
             self.reply(call, refused("not_allowed"));
             return;
@@ -2131,8 +2129,32 @@ fn the_kits_program_may(request: &ActRequest) -> bool {
         && request.action.answers.is_none()
 }
 
-/// Whether `unit` may ask `request`: the developer kit its few, and a program's whole line for the
-/// schedule from the developer kit alone. No unit is named off a lamp.
+// A scheduled run is a private ask, never a step on the request topic.
+fn names_a_set_time(request: &ActRequest) -> bool {
+    request.action.kind == ActionKind::Skill && request.action.args.contains_key("at_its_time")
+}
+
+fn may_ask_for(unit: Option<&str>, request: &ActRequest) -> bool {
+    if names_a_set_time(request) {
+        // The schedule queue has a single reader. No arbitrary args, line
+        // attribution, or other act may ride on that reader's permission.
+        return matches!(unit, Some("pai-tasks.service") | None)
+            && pai_msgs::is_skill(&request.action.what)
+            && request.cause.as_ref().is_some_and(|cause| {
+                *request
+                    == ActRequest::scheduled_skill(
+                        request.id.clone(),
+                        cause.clone(),
+                        request.action.what.clone(),
+                        request.at_us,
+                    )
+            });
+    }
+    ActAskReply::may_ask(unit, request.from)
+        && ActAskReply::may_name(unit, request.source())
+        && its_asker_may(unit, request)
+}
+
 fn its_asker_may(unit: Option<&str>, request: &ActRequest) -> bool {
     match unit {
         None => true,
@@ -5710,5 +5732,31 @@ mod tests {
         );
         assert_eq!(world_holds(&json!({"muted": true})), ["speak"]);
         assert_eq!(world_holds(&json!({"privacy": "closed"})), ["speak"]);
+    }
+
+    #[test]
+    fn scheduled_skill_code_only_the_due_reader_can_offer_that_exact_act() {
+        let mut act = ActRequest::scheduled_skill(
+            "due-7".into(),
+            "installed-1-2".into(),
+            "night-light".into(),
+            1000,
+        );
+        act.check().unwrap();
+        assert!(names_a_set_time(&act));
+        let tasks = Some("pai-tasks.service");
+        assert!(may_ask_for(tasks, &act));
+        for other in [
+            "pai-control.service",
+            "pai-mind.service",
+            "pai-bridge.service",
+            "pai-skills.service",
+        ] {
+            assert!(!may_ask_for(Some(other), &act));
+        }
+        act.action.args.insert("on".into(), json!("other"));
+        assert!(!may_ask_for(tasks, &act));
+        act.action.args.clear();
+        assert!(!may_ask_for(tasks, &act));
     }
 }
