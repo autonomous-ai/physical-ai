@@ -409,8 +409,14 @@ impl EchoPlace {
     /// How many capture samples after the speaker was given it the echo now
     /// lies in the microphone. `None` until it has been found.
     pub fn place(&self) -> Option<f64> {
+        self.place_in(0.0)
+    }
+
+    /// Where it will lie `ahead` blocks after the last sample heard, by the beats known now.
+    pub fn place_in(&self, ahead: f64) -> Option<f64> {
+        let at = self.blocks as f64 + ahead;
         self.rest
-            .map(|rest| rest + jumped(&self.gives, &self.takes, self.blocks as f64))
+            .map(|rest| rest + jumped(&self.gives, &self.takes, at))
     }
 
     /// One microphone block before cancellation.

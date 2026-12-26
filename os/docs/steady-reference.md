@@ -90,9 +90,31 @@ recordings (21 minutes of the lamp alone, 280 "stop"s; `pai-hear`'s own line ope
 | lines its own voice opens, `mic2/over_voice` | 44 | 100 | 47 |
 | lines its own voice opens, `mic2/audio` | 9 | 33 | 17 |
 
-**Not shown:** a running lamp; another lamp; the cost on the lamp's processor. On an M-series Mac it is
-0.025 ms for a block of 10 ms, and 0.15 to 0.35 ms for the longest: a look is
-spread over three blocks.
+**The reference jumps with the microphone.** At first it began to move when the jump was
+heard, and took three blocks over it. But what the canceller is given is heard 20 ms
+later, so for about 50 ms at every jump the two didn't fit, and the lamp's own voice came
+through. Now the delay is the one the echo will have when it is heard, sample by sample,
+and changes at once. On the same nine recordings (15.6 minutes in which the lamp speaks
+and nobody else; 280 "stop"s):
+
+| | As given | Moved when heard | Moved with the jump |
+|---|---:|---:|---:|
+| leaks in `mic2/audio` not known as its own (over -30 dBFS, 40 ms or more) | 38 | 22 | 5 |
+| lines its own voice opens, `mic2/audio` | 9 | 17 | 6 |
+| the same, `mic2/over_voice` | 44 | 47 | 25 |
+| "stop"s heard, `own`, bar 0.7 | 126 | 177 | 181 |
+| its own voice taken for one | 8 | 11 | 9 |
+
+With each jump's moment found afterwards from the recording, 2 leaks and 3 lines are left:
+so little more is to be had from a better beat.
+
+**Microphone 1 can't say whose a scrap is.** It stands still, and hears the lamp so much
+louder than a person that it takes most people's lines for the lamp's too (60 of 81).
+
+**The cost on lamp-4ace** (26 December, `beat_probe`, 6,000 blocks, before the move was
+made at once): 2.4 ms a block in the mean against 2.2, the longest 6.9 against 5.1.
+
+**Not shown:** another lamp.
 
 ## What exists and what we take
 
@@ -152,15 +174,14 @@ nothing from the speaker or the microphone's driver.
 - Once it has found the echo, the reference is delayed so that the
   canceller finds the echo 20 ms after it (`HOLD_FRAMES`), and that delay
   goes with the echo.
-- The delay changes by at most 2 ms a block, read through `drift`'s
-  windowed-sinc interpolator. For a block or two after a step the reference
-  is stretched or squeezed by up to a fifth; no sample is dropped, repeated
-  or made up. Until the echo is first found the reference passes 0.5 ms
+- The delay is the one the echo will have 20 ms on, by the beats, and changes
+  at once, as the microphone does. Between two samples `drift`'s windowed-sinc
+  interpolator reads. Until the echo is first found the reference passes 0.5 ms
   late, the least the interpolator needs.
 - Where it holds the echo depends only on where the echo is found now, so a
   first match that was wrong costs time and nothing after.
 - The delay hint given to the canceller shrinks by the delay applied. The
-  canceller and the echo evidence both see the delayed reference; the
+  canceller alone sees the delayed reference; the echo evidence and the
   speaker plays what it is given.
 - Bounded: rings of fixed length, no allocation after construction, no clock,
   no I/O. On reset of the canceller it is reset too.
@@ -205,27 +226,27 @@ M-series Mac.
 |---|---|---|---|---|---|---|---|---|
 | still | AsGiven | 0 dB | 45.0 dB | -3.8 dB | 0.0 dB | 36.7 to 45.2 | 24% | 28 to 40 |
 | still | AsGiven | -15 dB | 45.1 dB | -9.4 dB | 0.0 dB | 36.7 to 45.2 | 24% | 28 to 40 |
-| still | Steady | 0 dB | 47.1 dB | -3.5 dB | 0.0 dB | 20.2 to 20.5 | 100% | 12 to 16 |
-| still | Steady | -15 dB | 46.8 dB | -7.9 dB | 0.0 dB | 20.2 to 20.5 | 100% | 16 to 16 |
+| still | Steady | 0 dB | 47.0 dB | -3.4 dB | 0.0 dB | 20.2 to 20.5 | 100% | 12 to 16 |
+| still | Steady | -15 dB | 46.2 dB | -7.8 dB | 0.0 dB | 20.2 to 20.5 | 100% | 16 to 16 |
 | moving | AsGiven | 0 dB | 47.4 dB | -4.1 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 100 |
 | moving | AsGiven | -15 dB | 46.8 dB | -10.1 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 92 |
-| moving | Steady | 0 dB | 46.1 dB | -3.1 dB | 0.0 dB | 9.6 to 25.8 | 89% | 4 to 16 |
-| moving | Steady | -15 dB | 46.0 dB | -6.8 dB | 0.0 dB | 9.6 to 25.8 | 89% | 4 to 16 |
+| moving | Steady | 0 dB | 46.7 dB | -3.1 dB | 0.0 dB | 9.6 to 25.8 | 90% | 4 to 16 |
+| moving | Steady | -15 dB | 47.3 dB | -7.0 dB | 0.0 dB | 9.6 to 25.8 | 90% | 4 to 16 |
 | moving, half of it not linear | AsGiven | 0 dB | 44.2 dB | -4.3 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 96 |
 | moving, half of it not linear | AsGiven | -15 dB | 44.9 dB | -9.5 dB | 0.0 dB | 36.7 to 95.9 | 6% | 28 to 96 |
-| moving, half of it not linear | Steady | 0 dB | 44.0 dB | -3.3 dB | 0.0 dB | 9.6 to 25.8 | 89% | 0 to 16 |
-| moving, half of it not linear | Steady | -15 dB | 40.4 dB | -9.2 dB | 0.0 dB | 9.6 to 25.8 | 89% | 0 to 16 |
+| moving, half of it not linear | Steady | 0 dB | 42.1 dB | -4.4 dB | 0.0 dB | 4.4 to 25.8 | 90% | 0 to 16 |
+| moving, half of it not linear | Steady | -15 dB | 40.2 dB | -8.5 dB | 0.0 dB | 4.4 to 25.8 | 90% | 0 to 16 |
 
 A person alone was kept at 0.0 dB in every scene, before and after.
 
 On this rig the canceller copes with a moving echo better than on the lamp, so
 the rig shows only that the echo stays put, and that a person over the lamp is kept
-a little better (0.3 to 3.3 dB). In the hardest scene 4.5 dB less of the echo is
+as well or a little better (-0.1 to 3.1 dB). In the hardest scene 4.7 dB less of the echo is
 removed. What it gains on the lamp's own sound is in the recordings above.
 
 The default tests (`cargo test -p pai-audio`) hold that: as given the echo moves
 over more than 40 ms; steadied it is within 1 ms of where it is held for more than
-85% of a 45 s scene (89% measured). `place.rs` tests a microphone on its beat, one
+85% of a 45 s scene (89% measured). Once the beats are known it is so in 99% (97% when the move began at the jump). `place.rs` tests a microphone on its beat, one
 without a beat, one that stands still, and a pause of ten seconds.
 
 ## On the lamp (14 October 2026, with the follower of that day)
