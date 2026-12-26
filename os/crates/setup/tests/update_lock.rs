@@ -144,91 +144,11 @@ fn idle() -> Script {
     }
 }
 
-/// Fourth's P2 on #4485: a language takes lamp-update's lock before it is
-/// written. Held past the wait, it is refused with words that fit an update
-/// and a change before it alike (#5394), and the file is untouched;
-/// otherwise the lock is held for the voice's restart and let go after it,
-/// and the same language again holds none.
-#[test]
-fn character_words_take_the_update_lock_before_they_are_written() {
-    let root = Root::new();
-    let config = root.config();
-    let records = pai_update::records::Records::new(root.0.join("update"));
-    let held = records.lock().unwrap();
-    let mut ears = idle();
-    let (reply, done, lock) = change::answer_holding(
-        r#"{"character": "calm"}"#,
-        &config,
-        true,
-        &records,
-        &mut ears,
-    );
-    assert_eq!(reply, json!({ "refused": change::STILL_APPLYING }));
-    assert_eq!(
-        ears.now,
-        change::CLOSE_LOCK_MOST.as_millis() as u64,
-        "waited first"
-    );
-    assert!(done.is_none() && lock.is_none());
-    let character = change::beside_language(&config, "character");
-    assert!(!character.exists(), "nothing written");
-    // Other changes don't wait on it.
-    let mut ears = idle();
-    let (reply, _, lock) = change::answer_holding(
-        r#"{"person_name": "Lan"}"#,
-        &config,
-        true,
-        &records,
-        &mut ears,
-    );
-    assert_eq!(reply, json!({"done": {"name": "Lan"}}));
-    assert!(lock.is_none());
-    assert_eq!(ears.now, 0);
-    drop(held);
-    let (reply, done, lock) = change::answer_holding(
-        r#"{"character": "calm"}"#,
-        &config,
-        true,
-        &records,
-        &mut idle(),
-    );
-    assert!(reply.get("done").is_some(), "{reply}");
-    assert!(done.unwrap().restart_voice);
-    assert!(lock.is_some(), "held through the restart");
-    assert!(records.lock().is_err(), "no update starts meanwhile");
-    drop(lock);
-    assert!(records.lock().is_ok(), "let go after the restart");
-    let (_, done, lock) = change::answer_holding(
-        r#"{"character": "calm"}"#,
-        &config,
-        true,
-        &records,
-        &mut idle(),
-    );
-    assert!(!done.unwrap().restart_voice);
-    assert!(lock.is_none());
-    assert!(records.lock().is_ok(), "the same words hold nothing");
-    // A bad language under no update: refused, nothing held.
-    let (reply, _, lock) = change::answer_holding(
-        r#"{"language": "de"}"#,
-        &config,
-        true,
-        &records,
-        &mut idle(),
-    );
-    assert_eq!(
-        reply,
-        json!({"refused": "language must be one of en, vi, ja, zh, ko, fr, da, es"})
-    );
-    assert!(lock.is_none());
-    assert!(!config.language.exists());
-}
-
 /// The voice takes a language and a voice while it runs (#12831, the PM's
-/// 18:44 of 25 Dec): neither restarts it, so neither waits for an update at
-/// work, and both are said on the bus.
+/// 18:44 of 25 Dec), and the minds take the character's words: none restarts
+/// anything, so none waits for an update at work, and all are said on the bus.
 #[test]
-fn a_language_or_a_voice_restarts_nothing_and_waits_for_nothing() {
+fn a_language_a_voice_or_a_character_waits_for_nothing() {
     let root = Root::new();
     let config = root.config();
     let records = pai_update::records::Records::new(root.0.join("update"));
@@ -240,66 +160,21 @@ fn a_language_or_a_voice_restarts_nothing_and_waits_for_nothing() {
             change::beside_language(&config, "voice"),
             "Kanna\n",
         ),
+        (
+            r#"{"character": "calm"}"#,
+            change::beside_language(&config, "character"),
+            "calm\n",
+        ),
     ] {
         let mut ears = idle();
-        let (reply, done, lock) = change::answer_holding(line, &config, true, &records, &mut ears);
+        let (reply, done) = change::answer_holding(line, &config, true, &records, &mut ears);
         assert!(reply.get("done").is_some(), "{reply}");
         let done = done.unwrap();
-        assert!(!done.restart_voice, "{line}");
+        assert!(!done.restart_schedule && !done.restart_control, "{line}");
         assert!(done.publish, "{line}");
-        assert!(lock.is_none());
         assert_eq!(ears.now, 0, "{line}: no wait");
         assert_eq!(fs::read_to_string(file).unwrap(), kept);
     }
-}
-
-/// #5394, seen on a lamp: a change held the lock 38 s while the voice
-/// came to rest, and the changes made meanwhile were refused as if an update
-/// were installing. One made while the last one holds it waits for it and
-/// then applies, so the app hears `success`.
-#[test]
-fn a_change_made_while_the_last_one_holds_the_lock_waits_and_applies() {
-    use std::{cell::RefCell, rc::Rc};
-    let root = Root::new();
-    let config = root.config();
-    let records = pai_update::records::Records::new(root.0.join("update"));
-    let (_, done, first) = change::answer_holding(
-        r#"{"character": "bright"}"#,
-        &config,
-        true,
-        &records,
-        &mut idle(),
-    );
-    assert!(done.unwrap().restart_voice);
-    assert!(first.is_some());
-    // The first change's voice rests and restarts 3 s into the second's wait.
-    let first = Rc::new(RefCell::new(first));
-    let letting = Rc::clone(&first);
-    let mut ears = Script {
-        now: 0,
-        at: Box::new(move |now| {
-            if now >= 3 * S {
-                letting.borrow_mut().take();
-            }
-            Vec::new()
-        }),
-    };
-    let (reply, done, second) = change::answer_holding(
-        r#"{"character": "calm"}"#,
-        &config,
-        true,
-        &records,
-        &mut ears,
-    );
-    assert_eq!(ears.now, 3 * S);
-    assert!(first.borrow().is_none());
-    assert!(reply.get("done").is_some(), "{reply}");
-    assert!(done.unwrap().restart_voice);
-    assert!(second.is_some(), "held through its own restart");
-    assert_eq!(
-        fs::read_to_string(change::beside_language(&config, "character")).unwrap(),
-        "calm\n"
-    );
 }
 
 fn records_folder(name: &str) -> (PathBuf, pai_update::records::Records) {
@@ -786,10 +661,10 @@ fn ready_agent_cannot_publish_during_return_and_rechecks_access_after_waiting() 
     };
     let held = records.lock().unwrap();
     let mut ears = idle();
-    let (reply, done, lock) = change::answer_holding(on, &config, true, &records, &mut ears);
+    let (reply, done) = change::answer_holding(on, &config, true, &records, &mut ears);
     assert_eq!(reply, json!({"refused": change::CLOSE_INSTALLING}));
     assert_eq!(ears.now, change::CLOSE_LOCK_MOST.as_millis() as u64);
-    assert!(done.is_none() && lock.is_none() && !config.agent_dropin.exists());
+    assert!(done.is_none() && !config.agent_dropin.exists());
     let waiting = std::cell::RefCell::new(Some(held));
     let developer = config.control_dropin.clone();
     let agent = config.agent_dropin.clone();
