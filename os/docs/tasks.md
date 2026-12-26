@@ -3551,9 +3551,10 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   there; `the_written_guidance_says_to_search_with_web_search`). Its last section, "Your last
   answer" (#7930), asks the agent for a last answer that says what it
   found or did first, in short plain sentences, never only "done" or
-  "saved", saying what a file it wrote holds and where, within about 800
-  characters and no markdown: only about the first 1,200 characters reach
-  the voice (`the_guidance_asks_for_a_last_answer_that_says_what_was_found`,
+  "saved", saying what a file it wrote holds and where, with no markdown, and
+  all they asked for in it, a list as one thing to a line: the talk has the
+  whole answer (`tasks/read`), tells what matters and reads the rest when they
+  ask (`the_guidance_asks_for_a_last_answer_that_says_what_was_found`,
   `hermes_config.rs`).
 - **V1's tool grants (#7245).** The owner's
   decision: "follow V1, so skills get made: whatever V1 gave, we give." The
@@ -10688,8 +10689,10 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **`goal`** is what it is for, in the words it was started with. **`note`**
   is the work's own last word: what it asks while it waits for the person,
   what came of it once it is done or failed. Work a person stopped has none.
-  Each is at most 300 characters and ends in `…` when cut; the whole answer
-  is in `tasks/read`.
+  Each is at most 300 characters and ends in `…` when cut. The whole of both
+  is in `tasks/read` (`{store_id, id}`; `pai-mind` alone), by the same rules,
+  with `cut` when the agent wrote more than the 16 KiB kept of an answer. The
+  talk reads it before it tells a long result, and when somebody asks for all of it.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.

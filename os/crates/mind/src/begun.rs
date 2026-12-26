@@ -674,9 +674,11 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&looked);
         }
+        let mut work_to_read = false;
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));
+            work_to_read = !line.is_note() && work::to_read(&work, to);
         }
         // A program's note can't change one.
         if !line.is_note() {
@@ -737,6 +739,9 @@ impl Mind {
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
+        if work_to_read {
+            tools.push(work::tool());
+        }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             tools.push(crate::forget_me::tool());
