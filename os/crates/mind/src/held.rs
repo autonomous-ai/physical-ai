@@ -16,7 +16,8 @@
 //! no topic, and in no log.
 use crate::{CutHeard, LineWas};
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, GateSenses, GateStop, HearingLine, OverWhat, StopBy,
+    CallKind, CallVerdict, CalledWhy, GateSenses, GateStop, HearingLine, OverWhat, RobotOutcome,
+    StopBy,
 };
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -311,6 +312,7 @@ impl Held {
                 of: Vec::new(),
                 misnamed: false,
                 unheard: String::new(),
+                stopped: false,
             })
         })
         .filter(|call| call.ago < crate::OWN_KEEPS)
@@ -530,11 +532,38 @@ pub(crate) fn split(words: &str, heard: u32) -> (&str, &str) {
     (words.trim(), "")
 }
 
+/// How a talk of the lamp's that was cut short ended, as the voice told it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CutAt {
+    /// How many of its characters were heard ([`RobotOutcome::heard_when_cut`]).
+    pub heard: u32,
+    /// A person stopped it, by "stop" or by hand: they wanted no more of it. Else somebody spoke over it,
+    /// or it made room.
+    pub stopped: bool,
+}
+
+impl CutAt {
+    pub fn of(end: &RobotOutcome) -> Option<Self> {
+        end.heard_when_cut().map(|heard| Self {
+            heard,
+            stopped: end.stopped_by_a_person(),
+        })
+    }
+}
+
 /// A line of the lamp's as a model is told it: the words `heard`, and those it never got to say,
-/// `unheard`, none when it said them after all or nobody told how much was heard.
-pub fn you_said(heard: &str, unheard: &str, cut: bool) -> String {
+/// `unheard`, none when it said them after all or nobody told how much was heard. Of one a person
+/// `stopped`, that they did: a rest they didn't want is not one they missed.
+pub fn you_said(heard: &str, unheard: &str, cut: bool, stopped: bool) -> String {
     match (heard, unheard) {
         _ if !cut => format!("you said: \"{heard}\""),
+        (_, "") if stopped => format!("you said: \"{heard}\" (they stopped you there)"),
+        ("", _) if stopped => {
+            format!("you had just begun to say: \"{unheard}\" (they stopped you there)")
+        }
+        _ if stopped => {
+            format!("you said: \"{heard}\" (they stopped you there; the rest was: \"{unheard}\")")
+        }
         (_, "") => format!("you said: \"{heard}\" (cut short)"),
         ("", _) => format!(
             "you had just begun to say: \"{unheard}\" (cut short, and they heard almost none of it)"
@@ -702,7 +731,7 @@ mod tests {
         assert_eq!(parts(story, 99, none()), (story, ""));
         let after = ["Your tea is ready.", "Then a  whale came. It sang."];
         assert_eq!(parts(story, 7, after.into_iter()), ("One day.", ""));
-        let told = |(heard, unheard)| you_said(heard, unheard, true);
+        let told = |(heard, unheard)| you_said(heard, unheard, true, false);
         assert_eq!(
             told(parts(story, 7, none())),
             "you said: \"One day.\" (cut short, and they did not hear: \"Then a whale came.\")"
@@ -712,7 +741,23 @@ mod tests {
             told((story, "")),
             format!("you said: \"{story}\" (cut short)")
         );
-        assert_eq!(you_said(story, "", false), format!("you said: \"{story}\""));
+        assert_eq!(
+            you_said(story, "", false, false),
+            format!("you said: \"{story}\"")
+        );
+        // Stopped by a person, the rest is not what they missed.
+        let stopped = |heard| {
+            let (heard, unheard) = parts(story, heard, none());
+            you_said(heard, unheard, true, true)
+        };
+        assert_eq!(
+            stopped(7),
+            "you said: \"One day.\" (they stopped you there; the rest was: \"Then a whale came.\")"
+        );
+        assert_eq!(
+            stopped(0),
+            format!("you had just begun to say: \"{story}\" (they stopped you there)")
+        );
     }
 
     /// A call its actor answered in words is among the last lines until the same function is called

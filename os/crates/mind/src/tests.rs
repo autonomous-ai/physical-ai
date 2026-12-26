@@ -2960,6 +2960,7 @@ impl Senses for Aware {
             of: Vec::new(),
             misnamed: false,
             unheard: String::new(),
+            stopped: false,
         }]
     }
 }
@@ -3029,16 +3030,16 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
             "cut": true, "ask": ask});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
     };
-    let mut end = |ask: &str| {
+    let mut end = |ask: &str, why: &str| {
         let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
-            "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
+            "outcome": "cut", "why": why, "by": "pai-act", "at_us": 1, "took_ms": 900,
             "heard": 7});
         ends.publish_json(crate::clock::now_us(), &end).unwrap();
     };
     talk("d-1-s1");
     assert!(senses.own_lines()[2].text.ends_with("whale came."));
-    end("d-1-s1");
-    end("d-1-p2-s1");
+    end("d-1-s1", "cancelled");
+    end("d-1-p2-s1", RobotOutcome::SPOKEN_STOP);
     let parts = |own: &Own| (own.text.clone(), own.unheard.clone());
     let cut = ("One day.".to_owned(), "Then a whale came.".to_owned());
     assert_eq!(parts(&senses.own_lines()[2]), cut);
@@ -3047,6 +3048,8 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let own = senses.own_lines();
     assert_eq!(parts(&own[2]), ("One day.".to_owned(), String::new()));
     assert_eq!(parts(&own[3]), cut);
+    // Only the second was stopped by a person.
+    assert_eq!((own[2].stopped, own[3].stopped), (false, true));
     for n in 0..20 {
         let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
@@ -3110,6 +3113,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 of: Vec::new(),
                 misnamed: false,
                 unheard: String::new(),
+                stopped: false,
             })
             .into_iter()
             .collect()
@@ -5881,6 +5885,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
                 of: vec!["l-4".to_owned(), "l-3".to_owned()],
                 misnamed: false,
                 unheard: String::new(),
+                stopped: false,
             })
             .into_iter()
             .collect()
@@ -9926,6 +9931,7 @@ impl Senses for Room {
             of: Vec::new(),
             misnamed: false,
             unheard: String::new(),
+            stopped: false,
         };
         self.quiet_now.then_some(said).into_iter().collect()
     }

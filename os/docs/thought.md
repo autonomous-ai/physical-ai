@@ -160,7 +160,8 @@ with all its fields, isn't told twice.
 
 **The lamp's own lines** (`stream::Said`) say whether they were cut short, and then tell what was heard, as the
 voice counts it (`heard` on `robot/outcome`), and apart from it what they did not hear, until the lamp has said that
-after all. They come from
+after all. Of one a person stopped they say that, and what the rest was, and not that they missed it: told as unheard,
+the lamp began the story again by itself after 14 of 40 stops, told as stopped after 6 of 40 (Qwen, 26 December). They come from
 `voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A

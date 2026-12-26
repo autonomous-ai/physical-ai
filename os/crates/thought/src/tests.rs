@@ -2442,7 +2442,7 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
 }
 
 /// Of a talk cut short the stream is told what was heard of it and what was not, whether the voice
-/// tells its end before its line or after. What a story that made room for the tea said after all is
+/// tells its end before its line or after, and that a person stopped it when one did. What a story that made room for the tea said after all is
 /// not told as unheard.
 #[tokio::test]
 async fn of_a_talk_cut_short_what_was_heard_is_told() {
@@ -2457,9 +2457,10 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
         ask: Some(ask.into()),
         own: true,
     };
+    let at = |heard, stopped| pai_mind::held::CutAt { heard, stopped };
     // The end of the second is told before its line, that of the first after it.
     let end = Fresh {
-        cut: vec![("d-1-p2-s1".into(), 15)],
+        cut: vec![("d-1-p2-s1".into(), at(15, true))],
         ..Fresh::default()
     };
     stream.poll(150_000_000, &awake(), end);
@@ -2468,7 +2469,7 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
             said(91_000_000, "One day. Then a whale came.", "d-1-s1"),
             said(99_000_000, "Then a whale came. It sang.", "d-1-p2-s1"),
         ],
-        cut: vec![("d-1-s1".into(), 7)],
+        cut: vec![("d-1-s1".into(), at(7, false))],
         ..Fresh::default()
     };
     stream.poll(151_000_000, &awake(), lines);
@@ -2477,7 +2478,7 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
     let words = all_told(&stream, &model);
     for told in [
         "you said: \"One day.\" (cut short)\n",
-        "you said: \"Then a whale came.\" (cut short, and they did not hear: \"It sang.\")",
+        "you said: \"Then a whale came.\" (they stopped you there; the rest was: \"It sang.\")",
     ] {
         assert!(words.contains(told), "{told}: {words}");
     }

@@ -32,6 +32,7 @@
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
+use pai_mind::held::CutAt;
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_mind::now::{Chosen, Now, Posture, Waiting, for_how_long};
 pub use pai_msgs::StepCause as Cause;
@@ -252,9 +253,8 @@ pub struct Fresh {
     /// The lines the lamp itself said (`voice/line`'s words), each with when, and whether it was
     /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
-    /// Of each talk that was cut short, its ask and how many of its characters were heard, spaces left
-    /// out (`robot/outcome`).
-    pub cut: Vec<(String, u32)>,
+    /// Of each talk that was cut short, its ask and how it ended (`robot/outcome`).
+    pub cut: Vec<(String, CutAt)>,
     /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
@@ -297,8 +297,8 @@ pub struct Said {
     pub text: String,
     /// Cut short (talked over, stopped): `text` is what was written, not all of what was said.
     pub cut: bool,
-    /// Of one cut short, how many of its characters were heard, once that is told ([`Fresh::cut`]).
-    pub heard: Option<u32>,
+    /// Of one cut short, how it ended, once that is told ([`Fresh::cut`]).
+    pub heard: Option<CutAt>,
     /// The ask it was said for, as its end names it.
     pub ask: Option<String>,
     /// Whether they were the lamp's own, and not ones a skill or a computer had it say.
@@ -1571,14 +1571,20 @@ impl Stream {
                         _ => None,
                     });
                     let (heard, unheard) = match said.heard {
-                        Some(heard) => pai_mind::held::parts(&said.text, heard, after),
+                        Some(at) => pai_mind::held::parts(&said.text, at.heard, after),
                         None => (said.text.as_str(), ""),
                     };
                     // None of it heard, and said after all: that later line tells it.
                     if heard.is_empty() && unheard.is_empty() {
                         continue;
                     }
-                    let told = pai_mind::held::you_said(&quoted(heard), &quoted(unheard), said.cut);
+                    let stopped = said.heard.is_some_and(|at| at.stopped);
+                    let told = pai_mind::held::you_said(
+                        &quoted(heard),
+                        &quoted(unheard),
+                        said.cut,
+                        stopped,
+                    );
                     Line {
                         came_to: vec![(String::new(), 1)],
                         ..line(told)
@@ -1978,10 +1984,10 @@ impl Stream {
         }
         for past in &mut self.past {
             if let What::Said(said) = &mut past.what
-                && let Some((_, heard)) =
+                && let Some((_, at)) =
                     (self.cut.iter()).find(|(of, _)| said.ask.as_ref() == Some(of))
             {
-                said.heard = Some(*heard);
+                said.heard = Some(*at);
             }
         }
         if fresh.care {

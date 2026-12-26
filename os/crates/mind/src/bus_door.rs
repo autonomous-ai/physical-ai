@@ -377,7 +377,7 @@ struct SaidLately {
     /// How each talk ended (`robot/outcome`), and of the newest [`crate::LINES_KEPT`] cut short, the
     /// ask and how much of it was heard: told before the talk's line or after it.
     ends: Option<pai_bus::Subscriber>,
-    cut: VecDeque<(String, u32)>,
+    cut: VecDeque<(String, crate::held::CutAt)>,
     /// Every line a person said, handed to the mind or not.
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
@@ -406,8 +406,8 @@ struct Kept {
     /// All that was written for it.
     text: String,
     cut: bool,
-    /// Of one cut short, how many of its characters were heard, once the voice has told.
-    heard: Option<u32>,
+    /// Of one cut short, how it ended, once the voice has told.
+    heard: Option<crate::held::CutAt>,
     /// The line it answers and the ask it was said for.
     of: Vec<String>,
 }
@@ -462,9 +462,9 @@ impl SaidLately {
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
             let end = message.parse::<pai_msgs::RobotOutcome>().ok();
             if let Some(end) = end.filter(|end| end.check().is_ok())
-                && let Some(heard) = end.heard_when_cut()
+                && let Some(at) = crate::held::CutAt::of(&end)
             {
-                cut.push_back((end.ask, heard));
+                cut.push_back((end.ask, at));
             }
         }
         // The lines heard first, so an answer finds the one it is for.
@@ -508,8 +508,8 @@ impl SaidLately {
             cut.pop_front();
         }
         for line in kept.iter_mut() {
-            if let Some((_, heard)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
-                line.heard = Some(*heard);
+            if let Some((_, at)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
+                line.heard = Some(*at);
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
@@ -1366,7 +1366,7 @@ impl Senses for BusSenses {
         let told = kept.iter().enumerate().map(|(n, line)| {
             let after = kept.iter().skip(n + 1).map(|later| later.text.as_str());
             let (heard, unheard) = match line.heard {
-                Some(heard) => crate::held::parts(&line.text, heard, after),
+                Some(at) => crate::held::parts(&line.text, at.heard, after),
                 None => (line.text.as_str(), ""),
             };
             crate::Own {
@@ -1379,6 +1379,7 @@ impl Senses for BusSenses {
                 of: line.of.clone(),
                 misnamed: false,
                 unheard: unheard.to_owned(),
+                stopped: line.heard.is_some_and(|at| at.stopped),
             }
         });
         // None of it heard, and said after all: that later line tells it.

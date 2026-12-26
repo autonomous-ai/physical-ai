@@ -599,6 +599,8 @@ pub struct Own {
     pub misnamed: bool,
     /// Of one cut short: the words it never got to say ([`held::parts`]).
     pub unheard: String,
+    /// Of one cut short: a person stopped it.
+    pub stopped: bool,
 }
 
 impl Own {
@@ -3009,6 +3011,7 @@ impl Mind {
                 of: Vec::new(),
                 misnamed: false,
                 unheard: String::new(),
+                stopped: false,
             }));
         }
         self.held.forget(forgot_us);
@@ -3028,6 +3031,7 @@ impl Mind {
                         of: Vec::new(),
                         misnamed: kept.misnamed,
                         unheard: String::new(),
+                        stopped: false,
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );

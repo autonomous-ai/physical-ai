@@ -286,6 +286,7 @@ mod tests {
             of: Vec::new(),
             misnamed: false,
             unheard: String::new(),
+            stopped: false,
         };
         assert_eq!(
             carried_to(at, &[line(9)], at + 11 * minute),

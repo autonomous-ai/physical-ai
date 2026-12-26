@@ -880,8 +880,8 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
                 {
-                    let heard = outcome.heard_when_cut();
-                    fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
+                    let cut = pai_mind::held::CutAt::of(&outcome);
+                    fresh.cut.extend(cut.map(|at| (outcome.ask.clone(), at)));
                     outcome_told(&outcome, &run, now, &mut fresh);
                 }
             }

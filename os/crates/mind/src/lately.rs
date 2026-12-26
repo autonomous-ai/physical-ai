@@ -76,7 +76,7 @@ fn own_line(line: &Own, told: &Told<'_>) -> String {
     }
     let words = quoted(&line.text);
     if !line.theirs {
-        return crate::held::you_said(&words, &quoted(&line.unheard), line.cut);
+        return crate::held::you_said(&words, &quoted(&line.unheard), line.cut, line.stopped);
     }
     format!(
         "{}: \"{words}\"{}",
@@ -350,6 +350,7 @@ mod tests {
             of: Vec::new(),
             misnamed: false,
             unheard: String::new(),
+            stopped: false,
         }];
         let told = told(&own, &world, &["l-3"], 50);
         assert_eq!(
