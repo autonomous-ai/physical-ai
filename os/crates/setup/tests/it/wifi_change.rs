@@ -950,6 +950,7 @@ fn voice(
     let voice = SayService {
         bus: Some(bus),
         recordings: "/opt/pai/voice/notices".into(),
+        language: "en\n".into(),
     };
     (voice, asked, root)
 }
@@ -959,6 +960,40 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// The recordings are in English. A lamp that speaks another language says the same in its own, and its last words too;
+/// in English only if the voice has no sound of them.
+#[test]
+fn set_ups_lines_are_in_the_lamps_language() {
+    use pai_msgs::setup_lines::in_language;
+    let (mut say, asked, _root) = voice("vi", "spoken");
+    say.language = "vi\n".into();
+    let words = |ask: pai_msgs::ActRequest| ask.piece.unwrap().text;
+    for (recording, line) in [
+        (RECORDING_LOST, SAY_LOST),
+        (
+            pai_setup::recover::RECORDING_OPENED,
+            pai_setup::recover::SAY_OPENED,
+        ),
+    ] {
+        assert_eq!(say.play_recording(recording), None);
+        let said = words(asked.recv().unwrap());
+        assert_eq!(said, in_language(line, "vi"));
+        assert_ne!(said, line);
+    }
+    let within = Duration::from_secs(3);
+    let last = pai_msgs::GOING_TO_SLEEP;
+    assert_eq!(say.say_through(last, within), Ok(()));
+    assert_eq!(words(asked.recv().unwrap()), in_language(last, "vi"));
+    assert!(asked.try_recv().is_err(), "nothing is said twice");
+
+    let (mut say, asked, _root) = voice("vi-no", "refused:unreachable");
+    say.language = "vi".into();
+    assert!(say.play_recording(RECORDING_LOST).is_some());
+    assert!(asked.recv().unwrap().piece.is_some());
+    let file = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
+    assert_eq!(asked.recv().unwrap().file(), Some(file));
 }
 
 /// #1959: with no Wi-Fi the lost line is a recording, asked by its file, which needs no network; one not there is said
@@ -1005,6 +1040,7 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
     let nobody = SayService {
         bus: None,
         recordings: "/opt/pai/voice/notices".into(),
+        language: "en\n".into(),
     };
     let not_played = nobody.play_recording(RECORDING_LOST).unwrap();
     assert!(not_played.ends_with("was not played: the voice is not there (no bus)"));

@@ -1149,6 +1149,18 @@ pub fn without_vocative(name: &str, language: Option<Language>) -> &str {
 mod tests {
     use super::*;
 
+    /// Set-up's own lines are the same words here and where they go when this program does.
+    #[test]
+    fn set_ups_lines_are_the_same_in_their_new_home() {
+        for code in ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"] {
+            let language = Language::parse(code).unwrap();
+            let lines = pai_msgs::setup_lines::all("en");
+            for (line, there) in lines.zip(pai_msgs::setup_lines::all(code)) {
+                assert_eq!(fixed_in(language, line), there, "{code}");
+            }
+        }
+    }
+
     #[test]
     fn a_korean_name_drops_its_vocative_copula() {
         let ko = |name| without_vocative(name, Some(Language::Korean));

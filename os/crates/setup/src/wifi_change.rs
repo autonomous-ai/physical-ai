@@ -28,6 +28,7 @@
 //! `Debug` hides it.
 use crate::wifi::{self, Host, Observation, WRONG_KEY_STOP, classify, wrong_key_failures};
 use pai_ipc::speak::{self, Ended, Line, Says};
+use pai_msgs::setup_lines;
 use serde_json::{Value, json};
 use std::{
     fmt, io,
@@ -551,7 +552,7 @@ pub const SAY_BACK: &str = "I couldn't join that one, so I've gone back to the o
 /// It is first said only when the old network has not come back in
 /// [`BACK_TRIES`] waits of [`BACK_WAIT`], 3 minutes at least after the
 /// lamp left it, so a router's restart (2-3 minutes) never hears it.
-pub const SAY_LOST: &str = "I can't reach any Wi-Fi. If you changed your Wi-Fi's name or password, push a paperclip into the hole marked reset on the back of my base and hold it for five seconds. That erases me and starts setup again.";
+pub const SAY_LOST: &str = setup_lines::WIFI_LOST;
 /// The voice's recording of [`SAY_LOST`], by the name the say service takes
 /// (`recording`), the failure notice `wifi_lost` in
 /// `/opt/pai/voice/notices`, placed by install (`docs/failure-notices.md`,
@@ -669,13 +670,18 @@ pub fn say_after(
 /// nobody there, nothing is said.
 pub struct SayService {
     pub bus: Option<pai_bus::Bus>,
-    /// Where the recordings lie.
+    /// Where the recordings lie, all of them in English.
     pub recordings: PathBuf,
+    /// The owner's language, one code ([`crate::keys::LANGUAGE_FILE`]).
+    pub language: String,
 }
 
 /// How long a recording's ask waits to hear that it plays: one that is not there is refused at once, and one that
 /// waits for the lamp's own words is taken.
 pub const PLAY_ANSWER_WAIT: Duration = Duration::from_secs(2);
+/// How long the words in a recording's place may take to begin: longer, as a voice that can't be reached is first found
+/// so, and then the recording is played after all.
+const WORDS_ANSWER_WAIT: Duration = Duration::from_secs(8);
 /// How long a line that nobody waits for may wait for its turn.
 const KEPT_FOR: Duration = Duration::from_secs(60);
 /// How this part names itself on the bus.
@@ -689,6 +695,7 @@ impl SayService {
                 .inspect_err(|error| eprintln!("pai-setup: nothing can be said, no bus: {error}"))
                 .ok(),
             recordings: "/opt/pai/voice/notices".into(),
+            language: std::fs::read_to_string(crate::keys::LANGUAGE_FILE).unwrap_or_default(),
         }
     }
 }
@@ -714,12 +721,12 @@ impl SayService {
         ask(bus).map_err(|error| error.to_string())
     }
 
-    /// `text` as it is written, as the part `part`: only while there is a network, as its sound is made there. How it goes
-    /// is not waited for.
+    /// `text` in the lamp's language, as the part `part`: only while there is a network, as its sound is made there. How it
+    /// goes is not waited for.
     pub fn say_as(&self, part: &str, text: &str) {
         let line = Line {
             part,
-            says: Says::Words(text),
+            says: Says::Words(setup_lines::in_language(text, &self.language)),
             waits: KEPT_FOR,
             first: false,
         };
@@ -734,15 +741,36 @@ impl SayService {
 
     /// Ask the voice to play `recording`, and wait at most [`PLAY_ANSWER_WAIT`] to hear how it goes: the journal line
     /// when it was not played (missing, refused, no voice), `None` once it plays or waits to. Never the line's words.
+    /// The recordings are in English: in any other language the lamp speaks its words are said, whose sound `pai-speak`
+    /// keeps, and the recording is played only if they are not.
     pub fn play_recording(&self, recording: &str) -> Option<String> {
+        let english = match recording {
+            RECORDING_LOST => SAY_LOST,
+            crate::recover::RECORDING_OPENED => crate::recover::SAY_OPENED,
+            _ => "",
+        };
+        let words = setup_lines::in_language(english, &self.language);
+        if words != english {
+            let begun = self.begins(recording, Says::Words(words), WORDS_ANSWER_WAIT);
+            match begun {
+                None => return None,
+                Some(why) => eprintln!("pai-setup: wifi: in English, then: {why}"),
+            }
+        }
         let file = format!("{}.en-US.wav", recording.replace('_', "-"));
+        let file = self.recordings.join(file);
+        self.begins(recording, Says::Recording(&file), PLAY_ANSWER_WAIT)
+    }
+
+    /// Asks for `recording` as `says`, and why it does not begin, if that is known `within` that long.
+    fn begins(&self, recording: &str, says: Says, within: Duration) -> Option<String> {
         let line = Line {
             part: "wifi",
-            says: Says::Recording(&self.recordings.join(file)),
+            says,
             waits: KEPT_FOR,
             first: false,
         };
-        let until = std::time::Instant::now() + PLAY_ANSWER_WAIT;
+        let until = std::time::Instant::now() + within;
         let why = match self.asked(|bus| speak::ask(bus, SOURCE, &line, until)) {
             Ok(ended) if ended.begun || ended.outcome == Ended::NOT_YET => return None,
             Ok(ended) => ended.to_string(),
@@ -751,12 +779,12 @@ impl SayService {
         Some(format!("the recording {recording} was not played: {why}"))
     }
 
-    /// `line` as it is written, said to its end `within` that long, or why it was not: the last words before the lamp
-    /// goes off, so whoever says them waits, and no other line goes before them.
+    /// `line` in the lamp's language, said to its end `within` that long, or why it was not: the last words before the
+    /// lamp goes off, so whoever says them waits, and no other line goes before them.
     pub fn say_through(&self, line: &str, within: Duration) -> Result<(), String> {
         let line = Line {
             part: "shutdown",
-            says: Says::Words(line),
+            says: Says::Words(setup_lines::in_language(line, &self.language)),
             waits: within,
             first: true,
         };

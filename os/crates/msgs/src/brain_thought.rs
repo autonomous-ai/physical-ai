@@ -642,7 +642,7 @@ pub enum ActFrom {
     Gate,
     /// An agent, or a script it runs, doing the work [`ActRequest::task`] (0.188).
     Agent,
-    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi.
+    /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307).
     Part,
 }
 

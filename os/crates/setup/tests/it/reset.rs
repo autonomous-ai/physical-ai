@@ -430,12 +430,12 @@ fn a_voice_that_never_answers_does_not_hold_the_reset() {
         uid: 0,
         unit: Some("pai-setup-wipe.service".into()),
     };
-    // Its goals are never read.
-    let _stuck = pai_bus::action::Server::bind_private_for_test(
+    // Its asks are never read.
+    let _stuck = pai_bus::service::Server::bind_private_for_test(
         &bus,
-        pai_msgs::SAY_ACTION,
-        pai_msgs::SAY_TYPE,
-        "speak",
+        pai_msgs::ActAskReply::SERVICE,
+        pai_msgs::ActAskReply::STEM,
+        "act",
         &[pai_bus::service::Writer::new(
             "pai-setup-wipe.service",
             "root",
@@ -446,6 +446,7 @@ fn a_voice_that_never_answers_does_not_hold_the_reset() {
     let voice = pai_setup::wifi_change::SayService {
         bus: Some(bus),
         recordings: "/opt/pai/voice/notices".into(),
+        language: String::new(),
     };
     let mut lines = Vec::new();
     let started = Instant::now();

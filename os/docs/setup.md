@@ -1280,7 +1280,9 @@ for it. It is recorded once at build time in the lamp's own voice and played
 by the voice:
 
 - **Asked** of `pai-act` as a `talk` with `args.file`, the recording's whole path
-  (`SayService::play_recording`). `pai-act` takes a part's line only from set-up's
+  (`SayService::play_recording`). The recordings are in English. A lamp that speaks another
+  language has the words said in its own (`pai_msgs::setup_lines`), and plays the
+  recording only if they are not. `pai-act` takes a part's line only from set-up's
   own units, run as root, so no skill can say there is no Wi-Fi while the lamp is
   online. `pai-speak` plays it, from its own folders alone, in its turn as words
   are. Nothing goes to the provider.
