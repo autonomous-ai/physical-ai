@@ -50,6 +50,7 @@ pub(crate) fn lasts(name: &str) -> bool {
         see::NAME,
         status::NAME,
         time::THERE,
+        time::CALENDAR,
         work::READ,
     ]
     .contains(&name)

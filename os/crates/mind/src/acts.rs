@@ -471,6 +471,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::remembered::RECALL
                         | crate::work::READ
                         | crate::time::THERE
+                        | crate::time::CALENDAR
                 )
                 || matches!(
                     name,
@@ -890,6 +891,7 @@ pub fn is_harmless_twice(name: &str) -> bool {
                 | crate::see::NAME
                 | crate::remembered::RECALL
                 | crate::time::THERE
+                | crate::time::CALENDAR
                 | crate::status::NAME
                 | crate::work::READ
                 | pai_msgs::timer_tool::LIST

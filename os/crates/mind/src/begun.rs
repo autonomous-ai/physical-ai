@@ -937,6 +937,7 @@ impl Mind {
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
+        tools.push(crate::time::calendar_tool());
         if work_to_read {
             tools.push(work::tool());
         }
