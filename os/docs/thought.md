@@ -392,8 +392,9 @@ were away, is told. Of somebody whose face was added from a photo (`people[].pho
 whether they were asked if the lamp may remember them; the voice asks that by itself. These are facts; whether it says hello is the model's.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
-itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
-before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
+itself heard the name or felt a touch. Before that it carries no `called`, as the voice's own `open: false`
+reads as a no nobody had said, and says so: `said_to: "not known yet: if it was said to you, your voice is answering it"`.
+The talk begins beside the judge's question, so that is true by then.
 `your_voice_is_answering_this: true` stands on every line that called the lamp: the talk has the same line, answers
 it and does what it asks, so nothing is left for the stream to start. It isn't on a line nobody has judged yet.
 `said_turned_to_you: true` stands on a line said by someone who looked at the lamp: by their eyes where

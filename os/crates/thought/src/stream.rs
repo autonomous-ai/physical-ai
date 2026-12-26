@@ -1754,7 +1754,7 @@ impl Stream {
 
     /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One
     /// `pai-call` has said nothing of is told as `hearing/line` had it: called by a name or a
-    /// touch, or with no word on it.
+    /// touch, or that nobody knows it yet ([`NOT_KNOWN_YET`]).
     fn lines_told(&self) -> Vec<(u64, String)> {
         self.lines
             .iter()
@@ -1795,6 +1795,9 @@ impl Stream {
                             .is_some_and(|called| called["open"] == true)
                         {
                             fields.insert(VOICE_ANSWERS.to_owned(), true.into());
+                        }
+                        if !fields.contains_key("called") {
+                            fields.insert(SAID_TO.to_owned(), NOT_KNOWN_YET.into());
                         }
                         Value::Object(fields).to_string()
                     }
@@ -3902,6 +3905,11 @@ fn its_own(
 pub const TURNED_TO_YOU: &str = "said_turned_to_you";
 /// What a called line's field says of the talk, which has the same line and is answering it.
 const VOICE_ANSWERS: &str = "your_voice_is_answering_this";
+/// What the field of a line that nobody has judged yet says. The talk begins beside that question, so its voice has the
+/// line by then. Not told so, a step that began with the line answered it too, and looked it up a second time
+/// (core-loop-m2 on #12992, 26 Dec).
+const SAID_TO: &str = "said_to";
+const NOT_KNOWN_YET: &str = "not known yet: if it was said to you, your voice is answering it";
 
 /// What the voice does, in the newest step, with a line it answers.
 const ANSWERS_NOW: &str = "is answering them now";

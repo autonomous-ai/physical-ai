@@ -6050,6 +6050,41 @@ async fn a_line_is_told_with_pai_calls_word_on_it() {
     assert!(!told.contains("line-9"), "{told}");
 }
 
+/// Until `pai-call` has said whom a line was for, the step is told that nobody knows it, and who answers it if it was the
+/// lamp's. Once it has, only its word stands there.
+#[tokio::test]
+async fn of_a_line_nobody_has_judged_it_is_told_who_answers_it() {
+    const NOT_KNOWN: &str =
+        r#""said_to":"not known yet: if it was said to you, your voice is answering it""#;
+    let others = Fresh {
+        called: vec![(
+            "l-1".into(),
+            pai_msgs::Called {
+                open: false,
+                why: None,
+            },
+        )],
+        ..Fresh::default()
+    };
+    for (judged, not_known) in [
+        (Fresh::default(), true),
+        (others, false),
+        (by_name("l-1"), false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        // The first step runs meanwhile. As `line_told` has it, the line carries no `called`.
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        let mut heard = heard_words("l-1", "Will it rain tonight?");
+        heard.lines = vec![json!({"line": "l-1", "words": "Will it rain tonight?"}).to_string()];
+        stream.poll(1_000_001, &awake(), heard);
+        stream.poll(1_000_002, &awake(), judged);
+        let told = asks_until(&mut stream, &model, 1).await;
+        assert_eq!(told.contains(NOT_KNOWN), not_known, "{told}");
+        assert_eq!(told.contains(r#""called""#), !not_known, "{told}");
+    }
+}
+
 /// The `listening` line as the answer comes: nothing until it is whole, then whether it says
 /// "for me".
 #[test]
