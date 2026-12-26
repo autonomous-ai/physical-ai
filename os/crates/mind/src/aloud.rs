@@ -462,7 +462,10 @@ impl Mind {
             at_us: clock::now_us(),
         }]);
         if start_us > self.newest_start_us() {
-            self.newest.fetch_add(1, Ordering::SeqCst);
+            let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+            if !note {
+                self.newest_said.store(turn, Ordering::SeqCst);
+            }
             self.turned.notify_waiters();
         }
         loop {
@@ -712,6 +715,9 @@ impl Mind {
     async fn answer_as(&self, line: Line, lines: &[String], oldest: &Line) -> (Heard, bool) {
         let _speaking = Counted::begin(&self.aloud);
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if !line.is_note() {
+            self.newest_said.store(turn, Ordering::SeqCst);
+        }
         let id = new_id("d");
         let answers = line.line.clone();
         let said_us = line.said_us();
@@ -762,8 +768,9 @@ impl Mind {
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
                 let whole = matches!(said, Said::Whole | Said::Nothing);
-                self.sleep_after(&answers, whole && newest() && !ended(), newest)
-                    .await;
+                let whole = whole && newest() && !ended();
+                let quiet = || self.newest_said.load(Ordering::SeqCst) <= turn;
+                self.sleep_after(&answers, whole, quiet).await;
             }
         );
         if care && newest() {
@@ -820,10 +827,10 @@ impl Mind {
     /// Puts the lamp to sleep, if somebody asked for that in `line` and its answer was said `whole`. The
     /// gate is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and
     /// what a person asked for that waits for the voice, a timer that is due, so that is told first. A
-    /// stop meanwhile ends that one, and the lamp sleeps: they had heard its good night. With a newer
-    /// line, no longer `newest`, they talk with it again, and it stays awake. That line is told so, as
-    /// is the next one of an answer that was cut or a gate that refused.
-    async fn sleep_after(&self, line: &str, whole: bool, newest: impl Fn() -> bool) {
+    /// stop meanwhile ends that one, and the lamp sleeps: they had heard its good night. Once they are no
+    /// longer `quiet`, they talk with it again, and it stays awake; a program's note is nobody's word.
+    /// That line is told so, as is the next one of an answer that was cut or a gate that refused.
+    async fn sleep_after(&self, line: &str, whole: bool, quiet: impl Fn() -> bool) {
         let Some(sleep) = (self.to_sleep.lock().ok())
             .and_then(|mut asked| asked.take_if(|asked| asked.line == line))
         else {
@@ -833,10 +840,10 @@ impl Mind {
             const WAITS: &str = "you have said good night, and sleep once something they asked for before has been \
                  told. If they speak to you before that, as now, you are still awake and stay so.";
             self.held.not_done(line, &sleep.call, "waits", Some(WAITS));
-            while newest() && self.asked_beside(line).await {
+            while quiet() && self.asked_beside(line).await {
                 tokio::time::sleep(LOOK_EVERY).await;
             }
-            if !newest() {
+            if !quiet() {
                 eprintln!("pai-mind: line {line}: asked to sleep, and a newer line came first");
                 return;
             }
