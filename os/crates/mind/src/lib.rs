@@ -3297,13 +3297,15 @@ impl Mind {
                 yours::without(call.clone()),
             );
             let call = self.kept_for(call, answer).await;
+            // A correction of what they asked of the lamp is a wish from here on.
+            let name = call.name.clone();
             let done = tokio::task::spawn_blocking(move || {
                 acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
             .await;
             match done {
                 Ok((act, mut result)) => {
-                    if calls[at].name == remembered::CORRECT && result["ok"] == true {
+                    if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::PUT_ASIDE] = put_aside(&result, &answer.kept);
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
@@ -3335,7 +3337,7 @@ impl Mind {
                             }
                         }
                     }
-                    answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
+                    answer.heeded |= acts::is_a_wish(&name) && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -3399,7 +3401,9 @@ impl Mind {
 
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
-    async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
+    async fn kept_for(&self, call: Call, answer: &Answer) -> Call {
+        let corrects = call.name == remembered::CORRECT;
+        let mut call = acts::as_a_wish(call);
         let forgets = call.name == acts::FORGET;
         if !(forgets || acts::keeps(&call.name)) {
             return call;
@@ -3420,9 +3424,13 @@ impl Mind {
             // The list it was told is of whoever said the newest line, and nobody else's.
             let takes = at.filter(|_| theirs);
             let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
-            call.args[acts::TAKES] = serde_json::json!(takes.map(|(back, _)| back));
+            call.args[acts::TAKES] = serde_json::json!(takes.map(|wish| &wish.back));
+            let ends = takes
+                .filter(|_| corrects)
+                .and_then(|wish| wish.until_unix_ms);
+            call.args[acts::OLD_ENDS] = serde_json::json!(ends);
             // What takes a secret's place is that secret still: they open it by taking it back.
-            if takes.is_some_and(|(_, secret)| *secret) {
+            if takes.is_some_and(|wish| wish.secret) {
                 call.args[acts::BETWEEN_US] = true.into();
             }
         } else {
@@ -4516,9 +4524,8 @@ struct Answer {
     face_n: Option<u64>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
     kept: Vec<(u64, String)>,
-    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]), and whether that is between the
-    /// two of them.
-    wishes: Vec<(pai_msgs::memory_asked::TakeBack, bool)>,
+    /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
+    wishes: Vec<remembered::Wish>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.

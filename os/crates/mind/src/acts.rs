@@ -112,6 +112,11 @@ pub const FROM_NOW_ON: &str = "from_now_on";
 const UNTIL: &str = "until";
 /// Whether one of those is something of theirs that stays between the two of them.
 pub(crate) const BETWEEN_US: &str = "between_us";
+/// Of a [`CORRECT`]: the number of the wish that changes, on its own list. Memory's kept things have
+/// numbers of theirs, so one name for both said nothing of which was meant.
+pub(crate) const CHANGES_WISH: &str = "asked_number";
+/// When the wish that a [`CORRECT`] changes ends: the mind writes it, null for one with no end.
+pub(crate) const OLD_ENDS: &str = "old_ends_unix_ms";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
@@ -664,6 +669,20 @@ pub(crate) fn is_a_wish(name: &str) -> bool {
     [FROM_NOW_ON, NOT_ANY_MORE].contains(&name)
 }
 
+/// `call`, or, for a correction of what somebody asked of the lamp ([`CHANGES_WISH`]), that wish as it is
+/// now, in the place of the old one.
+pub(crate) fn as_a_wish(mut call: Call) -> Call {
+    let args = call.args.as_object_mut();
+    let number = args.and_then(|args| args.remove(CHANGES_WISH));
+    if call.name == CORRECT
+        && let Some(number) = number.filter(|number| !number.is_null())
+    {
+        call.name = FROM_NOW_ON.to_owned();
+        call.args["number"] = number;
+    }
+    call
+}
+
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
 /// none known, `run_skill`), then the settings on offer.
 pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
@@ -752,13 +771,19 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             CORRECT,
-            "Keep what is right, when someone tells you that a thing you said or keep is wrong or has \
-             changed. It takes the old one's place, and you are told which one it put aside \
+            "Keep what is right, when someone tells you that a thing you said or keep, or what they \
+             asked of you, is wrong or has changed. It takes the old one's place, and you are told which one it put aside \
              (put_aside). If that was about something else, keep that one again with remember.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, as one whole sentence"},
                 "number": {"type": "integer", "description": "the number of the kept thing it \
-                    corrects, when what you were told gives one"}},
+                    corrects, when what you were told gives one"},
+                CHANGES_WISH: {"type": "integer", "description": "the number, under \"What they \
+                    asked of you\", of the one that this changes: text is then all of what they ask, \
+                    as it is now"},
+                UNTIL: {"type": "string", "description": "only beside asked_number, when that one has an \
+                    end: the day and time it ends now, by your clock, as YYYY-MM-DDTHH:MM, also where \
+                    that stays as it was"}},
                 "required": ["text"]}),
         ),
         function(
@@ -1131,6 +1156,19 @@ pub fn act(
                 Ok(until) => until,
                 Err(why) => return refused(why),
             };
+            // One that had an end and was corrected with none named would hold for good.
+            if until.is_none()
+                && let Some(ends) = call.args[OLD_ENDS].as_u64()
+            {
+                let mut said = not_taken("until_is_missing");
+                if let Some((zone, _)) = crate::time::zone_now() {
+                    said["the_old_one_ends"] = crate::time::local_of(&zone, ends).into();
+                }
+                said["next"] =
+                    format!("correct it with {UNTIL}, or {FROM_NOW_ON} if it has no end now")
+                        .into();
+                return (None, said);
+            }
             // "For an hour" tells nobody when that is: whoever reads the wish reads its end with it.
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
             let person = call.args[SPEAKER].as_str();
