@@ -72,6 +72,20 @@ impl Remembered {
     /// What they asked of the lamp from then on, theirs and then the room's, each under whose it is
     /// and with its place among them all; empty when nobody asked anything.
     fn asked(&self) -> String {
+        let text = self.wishes();
+        if text.is_empty() {
+            return text;
+        }
+        let number = format!(
+            "A number is for {NOT_ANY_MORE}, {FROM_NOW_ON} and the {CHANGES_WISH} of {CORRECT} alone: never say it. Each stands, also after you have \
+             said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
+             how you were, call it."
+        );
+        format!("\n\n{TOLD} {number}{text}")
+    }
+
+    /// The list of them alone.
+    pub fn wishes(&self) -> String {
         let theirs = self.person.as_ref().map(|person| {
             let whose = match &person.name {
                 Some(name) => format!("{name} asked:"),
@@ -93,15 +107,7 @@ impl Remembered {
                 text.push_str(&format!("\n- ({number}) {}", one.text));
             }
         }
-        if text.is_empty() {
-            return text;
-        }
-        let number = format!(
-            "A number is for {NOT_ANY_MORE}, {FROM_NOW_ON} and the {CHANGES_WISH} of {CORRECT} alone: never say it. Each stands, also after you have \
-             said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
-             how you were, call it."
-        );
-        format!("\n\n{TOLD} {number}{text}")
+        text
     }
 
     /// The two topics arrive independently. A completed day supersedes its draft.

@@ -20020,13 +20020,11 @@ async fn a_correction_takes_the_old_ones_place() {
     let args = json!({"text": "Her sister is Hannah.", "number": 4,
         "speaker": "p-fedcba9876543210", "shown": [1, 2]});
     for (reply, asks) in [
-        (json!({"ok": true, "id": 9, "replaced": 4}), 1),
-        (
-            json!({"ok": false, "error": "refused", "reason": "not_kept"}),
-            2,
-        ),
+        (Ok(json!({"ok": true, "id": 9, "replaced": 4})), 1),
+        // As memory's service refuses: by its code alone.
+        (Err("refused".to_owned()), 2),
     ] {
-        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, reply);
         let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(crate::remembered::CORRECT, args.clone()),
@@ -20736,6 +20734,108 @@ async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
         for word in ["thing", "was", "now"] {
             assert_eq!(came[word].is_string(), told, "{word}: {came}");
         }
+    }
+}
+
+/// The list of all their wishes, told with a call whose wish had changed, is for that answer alone: whoever speaks
+/// next, known or not, is answered with the call and why nothing came of it, and none of the list.
+#[tokio::test]
+async fn the_list_told_with_a_stale_wish_stays_in_its_answer() {
+    for face in [None, Some("7")] {
+        let stale = Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned());
+        let (mind, model, senses, _) = remembering(
+            vec![
+                Turn::says(&["Captain, then."]).calling(
+                    acts::FROM_NOW_ON,
+                    json!({"text": "Say Captain.", "number": 1}),
+                ),
+                Turn::says(&[]),
+                Turn::says(&["You're welcome."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, stale),
+        );
+        hear(&mind, from("7", "no, Captain")).await;
+        let list = "Speak only when asked.";
+        let told = |at: usize| {
+            let messages = model.asked()[at].messages.clone();
+            let tool = messages.into_iter().find(|one| one["role"] == "tool");
+            tool.expect("the call and what came of it")["content"].to_string()
+        };
+        assert!(told(1).contains(list), "{}", told(1));
+        let line_of = |theirs: bool, ago: u64, text: &str| Own {
+            ago: Duration::from_secs(ago),
+            theirs,
+            by: Sayer {
+                face: Some("7".into()),
+                person: Some(ANA.into()),
+                ..Sayer::default()
+            },
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-1".into()],
+            unheard: String::new(),
+        };
+        *senses.own.lock().unwrap() = vec![
+            line_of(true, 2, "no, Captain"),
+            line_of(false, 0, "Captain, then."),
+        ];
+        let next = Line {
+            face: face.map(str::to_owned),
+            ..line("l-2", "Thanks!")
+        };
+        hear(&mind, next).await;
+        let later = told(model.asked().len() - 1);
+        assert!(later.contains("changed_since"), "{later}");
+        assert!(
+            !later.contains(list) && !later.contains("your list"),
+            "{later}"
+        );
+        if face.is_none() {
+            let all = json!(model.asked().last().unwrap().messages).to_string();
+            assert!(!all.contains(list), "{all}");
+        }
+    }
+}
+
+/// "Call me Doctor. No, Captain": the second names a number whose wish the first has changed. Nothing is changed
+/// by it, and the talk is told so with its list as it stands now: whether it is the one or one more, only they said.
+/// Of a kept thing corrected twice it is told the same, and nothing is kept beside the first correction.
+#[tokio::test]
+async fn what_changed_since_it_was_told_is_told_and_not_kept_twice() {
+    let changed = || Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned());
+    let none = || Ok(json!({"ok": true, "removed": 0}));
+    let list = "Ana asked:\n- (1) Speak only when asked.";
+    for (name, args, reply, told) in [
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": "Call them Captain.", "number": 1}),
+            changed(),
+            list,
+        ),
+        (acts::NOT_ANY_MORE, json!({"number": 1}), none(), list),
+        (
+            crate::remembered::CORRECT,
+            json!({"text": "Her sister is Hannah.", "number": 4}),
+            changed(),
+            "by its new number",
+        ),
+    ] {
+        let (mind, model, _, stage) = remembering(
+            vec![Turn::says(&[]).calling(name, args), Turn::says(&["Hm."])],
+            Stage::default()
+                .answering(acts::MEMORY_REMEMBER, reply.clone())
+                .answering(acts::MEMORY_FORGET, reply),
+        );
+        hear(&mind, from("7", "no, Captain")).await;
+        assert_eq!(stage.asked().len(), 1, "{name}");
+        let result = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+        assert_eq!(result["ok"], false, "{result}");
+        assert_eq!(result["why"], "changed_since", "{result}");
+        let now = result["on_your_list_now"].as_str().unwrap_or_default();
+        let all = format!("{now} {}", result["next"].as_str().unwrap());
+        assert!(all.contains(told), "{name}: {result}");
     }
 }
 

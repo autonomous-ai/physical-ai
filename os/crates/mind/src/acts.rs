@@ -28,7 +28,7 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(any(target_os = "linux", test))]
 use pai_bus::service::Writer;
-use pai_msgs::memory_asked::{Keep, TakeBack, holds_of};
+use pai_msgs::memory_asked::{CHANGED_SINCE, Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
 use pai_msgs::{
     ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
@@ -984,6 +984,33 @@ pub(crate) fn unworded(result: &mut Value) {
     }
 }
 
+/// Where the list of all their wishes stands in such a result.
+const LIST_NOW: &str = "on_your_list_now";
+
+/// What came of a call as the next line's exchange has it: without the list of all their wishes, which was for
+/// this very answer. Whoever speaks next may be somebody else, and to them its numbers are old.
+pub(crate) fn kept_for_later(mut result: Value) -> Value {
+    if let Some(fields) = result.as_object_mut()
+        && fields.remove(LIST_NOW).is_some()
+    {
+        fields.remove("next");
+    }
+    result
+}
+
+/// What is told besides of a wish that was to be changed or taken back and isn't on the list any more: the
+/// list as it `stands` now, whose numbers count from here on.
+pub(crate) fn list_now(result: &mut Value, stands: &str) {
+    result[LIST_NOW] = match stands.trim() {
+        "" => "nothing".into(),
+        list => list.into(),
+    };
+    result["next"] = "Nothing is changed by this: what had that number was changed or taken back since you \
+                      were told your list. If they still want it, call it again by its number on your list now, \
+                      or, for one wish more, without a number."
+        .into();
+}
+
 /// The [`not_taken`] of words longer than memory holds of one thing: how many characters of them it
 /// holds, or the model could only guess how short.
 fn too_long(text: &str, holds: usize) -> Value {
@@ -1179,8 +1206,16 @@ pub fn act(
             let mut result = kept(ask, &linked);
             // Memory keeps nothing by that number to put it in place of: what is right is kept all
             // the same, and is the newer of the two.
-            if result["error"] == "refused" {
+            if result["why"] == "refused" {
                 return (None, plainly(&format!("{ask}-n")));
+            }
+            // Corrected since it was told, as in the same breath: which of the two is right, or whether both
+            // are, only they said.
+            if result["why"] == CHANGED_SINCE {
+                result["next"] = "Nothing is kept of this: what had that number was corrected since you were \
+                                  told it. If this is what is right now, recall it and correct it by its new \
+                                  number. If it is one thing more, keep it with remember."
+                    .into();
             }
             if result["ok"] == true {
                 result[WAS] = old.into();
@@ -1261,7 +1296,7 @@ pub fn act(
             };
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &json!(back)));
             if result["ok"] == true && result["removed"] == 0 {
-                result = not_taken("nothing_found");
+                result = not_taken(CHANGED_SINCE);
             }
             if result["ok"] == true {
                 stands(&mut result, WISH, "it no longer holds");
