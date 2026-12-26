@@ -68,6 +68,8 @@ A robot running PhysicalAI works the same way, in five layers:
 
 **Actions carry it out,** within what the motors can safely do. Then they report what happened, so the robot knows what it just did.
 
+**Models do the seeing, hearing and thinking.** Small ones run on the robot. Bigger ones run on servers.
+
 **We don't write a rule for every situation.** Only reflexes and safety are programmed. Everything else is for the brain to judge, because a rule that's right in one room is wrong in the next.
 
 ### How the parts talk
@@ -79,7 +81,7 @@ Each layer is made of small programs with one job each. If the one that sees cra
 
 Your own program is one more small program. It listens to topics and asks for services, just like the ones we wrote.
 
-This is the design we're building towards. [The architecture guide](ARCHITECTURE.md) says which parts run today, and follows one "Hey Lamp" through all five layers. It takes about ten minutes to read.
+This is the design we're building towards. [The architecture page](ARCHITECTURE.md) shows all of it in one drawing, with a colour for how well each part works today.
 
 <a id="1-set-up"></a>
 
