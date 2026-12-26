@@ -630,6 +630,41 @@ fn the_steady_reference_holds_a_moving_echo_in_one_place() {
     assert!(near > 0.97, "{near}");
 }
 
+/// Blocks said to be a person's while only the lamp speaks, of all such.
+fn taken_for_a_person(reference: Reference) -> (usize, usize) {
+    let scene = Scene {
+        seconds: 45.0,
+        ..scene(moving_delay, reference)
+    };
+    let sound = Sound::new(&scene);
+    let mut echo = EchoProcessor::with_reference(false, reference);
+    let mut voice = VoiceSide::new();
+    let (mut persons, mut all) = (0, 0);
+    for block in 0..sound.blocks() {
+        let (render, end) = voice.next(&sound.lamp_pcm, block);
+        echo.render(&render).unwrap();
+        echo.capture(&sound.capture(block), 5).unwrap();
+        let person = (0..5).any(|before| sound.person_talks(end - f64::from(before) * 0.1));
+        if end > WARM_UP && sound.lamp_talks(end) && !person {
+            all += 1;
+            persons += usize::from(echo.whose() == Some(false));
+        }
+    }
+    (persons, all)
+}
+
+/// Whose a sound is, is judged by what the speaker was given, as it was given.
+/// Judged by the reference that moves with the echo, each move looked like a
+/// person, and the lamp's own voice opened three times as many lines
+/// (docs/steady-reference.md).
+#[test]
+fn holding_the_echo_makes_no_more_of_the_lamp_a_person() {
+    let (as_given, of) = taken_for_a_person(Reference::AsGiven);
+    let (steady, _) = taken_for_a_person(Reference::Steady);
+    eprintln!("a person's: as given {as_given}, steady {steady}, of {of}");
+    assert!(steady <= as_given, "{steady} for {as_given} of {of}");
+}
+
 /// What the steady reference costs per 10 ms block on this machine: its
 /// render and capture calls together, over a moving scene.
 fn cost_per_block_us(scene: Scene) -> (f64, f64, f64) {

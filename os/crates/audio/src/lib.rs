@@ -169,6 +169,9 @@ impl EchoProcessor {
     }
 
     pub fn render(&mut self, samples: &RenderBlock) -> Result<()> {
+        // Whose the sound is, is judged by what the speaker was given, as it was given: a move of the reference would
+        // look like a sound that isn't the lamp's.
+        self.observer.render(samples);
         let steadied;
         let samples = match self.steady.as_mut() {
             Some(steady) => {
@@ -186,7 +189,6 @@ impl EchoProcessor {
                 .process_render_f32(&[&self.render_input], &mut [&mut self.render_output])
                 .map_err(|e| io::Error::other(format!("AEC render: {e:?}")))?;
         }
-        self.observer.render(samples);
         Ok(())
     }
 

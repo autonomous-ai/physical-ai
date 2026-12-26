@@ -78,8 +78,19 @@ and more above −45 dBFS, a minute.
 October's follower left more than no follower at all, which fits what was played
 on lamp-4ace that day: 35 pauses for nothing against 3.
 
-**Not shown:** a running lamp; the lamp's own voice (a Mac's voice told these
-stories); another lamp; the cost on the lamp's processor. On an M-series Mac it is
+**Whose a sound is, is judged by the reference as the speaker was given it.** Only the
+canceller gets the one that moves with the echo. When both had it, each move looked
+like a person, and the lamp's own voice opened more than twice as many lines. On nine
+recordings (21 minutes of the lamp alone, 280 "stop"s; `pai-hear`'s own line opener):
+
+| | As given | Both by the beat | Canceller by the beat, judge as given |
+|---|---:|---:|---:|
+| "stop"s heard, `own`, bar 0.7 | 126 | 177 | 177 |
+| its own voice taken for one | 8 | 11 | 11 |
+| lines its own voice opens, `mic2/over_voice` | 44 | 100 | 47 |
+| lines its own voice opens, `mic2/audio` | 9 | 33 | 17 |
+
+**Not shown:** a running lamp; another lamp; the cost on the lamp's processor. On an M-series Mac it is
 0.025 ms for a block of 10 ms, and 0.15 to 0.35 ms for the longest: a look is
 spread over three blocks.
 
