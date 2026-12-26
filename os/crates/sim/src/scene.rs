@@ -779,6 +779,8 @@ struct Out {
 
 /// The updater's moment for the lamp to say that it goes (`pai_update::update_now::GIVE_WAY_MOST`).
 const UPDATE_MOMENT_US: u64 = 10_000_000;
+/// How long the voice rests before the updater takes it for quiet (`pai_update::update_now::GIVE_WAY_QUIET`).
+const UPDATE_QUIET_US: u64 = 3_000_000;
 
 /// What the updater keeps of the talk it asked for (`pai_update::round::Run::give_way`).
 struct Telling {
@@ -786,18 +788,18 @@ struct Telling {
     talk: ActRequest,
     /// `act/progress`, listened to since before it was asked.
     goes: Subscriber,
-    /// Whether the lamp is in the middle of any words (`voice/state`).
+    /// When the voice last did anything but rest (`voice/state`).
     voice: Subscriber,
-    speaking: bool,
+    busy_us: Option<u64>,
     /// How it goes, as last told.
     status: Option<ActStatus>,
-    /// The scene's `update over` came while its words were being said, or in the middle of an answer: when the
+    /// The scene's `update over` came while its words were being said, or before the voice was quiet: when the
     /// updater goes at the latest, though they haven't begun.
     over_us: Option<u64>,
 }
 
 impl Telling {
-    fn listen(&mut self) {
+    fn listen(&mut self, now_us: u64) {
         while let Ok(Some(message)) = self.goes.recv(Duration::ZERO) {
             if let Ok(act) = message.parse::<ActProgress>()
                 && act.id == self.talk.id
@@ -806,10 +808,19 @@ impl Telling {
             }
         }
         while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
-            if let Ok(said) = message.parse::<VoiceState>() {
-                self.speaking = said.state == Voice::Speaking;
+            if message
+                .parse::<VoiceState>()
+                .is_ok_and(|said| said.state != Voice::Resting)
+            {
+                self.busy_us = Some(now_us);
             }
         }
+    }
+
+    /// Whether the voice has rested long enough to be quiet.
+    fn quiet(&self, now_us: u64) -> bool {
+        self.busy_us
+            .is_none_or(|busy_us| now_us.saturating_sub(busy_us) >= UPDATE_QUIET_US)
     }
 
     /// Whether its words are being said now.
@@ -1496,14 +1507,14 @@ pub fn play_with(
                             says(ActRequest::TOPIC, ActRequest::declaration())?,
                         ));
                     }
-                    // A sentence once begun is finished before the lamp goes, and in the middle of an answer it
-                    // gets the moment once more.
+                    // A sentence once begun is finished before the lamp goes, and one that isn't quiet yet gets the
+                    // moment once more.
                     if let Some(telling) = out.telling.as_mut() {
-                        telling.listen();
+                        telling.listen(now_us);
                     }
                     if asked.is_none()
                         && let Some(telling) = out.telling.as_mut()
-                        && (telling.saying() || telling.speaking)
+                        && (telling.saying() || !telling.quiet(now_us))
                     {
                         let more_us = if telling.saying() {
                             0
@@ -1533,7 +1544,7 @@ pub fn play_with(
                                 talk,
                                 goes,
                                 voice,
-                                speaking: false,
+                                busy_us: None,
                                 status: None,
                                 over_us: None,
                             });
@@ -1550,7 +1561,7 @@ pub fn play_with(
             }
         }
         if let Some(telling) = out.telling.as_mut() {
-            telling.listen();
+            telling.listen(now_us);
         }
         if let Some(telling) = out.telling.take_if(|telling| telling.goes_now(now_us))
             && let Some((update, asks)) = out.update.as_mut()

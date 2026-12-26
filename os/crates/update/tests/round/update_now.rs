@@ -182,6 +182,21 @@ fn update_now_never_leaves_in_the_middle_of_an_answer() {
     assert_eq!(ears.taken_back, 0);
 }
 
+/// The answer ends just before the moment does, and the words of the sentence are still being made then: the voice rests,
+/// but not for long enough to be quiet.
+#[test]
+fn update_now_never_leaves_between_an_answer_and_its_sentence() {
+    let mut lamp = Lamp::new();
+    let goes = [
+        (0, ActStatus::Waits),
+        (10_600, ActStatus::Started),
+        (18_000, ActStatus::Done),
+    ];
+    let (took, ears) = told_after_an_answer(&goes, 18_000, 5_000..9_000, &mut lamp);
+    assert!((18_000..20_000).contains(&took), "{took}");
+    assert_eq!(ears.taken_back, 0);
+}
+
 /// A broken voice says for good that it speaks: the update that mends it isn't held for that.
 #[test]
 fn update_now_isnt_held_by_a_voice_that_never_ends() {

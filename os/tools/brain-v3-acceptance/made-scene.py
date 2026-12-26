@@ -110,7 +110,8 @@ def updates(draw):
         # Stopped, it is cut; and an action layer that starts again may have had it said before or not, but never twice.
         told = {"stopped": "cut", "act starts again": "once at most"}.get(when)
         cases.append({"at_s": now, "when": when, "told": told or when not in ("muted", "nobody asked for it", "the model fails")})
-        now += draw.choice((24, 25, 27))
+        # Its moment, once more as long, and a sentence begun at the end of that.
+        now += draw.choice((31, 32, 34))
     events.append((now, "end"))
     turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
              {"when": "what day is it", "again": True, "first_ms": 500, "say": "It's Saturday."},

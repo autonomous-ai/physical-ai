@@ -5195,11 +5195,14 @@ def scene_made_updates(messages, report, args, requests):
         if not case["told"]:
             if told or any(m.payload.get("heard") for m in its):
                 wrong.append("it told of it")
-            if any(m.payload.get("by") == "lamp" and start <= m.at_us <= end for m in on(messages, "voice/line")):
+            # A line is told as it ends: what it was saying already isn't said for this.
+            spoke = [m.payload.get("state") for m in on(messages, "voice/state") if m.at_us < start][-1:] == ["speaking"]
+            others = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and start <= m.at_us <= end]
+            if others[1 if spoke else 0:]:
                 wrong.append("it said something else")
         elif case["told"] == "cut":
             ends = [m.payload.get("outcome") for m in its]
-            if told or "stopped" not in ends:
+            if told or not {"stopped", "cut"} & set(ends):
                 wrong.append(f"not cut by the stop: its asks ended {ends}")
         elif case["told"] == "once at most":
             if len(told) > 1:

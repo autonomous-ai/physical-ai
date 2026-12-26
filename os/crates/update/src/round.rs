@@ -3037,7 +3037,7 @@ impl Run<'_, '_> {
     /// lamp is asked to say that it is being updated, as any program asks it:
     /// a talk at `pai-act`, which tells how it goes. Said, the switch goes on
     /// at once. Words once begun are said to their end, past the moment too, and
-    /// while the lamp is in the middle of an answer it gets the moment once more.
+    /// a lamp that isn't quiet as the moment ends gets it once more.
     /// Not said (nobody there, muted), or for Auto update, it goes on after
     /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh; a lamp
     /// asleep or muted is quiet at once. Past the moment, the switch goes on
@@ -3065,9 +3065,16 @@ impl Run<'_, '_> {
         loop {
             let now = self.world.clock.now_ms();
             if telling {
-                // In the middle of an answer, its own turn comes as that one ends: one moment more.
+                // In the middle of an answer, its own turn comes as that one ends, and between the two the
+                // voice rests while the words are made: one moment more, by the quiet the switch asks anyway.
                 // A single one, as a broken voice may say for good that it speaks.
-                if now >= until && self.quiet.speaking(now) && !std::mem::replace(&mut longer, true)
+                let quiet = self
+                    .quiet
+                    .for_at_least(crate::update_now::GIVE_WAY_QUIET, now);
+                if now >= until
+                    && self.quiet.seen(now)
+                    && quiet.is_err()
+                    && !std::mem::replace(&mut longer, true)
                 {
                     until += most;
                 }
