@@ -1011,8 +1011,11 @@ mod tests {
         mind.talk_by(mind.talk_of(&talk), by, |_| {}).await
     }
 
+    /// The turn asked for last ends so. A gesture its words marked is asked for after it.
     fn ends(room: &Room, outcome: &str, why: Option<&str>, heard: Option<u32>) {
-        let ask = room.asked.lock().unwrap().last().unwrap().id.clone();
+        let asked = room.asked.lock().unwrap();
+        let mut turns = asked.iter().filter(|ask| ask.id.starts_with("found-"));
+        let ask = turns.next_back().unwrap().id.clone();
         *room.end.lock().unwrap() = Some(json!({"ask": ask, "who": "voice", "what": "talk",
             "at_us": 1, "took_ms": 1, "outcome": outcome, "why": why, "heard": heard}));
     }
