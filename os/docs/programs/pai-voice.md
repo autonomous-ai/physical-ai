@@ -96,7 +96,7 @@ From the hardware: microphone 2.
 | `hearing/line` | event | `pai-eyes`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |
 | `hearing/turn` | kept | `pai-mind`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
-| `memory/rules` | – | `pai-skills` |
+| `memory/rules` | – | no program |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-stop` |
@@ -141,7 +141,7 @@ To the hardware: the speaker.
 | It asks | Answered by |
 |---|---|
 | `eyes/who` | `pai-eyes` |
-| `memory/recall` (the design's; not seen in the code) | `pai-memory` |
+| `memory/recall` | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |

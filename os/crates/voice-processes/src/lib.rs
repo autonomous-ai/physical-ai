@@ -31,13 +31,10 @@ pub enum Command {
     /// The second route's candidate services timed from the lamp
     /// (`pai-voice probe-cascade`): times only, run by hand.
     ProbeCascade,
-    /// Which function DeepSeek calls for each light-and-volume follow-up
-    /// line (`pai-voice probe-tools`, #1712): counts only, run by hand.
-    ProbeTools,
 }
 
 impl Command {
-    pub const ALL: [Command; 12] = [
+    pub const ALL: [Command; 11] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
@@ -49,7 +46,6 @@ impl Command {
         Command::TurnTimes,
         Command::Stalls,
         Command::ProbeCascade,
-        Command::ProbeTools,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -65,7 +61,6 @@ impl Command {
             Command::TurnTimes => "turn-times",
             Command::Stalls => "stalls",
             Command::ProbeCascade => "probe-cascade",
-            Command::ProbeTools => "probe-tools",
         }
     }
 

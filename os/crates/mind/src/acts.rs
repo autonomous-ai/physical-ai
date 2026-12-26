@@ -204,6 +204,11 @@ pub const ACT_ASK: Service = Service {
     stem: ActAskReply::STEM,
     private: true,
 };
+pub const CHECK_OWNER: Service = Service {
+    name: "memory/recall",
+    stem: "pai_msgs/Recall",
+    private: true,
+};
 pub const MEMORY_FORGET: Service = Service {
     name: "memory/forget",
     stem: "pai_msgs/Forget",
@@ -231,6 +236,9 @@ pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
 pub fn is_a_persons(name: &str) -> bool {
+    if crate::tasks::changes_skill(name) {
+        return true;
+    }
     [
         FORGET,
         FORGET_ME,
@@ -382,7 +390,8 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
         .filter_map(|tool| {
             let name = tool["name"].as_str().filter(|name| named(name))?;
             let skill = catalog["skills"][name].as_str().filter(|s| named(s))?;
-            let covered = COVERED_SKILLS.contains(&skill)
+            let covered = crate::tasks::changes_skill(name)
+                || COVERED_SKILLS.contains(&skill)
                 || matches!(
                     name,
                     crate::search::NAME
@@ -1028,7 +1037,14 @@ pub fn act(
                         false => "unknown_setting",
                     });
                 };
-                Some(format!("{}.{value}", setting.name))
+                // A voice's or a computer's own name is no code, and one in the decision's record had
+                // the whole decision refused: nobody ever heard that it answered.
+                let set = format!("{}.{value}", setting.name);
+                Some(if pai_msgs::is_code(&set) {
+                    set
+                } else {
+                    setting.name.to_owned()
+                })
             } else {
                 closed(&call.args)
             };
@@ -1208,6 +1224,7 @@ impl BusActors {
         match service.name {
             ActAskReply::SERVICE => private(bus, ActAskReply::SERVICE, ACT_ASK.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
+            "memory/recall" => private(bus, "memory/recall", CHECK_OWNER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             // Where the lamp's users are not, a virtual lamp's scene answers for the eyes.

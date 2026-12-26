@@ -338,25 +338,42 @@ const LOOK_WORK_US: u64 = 55_000;
 /// The body's step, which takes the aim the look's faces gave.
 const BODY_STEP_US: u64 = 20_000;
 
-/// From someone coming into view at `arrival_us` to the body's third sight
-/// in a row of them, which is when `pai_body::gaze` turns: the looks on
-/// their grid from 0, each taking the newest frame (captured every
-/// `frame_us` from 0), a face in each frame captured at the arrival or
-/// after, and the body taking a look's aim at its next step. With `quick`,
-/// the looks after the first sight are [`FirstSight`]'s; without, the old
-/// `LOOK_EVERY` alone.
-fn turn_after(arrival_us: u64, frame_us: u64, quick: bool) -> u64 {
+/// From someone coming into view to the body's third sight. With
+/// confirmation run the actual tracker. Before, the body saw every box,
+/// with two 120 ms gaps after the first. Both take fresh camera frames.
+fn turn_after(arrival_us: u64, frame_us: u64, confirm: bool) -> u64 {
     let mut first = FirstSight::default();
+    let mut ids = crate::bus_out::Ids::default();
+    let person = [crate::faces::Face {
+        score: 0.92,
+        x: 100.,
+        y: 60.,
+        width: 100.,
+        height: 120.,
+        marks: [
+            (120., 90.),
+            (180., 90.),
+            (150., 120.),
+            (130., 145.),
+            (170., 145.),
+        ],
+    }];
     let (mut at, mut sights, mut following) = (0, 0, false);
     loop {
         let frame = at / frame_us * frame_us;
         let face = frame >= arrival_us;
-        if quick {
+        let visible = if confirm {
             first.looked(face, following);
-        }
-        if face {
+            let found = if face { &person[..] } else { &[] };
+            !crate::bus_out::message(found, &[], (320, 240), &mut ids, at)
+                .faces
+                .is_empty()
+        } else {
+            face
+        };
+        following |= face;
+        if visible {
             sights += 1;
-            following = true;
             if sights == 3 {
                 let seen = at + LOOK_WORK_US;
                 return seen.div_ceil(BODY_STEP_US) * BODY_STEP_US - arrival_us;
@@ -365,15 +382,20 @@ fn turn_after(arrival_us: u64, frame_us: u64, quick: bool) -> u64 {
             sights = 0;
         }
         let every = if following { FOLLOW_US } else { GLANCE_US };
-        at += micros(first.every(Duration::from_micros(every)));
+        at += if !confirm && following {
+            120_000
+        } else {
+            micros(first.every(Duration::from_micros(every)))
+        };
+        assert!(at < arrival_us + 2 * GLANCE_US, "missed the arrival");
     }
 }
 
 /// The worst and the mean of [`turn_after`] over arrivals every 5 ms across
 /// two of the empty room's look grids, at `frame_us`.
-fn turns(frame_us: u64, quick: bool) -> (u64, u64) {
+fn turns(frame_us: u64, confirm: bool) -> (u64, u64) {
     let all: Vec<u64> = (0..2 * GLANCE_US / 5_000)
-        .map(|n| turn_after(n * 5_000 + 1, frame_us, quick))
+        .map(|n| turn_after(n * 5_000 + 1, frame_us, confirm))
         .collect();
     let worst = *all.iter().max().unwrap();
     (worst, all.iter().sum::<u64>() / all.len() as u64)
@@ -391,29 +413,24 @@ fn an_arrival_turns_the_head_within_a_second_with_a_first_sights_quick_looks() {
             old_worst as f64 / 1e6,
             old_mean as f64 / 1e6
         );
-        assert!(
-            old_worst > 1_000_000,
-            "{what}: the old cadence missed a second"
-        );
         assert!(worst < 1_000_000, "{what}: {worst} us");
-        assert!(
-            mean + 200_000 < old_mean,
-            "{what}: {mean} against {old_mean}"
-        );
+        assert_eq!((worst, mean), (old_worst, old_mean));
     }
 }
 
 #[test]
-fn a_first_sight_owes_two_quick_looks_and_a_miss_ends_them() {
+fn a_first_sight_owes_three_quick_looks_and_a_miss_ends_them() {
     let normal = Duration::from_millis(250);
     let mut first = FirstSight::default();
     assert_eq!(
         first.every(Duration::from_millis(600)),
         Duration::from_millis(600)
     );
-    // A face after nobody: two quick looks, then the usual cadence.
+    // A face after nobody: three quick looks, then the usual cadence.
     first.looked(true, false);
     assert!(first.owed());
+    assert_eq!(first.every(normal), FIRST_SIGHT_EVERY);
+    first.looked(true, true);
     assert_eq!(first.every(normal), FIRST_SIGHT_EVERY);
     first.looked(true, true);
     assert_eq!(first.every(normal), FIRST_SIGHT_EVERY);

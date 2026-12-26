@@ -278,9 +278,9 @@ Bị xoá khi:
   đó (và mọi `.new` ghi dở) bị xoá, và một lần ghi đang chờ cho dịch vụ đó bị
   quên.
 - **Dấu giọng của chủ đèn** (`/var/lib/pai-eyes/owner-voice.json`,
-  same-voice.md, "The owner's voice print") không phải token: nó bị xoá bởi
-  kế hoạch reset, bởi "quên mọi thứ" của chủ đèn và bởi việc đăng xuất, không
-  bao giờ bởi việc gỡ một dịch vụ.
+  same-voice.md, "The owner's voice print") không phải token. Không còn
+  gì tạo ra hay dùng đến nó nữa, và mắt đèn xoá bản cũ khi bản cập nhật đã chắc chắn; kế hoạch
+  reset vẫn nêu tên nó.
 - **Khôi phục cài đặt gốc:** `/var/lib/pai-services` là một trong các đường
   dẫn của kế hoạch reset (`crates/setup/fixtures/reset-plan-product.json`,
   hash được thêm vào `RESET_PLAN_SHIPPED`; [setup.md](../setup.md)).

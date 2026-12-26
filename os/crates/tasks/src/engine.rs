@@ -607,6 +607,9 @@ struct State {
     session_id: String,
     revision: u64,
     next_task_id: u64,
+    /// Agent makes awaiting the same spoken receipt as other work (0.298).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pages: Vec<TaskWork>,
     next_read_id: u64,
     next_observation_id: u64,
     next_claim_id: u64,
@@ -1649,6 +1652,7 @@ pub struct ObservationJob {
 }
 
 pub struct Engine<P: Persistence> {
+    writing: Option<crate::skill_make::pages::Ticket>,
     persistence: P,
     /// The name a newer build's store was set aside under as this opened.
     set_aside: Option<String>,
@@ -1935,6 +1939,7 @@ impl<P: Persistence> Engine<P> {
                 session_id: session_id.into(),
                 revision: 0,
                 next_task_id: 1,
+                pages: Vec::new(),
                 next_read_id: 1,
                 next_observation_id: 1,
                 next_claim_id: 1,
@@ -1978,6 +1983,15 @@ impl<P: Persistence> Engine<P> {
             }
             state.session_id = session_id.into();
             let at = next_audit(&mut state, now)?;
+            for page in &mut state.pages {
+                if page.status == WorkStatus::Started {
+                    page.status = WorkStatus::Failed;
+                    page.note = shown(
+                        "Work restarted before the skill installation could be confirmed. Check the skills list.",
+                    );
+                    page.untold = Some(1);
+                }
+            }
             for task in &mut state.tasks {
                 let mut changed = false;
                 match task.dispatch.state {
@@ -2051,6 +2065,7 @@ impl<P: Persistence> Engine<P> {
             last_clock: now.clone(),
             failed: false,
             last_handover: None,
+            writing: None,
             close_told: false,
             keep_untold: false,
             hermes_on_lamp: false,
@@ -2455,6 +2470,12 @@ impl<P: Persistence> Engine<P> {
                 let next_after_id = (all.len() > items.len()).then(|| all[items.len() - 1].id);
                 Some(json!({"items":items,"next_after_id":next_after_id}))
             }
+            Request::GetTask { id, person } if self.state.pages.iter().any(|p| p.id == *id) => {
+                let page = self.state.pages.iter().find(|p| p.id == *id).unwrap();
+                Some(
+                    json!({"task":{"id":id,"theirs":person.is_some() && *person==page.person},"text":page.goal}),
+                )
+            }
             Request::GetTask { id, person } => {
                 let task = &self.state.tasks[find(&self.state, *id)?];
                 let mut metadata = task_metadata(task);
@@ -2573,6 +2594,30 @@ impl<P: Persistence> Engine<P> {
                 "conflict",
                 "Tasks changed; inspect current state without silently retrying a mutation.",
             ));
+        }
+        if let Request::Stop { id, .. } = request
+            && let Some(pos) = self.state.pages.iter().position(|p| p.id == *id)
+        {
+            let status = self.state.pages[pos].status;
+            if status == WorkStatus::Stopped {
+                return self.reply(stop_body(*id, "stopped"));
+            }
+            if status != WorkStatus::Started {
+                return self.reply(stop_body(*id, "not_running"));
+            }
+            let mut next = self.state.clone();
+            next_audit(&mut next, now)?;
+            if !self
+                .writing
+                .as_ref()
+                .is_some_and(|ticket| ticket.id == *id && ticket.take())
+            {
+                return self.reply(stop_body(*id, "unconfirmed"));
+            }
+            next.pages[pos].status = WorkStatus::Stopped;
+            next.pages[pos].note = None;
+            self.save(next)?;
+            return self.reply(stop_body(*id, "stopped"));
         }
         // The person's stop of a task already handed over, or one not
         // here: answered from what is known, the store unchanged. One not
@@ -2812,6 +2857,112 @@ impl<P: Persistence> Engine<P> {
         Ok(response)
     }
 
+    /// The stop picker uses tasks_now and then get_task. Include the
+    /// writer there, without asking the computer tracker to poll a page.
+    pub(crate) fn for_stop(&self, now: &Clock) -> Vec<Recent> {
+        let mut recent = self.recent(now);
+        recent.extend(
+            self.state
+                .pages
+                .iter()
+                .filter(|p| p.status == WorkStatus::Started)
+                .map(|page| Recent {
+                    task_id: page.id,
+                    engine: "agent".into(),
+                    target: crate::runtime::PAI_TARGET.into(),
+                    watched: false,
+                    settled: None,
+                    settled_ago_ms: None,
+                    told: false,
+                    told_ago_ms: None,
+                    reason: None,
+                    queued: false,
+                }),
+        );
+        recent
+    }
+
+    /// The agent writes outside the owner loop. Store the start before
+    /// returning its work number, so even a restart has an answer to give.
+    pub(crate) fn page_update(
+        &mut self,
+        update: crate::skill_make::pages::Update,
+        now: &Clock,
+    ) -> Result<(), Error> {
+        use crate::skill_make::pages::Update;
+        let mut next = self.state.clone();
+        next_audit(&mut next, now)?;
+        match update {
+            Update::Begin {
+                cause,
+                person,
+                line_us,
+                saved,
+            } => {
+                let id = take(&mut next.next_task_id)?;
+                next.pages.retain(|p| p.status != WorkStatus::Stopped);
+                next.pages.push(TaskWork {
+                    id,
+                    status: WorkStatus::Started,
+                    waits_for: None,
+                    ask: None,
+                    line_us,
+                    cause: Some(cause),
+                    skill: None,
+                    person,
+                    goal: Some("Create a personal skill".into()),
+                    note: shown("The agent is writing the skill."),
+                    why: None,
+                    untold: None,
+                });
+                self.save(next)?;
+                let ticket = crate::skill_make::pages::Ticket::new(id);
+                self.writing = Some(ticket.clone());
+                if saved.send(ticket).is_err() {
+                    return self.page_update(
+                        Update::Finished {
+                            id,
+                            result: Err("The skill writer stopped.".into()),
+                        },
+                        now,
+                    );
+                }
+                Ok(())
+            }
+            Update::Finished { id, result } => {
+                if self.writing.as_ref().is_some_and(|t| t.id == id) {
+                    self.writing = None;
+                }
+                if next
+                    .pages
+                    .iter()
+                    .any(|p| p.id == id && p.status == WorkStatus::Stopped)
+                {
+                    return Ok(());
+                }
+                let page = next
+                    .pages
+                    .iter_mut()
+                    .find(|p| p.id == id && p.status == WorkStatus::Started)
+                    .ok_or_else(|| err("unknown", "No such skill request in progress."))?;
+                let (status, details) = match result {
+                    Ok(name) => (
+                        WorkStatus::Done,
+                        format!("The personal skill {name} is now on."),
+                    ),
+                    Err(why) => (
+                        WorkStatus::Failed,
+                        format!("The skill was not installed. {why}"),
+                    ),
+                };
+                page.status = status;
+                page.note = shown(&details);
+                page.untold = Some(1);
+                self.save(next)
+            }
+        }
+    }
+
     /// Whoever asked for work `id` heard its word `word` ([`TaskWork::untold`]): kept as [`Request::Told`]
     /// keeps it, once.
     fn work_told(
@@ -2826,6 +2977,15 @@ impl<P: Persistence> Engine<P> {
         }
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
+        if let Some(position) = next
+            .pages
+            .iter()
+            .position(|page| page.id == id && page.untold == Some(word))
+        {
+            next.pages.remove(position);
+            self.save(next)?;
+            return self.reply(json!({"id":id,"word":word,"told":true}));
+        }
         let task = &mut next.tasks[find(&self.state, id)?];
         let told = match word {
             TaskWork::NEVER_BEGAN => &mut task.dispatch.told,
@@ -3840,11 +4000,29 @@ impl<P: Persistence> Engine<P> {
                 untold,
             })
         });
+        // Keep running work in view for pai-act. Old finished and already
+        // heard tasks may yield their slot to an as yet unheard answer.
+        let mut tasks: Vec<_> = tasks.collect();
+        for page in &self.state.pages {
+            if forgotten.is_some_and(|mark| mark.hides(self.store_id(), page.id, false)) {
+                continue;
+            }
+            if tasks.len() >= pai_msgs::TASK_STATUS_MOST_TASKS {
+                let Some(old) = tasks
+                    .iter()
+                    .position(|w| w.status != WorkStatus::Started && w.untold.is_none())
+                else {
+                    break;
+                };
+                tasks.remove(old);
+            }
+            tasks.push(page.clone());
+        }
+        tasks.sort_unstable_by_key(|w| w.id);
         TasksProgress {
             store_id: self.state.store_id.clone(),
-            // The loop that tells it knows when it began.
             since_us: None,
-            tasks: tasks.collect(),
+            tasks,
         }
     }
 
@@ -4945,6 +5123,140 @@ mod tests {
     /// Work somebody asked for aloud says which of its words nobody told them: its question, then its
     /// end, each until it was told. A stopped one has none, nor one nobody asked for, a program's or
     /// a forgotten one.
+    #[test]
+    fn stop_a_page_before_the_agent_returns() {
+        use crate::skill_make::pages::Update;
+        let (mut engine, _) = opened();
+        let (saved, stored) = std::sync::mpsc::channel();
+        engine
+            .page_update(
+                Update::Begin {
+                    cause: "line-3".into(),
+                    person: None,
+                    line_us: 1,
+                    saved,
+                },
+                &clock(10),
+            )
+            .unwrap();
+        let ticket = stored.recv().unwrap();
+        let id = ticket.id;
+        assert!(
+            engine
+                .for_stop(&clock(11))
+                .iter()
+                .any(|entry| entry.task_id == id)
+        );
+        let mut board = crate::now::Now::new();
+        board.refresh(
+            &engine.for_stop(&clock(11)),
+            &crate::progress::Tracker::started(1),
+            11,
+        );
+        assert_eq!(board.body(11)["tasks"][0]["task"], id);
+        let kept = engine
+            .handle(&Request::GetTask { id, person: None }, &clock(11), false)
+            .unwrap();
+        assert_eq!(kept["task"]["theirs"], false);
+        assert_eq!(stop_word(&stop(&mut engine, id, 12).unwrap()), "stopped");
+        assert!(!ticket.take());
+        engine
+            .page_update(
+                Update::Finished {
+                    id,
+                    result: Err("stopped".into()),
+                },
+                &clock(13),
+            )
+            .unwrap();
+        let progress = engine.progress(&clock(14), &BTreeSet::new(), None);
+        progress.check().unwrap();
+        assert_eq!(progress.tasks[0].status, WorkStatus::Stopped);
+        assert!(engine.for_stop(&clock(14)).is_empty());
+    }
+
+    #[test]
+    fn a_page_in_progress_survives_a_restart_as_an_untold_failure() {
+        use crate::skill_make::pages::Update;
+        let (mut engine, memory) = opened();
+        let (saved, stored) = std::sync::mpsc::channel();
+        engine
+            .page_update(
+                Update::Begin {
+                    cause: "line-3".into(),
+                    person: None,
+                    line_us: 1,
+                    saved,
+                },
+                &clock(10),
+            )
+            .unwrap();
+        let id = stored.recv().unwrap().id;
+        let before = engine.progress(&clock(11), &BTreeSet::new(), None);
+        before.check().unwrap();
+        assert_eq!(before.tasks[0].status, WorkStatus::Started);
+        assert_eq!(before.tasks[0].untold, None);
+        drop(engine);
+        let engine = Engine::open(memory, targets(), STORE, &"3".repeat(32), &clock(14)).unwrap();
+        let after = engine.progress(&clock(15), &BTreeSet::new(), None);
+        after.check().unwrap();
+        assert_eq!(after.tasks[0].id, id);
+        assert_eq!(after.tasks[0].status, WorkStatus::Failed);
+        assert_eq!(after.tasks[0].untold, Some(1));
+    }
+
+    #[test]
+    fn page_results_stay_until_the_person_hears_them() {
+        let (mut engine, _) = opened();
+        for (n, result) in [Ok("movie".to_owned()), Err("skill name in use".to_owned())]
+            .into_iter()
+            .enumerate()
+        {
+            use crate::skill_make::pages::Update;
+            let (saved, stored) = std::sync::mpsc::channel();
+            let at = clock(10 + n as u64);
+            engine
+                .page_update(
+                    Update::Begin {
+                        cause: format!("line-{n}"),
+                        person: None,
+                        line_us: 1,
+                        saved,
+                    },
+                    &at,
+                )
+                .unwrap();
+            let id = stored.recv().unwrap().id;
+            engine
+                .page_update(Update::Finished { id, result }, &at)
+                .unwrap();
+        }
+        let progress = engine.progress(&clock(20), &BTreeSet::new(), None);
+        progress.check().unwrap();
+        assert_eq!(progress.tasks.len(), 2);
+        assert!(
+            progress.tasks[0]
+                .note
+                .as_ref()
+                .unwrap()
+                .contains("movie is now on")
+        );
+        assert!(
+            progress.tasks[1]
+                .note
+                .as_ref()
+                .unwrap()
+                .contains("name in use")
+        );
+        engine
+            .work_told(&progress.store_id, progress.tasks[0].id, 1, &clock(21))
+            .unwrap();
+        assert_eq!(
+            engine.progress(&clock(22), &BTreeSet::new(), None).tasks,
+            progress.tasks[1..]
+        );
+    }
+
     #[test]
     fn a_word_nobody_told_them_is_named_until_it_was() {
         let (mut engine, _) = opened();

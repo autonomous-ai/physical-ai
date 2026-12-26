@@ -12,8 +12,8 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
-    repair, rules, set_note, sign_in, status, tasks, timed, timers, who_note, work,
+    earlier_note, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
+    set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ struct Read {
     helps: Vec<pai_msgs::AppsHelp>,
     aware: Option<String>,
     own: Vec<Own>,
-    learned: Vec<String>,
+    learned: String,
     took: [Duration; READS.len()],
 }
 
@@ -166,6 +166,16 @@ impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
+        // If the word we would send depends on who they called, wait for that
+        // one answer. A real person's name goes only to the judge.
+        if matches!(
+            line.why,
+            Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
+        ) && crate::call::address(&line.words).is_some()
+        {
+            self.drop_begun(&line.line, "awaiting_address");
+            return;
+        }
         let (mind, of) = (Arc::clone(self), line.clone());
         let task = runtime.spawn(async move { mind.begun(of).await });
         if let Ok(mut begun) = self.begun.lock() {
@@ -187,7 +197,7 @@ impl Mind {
 
     async fn begun(&self, line: Line) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
-        let line = self.with_the_waiting(line);
+        let line = self.with_the_waiting(line).for_talk(self);
         let read = self.read_for(&line).await;
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
@@ -268,8 +278,8 @@ impl Mind {
         let care = self.care_for(line);
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if !begun.line.tells_as(line) {
-            Some("another_line")
+        } else if let Some(what) = begun.line.told_otherwise(line) {
+            Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {
             Some("who_said_it")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
@@ -316,7 +326,7 @@ impl Mind {
                 )
             }),
             timed(self.last_lines(&answering)),
-            self.learned()
+            self.learned(person.clone())
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -510,7 +520,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&told);
         }
-        system.push_str(&learned_note(&read.learned));
+        system.push_str(&read.learned);
         // A program's note answers nobody.
         if !line.is_note() {
             system.push_str(&crate::photo::note(world));

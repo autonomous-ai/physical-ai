@@ -1222,7 +1222,9 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         })
         .unwrap();
     let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
-    server.keeping_pages(pages);
+    let owner = scratch.0.join("owner");
+    fs::write(&owner, "Robin").unwrap();
+    server.keeping_pages(pages.owner_file(Some(owner)));
     let stop = server.stopper();
     let options = Options {
         dir: store_dir,
@@ -1291,6 +1293,27 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
     );
     let room = page.call("t3", &json!({"page":"learned"}), WAIT).unwrap();
     assert_eq!(room["text"], learned["text"]);
+    assert!(room.get("who").is_none());
+    assert_eq!(their_page.get("who"), Some(&Value::Null));
+    assert_eq!(their_page.get("through"), Some(&Value::Null));
+    assert!(room.get("through").is_none());
+    let mut progress = theirs.clone();
+    progress["through"] = json!(17);
+    remember.call("save17", &progress, WAIT).unwrap();
+    let saved = page.call("load17", &ask, WAIT).unwrap();
+    assert_eq!(saved["through"], 17);
+    assert_eq!(saved["text"], their_page["text"]);
+    let mut bad = list.clone();
+    bad["through"] = json!(17);
+    assert!(remember.call("room17", &bad, WAIT).is_err());
+    progress["through"] = json!("17");
+    assert!(remember.call("bad17", &progress, WAIT).is_err());
+    let robin = pai_msgs::known::person_id("Robin");
+    let first = page
+        .call("t4", &json!({"page":"learned","who":robin}), WAIT)
+        .unwrap();
+    assert_eq!(first["who"], "Robin");
+    assert_eq!(first["text"], "");
     // A forget that finds nothing leaves the list and its mark.
     let none = socket(&path, json!({"op":"forget","id":9_999}));
     assert_eq!(none["removed"], 0, "{none}");
@@ -1302,6 +1325,11 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         page.call(id, &json!({"page":"learned"}), WAIT).unwrap()["text"].clone()
     };
     assert_eq!(text(&mut page, "p2"), "");
+    progress["through"] = json!(19);
+    assert!(remember.call("stale19", &progress, WAIT).is_err());
+    let cleared = page.call("clear19", &ask, WAIT).unwrap();
+    assert_eq!(cleared["text"], "");
+    assert_eq!(cleared["through"], Value::Null);
     let late = remember.call("l2", &list, WAIT).unwrap_err();
     assert!(late.to_string().contains("forgotten"), "{late}");
     assert_eq!(text(&mut page, "p3"), "");
@@ -2049,4 +2077,140 @@ fn only_the_minds_correction_goes_by_the_number_of_a_line() {
                 .is_err()
         );
     }
+}
+
+/// The night (contract 0.295), through the application's server loop, Days store and bus, with
+/// `pai-learn` as the caller: what is owed, the text of each job, and what is kept of the answers.
+#[test]
+fn learn_has_the_days_that_are_over_written_down_and_nothing_twice() {
+    use pai_msgs::memory_night::{Ask, Kept, Owed};
+    const DAY: u64 = 86_400_000;
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lni{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    let mut make = fs::DirBuilder::new();
+    make.mode(0o700).create(&store_dir).unwrap();
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(LEARN.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    server.keeping_pages(pages);
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    // As the mind keeps them, with the room and who said each: two of last week, one of today.
+    for (at, heard) in [
+        (NOW - 4 * DAY, "I play the viola in an orchestra"),
+        (NOW - 3 * DAY, "I am building a kayak from cedar"),
+        (NOW - 60_000, "I like lemon in my tea"),
+    ] {
+        let line =
+            json!({"op":"append","at_unix_ms":at,"heard":heard,"said":"Nice!","speaker":PERSON});
+        assert_eq!(socket(&path, line)["ok"], true);
+    }
+    let mut night = client(&bus, Operation::Night);
+    let mut calls = 0;
+    let mut ask = |body: Value, said: Option<Value>| {
+        calls += 1;
+        let said = said.map(|said| said.to_string().into_bytes());
+        let (answer, text) = night.call_attached(
+            &format!("n{calls}"),
+            &body,
+            said.as_deref(),
+            128 * 1024,
+            WAIT,
+        )?;
+        let text = text.map(|text| serde_json::from_slice::<Value>(&text).unwrap());
+        Ok::<_, io::Error>((answer, text))
+    };
+    let body = |ask: Ask| serde_json::to_value(ask).unwrap();
+    let person = || PERSON.to_owned();
+    let owed = |answer: (Value, Option<Value>)| serde_json::from_value::<Owed>(answer.0).unwrap();
+    let kept = |answer: (Value, Option<Value>)| serde_json::from_value::<Kept>(answer.0).unwrap();
+    // Two days over, today not, and nothing else before they are read.
+    let first = owed(ask(body(Ask::Owed {}), None).unwrap());
+    assert_eq!(first.days.len(), 2, "{first:?}");
+    assert!(first.weeks.is_empty(), "{first:?}");
+    for day in &first.days {
+        let day_ask = Ask::Day {
+            person: person(),
+            day: day.day.clone(),
+            after_id: day.after_id,
+        };
+        let input = ask(body(day_ask), None).unwrap().1.unwrap();
+        let record = &input["records"][0];
+        let fact = json!({"kind":"habit","claim":record["heard"],"cites":[record["id"]],"strength":"said"});
+        let job = input["job"].as_str().unwrap().to_owned();
+        let keep = body(Ask::Keep {
+            person: person(),
+            job,
+        });
+        // Without what the model said there is nothing to keep, and the day stays owed.
+        assert!(ask(keep.clone(), None).is_err());
+        let kept = kept(ask(keep, Some(json!({"facts":[fact]}))).unwrap());
+        assert_eq!((kept.accepted, kept.dropped), (1, 0), "{kept:?}");
+    }
+    // Now their week.
+    let then = owed(ask(body(Ask::Owed {}), None).unwrap());
+    assert!(then.days.is_empty(), "{then:?}");
+    assert_eq!(then.weeks.len(), 1, "{then:?}");
+    let week = Ask::Week {
+        person: person(),
+        week: then.weeks[0].week.clone(),
+    };
+    let input = ask(body(week), None).unwrap().1.unwrap();
+    let items = input["items"].as_array().unwrap();
+    let cites: Vec<&Value> = items.iter().map(|item| &item["id"]).collect();
+    let text = "They play the viola and are building a kayak from cedar.";
+    let said = json!({"chapter": {"text": text, "cites": cites}});
+    let job = input["job"].as_str().unwrap().to_owned();
+    let keep = body(Ask::Keep {
+        person: person(),
+        job,
+    });
+    let kept = kept(ask(keep, Some(said)).unwrap());
+    assert_eq!(kept.accepted, 1, "{kept:?}");
+    assert_eq!(
+        owed(ask(body(Ask::Owed {}), None).unwrap()),
+        Owed::default()
+    );
+    // Nothing else: no op of the store's own, no other field, no job of another kind.
+    for other in [
+        json!({"op":"nightly_pending"}),
+        json!({"op":"forget_all"}),
+        json!({"op":"owed","person":PERSON}),
+        json!({"op":"day","person":PERSON}),
+        json!({"op":"keep","person":PERSON,"job":"x1"}),
+    ] {
+        assert!(ask(other.clone(), Some(json!({}))).is_err(), "{other}");
+    }
+    stop.stop();
+    worker.join().unwrap();
 }

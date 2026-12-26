@@ -43,10 +43,11 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | It answers | Asked by |
 |---|---|
 | `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind` |
+| `memory/night` | `pai-learn` |
 | `memory/note` | `pai-act` |
 | `memory/page` | `pai-thought` |
 | `memory/person` | `pai-skills` |
-| `memory/recall` | `pai-learn`, `pai-mind`; by the design, not seen in the code: `pai-thought`, `pai-voice` |
+| `memory/recall` | `pai-learn`, `pai-mind`, `pai-thought`, `pai-voice` |
 | `memory/remember` | `pai-learn`, `pai-mind` |
 | `memory/routines` | `pai-tasks` |
 

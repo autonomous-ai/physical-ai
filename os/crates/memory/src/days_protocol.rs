@@ -432,7 +432,8 @@ enum Extra {
         settle: bool,
     },
     /// Nightly pass B (#9396): the known persons' days that are over and
-    /// not yet read, ids and days only (`Days::nightly_pending`).
+    /// not yet read, ids and days only (`Days::nightly_pending`), whose week just over has no
+    /// chapter (`weeks`), and who has something newer than their summary (`about`).
     NightlyPending {},
     /// Weekly chapters (B2): a known person's items of a week over, from
     /// its Monday `week` (`Days::weekly_prepare`).
@@ -1857,12 +1858,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             settle,
         } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings, settle)?,
         Extra::NightlyPending {} => {
-            let pending: Vec<Value> = store
-                .nightly_pending()?
+            let (days, weeks) = store.nights_owed()?;
+            let pending: Vec<Value> = days
                 .into_iter()
                 .map(|(person, day, after)| json!({"person":person,"day":day,"after_id":after}))
                 .collect();
-            json!({"ok":true,"pending":pending})
+            let weeks: Vec<Value> = weeks
+                .into_iter()
+                .map(|(person, week)| json!({"person":person,"week":week}))
+                .collect();
+            json!({"ok":true,"pending":pending,"weeks":weeks})
         }
         Extra::WeeklyPrepare { person, week } => {
             match store.weekly_prepare(&one(person)?, &week)? {

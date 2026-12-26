@@ -158,24 +158,73 @@ pub struct Line {
 }
 
 impl Line {
+    /// Both a talk begun beside the judge and the settled talk use the same reading.
+    /// The hearing, including the copy the judge uses, stays as it was.
+    fn for_talk(mut self, mind: &Mind) -> Self {
+        let restore = |id: &str, words: &mut String, why| {
+            let confirmed = mind.name_in(id, words, why);
+            if let std::borrow::Cow::Owned(fixed) = call::addressed(words, confirmed) {
+                *words = fixed;
+            }
+        };
+        for earlier in &mut self.earlier {
+            restore(&earlier.line, &mut earlier.words, earlier.called.why);
+        }
+        restore(&self.line, &mut self.words, self.why);
+        self
+    }
+
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
         self.why == Some(pai_msgs::CalledWhy::Computer)
     }
 
-    /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words
-    /// but for their marks. A talk is begun at a pause, before anybody knows that the line ends there.
-    fn tells_as(&self, other: &Self) -> bool {
-        let told = |line: &Self| Self {
-            words: String::new(),
-            was: line.was.clone().map(|was| LineWas {
-                ended_us: None,
-                ..was
-            }),
-            ..line.clone()
-        };
-        aloud::same_words(&self.words, &other.words) && told(self) == told(other)
+    /// What an answer to `other`, this same line later, is told otherwise than one to it, as the journal
+    /// says it. Nothing when it is told the same: a talk is begun at a pause, before anybody knows that
+    /// the line ends there or that its name was heard, and what is only known by then and told to
+    /// nobody makes no other answer.
+    fn told_otherwise(&self, other: &Self) -> Option<&'static str> {
+        // Each by its name, so that a new one can't be left out unseen.
+        let Self {
+            line,
+            words,
+            why: _,
+            who,
+            face,
+            start_us,
+            cut,
+            earlier,
+            care,
+            was,
+            early,
+        } = self;
+        // When it ended is told to nobody.
+        let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
+        [
+            (!aloud::same_words(words, &other.words), "other_words"),
+            (!self.called_as(other), "called_otherwise"),
+            (*earlier != other.earlier, "an_older_line"),
+            (*cut != other.cut, "the_last_answer"),
+            (over(was) != over(&other.was), "said_over"),
+            ((who, face) != (&other.who, &other.face), "a_face"),
+            (*early != other.early, "words_as_first_heard"),
+            (*care != other.care, "care"),
+            (
+                (line, start_us) != (&other.line, &other.start_us),
+                "another_line",
+            ),
+        ]
+        .into_iter()
+        .find_map(|(otherwise, what)| otherwise.then_some(what))
+    }
+
+    /// Whether an answer to `other` is told the same of how it was called ([`Self::why`]).
+    fn called_as(&self, other: &Self) -> bool {
+        self.why == other.why
+            || self.worded()
+                && self.is_note() == other.is_note()
+                && name_note(self) == name_note(other)
     }
 
     /// Whether words of it came.
@@ -764,9 +813,8 @@ pub trait Senses: Send + Sync + 'static {
     fn remembered(&self, _person: Option<&str>) -> remembered::Remembered {
         remembered::Remembered::default()
     }
-    /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
-    /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
-    fn learned(&self) -> Vec<String> {
+    /// The list made from this person's own lines.
+    fn learned(&self, _person: &str) -> Vec<String> {
         Vec::new()
     }
     /// The acts the lamp can do ([`library`]): none by default, or before `pai-act` has said them.
@@ -1053,6 +1101,8 @@ pub struct Mind {
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<LineKept>>,
+    /// The addressee judge confirmed the address in these recent lines. IDs only.
+    named: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
@@ -1199,7 +1249,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 21] = [
+const NOT_TOLD: [&str; 22] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1226,6 +1276,8 @@ const NOT_TOLD: [&str; 21] = [
     "/self/hand",
     // Told in words ([`whereabouts`]).
     "/zone",
+    // Told in words ([`now::Now::eyes`]): told bare, 14,000 s was read as "fourteen seconds ago".
+    "/seen/light",
 ];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
@@ -1434,27 +1486,17 @@ pub fn journal_line(
     line
 }
 
-/// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
-/// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
-/// its heading is core-loop-m2's: said to be about one person, who may not be the one speaking, a
-/// voice nobody saw is called by that person's name in 4 of 48 answers and not 22, the person seen
-/// saying the line as often as before, and an older memory's wrong name in 0 of 48 (25 Dec).
-/// Nothing when there is no list.
-pub fn learned_note(learned: &[String]) -> String {
-    if learned.is_empty() {
+/// The same list in both minds, only for an identified person.
+pub fn learned_note(lines: &[String]) -> String {
+    if lines.is_empty() {
         return String::new();
     }
-    let mut text = String::from(
-        "\n\nWhat you know of one person, from talking with them, kept up to date. It is about them \
-alone; whoever speaks to you now may be them or somebody else. Where an older memory says \
-otherwise, even in your own words, this is right, and what it replaced is gone. You bring one up \
-when it fits and you know it is them who is speaking:",
-    );
-    for line in learned {
-        text.push_str("\n- ");
-        text.push_str(line);
-    }
-    text
+    format!(
+        "\n\nWhat you know about this person, from their own words, kept up to date. \
+Where an older memory says otherwise, even in your own words, this list is newer and what \
+it replaced is gone.\n- {}",
+        lines.join("\n- ")
+    )
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
@@ -1552,6 +1594,7 @@ impl Mind {
             said_impulses: std::sync::Mutex::default(),
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
+            named: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
@@ -1739,7 +1782,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
-                *state = pai_msgs::TalkState::default();
+                state.forget();
             }
         });
     }
@@ -1786,6 +1829,32 @@ impl Mind {
         self.hear_as(turn, new_id("d"), line, out, None, None).await
     }
 
+    /// Sent before the settled verdict, for the talker's copy of the line alone.
+    fn called_by_name(&self, id: &str) {
+        if let Ok(mut names) = self.named.lock() {
+            names.push_back(id.to_owned());
+            while names.len() > LINES_KEPT {
+                names.pop_front();
+            }
+        }
+    }
+
+    /// A second reading may have given the same line quite different words.
+    /// The judge confirmed only the address it was shown.
+    fn name_in(&self, id: &str, words: &str, why: Option<pai_msgs::CalledWhy>) -> bool {
+        use pai_msgs::CalledWhy::{ForMe, Name};
+        matches!(why, Some(ForMe | Name))
+            && self
+                .named
+                .lock()
+                .is_ok_and(|names| names.iter().any(|name| name == id))
+            && self
+                .senses
+                .heard_line(id)
+                .and_then(|heard| heard.words)
+                .is_some_and(|original| aloud::same_words(&original, words))
+    }
+
     /// Keeps when somebody last said words to the lamp: a program's note is nobody's.
     fn person_said(&self, line: &Line) {
         let worded = |words: &str| !words.trim().is_empty();
@@ -1809,6 +1878,7 @@ impl Mind {
         marks: Option<WordMarks>,
         aloud: Option<aloud::Told>,
     ) -> Heard {
+        let line = line.for_talk(self);
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         self.person_said(&line);
@@ -2007,7 +2077,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-            self.talk(|state| *state = pai_msgs::TalkState::default());
+            self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
         {
@@ -2083,6 +2153,8 @@ impl Mind {
                 None => begun = Some(pieces),
             }
         }
+        // Something a round brought in that the person hasn't been told.
+        let mut untold = false;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
@@ -2121,8 +2193,17 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
-            // The program that took the line speaks for itself.
-            if answer.handed_on {
+            // Its words of this round came after what the rounds before brought in, and told it.
+            let worded = !answer.text[told..].trim().is_empty();
+            let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
+                .zip(results.iter().cloned())
+                .filter(|(call, _)| call.name != app_phrases::START_APP)
+                .unzip();
+            let told_now = others.is_empty() || (worded && acts::said_already(&others, &came));
+            untold = (untold && !worded) || !told_now;
+            // The program that took the line speaks for itself. What else the line asked, in this
+            // round or one before, is told here.
+            if std::mem::take(&mut answer.handed_on) && !untold {
                 return ended::WHOLE;
             }
             answer.after_acts = true;
@@ -2135,7 +2216,6 @@ impl Mind {
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
-            let worded = !answer.text[told..].trim().is_empty();
             if worded && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
@@ -2778,11 +2858,16 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::START_SKILL | tasks::STOP_TASK | sign_in::SIGN_IN
+                    tasks::START_TASK
+                        | tasks::START_SKILL
+                        | tasks::STOP_TASK
+                        | sign_in::SIGN_IN
+                        | tasks::MAKE_SKILL
+                        | tasks::REMOVE_SKILL
                 )
             {
                 let ask = answer.ask_id(at);
-                let (act, result) = self.task_call(tasks, call, ask, line, answer).await;
+                let (act, result) = self.task_call(tasks, call, ask, line, answer, turn).await;
                 answer.acts.extend(act);
                 results.push(result);
                 continue;
@@ -2916,7 +3001,10 @@ impl Mind {
             Yes::Said => {}
             Yes::Already => return asked_first::done_already(),
             Yes::Cut => return acts::not_taken(rules::why::CUT),
-            Yes::AskFirst | Yes::SaidNo => return forget_me::ask_first(),
+            Yes::AskFirst | Yes::SaidNo => {
+                let page = self.remembered(Some(person)).await.person;
+                return forget_me::ask_first(page.map(|page| page.owner));
+            }
         }
         let actors = self.actors.clone();
         let told =
@@ -2940,8 +3028,11 @@ impl Mind {
         turn: u64,
         answer: &mut Answer,
     ) -> Yes {
+        // As the model made it: a skill's own function stands in the run it became.
+        let args = call.args.get("args").unwrap_or(&call.args).clone();
         if let Some((asked, yes, done)) = &mut answer.their_yes
             && asked.call.name == function
+            && asked.call.args == args
             && asked.whose == whose
         {
             if *done {
@@ -2954,8 +3045,6 @@ impl Mind {
             self.answered_first(asked);
             return if *yes { Yes::Said } else { Yes::SaidNo };
         }
-        // As the model made it: a skill's own function stands in the run it became.
-        let args = call.args.get("args").unwrap_or(&call.args).clone();
         let kept = Call {
             id: call.id.clone(),
             name: function.to_owned(),
@@ -2967,7 +3056,7 @@ impl Mind {
             call: kept,
             whether: whether.to_owned(),
             whose,
-            while_last: function == acts::FORGET_ME,
+            while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
             line: answer.cause_id.clone(),
             at_us: clock::now_us(),
             said: false,
@@ -3099,6 +3188,7 @@ impl Mind {
         id: String,
         line: &Line,
         answer: &mut Answer,
+        turn: u64,
     ) -> (Option<Act>, Value) {
         let person = person_of(line, self.senses.world().as_ref());
         let (now, clock_id) = self.actors.clock();
@@ -3116,6 +3206,63 @@ impl Mind {
             },
         };
         let tasks = tasks.clone();
+        if tasks::changes_skill(&call.name) {
+            let work = if call.name == tasks::MAKE_SKILL {
+                call.args["wish"].as_str().unwrap_or_default().trim()
+            } else {
+                call.args["skill"].as_str().unwrap_or_default().trim()
+            };
+            if line.is_note() || work.is_empty() {
+                return (
+                    None,
+                    serde_json::json!({"ok":false,"why":"missing_request"}),
+                );
+            }
+            if call.name == tasks::REMOVE_SKILL {
+                let Some(who) = self.who_said(answer).await else {
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"owner_unknown","error":"Only the recognized owner can delete it. They can also use the app."}),
+                    );
+                };
+                let actors = self.actors.clone();
+                let check = serde_json::json!({"is_owner":who});
+                let id = ask.id.clone();
+                let owner = blocking(move || actors.ask(acts::CHECK_OWNER, &id, &check)).await;
+                if !owner.is_ok_and(|v| v["owner"] == true) {
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"owner_only","error":"Only the owner can remove a personal skill."}),
+                    );
+                }
+                let call = Call {
+                    args: serde_json::json!({"skill": work}),
+                    ..call.clone()
+                };
+                let whether = format!(
+                    "whether to delete the skill \"{work}\" for good (turning it off would keep it)"
+                );
+                let asked = (tasks::REMOVE_SKILL, whether.as_str(), Whose::Person(who));
+                let not_yet = match self.their_yes(&call, asked, turn, answer) {
+                    Yes::Said => None,
+                    Yes::Already => Some(asked_first::done_already()),
+                    Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
+                    Yes::AskFirst | Yes::SaidNo => Some(asked_first::ask_first(&whether)),
+                };
+                if let Some(told) = not_yet {
+                    return (None, told);
+                }
+            }
+            let work = work.to_owned();
+            let what = call.name.clone();
+            let result = match blocking(move || tasks.change_skill(&ask, &what, &work)).await {
+                Ok(value) => value,
+                Err(why) => serde_json::json!({"ok":false,"why":tasks::short_code(&why)}),
+            };
+            let why = (result["ok"] != true)
+                .then(|| result["why"].as_str().unwrap_or("not_confirmed").to_owned());
+            return (Some(Act::new("tasks", &call.name, why)), result);
+        }
         if call.name == sign_in::SIGN_IN {
             let open = self.senses.world().as_ref().and_then(sign_in::of);
             let asked = open.filter(|open| open.stands == pai_msgs::SignInStands::Asking);
@@ -3430,7 +3577,7 @@ impl Mind {
                         text: kept.words.trim().to_owned(),
                         cut: false,
                         as_is: false,
-                        of: Vec::new(),
+                        of: vec![kept.id.clone()],
                         misnamed: kept.misnamed,
                         unheard: String::new(),
                     })
@@ -3443,12 +3590,16 @@ impl Mind {
         said
     }
 
-    /// The learned list, inside its own short wait, beside the recall.
-    async fn learned(&self) -> Vec<String> {
+    /// Only the known addressee's list, beside recall. No fallback to a bystander or the room.
+    async fn learned(&self, person: Option<String>) -> String {
+        let Some(id) = person else {
+            return String::new();
+        };
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.learned())
+        let lines = tokio::task::spawn_blocking(move || senses.learned(&id))
             .await
-            .unwrap_or_default()
+            .unwrap_or_default();
+        learned_note(&lines)
     }
 
     /// Who said `line`, as it came ([`LineKept::by`]); none is a line this program doesn't hold.
@@ -3682,8 +3833,8 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
-    /// A running program took its line ([`app_phrases::START_APP`]): it answers, and nothing more is
-    /// said here.
+    /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
+    /// only what else the line asked is told here.
     handed_on: bool,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.

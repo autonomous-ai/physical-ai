@@ -156,6 +156,47 @@ fn on_a_lamp_its_senses_say_which_clock_they_were_given_on() {
     assert!(!said.parse::<GateSenses>().unwrap().open);
 }
 
+/// On a lamp the slide is `pai-controls`' to tell: a gate that hears another program say that it is
+/// open keeps the senses shut.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_slide_another_program_tells_of_opens_nothing() {
+    let root = root("gwr");
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut senses = bus
+        .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
+        .unwrap();
+    let mut other = bus
+        .publisher_declared(
+            ControlsState::TOPIC,
+            &ControlsState::declaration(),
+            "controls",
+        )
+        .unwrap();
+    let _gate = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    // Told all along, until the gate has said its word five times.
+    let (mut said, up) = (0, Instant::now());
+    while said < 5 {
+        assert!(up.elapsed() < Duration::from_secs(20), "said {said} times");
+        let now = pai_bus::monotonic_us();
+        other.publish_json(now, &slide(false, now)).unwrap();
+        if let Some(word) = senses.recv(Duration::from_millis(50)).unwrap() {
+            assert!(!word.parse::<GateSenses>().unwrap().open);
+            said += 1;
+        }
+    }
+}
+
 /// A gate that heard its slide open, and what hears its word.
 fn opened(prefix: &str) -> (tempfile::TempDir, Running, Subscriber, Publisher) {
     let root = root(prefix);
@@ -169,6 +210,7 @@ fn opened(prefix: &str) -> (tempfile::TempDir, Running, Subscriber, Publisher) {
     let gate = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-gate"))
             .env_clear()
+            .env("LAMPOS_CONTAINER", "1")
             .arg("--bus-root")
             .arg(root.path().join("bus"))
             .stdin(Stdio::null())

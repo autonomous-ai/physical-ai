@@ -2493,10 +2493,11 @@ fn owner<C: Clock>(
     incoming: Receiver<Work>,
     (jobs, outcomes): (SyncSender<Job>, Receiver<Outcome>),
     // The report, and `tasks/progress`, with `--progress`.
-    (current, mut work_out, mut forgets): (
+    (current, mut work_out, mut forgets, page_results): (
         Arc<Mutex<Report>>,
         Option<Publisher>,
         Option<crate::forgets::Forgets>,
+        Receiver<crate::skill_make::pages::Update>,
     ),
     // When to stop, and the file keeping the newest sign-in id (#5198).
     // And the index of the sessions the lamp started (#6274), and the
@@ -3365,7 +3366,7 @@ fn owner<C: Clock>(
                 } else if let (Request::TasksNow {}, Some(tracker), Some(record)) =
                     (&work.request, tracker.as_ref(), tasks_now.as_mut())
                 {
-                    record.refresh(&engine.recent(&clock.sample()?), tracker, unix_ms());
+                    record.refresh(&engine.for_stop(&clock.sample()?), tracker, unix_ms());
                     let answer = engine.identified(record.body(unix_ms()));
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
@@ -3605,7 +3606,7 @@ fn owner<C: Clock>(
         // "Tasks now" takes each task's line before the watch can let the
         // task go, below.
         if let (Some(record), Some(tracker)) = (tasks_now.as_mut(), tracker.as_ref()) {
-            record.refresh(&engine.recent(&clock.sample()?), tracker, unix_ms());
+            record.refresh(&engine.for_stop(&clock.sample()?), tracker, unix_ms());
         }
         // The work records too, before the watch lets a task's line go.
         if works_due <= Instant::now() {
@@ -3628,6 +3629,11 @@ fn owner<C: Clock>(
         }
         // Work is told before it is handed over, below: whoever takes its
         // acts knows it by then.
+        if let Ok(page) = page_results.try_recv()
+            && let Err(error) = engine.page_update(page, &clock.sample()?)
+        {
+            eprintln!("pai-tasks: could not keep the page result: {}", error.code);
+        }
         if let Some(out) = work_out.as_mut() {
             let mut now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
             now.since_us = Some(began_us);
@@ -6106,6 +6112,7 @@ pub fn serve<C: Clock>(
     // the lamp's default agent can be read.
     let no_harness: crate::skill_task::NoHarnessSlot = Arc::default();
     // Joined at the stop, so a skill's run is ended before the process exits.
+    let (page_sender, page_results) = std::sync::mpsc::sync_channel(1);
     let mut skill_port = None;
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
@@ -6194,7 +6201,7 @@ pub fn serve<C: Clock>(
             // namespace as a skill's run (#6643, the first
             // builder's guard).
             match crate::skill_make::MakeHandOvers::lamp(&home, skill_harness.clone())
-                .start(stop.clone())
+                .start_reporting(stop.clone(), Some(page_sender))
             {
                 Ok(_) => eprintln!(
                     "tasks: a voice make's runs are taken on {}",
@@ -6309,7 +6316,8 @@ pub fn serve<C: Clock>(
             });
         });
     }
-    let served = serve_with_port(config, clock, stop, skill_port, move |session| {
+    let ports = (skill_port, page_results);
+    let served = serve_with_port(config, clock, stop, ports, move |session| {
         // The update hold (#5229): held, or lifted on a lamp following the
         // pai-voice feed, the canary (#6300), decided once for every
         // writer below.
@@ -6484,14 +6492,23 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     stop: Arc<AtomicBool>,
     make_adapter: impl FnOnce(&str) -> io::Result<A>,
 ) -> io::Result<()> {
-    serve_with_port(config, clock, stop, None, make_adapter)
+    serve_with_port(
+        config,
+        clock,
+        stop,
+        (None, std::sync::mpsc::channel().1),
+        make_adapter,
+    )
 }
 
 fn serve_with_port<C: Clock, A: Adapter>(
     config: Config,
     clock: C,
     stop: Arc<AtomicBool>,
-    port: Option<crate::skill_task::SkillPort>,
+    (port, page_results): (
+        Option<crate::skill_task::SkillPort>,
+        Receiver<crate::skill_make::pages::Update>,
+    ),
     make_adapter: impl FnOnce(&str) -> io::Result<A>,
 ) -> io::Result<()> {
     if !config.enabled {
@@ -6856,7 +6873,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 clock,
                 owner_rx,
                 (jobs_tx, outcomes_rx),
-                (report, work_out, forgets),
+                (report, work_out, forgets, page_results),
                 (owner_stop, sign_in_ids, session_index, engine_default),
                 (
                     switches.0,
