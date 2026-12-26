@@ -106,6 +106,7 @@ FLOWS = {
         ("the faces in them are in the world, and those gone aren't", "humans/faces/tracked, world/state"),
         ("a laugh is in the world", "ears/classes, world/state"),
         ("the air is in the world", "air/state, world/state"),
+        ("all of the air a person could ask for: dust, damp, warmth", "air/state, world/state"),
         ("how it stands is in the world", "body/posture, world/state"),
     ]),
     20: ("Each line, as it is heard", [
@@ -962,8 +963,23 @@ def senses(bus, case):
     missed = [m for m in laughs if not any((w.body.get("heard") or {}).get("laughed_ms_ago") is not None for w in worlds if m.at_us < w.at_us <= m.at_us + 2 * S)]
     steps.append((UNSEEN, "nobody laughed") if not laughs else (WRONG, "a laugh isn't told") if missed else by_whom(worlds[-1:], "world/state"))
     steps.append(arrives("air/state", lambda b: b.get("co2_ppm"), lambda w: (w.get("air") or {}).get("co2_ppm")))
+    # Told under whatever name, and rounded: the world has its number, or a person who asks can't be answered.
+    airs = [m for m in bus.on("air/state", a, z) if any(m.at_us + S < w.at_us for w in worlds)]
+    has = lambda m, value: any(abs(number - value) <= 0.5 for w in worlds if m.at_us <= w.at_us <= m.at_us + 6 * S for number in numbers(w.body.get("air")))
+    lost = [name for name in ("pm2_5", "humidity", "temperature") if any(m.body.get(name) is not None and not has(m, m.body[name]) for m in airs)]
+    known = any(m.body.get(name) is not None for m in airs for name in ("pm2_5", "humidity", "temperature"))
+    steps.append((UNSEEN, "none of it measured") if not known else (WRONG, "not told: " + ", ".join(lost)) if lost else by_whom(worlds[-1:], "world/state"))
     steps.append(arrives("body/posture", lambda b: b.get("stand"), lambda w: ((w.get("self") or {}).get("posture") or {}).get("stand")))
     return steps
+
+
+def numbers(said):
+    """Every number in it, however deep."""
+    if isinstance(said, dict):
+        said = list(said.values())
+    if isinstance(said, list):
+        return [number for part in said for number in numbers(part)]
+    return [said] if isinstance(said, (int, float)) and not isinstance(said, bool) else []
 
 
 def sounds(bus, case):
@@ -1118,8 +1134,9 @@ def due(bus, case):
     steps.append((RIGHT, "") if gone else (WRONG, "it stays due"))
     steps.append(world_knows(bus, sorted(given & mine or given), at) if given else (WRONG, "nothing to know"))
     # Somebody else's words for the same thing: of the lamp's own accord, with half of its long words or more; with fewer than two of
-    # them, of all but the smallest. A question tells nobody that something is due.
+    # them, of all but the smallest. What it asks tells nobody that something is due, what it says before it does.
     long = lambda m, most=4: {word for word in plain(m.body.get("text") or "") if len(word) > most}
+    tells = lambda m, most: {word for part in re.findall(r"[^.!?,;:]+[.!?,;:]*", m.body.get("text") or "") if "?" not in part for word in plain(part) if len(word) > most}
     told = [m for m in bus.of["voice/line"] if m.body.get("ask") in says]
     # Another item that is due soon after is told on its own.
     others = {s for m in bus.of["mind/decision"] if str(m.body.get("cause_id")).startswith("due-") for s in m.body.get("says") or []}
@@ -1128,7 +1145,7 @@ def due(bus, case):
     after = bus.on("voice/line", told[-1].at_us + 1, until, lambda b: b.get("by") != "person" and b.get("ask") not in others | says and b.get("answers") not in lines) if told else []
     most = 4 if len(set().union(*(long(m) for m in told))) > 1 else 2
     its = set().union(*(long(m, most) for m in told))
-    again = [m for m in after if its and len(long(m, most) & its) * 2 >= len(its) and not (m.body.get("text") or "").rstrip().endswith("?")]
+    again = [m for m in after if its and len(tells(m, most) & its) * 2 >= len(its)]
     return steps + [(WRONG, "told again") if again else by_whom(told[:1], "voice/line") if told else (NOTHING, "it wasn't told")]
 
 
@@ -1151,6 +1168,8 @@ def recording(path):
     # A scene has its own clock, and a few programs stamp the computer's. Those stand where the recorder took them: at the
     # newest time of the scene's before them.
     told, rows = [], sorted(check.read(path), key=lambda m: m.n or 0)
+    late = sorted(m.recv_us - m.at_us for m in rows if m.clock and m.recv_us and m.at_us)
+    late = late[len(late) // 2] if late else 0
     scene = any(m.clock == check.SCENE_CLOCK for m in rows)
     now = min((m.at_us for m in rows if m.clock == check.SCENE_CLOCK), default=0)
     for m in rows:
@@ -1160,22 +1179,23 @@ def recording(path):
             # `check.read` has a person's stop under a name of its own. On the bus it is an ask like any other.
             if topic == check.STOPS:
                 topic, body = "act/request", {**body, "from": m.source, "action": {"kind": "stop", "what": body.get("by")}}
-            told.append(Told(now if scene else on_the_bus(m.clock, m.at_us, m.recv_us), topic, m.source, body))
+            told.append(Told(now if scene else on_the_bus(m.clock, m.at_us, m.recv_us, late), topic, m.source, body))
     # Sound and pictures are never in it: only that each came, and when.
     for line in () if scene else open(path, encoding="utf-8"):
         row = json.loads(line) if '"payload_skipped"' in line else {}
         header = row.get("header") or {}
         if header.get("topic") in GAPS:
-            told.append(Told(on_the_bus(header.get("clock"), header.get("at_us"), row.get("recv_us")), header["topic"], header.get("source"), {}))
+            told.append(Told(on_the_bus(header.get("clock"), header.get("at_us"), row.get("recv_us"), late), header["topic"], header.get("source"), {}))
     bus = Bus(told)
     bus.scene = scene
     return bus, [m for m in told if m.topic == "room/presence"][:1]
 
 
-def on_the_bus(clock, at_us, recv_us):
+def on_the_bus(clock, at_us, recv_us, late=0):
     """When a lamp's message was told, on the clock of the times inside them: by its own stamp where the header names the boot whose
-    clock it is (`clock`), else by when it was recorded. A program may stamp a time of its own, as `pai-air` does: since it started."""
-    return at_us if at_us and clock else recv_us or at_us or 0
+    clock it is (`clock`), else by when it was recorded, less what the recorder's clock is ahead of the bus's (`late`, the middle of
+    all that name it). A program may stamp a time of its own, as `pai-air` does: since it started."""
+    return at_us if at_us and clock else recv_us - late if recv_us else at_us or 0
 
 
 def scene_said(path, start_us=0):

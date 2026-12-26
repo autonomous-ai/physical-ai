@@ -258,10 +258,10 @@ class Chain(unittest.TestCase):
     def test_what_it_senses_breaks_where_it_breaks(self):
         face = lambda *ids: {"faces": [{"id": i} for i in ids]}
         def told(at, faces=("f1",), stand="standing", co2=640, **more):
-            return at, "world/state", "lamp_world", {"signals": {"faces": face(*faces)}, "self": {"posture": {"stand": stand}}, "air": {"co2_ppm": co2}, **more}
+            return at, "world/state", "lamp_world", {"signals": {"faces": face(*faces)}, "self": {"posture": {"stand": stand}}, "air": {"co2_ppm": co2, "dust": {"pm2_5": 98}, "inside": [28, 37.6]}, **more}
         rows = [(n * .1, "camera/image", "eyes", {}) for n in range(620)]
         rows += [(n * .2, "humans/faces/tracked", "eyes", face("f1") if n < 150 else face()) for n in range(310)]
-        rows += [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62)] + [(n * 5, "air/state", "air", {"co2_ppm": 640}) for n in range(13)]
+        rows += [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62)] + [(n * 5, "air/state", "air", {"co2_ppm": 640, "pm2_5": 98.2, "humidity": 28.01, "temperature": 37.585}) for n in range(13)]
         rows += [(n, "ears/classes", "ears", {"scores": {"laughter": 0.95 if n == 40 else 0.0}, "own_voice": "clear"}) for n in range(62)]
         heard = lambda n: {"heard": {"laughed_ms_ago": (n - 40) * 1000}} if n >= 40 else {}
         rows += [told(n + .5, ("f1",) if n < 30 else (), **heard(n)) for n in range(62)]
@@ -277,7 +277,9 @@ class Chain(unittest.TestCase):
         put = lambda m, **new: (*m[:3], {**m[3], **new})
         self.breaks(13, follow(world(lambda m: put(m, signals={"faces": face("f1")}))), "the faces in them are in the world, and those gone aren't")
         self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
-        self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world")
+        whole = "all of the air a person could ask for: dust, damp, warmth"
+        self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world", whole)
+        self.breaks(13, follow(world(lambda m: put(m, air={"co2_ppm": 640, "feel": "fresh"}))), whole)
         self.breaks(13, follow(world(lambda m: put(m, self={"posture": {"stand": "folded"}}))), "how it stands is in the world")
         # The air is told every 5 s, and each reading may be another one.
         turns = lambda n: 640 + int(n // 5)
@@ -670,6 +672,7 @@ class Chain(unittest.TestCase):
         self.breaks(9, follow(said + [line(20, "d8-s1", "Hey, time to stretch those legs")]), "nobody else tells it within the minute after")
         tea = rows + [line(10.6, "d7-s1", "Your tea timer is done.")]
         self.breaks(9, follow(tea + [line(20, "d8-s1", "Shall I set another timer?")]))
+        self.breaks(9, follow(tea + [line(20, "d8-s1", "Your tea is done, shall I set another one?")]), "nobody else tells it within the minute after")
         self.breaks(9, follow(tea + [line(20, "d8-s1", "There's a timer for the oven too.")]))
         self.breaks(9, follow(tea + [line(20, "d8-s1", "Tea's done, your timer rang.")]), "nobody else tells it within the minute after")
         other = (20, "mind/decision", "mind", {"id": "d8", "cause": "moment", "cause_id": "due-x-2-1-5", "said": True, "says": ["d8-s1"]})
@@ -768,7 +771,7 @@ class Chain(unittest.TestCase):
             told = {m.topic: m.at_us / S for m in chain.recording(out.name)[0].told}
         finally:
             os.unlink(out.name)
-        self.assertEqual(told, {"world/state": 8999, "air/state": 9001, "voice/state": 9002, "mic1/audio": 9003})
+        self.assertEqual(told, {"world/state": 8999, "air/state": 9000, "voice/state": 9001, "mic1/audio": 9002})
 
     def test_a_scene_tells_what_was_said(self):
         import tempfile
