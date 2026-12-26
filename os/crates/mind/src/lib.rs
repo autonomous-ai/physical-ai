@@ -4020,9 +4020,14 @@ impl Mind {
                 serde_json::json!({"ok": true, "state": "asked", "begun": false,
                     "waiting_for_answer_on_task": id}),
             ),
+            Ok(tasks::Start::Taken { asked_us, taken_us }) => (
+                "asked".to_owned(),
+                serde_json::json!({"state": "taken", "asked_us":asked_us, "taken_us":taken_us,
+                    "begun": null, "now": "The task service took the request. The agent hasn't confirmed a start."}),
+            ),
             Ok(tasks::Start::Asked) => (
                 "asked".to_owned(),
-                serde_json::json!({"ok": true, "state": "asked", "now": tasks::WORK_ASKED}),
+                serde_json::json!({"state": "asked", "begun": null, "now": tasks::WORK_ASKED}),
             ),
             Ok(tasks::Start::Begun(_)) if is_skill => (
                 "accepted".to_owned(),
@@ -4059,7 +4064,11 @@ impl Mind {
             true => timers::To::Room,
             false => timers::To::One(person),
         };
-        let mut works = (self.senses.world().as_ref().and_then(work::of)).unwrap_or_default();
+        let mut works = self
+            .senses
+            .world()
+            .and_then(|world| self.current_work(&world).or_else(|| work::of(&world)))
+            .unwrap_or_default();
         works.retain(|one| {
             !answer
                 .work_stopped
@@ -4199,12 +4208,27 @@ impl Mind {
         self.newest_start.load(Ordering::SeqCst)
     }
 
+    /// The world's copy can trail a start. Use the same report as the
+    /// detailed reader, while the world says the task service is present.
+    fn current_work(&self, world: &Value) -> Option<Vec<pai_msgs::TaskWork>> {
+        world.get("self")?.get("tasks")?.as_array()?;
+        self.works
+            .lock()
+            .ok()?
+            .as_ref()
+            .map(|now| now.tasks.clone())
+    }
+
     async fn world(&self) -> Option<Value> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.world())
+        let mut world = tokio::task::spawn_blocking(move || senses.world())
             .await
             .ok()
-            .flatten()
+            .flatten()?;
+        if let Some(work) = self.current_work(&world) {
+            world["self"]["tasks"] = serde_json::to_value(work).ok()?;
+        }
+        Some(world)
     }
 
     async fn time(&self) -> Option<String> {

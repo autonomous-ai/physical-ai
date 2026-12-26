@@ -8680,12 +8680,17 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         let there = |on: &str| Ok(Start::Begun(Some(on.to_owned())));
         assert_eq!(skill.join().unwrap(), there("robot"));
         let refused = scope.spawn(|| start("d-2-a1", None));
-        assert_eq!(seen().id, "d-2-a1");
+        let waiting = seen();
+        assert_eq!(waiting.id, "d-2-a1");
+        assert_eq!(tasks::Tasks::unanswered(&act), [waiting]);
+        assert!(tasks::Tasks::refused_since(&act, 0).is_empty());
         let end: RobotOutcome = serde_json::from_value(json!({"ask": "d-2-a1", "who": "tasks",
             "what": "run", "outcome": "dropped", "why": "skill_off", "at_us": 9, "took_ms": 1}))
         .unwrap();
         kept.keep(end);
         assert_eq!(refused.join().unwrap(), Err("skill_off".to_owned()));
+        assert!(tasks::Tasks::unanswered(&act).is_empty());
+        assert!(tasks::Tasks::refused_since(&act, 0).is_empty());
         let lost = scope.spawn(|| start("d-3-a1", Some("office")));
         let first = seen();
         assert_eq!(
@@ -8731,8 +8736,26 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
             let asking = scope.spawn(move || start(id, Some("office")));
             (asking, seen())
         });
+        let taken = &each[3].1;
+        let receipt = pai_msgs::ActHeldAsk {
+            id: taken.id.clone(),
+            cause: taken.cause.clone(),
+            who: pai_msgs::Actor::Tasks,
+            what: "run".into(),
+            at_us: taken.at_us + 1,
+        };
+        let (owner, _) = pai_ipc::act_ends::Holds::on(&bus, "tasks").unwrap();
+        assert!(owner.keeps(receipt.clone()));
         let asked = each.map(|(asking, seen)| {
-            assert_eq!(asking.join().unwrap(), Ok(Start::Asked));
+            let expected = if seen.id == receipt.id {
+                Start::Taken {
+                    asked_us: seen.at_us,
+                    taken_us: receipt.at_us,
+                }
+            } else {
+                Start::Asked
+            };
+            assert_eq!(asking.join().unwrap(), Ok(expected));
             seen
         });
         asked.into()
@@ -8885,6 +8908,39 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         }
         assert_eq!(mind.owed.lock().unwrap().len(), 1, "end first: {end_first}");
     }
+}
+
+/// The task report can arrive before the world has copied the new row.
+#[tokio::test]
+async fn current_work_reaches_the_next_line_before_the_world_catches_up() {
+    let model = Scripted::new(vec![Turn::says(&["I am checking."])]);
+    let mut world = standing();
+    world["self"]["tasks"] = json!([]);
+    let senses = Given {
+        world: Some(world),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Handed::answering(Ok(())),
+    );
+    let report = serde_json::from_value(json!({"store_id":"a".repeat(32),
+        "tasks":[{"id":7,"ask":"d-1","line_us":7,"status":"started","waits_for":"turn",
+        "goal":"private shopping list"}]}))
+    .unwrap();
+    mind.work(&report);
+    hear(&mind, said_by("l-2", "How far is it?", None)).await;
+    let prompt = &model.asked()[0].system;
+    assert!(prompt.contains("number 7") && !prompt.contains("No work has been handed over"));
+    assert!(!prompt.contains("private shopping list"));
+    assert!(
+        mind.current_work(&standing()).is_none(),
+        "task service gone"
+    );
 }
 
 /// "Start it again" while it is going: nothing is started, and the model is told what is going, its
