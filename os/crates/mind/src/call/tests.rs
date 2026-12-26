@@ -163,6 +163,49 @@ fn a_name_by_sound_starts_at_once_and_keeps_its_verdict() {
     }
 }
 
+/// Its name was heard, or stands in the words, and the judge says that nobody called: the lamp looked up, and the call is
+/// taken back before anything is answered. It was asked at the pause already where the words are the same.
+#[test]
+fn a_name_that_was_no_call_is_taken_back_before_the_line_is_settled() {
+    let words_said = "Hey, lamb for dinner?";
+    for at_the_pause in [false, true] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.97, 100 * S, 0);
+        let early = take(&mut call, 101 * S);
+        assert_eq!(early[0].kind, Some(CallKind::Start), "it looks up");
+        if at_the_pause {
+            at_a_pause(&mut call, "l-1", words_said, 101 * S + 500 * MS);
+            assert_eq!(
+                asked_at_pauses(&mut call, 101 * S + 700 * MS),
+                [(101 * S + 500 * MS, true)]
+            );
+            call.answered_at_a_pause("l-1", 101 * S + 500 * MS, Answer::NotCalled);
+            words(&mut call, "l-1", words_said, 102 * S);
+        } else {
+            words(&mut call, "l-1", words_said, 102 * S);
+            assert!(call.take_for_talk(102 * S, |_| true).is_empty());
+            answer(&mut call, "l-1", Answer::NotCalled);
+        }
+        let told = settled_of(&mut call, 103 * S);
+        assert_eq!((told.called.open, told.kind), (false, None));
+        assert_eq!(crate::aloud::ours(&told), None);
+        assert!(call.take(104 * S).is_empty(), "once");
+    }
+}
+
+/// With nobody to ask, the name is all there is.
+#[test]
+fn a_name_nobody_can_ask_about_stands_at_once() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.97, 100 * S, 0);
+    words(&mut call, "l-1", "Hey, lamb for dinner?", 102 * S);
+    let told = settled_of(&mut call, 102 * S);
+    assert_eq!(told.called.why, Some(CalledWhy::Name));
+    assert!(call.to_ask().is_empty());
+}
+
 /// The judge sees the actual addressee before the talk gets a line.
 #[test]
 fn another_persons_name_is_not_a_call_to_the_lamp() {

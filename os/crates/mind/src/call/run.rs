@@ -244,7 +244,7 @@ impl Asking {
         let heard = Heard { sounds, ..heard };
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
-        let by_sound = talk
+        let by_name = talk
             .as_ref()
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
         let for_talk = self.talk.is_some();
@@ -262,13 +262,15 @@ impl Asking {
             };
             let answer = tokio::select! {
                 answer = async {
-                    let to = if by_sound {
+                    let to = if !by_name {
+                        for_me::ask(&*model, &heard).await?
+                    } else if for_me::they_called(&*model, &heard).await? {
                         for_me::To::Lamp
                     } else {
-                        for_me::ask(&*model, &heard).await?
+                        return Ok((None, false));
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
-                    Ok::<_, for_me::NoAnswer>((to, named))
+                    Ok::<_, for_me::NoAnswer>((Some(to), named))
                 } => answer,
                 () = over => {
                     eprintln!("pai-call: line {line}: a stop or a mute ended the question");
@@ -282,7 +284,11 @@ impl Asking {
             };
             let after = began.elapsed().as_millis();
             let answer = match answer {
-                Ok((to, named)) => {
+                Ok((None, _)) => {
+                    eprintln!("pai-call: line {line} has its name, and nobody called (asked, {after} ms)");
+                    Answer::NotCalled
+                }
+                Ok((Some(to), named)) => {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
@@ -607,7 +613,7 @@ pub fn serve(
                 } => {
                     // Of a pause before, the talk begun since is another.
                     if call.answered_at_a_pause(&line, until_us, answer)
-                        && answer == Answer::NotForIt
+                        && matches!(answer, Answer::NotForIt | Answer::NotCalled)
                         && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
                     {
                         mind.drop_begun(&line, "not_called");
@@ -633,12 +639,10 @@ pub fn serve(
         let _ = out.alive();
         let now_us = clock_now();
         let verdicts = call.take_for_talk(now_us, |id| {
-            asking.is_some_and(|ask| ask.talk.is_some())
-                && over.iter().any(|line| {
-                    line.r#final
-                        && line.line == id
-                        && line.words.as_deref().and_then(super::address).is_some()
-                })
+            asking.is_some()
+                && over
+                    .iter()
+                    .any(|line| line.r#final && line.line == id && line.words.is_some())
         });
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);

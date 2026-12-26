@@ -37,6 +37,9 @@ pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// say something now (core-loop-m2's words and count, #12964, 26 Dec).
 pub const AT_A_LONGER_PAUSE: &str = include_str!("at_a_longer_pause.md");
 
+/// Asked instead of a line that begins with the lamp's name, by its sound or its words: whether they called it.
+const CALLED_BY_NAME: &str = include_str!("called_by_name.md");
+
 /// What stands for words of the lamp's that the list doesn't tell.
 const UNTOLD: &str = "(your words aren't told here)";
 
@@ -87,6 +90,8 @@ pub struct Sounds {
     /// How near the sound at the line's start came to the lamp's name, when it wasn't near enough
     /// to call it ([`super::call::Call::nearly_named`]). None when nothing near it was heard.
     pub nearly: Option<f32>,
+    /// How sure the lamp heard its name there, when that calls it.
+    pub named: Option<f32>,
     /// It sounded like "stop" or "wait", and the lamp went still for it.
     pub stop: bool,
 }
@@ -321,6 +326,13 @@ pub fn told(heard: &Heard) -> String {
             "The start of what was just said sounded much like your name: {near} of 100, and from {sure} you are sure. So a name at the start of its words may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours."
         );
     }
+    if let Some(score) = heard.sounds.named {
+        let sure = (score * 100.0).round();
+        let _ = writeln!(
+            text,
+            "By the sound of its beginning you are {sure} of 100 sure that you heard your name."
+        );
+    }
     if heard.sounds.stop {
         text.push_str(
             "Something in the sound of what was just said was much like \"stop\" or \"wait\", so \
@@ -367,16 +379,20 @@ pub fn ask_of(heard: &Heard) -> Ask {
         .fold(question.to_owned(), |question, (as_ever, now)| {
             question.replace(as_ever, now)
         });
+    let sound = by_the_sound(sure);
+    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
+}
+
+/// How sure the ears are that a person spoke. What is likelier is told, and the model still decides.
+fn by_the_sound(sure: u8) -> String {
     let nobody = 100_u8.saturating_sub(sure);
-    // What is likelier is told, and the model still decides.
-    let sound = if nobody > sure {
+    if nobody > sure {
         format!(
             "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
         )
     } else {
         format!("By the sound alone you are {sure} of 100 sure that a person spoke just now.")
-    };
-    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
+    }
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -395,6 +411,22 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     To::of(&word)
         .filter(|to| heard.sounds.stop || to.asks().is_none())
         .ok_or_else(|| NoAnswer("another word".into()))
+}
+
+/// Asks whether they called the lamp with a line that begins with its name. People say it to each other too, when they speak
+/// of it, and other words sound like it: "Hey, lamb for dinner?" (hear-m2, #12964, 26 Dec).
+pub async fn they_called(model: &dyn Model, heard: &Heard) -> Result<bool, NoAnswer> {
+    let mut text = told(heard);
+    if let Some(sure) = heard.person_sure {
+        text = format!("{text}\n{}", by_the_sound(sure));
+    }
+    let ask = Ask::line(CALLED_BY_NAME.trim_end(), &text, Vec::new());
+    let word = one_word(model, ask).await?;
+    match word.to_ascii_lowercase().as_str() {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        _ => Err(NoAnswer("another word".into())),
+    }
 }
 
 /// Only after the call is known to be for the lamp. Asking about spelling
@@ -723,7 +755,7 @@ mod tests {
         let line = |nearly| Heard {
             sounds: Sounds {
                 nearly,
-                stop: false,
+                ..Sounds::default()
             },
             ..logo()
         };
@@ -739,7 +771,10 @@ mod tests {
     #[test]
     fn a_sound_like_a_stop_is_told_and_no_other_line_changes() {
         let line = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds {
+                stop,
+                ..Sounds::default()
+            },
             ..logo()
         };
         let (without, with) = (told(&line(false)), told(&line(true)));
@@ -830,6 +865,36 @@ mod tests {
         }
     }
 
+    /// A line with the lamp's name in it is told with how sure its sound was, and asked about by a question of its own.
+    #[tokio::test]
+    async fn whether_they_called_is_asked_with_the_sound_of_the_name() {
+        let heard = Heard {
+            words: "Hey, lamb for dinner?".into(),
+            person_sure: Some(97),
+            sounds: Sounds {
+                named: Some(0.974),
+                ..Sounds::default()
+            },
+            ..logo()
+        };
+        let words = [&["Yes"][..], &["no", "."][..], &["lamp"][..]];
+        let model = Scripted::new(words.map(Turn::says).into());
+        assert_eq!(they_called(&*model, &heard).await, Ok(true));
+        assert_eq!(they_called(&*model, &heard).await, Ok(false));
+        let other = Err(NoAnswer("another word".into()));
+        assert_eq!(they_called(&*model, &heard).await, other);
+        let asked = model.asked();
+        assert_eq!(asked[0].system, CALLED_BY_NAME.trim_end());
+        assert!(asked[0].words.contains(
+            "By the sound of its beginning you are 97 of 100 sure that you heard your name.\nJust now, "
+        ));
+        assert!(
+            asked[0]
+                .words
+                .ends_with("97 of 100 sure that a person spoke just now.")
+        );
+    }
+
     #[tokio::test]
     async fn the_first_whole_word_is_the_answer() {
         for (pieces, to) in [
@@ -852,7 +917,10 @@ mod tests {
     #[tokio::test]
     async fn a_stop_is_an_answer_only_where_the_sound_was_like_one() {
         let heard = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds {
+                stop,
+                ..Sounds::default()
+            },
             ..logo()
         };
         for (word, to, kind) in [

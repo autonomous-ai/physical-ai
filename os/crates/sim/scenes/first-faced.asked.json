@@ -1,6 +1,7 @@
 {
   "model": "lamp-asked",
   "turns": [
+    {"first": "Did they call you?", "again": true, "first_ms": 200, "every_ms": 10, "say": "yes"},
     {"when": "The one who spoke was facing you", "ends": "said: \"what time is my next meeting\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"when": "The one who spoke turned to you", "ends": "said: \"what time is my next meeting\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
