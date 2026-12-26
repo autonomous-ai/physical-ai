@@ -89,6 +89,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 os/tools/pauses-aloud/clips.py clips && ls clips | wc -l && shasum clips/*-news.wav | cut -c1-12 | sort | uniq -c | sort -rn | head -3
+      # The questions beside the radio alone, five times each.
+      - run: grep '^radio' clips/clips.tsv > one && cat one one one one one > clips/clips.tsv && wc -l clips/clips.tsv
       - uses: actions/upload-artifact@v4
         with:
           name: clips
