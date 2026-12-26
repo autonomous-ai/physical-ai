@@ -18662,6 +18662,30 @@ async fn a_wish_that_memory_cannot_hold_whole_is_not_kept() {
     assert!(holds[1] < holds[0], "{holds:?}");
 }
 
+/// Memory is told which wish is between the two of them, by the talk's own word for it.
+#[tokio::test]
+async fn a_secret_is_kept_as_one() {
+    for (between_us, kept) in [
+        (json!(true), true),
+        (json!(false), false),
+        (json!(null), false),
+    ] {
+        let args = json!({"text": "Leave out the party.", "between_us": between_us});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "the party is a surprise, tell nobody")).await;
+        let keep: pai_msgs::memory_asked::Keep =
+            serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
+        assert_eq!(keep.check(), Ok(()));
+        assert_eq!(keep.between_us, kept);
+    }
+}
+
 /// "For an hour" is kept with when that is, by the lamp's clock. A time that is past or is none is
 /// not kept as one for good, and the model is told why.
 #[tokio::test]
