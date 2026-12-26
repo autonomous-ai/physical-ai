@@ -829,10 +829,13 @@ pub struct SkillListed {
     /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
-    /// When it last did what it is for, by the wall clock in milliseconds, whoever asked for it
+    /// When it last ran, by the wall clock in milliseconds, whoever asked for it
     /// (contract 0.326). Absent for one that hasn't, and for a page, whose work is `pai-tasks`'.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub did_ms: Option<u64>,
+    /// Outward parts of that run and how each went. Older lamps kept just the time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub did_parts: Vec<(crate::DidWhat, crate::Went)>,
     /// Its own time, while it is on. Absent for a skill without a set time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<SkillTime>,
@@ -871,6 +874,9 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if !self.did_parts.is_empty() && self.did_ms.is_none() {
+            return invalid("a skill's last parts go with the time they were tried".into());
+        }
         if self.schedule.is_some() && self.turned.is_some_and(|t| t != crate::SkillTurn::On) {
             return invalid("only an enabled skill has its own schedule".into());
         }

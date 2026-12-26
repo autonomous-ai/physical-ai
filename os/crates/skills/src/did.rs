@@ -229,18 +229,39 @@ impl Teller {
     }
 }
 
-/// Whether a run told as `dids` did what its skill is for: its words were said, for one that has any,
-/// else something of it was done. A stretch whose hint nobody could hear didn't.
-pub fn did_it(dids: &[LampDid]) -> bool {
-    let done = |did: &&LampDid| did.outcome == DidOutcome::Done;
-    match dids.iter().find(|did| did.what == DidWhat::Spoke) {
-        Some(spoke) => done(&spoke),
-        None => dids.iter().any(|did| done(&did)),
-    }
+/// What happened to each outward part. A move that was stopped says
+/// nothing about the line that played with it. Only kinds and outcomes
+/// leave here, never a trigger, clip name or spoken text.
+pub fn parts(dids: &[LampDid], run: &crate::impulses::RunWent) -> Vec<(DidWhat, pai_msgs::Went)> {
+    use pai_msgs::Went;
+    dids.iter()
+        .map(|did| {
+            // The names of the steps in `act_name`, including the short names
+            // of a run that hides its details.
+            let step = run.undone.iter().find(|step| {
+                let verb = step.what.split('.').next().unwrap_or_default();
+                match did.what {
+                    DidWhat::Moved => matches!(verb, "move" | "act" | "mood" | "look" | "stand"),
+                    DidWhat::Lit => verb == "light",
+                    DidWhat::Spoke => matches!(verb, "say" | "sound"),
+                    DidWhat::StartedTask => verb == "task",
+                }
+            });
+            let outcome = if let Some(step) = step {
+                step.outcome
+            } else if did.what == DidWhat::Spoke
+                && let Some(spoken) = run.spoken
+            {
+                if spoken { Went::Did } else { Went::Cut }
+            } else if let Some(cut) = &run.cut {
+                cut.went
+            } else {
+                robot_outcome_of(did).1
+            };
+            (did.what, outcome)
+        })
+        .collect()
 }
-
-#[cfg(test)]
-mod tests;
 
 /// A did as Brain v3's `robot/outcome` names it (`docs/brain-v3-contract.md`):
 /// the act, `say`, `move`, `light` or `task`, and the skill that did it when
@@ -287,6 +308,32 @@ mod outcome_tests {
             at_us: 1,
             outcome,
         }
+    }
+
+    #[test]
+    fn speech_and_a_failed_light_are_kept_as_two_facts() {
+        use pai_msgs::Went;
+        let run = crate::impulses::RunWent {
+            begun: true,
+            spoken: Some(true),
+            undone: vec![pai_msgs::Undone {
+                what: "light".into(),
+                outcome: Went::Failed,
+                why: "not_reached".into(),
+                by: None,
+            }],
+            ..Default::default()
+        };
+        let steps = [
+            did("dance", DidWhat::Spoke, DidOutcome::Done),
+            did("dance", DidWhat::Lit, DidOutcome::Done),
+        ];
+        assert_eq!(run.ended().0, Went::Did);
+        assert_eq!(
+            parts(&steps, &run),
+            [(DidWhat::Spoke, Went::Did), (DidWhat::Lit, Went::Failed)]
+        );
+        assert!(parts(&[], &run).is_empty());
     }
 
     #[test]

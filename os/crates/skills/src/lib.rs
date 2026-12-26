@@ -9390,11 +9390,16 @@ impl Engine {
         self
     }
 
-    /// `skill` did what it is for at `now_ms`, by the wall clock.
-    pub fn did(&mut self, skill: &str, now_ms: u64) -> io::Result<()> {
+    /// Keep the parts together with the run's wall-clock time.
+    pub fn did(
+        &mut self,
+        skill: &str,
+        now_ms: u64,
+        parts: Vec<(pai_msgs::DidWhat, pai_msgs::Went)>,
+    ) -> io::Result<()> {
         let skills = &self.skills;
         let there = |kept: &str| skills.iter().any(|skill| skill.name == kept);
-        self.last_did.did(skill, now_ms, there)
+        self.last_did.did(skill, now_ms, parts, there)
     }
 
     /// `skill`'s brief for the mind (`skills/brief`, contract 0.7): its
@@ -9407,7 +9412,11 @@ impl Engine {
             .and_then(|known| known.brief.as_deref())
     }
 
-    /// When `skill` last did what it is for, by the wall clock, whoever asked for it.
+    pub fn did_parts(&self, skill: &str) -> &[(pai_msgs::DidWhat, pai_msgs::Went)] {
+        self.last_did.parts(skill)
+    }
+
+    /// When `skill` last ran, by the wall clock, whoever asked for it.
     pub fn did_ms(&self, skill: &str) -> Option<u64> {
         self.last_did.at_ms(skill)
     }
