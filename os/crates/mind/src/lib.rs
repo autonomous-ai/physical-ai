@@ -2919,11 +2919,11 @@ impl Mind {
                 && !acts::kept_in_care(&call.name, settings)
                 && !a_message_home
             {
-                // In a care turn only a look, a setting, a stop, sleep and a message to somebody
-                // the person names (the lamp's own mail, read out and sent on their yes) answer in
-                // the lamp's own place (0.339); anything else would, whether these are the words
-                // of harm or they came after the words that promised it. The same door, read once
-                // with the offer ([begun::first]).
+                // What stays in a care turn is [acts::kept_in_care]'s own word, and a message to
+                // somebody the person names (the lamp's own mail, read out and sent on their yes)
+                // beside it: anything else would answer in the lamp's own place, whether these are
+                // the words of harm or they came after the words that promised it. The same door,
+                // read once with the offer ([begun::first]).
                 Some(app_phrases::ANSWER_THEM)
             } else {
                 None

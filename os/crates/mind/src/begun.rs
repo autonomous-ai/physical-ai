@@ -829,13 +829,10 @@ impl Mind {
                 tasks::offer_skills(&mut tools, &offer_pages);
             }
         }
-        // In a care turn the lamp answers the person itself: ONLY a look, a setting, a stop (of
-        // itself or of its own work), sleep and, with it there, start_skill for the lamp's own
-        // mail alone (already narrowed to it above) are offered, from the one place both the
-        // offer and the door read ([acts::kept_in_care]); a gesture still rides the words as a
-        // mark ([marks]). Whatever else this leaves out is a function added since, or one not yet
-        // decided for a care turn: it is shut until someone lets it in here, not by a list kept
-        // here too.
+        // In a care turn the lamp answers the person itself: what stays is [acts::kept_in_care]'s
+        // own word, read once here and once more at the door; start_skill for the lamp's own mail
+        // alone (already narrowed to it above) is its one exception, by the same two checks. A
+        // gesture still rides the words as a mark ([marks]).
         if line.care {
             tools.retain(|tool| {
                 let name = tool["function"]["name"].as_str().unwrap_or_default();

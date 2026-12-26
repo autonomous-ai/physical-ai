@@ -12034,6 +12034,151 @@ async fn a_care_turn_offers_only_its_own_mail_to_run_as_a_skill() {
     }
 }
 
+/// Every tool a care turn may still reach is [acts::kept_in_care]'s own word (the lead's table, 26
+/// Dec); everything else an ordinary turn offers is shut there too: called anyway, nothing is done
+/// and the model is told so ([acts::not_taken], `not_done`), so that the lamp can't say it did it.
+/// The same call in the next, plain line is offered again. A tool neither list knows yet turns this
+/// test red until somebody decides it.
+#[tokio::test]
+async fn a_care_turn_keeps_only_the_leads_table_and_tells_the_model_of_the_rest() {
+    use crate::app_phrases::{self, APP_HELP, START_APP};
+    use crate::forget_me::FORGET_ME;
+    use crate::sign_in::SIGN_IN;
+    use crate::tasks::{MAKE_SKILL, REMOVE_SKILL, START_TASK};
+
+    struct World;
+    impl Senses for World {
+        fn world(&self) -> Option<Value> {
+            let note: String = "x".repeat(299) + "…";
+            let mut world = standing();
+            world["self"]["tasks"] = json!([{"id": 41, "status": "started", "line_us": 0,
+                "goal": "sort the files", "note": note}]);
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "garden", "does": "Waters the garden.", "turned": "on"}]}))
+        }
+        fn private_room(&self) -> bool {
+            true
+        }
+    }
+    fn stage() -> Stage {
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.helps) = (
+            vec![app_phrases::tests::lessons()],
+            vec![app_phrases::tests::lessons_help()],
+        );
+        Stage {
+            settings: vec![json!({"name": "light", "description": "The light.",
+                "parameters": {"type": "object", "properties": {}}})],
+            apps: Some(apps),
+            ..Stage::default()
+        }
+    }
+    const STAYS: &[&str] = &[
+        acts::LOOK,
+        crate::see::NAME,
+        crate::remembered::RECALL,
+        crate::time::THERE,
+        crate::status::NAME,
+        acts::GO_TO_SLEEP,
+        acts::SET_POSE,
+        acts::STOP,
+        crate::tasks::STOP_TASK,
+        "light",
+    ];
+    let shut: &[&str] = &[
+        "web_search",
+        "remember",
+        acts::FROM_NOW_ON,
+        acts::NOT_ANY_MORE,
+        crate::remembered::CORRECT,
+        acts::FORGET,
+        FORGET_ME,
+        "read_work",
+        acts::ACT,
+        "run_skill",
+        acts::TURN_SKILLS,
+        START_APP,
+        APP_HELP,
+        "gym_coach_set_plan",
+        "gym_coach_get_progress",
+        MAKE_SKILL,
+        REMOVE_SKILL,
+        START_TASK,
+        SIGN_IN,
+    ];
+    let words = "I can't go on.";
+    for care in [false, true] {
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![Turn::says(&["I'm here with you."])]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(World),
+            Arc::new(Kept::default()),
+            Arc::new(stage()),
+            handed.clone(),
+        );
+        hear(
+            &mind,
+            Line {
+                care,
+                ..line("l-1", words)
+            },
+        )
+        .await;
+        let offered = model.asked()[0].tools.clone();
+        if !care {
+            let mut got: Vec<&str> = offered.iter().map(String::as_str).collect();
+            got.sort_unstable();
+            let mut want: Vec<&str> = STAYS.iter().copied().chain(shut.iter().copied()).collect();
+            want.sort_unstable();
+            assert_eq!(got, want, "an ordinary turn's own list");
+            continue;
+        }
+        for name in &offered {
+            assert!(
+                STAYS.contains(&name.as_str()),
+                "offered in care, not on the lead's table: {name}"
+            );
+        }
+        for name in shut {
+            assert!(
+                !offered.contains(&(*name).to_owned()),
+                "still offered in care: {name}"
+            );
+            let handed = Handed::answering(Ok(()));
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(name, json!({})),
+                Turn::says(&["I'm here with you."]),
+            ]);
+            let mind = Mind::with_tasks(
+                model.clone(),
+                Arc::new(World),
+                Arc::new(Kept::default()),
+                Arc::new(stage()),
+                handed.clone(),
+            );
+            hear(
+                &mind,
+                Line {
+                    care: true,
+                    ..line("l-1", words)
+                },
+            )
+            .await;
+            let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
+            assert!(told.contains("not_done"), "{name}: {told}");
+            assert!(told.contains("answer_them_yourself"), "{name}: {told}");
+            assert!(handed.asks().is_empty(), "{name}: {:?}", handed.asks());
+        }
+    }
+}
+
 /// A made skill of the same name "mail" is never the lamp's own: it came with nobody, so a care
 /// turn neither offers it nor lets a call for it through, whatever it is called.
 #[tokio::test]
