@@ -309,7 +309,7 @@ gives way to a newer line, and what came of it is told as any answer is. The lin
 now, and whether whoever asked is there. After a missed start it waits for the person. The talk gets the original
 request and how long ago it was due. It knows when a restart leaves the outcome uncertain. It can still check a
 train before the person leaves or ask them about a change meant for last night. A turn with no action or answer
-leaves the person owed an account of the unfinished job. A stop ends it. A silent action counts, and a lookup
+leaves the person owed an account of the unfinished job. An explicit `[quiet]` completes a conditional job silently. A stop ends it. A silent action counts, and a lookup
 still waits for its result to be told before the lamp lets the schedule know.
 
 **A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the

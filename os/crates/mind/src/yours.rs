@@ -396,9 +396,9 @@ impl Mind {
             let began_us = line.start_us;
             // None: answered with a newer line of theirs, or ended by their stop.
             let heard = mind.hear_aloud(line).await;
-            let nothing = heard
-                .as_ref()
-                .is_none_or(|heard| !heard.decision.said && heard.decision.acts.is_empty());
+            let nothing = heard.as_ref().is_none_or(|heard| {
+                !heard.chose_quiet && !heard.decision.said && heard.decision.acts.is_empty()
+            });
             let end = heard
                 .as_ref()
                 .and_then(|heard| heard.decision.quiet.as_deref());
