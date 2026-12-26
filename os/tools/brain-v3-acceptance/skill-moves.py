@@ -4,7 +4,7 @@
     skill-moves.py LAMP_FOLDER PAI_BUS MOVE...
 
 It begins when `tasks/status` says that work is under way, and asks `pai-act` for one move at a time (`act/ask`), each once the one before
-it is over (`robot/outcome`), as the agent of that work (`from: agent`, `task`): `pai-act` knows whose words started it, so a move waits
+it is over (`act/progress`), as the agent of that work (`from: agent`, `task`): `pai-act` knows whose words started it, so a move waits
 its turn as theirs, and a stop after them ends it. It
 ends at the first that is cut or refused, as a stop leaves it. After one the body drops it goes on to the next, as an agent would. It prints
 what became of each: names and times, no words. A MOVE written `act.NAME` is an act of the library. If `NAME.py` is beside the scenes,
@@ -17,6 +17,9 @@ import subprocess
 import sys
 import threading
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from act_ends import end_of  # noqa: E402
 
 OVER_S = 30
 SCENES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "sim", "scenes")
@@ -55,7 +58,7 @@ def main(folder, pai_bus, *moves):
         return tap, values
 
     # The stand-in for `pai-tasks` tells its work on the host's clock.
-    taps = [follow("tasks/status", asks), follow("robot/outcome", topics)]
+    taps = [follow("tasks/status", asks), follow("act/progress", topics)]
     try:
         works, ends = taps[0][1], taps[1][1]
         work = works.get()
@@ -74,7 +77,7 @@ def main(folder, pai_bus, *moves):
                 return print(f"{move}: refused, {answer.get('why') or (answer.get('result') or {}).get('error')}: it ends there", flush=True)
             end = {}
             while end.get("ask") != ask:
-                end = ends.get(timeout=OVER_S)
+                end = end_of(ends.get(timeout=OVER_S)) or {}
             print(f"{move}: {end['outcome']}{', ' + str(end['why']) if end.get('why') else ''}; answered in {(given - asked) * 1000:.0f} ms, "
                   f"over after {time.monotonic() - asked:.1f} s", flush=True)
             if end["outcome"] == "cut":

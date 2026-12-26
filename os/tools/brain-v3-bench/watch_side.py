@@ -5,7 +5,7 @@ as counts and kinds only.
 Run on the lamp by live_watch.py, as root, with this file on stdin:
     sudo -n python3 -I - count PAI_BUS SECONDS
 
-It taps `thought/step` and `robot/outcome` for SECONDS with `pai-bus tap`, follows
+It taps `thought/step`, `act/progress` and, for an older build, `robot/outcome` for SECONDS with `pai-bus tap`, follows
 `pai-thought`'s journal through the same window as it is written (the lamp's journal is capped and can
 turn over in under an hour), and prints one JSON object. Nothing is written on the
 lamp. The record's answers and the actions' `what` stay in memory and are never printed, except the
@@ -13,6 +13,7 @@ body's and the light's closed words (nod, glance, warm, dim...), which are the l
 It reads and changes nothing: no lock is taken, nothing is played.
 """
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -20,7 +21,11 @@ import sys
 import threading
 import time
 
-TOPICS = ("thought/step", "robot/outcome")
+if "ends_beside" not in globals():  # on a lamp it stands in front of this script (`side_code`)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from act_ends import ends_beside
+
+TOPICS = ("thought/step", "robot/outcome", "act/progress")
 STEP = re.compile(r"pai-thought: step (\S+): (\w+), (\d+) actions, (\d+) ms")
 REFUSED = re.compile(r"pai-thought: step \S+: refused: ")
 FAILED = re.compile(r"pai-thought: step \S+: failed: ")
@@ -190,7 +195,9 @@ def main(argv):
     jproc.terminate()
     jproc.wait()
     jreader.join(timeout=5)
-    out = count(got["thought/step"], got["robot/outcome"], journal, seconds)
+    both = [("robot/outcome", *one) for one in got["robot/outcome"]] + [("act/progress", *one) for one in got["act/progress"]]
+    ends = got["robot/outcome"] + [(both[place][1], end) for place, end in ends_beside([(topic, payload) for topic, _, payload in both])]
+    out = count(got["thought/step"], ends, journal, seconds)
     out["start_unix"] = start
     print(json.dumps(out))
     return 0
