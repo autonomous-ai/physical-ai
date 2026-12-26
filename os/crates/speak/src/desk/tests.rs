@@ -16,6 +16,7 @@ fn ask(id: &str) -> Ask {
         by_us: 5 * S,
         waits: false,
         own: false,
+        answers_nobody: false,
         line: None,
         voice: None,
         gives_way: false,
@@ -699,6 +700,43 @@ fn an_older_line_settled_later_takes_no_newer_ones_place() {
     room.desk.talks(of_line("l-3", TurnState::Speaking, None));
     room.desk.judged(&settled("l-3", 3 * S));
     assert_eq!(room.desk.answers(), Some(("l-3", true)));
+}
+
+/// What is due or was looked up, asked while somebody speaks, in each order it can come beside their verdict (Arena on
+/// #12992): for nobody, it is said at once; for the lamp, their answer is heard first, and this isn't heard before it.
+#[test]
+fn what_is_owed_never_goes_before_an_answer_whichever_comes_first() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        cause: Some("due-1".to_owned()),
+        ..answer(id)
+    };
+    for (first, for_it) in [(true, true), (true, false), (false, true), (false, false)] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        if first {
+            room.desk.ask(due("d"), line("t-d")).unwrap();
+        }
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-1", for_it));
+        if !first {
+            let taken = room.desk.ask(due("d"), line("t-d"));
+            let no = Err(VoiceNow::ANSWER_FIRST);
+            assert_eq!(taken, if for_it { no } else { Ok(()) });
+        }
+        if for_it {
+            room.desk.ask(answer("a"), line("t-a")).unwrap();
+            let told = room.steps(160);
+            let told: Vec<_> = told.iter().filter(|told| told.starts_with("a:")).collect();
+            assert_eq!(told, ["a: begun", "a: Did - - 8"], "{first}");
+            // Their answer is over: it is asked again, and taken.
+            room.desk.ask(due("d-2"), line("t-d2")).unwrap();
+            assert_eq!(room.steps(160).last().unwrap(), "d-2: Did - - 8");
+        } else {
+            assert_eq!(room.steps(160), ["d: begun", "d: Did - - 8"]);
+        }
+    }
 }
 
 /// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its

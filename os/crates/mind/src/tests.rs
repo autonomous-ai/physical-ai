@@ -8547,6 +8547,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     assert_eq!((&piece.talk[..], piece.n), ("d-1.ab-2-s1", 1));
     assert_eq!(piece.ended, Some(pai_msgs::AnswerEnd::Whole));
     assert!(due.body.get("answers_line").is_none());
+    assert_eq!(due.body["answers"], false, "the voice says answers first");
     let start_before = due.body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US);
     let due = voice.accept(due).unwrap();

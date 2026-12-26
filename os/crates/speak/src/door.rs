@@ -188,8 +188,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         }
     });
     // The mind says which of its lines answer nobody; one a person asked to be told of is at their rank.
-    let own =
-        body.get("answers").and_then(Value::as_bool) == Some(false) && whose != ActFor::Person;
+    let answers_nobody = body.get("answers").and_then(Value::as_bool) == Some(false);
+    let own = answers_nobody && whose != ActFor::Person;
     let ask = Ask {
         id: call.to_owned(),
         cause,
@@ -199,6 +199,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         by_us,
         waits: waits && !gives_way,
         own,
+        answers_nobody,
         voice,
         line,
         gives_way,
@@ -281,6 +282,19 @@ mod tests {
             (body["answers"], body["claim"]) = (answers, claim(rank));
             assert_eq!(first(&body, "pai-act.service").unwrap().own, own, "{body}");
         }
+    }
+
+    /// What is due comes as the mind sends it: a talk of one piece, at a person's rank, that answers nobody.
+    #[test]
+    fn what_is_due_answers_nobody() {
+        let mut due = json!({"talk": "d-1-s1", "n": 1, "text": "Your tea is ready.", "ended": "whole",
+            "answers": false, "start_before_us": 9 * S, "cause": "due-1", "claim": claim("person")});
+        let ask = first(&due, "pai-mind.service").unwrap();
+        assert!(ask.answers_nobody && !ask.own);
+        due["answers"] = json!(true);
+        due["answers_line"] = json!("l-1");
+        let ask = first(&due, "pai-mind.service").unwrap();
+        assert!(!ask.answers_nobody);
     }
 
     #[test]
