@@ -3,7 +3,10 @@
 //! [`OFF_LINE`] when it turns off. It asks `pai-act`, as every part does
 //! that has something to say ([`ActSays`], contract 0.325).
 //!
-//! - The on line is said when the opt-in goes from off to on: a kept yes
+//! - A spoken change gets one answer, from the talker. The gate waits for the reply
+//!   to the same line as the successful setting. Neither the setting alone nor some
+//!   other speech counts. An app change has no talker and keeps its own disclosure.
+//! - The app's on line is said when the opt-in goes from off to on: a kept yes
 //!   this part takes ([`crate::opt_in::OptIn::on`]) that was not said back.
 //! - The off line is said when it goes from on to off: the last thing said
 //!   back was the on line, and the opt-in is now off. That includes a
@@ -52,6 +55,7 @@
 use crate::opt_in::{Said, Store};
 use pai_ipc::speak::{self, Line, Look, Says};
 use pai_msgs::consent::Kept;
+use pai_msgs::{ActProgress, ActSort, ActStatus, LineBy, LineSource, SaidLine};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -148,6 +152,10 @@ pub enum Step {
 /// The said-back's state across steps.
 #[derive(Clone, Debug, Default)]
 pub struct SaidBack {
+    /// The heard line that changed the desk setting, awaiting its spoken reply.
+    answer_to: Option<String>,
+    /// The matching reply played. The consent update can arrive on either side of it.
+    answered: bool,
     /// What an ask out is saying.
     asking: Option<Said>,
     /// What was said back in this run, kept or not.
@@ -179,6 +187,27 @@ impl SaidBack {
         Self { more, ..self }
     }
 
+    /// A successful setting carries the person's hearing/line id as its cause.
+    pub fn setting(&mut self, act: ActProgress) {
+        if act.kind == ActSort::Setting && act.what == "set_setting.watching_desk" {
+            self.answer_to = act.cause.filter(|_| act.status == ActStatus::Done);
+            self.answered = false;
+        }
+    }
+
+    /// voice/line names the line answered, even when somebody cut the answer short.
+    /// A reply that never played has no such event. No words need to be inspected or kept.
+    pub fn reply(&mut self, line: &SaidLine) {
+        if line.by == LineBy::Lamp
+            && line.source == LineSource::Reply
+            && self.answer_to.is_some()
+            && line.answers == self.answer_to
+        {
+            self.answer_to = None;
+            self.answered = true;
+        }
+    }
+
     /// One step at `now_us`: `opted_in` as the gate takes it, `kept` as the
     /// store read it.
     pub fn step(
@@ -203,11 +232,7 @@ impl SaidBack {
                     self.asking = None;
                     self.withdrawn = false;
                     self.retry = None;
-                    self.said_here = Some(asked);
-                    Step::Said(
-                        asked,
-                        store.set_said(asked).map_err(|error| error.to_string()),
-                    )
+                    self.begun(asked, store)
                 }
                 Some(Heard::NotBegun(why)) => {
                     self.asking = None;
@@ -217,6 +242,13 @@ impl SaidBack {
                     Step::NotSaid(asked, why)
                 }
             };
+        }
+        if self.answered && opted_in && voice_yes(kept) {
+            self.answered = false;
+            let said = Said::on_for(kept, self.posture, self.more);
+            if self.last(store) != Some(said) {
+                return self.begun(said, store);
+            }
         }
         let Some(owed) = owed else {
             return Step::Idle;
@@ -232,6 +264,14 @@ impl SaidBack {
         Step::Asked(owed)
     }
 
+    fn begun(&mut self, said: Said, store: &impl Store) -> Step {
+        self.said_here = Some(said);
+        Step::Said(
+            said,
+            store.set_said(said).map_err(|error| error.to_string()),
+        )
+    }
+
     /// The last line said back: in this run, else as kept.
     fn last(&self, store: &impl Store) -> Option<Said> {
         self.said_here.or_else(|| store.said())
@@ -243,6 +283,9 @@ impl SaidBack {
     /// said.
     fn owed(&self, opted_in: bool, kept: &Kept, store: &impl Store) -> Option<Said> {
         let last = self.last(store);
+        if opted_in && voice_yes(kept) {
+            return None;
+        }
         if opted_in && kept.by_default {
             // The default's on, a yes nobody gave, is said by nobody: no
             // told line under `PAI_NOTICING_BY_DEFAULT` (#7767, the first
@@ -297,6 +340,10 @@ impl SaidBack {
 /// The default's yes (#7767): no file, read as on, nobody's yes.
 fn default_yes(kept: &Kept) -> bool {
     kept.yes && kept.by_default
+}
+
+fn voice_yes(kept: &Kept) -> bool {
+    kept.yes && kept.by.as_deref() == Some(pai_msgs::consent::BY_VOICE)
 }
 
 /// A no kept by the voice (a spoken stop), whose answer already said it.
@@ -800,6 +847,50 @@ mod tests {
         // A person's own yes still hears the on line.
         say(&mut back, true, &yes(11), &store, &mut voice, 5, on(11));
         assert_eq!(voice.asked, [OFF_LINE, ON_LINE]);
+    }
+
+    #[test]
+    fn a_spoken_yes_waits_for_its_own_answer_and_never_interrupts_it() {
+        let kept = Kept {
+            by: Some(pai_msgs::consent::BY_VOICE.into()),
+            ..yes(7)
+        };
+        let store = Memory::default();
+        let mut voice = Voice::default();
+        let mut back = SaidBack::default();
+        let mut setting = ActProgress::started(
+            ("a-1", Some("l-1")),
+            ActSort::Setting,
+            "set_setting.watching_desk".into(),
+            1,
+            0,
+        );
+        let reply = |id: &str| {
+            serde_json::from_value::<SaidLine>(serde_json::json!({
+                "text":"I keep no pictures.", "by":"lamp", "source":"reply", "answers":id
+            }))
+            .unwrap()
+        };
+        assert_eq!(back.step(true, &kept, &store, &mut voice, 0), Step::Idle);
+        setting.status = ActStatus::Failed;
+        back.setting(setting.clone());
+        back.reply(&reply("l-1"));
+        assert_eq!(back.step(true, &kept, &store, &mut voice, 1), Step::Idle);
+        assert!(!back.said_on(&kept, &store));
+        setting.status = ActStatus::Done;
+        back.setting(setting);
+        back.reply(&reply("l-2"));
+        assert_eq!(back.step(true, &kept, &store, &mut voice, 2), Step::Idle);
+        assert!(!back.said_on(&kept, &store));
+        back.reply(&reply("l-1"));
+        assert_eq!(
+            back.step(true, &kept, &store, &mut voice, 3),
+            Step::Said(on(7), Ok(()))
+        );
+        assert!(back.said_on(&kept, &store));
+        assert!(SaidBack::default().said_on(&kept, &store));
+        assert!(!back.said_on(&yes(8), &store));
+        assert!(voice.asked.is_empty());
     }
 
     #[test]
