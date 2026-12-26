@@ -532,7 +532,7 @@ fn main() -> io::Result<()> {
     // The models: each request has the next answer, so no two are alike, and every ask with no name is for the lamp.
     let token = pai_model_standin::fresh_token()?;
     let here = SocketAddr::from(([127, 0, 0, 1], 0));
-    let turns: Vec<Value> = (1..=asks.len() * 3)
+    let turns: Vec<Value> = (1..=asks.len() * 9)
         .map(|n| json!({"first_ms": 400, "every_ms": 30, "say": format!("This is answer {n}. It has a second sentence. A third one comes after that. Then it says one more, and is over.")}))
         .collect();
     let script = |value: Value| Script::parse(&value.to_string()).map_err(io::Error::other);
