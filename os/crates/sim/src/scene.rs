@@ -1266,6 +1266,15 @@ pub fn play_with(
         .or(events.last())
         .map_or(Duration::ZERO, |event| event.at);
     let mut person = Person::default();
+    // In the hosted recognition fixture use the product tracker, including
+    // its reuse of ids after brief gaps. The print alone distinguishes people.
+    let mut setup_ids =
+        std::env::var_os("SETUP_TEST_TRACKS").map(|_| pai_eyes::bus_out::Ids::default());
+    // Reviewer 4: one person sits behind the speaker. At most one
+    // is visible, but the speaker is closer. The two boxes overlap.
+    let leaning = std::env::var("SETUP_LEAN")
+        .ok()
+        .map(|offset| offset.parse::<f32>().unwrap());
     let mut played = Played {
         length,
         ..Played::default()
@@ -1503,6 +1512,13 @@ pub fn play_with(
         // As wide as a real face so tall, and cut where the picture ends, as the eyes' box is. They
         // hardly find one more than half outside.
         let middle = 0.5 + side;
+        let (tall, middle) = match leaning {
+            Some(offset) if person.face == 1 => {
+                (tall, middle + offset * tall * pai_msgs::FACE_WIDE_BY_TALL)
+            }
+            Some(_) => (tall * 0.65, middle),
+            None => (tall, middle),
+        };
         let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
         let talking = person.talking_until_us.is_some_and(|until| now_us < until);
         let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
@@ -1587,6 +1603,16 @@ pub fn play_with(
         }
         // The place is where the face is as this is said, a picture taken now, or as the body last read its joints.
         let age_ms = posed_ms.map_or(0, |at| wall_ms().saturating_sub(at));
+        if let Some(ids) = &mut setup_ids {
+            let boxes: Vec<_> = faces
+                .iter()
+                .map(|f| [f.xmin, f.ymin, f.xmax, f.ymax])
+                .collect();
+            for (face, number) in faces.iter_mut().zip(ids.of(&boxes, now_us)) {
+                face.id = format!("f{number}");
+                face.follows = ids.followed(number).map(|old| format!("f{old}"));
+            }
+        }
         let seen = FacesAged {
             faces: Faces { faces },
             age_ms: Some(u32::try_from(age_ms).unwrap_or(u32::MAX)),
