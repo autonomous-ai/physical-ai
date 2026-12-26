@@ -1120,6 +1120,38 @@ async fn no_client_publishes_on_the_controls_own_topic() {
     assert!(heard > 0, "the controls themselves are heard");
 }
 
+/// Programs do not publish the gate's topics: they are told so, and the word
+/// kept there stays the gate's.
+#[tokio::test]
+async fn no_client_publishes_on_the_gates_own_topics() {
+    use pai_msgs::{GateHold, GateSenses, VoiceMute};
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    let mut gate = lamp
+        .bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    let shut = json!({"open": false, "why": "slide"});
+    gate.publish_json(pai_bus::monotonic_us(), &shut).unwrap();
+    for (id, topic) in [
+        (1, GateSenses::TOPIC),
+        (2, VoiceMute::GATE_TOPIC),
+        (3, GateHold::TOPIC),
+    ] {
+        client.send(advertise(id, topic, Some("latest"))).await;
+        let refused = format!("{topic} is the gate's own topic: no client publishes on it");
+        assert_eq!(status(&mut client).await, refused);
+    }
+    for id in 1..=3 {
+        client.publish(id, json!({"open": true})).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let kept = |topic| lamp.bus.latest(topic).unwrap();
+    assert_eq!(kept(GateSenses::TOPIC).unwrap().json().unwrap(), shut);
+    assert!(kept(VoiceMute::GATE_TOPIC).is_none());
+    assert!(kept(GateHold::TOPIC).is_none());
+}
+
 /// What the lamp feels stays on the lamp though its state leaves it (#1671,
 /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`): a client subscribed to
 /// `expression/state` gets the kept value and a new one with every other field,

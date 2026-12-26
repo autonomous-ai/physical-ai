@@ -571,6 +571,21 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
+        // The gate's alone: a reader of the kept word would take a client's as the gate's.
+        if [
+            pai_msgs::GateSenses::TOPIC,
+            pai_msgs::VoiceMute::GATE_TOPIC,
+            pai_msgs::GateHold::TOPIC,
+        ]
+        .contains(&channel.topic.as_str())
+        {
+            let why = format!(
+                "{} is the gate's own topic: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
         // What stays on the lamp is told by the lamp's own parts alone: one
         // a client wrote would be taken as theirs (the voice's "why did you
         // do that?" reads what the lamp did).
