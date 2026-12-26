@@ -1694,6 +1694,10 @@ impl Stream {
             text.push('\n');
         }
         text.push_str(&view.now.words(now_us));
+        text.push_str(pai_mind::owed::waiting_turn(
+            &view.world,
+            view.works.as_ref(),
+        ));
         text.push_str(&self.under_way(view, now_us));
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);

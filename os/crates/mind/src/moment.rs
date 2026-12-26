@@ -652,7 +652,7 @@ impl Mind {
             Some((found, care, again)) => (Some(found), care, again),
             None => (None, false, None),
         };
-        let owed = self.owed_wording(&talk.id).or(found);
+        let owed = self.owed_wording(&talk.id).await.or(found);
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -692,9 +692,14 @@ impl Mind {
             ..Taken::default()
         };
         // What was looked up, stopped or forgotten since, or with nobody there: told to nobody.
-        if gone {
+        if gone || matches!(owed, Some(Owed::Absent)) {
+            let why = if gone {
+                quiet::UNSAID
+            } else {
+                quiet::SUPERSEDED
+            };
             return self
-                .quiet(&mut reply, nothing, decide(false, Some(quiet::UNSAID)))
+                .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
         // Said once by its id, and a line the talker heard as it was settled was answered there: the
