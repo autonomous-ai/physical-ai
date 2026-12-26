@@ -20784,7 +20784,7 @@ fn eyes_shut_is_told_once_in_words_instead_of_an_old_light_reading() {
     for (why, cause) in [
         (
             "desk",
-            "You stopped watching their desk 2 min ago at their request.",
+            "You have no picture now: you stopped watching 2 min ago, at their request, and only their word begins it again, not you.",
         ),
         (
             "slide",
@@ -20794,11 +20794,15 @@ fn eyes_shut_is_told_once_in_words_instead_of_an_old_light_reading() {
     ] {
         let world = json!({
             "at_ms": 121_000,
-            "signals":{"eyes_shut":{"why":why, "since_us":1_000_000}},
+            "signals":{"camera":why=="desk","eyes_shut":{"why":why, "since_us":1_000_000}},
             "seen":{"light":{"dark":true}}
         });
         let text = prompt(&library::todays(), Some(&world), None, &[]);
         assert_eq!(text.matches(cause).count(), 1);
+        assert_eq!(
+            text.contains("your voice takes that one picture"),
+            why == "desk"
+        );
         assert!(!text.contains("Before your eyes"));
         assert!(!text.contains("eyes_shut"));
     }

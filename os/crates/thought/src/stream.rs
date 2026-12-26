@@ -2463,7 +2463,7 @@ impl Stream {
             text.push_str(one);
             text.push('\n');
         }
-        text.push_str(&view.now.words(now_us));
+        text.push_str(&view.now.words_with_gate(now_us, !view.closed));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
         if let Some(talk) = &view.talk {
@@ -2486,13 +2486,9 @@ impl Stream {
             ));
         }
         text.push_str(&view.timers);
-        // The talk has its own one-picture tool. The stream has no way to take
-        // that picture or to grant itself permission by turning its head.
-        if let Some(shut) = view.now.eyes_shut {
-            if shut.why == pai_msgs::EyesShutBy::Desk && !view.closed {
-                text.push_str("Your eyes are shut. You can't open them yourself. Only their word to watch again does. When they ask about something to be seen, your voice takes that one picture and answers.\n");
-            }
-        } else if let Some(eyes) = self.eyes(now_us) {
+        if view.now.eyes_shut.is_none()
+            && let Some(eyes) = self.eyes(now_us)
+        {
             text.push_str(&eyes);
             text.push('\n');
         }
@@ -2703,7 +2699,7 @@ impl Stream {
             text.push('\n');
         }
         text.push_str(&what_a_skill_needs(view));
-        text.push_str(&view.now.words(now_us));
+        text.push_str(&view.now.words_with_gate(now_us, !view.closed));
         text.push_str(&of_the_desk(view, now_us, true));
         text.push_str(&as_they_sit(view, now_us));
         text.push_str(&self.under_way(view, now_us));
