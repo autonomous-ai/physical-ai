@@ -11,7 +11,6 @@
 //! - **Their face and their name stay** (the PM, #12964): the face is `forget_face`'s, for whoever
 //!   wants it gone too.
 use crate::acts::{Actors, MEMORY_FORGET, SCHEDULE_CALL, Service};
-use crate::asked_first::{Asked, ago};
 use serde_json::{Value, json};
 
 pub const FORGET_ME: &str = "forget_everything";
@@ -31,25 +30,15 @@ pub fn tool() -> Value {
         "description": "Forget everything you know about the person who asks, for good: only when they \
             ask for all of it (\"forget everything about me\", \"delete all you know of me\"). For one \
             thing there is forget, and for their face alone forget_face. Call it at once when they ask: \
-            nothing goes yet, you are told what would, and you ask them. Once they have said yes to \
-            that, call it with `yes`.",
-        "parameters": {"type": "object", "properties": {
-            "yes": {"type": "boolean",
-                "description": "true only when what they say now is a yes to your question. Leave it out \
-                                otherwise."}}},
+            nothing goes yet, you are told what would, and you ask them. Once they say yes to that, \
+            it is done for you.",
+        "parameters": {"type": "object", "properties": {}},
     }})
 }
 
-/// Beside the next line, once they were asked.
-pub fn note(asked: &Asked, now_us: u64) -> String {
-    let ago = ago(asked, now_us);
-    format!(
-        "(For you to know, not to answer: {ago} you asked whether to forget everything about them. \
-         {STAYS} would stay. If this is their yes, call {FORGET_ME} with yes, before you say anything. \
-         If they ask something about it, call it without yes: you are told again what goes and what \
-         stays, to answer them and ask again. Nothing is forgotten before a clear yes.)"
-    )
-}
+/// What the talk is told besides, while the question is open ([`crate::asked_first::note`]).
+pub const MORE: &str = " To tell them again what goes and what stays (their face and their name), call \
+                        forget_everything.";
 
 /// What the model is told when they haven't said yes: what would go, and to ask.
 pub fn ask_first() -> Value {

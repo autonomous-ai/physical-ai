@@ -133,6 +133,8 @@ struct Begun {
     whose: Whose,
     first: First,
     pieces: mpsc::Receiver<Piece>,
+    /// Whether the line is their yes, asked beside it while a question waits for one.
+    reply: Option<mpsc::Receiver<Piece>>,
 }
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
@@ -194,6 +196,9 @@ impl Mind {
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let pieces = self.model.ask(first.ask.clone());
+        let theirs = left.first.as_ref();
+        let theirs = theirs.filter(|asked| asked.is_for(first.person.as_deref()));
+        let reply = theirs.map(|asked| self.whether_yes(asked, &line));
         Begun {
             line,
             at,
@@ -204,6 +209,7 @@ impl Mind {
             whose,
             first,
             pieces,
+            reply,
         }
     }
 
@@ -228,12 +234,16 @@ impl Mind {
     }
 
     /// The first ask of the model for `line`, and its pieces when it was begun beside the question
-    /// and nothing it was told has changed since.
+    /// and nothing it was told has changed since; so too whether the line is their yes.
     pub(crate) async fn first_of(
         &self,
         line: &Line,
         answer: &mut Answer,
-    ) -> (First, Option<mpsc::Receiver<Piece>>) {
+    ) -> (
+        First,
+        Option<mpsc::Receiver<Piece>>,
+        Option<mpsc::Receiver<Piece>>,
+    ) {
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
                 let done = (&mut begun.task).await;
@@ -245,7 +255,7 @@ impl Mind {
             let read = self.read_for(line).await;
             let left = self.take_left(line, answer);
             let care = self.care_for(line);
-            return (self.first(line, read, &left, &care), None);
+            return (self.first(line, read, &left, &care), None, None);
         };
         // Read again before what is left is taken: a forget read with them empties it.
         // The eyes may have known who it is only since: a pause can last.
@@ -269,14 +279,14 @@ impl Mind {
         if let Some(why) = changed {
             thrown_away(&line.line, why);
             let read = self.read_for(line).await;
-            return (self.first(line, read, &left, &care), None);
+            return (self.first(line, read, &left, &care), None, None);
         }
         eprintln!(
             "pai-mind: line {}: its talk was begun beside the question, {} ms ago",
             line.line,
             begun.at.elapsed().as_millis()
         );
-        (begun.first, Some(begun.pieces))
+        (begun.first, Some(begun.pieces), begun.reply)
     }
 
     /// All the talker reads before it asks its model about `line`.
@@ -353,13 +363,11 @@ impl Mind {
         let first = self.was_asked_first(line);
         answer.was_asked.clone_from(&first);
         // Words that didn't come may be the answer to that: they can be said again.
-        if !line.is_note() && line.worded() {
-            if let Ok(mut asked) = self.which.lock() {
-                *asked = None;
-            }
-            if let Ok(mut asked) = self.asked_first.lock() {
-                *asked = None;
-            }
+        if !line.is_note()
+            && line.worded()
+            && let Ok(mut asked) = self.which.lock()
+        {
+            *asked = None;
         }
         Left {
             which,
@@ -405,14 +413,26 @@ impl Mind {
     /// What somebody was asked for their yes to before `line`, as [`Self::asked_which`]: none when
     /// nobody heard the question, or the lamp said something else since.
     fn was_asked_first(&self, line: &Line) -> Option<crate::asked_first::Asked> {
-        if line.is_note() {
+        // Words that didn't come may be the answer: they can be said again.
+        if line.is_note() || !line.worded() {
             return None;
         }
         let asked = self.asked_first.lock().ok()?.clone()?;
         let stands = asked.at_us > self.senses.forgot_us()
             && !self.held.nobody_heard(&asked.line)
-            && !asked.spoken_past(&self.senses.own_lines(), clock::now_us());
+            && asked.stands(&self.senses.own_lines(), clock::now_us());
         stands.then_some(asked)
+    }
+
+    /// Asks the model what `line` is to what somebody was `asked`.
+    pub(crate) fn whether_yes(
+        &self,
+        asked: &crate::asked_first::Asked,
+        line: &Line,
+    ) -> mpsc::Receiver<Piece> {
+        let (own, words) = (self.senses.own_lines(), line.all_words());
+        let judge = crate::asked_first::to_judge(asked, &own, &words, clock::now_us());
+        self.model.ask(judge)
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by

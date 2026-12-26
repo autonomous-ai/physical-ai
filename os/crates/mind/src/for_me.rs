@@ -376,7 +376,13 @@ pub async fn finished(
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
 pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
-    let mut pieces = model.ask(ask);
+    first_word_of(model.ask(ask)).await
+}
+
+/// The same, of an ask already with the model.
+pub(crate) async fn first_word_of(
+    mut pieces: tokio::sync::mpsc::Receiver<Piece>,
+) -> Result<String, NoAnswer> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {

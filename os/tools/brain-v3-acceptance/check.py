@@ -6035,8 +6035,8 @@ def scene_seam_forget(messages, report, args, requests):
 
 
 def scene_forget_everything(messages, report, args, requests):
-    """Contract 0.297: everything about somebody it knows goes with their yes to its question, and not before. The first asking is
-    followed by another line, so the yes after that does nothing; the second is answered at once. The words are never printed."""
+    """Contract 0.297: everything about somebody it knows goes with their yes to its question, and not before. After the first
+    the lamp said the time, so the yes after that is none to it; the second is answered at once. The words are never printed."""
     word, person = "picnic", "p-24d4b96f58da6d4a"
     lines = {}
     for name, words in (("told", "is on friday"), ("asked", "everything about me"), ("late-yes", "yes to that"),
@@ -6091,8 +6091,12 @@ def scene_unplug_asks(messages, report, args, requests):
     early = [m for m in folds if m.at_us < lines["yes"].at_us]
     report.check(not early, "nothing-moves-before-the-yes", f"{len(early)} ask(s) to fold before it")
     report.check(len(asked) == 1, "folds-with-the-yes", f"asked to fold {len(asked)} time(s)")
-    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("you asked:")]
-    report.check(len(judged) == 1 and "yes, please" in judged[0], "the-yes-judged-by-itself", f"{len(judged)} line(s) judged")
+    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
+    right = len(judged) >= 2 and "the kettle" in judged[0] and "yes, please" in judged[-1]
+    report.check(right, "judged-by-itself", f"{len(judged)} line(s) judged, only while a question was open")
+    called = [r for r in requests for m in r.get("body", r)["messages"] if m.get("role") == "assistant" and "prepare_to_unplug" in str(m.get("tool_calls"))
+              and "yes, please" in str(r).lower()]
+    report.check(bool(called), "told-what-came-of-it", f"{len(called)} ask(s) of the talk have the fold the yes began")
 
 
 def scene_memory_put_right(messages, report, args, requests):
