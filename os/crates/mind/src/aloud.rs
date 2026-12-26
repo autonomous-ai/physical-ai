@@ -1729,8 +1729,13 @@ impl Left {
         self.went_out
             .truncate(self.went_out.len().saturating_sub(next.len()));
         self.before += cut;
+        // The feeling that holds there is told again before the rest, for the voice begins anew. Its move was made.
+        let feelings = (marks.iter()).filter(|(mark, _)| mark.holds && mark.at <= cut);
+        let holds = feelings.last().map(|(mark, _)| mark.clone());
+        let holds = holds.filter(|mark| mark.at < at && mark.voice.is_some());
         let still = marks.into_iter().filter(|(mark, _)| mark.at >= at);
-        self.marks = still
+        self.marks = (holds.into_iter().map(|mark| (mark, None)))
+            .chain(still)
             .map(|(mut mark, request)| {
                 mark.at = mark.at.saturating_sub(cut);
                 (mark, request)

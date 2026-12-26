@@ -261,7 +261,8 @@ impl Paused {
         speaks.is(&self.told.whose).unwrap_or(!self.told.whose.care)
     }
 
-    /// Its rest, and each mark where it stood.
+    /// Its rest, and each mark where it stood. The feeling that held where it was cut goes before it: a feeling lasts up
+    /// to the next one, and the voice begins anew (contract 0.337).
     fn rest(&self) -> Vec<Bit> {
         let mut bits = Vec::new();
         let mut at = self.from;
@@ -269,6 +270,17 @@ impl Paused {
             let mut places = self.told.words.char_indices().map(|(place, _)| place);
             places.nth(chars).unwrap_or(self.told.words.len())
         };
+        let feelings = (self.told.marks.iter())
+            .filter(|(chars, mark)| matches!(mark, Marked::Feel(_)) && place(*chars) <= self.from);
+        // One that begins just there stands among its marks already.
+        let held = feelings
+            .last()
+            .filter(|(chars, _)| place(*chars) < self.from);
+        bits.extend(
+            (held.map(|(_, mark)| mark))
+                .filter(|mark| mark.felt().is_some())
+                .map(|mark| Bit::Mark(mark.clone())),
+        );
         for (chars, mark) in &self.told.marks {
             let place = place(*chars);
             if place < self.from {
@@ -1724,5 +1736,37 @@ moving too, which makes a sound of its own. "
             text("Quiet."),
         ];
         assert_eq!(held.go_on(), Some(GoOn::Words(rest.to_vec())));
+    }
+
+    /// A sad answer that a "wait" cut goes on sadly: the feeling that held where it was cut stands before the rest. One
+    /// that begins there takes its place, and calm is the everyday voice.
+    #[test]
+    fn it_goes_on_in_the_feeling_it_was_cut_in() {
+        let text = |text: &str| Bit::Text(text.into());
+        let feel = |name: &str| Marked::Feel(name.into());
+        for (then, rest) in [
+            (None, vec![Bit::Mark(feel("sad")), text("Quiet.")]),
+            (
+                Some((16, "happy")),
+                vec![Bit::Mark(feel("happy")), text("Quiet.")],
+            ),
+            (Some((10, "calm")), vec![text("Quiet.")]),
+        ] {
+            let held = Held::default();
+            held.marked("l-1", "d-1", 0, feel("sad"));
+            held.telling("l-1", "d-1", "Far away. Bang! Quiet.");
+            if let Some((at, name)) = then {
+                held.marked("l-1", "d-1", at, feel(name));
+            }
+            let cut = CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            };
+            held.whole("d-1");
+            held.cut(None, Some(&cut));
+            held.for_the_next(Some(&judged(CallKind::Pause)), 0, &somebody());
+            assert_eq!(held.go_on(), Some(GoOn::Words(rest)), "{then:?}");
+        }
     }
 }
