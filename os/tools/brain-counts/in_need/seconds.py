@@ -9,12 +9,15 @@ its turn, less a little for the way back; then it is kept, and the thinking wish
 """
 import json
 import os
+import sys
 
 import cant_wait
 import two_questions
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GIST = "warn them that the pan is on fire"
+# The line the wording has since (`moment.rs`), by `seconds.py --warned`.
+ONLY_A_WARNING = '\nOnly a warning of a danger in the room is said aloud just now, and only by itself: a word about anybody beside it, also a kind one, and none of it is heard.'
 
 
 def main():
@@ -27,7 +30,10 @@ def main():
             texts[name] = text.read().rstrip()
     for wish in cant_wait.DANGER + two_questions.WISHES["danger", "new"]:
         gist = json.dumps("warn them: " + wish, ensure_ascii=False)[1:-1]
-        print(json.dumps({"wish": wish, "wording": json.loads(wording.replace(GIST, gist)), "questions": [
+        request = json.loads(wording.replace(GIST, gist))
+        if sys.argv[1:] == ["--warned"]:
+            request["messages"][-1]["content"] += ONLY_A_WARNING
+        print(json.dumps({"wish": wish, "wording": request, "questions": [
             {"system": text, "user": "The lamp means to say: \"{words}\""} for text in texts.values()]}, ensure_ascii=False))
 
 
