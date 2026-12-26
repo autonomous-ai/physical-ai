@@ -2985,6 +2985,19 @@ fn face_json(id: &str, height: f32, facing: bool, speaking: Option<&str>) -> Val
     face
 }
 
+/// [`face_json`] turned to the lamp or not, whose lips in the second that ended at `end_us` fit the sound
+/// (`mouth` "yes") or didn't ("no"), or weren't read.
+fn lips_json(id: &str, height: f32, facing: bool, mouth: &str, end_us: u64) -> Value {
+    let mut face = face_json(id, height, facing, Some(mouth));
+    let fit = match mouth {
+        "yes" => 1.0,
+        "no" => -3.0,
+        _ => return face,
+    };
+    face["speaking"]["lips"] = json!({ "fit": fit, "end_us": end_us });
+    face
+}
+
 #[test]
 fn each_person_in_view_nearest_first_with_who_is_known_near_and_facing() {
     let mut run = Replay::new();
@@ -5701,7 +5714,7 @@ fn hears(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &str)]) 
         at_the_line(run, id, "speaking", at, now);
         if tenth % 5 == 0 {
             let faces: Vec<Value> = (view.iter())
-                .map(|(id, height, turned, mouth)| face_json(id, *height, *turned, Some(mouth)))
+                .map(|(id, height, turned, mouth)| lips_json(id, *height, *turned, mouth, now))
                 .collect();
             run.feed(Input::Faces, "eyes", now, json!({ "faces": faces }));
         }
@@ -5713,9 +5726,9 @@ fn hears(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &str)]) 
     assert_eq!(run.counts.unreadable, 0);
 }
 
-/// `pai-hear` can't know who says a line: whose mouth the eyes see moving says it, as it is said and
-/// once it is over, by their face and by memory's id for them. Of two who both speak, or a mouth that
-/// can't be read, nobody is named.
+/// `pai-hear` can't know who says a line: whose lips fit it says it, as it is said and once it is over,
+/// by their face and by memory's id for them. Of two whose lips both fit, or with lips that weren't
+/// read, nobody is named.
 #[test]
 fn a_line_is_told_with_who_the_eyes_saw_saying_it() {
     let mut run = Replay::new();
@@ -5767,7 +5780,7 @@ fn a_line_is_told_with_who_the_eyes_saw_saying_it() {
     for half in 0..4 {
         let now = at + half * 500 * MS;
         at_the_line(&mut run, "l-shut", "speaking", at, now);
-        let faces = json!({"faces": [face_json("f1", 0.2, true, Some("yes"))]});
+        let faces = json!({"faces": [lips_json("f1", 0.2, true, "yes", now)]});
         run.feed(Input::Faces, "eyes", now, faces);
     }
     let shut = json!({"open": false, "why": "slide"});
@@ -5784,7 +5797,7 @@ fn a_line_is_told_with_who_the_eyes_saw_saying_it() {
     for half in 0..4 {
         let at = T0 + 50 * S + half * 500 * MS;
         at_the_line(&mut run, "l-9", "speaking", T0 + 50 * S, at);
-        let faces = json!({"faces": [face_json("f1", 0.2, true, Some("yes"))]});
+        let faces = json!({"faces": [lips_json("f1", 0.2, true, "yes", at)]});
         run.feed(Input::Faces, "eyes", at, faces);
     }
     let view = run.world.view(T0 + 51_500 * MS, false);
@@ -5840,7 +5853,7 @@ fn who_comes_as_another_leaves_has_not_said_their_line() {
 }
 
 /// Whoever the eyes saw saying it is the eyes' to follow: with nobody seen any more they are gone as
-/// one who never spoke, and the voice alone doesn't keep them. So is one in view whose mouth can't be
+/// one who never spoke, and the voice alone doesn't keep them. So is one in view whose lips weren't
 /// read: that isn't known, and never taken for somebody unseen.
 #[test]
 fn who_was_in_view_as_they_said_it_is_gone_as_they_leave() {

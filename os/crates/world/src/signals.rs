@@ -107,12 +107,15 @@ impl Signals {
         }
     }
 
-    /// The line somebody is saying now, and since when: none once its turn has ended.
-    pub fn being_said(&self) -> Option<(String, u64)> {
+    /// The line somebody is saying now, since when, and when they paused, if they do: none once its turn
+    /// has ended.
+    pub fn being_said(&self) -> Option<(String, u64, Option<u64>)> {
         let line = self.now.line.as_ref()?;
-        let turn = self.now.turn.as_ref();
-        let ended = |turn: &HearingTurn| turn.line == line.line && turn.state == TurnState::Ended;
-        (!turn.is_some_and(ended)).then(|| (line.line.clone(), line.start_us))
+        let turn = self.now.turn.as_ref().filter(|turn| turn.line == line.line);
+        let state = turn.map(|turn| turn.state);
+        let paused_us = turn.map(|turn| turn.since_us);
+        let paused_us = paused_us.filter(|_| state == Some(TurnState::Pausing));
+        (state != Some(TurnState::Ended)).then(|| (line.line.clone(), line.start_us, paused_us))
     }
 
     /// Memory forgot at `at_us`, or the voice was gone or begun again then: the line begun before

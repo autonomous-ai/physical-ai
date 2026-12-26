@@ -86,7 +86,7 @@ service `eyes/known`, on a thread of its own, answered as soon as it changes ([e
 - **No name.** The eyes give `pai-world` none, and it keeps none.
 - **It stays on the lamp** (`FIELDS_STAY_ON_THE_LAMP`), no skill is given it (`WorldView::for_skills`), and
   `pai-mind` and `pai-thought` don't tell their models it.
-- **Who said a line** `pai-world` finds itself, since the hearing can't know a face (`speaker.rs`, contract 0.324): one face whose mouth moved in at least half of the looks that read it while the line was said, of three looks or more, and no other face in view may have (a mouth that wasn't read may have moved). It is `face` and `who` on the line's `heard` entry in `happened`, and `person` there, by that `face`. A line with no face, or
+- **Who said a line** `pai-world` finds itself, since the hearing can't know a face (`speaker.rs`, contracts 0.324 and [0.354](contract/0.354.md)): by how well each near face's lips fit the sound (`lips` on `humans/faces/tracked`), put together over the seconds of the line, whenever they were read. The best said it, when it fits well enough and clearly better than anybody else in view. Nobody in view did when no lips fit it at all. Otherwise it isn't known: also when somebody in view wasn't read, for it may have been them. It is `face` and `who` on the line's `heard` entry in `happened`, and `person` there, by that `face`. A line with no face, or
   one whose face the eyes don't know, has none: nobody can tell who said it, whoever else is in view.
 - **Everybody they know has one,** up to four near faces, while the eyes' prints run on the NPU. Without it only the nearest known person has an id. Only the nearest is held through a look away; the others have an id while their faces match ([eyes.md](eyes.md#who-is-there)).
 
@@ -138,7 +138,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `faces` | `{at_us, age_ms, faces[]}`: the eyes' newest look as they said it, one with nobody in it too, without the faces that show nobody by the eyes' own bar (contract 0.247) | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: the surest body in view. It names nobody: the eyes don't match a body to a face | `humans/bodies/tracked` |
 | `turn` | the line being said, and the newest one once it ended, until the voice goes or begins again: its id, state and, at its end, whether it had words | `hearing/turn` |
-| `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). With `who` and `face` once the eyes see one mouth in view saying it (contract 0.324). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final; `humans/faces/tracked` |
+| `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). With `who` and `face` once one face's lips in view fit it (contracts 0.324 and 0.354). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final; `humans/faces/tracked` |
 | `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
 | `nearly_name` | `{began_us, at_us}`: something like its name, from its first sign, whatever it became (contract 0.259). Never a call | `name/nearing` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-mind` alone |

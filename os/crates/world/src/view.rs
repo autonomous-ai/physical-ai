@@ -18,8 +18,8 @@ use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, MusicStyle, OpenedBy, SeenLight, SpeakingState, SuddenSound, TouchEvent, Voice,
-    WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    LightShow, LipsRead, MusicStyle, OpenedBy, SeenLight, SpeakingState, SuddenSound, TouchEvent,
+    Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -101,6 +101,7 @@ struct FaceSeen {
     height: f32,
     facing: bool,
     speaking: Option<SpeakingState>,
+    lips: Option<LipsRead>,
 }
 
 /// A face's passing id, as it is kept.
@@ -452,8 +453,8 @@ impl Grown {
         }
     }
 
-    /// The faces in view, nearest first, each with what its mouth does. One taken for a lost face by the
-    /// time alone goes on with that one's stay, and has said none of its words.
+    /// The faces in view, nearest first, each with how its lips fit the sound. One taken for a lost face by
+    /// the time alone goes on with that one's stay, and has said none of its words.
     pub(crate) fn mouths(&self) -> Vec<Mouth> {
         let faces = self.faces.iter().flat_map(|(_, faces)| faces);
         let itself = |id: &str| {
@@ -464,7 +465,7 @@ impl Grown {
             .map(|face| Mouth {
                 id: face.id.clone(),
                 track: itself(&face.id).unwrap_or_else(|| face.track.clone()),
-                state: face.speaking,
+                lips: face.lips,
             })
             .collect()
     }
@@ -552,6 +553,7 @@ impl Grown {
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
                 facing: face.turned_to_lamp() == Some(true),
                 speaking: face.speaking.map(|speaking| speaking.state),
+                lips: face.speaking.and_then(|speaking| speaking.lips),
             });
         }
         // One a look missed keeps its track: whether an id is that face again,
@@ -1337,8 +1339,9 @@ impl World {
 
     /// The line being said, and who the eyes see saying it so far.
     pub(crate) fn who_speaks(&mut self, now_us: u64) {
-        if let Some((line, start_us)) = self.signals.being_said() {
-            self.mouths.saying(&line, start_us, now_us);
+        if let Some((line, start_us, paused_us)) = self.signals.being_said() {
+            self.mouths
+                .saying(&line, start_us, paused_us.unwrap_or(now_us));
         }
     }
 
@@ -1353,7 +1356,7 @@ impl World {
         let end_us = spoke_us.map_or(at_us, |spoke| line.start_us.saturating_add(spoke));
         if let Some((face, who)) = line.face.clone().zip(line.who) {
             self.mouths.said(&line.line, SaidBy::Face(face, who));
-        } else if line.r#final && self.mouths.said_by(&line.line).is_none() {
+        } else if line.r#final {
             self.mouths.saying(&line.line, line.start_us, end_us);
         }
         if let Some(SaidBy::Face(face, who)) = self.mouths.said_by(&line.line) {

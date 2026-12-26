@@ -1,9 +1,12 @@
 world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, with no words
 world/here.rs HELD_US	plumbing	`RoomPresence::SOMEONE_WITHIN_S` in microseconds: a voice holds somebody as long as a face does, as it did in pai-eyes
 world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
-world/speaker.rs FEWEST_LOOKS	signal	moved from the old voice's speaking_faces.rs: fewer looks than this over a line can't say whose mouth it was, and nobody is named
+world/speaker.rs AHEAD	signal	how much better one face's lips must fit a line than another's to be the ones that said it: under it nobody is named; counted on 654 lines of two people in view
+world/speaker.rs DID_NOT	signal	the eyes' own bar (SPAN_ASD_VETO) for lips that don't fit the sound: under it for everybody in view, somebody unseen said the line
 world/speaker.rs KEPT_US	plumbing	a bound on memory, as in speaking_faces.rs: looks older than any line
 world/speaker.rs LINES_KEPT	plumbing	a bound on memory: PENDING_MOST
+world/speaker.rs SAID_IT	signal	how well lips must fit a line to have said it, on the mean of its seconds: between it and DID_NOT nobody is named; counted on the same lines
+world/speaker.rs SECOND_US	plumbing	what one read of the lips covers (WINDOW_US in eyes/asd.rs)
 world/talk.rs BUSY_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many lines not for the lamp make a room busy
 world/talk.rs MINUTE_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how close together those are, and how long busy outlasts them
 world/talk.rs QUIET_AFTER_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how long without talk makes a room quiet
