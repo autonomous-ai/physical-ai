@@ -376,8 +376,7 @@ impl Service {
             return Err(Fault::Refused(response.status().as_u16()));
         }
         let provider = self.setting.provider;
-        // Gemini's sound comes in events, which are text: each is looked at as it is read.
-        if provider != Provider::Gemini && !is_sound(&response) {
+        if !is_sound(&response, provider == Provider::Gemini) {
             return Err(Fault::NoSound);
         }
         Ok(Sound {
@@ -458,15 +457,17 @@ impl Sound {
 }
 
 /// Whether an answer may be the sound asked for, by what it says of itself: a service, or the relay before it, may say
-/// what is wrong in words with status 200, or send another rate, which would play too fast.
-fn is_sound(response: &reqwest::Response) -> bool {
+/// what is wrong in words with status 200, or send another rate, which would play too fast. `in_events`: its sound comes
+/// in events, which are text, and each is looked at as it is read.
+fn is_sound(response: &reqwest::Response, in_events: bool) -> bool {
     let says = |name: &str| {
         let said = response.headers().get(name)?.to_str().ok()?;
         Some(said.trim().to_ascii_lowercase())
     };
     let kind = says("content-type").unwrap_or_default();
     let rate = says("x-audio-sample-rate");
-    let words = kind.contains("json") || kind.starts_with("text/");
+    let events = in_events && kind.starts_with("text/event-stream");
+    let words = kind.contains("json") || (kind.starts_with("text/") && !events);
     !words
         && rate.is_none_or(|rate| rate == HEYGEN_SAMPLE_RATE.to_string())
         && says("x-audio-channels").is_none_or(|channels| channels == "1")
@@ -559,6 +560,57 @@ mod tests {
         ] {
             let told = told_in(&mut Vec::new(), wrong.as_bytes());
             assert_eq!(told, Err(Fault::NoSound), "{wrong}");
+        }
+    }
+
+    /// What is wrong, said in words with status 200, is no sound of any service. Gemini's was taken for a sentence with
+    /// no sound in it, and counted as said.
+    #[tokio::test]
+    async fn an_answer_in_words_is_no_sound_of_any_service() {
+        use std::io::{Read, Write};
+        for (provider, kind, is_one) in [
+            (Provider::ElevenLabs, "application/json", false),
+            (Provider::ElevenLabs, "Text/HTML; charset=utf-8", false),
+            (Provider::ElevenLabs, "audio/pcm", true),
+            (Provider::ElevenLabs, "application/octet-stream", true),
+            (Provider::OpenAi, "application/json; charset=utf-8", false),
+            (Provider::OpenAi, "audio/pcm", true),
+            (Provider::Gradium, "application/json", false),
+            (Provider::HeyGen, "application/json", false),
+            (Provider::Gemini, "application/json", false),
+            (Provider::Gemini, "text/event-stream", true),
+        ] {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let base_url = format!("http://{}", listener.local_addr().unwrap());
+            let service = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut asked = Vec::new();
+                // Its body is JSON, and ends with it.
+                while !asked.ends_with(b"}") {
+                    let mut some = [0; 4096];
+                    let n = stream.read(&mut some).unwrap();
+                    assert!(n > 0, "the ask ended early");
+                    asked.extend_from_slice(&some[..n]);
+                }
+                let head = format!("HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\n");
+                let sent = head + "content-length: 0\r\nconnection: close\r\n\r\n";
+                stream.write_all(sent.as_bytes()).unwrap();
+            });
+            let setting = Setting {
+                provider,
+                base_url,
+                key: "a-key".to_owned(),
+                voice: "Kore1".to_owned(),
+                model: "a-model".to_owned(),
+                speed: 1.0,
+            };
+            let said = Service::new(setting).unwrap().say("Hello.").await;
+            service.join().unwrap();
+            assert_eq!(
+                said.err(),
+                (!is_one).then_some(Fault::NoSound),
+                "{provider:?}, {kind}"
+            );
         }
     }
 
