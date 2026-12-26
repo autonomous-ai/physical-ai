@@ -8425,7 +8425,8 @@ async fn work_goes_where_the_person_said_or_nowhere() {
             Turn::says(&["Okay."]),
         ]
     };
-    let script = turns(vec![on("Claude on office"), on("my laptop")]);
+    // A control character cannot be part of a name. The talk can reject it itself.
+    let script = turns(vec![on("Claude on office"), on("my\nlaptop")]);
     let (mind, model, _) = tasked(script, &handed);
     let (there, _) = hear(&mind, said_by("l-20", "Do this in the office", Some(1))).await;
     assert_eq!(there.acts, [task("run", "accepted")]);
@@ -8433,11 +8434,25 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     assert!(nowhere.acts.is_empty());
     let asks = handed.asks();
     assert_eq!(asks.len(), 1);
-    assert_eq!(asks[0].1.on.as_deref(), Some("claude on office"));
+    assert_eq!(asks[0].1.on.as_deref(), Some("Claude on office"));
     let asked = model.asked();
     let told = asked[3].messages.last().unwrap();
     let why = json!({"ok": false, "why": "no_such_computer"});
     assert_eq!(told["content"], why.to_string());
+
+    // “My laptop” can be a real name. Only the task service knows whether it is paired.
+    let missing = Handed::answering(Err(pai_msgs::NO_COMPUTER.to_owned()));
+    let (mind, model, _) = tasked(on("My laptop"), &missing);
+    let (refused, _) = hear(&mind, said_by("l-22", "Do it on my laptop", Some(1))).await;
+    assert_eq!(refused.acts, [task("run", pai_msgs::NO_COMPUTER)]);
+    let asks = missing.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0].1.on.as_deref(), Some("My laptop"));
+    let asked = model.asked();
+    assert_eq!(
+        asked[1].messages.last().unwrap()["content"],
+        why.to_string()
+    );
 }
 
 /// The computers `pai-tasks` knows as a line comes are the places its work can be sent to.
