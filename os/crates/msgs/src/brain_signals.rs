@@ -42,7 +42,7 @@ pub struct WorldSignals {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopAsked>,
     /// The lamp was told to wait, and nobody has spoken to it or touched it since (`gate/hold`,
-    /// contract 0.341).
+    /// contract 0.346).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub told_to_wait: Option<crate::ToldToWait>,
     /// `pai-stop`'s newest hearing. Whether it stops the lamp is `pai-gate`'s.

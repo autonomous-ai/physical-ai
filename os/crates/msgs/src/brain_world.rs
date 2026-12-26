@@ -997,7 +997,7 @@ pub enum StopBy {
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
     Touch,
-    /// A line `pai-mind` judged a "wait" (`kind: "pause"`, contract 0.341). It ends what a stop ends:
+    /// A line `pai-mind` judged a "wait" (`kind: "pause"`, contract 0.346). It ends what a stop ends:
     /// the lamp stands at ease, and what it was at can be asked for again. Nothing is held after it,
     /// work for an agent goes on, and `gate/hold` says that the lamp was told to wait.
     Wait,
@@ -1334,7 +1334,7 @@ pub struct GateHold {
     /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word_us: Option<u64>,
-    /// The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.341).
+    /// The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346).
     /// Nothing is held for it: what it was at is over ([`StopBy::Wait`]), and whoever acts knows why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub told_to_wait: Option<ToldToWait>,

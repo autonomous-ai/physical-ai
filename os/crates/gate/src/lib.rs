@@ -152,7 +152,7 @@ impl Gate {
     /// A `settled` stop (contract 0.114) repeats one said before it, which may
     /// have had no line's id yet: it is no second stop.
     ///
-    /// A "wait" ends what a stop ends (contract 0.341), and the lamp knows that it was told so until
+    /// A "wait" ends what a stop ends (contract 0.346), and the lamp knows that it was told so until
     /// somebody speaks to it.
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
         self.spoken_to(verdict);

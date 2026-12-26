@@ -37,7 +37,7 @@ pub struct Now {
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
     /// When it was told to wait, while nobody has spoken to it or touched it since
-    /// (`signals.told_to_wait`, contract 0.341).
+    /// (`signals.told_to_wait`, contract 0.346).
     pub told_to_wait: Option<u64>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,

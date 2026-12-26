@@ -1676,7 +1676,7 @@ impl Turns {
         waited
     }
 
-    /// A person's "wait" (contract 0.341): as [`Self::stop`], but work for an agent goes on.
+    /// A person's "wait" (contract 0.346): as [`Self::stop`], but work for an agent goes on.
     pub fn wait(&mut self, said_us: u64, at_us: u64) -> Vec<ActRequest> {
         self.end_all(said_us, at_us).1
     }
@@ -2900,7 +2900,7 @@ mod tests {
     }
 
     /// "Wait" ends what a stop ends on the robot, and the work the agent does for them goes on (contract
-    /// 0.341): its next move is its own to ask.
+    /// 0.346): its next move is its own to ask.
     #[test]
     fn a_wait_ends_the_moves_and_leaves_an_agents_work() {
         for waits in [true, false] {

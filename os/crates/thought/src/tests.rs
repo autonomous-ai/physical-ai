@@ -4427,7 +4427,7 @@ fn the_moment_says_what_still_waits_for_its_turn() {
     assert_eq!(told.words(now), "");
 }
 
-/// Told to wait, it knows since when, and that nobody has said more since (contract 0.341): whether to
+/// Told to wait, it knows since when, and that nobody has said more since (contract 0.346): whether to
 /// ask if it should go on is its own to judge.
 #[test]
 fn the_moment_says_that_it_was_told_to_wait() {

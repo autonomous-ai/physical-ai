@@ -582,7 +582,7 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
 }
 
 /// "Wait" ends what runs, once, and nothing is held for it: the gate says that the lamp was told to wait
-/// until somebody speaks to it (contract 0.341). A line said to somebody else changes
+/// until somebody speaks to it (contract 0.346). A line said to somebody else changes
 /// nothing, and neither does one that ended before it.
 #[test]
 fn a_wait_ends_what_runs_and_is_known_until_somebody_speaks_to_the_lamp() {

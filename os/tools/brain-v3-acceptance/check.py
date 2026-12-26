@@ -4153,7 +4153,7 @@ def scene_act_dance_stop(messages, report, args, requests, word="stop"):
 
 def scene_act_dance_wait(messages, report, args, requests):
     """A person's "wait" ends the act as a stop does, and the lamp knows that it was told to wait, with nothing held for it
-    (contract 0.341)."""
+    (contract 0.346)."""
     scene_act_dance_stop(messages, report, args, requests, word="wait")
     waits = [m for m in heard_lines(messages) if re.search(r"\bwait\b", m.payload["text"].lower())]
     if not waits:
@@ -6356,7 +6356,7 @@ def body_obeys(messages, report, held, lifted):
 
 def scene_first_hold_wait(messages, report, args, requests):
     """The hold, then "wait": held at once on the wordless hearing, lifted at the wait, which ends what runs and is known to
-    the lamp until somebody speaks to it (contract 0.341): quiet until "go on", then on again."""
+    the lamp until somebody speaks to it (contract 0.346): quiet until "go on", then on again."""
     found = unnamed_hearing(messages, report)
     lines = heard_lines(messages)
     waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
