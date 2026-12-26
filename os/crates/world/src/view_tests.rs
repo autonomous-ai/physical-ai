@@ -7101,14 +7101,14 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
         Input::Air,
         "air",
         T0,
-        json!({"pm2_5": 92.5, "dust": "dusty", "humidity": 40.0,
+        json!({"pm2_5": 70.0, "pm2_5_times_dust_mark":2.0, "dust": "dusty", "humidity": 40.0,
             "temperature": 34.5, "co2_ppm": 530, "feel": "fresh"}),
     );
     let air = run.world.view(T0 + S, false).air.unwrap();
     assert_eq!(
         serde_json::to_value(air).unwrap(),
         json!({
-            "pm2_5_ug_m3":92.5, "dust":"dusty", "co2_ppm":530, "feel":"fresh",
+            "pm2_5_ug_m3":70.0, "pm2_5_times_dust_mark":2.0, "dust":"dusty", "co2_ppm":530, "feel":"fresh",
             "inside_warm_lamp_base_celsius":34.5, "inside_warm_lamp_base_humidity_percent":40.0
         })
     );

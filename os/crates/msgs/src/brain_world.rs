@@ -422,6 +422,8 @@ pub struct WorldAir {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dust: Option<crate::AirDust>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm2_5_times_dust_mark: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inside_warm_lamp_base_celsius: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inside_warm_lamp_base_humidity_percent: Option<f32>,
