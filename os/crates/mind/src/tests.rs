@@ -2829,6 +2829,7 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
         .find(|message| message["tool_calls"].is_array())
         .unwrap();
     assert_eq!(told["tool_calls"][0]["function"]["name"], "give_pep_talk");
+    assert!(told["content"].is_null(), "it said nothing as it called");
 }
 
 /// A skill whose answer is its note ("what can you do?") gives the note back, and it is worded
@@ -8329,6 +8330,8 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     let asked = model.asked();
     assert!(asked[0].tools.iter().any(|tool| tool == see::NAME));
     assert!(asked[0].system.contains(see::TOLD));
+    // It knows what it said as it called.
+    assert_eq!(asked[1].messages[2]["content"], "Let me see.");
     let told = &asked[1].messages.last().unwrap()["content"];
     assert_eq!(
         serde_json::from_str::<Value>(told[0]["text"].as_str().unwrap()).unwrap(),
