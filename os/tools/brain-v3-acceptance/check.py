@@ -35,7 +35,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "slide-job", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
@@ -2794,6 +2794,26 @@ def scene_slide_waits(messages, report, args, requests):
         report.check(told[0][0].n <= told[1][0].n, "in-order", "the older one first")
     last = [m for m in holds("thursday") if m.n > spans[2][1][0]]
     report.check(len(last) == 1, "hears-as-it-opens", f"the line said as it opened was answered {len(last)} time(s)")
+
+
+def scene_slide_look(messages, report, args, requests):
+    """The slide closes twice while the lamp looks for them: no picture goes to the model behind it, and neither question is
+    answered. Opened, it looks and answers."""
+    spans, said = behind_the_slide(messages, report, 2)
+    if spans is None:
+        return
+    asks = [r for r in requests or [] if r.get("scene_us") is not None]
+    pictured = [r["scene_us"] for r in asks if has_picture(r)]
+    where = f"{len(pictured)} ask(s) of {len(asks)} with a picture, at " + (", ".join(f"{(at - messages[0].at_us) / 1e6:.1f}" for at in pictured) or "no time")
+    behind = [at for at in pictured if any(a[1] + CAMERA_SHUTS_US < at < b[1] for a, b in spans)]
+    report.check(not behind, "no-picture-closed", where if not behind else f"{len(behind)} behind the slide: {where}")
+    (_, first), (second, last) = spans
+    report.check(any(first[1] < at <= second[1] + CAMERA_SHUTS_US for at in pictured), "case-at-the-model",
+                 f"the second time the picture was at the model as it closed: {where}")
+    before = [m for m in said if m.n < last[0]]
+    report.check(not before, "cut-stays-cut", "neither question it cut was answered" if not before else f"answered all the same ({ns(before)})")
+    after = [m for m in said if m.n > last[0]]
+    report.check(len(after) == 1, "looks-again", f"after it opened for good one answer: {len(after)}; {where}")
 
 
 def scene_slide_job(messages, report, args, requests):
