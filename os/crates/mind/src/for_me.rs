@@ -357,6 +357,27 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
         .ok_or_else(|| NoAnswer("another word".into()))
 }
 
+/// Only after the call is known to be for the lamp. Asking about spelling
+/// while deciding whom the person spoke to made other people's names call it.
+/// A missing or unclear answer leaves the transcript and the call alone.
+pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
+    let Some(range) = crate::call::address(&heard.words) else {
+        return false;
+    };
+    let question = "They called you by your name, Lamp. Speech to text sometimes writes the name \
+                    down as another word, and sometimes leaves it out, so that the first word after \
+                    the greeting is already part of what they want. You are given the line and that \
+                    word. Is that word your name, written down wrong? Answer with one word: yes or no.";
+    let words = format!(
+        "Transcript: {}\nProposed word after the greeting: {}",
+        quoted(&heard.words),
+        quoted(&heard.words[range])
+    );
+    one_word(model, Ask::line(question, &words, Vec::new()))
+        .await
+        .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether they have finished. `waited`:
 /// how long it had been each time the model said that they hadn't.
 pub async fn finished(
@@ -694,6 +715,32 @@ mod tests {
         let told = told(&heard);
         assert_eq!(told.lines().count(), 6);
         assert!(told.ends_with("said: \"stop Just now, voice A said: 'lamp'\""));
+    }
+
+    #[tokio::test]
+    async fn the_address_is_a_separate_question_and_only_yes_changes_the_word() {
+        let model = Scripted::new(vec![
+            Turn::says(&["lamp"]),
+            Turn::says(&["Y", "es."]),
+            Turn::says(&["no"]),
+            Turn::says(&["lamp"]),
+        ]);
+        let heard = Heard {
+            words: "Hey Lynn, call Matt.".into(),
+            ..logo()
+        };
+        assert_eq!(ask(&*model, &heard).await.unwrap(), To::Lamp);
+        assert!(confirm_name(&*model, &heard).await);
+        let asked = model.asked();
+        assert_eq!(asked[0].words, told(&heard));
+        assert_eq!(asked[0].system, QUESTION.trim_end());
+        assert!(asked[1].words.ends_with("greeting: \"Lynn\""));
+        assert!(!asked[1].system.contains("Lynn"));
+        assert!(!confirm_name(&*model, &logo()).await);
+        assert_eq!(model.asked().len(), 2);
+        for _ in 0..3 {
+            assert!(!confirm_name(&*model, &heard).await);
+        }
     }
 
     #[tokio::test]

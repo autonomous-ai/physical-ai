@@ -13031,25 +13031,59 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// A line said to the lamp whose words don't have its name is told as one that says it, surely when
-/// the sound of it was known, and as one that may when only the judge took it. What was said before
-/// the next line has the sure one alone. One whose words have the name, or that something else
-/// called, is told nothing of it.
+/// A bare reply still starts beside the judge. The greeting waits only if
+/// the spelling of an address could change.
 #[tokio::test]
-async fn a_name_written_wrong_is_told_as_the_name() {
+async fn a_short_answer_starts_without_waiting_for_a_name() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    let (mind, _, _) = lamp(Vec::new());
+    for why in [ForMe, Name] {
+        for (words, started) in [
+            ("Yes.", true),
+            ("Louder.", true),
+            ("Hey Lamp!", true),
+            ("hey lamp", true),
+            ("HEY LAMP!", true),
+            ("hi LaMp, call Lynn.", true),
+            ("Hey Lynn!", false),
+            ("Hey, no, the other one.", false),
+        ] {
+            let first = Line {
+                why: Some(why),
+                ..line("l-1", words)
+            };
+            mind.begin(first, &tokio::runtime::Handle::current());
+            assert_eq!(mind.has_a_talk_begun("l-1"), started, "{words}");
+            mind.drop_begun("l-1", "test");
+        }
+    }
+}
+
+/// Without confirmation, the words stay intact and the talk still gets the original note.
+#[tokio::test]
+async fn a_missing_name_leaves_the_request_intact() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
     let sure = Some("you know the sound of it. It was written down wrong");
     let maybe = Some("most likely they said \"Lamp\" and it was written down wrong");
     for (words, why, told) in [
-        ("Hey Halen, what time is it?", Name, sure),
-        ("What time is it?", Name, sure),
         ("Hey Lamp, what time is it?", Name, None),
+        ("What time is it?", Name, sure),
+        ("Louder.", Name, sure),
+        ("Yes.", Name, sure),
+        ("Hey, no, the other one.", Name, sure),
+        ("Hey Helen.", Name, sure),
+        ("Hey Halen, what time is it?", Name, sure),
         ("Lamp, what time is it?", Name, None),
         ("So, hey Lamp, what time is it?", Name, None),
         ("Hey, hey Lamp, what time is it?", Name, None),
         ("What time is it, Lamp?", Name, None),
         ("Helen.", ForMe, maybe),
         ("Hey, ma'am.", ForMe, maybe),
+        ("Hi, Anna.", ForMe, maybe),
+        ("Hey, no, the other one.", ForMe, maybe),
+        ("Hey, louder!", ForMe, maybe),
+        ("Hello there!", ForMe, maybe),
+        ("Hey, play.", ForMe, maybe),
         ("What's the weather tomorrow?", ForMe, maybe),
         ("Hey Lamp, what time is it?", ForMe, None),
         ("Helen.", Touch, None),

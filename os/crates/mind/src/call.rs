@@ -17,7 +17,8 @@
 //! to the lamp? The model says ([`Call::answered`]), and no rule of this program's weighs it. How
 //! long ago the lamp spoke, or was called, is for the model to weigh, and calls nothing by itself.
 //! No answer is told apart from a no ([`Answer::NobodyKnows`]). A line over with no word in it is
-//! never asked about.
+//! never asked about. A name heard in the sound settles the call, but not the spelling.
+//! The talk can ask which word in a greeting, if any, stands for that name.
 //!
 //! At a **pause** in a line still open (`hearing/line`'s `until_us`) the same is asked of the words
 //! so far, and beside it whether they have finished ([`Call::pauses_to_ask`]). Whether they have
@@ -39,6 +40,7 @@
 mod asked;
 pub mod run;
 pub use asked::opens_with;
+pub(crate) use asked::{address, addressed};
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
@@ -121,6 +123,8 @@ const ACTED_US: u64 = 1_000_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
     ForTheLamp,
+    /// The addressee judge also identified an opening call by name.
+    ByName,
     NotForIt,
     /// It asks the lamp to stop, or to wait: said only of a line whose sound was like one
     /// ([`Sounds::stop`]).
@@ -306,8 +310,8 @@ impl Call {
         self.take_back_pauses();
     }
 
-    /// The lines to ask the model about, each once: their words are in, and neither the name nor a
-    /// hand calls them. Drained, so ask after each [`Call::take`].
+    /// Lines whose words are in and need an addressee or a spelling confirmed.
+    /// Drained, so ask after each [`Call::take`].
     pub fn to_ask(&mut self) -> Vec<String> {
         std::mem::take(&mut self.to_ask)
     }
@@ -871,6 +875,17 @@ impl Call {
     /// The verdicts due at `now_us`, each line's once, in the order the
     /// lines began.
     pub fn take(&mut self, now_us: u64) -> Vec<CallVerdict> {
+        self.take_for_talk(now_us, |_| false)
+    }
+
+    /// The detector can settle who was called before the words come. Where
+    /// an opening word may stand for that name, the talk needs one more fact
+    /// from the judge. This never changes the early call or who it was for.
+    fn take_for_talk(
+        &mut self,
+        now_us: u64,
+        needs_name: impl Fn(&str) -> bool,
+    ) -> Vec<CallVerdict> {
         for index in 0..self.lines.len() {
             self.asks_by_the_model(index, now_us);
         }
@@ -886,11 +901,7 @@ impl Call {
                 // asked once, and said, so the voice lets the turn go meanwhile.
                 if line.heard && !line.waits {
                     let line = &mut self.lines[index];
-                    line.waits = true;
-                    // Asked at a pause with the same words, its answer is on its way.
-                    if !(line.pause.as_ref()).is_some_and(|pause| pause.to == ToWhom::Asked) {
-                        self.to_ask.push(line.id.clone());
-                    }
+                    line.wait_for_answer(&mut self.to_ask);
                     verdicts.push(verdict_on(&self.lines[index], false, now_us));
                 }
                 continue;
@@ -940,6 +951,16 @@ impl Call {
             }
             // Last, so what it asked is said before it is told for good.
             if line.heard && line.judged && !line.settled {
+                if line
+                    .called
+                    .is_some_and(|(called, _)| called.why == Some(CalledWhy::Name))
+                    && line.asked.is_none()
+                    && line.answer.is_none()
+                    && (line.waits || needs_name(&line.id))
+                {
+                    line.wait_for_answer(&mut self.to_ask);
+                    continue;
+                }
                 line.settled = true;
                 line.pause = None;
                 verdicts.push(verdict_on(line, true, now_us));
@@ -1002,7 +1023,7 @@ impl Call {
         } else if self.is_named(line) {
             Some(CalledWhy::Name)
         } else if let Some(answer) = line.answer {
-            (answer == Answer::ForTheLamp).then_some(CalledWhy::ForMe)
+            matches!(answer, Answer::ForTheLamp | Answer::ByName).then_some(CalledWhy::ForMe)
         } else if line.wordless {
             None
         } else if line.heard || now_us < last_us.saturating_add(LINE_LONGEST_US) {
@@ -1026,6 +1047,19 @@ pub(crate) fn names_the_lamp(words: &str) -> bool {
 }
 
 impl Line {
+    /// Asked at a pause with the same words, its answer is already on its way.
+    fn wait_for_answer(&mut self, to_ask: &mut Vec<String>) {
+        if !self.waits
+            && !self
+                .pause
+                .as_ref()
+                .is_some_and(|pause| pause.to == ToWhom::Asked)
+        {
+            to_ask.push(self.id.clone());
+        }
+        self.waits = true;
+    }
+
     /// Whether a name begun at `began_us` can be this line's opening: not one
     /// begun once the line was over.
     fn may_open_at(&self, began_us: u64) -> bool {
