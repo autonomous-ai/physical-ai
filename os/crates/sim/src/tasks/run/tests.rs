@@ -57,7 +57,7 @@ fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
             act(),
         )
     });
-    assert_eq!((doors.reads.len(), doors.runs.is_some()), (8, true));
+    assert_eq!((doors.reads.len(), doors.runs.is_some()), (9, true));
     let store = Arc::new(Mutex::new(Store {
         next: 1,
         ..Store::default()
