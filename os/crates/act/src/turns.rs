@@ -310,9 +310,9 @@ pub struct AskedBy {
     /// Memory's id of who said that line, as `world/state` tells it when the call is sent. None
     /// when nobody can tell.
     pub person: Option<String>,
-    /// The eyes' passing id of the face that said it, as it was then, and when it had been said
+    /// The eyes' passing id of the face that said it, as it was then, and from when to when it did
     /// (contract 0.351). None when nobody can tell.
-    pub face: Option<(String, u64)>,
+    pub face: Option<(String, [u64; 2])>,
 }
 
 /// What is asked about signing a person's computer in ([`ActRequest::SIGN_IN`]).
