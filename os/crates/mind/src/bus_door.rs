@@ -1264,7 +1264,7 @@ impl Senses for BusSenses {
         .collect()
     }
 
-    /// Asked anew at every line, so a forget is gone from the very next one.
+    /// Asked anew once a list changed or something was forgotten, so a forget is gone from the very next line.
     fn learned(&self, person: &str) -> Vec<String> {
         use pai_msgs::memory_page::{Page, SERVICE, TYPE};
         // The newest forget there is by now, as for the other pages.
@@ -1638,16 +1638,17 @@ impl BusSenses {
         }
         let words_took = began.elapsed();
         let whole = told(&ask, within.saturating_sub(words_took));
-        // Past its time the answer goes on without what the line means, and nothing said so: a third of
-        // the questions of 26 December waited that long. Times only, never the words.
+        // Past its time the answer goes on with what the words find, and nothing said so: a third of
+        // the questions of 26 December waited that long. Times only, never the words. Whether memory
+        // looked by meaning at all it doesn't say.
         if by_words.is_some() {
-            let meaning = match &whole {
+            let second = match &whole {
                 Ok(reply) if reply["ok"] != false => "there",
                 Ok(_) => "refused",
                 Err(_) => "not there",
             };
             eprintln!(
-                "pai-mind: memory for {}: words {} ms, meaning {meaning} after {} ms",
+                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms",
                 asked.line,
                 words_took.as_millis(),
                 began.elapsed().as_millis()

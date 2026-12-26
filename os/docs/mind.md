@@ -406,8 +406,9 @@ A second journal line, `reads for <the line's id>`, says how long each read befo
 the world view, the time, memory's recall, the settings, the lamp's own lines and what was learned about whoever speaks. They run at once,
 so the slowest one is the wait. It holds times only, never what was read.
 
-`memory for <the line's id>` parts memory's own: when what the line's words find was there, and when what
-its meaning finds was, or that it wasn't in time and the answer went on without it.
+`memory for <the line's id>` parts memory's own: when what the line's words find was there, and when
+the second answer was, which has what its meaning finds too, or that it wasn't in time and the talk went on
+without it. It doesn't tell whether memory looked by meaning: one that can't answers all the same.
 
 ## The model
 
