@@ -946,7 +946,7 @@ impl Pages {
         // left without what it tells of.
         for at in self.moment_times()? {
             let (picture, page) = self.moment_files(at);
-            if crate::service_records::about_any(subjects, &read_page(&page)?) {
+            if crate::subjects::about_any(subjects, &read_page(&page)?) {
                 remove_if_there(&picture)?;
                 remove_if_there(&page)?;
                 gone += 1;
@@ -957,7 +957,7 @@ impl Pages {
             let kept: Vec<&str> = page
                 .lines()
                 .filter(|line| {
-                    !line.starts_with("- ") || !crate::service_records::about_any(subjects, line)
+                    !line.starts_with("- ") || !crate::subjects::about_any(subjects, line)
                 })
                 .collect();
             let went = page.lines().count() - kept.len();
@@ -973,9 +973,7 @@ impl Pages {
         for list in lists {
             gone += read_page(&list)?
                 .lines()
-                .filter(|line| {
-                    line.starts_with("- ") && crate::service_records::about_any(subjects, line)
-                })
+                .filter(|line| line.starts_with("- ") && crate::subjects::about_any(subjects, line))
                 .count();
         }
         if gone > 0 {

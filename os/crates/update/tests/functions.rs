@@ -53,13 +53,13 @@ const UNPLUG: &str = "unplug: ";
 /// fewer than a lamp's voice tells).
 const SERVICES: &str = "services";
 
-/// The product chat route offers 31 voice functions, the volume's four and the
-/// timers' and reminders' seven among them, and one `use_skill` for all
+/// The product chat route offers 32 voice functions, the volume's four and the
+/// timers' and reminders' eight among them, and one `use_skill` for all
 /// installed skills. Contract 0.298 moved skill creation to the agent and
 /// retired the old voice's make and change tools; the light's own seven went
 /// with `pai-actions`, as a light is the mind's one `light`.
 /// Keep the total pinned as well as checking the provider's bound.
-const PRODUCT_FUNCTIONS: usize = 32;
+const PRODUCT_FUNCTIONS: usize = 33;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {

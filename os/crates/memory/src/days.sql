@@ -267,71 +267,13 @@ CREATE TABLE IF NOT EXISTS roles (
     name TEXT NOT NULL,
     at_unix_ms INTEGER NOT NULL
 );
--- Service records (the voice's PAI_SERVICE_RECORDS, the connector records
--- plan, PR 1a; `service_records.rs`): one row for each thing a known person
--- asked of a linked service, keyed by the voice's own `key`, updated in
--- place until its status is no longer `prepared`. Kept until forgotten: no
--- expiry, tidy or nightly pass reads this table; forget everything, forget
--- the person and a forget about a thing remove rows. `links`: the keys of
--- the records it came from (a redo); `replaced_by`: the key of the record
--- that replaced it (set even on a final one); `result_id`: the service's
--- own id of what was made (an event id), for a later edit. Older builds pass this
--- table over; `user_version` stays 1.
-CREATE TABLE IF NOT EXISTS service_records (
-    person TEXT NOT NULL REFERENCES people(person),
-    key TEXT NOT NULL,
-    service TEXT NOT NULL,
-    action TEXT NOT NULL,
-    status TEXT NOT NULL CHECK(status IN ('prepared','done','cancelled','refused','failed','timed_out','no_result')),
-    reason TEXT NOT NULL DEFAULT '',
-    detail TEXT NOT NULL DEFAULT '{}',
-    result_id TEXT NOT NULL DEFAULT '',
-    asked_unix_ms INTEGER NOT NULL,
-    changed_unix_ms INTEGER NOT NULL,
-    links TEXT NOT NULL DEFAULT '[]',
-    replaced_by TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY(person,key)
-);
-CREATE INDEX IF NOT EXISTS service_records_by ON service_records(person,changed_unix_ms);
--- The linked-service memory plan, slice 1: `service_records::migrate` adds,
--- after this file, each column the table lacks (`pragma table_info`), the
--- first ALTER of these tables (SQLite has no ADD COLUMN IF NOT EXISTS):
---   source_kind TEXT NOT NULL DEFAULT 'voice'
---     CHECK(source_kind IN ('voice','task','agent','reminder','sdk'))
---   source_ref TEXT NOT NULL DEFAULT '{}'  (at most 512 bytes, checked JSON)
---   summary TEXT NOT NULL DEFAULT ''       (at most 160 bytes)
---   deed_unix_ms INTEGER                   (none on an older row)
--- and the index service_records_kind(person,source_kind,changed_unix_ms).
--- A table slice 1 made has the CHECK without 'sdk': `service_records::
--- allow_sdk` rebuilds it once (new table, copy, drop, rename, its indexes
--- and triggers again, the rows counted before and after).
--- The table above stays as older builds made it; `user_version` stays 1.
 -- When each known person's everything was last forgotten (forget everything,
--- forget the person; '' for everyone's): a service record asked before it is
--- refused, so a change the voice sent before the forget and the memory took
--- after it is never kept (Jarvis's P2 on #6073). The person's id and a time
--- only, never what was forgotten.
+-- forget the person; '' for everyone's): an app's fact told before it is
+-- refused. The person's id and a time only, never what was forgotten. Named
+-- after the voice's service records, which stood beside it until 26 Dec.
 CREATE TABLE IF NOT EXISTS service_records_forgot (
     person TEXT PRIMARY KEY,
     at_unix_ms INTEGER NOT NULL
-);
--- Service contacts (the voice's PAI_SERVICE_CONTACTS, beside
--- PAI_SERVICE_RECORDS, the connector records plan, PR 1c;
--- `service_contacts.rs`): the owner's mail contacts, one address a name,
--- keyed by the name folded (lower case, without accents). The voice saves
--- one only for an address in a mail read-back the owner confirmed with a
--- send, named from their own words or their draft's greeting. Kept until
--- forgotten, as the records are: forget everything, forget the person and a
--- forget about a thing remove rows. Older builds pass this table over;
--- `user_version` stays 1.
-CREATE TABLE IF NOT EXISTS service_contacts (
-    person TEXT NOT NULL REFERENCES people(person),
-    name_key TEXT NOT NULL,
-    name TEXT NOT NULL,
-    address TEXT NOT NULL,
-    saved_unix_ms INTEGER NOT NULL,
-    changed_unix_ms INTEGER NOT NULL,
-    PRIMARY KEY(person,name_key)
 );
 -- #7415 (C166, the first builder's yes of 19 Nov 16:45): the kept things a
 -- Store app or a paired computer told (`Days::remember_app_fact`), each

@@ -57,12 +57,12 @@ pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
         if matches!(item.kind, ScheduledKind::Skill) {
             told.push_str(&format!(
                 "The schedule starts {what} by itself in {}{at}.\n",
-                left(left_ms / 1_000)
+                length(left_ms / 1_000)
             ));
         } else {
             told.push_str(&format!(
                 "Your voice keeps the time for {what} and says it by itself, in {}{at}.\n",
-                left(left_ms / 1_000)
+                length(left_ms / 1_000)
             ));
         }
     }
@@ -105,7 +105,7 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
     format!(
         "\n- {}: {what}, {} left, at {time} on {day}{again} (id {})",
         json!(item.text),
-        left(left_ms / 1_000),
+        length(left_ms / 1_000),
         item.id
     )
 }
@@ -113,7 +113,7 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
 const HOUR_MS: u64 = 3_600_000;
 
 /// How long, as a person counts it: seconds in the last hour, then minutes, then days.
-fn left(s: u64) -> String {
+pub(crate) fn length(s: u64) -> String {
     let (day, hour, min) = (s / 86_400, s % 86_400 / 3_600, s % 3_600 / 60);
     match s {
         0..60 => format!("{s} s"),
