@@ -5601,9 +5601,9 @@ fn said(out: &[Out]) -> Vec<&pai_msgs::ActRequest> {
 /// it; then its voice has it, once.
 #[tokio::test]
 async fn what_it_keeps_is_said_the_moment_they_turn_or_speak() {
-    let turned = View {
-        faced: true,
-        ..awake()
+    let turned = Fresh {
+        turned: true,
+        ..Fresh::default()
     };
     let spoke = Fresh {
         called: vec![(
@@ -5615,7 +5615,8 @@ async fn what_it_keeps_is_said_the_moment_they_turn_or_speak() {
         )],
         ..Fresh::default()
     };
-    for (view, fresh) in [(turned, Fresh::default()), (awake(), spoke)] {
+    let view = awake();
+    for fresh in [turned, spoke] {
         let (model, mut stream, out) = keeping(&awake()).await;
         let [Out::Step(step, _)] = out.as_slice() else {
             panic!("{out:?}");
@@ -5629,6 +5630,13 @@ async fn what_it_keeps_is_said_the_moment_they_turn_or_speak() {
         let told = model.asked().last().unwrap().words.clone();
         assert!(told.contains(KEPT_TOLD), "{told}");
 
+        // A face that sweeps past, not told as a turn, isn't one.
+        let swept = View {
+            faced: true,
+            ..awake()
+        };
+        let out = stream.poll(2_400_000, &swept, Fresh::default());
+        assert!(said(&out).is_empty(), "{out:?}");
         let mut out = stream.poll(2_500_000, &view, fresh);
         out.extend(until_said(&mut stream, 2_600_000, &view).await);
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -5672,17 +5680,24 @@ async fn what_it_keeps_for_one_turned_to_it_is_said_at_once() {
 /// after sleep and after a forget, with nothing told.
 #[tokio::test]
 async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
-    let turned = View {
-        faced: true,
-        ..awake()
+    let turned = || Fresh {
+        turned: true,
+        ..Fresh::default()
     };
     for how in ["left", "asleep", "forgot"] {
         let (model, mut stream, _) = keeping(&awake()).await;
         match how {
             "left" => {
-                let gone = View {
+                // No face to see, their back turned: they haven't left.
+                let back = View {
                     people: 0,
                     ..awake()
+                };
+                stream.poll(2_400_000, &back, Fresh::default());
+                assert!(stream.keeps_to_say());
+                let gone = View {
+                    nobody_here: true,
+                    ..back
                 };
                 stream.poll(2_500_000, &gone, Fresh::default());
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -5692,9 +5707,9 @@ async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
             _ => drop(stream.afresh("opening".into())),
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
-        let mut out = stream.poll(3_000_000, &turned, Fresh::default());
+        let mut out = stream.poll(3_000_000, &awake(), turned());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        out.extend(stream.poll(3_100_000, &turned, Fresh::default()));
+        out.extend(stream.poll(3_100_000, &awake(), turned()));
         assert!(said(&out).is_empty(), "{how}: {out:?}");
         let told = all_told(&stream, &model);
         assert!(!told.contains(KEPT_TOLD), "{how}: {told}");
@@ -5707,8 +5722,12 @@ async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
 #[test]
 fn the_view_says_whether_somebody_is_turned_to_the_lamp() {
     let faced = |facing: u8| {
-        let world = json!({"people_in_view": 2, "facing_lamp": facing});
-        crate::stream::view(Some(&world), Some(true)).faced
+        let here = json!({"someone": facing > 0});
+        let world = json!({"people_in_view": 2, "facing_lamp": facing, "here": here});
+        let view = crate::stream::view(Some(&world), Some(true));
+        assert_eq!(view.nobody_here, facing == 0);
+        view.faced
     };
     assert!(!faced(0) && faced(1));
+    assert!(!crate::stream::view(Some(&json!({})), Some(true)).nobody_here);
 }

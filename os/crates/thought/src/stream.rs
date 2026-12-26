@@ -134,6 +134,9 @@ pub struct View {
     pub people: u8,
     /// Somebody in view is turned to the lamp.
     pub faced: bool,
+    /// The world says that nobody is here: told a while after the last sign of them, so one whose back is
+    /// turned, with no face to see, hasn't left.
+    pub nobody_here: bool,
     pub conversation_open: bool,
     /// The picture of now, as text (the world view, compact), its times left out: they are told
     /// in words ([`Now`]).
@@ -207,6 +210,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         faced: state["facing_lamp"]
             .as_u64()
             .is_some_and(|facing| facing > 0),
+        nobody_here: state["here"]["someone"] == false,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
@@ -263,6 +267,9 @@ pub struct Fresh {
     /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
     /// while there is room, never a change.
     pub found: Vec<crate::lookup::Found>,
+    /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
+    /// swept past.
+    pub turned: bool,
     /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
     /// a model is open again.
     pub model_answered: bool,
@@ -1537,12 +1544,16 @@ impl Stream {
         self.saying.iter().map(move |say| (say.at_us, told(say)))
     }
 
-    /// What it keeps to say until somebody turns to it, once that is settled: they turned to the lamp,
-    /// or spoke to it (`spoken_to`), and its voice is asked; or nobody is in view any more, and it is
-    /// let go and told so. One already turned to it as the step ends has it at once. Its voice then
-    /// weighs it as any talk of the stream's, knowing when it was chosen.
-    fn kept_until_turned(&mut self, view: &View, spoken_to: bool, now_us: u64) -> Option<Out> {
-        if view.faced || spoken_to {
+    #[cfg(test)]
+    pub(crate) fn keeps_to_say(&self) -> bool {
+        self.to_say.is_some()
+    }
+
+    /// What it keeps to say until somebody turns to it, once that is settled: they are turned to the lamp
+    /// or spoke to it (`to_the_lamp`), and its voice is asked, which weighs it as any talk of the
+    /// stream's, knowing when it was chosen; or nobody is here any more, and it is let go and told so.
+    fn kept_until_turned(&mut self, view: &View, to_the_lamp: bool, now_us: u64) -> Option<Out> {
+        if to_the_lamp {
             let mut say = self.to_say.take()?;
             say.at_us = now_us;
             self.saying.push(Saying {
@@ -1552,7 +1563,7 @@ impl Stream {
             });
             return Some(Out::Say(Box::new(say)));
         }
-        if view.people == 0
+        if view.nobody_here
             && let Some(kept) = self.to_say.take()
         {
             let let_go = Did {
@@ -2005,7 +2016,8 @@ impl Stream {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
-        let spoken_to = fresh.called.iter().any(|(_, called)| called.open);
+        let to_the_lamp = fresh.turned || fresh.called.iter().any(|(_, called)| called.open);
+        let kept_before = self.to_say.is_some();
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
             self.called.push((line, called));
@@ -2411,7 +2423,9 @@ impl Stream {
             };
             self.due_us = Some(now_us + wait.as_micros() as u64);
         }
-        out.extend(self.kept_until_turned(view, spoken_to, now_us));
+        // One turned to the lamp as the step ends has what it keeps at once.
+        let to_the_lamp = to_the_lamp || !kept_before && view.faced;
+        out.extend(self.kept_until_turned(view, to_the_lamp, now_us));
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
         self.summarise(changed, &mut out);

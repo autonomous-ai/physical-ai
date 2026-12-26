@@ -5,13 +5,13 @@
    "when": ": arrived",
    "first_ms": 300,
    "every_ms": 5,
-   "say": "seeing: somebody, turned aside\nlistening: nothing\nthe people: somebody, turned aside\nthe mood: calm\nawareness: somebody, turned aside\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: \n- when they turn to me: say hello\n- act: perk up"
+   "say": "seeing: somebody, turned aside\nlistening: nothing\nthe people: somebody, turned aside\nthe mood: calm\nawareness: somebody, turned aside\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: \n- when they turn to me: say hello\n- act: greeting"
   },
   {
    "when": ": arrived",
    "first_ms": 300,
    "every_ms": 5,
-   "say": "seeing: somebody, turned aside\nlistening: nothing\nthe people: somebody, turned aside\nthe mood: calm\nawareness: somebody, turned aside\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: \n- when they turn to me: say hello\n- act: perk up"
+   "say": "seeing: somebody, turned aside\nlistening: nothing\nthe people: somebody, turned aside\nthe mood: calm\nawareness: somebody, turned aside\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: \n- when they turn to me: say hello\n- act: greeting"
   },
   {
    "again": true,

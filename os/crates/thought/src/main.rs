@@ -824,6 +824,7 @@ fn run(args: Args) -> Result<(), String> {
                         // Told below from `robot/outcome` itself, which says what and why.
                         continue;
                     }
+                    fresh.turned |= event.kind == WorldEventKind::Facing;
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event));
                     }
