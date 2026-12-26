@@ -117,12 +117,10 @@ pub fn opening(text: &str) -> Opening {
     }
 }
 
-/// The talk's copy of an opening address. The addressee judge gets the original. Keep the greeting, marks and the rest of the line verbatim.
-/// With no greeting, only a hearing of the name itself identifies a lone word as the name.
-/// A line for the lamp can also be an ordinary request, with no name written at all.
+/// The name is a fact of the verdict. A line can be for the lamp without naming it.
+/// Keep the greeting, marks and the rest of the line verbatim.
 pub(crate) fn addressed(text: &str, why: Option<CalledWhy>) -> Cow<'_, str> {
-    use CalledWhy::{ForMe, Name};
-    if !matches!(why, Some(Name | ForMe)) {
+    if why != Some(CalledWhy::Name) {
         return text.into();
     }
     let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’');
@@ -143,7 +141,7 @@ pub(crate) fn addressed(text: &str, why: Option<CalledWhy>) -> Cow<'_, str> {
     if name.is_empty()
         || name == "Lamp"
         || GREETINGS.contains(&name.to_lowercase().as_str())
-        || (!greeting && (why != Some(Name) || rest.contains(char::is_alphanumeric)))
+        || (!greeting && rest.contains(char::is_alphanumeric))
         || (!rest.trim().is_empty()
             && !rest
                 .trim_start()
@@ -195,29 +193,39 @@ mod tests {
     #[test]
     fn only_the_opening_address_changes() {
         use CalledWhy::{ForMe, Name, Touch, Typed};
-        for why in [Name, ForMe] {
-            assert_eq!(
-                addressed("Um, hey, ma’am! Tell Lynn.", Some(why)),
-                "Um, hey, Lamp! Tell Lynn."
-            );
-            assert_eq!(
-                addressed("Hey Helen, call mom.", Some(why)),
-                "Hey Lamp, call mom."
-            );
-            for words in [
-                "Hey Lamp, call Lynn",
-                "Hey, call Lynn.",
-                "Call mom.",
-                "What time is it?",
-                "Hey",
-            ] {
-                assert_eq!(addressed(words, Some(why)), words);
-            }
+
+        assert_eq!(
+            addressed("Um, hey, ma’am! Tell Lynn.", Some(Name)),
+            "Um, hey, Lamp! Tell Lynn."
+        );
+        assert_eq!(
+            addressed("Hey Helen, call mom.", Some(Name)),
+            "Hey Lamp, call mom."
+        );
+        for words in [
+            "Hey Lamp, call Lynn",
+            "Hey, call Lynn.",
+            "Call mom.",
+            "What time is it?",
+            "Hey",
+        ] {
+            assert_eq!(addressed(words, Some(Name)), words);
         }
         for why in [None, Some(Touch), Some(Typed)] {
             assert_eq!(addressed("Hey Lynn", why), "Hey Lynn");
         }
-        assert_eq!(addressed("Yes.", Some(ForMe)), "Yes.");
+        for words in [
+            "Yes.",
+            "Hey, play.",
+            "Hello there!",
+            "Hi, thanks.",
+            "Hey, no!",
+            "Hi, Anna.",
+            "Hey, no, the other one.",
+            "Hey, louder!",
+        ] {
+            assert_eq!(addressed(words, Some(ForMe)), words);
+        }
     }
 
     #[test]

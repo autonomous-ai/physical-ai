@@ -12819,28 +12819,28 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// Check the requests the talk actually sends, including an answer begun in parallel
-/// with the addressee judge and the same line in the next turn's history.
+/// Twenty calls confirmed by the name detector, including a talk begun at a pause
+/// and the same line in the next turn's history.
 #[tokio::test]
 async fn calls_reach_the_talk_and_its_history_by_the_lamps_name() {
-    use pai_msgs::CalledWhy::{ForMe, Name};
+    use pai_msgs::CalledWhy::Name;
     for written in ["Lynn", "ma'am", "Matt", "mom", "Helen"] {
-        for (why, words, expected) in [
-            (Name, format!("{written}."), "Lamp."),
+        for (early, words, expected) in [
+            (false, format!("{written}."), "Lamp."),
             (
-                Name,
+                false,
                 format!("Hey {written}, what time is it?"),
                 "Hey Lamp, what time is it?",
             ),
-            (ForMe, format!("Hey, {written}!"), "Hey, Lamp!"),
-            (ForMe, format!("Hey {written}"), "Hey Lamp"),
+            (true, format!("Hey, {written}!"), "Hey, Lamp!"),
+            (true, format!("Hey {written}"), "Hey Lamp"),
         ] {
             let (mind, model, _) = lamp(vec![Turn::says(&["Yes?"]), Turn::says(&["It's Friday."])]);
             let first = Line {
-                why: Some(why),
+                why: Some(Name),
                 ..line("l-1", &words)
             };
-            if why == ForMe {
+            if early {
                 mind.begin(first.clone(), &tokio::runtime::Handle::current());
             }
             hear(&mind, first).await;
@@ -12883,6 +12883,11 @@ async fn a_missing_name_leaves_the_request_intact() {
         ("Hey, hey Lamp, what time is it?", Name, None),
         ("What time is it, Lamp?", Name, None),
         ("Helen.", ForMe, maybe),
+        ("Hi, Anna.", ForMe, maybe),
+        ("Hey, no, the other one.", ForMe, maybe),
+        ("Hey, louder!", ForMe, maybe),
+        ("Hello there!", ForMe, maybe),
+        ("Hey, play.", ForMe, maybe),
         ("What's the weather tomorrow?", ForMe, maybe),
         ("Hey Lamp, what time is it?", ForMe, None),
         ("Helen.", Touch, None),

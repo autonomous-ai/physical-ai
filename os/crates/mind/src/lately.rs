@@ -474,7 +474,7 @@ mod tests {
     fn the_worlds_copy_uses_the_settled_address_and_keeps_other_peoples_names() {
         let world = world(&[
             heard(900, "l-1", "Hey Lynn", json!({})),
-            json!({"kind": "judged", "at_us": 901 * S, "ref": "l-1", "judged": {"open": true, "why": "for_me"}}),
+            json!({"kind": "judged", "at_us": 901 * S, "ref": "l-1", "judged": {"open": true, "why": "name"}}),
             heard(
                 910,
                 "l-2",
