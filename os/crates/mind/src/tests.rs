@@ -6828,6 +6828,36 @@ async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
     assert!(model.asked()[1].words.contains("Do nothing of it now"));
 }
 
+#[tokio::test]
+async fn skip_reminder_reaches_schedule_once_without_a_cancel_or_a_new_set() {
+    let stage = Stage {settings: acts::settings(), ..Stage::default()}
+        .answering(ACT_CALL,Ok(json!({"ok":true,"result":{"id":7,"status":"committed","skipped":[{"from":"2026-12-28","through":"2026-12-28"}]}})));
+    let args = json!({"text":"water","day":"today"});
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("skip_reminder", args.clone()),
+            Turn::says(&["I'll skip today's water reminders."]),
+        ],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-71", "No water reminders for today.")).await;
+    assert!(model.asked()[0].tools.iter().any(|t| t == "skip_reminder"));
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0, "act/call");
+    assert_eq!(
+        asked[0].2,
+        act_asked(
+            &format!("{}-a1", decision.id),
+            "l-71",
+            "call",
+            "skip_reminder",
+            args
+        )
+    );
+    assert_eq!(decision.acts[0].actor, "schedule");
+}
+
 /// Timers and reminders go to Schedule: the model is given `set_timer` and `set_reminder` from its catalog, and
 /// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
 /// `skill:remind ... not_runnable`).
@@ -6846,6 +6876,7 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
         "repeat_reminder",
         "move_reminder",
         "change_timer",
+        "skip_reminder",
         "set_setting",
         "light",
     ] {

@@ -95,12 +95,30 @@ Until 25 December 2026 `pai-actions` did.
 
 | Asked | Way | Answered |
 |---|---|---|
-| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
+| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder`, `change_timer`, `skip_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
 | A developer's program's own line of a change (`set`, `cancel`, `snooze`, …), through `pai-bridge` | `act/ask` as `schedule_change`, the line whole | the same, with the schedule's own reply |
 | A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
 | A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one `robot/outcome` named `schedule_change` |
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
+
+- A successful named change ends with `did`. The private result and `robot/outcome`
+  report the same `effect`. A confirmed change gives `changed`. A duplicate timer gives
+  `already`. A request with no single match or no occurrence to change gives `nothing`.
+  A replacement that might leave the old timer or reminder running too gives `partly`.
+  Its private result includes `old_kept: true`.
+- A refusal ends with `dropped` and a code such as `not_found`, `conflict` or `bad_arguments`.
+  An unavailable service or an uncertain result ends with `failed`. Neither carries an effect.
+- Only the private result has `thing`, `was` and `now` in words. For example, the tea timer
+  might go from “5 min, 4 min left” to “8 min, 8 min left”. A replacement names the old id
+  in `was` and the current one in `thing`. A new timer starts from “none” and a cancelled one
+  ends with “cancelled”. Each side includes the set and due times when the clock is known.
+  Read the list again for any detail omitted to fit the result limit.
+- A list keeps its returned order and gives a timer's duration in `seconds`. When a timer
+  changes, the replacement keeps `first_set_unix_ms` in the store, on the lamp's existing
+  `schedule/next` item and in the list. Its own `set_unix_ms` dates the change. The human
+  `set_day` and `set_clock` still describe the first setting. The optional time is absent
+  for older items and when the change happened without a trusted clock.
 
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
   it if known. Its callers are `pai-act`, `pai-mind`, `pai-tasks`, `pai-cloud`, `pai-skills` and
@@ -123,9 +141,6 @@ Until 25 December 2026 `pai-actions` did.
   reads (`get` on a pending item and `list` with `pending_only`) carry the setter's `person` as
   `schedule/next` already does. The talker uses it locally to describe the people at the lamp.
   The id stays out of model prompts, tool results, `schedule/due` and ordinary socket replies.
-- **How it ended:** `did`; `dropped` when nothing was changed, with the tool's code (`not_found`,
-  `conflict`, `bad_arguments`, …), or `no_one_match` and `not_moved`; `failed` with `unavailable`, `uncertain`, or
-  `old_kept` when a move set the new one and couldn't take the old one away.
 - **How long it takes:** setting a timer took 20 ms asked of `pai-schedule` itself and 22 ms through
   `pai-act`, nearly all of it the store's write to disk; the list took 1.7 ms (medians of 100 each;
   the worst 43, 47 and 4 ms). That was an unoptimised build on a busy Mac; a lamp's disk is not in it.
@@ -965,13 +980,14 @@ not a sequence to replay with the illustrated revision:
 ```json
 {"op":"set","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-42"},"text":"Check the pasta","when":{"kind":"after","seconds":480}}
 {"op":"set","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-43"},"text":"Water the plant","when":{"kind":"at","time":"09:00","day":"tomorrow"}}
+{"op":"skip","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"skip-44"},"id":7,"day":"tomorrow","through":"friday"}
 {"op":"cancel","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-44"},"id":1}
 {"op":"snooze","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-45"},"id":1,"delivery":2,"seconds":600}
 {"op":"ack","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"playout-46"},"id":1,"delivery":2}
 ```
 
 Successful mutations return `ok:true`, `store_id`, and the committed revision,
-plus the item/delivery and operation result. Creation and snooze also return
+plus the item/delivery and operation result. Creation, skip and snooze also return
 the resolved `due_unix_ms` and canonical `local` value. Text must contain
 1–300 UTF-8 bytes, contain no control characters, and not be whitespace only.
 The byte bound is checked before surrounding whitespace is trimmed. Unicode is
@@ -1071,11 +1087,53 @@ readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
 is no bus acknowledgement topic: completion is a guarded private `ack` request.
 
-## Proposed model tools
+## Skipping a reminder
 
-The six proposals, and `move_reminder` (#8840), are `pai-schedule`'s own tools, behind Voice's
-declaration/routing gate (`PAI_SCHEDULE_TOOLS=on`, with its `PAI_ACTIONS_DIR`). The provider
-declarations are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
+“Skip my water reminder tomorrow” keeps today's reminder and the same series
+after tomorrow. A skip changes one series in place. It keeps its id, words,
+owner, time zone, clock and repeat. Only a permanent cancellation ends it.
+
+Use `day: "next"` for one occurrence. Use `today`, `tomorrow`, a lowercase
+weekday or a date in `YYYY-MM-DD` for a whole day in the reminder's zone.
+An optional `time` in `HH:MM` picks one occurrence that day. A range starts
+on `day` and includes the last day in `through`. “Back on Friday” therefore
+ends the break on Thursday. `this_week` runs from today through Sunday.
+
+The reply, `get` and the list show `skipped` while the series carries exceptions.
+Each entry has `from` and `through` as local dates and an optional `time`.
+For example, `[{"from":"2026-12-29","through":"2026-12-30"}]` means the
+reminder stays quiet Tuesday and Wednesday. The next due time always refers
+to an occurrence that will run. If the current delivery is skipped, its old
+acknowledgement can no longer advance the series.
+
+A skip covers a snoozed occurrence if its new time falls in the break.
+Skipping a different day leaves the snooze alone. The repeat keeps its
+original clock in either case.
+
+If today's reminder has already sounded, asking to skip today changes
+nothing. The service returns `skipped: false` with the next due time and the
+same revision. The tool reports `status: "unchanged"`. The same applies to
+any valid period with no remaining occurrence.
+
+“Do remind me today after all” calls `skip_reminder` with the series id
+or its unique text, `day: "today"` and `restore: true`. This puts back the
+remaining times on that day and keeps the days on either side quiet.
+Omit `time` and `through` when restoring a day. If nothing remains to put
+back, the tool reports `unchanged`.
+
+A caller needs the same access as for a cancellation. A timer, a one-time
+reminder or a skill schedule refuses a skip with `not_series`. An invalid
+range gives `bad_time`. Up to 24 entries fit beside a reminder in a bounded list.
+A further entry returns `skips_full` and leaves all existing dates in place.
+A move would replace the series, so it leaves a series with skips alone.
+The schedule drops spent exceptions as it acknowledges deliveries. The
+ordinary deadline stays in the store alongside the skipped dates. An older
+build rings on the ordinary schedule, including skipped days. An older
+build that saves the store drops the skips.
+
+## Model tools
+
+`pai-schedule` supplies the talk model with nine tools. Their definitions are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
@@ -1083,6 +1141,7 @@ declarations are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
 | `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
+| `skip_reminder` | `day` and either `id` or `text` | `through`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
 | `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |

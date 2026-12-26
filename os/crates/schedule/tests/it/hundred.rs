@@ -250,6 +250,207 @@ fn plays(case: &Case) -> (Vec<(String, String)>, Vec<String>) {
     (lamp.runs(until, off), refused)
 }
 
+/// The ten requests on #12992, comment 8101678499. These are the intended
+/// calls. Only a separate run with the talk model can count comprehension.
+#[test]
+fn skip_only_the_requested_water_times_and_list_the_same_series() {
+    let start = ms("2026-12-28T08:00:00");
+    for (args, omitted) in [
+        (json!({"text":"water","day":"today"}), vec![0]),
+        (json!({"id":1,"day":"today"}), vec![0]),
+        (json!({"id":1,"day":"tomorrow"}), vec![1]),
+        (json!({"id":1,"day":"wednesday"}), vec![2]),
+        (
+            json!({"text":"water","day":"this_week"}),
+            vec![0, 1, 2, 3, 4, 5, 6],
+        ),
+        (
+            json!({"id":1,"day":"today","through":"friday"}),
+            vec![0, 1, 2, 3, 4],
+        ),
+        (json!({"id":1,"day":"next"}), vec![0]),
+        (json!({"id":1,"day":"today","time":"10:00"}), vec![0]),
+        (
+            json!({"text":"water","day":"tuesday","through":"wednesday"}),
+            vec![1, 2],
+        ),
+        (json!({"text":"water","day":"2026-12-30"}), vec![2]),
+    ] {
+        let lamp = Lamp::new(start, true);
+        let call = |name: &str, args: Value| {
+            lamp.call(&Call {
+                name: name.into(),
+                args,
+            })
+            .unwrap()
+        };
+        for (text, time) in [("water", "10:00"), ("vitamins", "09:00")] {
+            call(
+                "repeat_reminder",
+                json!({"text":text,"time":time,"every":"daily"}),
+            );
+        }
+        call("set_timer", json!({"text":"tea","seconds":180}));
+        let saved = call("skip_reminder", args.clone());
+        assert_eq!(saved["status"], "committed", "{args}");
+        let list = call("list_reminders", json!({}));
+        let water = &list["items"][0];
+        assert_eq!(water["id"], 1);
+        assert!(water["skipped"].is_array());
+        assert_eq!(water["skipped"], saved["skipped"]);
+        let mut expected = vec![(local(start + 180_000), "tea".to_owned())];
+        for day in 0..8 {
+            let morning = start + day * DAY_MS;
+            expected.push((local(morning + 3_600_000), "vitamins".to_owned()));
+            if !omitted.contains(&day) {
+                expected.push((local(morning + 7_200_000), "water".to_owned()));
+            }
+        }
+        assert_eq!(lamp.runs(start + 8 * DAY_MS, None), expected, "{args}");
+    }
+}
+
+#[test]
+fn skip_after_the_last_reminder_in_a_day_or_week_reports_the_next_without_a_write() {
+    for (every, day, next) in [
+        ("daily", "today", "2026-12-29T10:00:00"),
+        ("weekly", "this_week", "2027-01-04T10:00:00"),
+    ] {
+        let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+        let call = |name: &str, args: Value| {
+            lamp.call(&Call {
+                name: name.into(),
+                args,
+            })
+            .unwrap()
+        };
+        let mut args = json!({"text":"water","time":"10:00","every":every});
+        if every == "weekly" {
+            args["weekday"] = json!("monday");
+        }
+        call("repeat_reminder", args);
+        let evening = ms("2026-12-28T19:00:00");
+        assert_eq!(lamp.runs(evening, None).len(), 1);
+        lamp.now.set(evening);
+        let revision = lamp.engine.borrow().revision();
+        let reply = call("skip_reminder", json!({"id":1,"day":day}));
+        assert_eq!(reply["status"], "unchanged", "{reply}");
+        assert_eq!(reply["skipped"], false);
+        assert_eq!(reply["due_unix_ms"], ms(next));
+        assert_eq!(reply["clock"], "10:00");
+        assert_eq!(lamp.engine.borrow().revision(), revision);
+        assert_eq!(
+            lamp.runs(ms(next), None),
+            vec![(next.to_owned(), "water".to_owned())]
+        );
+    }
+}
+
+#[test]
+fn restore_one_day_in_a_break_keeps_the_other_days_quiet_across_restart() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+        .unwrap()
+    };
+    call(
+        "repeat_reminder",
+        json!({"text":"water","time":"10:00","every":"daily"}),
+    );
+    call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","through":"friday"}),
+    );
+    lamp.starts(ms("2026-12-28T09:00:00"));
+    let restored = call(
+        "skip_reminder",
+        json!({"text":"water","day":"wednesday","restore":true}),
+    );
+    assert_eq!(restored["restored"], true, "{restored}");
+    assert_eq!(restored["id"], 1);
+    assert_eq!(
+        restored["skipped"],
+        json!([{"from":"2026-12-28","through":"2026-12-29"},{"from":"2026-12-31","through":"2027-01-01"}])
+    );
+    lamp.starts(ms("2026-12-29T12:00:00"));
+    assert_eq!(
+        lamp.runs(ms("2027-01-02T11:00:00"), None),
+        vec![
+            ("2026-12-30T10:00:00".to_owned(), "water".to_owned()),
+            ("2027-01-02T10:00:00".to_owned(), "water".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn restore_today_after_all_puts_back_only_future_times() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+        .unwrap()
+    };
+    call(
+        "repeat_reminder",
+        json!({"text":"water","every":"interval","hours":1}),
+    );
+    call("skip_reminder", json!({"id":1,"day":"today"}));
+    lamp.starts(ms("2026-12-28T11:30:00"));
+    let restored = call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","restore":true}),
+    );
+    assert_eq!(restored["restored"], true, "{restored}");
+    assert_eq!(restored["skipped"], json!([]));
+    assert_eq!(restored["due_unix_ms"], ms("2026-12-28T12:00:00"));
+    let again = call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","restore":true}),
+    );
+    assert_eq!(again["status"], "unchanged");
+    lamp.starts(ms("2026-12-28T11:45:00"));
+    assert_eq!(
+        lamp.runs(ms("2026-12-28T12:30:00"), None),
+        vec![("2026-12-28T12:00:00".to_owned(), "water".to_owned())]
+    );
+}
+
+#[test]
+fn skip_dates_still_fit_beside_a_full_label_or_are_refused_before_commit() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+    };
+    let label = "\\".repeat(pai_schedule::engine::MAX_TEXT_BYTES);
+    call(
+        "repeat_reminder",
+        json!({"text":label,"time":"10:00","every":"daily"}),
+    )
+    .unwrap();
+    for day in 1..=25 {
+        let result = call(
+            "skip_reminder",
+            json!({"id":1,"day":format!("2027-01-{day:02}"),"time":"10:00"}),
+        );
+        if day == 25 {
+            assert_eq!(result.unwrap_err(), "skips_full");
+        } else {
+            assert_eq!(result.unwrap()["status"], "committed");
+        }
+    }
+    let list = call("list_reminders", json!({})).unwrap();
+    assert_eq!(list["items"][0]["text"], label);
+    assert_eq!(list["items"][0]["skipped"].as_array().unwrap().len(), 24);
+}
+
 #[test]
 fn a_hundred_wishes_ring_when_they_should_but_for_those_known_to_be_wrong() {
     let cases: Vec<Case> = serde_json::from_str(include_str!("../hundred/cases.json")).unwrap();
