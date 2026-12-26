@@ -94,3 +94,20 @@ KIND rest: right 17 of 17, void 0; seen 17, middle / longest -0.46 / 0.09; back 
 KIND show: right 16 of 17, void 0; seen 16, middle / longest 0.03 / 0.25; back 17, 3.89 / 4.04; least moved 8, by a window under 8: 1
 KIND speaks: right 17 of 17, void 0; seen 17, middle / longest -0.48 / -0.33; back 17, 17.97 / 21.46; least moved 9, by a window under 8: 6
 KIND nobody: right 6 of 6, void 0; seen 0, middle / longest -; back 6, 18.86 / 24.47; least moved 0, by a window under 8: 6
+right h0.0 hour   hour   on white 5: showing the person's own; lift warm 5 at +0.03; seen +0.05 s, moved 72 (by a window 28); back 3.9 s, 5.0 s in time
+right h12.0 hour   hour   on blue 5: showing the person's own; lift white 5 at +0.01; seen +0.05 s, moved 92 (by a window 51); back 3.9 s, 4.9 s in time
+right h15.0 hour   hour   on yellow 4: showing the person's own; lift white 5 at +0.01; seen +0.05 s, moved 70 (by a window 27); back 3.9 s, 5.0 s in time
+right h3.0 hour   hour   on white 2: showing the person's own; lift white 3 at +0.03; seen +0.05 s, moved 17 (by a window 8); back 3.8 s, 5.0 s in time
+right h6.0 hour   hour   on warm 4: showing the person's own; lift white 5 at +0.02; seen +0.02 s, moved 67 (by a window 23); back 3.9 s, 4.9 s in time
+right h9.0 hour   hour   on warm 1: showing the person's own; lift warm 2 at +0.03; seen +0.05 s, moved 17 (by a window 7); back 3.9 s, 4.9 s in time
+right h1.0 hour   hour   on white 4: showing the person's own; lift warm 5 at +0.02; seen +0.03 s, moved 73 (by a window 28); back 3.8 s, 5.0 s in time
+right h10.0 hour   hour   on warm 0: showing the person's own; lift warm 1 at +0.03; seen +0.03 s, moved 37 (by a window 6); back 4.0 s, 4.8 s in time
+right h13.0 hour   hour   on green 3: showing the person's own; lift green 4 at +0.01; seen +0.04 s, moved 20 (by a window 17); back 4.0 s, 4.9 s in time
+right h4.0 hour   hour   on white 1: showing the person's own; lift white 2 at +0.01; seen +0.02 s, moved 24 (by a window 8); back 3.9 s, 5.0 s in time
+right h7.0 hour   hour   on warm 3: showing the person's own; lift warm 4 at +0.02; seen +0.07 s, moved 13 (by a window 9); back 3.9 s, 4.9 s in time
+right h11.0 hour   hour   on red 2: showing the person's own; lift red 3 at +0.01; seen +0.08 s, moved 15 (by a window 8); back 4.0 s, 4.9 s in time
+right h14.0 hour   hour   on purple 1: showing the person's own; lift purple 2 at +0.02; seen +0.02 s, moved 27 (by a window 13); back 4.0 s, 4.8 s in time
+right h2.0 hour   hour   on white 3: showing the person's own; lift white 4 at +0.03; seen +0.11 s, moved 11 (by a window 7); back 3.8 s, 5.0 s in time
+right h5.0 hour   hour   on warm 5: showing the person's own; lift white 5 at +0.03; seen +0.07 s, moved 73 (by a window 28); back 3.9 s, 4.9 s in time
+right h8.0 hour   hour   on warm 2: showing the person's own; lift warm 3 at +0.01; seen +0.04 s, moved 18 (by a window 9); back 3.9 s, 4.9 s in time
+KIND hour: right 16 of 16, void 0; seen 16, middle / longest 0.05 / 0.11; back 16, 3.91 / 4.01; least moved 11, by a window under 8: 5
