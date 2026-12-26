@@ -369,13 +369,13 @@ pub fn unix_ms() -> u64 {
 /// not its type is counted and passed over: nothing of it is said, as it
 /// may hold what was heard.
 pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, counts: &mut Counts) {
-    // The body and the air sensor stamp by the time since they started
+    // The body stamps by the time since it started
     // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
-    // beside the others' times and `now_us`: theirs are taken as they come.
+    // beside the others' times and `now_us`: its messages are taken as they come.
     // So is the mute, which the gate says each second by the host's clock, on
     // a scene's desk too.
     let at = match input {
-        Input::Gesture | Input::Hand | Input::Motors | Input::Air | Input::Mute => clock.now_us,
+        Input::Gesture | Input::Hand | Input::Motors | Input::Mute => clock.now_us,
         _ => message.header.at_us,
     };
     // The first state of a voice begun again: the one before it is gone,
@@ -495,7 +495,14 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.signals.own_light(&v);
             }
         }),
-        Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
+        Input::Air => message.parse::<AirState>().map(|v| {
+            // pai-air stamps from its own start. The bus also gives the time
+            // of publication, so a kept reading needn't look new on arrival.
+            let age_ms = clock.now_unix_ms.saturating_sub(message.header.at_unix_ms);
+            if let Some(sent) = clock.now_us.checked_sub(age_ms.saturating_mul(1_000)) {
+                world.air(&v, sent);
+            }
+        }),
         // The body alone says where a hand is, as pai-controls reads it
         // (`touch_runtime::pushed_now`): anyone else's is passed over.
         Input::Hand | Input::Motors if message.header.source != BODY => {

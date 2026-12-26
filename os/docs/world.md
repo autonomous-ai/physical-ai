@@ -203,7 +203,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 **What the lamp is doing, and how it went.** pai-world tells no act's end: the part that did it does, on `act/progress` (contract 0.336), and pai-world reads it there for `self.last`, `self.passed` and its events.
 
-- **Whose clock:** `pai-body` and `pai-air` stamp by the time since they started, so `body/gesture`, `body/hand`, `body/motors` and `air/state` are timed as they come (`read.rs`). The others are timed by their stamps, the machine's clock.
+- **Whose clock:** `pai-body` and `pai-air` stamp by the time since they started. The body’s gestures, hand and motors are timed as they come. For `air/state`, `read.rs` subtracts the time since the bus published the reading (`at_unix_ms`) from the machine’s clock. Reading a kept sample again does not renew its 15 seconds. The others are timed by their stamps, the machine's clock.
 - `body/gesture` only says what the body is playing for an ask (`self.doing`): `over`, or a drop that ended it after it began (`ended: ...`), ends it. A refused second ask of the same clip leaves it playing. The body's own rest moves (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`), when `pai-body` reports them as `did` or `cut` with no cause, are its idle life: they stay out of `self.last` and `world/events`, or they would fill the last eight within a minute.
 
 **`hearing/turn` and `hearing/line` are the voice's** (`crates/voice/src/hearing.rs`, on a thread of `pai-voice`'s own, under the bus name `voice`). They were this program's bridge until the voice said them itself (Brain v3, `brain-v3.md`); pai-world now only reads them. The voice makes them from what it already tells:
