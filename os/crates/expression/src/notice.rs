@@ -31,15 +31,14 @@
 //! so for as long as the line is named: until it is settled whether it was
 //! for the lamp, or it had no words. It has no time of its own, and it is
 //! answered each time, whatever was lifted before. People who talk to each
-//! other are not answered so: one that isn't called lifts nothing until a line
-//! was for the lamp, nor after one that was for somebody else, whether a
-//! conversation is open or not ([`line_for_it`]).
+//! other are not answered so. Whom a line is for `pai-mind` says and nobody
+//! else, on `call/verdict`: until it has said so the light goes by nothing of its
+//! own, neither an open conversation nor the line before ([`line_for_it`]).
 //!
 //! **A call** (contract 0.258) is answered over every light, also the one they work by, and over a
 //! dance's: it is for the lamp and for nobody else. The ring lifts at its name's first sign, while
 //! it is still being said, or that of something so like it that it may be it ([`LIFTS_AT`]),
-//! for a moment; and for as long as a line is said that calls it, or that is said in an open
-//! conversation with it and not after one to somebody else ([`call`]). It takes no face for that:
+//! for a moment; and for as long as a line is said that calls it by its verdict ([`call`]). It takes no face for that:
 //! who calls from behind it, or with the camera shut, is answered like anyone. At the two brightest, where one level more is
 //! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
@@ -48,8 +47,9 @@
 //! that the lamp thinks (`voice/state`), the point goes round in its amber, over every light, until
 //! the voice says something else. Its answer may have no turn of the voice's open yet, so nothing
 //! else could show it. The voice draws the speaking face itself. Called again as it thinks, the
-//! ring lifts for that first. Just after its answer the voice says so of every line; for one that
-//! follows a line to somebody else the point waits until it is judged ([`Said::to_others`]).
+//! ring lifts for that first. The point doesn't begin while the newest line is over and not judged
+//! ([`Said::unjudged`]), whatever the voice says: it is the first light of a line for the lamp that
+//! was said without its name.
 //!
 //! What it never does but for a call: show over a light the person put out, or while the gate holds
 //! the lamp's own light, as it does after a stop until someone calls. What it never does at all:
@@ -63,7 +63,7 @@
 use crate::glow;
 use pai_msgs::{
     ActRequest, CallKind, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState,
-    WorldEventKind, WorldHappened, WorldView,
+    WorldEventKind, WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when the light lifts at a word like the lamp's name: a person
@@ -115,8 +115,6 @@ pub struct Said {
     pub name: Option<u64>,
     /// Whether the newest line is over, and nobody has said yet whom it was for ([`unjudged`]).
     pub unjudged: bool,
-    /// Whether the newest line is over and may well have been for somebody else ([`to_others`]).
-    pub to_others: bool,
     /// The line judged last, when it was for the lamp and wants an answer ([`for_it`]).
     pub for_it: Option<String>,
     /// The light that shows, whoever asked for it, under any sign of its own.
@@ -129,7 +127,6 @@ impl Said {
             line: line_for_it(view).map(str::to_owned),
             call: call(view).map(str::to_owned),
             unjudged: unjudged(view),
-            to_others: to_others(view),
             for_it: for_it(view).map(str::to_owned),
             light: (view.lamp.as_ref())
                 .and_then(|lamp| lamp.light.as_ref())
@@ -143,8 +140,7 @@ impl Said {
 }
 
 /// The line being said that calls the lamp, whoever says it and wherever they stand: the camera
-/// needn't see them. By its verdict it is called by its name, a hand or its words; or a conversation
-/// is open and the last line judged wasn't for somebody else.
+/// needn't see them. By its verdict it is called by its name, a hand or its words.
 pub fn call(view: &WorldView) -> Option<&str> {
     let signals = view.signals.as_ref()?;
     let turn = (signals.turn.as_ref()).filter(|turn| turn.may_ask())?;
@@ -153,20 +149,7 @@ pub fn call(view: &WorldView) -> Option<&str> {
         let by_itself = verdict.called.why != Some(CalledWhy::Window);
         verdict.line == turn.line && verdict.called.open && by_itself
     });
-    (called || view.state.conversation_open && !last_to_others(view)).then_some(turn.line.as_str())
-}
-
-/// Whether the last line judged was for somebody else.
-fn last_to_others(view: &WorldView) -> bool {
-    let last = view.happened.as_ref().and_then(last_judged);
-    last == Some(false)
-}
-
-/// Whether the newest line is over, follows one that was for somebody else, and isn't judged yet:
-/// people go on talking to each other, as far as anyone knows. Its verdict settles it either way:
-/// what the lamp thinks of after that is no line of theirs.
-fn to_others(view: &WorldView) -> bool {
-    unjudged(view) && last_to_others(view)
+    called.then_some(turn.line.as_str())
 }
 
 /// Whether the newest line is over and has no verdict yet.
@@ -187,8 +170,7 @@ fn for_it(view: &WorldView) -> Option<&str> {
     (verdict.called.open && !quiet && !verdict.line.is_empty()).then_some(verdict.line.as_str())
 }
 
-/// The line the one attended to says now, when it may be for the lamp: it is
-/// called, or the last line judged was for it too.
+/// The line the one attended to says now, once it is judged to be for the lamp.
 pub fn line_for_it(view: &WorldView) -> Option<&str> {
     let line = view.focus.as_ref()?.line.as_deref()?;
     let called = view
@@ -196,25 +178,7 @@ pub fn line_for_it(view: &WorldView) -> Option<&str> {
         .as_ref()
         .and_then(|signals| signals.verdict.as_ref())
         .is_some_and(|verdict| verdict.line == line && verdict.called.open);
-    let last = view.happened.as_ref().and_then(last_judged);
-    (called || last == Some(true)).then_some(line)
-}
-
-/// Whether the last line with words that was judged was for the lamp. A sound
-/// with none was said to nobody.
-fn last_judged(happened: &WorldHappened) -> Option<bool> {
-    let entries = &happened.entries;
-    entries.iter().rev().find_map(|entry| {
-        let (judged, line) = match (&entry.judged, &entry.heard) {
-            (Some(judged), _) => {
-                let said = entries.iter().filter(|other| other.r#ref == entry.r#ref);
-                (judged, said.rev().find_map(|other| other.heard.as_ref())?)
-            }
-            (None, Some(line)) => (line.called.as_ref()?, line),
-            (None, None) => return None,
-        };
-        line.words.as_ref().map(|_| judged.open)
-    })
+    called.then_some(line)
 }
 
 /// The ask for `light`, for `lasts_us` from now. It has an id, so the ring tells its one
@@ -372,8 +336,8 @@ fn point(clock_id: &str, now_us: u64) -> ActRequest {
 
 impl Notice {
     /// That it thinks, for as long as it does: asked as it begins, in the place of the lift for the
-    /// line that is over, and asked on. True with the ask that begins it. It doesn't begin at a line
-    /// that may well have been for somebody else; one that goes round already goes on. It says which
+    /// line that is over, and asked on. True with the ask that begins it. It doesn't begin while
+    /// nobody has said whom the newest line was for; one that goes round already goes on. It says which
     /// line as soon as that is known: none while the newest is over and not judged, as it may be that one.
     pub fn thinks(
         &mut self,
@@ -386,10 +350,9 @@ impl Notice {
         if let Some(line) = said.and_then(|said| said.for_it.as_ref()) {
             self.line = Some(line.clone());
         }
-        let to_others = said.is_some_and(|said| said.to_others);
         let unjudged = said.is_some_and(|said| said.unjudged);
         let line = self.line.as_deref().filter(|_| !unjudged);
-        if !(thinks && may.answer && (self.thinking.is_some() || !to_others)) {
+        if !(thinks && may.answer && (self.thinking.is_some() || !unjudged)) {
             self.thinking = None;
             return None;
         }
@@ -927,16 +890,15 @@ mod tests {
         assert!(lit[lift + 1..].iter().all(|(_, id)| *id == point));
     }
 
-    /// A call is a line of its own: with nobody in view (`focus` null) it is one by its name and in
-    /// an open talk, until it ends. Two people who talk to each other after the lamp's answer call
-    /// nobody, also while the window after its words is open; its name calls it among them too.
+    /// A call is a line of its own: with nobody in view (`focus` null) it is one by its verdict, until
+    /// it ends. Whether a talk is open and whom the line before was for are no verdict: nothing lifts
+    /// for them, whoever goes on talking after the lamp's answer.
     #[test]
-    fn a_call_needs_no_face_and_no_call_is_one_to_somebody_else() {
-        let said = |open: bool, others: bool, why: Option<&str>, state: &str| {
-            let judged = if others {
-                json!({"open": false})
-            } else {
-                json!({"open": true, "why": "for_me"})
+    fn a_call_needs_no_face_and_only_a_verdict_makes_one() {
+        let said = |open: bool, before: bool, why: Option<&str>, state: &str| {
+            let judged = match before {
+                true => json!({"open": true, "why": "for_me"}),
+                false => json!({"open": false}),
             };
             let mut view = json!({
                 "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
@@ -959,18 +921,15 @@ mod tests {
             assert_eq!(said.line, None);
             said
         };
-        let calls = |open: bool, others: bool, why: Option<&str>, state: &str| {
-            said(open, others, why, state).call.as_deref() == Some("now")
-        };
-        for state in ["speaking", "pausing", "resumed"] {
-            assert!(calls(true, false, None, state), "an open talk");
-            for (open, others) in [(true, true), (false, true), (false, false)] {
-                assert!(calls(open, others, Some("name"), state), "its name");
-                assert!(!calls(open, others, None, state), "{open} {others}");
+        for (open, before) in [(true, true), (true, false), (false, true), (false, false)] {
+            for state in ["speaking", "pausing", "resumed"] {
+                let calls = |why| said(open, before, why, state).call.as_deref() == Some("now");
+                assert!(calls(Some("name")), "its name");
+                assert!(!calls(None), "nobody has judged it: {open} {before}");
+                assert!(!calls(Some("window")), "to each other");
             }
-            assert!(!calls(true, true, Some("window"), state), "to each other");
+            assert_eq!(said(open, before, Some("name"), "ended").call, None);
         }
-        assert!(!calls(true, false, Some("name"), "ended"));
         // Which it thinks of, once that is judged: over or not, by its name, a hand or its words.
         for state in ["speaking", "ended"] {
             for (why, of) in [
@@ -978,48 +937,11 @@ mod tests {
                 (Some("name"), Some("now")),
                 (Some("for_me"), Some("now")),
             ] {
-                let said = said(false, true, why, state);
+                let said = said(false, false, why, state);
                 assert_eq!(said.for_it.as_deref(), of, "{why:?} {state}");
                 assert_eq!(said.unjudged, state == "ended" && why.is_none());
             }
         }
-        // What it may think of: any line but one that follows a line to somebody else, till it is judged.
-        for (others, why, state, to_others) in [
-            (true, None, "ended", true),
-            (true, None, "speaking", false),
-            (true, Some("window"), "ended", false),
-            (true, Some("name"), "ended", false),
-            (false, None, "ended", false),
-        ] {
-            assert_eq!(
-                said(true, others, why, state).to_others,
-                to_others,
-                "{why:?} {state}"
-            );
-        }
-    }
-
-    /// The voice says it thinks of a line two people said to each other: no point for that. One that
-    /// goes round for an answer they wait for goes on, whatever they say meanwhile.
-    #[test]
-    fn no_point_begins_at_a_line_to_somebody_else() {
-        let mut notice = Notice::default();
-        let mut thinks = |now: u64, thinks: bool, to_others: bool| {
-            let said = Said {
-                to_others,
-                ..Said::default()
-            };
-            (notice.thinks(now, "boot", thinks, Some(&said), all(true))).map(|(begins, _)| begins)
-        };
-        assert_eq!(thinks(S, true, true), None);
-        assert_eq!(
-            thinks(2 * S, true, false),
-            Some(true),
-            "judged: it was for the lamp"
-        );
-        assert_eq!(thinks(3 * S, true, true), Some(false), "it is still owed");
-        assert_eq!(thinks(4 * S, false, true), None);
-        assert_eq!(thinks(5 * S, true, true), None);
     }
 
     /// The point says which line it goes round for, by the verdict: also when that comes after the
@@ -1051,14 +973,14 @@ mod tests {
         );
         // The next was said to somebody in the room, and it says nothing to it: l-2, "not for me".
         assert_eq!(thinks(3 * S, false, &judged(None, false)), None);
-        // `voice/state` may be here before the world tells of the verdict: no name, sooner than a wrong one.
+        // `voice/state` may be here before the world tells of the verdict: the point waits for that.
         let before = judged(Some("l-1"), true);
-        assert_eq!(thinks(4 * S, true, &before), Some((true, None)));
+        assert_eq!(thinks(4 * S, true, &before), None);
         assert_eq!(thinks(4 * S + 20_000, true, &before), None);
         let after = judged(Some("l-3"), false);
         assert_eq!(
             thinks(4 * S + 40_000, true, &after),
-            Some((false, of("l-3"))),
+            Some((true, of("l-3"))),
             "at once"
         );
         assert_eq!(thinks(4 * S + 60_000, true, &after), None);
@@ -1226,32 +1148,22 @@ mod tests {
         }
     }
 
-    /// Two people talk: their next line lifts nothing, however long ago the last was, unless it is
-    /// called or a conversation is open. A sound with no words changes nothing, and a line judged
-    /// for the lamp, or none judged yet, has the next one lift again.
+    /// A line lifts for whoever is attended to once it is judged to be for the lamp, and by nothing
+    /// else: not by the line before it, for the lamp or not, nor in an open conversation.
     #[test]
-    fn a_line_after_one_to_somebody_else_lifts_only_when_it_is_for_the_lamp() {
-        use serde_json::Value;
-        let called = |open: bool| match open {
-            true => json!({"open": true, "why": "for_me"}),
-            false => json!({"open": false}),
-        };
-        let heard = |n: u64, words: Option<&str>, judged: Option<bool>| {
-            let mut line = json!({"faced": false});
-            if let Some(words) = words {
-                line["words"] = json!(words);
-            }
-            if let Some(open) = judged {
-                line["called"] = called(open);
-            }
-            json!({"n": n, "kind": "heard", "at_us": n, "since_us": n, "ref": format!("l{n}"),
-                   "heard": line})
-        };
-        let judged = |n: u64, of: u64, open: bool| {
-            json!({"n": n, "kind": "judged", "at_us": n, "since_us": n, "ref": format!("l{of}"),
-                   "judged": called(open)})
-        };
-        let lifts = |entries: Vec<Value>, conversation: bool, verdict: Option<(&str, bool)>| {
+    fn a_line_lifts_by_its_own_verdict_alone() {
+        let lifts = |before: Option<bool>, conversation: bool, verdict: Option<(&str, bool)>| {
+            let called = |open: bool| match open {
+                true => json!({"open": true, "why": "for_me"}),
+                false => json!({"open": false}),
+            };
+            let entries: Vec<_> = before
+                .map(|open| {
+                    json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": "l1",
+                           "heard": {"words": "Did you feed the cat?", "faced": false, "called": called(open)}})
+                })
+                .into_iter()
+                .collect();
             let mut view = json!({
                 "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
                 "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
@@ -1270,34 +1182,17 @@ mod tests {
             view.check().unwrap();
             line_for_it(&view) == Some("now")
         };
-        let words = Some("Did you feed the cat?");
-        for open in [false, true] {
-            assert!(!lifts(vec![], open, None), "none judged yet");
-            assert!(!lifts(vec![heard(1, words, None)], open, None));
+        for before in [None, Some(true), Some(false)] {
+            for conversation in [true, false] {
+                assert!(!lifts(before, conversation, None), "{before:?}");
+                assert!(
+                    !lifts(before, conversation, Some(("l1", true))),
+                    "another line's"
+                );
+                assert!(!lifts(before, conversation, Some(("now", false))));
+                assert!(lifts(before, conversation, Some(("now", true))));
+            }
         }
-        let mut to_others = vec![heard(1, words, Some(true)), heard(2, words, Some(false))];
-        for _ in 0..2 {
-            assert!(!lifts(to_others.clone(), false, None));
-            assert!(!lifts(to_others.clone(), false, Some(("l2", true))));
-            assert!(lifts(to_others.clone(), false, Some(("now", true))));
-            assert!(!lifts(to_others.clone(), true, None), "to each other");
-            // Then a sound with no words, which is never for the lamp, nor for anybody.
-            to_others = vec![
-                heard(1, words, None),
-                judged(2, 1, false),
-                heard(3, None, None),
-                judged(4, 3, false),
-            ];
-        }
-        let sound = vec![heard(1, words, Some(true)), heard(2, None, Some(false))];
-        assert!(lifts(sound, false, None));
-        let to_it = vec![
-            heard(1, words, None),
-            judged(2, 1, false),
-            heard(3, words, None),
-            judged(4, 3, true),
-        ];
-        assert!(lifts(to_it, false, None));
     }
 
     /// Not over a light they put out, nor while the gate holds the lamp's own; a hold that ends

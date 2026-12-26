@@ -73,7 +73,7 @@ FLOWS = {
     23: ("Words it heard, and nobody said", [
         ("they aren't taken as for the lamp", "call/verdict"),
         ("no word is said to them", "mind/decision"),
-        ("its light lifts for no more than it can know", "act/request, call/verdict, world/state"),
+        ("its light lifts for no more than it can know", "act/request, call/verdict"),
     ]),
     11: ("A reflex: a hand on its head stops its words", [
         ("the hand is told as it comes", "controls/touch"),
@@ -185,7 +185,7 @@ FLOWS = {
         ("it is judged once", "call/verdict"),
         ("not for the lamp: no word. For the lamp: the talk, once", "mind/decision"),
         ("the thinking leaves it to the talk", "act/request, act/turns"),
-        ("not for the lamp: its light lifts for no more than it can know", "act/request, call/verdict, world/state"),
+        ("not for the lamp: its light lifts for no more than it can know", "act/request, call/verdict"),
         ("one end for every ask", "mind/decision, act/turns, act/progress"),
         ("not for the lamp: no talk is open that wasn't before it", "world/state"),
     ]),
@@ -698,22 +698,19 @@ def goes_still(bus, at, until):
 
 
 def lifts_for(bus, line, settled):
-    """Whether its light keeps to what it can know of a `line` that wasn't for the lamp (Light, 26 Dec). It may lift at the lamp's
-    name, and as a line begins in an open talk; the no ends it, within a second. The round of its thinking waits for the verdict."""
+    """Whether its light keeps to what it can know of a `line` that wasn't for the lamp. It may lift at a sign of the lamp's name; the no
+    ends it, within a second. Whom any other line is for only its verdict says, also in an open talk."""
     args = lambda m: (m.body.get("action") or {}).get("args") or {}
     lifts = [m for m in bus.of["act/request"] if m.body.get("cause") == "called" and args(m).get("line") == line]
     if not lifts:
         return RIGHT, ""
     began = (bus.lines.get(line) or lifts)[0].at_us
     named = any(args(m).get("named_us") for m in lifts) or bool(bus.on("name/heard", began - S, lifts[-1].at_us))
-    worlds = bus.on("world/state", began - 5 * S, began)
     if any(str(m.body.get("id")).startswith("thinks-") for m in lifts):
         return WRONG, "it thinks about it before the verdict" if not settled or min(m.at_us for m in lifts if str(m.body.get("id")).startswith("thinks-")) < settled[0].at_us else "it thinks about it after the no"
     if settled and lifts[-1].at_us > settled[0].at_us + S:
         return WRONG, "it goes on after the no"
-    if named or not worlds or "conversation_open" not in worlds[-1].body:
-        return (RIGHT, "") if named else (UNSEEN, "whether a talk was open isn't told")
-    return (RIGHT, "") if worlds[-1].body["conversation_open"] else (WRONG, "it lifts, with no talk open and no name")
+    return (RIGHT, "") if named else (WRONG, "it lifts with no name, before the verdict")
 
 
 def no_name(bus, case):

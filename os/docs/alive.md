@@ -249,15 +249,14 @@ the light answers first (`crates/expression/src/notice.rs`).
   work every half minute is answered about five times in ten minutes, not
   twenty. A look that comes sooner is passed over, never answered later. A
   glance away and back is no look.
-- **A line heard,** "I heard you" (the living lamp, #12872): the moment someone
-  begins to speak to the lamp, `world/state`'s `focus` names their `line`,
-  before the head moves, and the ring lifts in the next tick. It stays
+- **A line heard,** "I heard you" (the living lamp, #12872): `world/state`'s `focus` names the
+  `line` of the one attended to, and once it is judged to be for the lamp the ring lifts in the next tick. It stays
   lifted for as long as the line is named, renewed under one `id`, and is back
   within a second of its end: once the line is over, or it is settled that it
   was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
-  is named, so nothing lifts. Nor does it for people who talk to each other: a line that isn't called
-  lifts the ring only where the last line judged (`happened`) was for the lamp, in an open conversation
-  too, and none does before any was judged. With no conversation open, over a light someone works by, levels 3 to 5
+  is named, so nothing lifts. Nor does it for people who talk to each other: whom a line is for `pai-mind`
+  alone says (`call/verdict`), and the light has no guess of its own, neither from an open conversation nor from
+  the line before (contract 0.392). With no conversation open, over a light someone works by, levels 3 to 5
   (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
   meant for somebody else. It lifts the whole ring; the side they are on isn't shown
   yet.
@@ -265,8 +264,7 @@ the light answers first (`crates/expression/src/notice.rs`).
   work light and a dance's too. The ring lifts at its name's first sign (`name/rising`, in
   `signals.name`), while it is still being said, for 1 s, and as soon at something so like the name that
   it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
-  at that too. It stays up for as long as a line is said that calls it: by its verdict, or in an open
-  conversation unless the last line judged was for somebody else. The line is `signals.turn`'s and not a
+  at that too. It stays up for as long as a line is said that calls it, by its verdict. The line is `signals.turn`'s and not a
   face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
   no hold on the lamp's own light is on it: the first call after a stop is answered. It goes from the light that
   shows (`self.light`, contract 0.279), a mark's or a skill's too, or it would ask for what is there already. One level up; at the two brightest, where one
@@ -276,9 +274,9 @@ the light answers first (`crates/expression/src/notice.rs`).
   `expression-called`.
 - **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
   amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
-  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
-  some seconds after its answer the voice says so of every line: one that follows a line to somebody else
-  shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
+  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. It
+  doesn't begin before the newest line is judged, whatever the voice says (contract 0.392): of a line for the lamp
+  without its name it is the first light. A point that goes round already, for an answer
   still owed, goes on whatever they say to each other.
 - **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the
   ring goes on in the lamp's own light, in a turn as at rest, and shows these. `world/state`'s

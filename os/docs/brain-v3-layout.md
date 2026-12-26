@@ -147,6 +147,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.384 | `felt_us` on `here`: a hand on the lamp with nobody in view is somebody | in a dark room nobody was there for the lamp though a hand lay on it (#12992) | World; Reviewer 5 and Light found it | built, not yet tested on a lamp | no |
 | 0.355 | `waits_for_hand` on `self.posture`, `of_a_talk` on `turn` | the lamp was told "folded" when it lay where it fell, and any open line in the room looked like a talk with it (#12964) | World | built, not yet tested on a lamp | no |
 | 0.386 | `owed` on `voice/now`: the line named is owed an answer the voice has none of yet | a remark of the lamp's own came between a question and its answer, and once the line was named from the start the mind and the voice could wait for each other (#12992) | Stage; Reviewer 5 found the circle | built, not yet tested on a lamp | no |
+| 0.392 | none: the light for a line goes by `call/verdict` and the name alone, no more by `conversation_open` or the line before | its light lifted for people among themselves (#12992) | Quiet, with Light | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
