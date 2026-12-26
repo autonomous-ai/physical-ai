@@ -14,7 +14,7 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateStop,
+    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
     SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
 };
@@ -51,6 +51,7 @@ pub struct Doors {
     pub played: Subscriber,
     pub stops: Subscriber,
     pub hold: Subscriber,
+    pub senses: Subscriber,
     pub turns: Subscriber,
     pub verdicts: Subscriber,
 }
@@ -73,6 +74,12 @@ impl Doors {
                 GateStop::WRITERS,
             )?,
             hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
+            senses: bus.subscribe_from(
+                GateSenses::TOPIC,
+                NAME,
+                GateSenses::TYPE,
+                GateSenses::WRITERS,
+            )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             verdicts: bus.subscribe_from(
                 CallVerdict::TOPIC,
@@ -126,6 +133,8 @@ pub struct Serve {
     bus: Bus,
     /// Until when the newest hold and the newest turn stand, if nobody says them again.
     hold_until: Option<u64>,
+    /// Until when the gate's word that the senses are shut is good.
+    shut_until: Option<u64>,
     turn_until: Option<u64>,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
@@ -180,6 +189,7 @@ impl Serve {
             told: None,
             bus: bus.clone(),
             hold_until: None,
+            shut_until: None,
             turn_until: None,
             passed: None,
             recordings: Vec::new(),
@@ -217,6 +227,7 @@ impl Serve {
                 &doors.played,
                 &doors.stops,
                 &doors.hold,
+                &doors.senses,
                 &doors.turns,
                 &doors.verdicts,
             ],
@@ -480,6 +491,15 @@ impl Serve {
             .is_some()
         {
             self.desk.hold(None);
+        }
+        for message in waiting(&mut self.doors.senses) {
+            if let Ok(senses) = message.parse::<GateSenses>() {
+                self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
+            }
+        }
+        self.shut_until.take_if(|by| *by <= monotonic_us());
+        if self.shut_until.is_some() {
+            self.desk.shut();
         }
     }
 

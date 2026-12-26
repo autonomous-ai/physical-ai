@@ -248,6 +248,27 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
     room.desk.ask(ask("d"), line("t-d")).unwrap();
 }
 
+/// Muted, or the slide shut: what nobody has heard yet stays silent, whether it waits its turn or for its sound. What
+/// sounds goes to its end, and once the senses are open the next one is said.
+#[test]
+fn while_the_senses_are_shut_nothing_begins() {
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.ask(waits("b"), line("t-b")).unwrap();
+    room.desk.shut();
+    assert_eq!(
+        room.steps(100),
+        ["a: begun", "b: Dropped shut pai-gate 0", "a: Did - - 8"]
+    );
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.desk.shut();
+    assert_eq!(room.steps(100), ["a: Dropped shut pai-gate 0"]);
+    room.desk.ask(ask("b"), line("t-b")).unwrap();
+    assert_eq!(room.steps(100)[1..], ["b: begun", "b: Did - - 8"]);
+}
+
 /// One that waits, and one whose words never come, are over once their time is.
 #[test]
 fn an_ask_not_heard_by_its_time_is_over() {
