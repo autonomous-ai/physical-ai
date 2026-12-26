@@ -2,7 +2,7 @@
 //! from a motor (`ears/somebody`, contract 0.306), and whose voice it is among those heard lately, by `pai-same-voice`
 //! (`voices/whose`, contract 0.327). What they say goes with the line and changes nothing here.
 use pai_bus::{Bus, Writer, service::Client};
-use pai_msgs::{Somebody, WhoseVoice};
+use pai_msgs::{GoesOn, Somebody, VoiceOf, WhoseVoice};
 use serde::de::DeserializeOwned;
 use std::{
     io,
@@ -16,6 +16,8 @@ pub struct Asked {
     pub line: String,
     pub since_us: u64,
     pub sound: Vec<i16>,
+    /// What is asked of it beside that.
+    pub body: serde_json::Value,
 }
 
 /// What waits to be asked, one for each line.
@@ -54,11 +56,17 @@ impl Asker {
             of: Somebody::TYPE,
             server: Somebody::SERVER,
         };
-        Self::new(bus, service, within, move |asked, somebody: Somebody| {
-            if let Some(sure) = somebody.sure.filter(|_| somebody.check().is_ok()) {
-                told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
-            }
-        })
+        Self::new(
+            bus,
+            service,
+            within,
+            move |asked, somebody: Option<Somebody>| {
+                let somebody = somebody.filter(|somebody| somebody.check().is_ok());
+                if let Some(sure) = somebody.and_then(|somebody| somebody.sure) {
+                    told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
+                }
+            },
+        )
     }
 
     /// Asks whose voice it is. `told` gets the line and the voice's number.
@@ -72,18 +80,45 @@ impl Asker {
             of: WhoseVoice::TYPE,
             server: WhoseVoice::SERVER,
         };
-        Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
-            if let Some(voice) = whose.voice {
-                told(asked.line, voice);
-            }
-        })
+        Self::new(
+            bus,
+            service,
+            within,
+            move |asked, whose: Option<WhoseVoice>| {
+                if let Some(voice) = whose.unwrap_or_default().voice {
+                    told(asked.line, voice);
+                }
+            },
+        )
+    }
+
+    /// Asks whose voice goes on in a line. `told` gets the line and the answer, with none when nobody could say: the next
+    /// piece is asked about after it.
+    pub fn of_goes_on(
+        bus: &Bus,
+        within: Duration,
+        told: impl Fn(String, Option<VoiceOf>) + Send + 'static,
+    ) -> io::Result<Self> {
+        let service = Service {
+            name: GoesOn::SERVICE,
+            of: GoesOn::TYPE,
+            server: GoesOn::SERVER,
+        };
+        Self::new(
+            bus,
+            service,
+            within,
+            move |asked, goes_on: Option<GoesOn>| {
+                told(asked.line, goes_on.and_then(|goes_on| goes_on.voice));
+            },
+        )
     }
 
     fn new<T: DeserializeOwned>(
         bus: &Bus,
         Service { name, of, server }: Service,
         within: Duration,
-        told: impl Fn(Asked, T) + Send + 'static,
+        told: impl Fn(Asked, Option<T>) + Send + 'static,
     ) -> io::Result<Self> {
         // Off Linux no kernel names a server, and a test is no service.
         let mut asks = if cfg!(all(target_os = "linux", not(test))) {
@@ -99,14 +134,13 @@ impl Asker {
                 count += 1;
                 let id = format!("{}-{count}", asked.line);
                 let sound: Vec<u8> = asked.sound.iter().flat_map(|s| s.to_le_bytes()).collect();
-                let answer =
-                    asks.call_attached(&id, &serde_json::json!({}), Some(&sound), 0, within);
-                // Nobody there, or too late: the line goes without.
-                if let Ok((answer, _)) = answer
-                    && let Ok(answer) = serde_json::from_value(answer)
-                {
-                    told(asked, answer);
-                }
+                let answer = asks.call_attached(&id, &asked.body, Some(&sound), 0, within);
+                // None if nobody is there, or too late: the line goes without.
+                let answer = answer.ok();
+                told(
+                    asked,
+                    answer.and_then(|(answer, _)| serde_json::from_value(answer).ok()),
+                );
             }
         });
         Ok(Self(shared))
@@ -172,6 +206,7 @@ mod tests {
                 line,
                 since_us: 1,
                 sound,
+                body: serde_json::json!({}),
             });
         };
         // How much is sent with the next one. While it is being asked, those of `then` wait.

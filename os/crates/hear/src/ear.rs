@@ -6,6 +6,7 @@
 use crate::{
     again::{Again, Coming},
     care::Care,
+    goes_on::Voices,
     line::{Lines, Read},
     opened::Door,
     plain::Plain,
@@ -19,7 +20,7 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
     HearingTurn, Level, MicrophoneSound, NameHeard, OpenedBy, SetupLanguage, SpeakerPlayed,
-    WhoseVoice,
+    VoiceOf, WhoseVoice,
 };
 use std::{
     io,
@@ -94,6 +95,18 @@ enum Heard {
     Sure(u64, u8),
     /// Whose voice it is.
     Voice(u64),
+    /// Which of its two voices goes on in it, if somebody could say.
+    GoesOn(Option<VoiceOf>),
+    /// What was said in it up to then, where the voice of who called the lamp went.
+    Asker(u64, Read, Option<String>),
+}
+
+/// The voice of who called the lamp is gone from the open line, and another goes on in it.
+struct Gone {
+    /// They spoke up to here.
+    until_us: u64,
+    /// What they said, once it has been read.
+    words: Option<String>,
 }
 
 /// A line being read.
@@ -130,6 +143,11 @@ struct Ear {
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
+    /// Who asks which voice goes on, the voices of the open line if the lamp was called in it, and since when the asker's is
+    /// gone.
+    goes_on: Asker,
+    voices: Option<Voices>,
+    gone: Option<Gone>,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -222,7 +240,10 @@ impl Ear {
         match step {
             Step::Quiet => {}
             // Its voice is known before it is over.
-            Step::Goes => self.asks_whose(WhoseVoice::ASKED_SAMPLES),
+            Step::Goes => {
+                self.asks_whose(WhoseVoice::ASKED_SAMPLES);
+                self.asks_who_goes_on();
+            }
             Step::Began {
                 at_us,
                 spoke_us,
@@ -243,15 +264,29 @@ impl Ear {
                 self.give(Sound::Speaks);
                 let sound = self.plain.other(at_us + BLOCK_US, block);
                 self.give_heard(sound);
-                self.pauses(false, at_us);
+                if self.gone.is_none() {
+                    self.pauses(false, at_us);
+                }
             }
             Step::Ended { spoke_us } => {
                 let missing = self.plain.spoke(spoke_us);
                 self.give_heard(missing);
                 self.plain.over();
-                let spoke = self.turn.spoke();
-                self.give(Sound::Over { spoke });
-                self.sound = None;
+                // With the asker gone, what came after them is the other's.
+                let (spoke_us, sound) = match self.gone.take() {
+                    None => (
+                        spoke_us,
+                        Sound::Over {
+                            spoke: self.turn.spoke(),
+                        },
+                    ),
+                    Some(Gone { until_us, words }) => {
+                        let spoke = until_us.saturating_sub(self.began_us) as f64 / 1e6;
+                        (until_us, Sound::Another { spoke, words })
+                    }
+                };
+                self.give(sound);
+                (self.sound, self.voices) = (None, None);
                 if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                     self.say_turn(&turn);
                 }
@@ -259,10 +294,106 @@ impl Ear {
         }
     }
 
+    /// Which voice goes on in a line the lamp was called in, as soon as there is a piece to ask about.
+    fn asks_who_goes_on(&mut self) {
+        let voices = self.voices.as_mut();
+        if let Some((ask, sound)) = voices.and_then(|voices| voices.next(self.turn.spoken())) {
+            self.goes_on.ask(Asked {
+                line: ask.line.clone(),
+                since_us: 0,
+                sound,
+                body: serde_json::json!(ask),
+            });
+        }
+    }
+
+    /// The answer about a piece of `line`.
+    fn goes_on(&mut self, line: &str, voice: Option<VoiceOf>) {
+        let voices = self.voices.as_mut().filter(|voices| voices.line() == line);
+        match voices.and_then(|voices| voices.answered(voice)) {
+            Some(crate::goes_on::Asker::Gone(until)) => self.reads_the_asker(until),
+            Some(crate::goes_on::Asker::Back) => {
+                let paused = self.gone.take().is_some_and(|gone| gone.words.is_some());
+                if paused {
+                    self.pauses(false, monotonic_us());
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Reads what who called the lamp said, up to sample `until` of the open line: another voice goes on from there.
+    fn reads_the_asker(&mut self, until: usize) {
+        let sound = self.turn.sound();
+        let (Some(line), Some(sound)) = (self.lines.open(), sound.get(..until)) else {
+            return;
+        };
+        let until_us = self.began_us + until as u64 * 1_000_000 / 16_000;
+        let (line, sound) = (line.to_owned(), sound.to_vec());
+        self.gone = Some(Gone {
+            until_us,
+            words: None,
+        });
+        let (whole, tells, id) = (self.whole.clone(), self.tells.clone(), line.clone());
+        let task = self.runtime.spawn(async move {
+            let (read, why) = reading::whole_read(&whole, &sound).await;
+            let _ = tells.send((id, Heard::Asker(until_us, read, why)));
+        });
+        self.readings.push(Reading {
+            line,
+            task: task.abort_handle(),
+        });
+    }
+
+    /// Who called the lamp said this until `until_us`, and their voice is gone since: a pause of theirs. Words of self-harm
+    /// wait for nobody's judgement (contract 0.153).
+    fn asker_said(&mut self, until_us: u64, words: String) {
+        let gone = self.gone.as_mut().filter(|gone| gone.until_us == until_us);
+        let Some(gone) = gone else {
+            return;
+        };
+        gone.words = Some(words.clone());
+        self.pauses(true, until_us);
+        if pai_care::said_harm(&words) {
+            self.asker_finished();
+        } else {
+            self.asks(until_us, Some(&words));
+        }
+    }
+
+    /// Their line is over where their voice went, and what followed is another's.
+    fn asker_finished(&mut self) {
+        if let Some(Gone { until_us, words }) = self.gone.take() {
+            self.another(until_us, words);
+        }
+    }
+
+    /// The mind's answer about the pause since `until_us`.
+    fn finished(&mut self, until_us: u64, finished: Finished) {
+        if (self.gone.as_ref()).is_none_or(|gone| gone.until_us != until_us) {
+            self.turn.judged(until_us, finished);
+            return;
+        }
+        match finished {
+            Finished::Yes => self.asker_finished(),
+            Finished::No => {
+                if let Some(until) = self.voices.as_mut().and_then(Voices::not_all) {
+                    self.reads_the_asker(until);
+                }
+            }
+            // It ends once it is quiet.
+            Finished::NotKnown => {}
+        }
+    }
+
     /// They pause since `since_us`.
     fn paused(&mut self, since_us: u64) {
         let missing = self.plain.spoke(since_us);
         self.give_heard(missing);
+        // The other's own pause: nobody is asked about it, and how it sounded decides.
+        if self.gone.is_some() {
+            return;
+        }
         self.pauses(true, since_us);
         self.asks_the_ears(since_us);
         self.asks_whose(WhoseVoice::LEAST_SAMPLES);
@@ -288,12 +419,28 @@ impl Ear {
             .start_us()
             .is_some_and(|line_us| began_us > line_us && !NameHeard::opens(line_us, began_us));
         let said_us = began_us.saturating_sub(NameHeard::SAID_BEFORE_US);
-        let Some(another) = late.then(|| self.turn.another(said_us)).flatten() else {
+        if late {
+            self.another(said_us, None);
+        }
+        if let (Some(line), Some((from_us, before))) =
+            (self.lines.open(), self.turn.before(said_us))
+        {
+            let called = began_us.saturating_sub(from_us) / BLOCK_US;
+            self.voices = Voices::new(line.to_owned(), &before, called as usize * BLOCK);
+            self.gone = None;
+        }
+    }
+
+    /// Somebody else spoke from `at_us` on in the open line: it was over there, with `words` if they are known, and theirs
+    /// begins.
+    fn another(&mut self, at_us: u64, words: Option<String>) {
+        let Some(another) = self.turn.another(at_us) else {
             return;
         };
         self.plain.over();
+        (self.voices, self.gone) = (None, None);
         let spoke = another.spoke;
-        self.give(Sound::Another { spoke });
+        self.give(Sound::Another { spoke, words });
         if let Some(turn) = self.lines.ended(another.spoke_us, monotonic_us()) {
             self.say_turn(&turn);
         }
@@ -318,6 +465,7 @@ impl Ear {
                     line: line.to_owned(),
                     since_us: 0,
                     sound: sound[..sound.len().min(WhoseVoice::ASKED_SAMPLES)].to_vec(),
+                    body: serde_json::json!({}),
                 });
             }
         }
@@ -330,6 +478,7 @@ impl Ear {
                 line: line.to_owned(),
                 since_us,
                 sound: self.turn.sound().to_vec(),
+                body: serde_json::json!({}),
             });
         }
     }
@@ -386,14 +535,15 @@ impl Ear {
             match told {
                 Heard::First(Told::Grew(words)) => {
                     // Only the open line grows: one that is over has its words with its end.
-                    if self.lines.open() == Some(line.as_str())
+                    if self.gone.is_none()
+                        && self.lines.open() == Some(line.as_str())
                         && let Some(line) = self.lines.grew(&words)
                     {
                         self.say_line(&line);
                     }
                 }
                 Heard::First(Told::Paused(until_us, words)) => {
-                    if self.lines.open() == Some(line.as_str()) {
+                    if self.gone.is_none() && self.lines.open() == Some(line.as_str()) {
                         self.asks(until_us, words.as_deref());
                     }
                 }
@@ -417,6 +567,17 @@ impl Ear {
                 }
                 Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
                 Heard::Voice(voice) => self.lines.voice(&line, voice),
+                Heard::GoesOn(voice) => self.goes_on(&line, voice),
+                Heard::Asker(until_us, read, why) => {
+                    if let Some(why) = why {
+                        log(&format!("line {line}: the asker alone wasn't read: {why}"));
+                    }
+                    if let Read::Words(words) = read
+                        && self.lines.open() == Some(line.as_str())
+                    {
+                        self.asker_said(until_us, words);
+                    }
+                }
                 Heard::Again(read, why) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(why) = why {
@@ -506,6 +667,8 @@ impl Ear {
         self.sound = None;
         self.somebody.forget();
         self.whose.forget();
+        self.goes_on.forget();
+        (self.voices, self.gone) = (None, None);
         if let Some(next) = self.next.take() {
             next.abort();
         }
@@ -534,6 +697,7 @@ impl Ear {
             let spoke = self.turn.spoke();
             self.give(Sound::Over { spoke });
             self.sound = None;
+            (self.voices, self.gone) = (None, None);
             if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                 self.say_turn(&turn);
             }
@@ -592,6 +756,12 @@ pub fn serve(
             let _ = tells.send((line, Heard::Voice(voice)));
         })?
     };
+    let goes_on = {
+        let tells = tells.clone();
+        Asker::of_goes_on(bus, LAST_WORDS, move |line, voice| {
+            let _ = tells.send((line, Heard::GoesOn(voice)));
+        })?
+    };
     let mut ear = Ear {
         runtime: runtime.clone(),
         language: services.live.language.clone(),
@@ -612,6 +782,9 @@ pub fn serve(
         somebody,
         whose,
         whose_asked: false,
+        goes_on,
+        voices: None,
+        gone: None,
         bus: bus.clone(),
         topics,
         tells,
@@ -754,7 +927,7 @@ pub fn serve(
                 && answer.check().is_ok()
                 && ear.lines.open() == Some(answer.line.as_str())
             {
-                ear.turn.judged(answer.until_us, answer.finished);
+                ear.finished(answer.until_us, answer.finished);
             }
         }
         if ear.turn_said.elapsed() >= HearingTurn::EVERY {

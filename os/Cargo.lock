@@ -3311,6 +3311,7 @@ dependencies = [
  "pai-care",
  "pai-env",
  "pai-msgs",
+ "pai-same-voice",
  "pai-turn-end-wire",
  "reqwest",
  "rustls",

@@ -8,6 +8,7 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these. While it is asked and has said nothing, a pause
 //! is as long as one the sound is least sure of, 1.5 s: a mind that hangs says neither that they have finished nor that
 //! they haven't.
+use crate::goes_on::BEFORE;
 use pai_msgs::Finished;
 use pai_turn_end_wire::{Classifier, Submit, Token};
 use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
@@ -174,12 +175,22 @@ struct Open {
     asked: Asked,
 }
 
+/// The end of `before` and `sound`, one after the other: [`BEFORE`] at most.
+fn ends_with(before: &[i16], sound: &[i16]) -> Vec<i16> {
+    let here = &sound[sound.len().saturating_sub(BEFORE)..];
+    let more = before.len().saturating_sub(BEFORE - here.len());
+    [&before[more..], here].concat()
+}
+
 /// One microphone's turns.
 pub struct Turn {
     vad: VoiceActivityDetectorWrapper,
     judge: Box<dyn Classifier>,
     before: VecDeque<(u64, [i16; BLOCK], f32)>,
     open: Option<Open>,
+    /// What the open line was cut from: the end of it, as much as tells a voice ([`BEFORE`]). Nothing for a line that began
+    /// out of the quiet: nobody was speaking then, and one who had spoken before it may be the same person.
+    said: Vec<i16>,
     /// How much of the newest line's sound had come by its last speech.
     spoke: usize,
     utterance: u64,
@@ -193,6 +204,7 @@ impl Turn {
             judge,
             before: VecDeque::with_capacity(LEAD),
             open: None,
+            said: Vec::new(),
             spoke: 0,
             utterance: 0,
             generation: 0,
@@ -213,6 +225,14 @@ impl Turn {
     pub fn spoken(&self) -> &[i16] {
         let sound = self.sound();
         &sound[..self.spoke.min(sound.len())]
+    }
+
+    /// When the open line's sound begins, and the end of what was said before `at_us`, in it and in the one it was cut from.
+    pub fn before(&self, at_us: u64) -> Option<(u64, Vec<i16>)> {
+        let open = self.open.as_ref()?;
+        let samples = (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize * BLOCK;
+        let here = &open.sound[..samples.min(open.sound.len())];
+        Some((open.from_us, ends_with(&self.said, here)))
     }
 
     /// The open line's sound so far.
@@ -268,6 +288,7 @@ impl Turn {
         if speech == 0 {
             return None;
         }
+        self.said = ends_with(&self.said, &open.sound[..spoke * BLOCK]);
         let over = Another {
             spoke_us: open.from_us + spoke as u64 * BLOCK_US,
             spoke: (spoke as u64 * BLOCK_US) as f64 / 1e6,
@@ -293,6 +314,7 @@ impl Turn {
     pub fn forget(&mut self) -> Option<u64> {
         self.judge.cancel();
         self.before.clear();
+        self.said.clear();
         self.vad = detector();
         self.open.take().map(|open| open.spoke_us)
     }
@@ -324,6 +346,7 @@ impl Turn {
             .flat_map(|(_, block, _)| block)
             .collect();
         self.spoke = sound.len();
+        self.said.clear();
         self.open = Some(Open {
             from_us: began_us,
             sound: sound.clone(),
@@ -546,6 +569,12 @@ mod tests {
         assert!((another.spoke - 4.0).abs() < 1e-9, "{}", another.spoke);
         assert_eq!(another.sound.len(), 100 * BLOCK);
         assert_eq!(heard.turn.sound(), another.sound);
+        let (from_us, before) = heard.turn.before(another.at_us).unwrap();
+        assert_eq!(
+            (from_us, before.len()),
+            (another.at_us, BEFORE),
+            "the radio's"
+        );
         assert_eq!(heard.turn.spoken().len(), 100 * BLOCK);
         let steps = heard.hears(60, 0.0);
         let since_us = 510 * BLOCK_US;
@@ -557,6 +586,12 @@ mod tests {
             ]
         );
         assert_eq!(heard.turn.another(500 * BLOCK_US), None, "no line is open");
+
+        // Whoever speaks out of the quiet speaks into nobody's line.
+        heard.hears(100, 0.9);
+        let (from_us, before) = heard.turn.before(heard.at * BLOCK_US).unwrap();
+        assert_eq!(from_us, 570 * BLOCK_US);
+        assert_eq!(before.len(), (heard.at as usize - 570) * BLOCK);
     }
 
     /// Heard late, in the pause after it. With nobody before it or after it, there are no two lines.

@@ -811,6 +811,44 @@ impl WhoseVoice {
     pub const ASKED_SAMPLES: usize = 28_800;
 }
 
+/// One of the two voices in a line with somebody who called the lamp in it, while another went on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VoiceOf {
+    /// Who said the lamp's name.
+    Asker,
+    /// Who spoke before it: a radio, or somebody else in the room.
+    Other,
+}
+
+/// What `voices/goes_on` is asked (contract 0.331): with it 1.5 s of an open line's sound from the cleaned microphone (16
+/// kHz, one channel, S16LE).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoesOnAsk {
+    /// The line. Asked about another, the voices of the one before are let go.
+    pub line: String,
+    /// Whose voice this is, to compare with. Absent: that is the question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<VoiceOf>,
+}
+
+/// What `voices/goes_on` answers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoesOn {
+    /// Whose voice the piece is. Absent when it was said with the ask, or can't be told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceOf>,
+}
+
+impl GoesOn {
+    pub const SERVICE: &str = "voices/goes_on";
+    pub const TYPE: &str = "pai_msgs/GoesOn";
+    pub const CALLERS: &[pai_bus::Writer] = WhoseVoice::CALLERS;
+    pub const SERVER: &[pai_bus::Writer] = WhoseVoice::SERVER;
+    /// How long a piece is, in samples: the least that tells two voices apart.
+    pub const PIECE_SAMPLES: usize = WhoseVoice::LEAST_SAMPLES;
+}
+
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

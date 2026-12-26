@@ -36,9 +36,10 @@ pub enum Sound {
         spoke: f64,
     },
     /// The line was over at `spoke` seconds of its sound: what came after is somebody else's. The live reading heard both
-    /// as one, so this much is read whole.
+    /// as one, so this much is read whole, unless its `words` are known.
     Another {
         spoke: f64,
+        words: Option<String>,
     },
 }
 
@@ -138,9 +139,13 @@ pub async fn read(
                 let taken = match next {
                     None => return None,
                     Some(Sound::Over { spoke }) => break spoke,
-                    Some(Sound::Another { spoke }) => {
+                    Some(Sound::Another { spoke, words }) => {
                         (live, ahead) = (None, Ahead::new());
                         sound.truncate((spoke * 16_000.0) as usize);
+                        if let Some(words) = words {
+                            told(Told::Whole(Read::Words(words)));
+                            return Some((sound, ahead));
+                        }
                         break spoke;
                     }
                     Some(Sound::Speaks) => {

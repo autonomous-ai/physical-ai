@@ -9,7 +9,7 @@
 //! `pai-same-voice whose MODEL.onnx`: a program of its own on the bus (`PAI_BUS_ROOT`, or /run/pai-bus) that tells whose
 //! voice said a line ([`pai_same_voice::whose`]).
 use pai_bus::{Bus, service::Server};
-use pai_msgs::WhoseVoice;
+use pai_msgs::{GoesOn, WhoseVoice};
 use pai_same_voice::{RATE, Voice, cosine, read_wav, whose};
 use std::{
     path::{Path, PathBuf},
@@ -59,7 +59,7 @@ fn serve(model: &Path) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
-/// Serves `voices/whose` until it is told to stop.
+/// Serves `voices/whose` and `voices/goes_on` until it is told to stop.
 fn whose(model: &Path) -> Result<(), String> {
     let told = |error: std::io::Error| error.to_string();
     let stop = Arc::new(AtomicBool::new(false));
@@ -71,8 +71,10 @@ fn whose(model: &Path) -> Result<(), String> {
     let bus = Bus::new(PathBuf::from(root)).map_err(told)?;
     let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
     let asks = Server::bind_private(&bus, service, of, whose::NAME, WhoseVoice::CALLERS);
+    let (service, of) = (GoesOn::SERVICE, GoesOn::TYPE);
+    let goes = Server::bind_private(&bus, service, of, whose::NAME, GoesOn::CALLERS);
     let print = |samples: &[f32]| voice.embedding(samples);
-    whose::serve(&bus, asks.map_err(told)?, print, &stop).map_err(told)
+    whose::serve(&bus, asks.map_err(told)?, goes.map_err(told)?, print, &stop).map_err(told)
 }
 
 fn pairs(model: &Path, list: &Path) -> Result<(), String> {

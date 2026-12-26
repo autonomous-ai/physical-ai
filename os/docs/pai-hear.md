@@ -171,6 +171,19 @@ voice and says which of those heard lately it is, by a passing number, never who
 `sound`, at a pause and at its end, and no words wait for it. A line of less than 1.5 s has none, and neither has one the
 lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
 
+**Who called the lamp stops, and a radio talks on.** A line ends when it grows quiet, and then it never would. So in a line
+in which the lamp's name was said while somebody was already speaking, `pai-hear` asks `pai-same-voice` each half second
+which of the two goes on, who called the lamp or who spoke before (`voices/goes_on`, [contract 0.331](contract/0.331.md);
+`goes_on.rs`). Where the caller's voice went is a pause of theirs: their words alone are read and said with `until_us`, and
+the mind says whether they have finished. On its yes, or once their words are of self-harm, the line is over there, and the
+rest is a line of its own. On its no the piece is read to its end and asked about once more. If they speak again, the pause
+was one. While nobody can say, the line goes on as it did.
+Counted off the lamp with the real model (`examples/asker_stops.rs`, 26 Dec): 40 questions into a newsreader who talks on, five
+computer voices each behind each other's: found in 38, never before they had stopped, 0.9 s after it in the middle, 2.7 s at
+worst. With no radio, 80 questions of people who had spoken just before, or heard somebody else do so: 1 was thought over in
+its middle, for the mind to say no to. **Not seen:** a radio that paused right as they said the name, for then nobody spoke
+into anybody's line; and two voices too much alike. **Not measured:** people's own voices, a room, a real radio.
+
 **A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to
 the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which
 asked, is told the line's id, or that nobody spoke in the time it gave.

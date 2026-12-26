@@ -118,6 +118,11 @@ shut, or says nothing any more. Tried off the lamp with the real model (26 Dec):
 two levels in a room's quiet: each voice had one number all the way, two of the six had one of their own, and the four women
 shared one, as two alike voices can.
 
+**It also tells which of two voices goes on in an open line** (`voices/goes_on`, [contract 0.331](contract/0.331.md);
+`goes_on.rs`), so that a question ends though a radio talks on. The numbers can't tell that. Counted on 40 questions into a
+newsreader (26 Dec, computer voices, the radio 10 and 3 dB under them): by the number, 10 seemed over in their middle, as a
+piece with both voices in it is like neither; by the comparison with both, none.
+
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 
 47 played lines from lamp-4ace's runs of 14 October, as the second

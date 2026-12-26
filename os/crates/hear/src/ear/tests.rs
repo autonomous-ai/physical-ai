@@ -7,7 +7,8 @@ use pai_bus::{
     service::{Client, Server},
 };
 use pai_msgs::{
-    AgainHad, CallPause, Finished, HearingOpen, MicrophoneSound, ReadAgain, Somebody, TurnState,
+    AgainHad, CallPause, Finished, GoesOn, GoesOnAsk, HearingOpen, MicrophoneSound, ReadAgain,
+    Somebody, TurnState,
 };
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
@@ -150,6 +151,8 @@ struct Room {
     softly: bool,
     /// When the next sound is heard, for a test that goes by it: sent faster than it is said, it would all be now.
     clock: Option<u64>,
+    /// Who speaks: what a loud block is made of.
+    voice: u8,
     verdicts: Publisher,
     pauses: Publisher,
     lines: Subscriber,
@@ -248,6 +251,7 @@ impl Room {
             plain: None,
             softly: false,
             clock: None,
+            voice: 1,
             verdicts: says(CallVerdict::TOPIC, CallVerdict::declaration()),
             pauses: says(CallPause::TOPIC, CallPause::declaration()),
             root,
@@ -294,7 +298,7 @@ impl Room {
             };
             let header = MicrophoneSound { audio, own };
             self.sequence += 1;
-            let sound = [u8::from(loud); 640];
+            let sound = [u8::from(loud) * self.voice; 640];
             let block = header.block(&sound).unwrap();
             let heard_us = self.clock.as_mut().map(|clock| {
                 *clock += 20_000;
@@ -1067,4 +1071,175 @@ fn a_name_said_into_an_open_line_begins_another() {
     let for_ms = u64::from(first.sound.as_ref().unwrap().for_ms);
     assert!(first.start_us + for_ms * 1_000 <= second.start_us);
     assert_eq!(second.words.as_deref(), Some("words"));
+}
+
+/// A room with a radio, the lamp's name, a mind and a program that knows the two voices.
+struct WithRadio {
+    room: Room,
+    names: Publisher,
+    _judge: Subscriber,
+}
+
+const RADIO: u8 = 3;
+
+impl WithRadio {
+    fn new(name: &str) -> Self {
+        let mut room = Room::new(name);
+        let bus = Bus::new(&room.root).unwrap();
+        let judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        let caller = Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-hear.service".into()),
+        };
+        let allowed = &[Writer::new("pai-hear.service", "root")];
+        let (service, of) = (GoesOn::SERVICE, GoesOn::TYPE);
+        let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+        let mut knows = knows.unwrap();
+        let over = room.stop.clone();
+        thread::spawn(move || {
+            while !over.load(Ordering::Relaxed) {
+                let Some(mut request) = knows.recv(Duration::from_millis(5)).unwrap() else {
+                    continue;
+                };
+                let ask: GoesOnAsk = serde_json::from_value(request.body.clone()).unwrap();
+                let sound = request.attachment(1 << 20).unwrap().unwrap();
+                assert_eq!(sound.len(), GoesOn::PIECE_SAMPLES * 2);
+                let whose = match sound[0] {
+                    RADIO => VoiceOf::Other,
+                    _ => VoiceOf::Asker,
+                };
+                assert!(ask.of.is_none_or(|of| of == whose), "{ask:?}");
+                let voice = ask.of.is_none().then_some(whose);
+                let answer = serde_json::json!(GoesOn { voice });
+                knows.reply(request, Ok(answer)).unwrap();
+            }
+        });
+        let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test");
+        room.clock = Some(monotonic_us());
+        room.senses(true);
+        Self {
+            room,
+            names: names.unwrap(),
+            _judge: judge,
+        }
+    }
+
+    /// `voice` speaks for `ms`, slowly enough for each answer to come.
+    fn speaks(&mut self, voice: u8, ms: u64) {
+        self.room.voice = voice;
+        for _ in 0..ms / 100 {
+            self.room.hears(100, true);
+            thread::sleep(Duration::from_millis(15));
+        }
+    }
+
+    /// The radio talks, and somebody calls the lamp into it and speaks for `ms`. When they began.
+    fn asks(&mut self, ms: u64) -> u64 {
+        self.speaks(RADIO, 4_000);
+        let began_us = self.room.clock.unwrap();
+        self.speaks(1, 1_000);
+        let name = NameHeard {
+            score: 0.95,
+            ago_ms: 500,
+        };
+        self.names
+            .publish_json(self.room.clock.unwrap(), &name)
+            .unwrap();
+        self.speaks(1, ms - 1_000);
+        began_us
+    }
+
+    /// The next line told at a pause, while the radio talks on.
+    fn paused(&mut self) -> HearingLine {
+        for _ in 0..100 {
+            self.speaks(RADIO, 100);
+            while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                if line.until_us.is_some() {
+                    return line;
+                }
+            }
+        }
+        panic!("no pause of the asker's");
+    }
+
+    fn says(&mut self, line: &HearingLine, finished: Finished) {
+        let answer = CallPause {
+            line: line.line.clone(),
+            until_us: line.until_us.unwrap(),
+            finished,
+            // The room's clock runs ahead of the real one.
+            at_us: self.room.clock.unwrap(),
+        };
+        (self.room.pauses.publish_json(monotonic_us(), &answer)).unwrap();
+    }
+
+    /// The last message of `line`.
+    fn over(&mut self, id: &str) -> HearingLine {
+        loop {
+            let line = self.room.over();
+            if line.line == id {
+                return line;
+            }
+        }
+    }
+}
+
+/// The radio talks on, and yet the one who called the lamp has finished: their line is over where their voice went, with
+/// their words alone, and the radio's is another.
+#[test]
+fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
+    let mut with = WithRadio::new("radio");
+    let began_us = with.asks(3_000);
+    let paused = with.paused();
+    let until_us = paused.until_us.unwrap();
+    assert_eq!(paused.start_us, began_us);
+    let stopped_us = began_us + 3_000_000;
+    assert!(until_us.abs_diff(stopped_us) <= 750_000, "half a piece");
+    assert_eq!(paused.words.as_deref(), Some("better words and more"));
+    with.says(&paused, Finished::Yes);
+    with.speaks(RADIO, 500);
+    let over = with.over(&paused.line);
+    assert_eq!(over.words, paused.words);
+    let for_ms = u64::from(over.sound.unwrap().for_ms);
+    assert_eq!(over.start_us + for_ms * 1_000, until_us);
+    // Its own words, which this mind says nothing about.
+    let radio = with.room.over_in_quiet();
+    assert!(radio.line != paused.line && radio.start_us == until_us);
+}
+
+/// They only took a breath, or the mind says there is more to come: nothing ends, and one more piece is read, once.
+#[test]
+fn who_called_the_lamp_goes_on_after_the_mind_said_no() {
+    let mut with = WithRadio::new("back");
+    with.asks(3_000);
+    let paused = with.paused();
+    with.says(&paused, Finished::No);
+    let more = with.paused();
+    assert_eq!(more.line, paused.line);
+    assert_eq!(
+        more.until_us.unwrap(),
+        paused.until_us.unwrap() + 750_000,
+        "to the end of that piece"
+    );
+    with.says(&more, Finished::No);
+    with.speaks(RADIO, 500);
+    with.speaks(1, 3_000);
+    let last = with.paused();
+    assert_eq!(last.line, paused.line, "still theirs");
+    assert!(last.until_us.unwrap() > more.until_us.unwrap() + 2_000_000);
+}
+
+/// The radio's own quiet ends the line before anybody has said that they finished: with their words alone too.
+#[test]
+fn a_radio_that_pauses_after_them_adds_no_words() {
+    let mut with = WithRadio::new("quiet");
+    with.asks(3_000);
+    let paused = with.paused();
+    with.room.hears(1_000, false);
+    let over = with.over(&paused.line);
+    assert_eq!(over.words, paused.words);
+    let for_ms = u64::from(over.sound.unwrap().for_ms);
+    assert_eq!(over.start_us + for_ms * 1_000, paused.until_us.unwrap());
 }

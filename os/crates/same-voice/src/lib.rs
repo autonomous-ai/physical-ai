@@ -14,6 +14,7 @@
 //! same. The voice runs it as a child of its own (`pai-same-voice serve`,
 //! [`serve`]) with `PAI_SAME_VOICE_MODEL` set, and nothing else on the
 //! lamp runs it.
+pub mod goes_on;
 pub mod lately;
 pub mod whose;
 
