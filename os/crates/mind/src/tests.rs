@@ -16792,6 +16792,13 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             true,
         ),
         (
+            "a talk on the phone, judged and not settled yet",
+            None,
+            known("yes", "no"),
+            false,
+            false,
+        ),
+        (
             "a line nobody has judged",
             None,
             known("yes", "no"),
@@ -16823,7 +16830,9 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             heard(6, "h-1.2-3", "What shall we eat tonight?", open),
             heard(2, "h-1.2-4", "Maybe the soup from yesterday.", open),
         ]}}));
-        mind.was_said_to("h-1.2-4", To::Phone);
+        if what != "a line nobody has judged" {
+            mind.was_said_to("h-1.2-4", To::Phone);
+        }
         let answers = answers.then_some("h-9.9-9");
         let talk: pai_msgs::MindTalk = serde_json::from_value(
             json!({"id": "s-7-1", "what": "ask what soup it is", "answers": answers}),
@@ -16850,9 +16859,11 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         if what.starts_with("a talk") {
             assert_eq!(asks.len(), 3, "{what}");
             for told in [&asks[1].words, &asks[2].words] {
+                // Of the first one nobody said yet whom it was to, where it isn't settled.
+                let first = told.contains("nobody knows to whom: \"What shall we eat tonight?\"");
+                assert_eq!(first, open.is_some(), "{told}");
                 assert!(
-                    told.contains("nobody knows to whom: \"What shall we eat tonight?\"")
-                        && told.contains(", on the phone: \"Maybe the soup from yesterday.\""),
+                    told.contains(", on the phone: \"Maybe the soup from yesterday.\""),
                     "{told}"
                 );
             }
