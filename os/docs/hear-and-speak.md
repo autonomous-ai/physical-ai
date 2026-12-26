@@ -31,10 +31,17 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
 | `gate/senses` | The slide is shut or a person muted the lamp: it ends what it says, whoever's words they are, and begins nothing (`shut`) |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
+<<<<<<< HEAD
 | `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
+=======
+| `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
+| `call/verdict`, settled | Whom that line was for. For the lamp: its words are over, and the mind answers. For somebody else: it goes on where it stopped |
+| `speaker/played` | How much was really heard, and when |
+| `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
+>>>>>>> origin/hearing-dec-22/voice-ready-early
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
 
 | It says | What |
@@ -205,7 +212,7 @@ its topic goes.
 ## When the old voice may go
 
 Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
-the first build that has it. The state of 26 December, 11:45; what isn't here and turns out to be missing gets a row.
+the first build that has it. The state of 26 December, 14:30; what isn't here and turns out to be missing gets a row.
 
 | What | Head | In | Who |
 |---|---|---|---|
@@ -248,6 +255,10 @@ the first build that has it. The state of 26 December, 11:45; what isn't here an
 | Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | no | World |
 | What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined` `3532199b77` | no | the laptop team |
 | What people's own programs have it say | none yet | no | the laptop team |
+| The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | the fact is 0.339; `pai-act`'s half none yet | no | Brain Loop |
+| A mute ends what sounds, whoever's words they are, and nothing begins; a microphone that can't hear is no writer | `hearing-dec-22/muted-before-it-sounds` `adc95e4b17` | no | Hearing |
+| The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0bc56874e4` | no | Hearing |
+| How a feeling sounds, in its sentence | `hearing-dec-22/feeling-on-every-sentence` `200d0a4363` | no | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | none yet | no | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | none yet; `pai-memory` says it | no | Builder #2 |
 | The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | none yet | no | Brain Loop, Bus |
