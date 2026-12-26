@@ -596,6 +596,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleeps-and-rings --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "an alarm called off during the good night never sounds, and one due as a hand wakes the lamp is told once"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py asleep-called-off --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "the slide closes while it looks at something for them: no picture goes out, nothing is answered"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-look --root "$HOME/.lampsim" --no-build

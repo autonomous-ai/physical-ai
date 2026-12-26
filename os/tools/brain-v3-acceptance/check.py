@@ -35,7 +35,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
@@ -2829,6 +2829,27 @@ def scene_sleeps_and_rings(messages, report, args, requests):
     for name, back in (("muted", unmuted), ("slide", opened)):
         m = told[name][0]
         report.check(m.n > back[0], f"silent-{name}", f"told {(m.at_us - back[1]) / 1e6:.1f} s after it might speak again" if m.n > back[0] else f"told at n={m.n}, before n={back[0]}")
+
+
+def scene_asleep_called_off(messages, report, args, requests):
+    """Called off while it says good night: it stays awake, and that alarm never sounds. Woken a second before the next: told once."""
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    heard = [m for m in on(messages, "hearing/line") if m.payload.get("words")]
+    off = next((m for m in heard if "off tomorrow" in m.payload["words"].lower()), None)
+    again = next((m for m in heard if "good night now" in m.payload["words"].lower()), None)
+    if not report.check(off is not None and again is not None, "both-lines", f"{len(heard)} line(s) heard"):
+        return
+    asleep = [m for m in on(messages, "gate/may_say") if m.payload.get("may") == "set"]
+    early = [m for m in asleep if m.n < again.n]
+    report.check(not early, "stays-awake", "not put to sleep by the good night they spoke into" if not early else f"asleep at n={early[0].n}")
+    slept = next((m for m in asleep if m.n > again.n), None)
+    woken = next((m for m in on(messages, "gate/may_say") if slept and m.n > slept.n and m.payload.get("may") == "all"), None)
+    if not report.check(woken is not None, "slept-and-woken", f"asleep at n={slept.n}, awake at n={woken.n}" if woken else f"asleep: {slept.n if slept else None}, never awake after"):
+        return
+    rang = [m for m in said if "wake up" in m.payload["text"].lower()]
+    report.check(not rang, "called-off", "the alarm they called off never sounded" if not rang else f"it sounded ({ns(rang)})")
+    pills = [m for m in said if "pills" in m.payload["text"].lower()]
+    report.check(len(pills) == 1 and pills[0].n > woken.n, "rings-once", f"the next one told {len(pills)} time(s) ({ns(pills)}), awake from n={woken.n}")
 
 
 def scene_slide_look(messages, report, args, requests):

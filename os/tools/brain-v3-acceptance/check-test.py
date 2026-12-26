@@ -1839,6 +1839,20 @@ def first_minute_test():
     expect("sleeps-and-rings: told behind the slide fails", rings(slide=(91.0,)), 1, "FAIL silent-slide")
     expect("sleeps-and-rings: a lamp that hears in its sleep fails", rings(hears=True), 1, "FAIL hears-nothing")
     expect("sleeps-and-rings: a gate that stays shut fails", rings(last="nothing"), 1, "FAIL as-they-wanted")
+    def called_off(rang=(), pills=(83.0,), early=False):
+        r = Recording().world(4.0).add(5.0, "gate/may_say", {"may": "all"})
+        r.add(20.0, "hearing/line", {"line": "l-2", "words": "no alarm please, I'm off tomorrow"})
+        rows = [(36.0, "hearing/line", {"line": "l-3", "words": "good night now"}), (40.0, "gate/may_say", {"may": "set"}), (79.0, "gate/may_say", {"may": "all"})]
+        rows += [(25.0, "gate/may_say", {"may": "set"})] if early else []
+        rows += [(at, "voice/line", {"by": "lamp", "text": "Time to wake up."}) for at in rang] + [(at, "voice/line", {"by": "lamp", "text": "Take the pills."}) for at in pills]
+        for at, topic, body in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, body)
+        return r.run("asleep-called-off")
+    expect("asleep-called-off: passes", called_off(), 0, "PASS rings-once")
+    expect("asleep-called-off: an alarm called off that sounds fails", called_off(rang=(51.0,)), 1, "FAIL called-off")
+    expect("asleep-called-off: told twice around the waking fails", called_off(pills=(78.0, 83.0)), 1, "FAIL rings-once")
+    expect("asleep-called-off: never told fails", called_off(pills=()), 1, "FAIL rings-once")
+    expect("asleep-called-off: asleep all the same fails", called_off(early=True), 1, "FAIL stays-awake")
     def slide_look(pictures=(35.5, 65.5), says=(70.0,)):
         r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
         r.add(15.8, "gate/muted", {"muted": True, "reason": "sleep"}).add(25.0, "gate/muted", {"muted": False})
