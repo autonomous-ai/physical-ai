@@ -8889,6 +8889,8 @@ impl Engine {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
             }
         }
+        // The app may have just moved a switch, even when the person only asks how it stands.
+        let verified = self.refresh_off().is_some();
         let states = |engine: &Self| -> BTreeMap<_, _> {
             ask.skills
                 .iter()
@@ -8903,8 +8905,6 @@ impl Engine {
                 until_restart: false,
             });
         };
-        // Take one snapshot after the app's changes and before any of ours.
-        let verified = self.refresh_off().is_some();
         let was = states(self);
         let mut write = false;
         for skill in was.keys() {

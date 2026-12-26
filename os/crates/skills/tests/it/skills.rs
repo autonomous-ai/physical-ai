@@ -10067,6 +10067,29 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
 }
 
 #[test]
+fn a_skill_switch_read_sees_the_apps_last_change_without_waiting_for_reload() {
+    use pai_msgs::SkillsTurnRequest;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(pai_skills::OFF_FILE);
+    let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/sip-of-water");
+    let mut engine = Engine::new(vec![load(&skill).unwrap()]);
+    engine.keep_off_in(dir.path()).unwrap();
+    let read = SkillsTurnRequest {
+        skills: vec!["sip-of-water".into()],
+        to: None,
+    };
+    for (saved, expected) in [("sip-of-water\n", "off"), ("", "on")] {
+        fs::write(&file, saved).unwrap();
+        let reply = engine.turn(&read, 1).unwrap();
+        assert_eq!(
+            serde_json::to_value(reply).unwrap(),
+            serde_json::json!({"skills":{"sip-of-water":expected}})
+        );
+        assert_eq!(fs::read_to_string(&file).unwrap(), saved);
+    }
+}
+
+#[test]
 fn a_skill_switch_names_each_before_and_after_and_whether_it_was_kept() {
     use pai_msgs::{
         Effect::{Already, Changed, Partly},
