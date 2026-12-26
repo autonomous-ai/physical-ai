@@ -308,6 +308,10 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
 /// How a line nothing called is asked about: the model, and the runtime its answers come on.
 pub struct Asking {
     pub model: Arc<dyn Model>,
+    /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
+    /// ([`for_me::YOURS_FIRST`]). `model` is asked all else, and this too where the sound was like a stop: there the
+    /// question has more words, counted on that one.
+    pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
     pub talk: Option<Arc<Mind>>,
@@ -351,6 +355,10 @@ impl Asking {
         let room = heard.room(&world);
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        let (judge, question) = match &self.talks {
+            Some(talks) if !heard.sounds.stop => (Arc::clone(talks), for_me::YOURS_FIRST),
+            _ => (Arc::clone(&model), for_me::QUESTION),
+        };
         let by_sound = talk
             .as_ref()
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
@@ -372,7 +380,7 @@ impl Asking {
                     let to = if by_sound {
                         for_me::To::Lamp
                     } else {
-                        for_me::ask(&*model, &heard).await?
+                        for_me::ask_in(question, &*judge, &heard).await?
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
                     Ok::<_, for_me::NoAnswer>((to, named))

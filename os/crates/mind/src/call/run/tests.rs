@@ -71,6 +71,7 @@ impl Lamp {
         });
         let asking = model.map(|model| Asking {
             model,
+            talks: None,
             runtime: tokio::runtime::Handle::current(),
             talk: mind.clone(),
             answered_within: within,
