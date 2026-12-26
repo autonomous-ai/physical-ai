@@ -1595,6 +1595,24 @@ impl Days {
         Ok(kept.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// How many things were kept in `person`'s scope on each of `days`, as [`Self::kept_on`] finds
+    /// them: what a question finds of a day can be a part of it, and this says of how many.
+    pub(crate) fn how_many_kept(
+        &self,
+        person: &Person,
+        days: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, u64>> {
+        let mut counted = self.db.prepare_cached(
+            "WITH RECURSIVE versions(newest,rid) AS (SELECT e.rid,e.rid FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND coalesce(e.category,'')!='talk' UNION SELECT v.newest,r.older FROM replacements r JOIN versions v ON r.newer=v.rid) \
+             SELECT o.day,count(DISTINCT v.newest) FROM versions v JOIN entries o ON o.rid=v.rid WHERE o.person=?1 AND o.day IN (SELECT value FROM json_each(?2)) GROUP BY o.day",
+        )?;
+        let days = serde_json::to_string(days).expect("days are JSON");
+        let counted = counted.query_map(params![person.as_str(), days], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        Ok(counted.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Look up one scope's matching rows in one statement. Drive the indexed
     /// lookup by the supplied ids, preserving rank and any repeated ids. The
     /// column list is fixed by the caller; the values are bound parameters.

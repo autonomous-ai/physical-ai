@@ -1956,6 +1956,41 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
     );
 }
 
+/// What fits a line can be a part of what was kept on a day: then the day says how many it leaves out.
+#[test]
+fn a_day_told_in_part_says_so() {
+    use bus_door::Recalling::ForTheLine;
+    let zone = pai_local_time::LocalTime::Offset(0);
+    const DAY: u64 = 86_400_000;
+    const NOW: u64 = 1_797_769_920_000;
+    let kept = |id: u64, at: u64, many: u64| json!({"kind": "kept", "id": id, "at_unix_ms": at, "text": "a thing", "kept_that_day": many});
+    let said =
+        json!({"kind": "exchange", "id": 3, "at_unix_ms": NOW - 2 * DAY + 2, "heard": "hello"});
+    let reply = json!({"entries": [
+        kept(1, NOW - 2 * DAY, 5), kept(2, NOW - 2 * DAY + 1, 5), said,
+        kept(4, NOW - DAY, 1), kept(5, NOW, 3)
+    ]});
+    let lines = bus_door::recalled_lines(&reply, Some((&zone, NOW)), ForTheLine);
+    let left_out: Vec<_> = lines
+        .iter()
+        .map(|day| day.lines().last().unwrap().trim())
+        .collect();
+    assert_eq!(
+        left_out,
+        [
+            "- 3 more that you kept that day, not told here",
+            "- kept (number 4): a thing",
+            "- 2 more that you kept that day, not told here"
+        ]
+    );
+    // With no day to stand under, nothing is said of one.
+    let bare = bus_door::recalled_lines(&reply, None, ForTheLine);
+    assert!(
+        !bare.iter().any(|line| line.contains("not told here")),
+        "{bare:?}"
+    );
+}
+
 /// What the lamp answered then stands in no question by itself: there it was said again, word for word.
 /// It has it once it thinks back. What people told it, and what was kept, is there each time.
 #[test]
