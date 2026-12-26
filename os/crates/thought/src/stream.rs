@@ -1559,6 +1559,8 @@ pub struct Stream {
     fitting: Option<Asking>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (String, u64),
+    /// The skills it picked and did, and what they did then.
+    taken: crate::taken::Taken,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
@@ -1705,6 +1707,7 @@ impl Stream {
             did_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
+            taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
             words_us: None,
             spoke_us: None,
@@ -1904,6 +1907,7 @@ impl Stream {
             _ => true,
         });
         self.asked.clear();
+        self.taken.forget();
         self.starting.clear();
         self.saying.clear();
         self.to_say = None;
@@ -1981,6 +1985,7 @@ impl Stream {
         self.past.clear();
         self.spoke_us = None;
         self.asked.clear();
+        self.taken.forget();
         self.saying.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
@@ -2125,6 +2130,10 @@ impl Stream {
                 _ => None,
             });
         if let Some(picked) = picked {
+            // One that wasn't done, as they were on the phone, is nothing they could take up.
+            if did.went.starts_with("did") {
+                self.taken.done(&picked.did.what, did.at_us);
+            }
             picked.did = did;
             return;
         }
@@ -2880,6 +2889,19 @@ impl Stream {
             here.or(kept.map(|ms| ms * 1_000))
         };
         let told = crate::fits::opening(skills, |skill| since_us(skill).map(ago), page);
+        if let Some(desk) = &view.now.desk
+            && let Some(sat_us) = desk.sitting_since_us
+        {
+            for past in &self.past {
+                if let What::Heard(heard) = &past.what
+                    && heard.to_lamp == Some(true)
+                {
+                    self.taken.said(heard.at_us);
+                }
+            }
+            self.taken.seen(desk);
+            text.push_str(&self.taken.told(sat_us, now_us).unwrap_or_default());
+        }
         // With each skill's own time alone it had to work out which came last, and thought for long.
         let last = (skills.iter())
             .filter_map(|skill| Some((since_us(skill)?, &skill.name)))

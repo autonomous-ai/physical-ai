@@ -3614,6 +3614,51 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
     }
 }
 
+/// How a hint it gave was taken is told with the next question: told only when it was, the model came with
+/// another every quarter of an hour to somebody who took no notice. One that never ran isn't told, nor
+/// anything from before a forget.
+#[tokio::test]
+async fn how_a_skill_was_taken_is_told_to_the_skill_question() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let picks_all = ["sip-of-water: they are thirsty", "sip-of-water: again"];
+    let (model, mut stream) = Picks::stream(&picks_all, &[water]);
+    let at = |drank_us: Option<u64>| {
+        let world = json!({"signals": {"desk": {"state": "at_desk", "since_us": 1_000_000,
+            "sitting_since_us": 1_000_000,
+            "last_seen": {"since_us": 1_000_000, "drank_us": drank_us}}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let ended = |ask: String, at_us: u64, went: &str| Fresh {
+        did: vec![crate::stream::Did {
+            at_us,
+            ask,
+            what: "run".into(),
+            went: went.into(),
+        }],
+        ..Fresh::default()
+    };
+    let first = picked(&mut stream, 60_000_000, &at(None), Fresh::default()).await;
+    let did = ended(first[0].ask(), 62_000_000, "did, your ask");
+    let second = picked(&mut stream, 180_000_000, &at(None), did).await;
+    let what = "What you did of these since they sat down, and what they did then: sip-of-water";
+    let told = model.asked().pop().unwrap();
+    let so = format!("{what} 1 min ago: nothing seen or heard of it yet.\n");
+    assert!(told.contains(&so), "{told}");
+    let dropped = ended(second[0].ask(), 182_000_000, "dropped, on_a_call, your ask");
+    picked(&mut stream, 360_000_000, &at(Some(122_000_000)), dropped).await;
+    let told = model.asked().pop().unwrap();
+    let so = format!("{what} 4 min ago: they drank 1 min later.\n");
+    assert!(told.contains(&so), "{told}");
+    stream.forget_said();
+    picked(&mut stream, 420_000_000, &at(None), Fresh::default()).await;
+    let told = model.asked().pop().unwrap();
+    assert!(!told.contains(what), "{told}");
+}
+
 /// While the slide is shut or the lamp is muted it knows nothing of the moment and nobody would hear a
 /// hint: none is picked, so none is lost and none is made up for (#9053). Open again, the moment is
 /// weighed anew, as it is then.
