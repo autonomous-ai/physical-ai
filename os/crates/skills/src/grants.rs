@@ -82,9 +82,7 @@ thread_local! {
  static NET_OVERRIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 pub fn net_on() -> bool {
-    NET_OVERRIDE
-        .with(std::cell::Cell::get)
-        .unwrap_or_else(|| true)
+    NET_OVERRIDE.with(std::cell::Cell::get).unwrap_or(true)
 }
 #[cfg(test)]
 pub fn set_net_here(on: Option<bool>) {
