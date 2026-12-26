@@ -382,7 +382,10 @@ mod tests {
             "dropped (user_interrupted)"
         );
         assert_eq!(leave(&bus, "setup", &words).unwrap(), Ok(()));
-        assert_eq!(asked.recv().unwrap().voice(), None);
+        // The refused one, the one cut and the one left: in the lamp's own voice.
+        for _ in 0..3 {
+            assert_eq!(asked.recv().unwrap().voice(), None);
+        }
         // Taken back while it waits, and one whose end nobody waits for.
         let until = Instant::now() + Duration::from_secs(5);
         let in_hers = Line {
