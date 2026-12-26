@@ -150,10 +150,12 @@ struct Matches {
     forward: Arc<dyn Fft<f32>>,
     back: Arc<dyn Fft<f32>>,
     window: Vec<f32>,
-    heard: Vec<Complex32>,
-    played: Vec<Complex32>,
+    both: Vec<Complex32>,
+    match_of: Vec<Complex32>,
     scratch: Vec<Complex32>,
     sound: Vec<f32>,
+    /// Whether the lamp sounded in this look.
+    sounds: bool,
     best: Vec<f32>,
     next: Vec<f32>,
     matched: Vec<f32>,
@@ -178,8 +180,9 @@ impl Matches {
                         .powi(2)
                 })
                 .collect(),
-            heard: vec![zero; N],
-            played: vec![zero; N],
+            both: vec![zero; N],
+            match_of: vec![zero; N],
+            sounds: false,
             scratch: vec![zero; scratch],
             sound: vec![0.0; MOST_SAMPLES + LOOK],
             best: vec![0.0; MOST_SAMPLES],
@@ -194,21 +197,62 @@ impl Matches {
             from.fill(0);
         }
     }
-    /// One look at the newest [`LOOK`] samples. Returns the sure place of the
-    /// middle of the look [`SURE_LOOKS`] ago, and whether this one heard the lamp.
-    fn look(&mut self, heard: &Kept, played: &Kept) -> (usize, bool) {
-        self.matched.fill(0.0);
+    /// First third of a look, at the newest [`LOOK`] samples. A look takes three
+    /// blocks, so that none of them is long: its answer is of 0.9 s ago anyway.
+    fn hear(&mut self, heard: &Kept, played: &Kept) {
         let start = heard.pushed as isize - LOOK as isize;
-        self.sound.fill(0.0);
-        played.read(
-            start - MOST_SAMPLES as isize + ToCapture::LATE,
-            &mut self.sound,
-        );
+        let first = start - MOST_SAMPLES as isize + ToCapture::LATE;
+        played.read(first, &mut self.sound);
         let loud = self.sound.iter().map(|x| x * x).sum::<f32>() / self.sound.len() as f32;
-        let sounds = start >= 0 && loud > SILENT_RMS * SILENT_RMS;
-        if sounds {
-            self.compare(heard, start);
+        self.sounds = start >= 0 && loud > SILENT_RMS * SILENT_RMS;
+        if !self.sounds {
+            return;
         }
+        // Two real sounds in one transform: the microphone, and the speaker beside it.
+        self.both.fill(Complex32::default());
+        for (to, &sample) in self.both.iter_mut().zip(&self.sound) {
+            to.im = sample;
+        }
+        heard.read(start, &mut self.sound[..LOOK]);
+        for ((to, &sample), &window) in self.both.iter_mut().zip(&self.sound).zip(&self.window) {
+            to.re = sample * window;
+        }
+        self.forward
+            .process_with_scratch(&mut self.both, &mut self.scratch);
+    }
+    /// Second third: how well the two match at each delay.
+    fn compare(&mut self) {
+        self.matched.fill(0.0);
+        if !self.sounds {
+            return;
+        }
+        self.match_of.fill(Complex32::default());
+        // 200 Hz to 5 kHz, each frequency nearly alike whatever its strength.
+        for bin in N * 200 / 16_000 + 1..N * 5_000 / 16_000 {
+            let (up, down) = (self.both[bin], self.both[N - bin].conj());
+            // The microphone is (up + down) / 2, the speaker (up - down) / 2i.
+            let heard = up + down;
+            let played = (up - down) * Complex32::new(0.0, -1.0);
+            let match_of = heard * played.conj();
+            let even = match_of / (match_of.norm().powf(0.8) + 1e-9);
+            self.match_of[bin] = even;
+            self.match_of[N - bin] = even.conj();
+        }
+        self.back
+            .process_with_scratch(&mut self.match_of, &mut self.scratch);
+        // Bin -k is the match with the speaker's sound k samples after the span's
+        // start, so MOST - k late.
+        for late in 0..MOST_SAMPLES {
+            self.matched[late] = self.match_of[(N - (MOST_SAMPLES - late)) % N].norm();
+        }
+        let mean = self.matched.iter().sum::<f32>() / MOST_SAMPLES as f32;
+        self.matched
+            .iter_mut()
+            .for_each(|value| *value = (*value / mean.max(1e-12)).min(MOST_MATCH));
+    }
+    /// Last third. Returns the sure place of the middle of the look
+    /// [`SURE_LOOKS`] ago, and whether this one heard the lamp.
+    fn settle(&mut self) -> (usize, bool) {
         let top = (0..MOST_SAMPLES).fold(0, |a, b| if self.best[b] > self.best[a] { b } else { a });
         let far = self.best[top] - JUMP_COST;
         let mut from = self
@@ -238,53 +282,7 @@ impl Matches {
         for from in self.from.iter().rev().take(SURE_LOOKS) {
             place = usize::from(from[place]);
         }
-        (place, sounds)
-    }
-    fn compare(&mut self, heard: &Kept, start: isize) {
-        let zero = Complex32::default();
-        for (to, &sample) in self
-            .played
-            .iter_mut()
-            .zip(self.sound.iter().chain(std::iter::repeat(&0.0)))
-        {
-            *to = Complex32::new(sample, 0.0);
-        }
-        self.sound.fill(0.0);
-        heard.read(start, &mut self.sound[..LOOK]);
-        self.heard.fill(zero);
-        for ((to, &sample), &window) in self
-            .heard
-            .iter_mut()
-            .zip(&self.sound[..LOOK])
-            .zip(&self.window)
-        {
-            *to = Complex32::new(sample * window, 0.0);
-        }
-        self.forward
-            .process_with_scratch(&mut self.heard, &mut self.scratch);
-        self.forward
-            .process_with_scratch(&mut self.played, &mut self.scratch);
-        for (index, (heard, played)) in self.heard.iter_mut().zip(&self.played).enumerate() {
-            // 200 Hz to 5 kHz, each frequency nearly alike whatever its strength.
-            let hz = index.min(N - index) as f32 * 16_000.0 / N as f32;
-            let both = *heard * played.conj();
-            *heard = if hz > 200.0 && hz < 5_000.0 {
-                both / (both.norm().powf(0.8) + 1e-9)
-            } else {
-                zero
-            };
-        }
-        self.back
-            .process_with_scratch(&mut self.heard, &mut self.scratch);
-        // Bin -k is the match with the speaker's sound k samples after the span's
-        // start, so MOST - k late.
-        for late in 0..MOST_SAMPLES {
-            self.matched[late] = self.heard[(N - (MOST_SAMPLES - late)) % N].norm();
-        }
-        let mean = self.matched.iter().sum::<f32>() / MOST_SAMPLES as f32;
-        self.matched
-            .iter_mut()
-            .for_each(|value| *value = (*value / mean.max(1e-12)).min(MOST_MATCH));
+        (place, self.sounds)
     }
 }
 
@@ -421,20 +419,24 @@ impl EchoPlace {
             self.heard.push(f32::from(sample));
         }
         self.blocks += 1;
-        if !self.blocks.is_multiple_of(HOP_BLOCKS) {
-            return;
+        match self.blocks % HOP_BLOCKS {
+            0 => self.matches.hear(&self.heard, &self.played),
+            1 if self.blocks > HOP_BLOCKS => self.matches.compare(),
+            2 if self.blocks > HOP_BLOCKS => self.settle(self.blocks - 2),
+            _ => {}
         }
-        let (place, heard) = self.matches.look(&self.heard, &self.played);
+    }
+
+    /// The look taken at block `looked` is done.
+    fn settle(&mut self, looked: usize) {
+        let (place, heard) = self.matches.settle();
         self.heard_it.push_back(heard);
         if self.heard_it.len() <= SURE_LOOKS {
             return;
         }
         let heard = self.heard_it.pop_front().unwrap_or(false);
         // The middle of the look that is sure now, if there was sound before it.
-        let Some(block) = self
-            .blocks
-            .checked_sub(LOOK / B / 2 + SURE_LOOKS * HOP_BLOCKS)
-        else {
+        let Some(block) = looked.checked_sub(LOOK / B / 2 + SURE_LOOKS * HOP_BLOCKS) else {
             return;
         };
         let block = block as f64;
