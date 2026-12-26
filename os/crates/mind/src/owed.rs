@@ -2159,6 +2159,24 @@ mod tests {
         );
     }
 
+    /// A restart mid-need has no line id to give back, but [`looked::Mind::take_up`] gives the
+    /// need's last known words to [`care::Mind`] all the same: work asked for after that, with no
+    /// line of the need before the restart to match by id, is since it by `line_us` alone (26 Dec).
+    #[tokio::test]
+    async fn work_asked_after_a_restart_mid_need_is_since_its_last_known_words() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        let said_us = clock::now_us().saturating_sub(60_000_000);
+        let before = json!({"at_us": clock::now_us(), "at_it": false, "in_need_us": said_us});
+        mind.take_up(&serde_json::from_value(before).unwrap());
+        mind.work(&work_asked(clock::now_us(), "l-9", Some(3)));
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            1,
+            "asked after the restart: since the need's last known words"
+        );
+    }
+
     /// Once a need has ended for good (past [`pai_care::HOLD`] with no line of it since) and a new,
     /// different one begins, the first's own lines are old again: their work waits as any other
     /// news from before this one does.

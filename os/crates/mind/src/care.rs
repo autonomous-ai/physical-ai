@@ -172,9 +172,11 @@ impl Mind {
     /// line that began it, by its id alone, whatever clock a call in between gives `line_us`; or,
     /// for any other line, `line_us` at or after when it began ([`Self::in_need_since_us`], which
     /// [`Self::care_turn`] sets once as a need starts and leaves alone for as long as it stays
-    /// open). Right after a restart, before a fresh care turn: neither is known (a restart only
-    /// gets [`pai_msgs::TalkState::in_need_us`] back, not these, [`looked::Mind::take_up`]), so
-    /// nothing here counts as since it, the careful way round: false.
+    /// open). Right after a restart, before a fresh care turn, the line that began it isn't known
+    /// (a restart has no line id to give back): but [`looked::Mind::take_up`] gives `since_us`
+    /// the last such words it still knows of, so from there on `line_us` alone decides it; only
+    /// work asked between the need's true first line and that last one, both before the restart,
+    /// still waits.
     pub(crate) fn since_need(&self, line_us: u64, cause: Option<&str>) -> bool {
         let began = self.in_need_line.lock().ok().and_then(|line| line.clone());
         (cause.is_some() && cause == began.as_deref()) || {

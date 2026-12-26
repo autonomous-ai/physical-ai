@@ -1162,9 +1162,13 @@ pub struct Mind {
     /// only as a new need starts, left alone by every care turn after it, so work asked for in that
     /// first line, or any later one while the need stays open, is since it began
     /// ([`care::Mind::since_need`], 26 Dec). [`pai_msgs::TalkState::in_need_us`] keeps moving with
-    /// each care turn instead, for the half hour's own count ([`pai_care::Place::holds`]); a
-    /// restart only gets that one back ([`looked::Mind::take_up`]), so right after one, before a
-    /// fresh care turn, nothing here is known and `since_need` says no to all of it.
+    /// each care turn instead, for the half hour's own count ([`pai_care::Place::holds`]). A
+    /// restart mid-need has no line id to give [`Self::in_need_line`] back, so that one stays
+    /// unknown; but [`looked::Mind::take_up`] gives [`Self::in_need_since_us`] the last such words
+    /// it still knows of, the latest `in_need_us` it restores: a fact the lamp has, so work asked
+    /// for from there on is since it by that alone. Only what was asked between the need's true
+    /// first line and that last one, both before the restart, still waits: it got worse here before
+    /// this, not after.
     in_need_line: std::sync::Mutex<Option<String>>,
     in_need_since_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
