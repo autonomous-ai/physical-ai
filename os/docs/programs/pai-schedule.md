@@ -30,7 +30,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 |---|---|---|
 | `act/progress` | event | `pai-skills`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-mind`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `schedule/next` | – | `pai-world` |
 
 ## Asks
