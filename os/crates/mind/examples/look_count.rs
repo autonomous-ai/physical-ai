@@ -7,7 +7,7 @@ use pai_bus::Bus;
 use pai_bus::sim_units::{TABLE_FILE, Table};
 use pai_mind::acts::{Actors, SaidFor, Service};
 use pai_mind::bus_door::BusSenses;
-use pai_mind::model::ChatModel;
+use pai_mind::model::{ChatModel, Model};
 use pai_mind::moment::quiet;
 use pai_mind::{Decision, Decisions, Line, Mind, Own, Sayer, Senses, search};
 use pai_msgs::{ActAskReply, ActRequest, MindTalk, RobotOutcome, WordMark};
@@ -251,7 +251,8 @@ async fn asked(
     let looks = seen.looks.lock().unwrap().clone();
     let reads = seen.reads.lock().unwrap().clone();
     json!({"n": n, "asked": words, "at": pai_mind::clock::wall_ms(), "over": over, "ended": heard.ended,
-        "said": said, "looks": looks, "reads": reads, "turns_quiet": quiets})
+        "said": said, "looks": looks, "reads": reads,
+        "model": model.name(), "turns_quiet": quiets})
 }
 
 #[tokio::main(flavor = "current_thread")]
