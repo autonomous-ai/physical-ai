@@ -412,7 +412,7 @@ mod tests {
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Kit]),
             (
-                r#"{"remember":"Generated Person","one_face":true,"of":"f3"}"#,
+                r#"{"remember":"Generated Person","one_face":true,"of":{"face":"f3","said_us":7}}"#,
                 &[Act],
             ),
             (
