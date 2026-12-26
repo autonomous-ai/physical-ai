@@ -41,8 +41,9 @@ pub const LONGEST: u32 = 640;
 pub const LEAST_SIDE: u32 = 160;
 pub const MOST_SIDE: u32 = 1280;
 /// The most bytes an attached picture may have: a JPEG at [`MOST_SIDE`] is
-/// well under it.
-pub const MOST_BYTES: usize = 512 * 1024;
+/// under it whatever it shows. Of a desk it had up to 415 KB; of a dark room
+/// with a sensor's noise it would be 700, of nothing but noise 1,200.
+pub const MOST_BYTES: usize = 2 << 20;
 /// A frame older than this is no picture of now.
 pub const FRESH: Duration = Duration::from_secs(2);
 /// The refusal when there is no picture to give.
