@@ -5,6 +5,7 @@
 One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking`, `facing` or `arrived`, in that order).
 
 - **When the focus moves.** It stays on a face until another has a better reason, or until the face has been out of view for 1 s. While the lamp speaks, only a call by name moves it off a face still in view.
+- **Who said a line is `pai-world`'s to say.** A first look picks somebody at once, so the head can turn. Once `world/state` names the face that said the line, the line is theirs, and so is the call made with it.
 - **Where the head should aim:** `body/gaze_command` after each look of the eyes. With no face in the picture, it works out where the head of a person near must be from their body. While the stream attends to a thing or to nothing (`world/state`'s `signals.mind`), it says too that the head isn't to follow them, unless they call, speak or are in a talk.
 - **When to ask for a turn to someone:** one `look` on `act/request` when the focus moves to a person who called, came or speaks, and one as each line the lamp hears begins, so they see it heard them.
 

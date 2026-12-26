@@ -15,8 +15,10 @@
 //!    lamp, else the largest. Kept while a conversation is open, or for
 //!    [`CALLED_US`] after the call, while that face is in view. The name's
 //!    first sign picks the caller the same way, earlier, and holds them for
-//!    [`RISING_US`] alone: a glance, which the line's call then keeps.
+//!    [`RISING_US`] alone: a glance, which the line's call then keeps. Whose face
+//!    `pai-world` says the line was makes it their call.
 //! 2. **heard**: the one who says the line the lamp hears now ([`Attention::line_heard`]),
+//!    a first look's guess until `pai-world` says whose it is ([`Attention::line_said_by`]),
 //!    from its first sound, before any word of it is known, until it is settled that
 //!    the line was not for the lamp, or one that was is over ([`Attention::line_settled`]).
 //! 3. **speaking**: a face whose mouth the eyes judge speaking.
@@ -787,6 +789,55 @@ impl Attention {
         if known.is_none() || picked.as_ref().is_some_and(|who| who.by_mouth) {
             self.speaker = picked;
         }
+    }
+
+    /// `line`, still open, is said by the face the eyes call `face`, as `pai-world` tells it, which weighs
+    /// every look through the line. A first look picks who to turn to at once ([`Self::line_heard`]); this
+    /// says who it is, and whoever was picked makes way for them. Somebody out of view changes nothing.
+    pub fn line_said_by(&mut self, line: &str, face: &str, now_us: u64) {
+        if self.lamp_speaks || self.line_settled.as_deref() == Some(line) {
+            return;
+        }
+        if let Some(track) = self.face_in_view(face, now_us) {
+            self.speaker = Some(Speaker {
+                track,
+                line: line.to_owned(),
+                by_mouth: true,
+            });
+        }
+    }
+
+    /// The newest line that called the lamp, if it was heard since this part began.
+    fn line_that_called(&self) -> Option<&str> {
+        let (line, at) = self.lines_called.back()?;
+        at.is_some().then_some(line)
+    }
+
+    /// The face the eyes call `face` said the line that called ([`Self::line_that_called`]), as
+    /// `pai-world` tells it: they are who called, whoever was picked as the call was read. It is the same
+    /// call, and no newer.
+    fn called_by(&mut self, face: &str, now_us: u64) {
+        let Some((_, Some(at))) = self.lines_called.back() else {
+            return;
+        };
+        let at = *at;
+        let stands = self.called_unseen == Some(at)
+            || self
+                .called
+                .as_ref()
+                .is_some_and(|(_, called)| *called == at);
+        if stands && let Some(track) = self.face_in_view(face, now_us) {
+            self.called = Some((track, at));
+            self.called_unseen = None;
+        }
+    }
+
+    /// The track of the face the eyes call `face`, while it is in view.
+    fn face_in_view(&self, face: &str, now_us: u64) -> Option<String> {
+        let track = self.track_of(face);
+        self.in_view(now_us)
+            .any(|(seen, _)| *seen == track)
+            .then_some(track)
     }
 
     /// `line` holds nobody any more: it was not for the lamp (`call/verdict`'s

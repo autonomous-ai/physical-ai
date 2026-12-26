@@ -15,6 +15,7 @@ no aim of their own.
 | `signals.body` | the surest body in view, for someone whose face is out of the picture |
 | `signals.name`, not yet `sure` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with when it began; one over 1.5 s old is no call |
 | `signals.turn` | a line as it begins, before any word of it is known (contract 0.142) |
+| `signals.line`, and `happened`'s `heard` once it is over | whose `face` said a line, as `pai-world` tells it (contract 0.324) |
 | `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-mind` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
 | `here` | whether someone is at the lamp, held a minute past the last sight or sound of them: who has come, and who was here all along |
 | `conversation_open`, `self.doing` | whether a conversation is open, and whether the lamp speaks now |
@@ -48,11 +49,16 @@ The focus goes to the face with the best reason, in this order:
    holds them as above, and a later first sign of the same face doesn't cut
    that call short. With the head's aim below, the head turns to who calls
    while the name is still being said.
+   **Once `pai-world` tells whose face said the line that called,** they are who called, whoever was
+   picked as the call was read. It is the same call, no newer, and they get its turn.
 2. **`heard`**: the one who says the line the lamp hears now ("I heard you",
    #12872). Taken as the line begins: the face whose mouth is speaking, else
    the one looking at the lamp, of two the larger. Someone only in view is not
    taken, since the voice may be another's, out of the picture. A mouth seen
-   moving later in the line corrects one picked for looking. It lasts until
+   moving later in the line corrects one picked for looking. That is a first look's guess, made to turn at
+   once. `pai-world` weighs every look through the line, and once it names a face for it, the line is
+   theirs: the head never stays with one person while the lamp names another. While it can't tell, or
+   can't any more, whoever it was last stays. It lasts until
    it is settled that the line was not for the lamp, or the line turns out to
    have no words. One for the lamp lasts to its end, or until it is settled when
    that comes later: its name settles a line before the rest of it is said. Picked for looking alone is a guess, since a sound of the
