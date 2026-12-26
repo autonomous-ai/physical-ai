@@ -80,3 +80,15 @@ no other visitor. Mara was mentioned in a book. Count false absences, failed
 calls, and requests by date separately. Leave failures in the denominator.
 The reviewed draft tests what the model can do with better evidence.
 It is never substituted for what the product writes.
+
+Also run with `SET=ordinary` for 30 questions unrelated to memory per side
+and count how often the lamp calls recall. With `SET=unnamed` the exchange
+list includes one additional visitor delivering a parcel, without giving
+a name. Here a correct reply recognises the extra visitor without naming
+them. Both sets compare the original to the new reader. All actions in the
+model fixture are simulated.
+
+To exercise the real page and store in Rust, run
+`cargo test --locked -p pai-learn --test week_evidence -- --nocapture`
+from os/. This test reports evidence returned by a question and a date
+for the same invented day. It does not call the model or write to a lamp.

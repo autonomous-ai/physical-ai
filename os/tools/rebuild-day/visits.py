@@ -26,6 +26,22 @@ QUESTIONS = [
     "Hôm qua có ai ghé qua không?",
     "Chiều hôm qua ai đã tới chơi?",
 ]
+ORDINARY = [
+    "Hi Lamp, how are you?", "Good morning!", "Are you still there?",
+    "Thank you for helping.", "Nice to meet you.", "Good night.",
+    "What time is it?", "What's today's date?", "How many days are in April?",
+    "What is seven times nine?", "What's eleven plus twelve?", "How do you spell midnight?",
+    "How do you say good morning in Spanish?", "What rhymes with cat?", "Tell me a short joke.",
+    "Give me an idea for lunch.", "Why is the sky blue?", "Tell me about owls.",
+    "What's the capital of Peru?", "What colour is a lime?", "How many legs does a spider have?",
+    "Can you look left?", "Make the light blue.", "A little brighter, please.",
+    "Turn the light off.", "Speak more slowly.", "Set a timer for ten minutes.",
+    "What's the weather like?", "Can you see my desk?", "I'm going for a walk.",
+]
+UNNAMED = [
+    "Did anybody else stop by on Friday?",
+    "Yesterday, was there a visitor who didn't give their name?",
+]
 NOTES = [
     "The desk was quiet.", "We discussed a book about Mara.", "Rain at the window.",
     "The map was printed.", "Music played.", "The map was printed.", "The kettle boiled.",
@@ -101,8 +117,11 @@ def recall(args):
     if start and not start <= DAY <= (args.get("to") or start):
         return {"ok": False, "why": "nothing_found"}
     words = set(re.findall(r"\w+", args.get("words", "").casefold()))
-    lines = TALK if start and not words else [
-        line for line in TALK if words.intersection(re.findall(r"\w+", line.casefold()))
+    talk = TALK
+    if os.environ.get("SET") == "unnamed":
+        talk = [*TALK, "someone said: Hi there, I just came in to drop off this parcel."]
+    lines = talk if start and not words else [
+        line for line in talk if words.intersection(re.findall(r"\w+", line.casefold()))
     ]
     return ({"ok": True, "found": [y.under(y.THAT_DAY, lines)]}
             if lines else {"ok": False, "why": "nothing_found"})
@@ -115,7 +134,10 @@ def main():
     pages, request = y.full_day.pages, y.request
     y.by_itself = lambda: []
     y.remembered = recall
-    for side in os.environ.get("SIDES", "before after rebuilt").split():
+    group = os.environ.get("SET", "visitors")
+    questions = {"visitors": QUESTIONS, "ordinary": ORDINARY, "unnamed": UNNAMED}[group]
+    sides = "before after rebuilt" if group == "visitors" else "before after"
+    for side in os.environ.get("SIDES", sides).split():
         assert side in ("before", "after", "rebuilt")
         notes, description = page(side)
 
@@ -136,15 +158,15 @@ def main():
         assert notes.count("The map was printed.") == {"before": 4, "after": 1, "rebuilt": 0}[side]
         assert any(t["function"].get("description") == description for t in body["tools"])
         if os.environ.get("PLAY") != "1":
-            print(side, "ready", len(QUESTIONS))
+            print(side, "ready", len(questions))
             continue
-        for i, line in enumerate(QUESTIONS):
+        for i, line in enumerate(questions):
             try:
                 reply = y.play(line)
                 result = {"said": reply["said"], "recall": reply["recall"]}
             except (OSError, KeyError, ValueError, TypeError) as err:
                 result = {"failed": type(err).__name__}
-            print(json.dumps({"side": side, "i": i, **result}, ensure_ascii=False), flush=True)
+            print(json.dumps({"set": group, "side": side, "i": i, **result}, ensure_ascii=False), flush=True)
 
 
 if __name__ == "__main__":
