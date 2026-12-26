@@ -712,6 +712,14 @@ impl Act {
         self.look_at_library(now_us);
         let gate = self.gate(now_us);
         self.play(&gate, now_us);
+        // What waited for the word of its work goes before anything newer.
+        for (request, passed) in self.turns.work_known(now_us) {
+            let taken = match passed {
+                Some(why) => turns::Taken::Passed(why),
+                None => self.weigh(&request, &gate, now_us),
+            };
+            self.taken(&request, taken, now_us);
+        }
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
                 // A talk's words, and whose a reminder is, come on `act/ask`, which is private,
@@ -963,9 +971,17 @@ impl Act {
 
     /// The work there is, as `pai-tasks` said it last. What goes no more ends here with all it asked.
     fn read_works(&mut self, now_us: u64) {
-        let Some(said) = newest::<TasksProgress>(&mut self.works, &*self.note) else {
+        let mut newest = None;
+        while let Ok(Some(message)) = self.works.recv(Duration::ZERO) {
+            match message.parse::<TasksProgress>() {
+                Ok(said) => newest = Some((said, message.header.at_us)),
+                Err(error) => (self.note)(format!("tasks/progress not read: {error}")),
+            }
+        }
+        let Some((said, at_us)) = newest else {
             return;
         };
+        self.turns.works_said(at_us);
         for task in self.turns.works_are(said) {
             let over = ActRequest::work_over(task, now_us);
             self.end_work(&over, task, now_us);
@@ -3717,9 +3733,11 @@ mod tests {
             act.taken(&blue, taken, now);
             why
         };
-        assert_eq!(blue(&mut act, "c1"), "unknown_work");
+        // Not said yet: it waits, and goes once it is.
+        assert_eq!((blue(&mut act, "c1"), act.lit.len()), ("goes", 0));
         works("started");
-        act.read(now);
+        act.poll(now);
+        assert_eq!((act.lit.len(), act.lit[0].ask.as_str()), (1, "c1"));
         assert_eq!((blue(&mut act, "c2"), act.lit.len()), ("goes", 1));
         works("started");
         act.read(now);

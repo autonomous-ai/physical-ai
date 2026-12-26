@@ -458,7 +458,8 @@ impl TaskWords {
 /// The work started since the lamp's start, open or ended, as far as the
 /// tasks part keeps it (contract 0.184), and work from before it that whoever
 /// asked aloud is still owed (contract 0.261). Work is here before it is handed
-/// over, so an act of it is never of unknown work. It says who asked and
+/// over, so what is said here since an act was asked names its work; the act
+/// may still come first, as topics have no order. It says who asked and
 /// what for, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TasksProgress {

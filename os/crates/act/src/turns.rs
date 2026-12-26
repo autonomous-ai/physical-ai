@@ -509,6 +509,10 @@ pub struct Turns {
     works: Vec<Work>,
     /// The store of `pai-tasks` their numbers are of.
     store: String,
+    /// When `pai-tasks` said them last, on the bus's clock.
+    works_us: u64,
+    /// The acts of work that `pai-tasks` hasn't said yet, each since when: they wait for its next word.
+    waiting_work: VecDeque<(ActRequest, u64)>,
     /// The agents' newest acts, each with its work's number.
     of_work: VecDeque<(String, u64)>,
     /// The newest lines judged, each with 1 for one a computer opened, else 0.
@@ -666,7 +670,20 @@ impl Turns {
         } else if let Some(task) = request.task {
             // `pai-tasks` hasn't said it: when it was asked for isn't known, so neither is whether a stop has ended it.
             let Some(work) = self.work(task) else {
-                return self.passed_new(request, "unknown_work");
+                // Topics have no order between them: its work was said before it was handed over, so what `pai-tasks` said
+                // since this was asked names it, and what it said before that may not.
+                if self.works_us >= request.at_us {
+                    return self.passed_new(request, "unknown_work");
+                }
+                if !self
+                    .waiting_work
+                    .iter()
+                    .any(|(its, _)| its.id == request.id)
+                {
+                    keep(&mut self.of_work, &request.id, task);
+                    self.waiting_work.push_back((request.clone(), now_us));
+                }
+                return Taken::Waits;
             };
             step = ActRequest {
                 asked_by: work.asked_by.clone(),
@@ -851,6 +868,29 @@ impl Turns {
         self.works.iter().find(|work| work.task == task)
     }
 
+    /// `pai-tasks` said which work there is at `at_us`, on the bus's clock.
+    pub fn works_said(&mut self, at_us: u64) {
+        self.works_us = self.works_us.max(at_us);
+    }
+
+    /// The acts that waited for a word of `pai-tasks` and wait no more, in the order they came: each is weighed now as
+    /// one that has just come, by what is known of its work, or passed over for the code beside it.
+    pub fn work_known(&mut self, now_us: u64) -> Vec<(ActRequest, Option<&'static str>)> {
+        let mut known = Vec::new();
+        for (request, since) in std::mem::take(&mut self.waiting_work) {
+            let said = request.task.is_some_and(|task| self.work(task).is_some());
+            if said || self.works_us >= request.at_us {
+                known.push((request, None));
+            } else if now_us.saturating_sub(since) >= VERDICT_WITHIN_US {
+                // `pai-tasks` isn't there.
+                known.push((request, Some("unknown_work")));
+            } else {
+                self.waiting_work.push_back((request, since));
+            }
+        }
+        known
+    }
+
     /// The work there is, as `pai-tasks` says it now: the numbers of what went and goes no more, for
     /// its acts to end. A number is its store's, so with another store nothing kept holds. What was
     /// marked over here is so until it ends there too: taken up again, it has turns again.
@@ -970,7 +1010,8 @@ impl Turns {
     pub fn has(&self, id: &str) -> bool {
         let asked = (self.asked.iter().chain(&self.lines)).chain(&self.remark);
         let asked = asked.chain(&self.idea);
-        let judged = self.waiting_verdict.iter().map(|(request, _)| request);
+        let judged = self.waiting_verdict.iter().chain(&self.waiting_work);
+        let judged = judged.map(|(request, _)| request);
         self.held.values().any(|turn| turn.act.id == id)
             || asked.chain(judged).any(|request| request.id == id)
     }
@@ -1984,6 +2025,8 @@ impl Turns {
             self.idea.remove(at)
         } else if let Some(at) = self.waiting_verdict.iter().position(|(r, _)| its(r)) {
             self.waiting_verdict.remove(at).map(|(request, _)| request)
+        } else if let Some(at) = self.waiting_work.iter().position(|(r, _)| its(r)) {
+            self.waiting_work.remove(at).map(|(request, _)| request)
         } else {
             None
         };
@@ -3588,6 +3631,7 @@ mod tests {
             act
         };
         // Work nobody said: a stop could have ended it, so nothing of it moves the lamp.
+        turns.works_said(50);
         assert_eq!(
             turns.request(&step("s0", 9, 50), &open(), &judged, 50),
             Taken::Passed("unknown_work")
@@ -3705,6 +3749,75 @@ mod tests {
         said
     }
 
+    /// A skill's first act may come before the word that names its work, though that was said first. It waits for the next
+    /// word of `pai-tasks`, and is weighed then as if it had come after it: in order, and by a stop said meanwhile.
+    #[test]
+    fn an_act_that_comes_before_the_word_of_its_work_waits_for_that_word() {
+        let step = |id: &str, at_us: u64| {
+            let mut act = req(id, "run-1", "thought", "body", "look_left");
+            (act.from, act.task, act.at_us) = (ActFrom::Agent, Some(7), at_us);
+            act
+        };
+        let said = |line_us: u64| {
+            works(
+                'a',
+                json!([{"id": 7, "status": "started", "line_us": line_us}]),
+            )
+        };
+        let known = |turns: &mut Turns, now_us: u64| -> Vec<(String, Option<&'static str>)> {
+            let known = turns.work_known(now_us).into_iter();
+            known.map(|(act, why)| (act.id, why)).collect()
+        };
+        let waits = || {
+            let mut turns = Turns::new();
+            turns.works_said(90);
+            for act in [step("s1", 200), step("s1", 200), step("s2", 201)] {
+                assert_eq!(turns.request(&act, &open(), &judged, 210), Taken::Waits);
+            }
+            assert_eq!(turns.acts_of(7), ["s1", "s2"]);
+            // A word from before the first says nothing about it.
+            turns.works_said(199);
+            assert!(known(&mut turns, 220).is_empty());
+            turns
+        };
+        // The word that names it, though it was said before the act was asked.
+        let mut turns = waits();
+        turns.works_are(said(100));
+        assert_eq!(
+            known(&mut turns, 230),
+            [("s1".into(), None), ("s2".into(), None)]
+        );
+        given(&turns.request(&step("s1", 200), &open(), &judged, 230));
+        assert!(known(&mut turns, 240).is_empty());
+        // A stop said meanwhile ends what was asked for before it, and nothing else.
+        for (asked_us, stopped) in [(100, true), (300, false)] {
+            let mut turns = waits();
+            assert!(turns.stop(250, 260).is_empty());
+            turns.works_are(said(asked_us));
+            assert_eq!(known(&mut turns, 270).len(), 2);
+            let taken = turns.request(&step("s1", 200), &open(), &judged, 270);
+            assert_eq!(taken == Taken::Passed("stopped"), stopped, "{taken:?}");
+        }
+        // A word said since that doesn't name it: there is no such work.
+        let mut turns = waits();
+        turns.works_said(201);
+        assert_eq!(known(&mut turns, 230).len(), 2);
+        let taken = turns.request(&step("s1", 200), &open(), &judged, 230);
+        assert_eq!(taken, Taken::Passed("unknown_work"));
+        // Taken back by its asker, and no word at all.
+        let mut turns = waits();
+        assert!(matches!(
+            turns.withdraw("s1", ActFrom::Agent),
+            Withdrawn::Waited(_)
+        ));
+        let late = 210 + VERDICT_WITHIN_US;
+        assert!(known(&mut turns, late - 1).is_empty());
+        assert_eq!(
+            known(&mut turns, late),
+            [("s2".into(), Some("unknown_work"))]
+        );
+    }
+
     /// Work ends once, whatever is said of it again, and what its own door took back stays so. A
     /// number is its store's: with another store the same one is other work.
     #[test]
@@ -3725,6 +3838,7 @@ mod tests {
                 "look_left",
             );
             (act.from, act.task) = (ActFrom::Agent, Some(task));
+            turns.works_said(900);
             let taken = turns.request(&act, &open(), &judged, 900);
             turns.outcome(&act.id, &Went::Did, &open(), 900);
             match taken {
