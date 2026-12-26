@@ -1900,7 +1900,7 @@ this room" until someone asks to be recognised.
   | Request | Who may ask | Why |
   |---|---|---|
   | `remember` (plain) | the kit's bridge | the kit's documented `eyes/who` remember |
-  | `remember` with `one_face` and `of` | pai-act | `remember_face` (contract 0.202), for the face of whoever said the line, by the eyes' own id: no other face is kept (contract 0.351) |
+  | `remember` with `one_face` and `of` | pai-act | `remember_face` (contract 0.202), for the face of whoever said the line, by its print from before that: no other face is kept (contract 0.351) |
   | `remember` with `one_face` alone | the kit's bridge | a program's, of whoever is there |
   | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
@@ -2898,9 +2898,11 @@ gives the model their answer, and with a refusal the words for what to ask.
   said it in, so that a model fills in a name it remembers less often; a name
   without them asks the eyes nothing either.
 - **One name for one face.** `pai-act` asks the eyes
-  `{"remember":"Jim","one_face":true,"of":"f3"}`, `of` being the face that
-  said the line (contract 0.351): with another there instead nothing is kept,
-  `{"error":"not_them"}`, and when nobody can tell who said it the eyes are
+  `{"remember":"Jim","one_face":true,"of":{"face":"f3","said_us":N}}`, `of`
+  being the passing id of the face that said the line, and when it had
+  (contract 0.351). The eyes go by the print they have of it from before
+  that, never by the id or the place: with another there instead nothing is
+  kept, `{"error":"not_them"}`, and when nobody can tell who said it the eyes are
   asked nothing. Prints already someone's under
   another name are refused with `{"error":"known_as","known_as":"A"}`
   (every name they are known by: "A and C", since `replace` forgets
