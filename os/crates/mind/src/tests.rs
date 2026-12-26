@@ -2080,6 +2080,7 @@ fn on_the_bus_the_mind_keeps_the_voices_newest_care_line() {
         line: "You can call or text 988, any time.".into(),
         follows: false,
         said: false,
+        still: false,
         at_us: 1,
     };
     for follows in [false, true] {
@@ -9334,6 +9335,7 @@ impl Senses for Owing {
             line: PLACE.into(),
             follows: true,
             said: false,
+            still: false,
             at_us: 1,
         })
     }
@@ -11125,6 +11127,7 @@ async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
         line: PLACE.into(),
         follows: true,
         said: false,
+        still: false,
         at_us: 1,
     };
     out.publish_json(pai_bus::monotonic_us(), &care).unwrap();

@@ -82,8 +82,9 @@ Thân đèn lấy việc giọng nói đang làm (`resting`, `listening`, `think
 xét một lần, trong giọng nói: câu không ai gọi đèn thì không báo ở cả hai nơi, và tiếng động cơ của chính đèn bị nghe
 nhầm thành giọng người không cắt động tác nào. Trước 26/12 giọng nói báo thẳng cho thân đèn mỗi 40 ms bằng datagram;
 trên lamp-dbda, không có ai ở gần, 15 trên 48 động tác đã bị cắt vì thế (#12964). Ba giây không nghe gì là giọng nói đã
-tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). `{"quiet":true}` (giữ yên vì
-một người) vẫn đi qua mood socket.
+tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). Giữ yên vì một
+người: thân đèn đọc `still` trên `voice/care` (contract 0.277), chỉ nhận từ `pai-voice.service`. Topic này không rời
+khỏi đèn, skill và app không đọc được. Mood socket không còn nhận `{"quiet":true}`.
 
 ## Chuyển động trong Brain v3
 

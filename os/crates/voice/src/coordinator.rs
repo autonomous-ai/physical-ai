@@ -4720,13 +4720,7 @@ fn conversation_with_gate_inner(
     let mut fixture_at_ms = rig.fixture_at_ms;
     let mut fixture_due_us = None;
     leases.keep(rig, owner, &mut stalls)?;
-    // A service that runs all day may also tell a body what it is doing.
-    let mut body_link = if lifetime.continuous() {
-        crate::body_link::BodyLink::from_environment()
-    } else {
-        None
-    };
-    // And its eyes that they may be open, while the microphone is.
+    // A service that runs all day tells the eyes that they may be open, while the microphone is.
     let mut eyes_link = if lifetime.continuous() {
         crate::body_link::EyesLink::from_environment()
     } else {
@@ -8997,11 +8991,6 @@ fn conversation_with_gate_inner(
                     .collect();
                 out.foretell(current.owner.turn(), &ahead, clock);
             }
-        }
-        if let Some(body) = body_link.as_mut() {
-            // After words of self-harm the body keeps still (#7689): no
-            // shift at rest, a plain nod only, an app's moves held.
-            body.quiet(care_holds, clock);
         }
         // A ridden gap tells the eyes no as it begins, and no yes follows
         // until it is over (#2602, the first builder's P1 on #2623).

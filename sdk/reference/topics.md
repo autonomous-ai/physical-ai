@@ -2845,10 +2845,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceCare` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the next answer; `said`, it said it a moment ago; and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
+The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
 
-- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, and whether it just did; with nobody writing it, the mind's own answer ends with the line (brain-v3-contract.md)
-- **Listened to by:** pai-mind
+- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
+- **Listened to by:** pai-mind; pai-body, for `still`
 
 Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
 
@@ -2857,6 +2857,7 @@ Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
 | `line` | string | — | The line for the lamp's region and language, whole. |
 | `follows` | boolean (may be absent) | — | The voice says it by itself, right after the next answer. |
 | `said` | boolean (may be absent) | — | It said it a moment ago, and says it again by itself only when asked who to call. |
+| `still` | boolean (may be absent) | — | The lamp keeps still for somebody, its care hold (contract 0.277): the body makes no move of its own and plays a plain nod only. |
 | `at_us` | integer | µs | When it was so, on the host's monotonic clock. |
 
 Example values (made up from the type, not from a lamp):
@@ -2866,6 +2867,7 @@ Example values (made up from the type, not from a lamp):
   "line": "example",
   "follows": true,
   "said": true,
+  "still": true,
   "at_us": 1
 }
 ```

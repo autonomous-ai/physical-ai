@@ -1219,8 +1219,8 @@ pub struct Asked {
     /// (stale, missing, no `pai-world`; `presence_in::someone_in`). Whom the
     /// head turns to as they come is `pai-attention`'s to ask. Only with presence.
     pub someone: Option<bool>,
-    /// The lamp keeps still for someone (`{"quiet":true}` on the mood
-    /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
+    /// The lamp keeps still for someone (`voice/care`'s `still`,
+    /// the voice's care hold, #7689): no shift at
     /// rest, and every gesture but a plain nod is dropped, said `held`, a
     /// paired computer's or an app's too. pai-control's lease is suspended
     /// (said `conversation`, the word it knows). Never why: the word is only "quiet".
