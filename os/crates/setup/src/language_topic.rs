@@ -36,8 +36,8 @@ pub fn publish(bus: &Bus, file: &Path) -> io::Result<SetupLanguage> {
 }
 
 /// Publish all that setup keeps on `bus` of how the lamp speaks and where it
-/// is: the area (`setup/place`), the language, the voice (`setup/voice`) and
-/// the time zone (`setup/zone`), from the files `config` names. The language
+/// is: the area (`setup/place`), the language, the voice (`setup/voice`), how a
+/// person would like it to be (`setup/character`) and the time zone (`setup/zone`), from the files `config` names. The language
 /// and the zone published.
 pub fn publish_all(
     bus: &Bus,
@@ -47,6 +47,7 @@ pub fn publish_all(
     crate::place_topic::publish(bus, config)?;
     let language = publish(bus, &config.language)?;
     crate::voice_topic::publish(bus, &config.language, Path::new(crate::keys::FOLDER))?;
+    crate::character_topic::publish(bus, &config.language)?;
     Ok((language, crate::zone_topic::publish(bus, config)?))
 }
 

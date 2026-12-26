@@ -146,8 +146,6 @@ impl List {
         });
     }
 
-    /// A line that is over, and who said it when that is known. The voice says one again when
-    /// `pai-call` comes back: it was said once.
     /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`). The
     /// voice says one again when `pai-call` comes back: it was said once.
     pub(crate) fn heard(

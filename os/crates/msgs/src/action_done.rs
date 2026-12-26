@@ -64,6 +64,7 @@ impl ActionServer {
                 "cancel_reminder",
                 "snooze_reminder",
                 "move_reminder",
+                "change_timer",
                 "schedule_forget",
                 "caps_get",
                 "caps_put",

@@ -58,7 +58,27 @@ pub fn note(own: &[Own], told: &Told<'_>) -> String {
 }
 
 fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
-    let lines = own.iter().map(|line| (line.ago, own_line(line, told)));
+    // Words of a care turn, and the lamp's answers to them, are whoever's said them to tell: one entry
+    // stands for them all, before somebody else.
+    let mut stands: Vec<Sayer> = Vec::new();
+    let lines = own.iter().filter_map(|line| {
+        let in_need = mind.and_then(|mind| mind.said_in_need(&line.of));
+        let Some(by) = in_need else {
+            return Some((line.ago, own_line(line, told)));
+        };
+        match is_now(&by, told) {
+            Some(false) if stands.contains(&by) => None,
+            Some(false) => {
+                stands.push(by);
+                Some((line.ago, crate::care::THEIRS_TO_TELL.to_owned()))
+            }
+            None if line.theirs => {
+                let words = own_line(line, told);
+                Some((line.ago, format!("{words}{}", crate::care::IF_ANOTHER)))
+            }
+            _ => Some((line.ago, own_line(line, told))),
+        }
+    });
     let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told, mind)).collect();
     if all.is_empty() {
         return String::new();

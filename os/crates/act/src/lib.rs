@@ -66,7 +66,7 @@ use std::{
 pub const SOURCE: &str = "pai-act";
 /// How it names itself on the bus, as a publisher and a caller: a bus name
 /// is `[a-z][a-z0-9_]`.
-pub const BUS_NAME: &str = "act";
+pub const BUS_NAME: &str = ActRequest::READER;
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
@@ -636,6 +636,7 @@ impl Act {
                 // never on this topic. An agent's act comes there too, by its door.
                 Ok(request)
                     if request.check().is_ok()
+                        && !names_a_set_time(&request)
                         && request.piece.is_none()
                         && request.caller.is_none()
                         && request.from != pai_msgs::ActFrom::Agent =>
@@ -911,10 +912,7 @@ impl Act {
             self.read_works(now_us);
         }
         let unit = call.caller.unit.as_deref();
-        if !ActAskReply::may_ask(unit, request.from)
-            || !ActAskReply::may_name(unit, request.source())
-            || !its_asker_may(unit, &request)
-        {
+        if !may_ask_for(unit, &request) {
             (self.note)("act/ask: more than its asker may ask, refused".into());
             self.reply(call, refused("not_allowed"));
             return;
@@ -1286,15 +1284,20 @@ impl Act {
                     .and_then(|request| {
                         self.lights.publish_json(pai_ipc::monotonic_us(), &request)
                     });
-                if let Err(error) = sent {
-                    (self.note)(format!("act/request {id}: light not sent: {error}"));
-                    let ended = Ended {
-                        ask: id,
-                        cause,
-                        who: pai_msgs::Actor::Light,
-                        what: "light".to_owned(),
-                    };
-                    self.end(ended, Went::Failed, "not_sent", now_us);
+                let ended = Ended {
+                    ask: id.clone(),
+                    cause,
+                    who: pai_msgs::Actor::Light,
+                    what: "light".to_owned(),
+                };
+                match sent {
+                    Err(error) => {
+                        (self.note)(format!("act/request {id}: light not sent: {error}"));
+                        self.end(ended, Went::Failed, "not_sent", now_us);
+                    }
+                    // A light given back goes to the ring with no id, so the ring tells no end of it.
+                    Ok(_) if back && !mood => self.end(ended, Went::Did, "", now_us),
+                    Ok(_) => {}
                 }
             }
             turns::Ask::Act(request) => self.begin(*request, now_us),
@@ -1761,7 +1764,7 @@ impl Act {
                     self.turns.stop_work_of(&playing.request.id);
                 }
                 // As the parts say it of a move a stop cut.
-                let by = Some(("person".to_owned(), None));
+                let by = Some(("person".to_owned(), Some(stop.id.clone())));
                 self.act_over(playing, Went::Cut, "stopped", by, now_us);
             }
         }
@@ -2161,6 +2164,32 @@ fn a_program_may_say(request: &ActRequest) -> bool {
         && request.when.is_none()
         && request.drawn.is_none()
         && request.work.is_none()
+}
+
+// A scheduled run is a private ask, never a step on the request topic.
+fn names_a_set_time(request: &ActRequest) -> bool {
+    request.action.kind == ActionKind::Skill && request.action.args.contains_key("at_its_time")
+}
+
+fn may_ask_for(unit: Option<&str>, request: &ActRequest) -> bool {
+    if names_a_set_time(request) {
+        // The schedule queue has a single reader. No arbitrary args, line
+        // attribution, or other act may ride on that reader's permission.
+        return matches!(unit, Some("pai-tasks.service") | None)
+            && pai_msgs::is_skill(&request.action.what)
+            && request.cause.as_ref().is_some_and(|cause| {
+                *request
+                    == ActRequest::scheduled_skill(
+                        request.id.clone(),
+                        cause.clone(),
+                        request.action.what.clone(),
+                        request.at_us,
+                    )
+            });
+    }
+    ActAskReply::may_ask(unit, request.from)
+        && ActAskReply::may_name(unit, request.source())
+        && its_asker_may(unit, request)
 }
 
 /// Whether `unit` may ask `request`: the developer kit its few, and a program's whole line for the
@@ -3613,6 +3642,7 @@ mod tests {
             "volume_unmute",
             "volume_up",
             "cancel_reminder",
+            "change_timer",
             "move_reminder",
             "repeat_reminder",
             "set_reminder",
@@ -5847,6 +5877,37 @@ mod tests {
         assert_eq!(asked.fade_ms, Some(1_000));
     }
 
+    /// The ring never knows whose a `settle` was, so its one end is told here (Pipeline on #12964, 8089385012).
+    #[test]
+    fn a_light_given_back_ends_as_done() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-settle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut ends = bus
+            .subscribe(pai_msgs::RobotOutcome::TOPIC, "test")
+            .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let settle: ActRequest =
+            serde_json::from_value(json!({"id": "l-1", "at_us": 5, "cause": "w",
+            "from": "thought", "action": {"kind": "light", "what": "settle"}}))
+            .unwrap();
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(serde_json::from_value(json!({"scopes": []})).unwrap()),
+            ..turns::Gate::default()
+        };
+        let taken = act.weigh(&settle, &gate, 7);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.taken(&settle, taken, 7);
+        let end = ends.recv(Duration::from_secs(5)).unwrap().expect("an end");
+        let end: pai_msgs::RobotOutcome = end.parse().unwrap();
+        assert_eq!((&*end.ask, &*end.what), ("l-1", "light"));
+        assert_eq!((end.outcome, end.why), (Went::Did, None));
+        assert!(ends.recv(Duration::ZERO).unwrap().is_none(), "once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// The world's holds: `hold[]` by scope, and the mute and the slide as a
     /// hold on speaking.
     #[test]
@@ -5858,5 +5919,31 @@ mod tests {
         );
         assert_eq!(world_holds(&json!({"muted": true})), ["speak"]);
         assert_eq!(world_holds(&json!({"privacy": "closed"})), ["speak"]);
+    }
+
+    #[test]
+    fn scheduled_skill_code_only_the_due_reader_can_offer_that_exact_act() {
+        let mut act = ActRequest::scheduled_skill(
+            "due-7".into(),
+            "installed-1-2".into(),
+            "night-light".into(),
+            1000,
+        );
+        act.check().unwrap();
+        assert!(names_a_set_time(&act));
+        let tasks = Some("pai-tasks.service");
+        assert!(may_ask_for(tasks, &act));
+        for other in [
+            "pai-control.service",
+            "pai-mind.service",
+            "pai-bridge.service",
+            "pai-skills.service",
+        ] {
+            assert!(!may_ask_for(Some(other), &act));
+        }
+        act.action.args.insert("on".into(), json!("other"));
+        assert!(!may_ask_for(tasks, &act));
+        act.action.args.clear();
+        assert!(!may_ask_for(tasks, &act));
     }
 }

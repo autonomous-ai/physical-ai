@@ -412,6 +412,7 @@ fn a_tool_call_then_a_reading_on_the_bus_reaches_the_say_socket_in_one_process()
     let reading = |ppm: u16| AirState {
         pm1_0: None,
         pm2_5: None,
+        pm2_5_times_dust_mark: None,
         dust: None,
         pm4_0: None,
         pm10: None,
@@ -671,6 +672,7 @@ fn a_watch_survives_a_cycle_and_is_told_once_by_the_next_worker() {
     let reading = |ppm: u16| AirState {
         pm1_0: None,
         pm2_5: None,
+        pm2_5_times_dust_mark: None,
         dust: None,
         pm4_0: None,
         pm10: None,

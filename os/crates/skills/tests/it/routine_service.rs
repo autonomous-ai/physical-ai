@@ -36,7 +36,7 @@ impl Drop for Running {
 struct Fixture {
     // Kill the child before its sockets and private directory are dropped.
     child: Running,
-    _choice: crate::choice_standin::Choice,
+    choice: crate::choice_standin::Choice,
     _act: crate::act_stand_in::ActStandIn,
     bus: Bus,
     input: Publisher,
@@ -189,7 +189,7 @@ rest = {{ op = "wake" }}
         let choice = crate::choice_standin::let_through(&root.path().join("bus"));
         let mut fixture = Self {
             child,
-            _choice: choice,
+            choice,
             _act: act,
             bus,
             input,
@@ -312,6 +312,7 @@ rest = {{ op = "wake" }}
         // Drain the fresh resting heartbeat before consuming a daily
         // trigger; bus topics are independent and carry no global order.
         self.barrier();
+        *self.choice.step.lock().unwrap() = Some(phase.to_owned());
         self.input
             .publish_json(monotonic_us(), &json!({ "phase": phase }))
             .unwrap();
