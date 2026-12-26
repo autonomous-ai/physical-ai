@@ -163,7 +163,7 @@ impl Work {
         let status = self.ask(until, &format!("{id}-s"), "status", &json!({}))?;
         // The original ask is the durable preparation key as well as the run goal id.
         // The confirm has its own mutation guard, since it changes the same store again.
-        let mut body = json!({"guard": guard(&status, id)?, "text": work, "cause": ask.cause,
+        let mut body = json!({"guard": guard_for(&status, id)?, "text": work, "cause": ask.cause,
             "claim": ask.claim});
         if let Some(person) = &ask.person {
             body["person"] = json!(person);
@@ -268,7 +268,7 @@ impl Work {
                 }
             }
         };
-        let guard = guard(&status, &format!("act-x-{}", nonce())).map_err(|why| not(&why, None))?;
+        let guard = guard(&status, "x").map_err(|why| not(&why, None))?;
         let stop = json!({"guard": guard, "id": one["task"]});
         let answer = self.ask(until, id, "stop", &stop);
         let said = match &answer {
@@ -446,7 +446,11 @@ fn nonce() -> u128 {
 
 /// The store's guard from a status answer, as the voice makes it, its request id unique and within
 /// pai-tasks' 64 bytes.
-fn guard(status: &Value, request_id: &str) -> Result<Value, String> {
+fn guard(status: &Value, step: &str) -> Result<Value, String> {
+    guard_for(status, &format!("act-{step}-{}", nonce()))
+}
+
+fn guard_for(status: &Value, request_id: &str) -> Result<Value, String> {
     match (status["store_id"].as_str(), status["revision"].as_u64()) {
         (Some(store), Some(revision)) => Ok(json!({"store_id": store, "revision": revision,
             "request_id": request_id})),
@@ -463,7 +467,7 @@ fn confirm(status: &Value, ask: &TaskAsk, ready: &Ready) -> Result<Value, String
     let session = status["summary"]["session_id"]
         .as_str()
         .ok_or_else(|| "no_session".to_owned())?;
-    let mut confirm = json!({"op": "confirm", "guard": guard(status, &format!("act-r-{}", nonce()))?, "id": ready.id,
+    let mut confirm = json!({"op": "confirm", "guard": guard(status, "r")?, "id": ready.id,
         "prepared_digest": ready.digest, "session_id": session, "cause": ask.cause,
         "claim": ask.claim});
     if let Some(line_us) = ask.line_us {

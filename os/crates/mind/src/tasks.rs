@@ -106,7 +106,7 @@ pub fn tools() -> Vec<Value> {
              Work `asked_by` `somebody` has no words here, as you can't tell that it is theirs: \
              it is something for somebody. \
              `unconfirmed` or `unresolved` is asked to stop and not known to have stopped. \
-             `remote` means this job can only be stopped on their computer. `which` means several are \
+             `remote` means you cannot stop that session from here. `which` means several are \
              going: ask which one, and call this again with its number. Tell them \
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
