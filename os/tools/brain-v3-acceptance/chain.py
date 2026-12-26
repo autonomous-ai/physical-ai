@@ -1065,7 +1065,9 @@ def slide(bus, case):
     # What was open as it closed is over by then, and its last word comes a moment later.
     new = [line for line, turns in bus.lines.items() if a + S // 2 < turns[0].at_us < z]
     steps.append((WRONG, f"{len(new)} line(s)") if new else (RIGHT, ""))
-    answers = [m for m in bus.of["mind/decision"] if a + S < m.at_us < z and m.body.get("cause") == "line" and m.body.get("said")]
+    # A decision's last word counts: an answer whose first word came behind the closed slide is begun, and taken back in the same instant.
+    last = {m.body.get("id"): m for m in bus.of["mind/decision"] if a + S < m.at_us < z and m.body.get("cause") == "line"}
+    answers = [m for m in last.values() if m.body.get("said")]
     steps.append((WRONG, f"{len(answers)} answered") if answers else (RIGHT, ""))
     if not case["opened"]:
         return steps + [(NOTHING, "it wasn't opened")] * 2

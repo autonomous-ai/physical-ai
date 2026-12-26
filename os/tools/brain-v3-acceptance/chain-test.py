@@ -505,6 +505,9 @@ class Chain(unittest.TestCase):
         self.assertEqual(judged([r for r in rows if r[0] not in (10.1, 15)]), ["closed: it is asleep within a second"])
         self.assertEqual(judged(rows + [(13, "hearing/turn", "hear", {"line": "l2", "state": "speaking"})]), ["closed: nothing new is heard"])
         self.assertEqual(judged(rows + [(13, "mind/decision", "mind", {"id": "d2", "cause": "line", "said": True})]), ["closed: no line is answered"])
+        begun, back = [(at, "mind/decision", "mind", {"id": "d2", "cause": "line", "said": said, "quiet": quiet}) for at, said, quiet in ((13, True, None), (13.01, False, "cut"))]
+        self.assertEqual(judged(rows + [begun, back]), [])
+        self.assertEqual(judged(rows + [(12.9, *back[1:]), begun]), ["closed: no line is answered"])
         self.assertEqual(judged([r for r in rows if r[0] < 20] + [senses(20), muted(20.1, True), muted(21, True)]), ["opened: awake within a second, but for a person's own mute"])
         self.assertEqual(judged(rows + [muted(12), muted(12.1, True)]), ["asleep and awake once each, not to and fro"])
         own = [muted(1, chosen=True), muted(9, chosen=True)]
