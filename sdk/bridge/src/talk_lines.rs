@@ -536,7 +536,8 @@ impl Marks {
             if topic != VoiceNow::TOPIC {
                 return None;
             }
-            body.as_object_mut()?.insert("answers".into(), Value::Null);
+            let body = body.as_object_mut()?;
+            body.insert("answers".into(), Value::Null);
             took = true;
         }
         took |= self.takes_out(&mut body);
@@ -1197,6 +1198,10 @@ mod tests {
                 assert_eq!(told("act/progress", act.clone()), Some(act), "{other}");
             }
         }
+        // Whom the lamp answers is nobody, and that an answer is owed would say that there was a line.
+        let owed = json!({"answers": "l1", "at_us": 1, "owed": true});
+        let nobody = json!({"answers": null, "at_us": 1});
+        assert_eq!(told(VoiceNow::TOPIC, owed), Some(nobody));
         // "Wait" was a word, in whichever line it was said: nothing is held, and that is all.
         // Said again unchanged within its second, it would be told once: two scopes here.
         for (line, scope) in [("l1", "talk"), ("l2", "body")] {

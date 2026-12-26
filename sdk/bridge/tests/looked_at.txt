@@ -44,7 +44,7 @@ world/state: people_in_view known_in_view facing_lamp someone_talking talking_to
 # Shows what the lamp does or what the room sounds like, and names no line: told as it is.
 actions/done: server caller operation outcome reason elapsed_us request_id
 agent/step: what engine agent task store_id name outcome bytes_in bytes_out ms at_unix_ms
-apps/call: call line app name args
+apps/call: call app name args line
 apps/called: call app result error
 apps/said: app name words
 body/joint_states: name position velocity effort commanded
