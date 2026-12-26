@@ -1455,6 +1455,10 @@ mod tests {
                 "nobody is here",
             ),
             (
+                json!({"here":{"someone":true,"unseen_since_us":clock::now_us()}}),
+                "nobody has been in view",
+            ),
+            (
                 json!({"people":[{"person":ANA}], "here":{"someone":true,"heard_us":42}}),
                 "Someone spoke out of view",
             ),
