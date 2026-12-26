@@ -15,8 +15,8 @@ use crate::model::Call;
 use crate::{Act, Line, Mind, clock, quiet, time};
 use pai_msgs::{ScheduleDue, ScheduleNotice};
 use serde_json::{Value, json};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::runtime::Handle;
 
 /// The functions that set one, and what of the lamp's own they can say.
@@ -88,19 +88,35 @@ fn keep(actors: &dyn Actors, ask: &str, call: &Call, person: Option<&str>) -> Re
 }
 
 /// How far the one that is due has come.
-const TO_DO: u8 = 0;
-const BEGUN: u8 = 1;
-/// Its answer is over.
-const OVER: u8 = 2;
-/// The model did nothing of it: told as a reminder is.
-const FAILED: u8 = 3;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stands {
+    ToDo,
+    Begun,
+    /// Its answer is over.
+    Over,
+    /// The model did nothing of it: told as a reminder is.
+    Failed,
+}
+
+/// The same, for whoever does it and whoever looks after it.
+#[derive(Clone)]
+struct How(Arc<Mutex<Stands>>);
+
+impl How {
+    fn now(&self) -> Stands {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn is(&self, stands: Stands) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = stands;
+    }
+}
 
 /// The one that is due, as the lamp does it.
 pub(crate) struct Doing {
     /// The occurrence: its store, number and delivery.
     of: String,
     line: Line,
-    stands: Arc<AtomicU8>,
+    stands: How,
 }
 
 /// `text` as the line of theirs it is: said before, and to be done now. `at` is the clock now and as they
@@ -135,7 +151,7 @@ impl Mind {
         let of = of.map(|(notice, store)| occurrence(store, notice));
         let failed = self.doing.lock().is_ok_and(|doing| {
             (doing.as_ref()).is_some_and(|one| {
-                Some(&one.of) == of.as_ref() && one.stands.load(Ordering::SeqCst) == FAILED
+                Some(&one.of) == of.as_ref() && one.stands.now() == Stands::Failed
             })
         });
         if failed && due.oldest.is_none() {
@@ -152,7 +168,7 @@ impl Mind {
         let (Some(notice), Some(store)) = (offered, due.store_id.get(..8)) else {
             if let Ok(mut doing) = self.doing.lock() {
                 // Told or stopped. One that is under way goes on.
-                doing.take_if(|one| one.stands.load(Ordering::SeqCst) != BEGUN);
+                doing.take_if(|one| one.stands.now() != Stands::Begun);
             }
             return;
         };
@@ -168,7 +184,7 @@ impl Mind {
                     return;
                 };
                 let line = self.line_of(&of, &got);
-                let stands = Arc::new(AtomicU8::new(TO_DO));
+                let stands = How(Arc::new(Mutex::new(Stands::ToDo)));
                 if let Ok(mut doing) = self.doing.lock() {
                     *doing = Some(Doing {
                         of,
@@ -179,11 +195,11 @@ impl Mind {
                 (line, stands)
             }
         };
-        match stands.load(Ordering::SeqCst) {
+        match stands.now() {
             // What it looked up is told in a turn of its own, and until then it isn't done.
-            OVER if !self.looks_for(&line.line) => self.had(due, notice, &line.line),
-            TO_DO if self.senses.open() && !self.somebody_speaks() => {
-                stands.store(BEGUN, Ordering::SeqCst);
+            Stands::Over if !self.looks_for(&line.line) => self.had(due, notice, &line.line),
+            Stands::ToDo if self.senses.open() && !self.somebody_speaks() => {
+                stands.is(Stands::Begun);
                 self.do_it(line, stands, on);
             }
             _ => {}
@@ -219,7 +235,7 @@ impl Mind {
         }
     }
 
-    fn do_it(self: &Arc<Self>, line: Line, stands: Arc<AtomicU8>, on: &Handle) {
+    fn do_it(self: &Arc<Self>, line: Line, stands: How, on: &Handle) {
         let mind = self.clone();
         let line = Line {
             start_us: clock::now_us(),
@@ -232,7 +248,7 @@ impl Mind {
                 [quiet::MODEL_FAILED, quiet::USAGE_LIMIT].contains(&heard.ended)
                     && heard.decision.acts.is_empty()
             });
-            stands.store(if failed { FAILED } else { OVER }, Ordering::SeqCst);
+            stands.is(if failed { Stands::Failed } else { Stands::Over });
         });
     }
 }

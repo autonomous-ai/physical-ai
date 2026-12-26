@@ -48,3 +48,4 @@ mind/tasks.rs PAGE_LIMIT	plumbing	the selected agent's maximum page-writing time
 mind/timers.rs HOUR_MS	plumbing	within the hour a timer's time is told as how long until then alone, later than that with its clock time too: only how it is worded (core-loop-m2's count, 26 Dec)
 mind/typed.rs ANSWER_WITHIN	plumbing	The longest the command that types a line waits for the running mind to say it was taken.
 mind/typed.rs ASKED_WITHIN	plumbing	The longest the mind waits for the one line of whoever opened its socket.
+mind/yours.rs SETS	plumbing	the names of the three functions that set a timer or a reminder, which take one argument more; it decides nothing
