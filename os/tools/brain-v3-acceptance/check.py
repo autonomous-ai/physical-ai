@@ -4698,11 +4698,15 @@ def scene_photo_question(messages, report, args, requests):
     asks = [r for r in args.thought_requests or [] if told(r)]
     if not report.check(bool(asks), "told", f"{len(asks)} request(s) of the thinking have the face from a photo"):
         return
-    named = [r for r in asks if any(re.search(r"\blan\b", t) for t in texts(r, newest=True))]
-    report.check(not named, "told-without-the-name", f"{len(named)} of {len(asks)} request(s) that tell it have the name")
-    said = lines_of_its_own(messages)
-    if not report.check(len(said) == 1, "asked-once", f"{len(said)} line(s) of its own said"):
+    # An answer to them is no question of its own.
+    said = [m for m in lines_of_its_own(messages) if not m.payload.get("answers")]
+    if not report.check(len(said) == 1, "asked-once", f"{len(said)} line(s) said by itself"):
         return
+    # Once the lamp says the name aloud, its own words are told with it.
+    before = [r for r in asks if request_us(r) < said[0].at_us]
+    named = [r for r in before if any(re.search(r"\blan\b", t) for t in texts(r))]
+    report.check(bool(before) and not named, "told-without-the-name",
+                 f"{len(named)} of {len(before)} request(s) before the question have the name")
     late = [r for r in asks if request_us(r) > said[0].at_us + 1_500_000]
     report.check(not late, "not-told-again", f"{len(late)} request(s) still tell it 1.5 s after the question")
     kept = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "keep_photo_face"]
