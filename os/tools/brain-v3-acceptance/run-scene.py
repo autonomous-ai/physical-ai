@@ -290,6 +290,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
+    "made-jobs": dict(made="jobs", at="10:00", speed=1, run=LOOP),
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-returns": dict(made="returns", at="10:00", speed=1, owner="Ana", run=LOOP),
@@ -661,6 +662,10 @@ def run(arguments):
         script = ["--mind-script", os.path.join(folder, "made.model.json")]
         if os.path.isfile(os.path.join(folder, "made.thought.json")):
             script += ["--thought-script", os.path.join(folder, "made.thought.json")]
+        if scene == "made-jobs":
+            with open(os.path.join(folder, "cases.json")) as plan:
+                case, = json.load(plan)["cases"]
+            script += ["--tasks-outside"] if case["fault"] else ["--tasks", "--tasks-for", str(case["lasts"])]
         say(f"{scene}: number {arguments.seed}")
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")

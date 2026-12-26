@@ -758,13 +758,71 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+SUBJECTS = (
+    ("ferries", "orchids", "batteries", "lighthouses", "windmills", "tides", "whales", "glaciers", "volcanoes", "satellites"),
+    ("invitation", "toast", "speech", "letter", "poem", "story", "proposal", "review", "announcement", "postcard"),
+    ("picnic", "reunion", "workshop", "hike", "fundraiser", "exhibition", "concert", "treasure hunt", "road trip", "celebration"),
+)
+
+
+def jobs(draw, seed):
+    kind, sample = divmod(seed - 1, 5)
+    start = draw.choice((12, 13, 14))
+    lasts = (32, 40, 20, 3600)[kind]
+    events = [(4, "arrive"), (7, "sit")]
+    fault = "no worker" if kind == 2 else ""
+    jobs, turns = [], []
+    for index, i in enumerate(draw.sample(range(3), 2) if kind == 0 else [sample % 3]):
+        name = SUBJECTS[i][sample + (5 if kind == 3 else 0)]
+        phrase = ("look into the history of " + name, "write a first draft of my " + name,
+                  "plan the details of my " + name)[i]
+        ack = ("I'm researching " + name, "I'm writing the " + name, "I'm planning the " + name)[i] + "."
+        at_s = start + index * draw.choice((9, 10, 11))
+        args = {"task": phrase}
+        if index:
+            args["beside"] = True
+        events.append((at_s, f"say Hey Lamp, please {phrase}."))
+        turns.append({"when": "please " + phrase, "first_ms": draw.choice((300, 400, 550)),
+                      "calls": [{"name": "start_agent_task", "arguments": args}]})
+        jobs.append({"name": name, "goal": phrase, "at": at_s, "ack": ack, "end": f"The {name} job is done."})
+    if kind == 1:
+        events.append((start + lasts / 2, "say Hey Lamp, stop that task."))
+        turns.append({"when": "stop that task", "calls": [{"name": "stop_agent_task", "arguments": {}}]})
+        turns.append({"role": "tool", "when": '"stopped"', "say": "I stopped it."})
+    # Only acknowledge a start if the tool reported one. Leave a negative answer
+    # available in every case, and never schedule a completion from the clock.
+    for job in jobs:
+        turns.append({"role": "tool", "when": '"started"', "say": job["ack"]})
+    turns.append({"role": "tool", "when": '"why"', "again": True, "say": "I couldn't start that job."})
+    # Only word the lamp's own request to tell someone their work is done. Match the
+    # goal, even for two jobs, and answer every repeat so a second telling is audible.
+    for job in jobs:
+        turns.append({"when": '"kind":"work"', "holds": ['"stands":"is done"', job["goal"]],
+                      "again": True, "say": job["end"]})
+    turns.append({"when": '"kind":"work"', "again": True, "say": "The job is done."})
+    turns.append({"again": True, "say": "Okay."})
+    observation = ("seeing: a desk\nlistening: nothing\nthe people: one person\nthe mood: calm\n"
+                   "awareness: at the desk\nthought: attentive\nhabits: nothing\naction selection: ")
+    thought = [{"again": True, "first_ms": 300, "every_ms": 10,
+                "say": observation + "nothing\nlearning: nothing\nactions: nothing"}]
+    if kind in (0, 3) and sample % 2:
+        due = start + lasts
+        events.append((due - 2, f"talk {at(due + 6)}"))
+    events.append((jobs[-1]["at"] + (30 if fault else lasts + 27), "end"))
+    kinds = ("two at once", "stopped halfway", "agent away", "one hour")
+    return events, turns, [{"kind": kinds[kind], "number": seed, "orders": jobs, "fault": fault,
+                            "stop": kind == 1, "lasts": lasts}], None, thought
+
+
+KINDS = {"jobs": jobs, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    draw = random.Random(f"{kind}-{seed}")
+    made = jobs(draw, int(seed)) if kind == "jobs" else KINDS[kind](draw)
+    events, turns, cases, yesterday, thoughts = (*made, None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
