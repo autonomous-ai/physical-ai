@@ -51,8 +51,17 @@ impl Rooms {
         if let Ok(Some(message)) = self.pictures.latest() {
             self.saw(&message);
         }
+        if let Some(message) = self.tells() {
+            return Some(message);
+        }
+        // Its last word stays on the bus once the voice is gone.
         let own = self.own.latest().ok().flatten();
-        self.tells().or(own.filter(|message| !message.expired))
+        own.filter(|message| !message.expired && !self.nobody_says_it())
+    }
+
+    /// Whether no part says `room/state` itself.
+    fn nobody_says_it(&self) -> bool {
+        (self.bus.publishers(RoomState::TOPIC)).is_ok_and(|saying| saying.is_empty())
     }
 
     /// The next messages of the topic, waited for a moment.
@@ -84,7 +93,7 @@ impl Rooms {
         let again = us(WorldState::EVERY);
         if (self.told)
             .is_some_and(|(told, at_us)| told == state && now_us.saturating_sub(at_us) < again)
-            || !(self.bus.publishers(RoomState::TOPIC)).is_ok_and(|saying| saying.is_empty())
+            || !self.nobody_says_it()
         {
             return None;
         }
@@ -106,7 +115,8 @@ impl Rooms {
                 seq: self.sequence,
                 at_us: now_us,
                 at_unix_ms: unix_ms,
-                expires_ms: None,
+                // No longer than the picture itself holds.
+                expires_ms: Some(lasts / 1_000),
                 clock: None,
             },
             payload,
@@ -167,6 +177,7 @@ mod tests {
         let first = rooms.kept().unwrap();
         assert_eq!(first.payload, br#"{"state":"unknown"}"#);
         assert_eq!(first.header.topic, "room/state");
+        assert_eq!(first.header.expires_ms, Some(3_000), "as the picture is");
         shows(&mut world, "unknown");
         assert!(rooms.next().is_empty(), "the same room, a moment later");
         shows(&mut world, "busy");
@@ -222,6 +233,10 @@ mod tests {
         // A program that joins now isn't given the gone voice's last word.
         let kept = Rooms::on(&bus).unwrap().kept().unwrap();
         assert_eq!(kept.payload, br#"{"state":"busy"}"#);
+        // Nor once the picture is old too.
+        std::thread::sleep(WorldState::LASTS);
+        assert!(bus.latest(RoomState::TOPIC).unwrap().is_some());
+        assert!(Rooms::on(&bus).unwrap().kept().is_none());
         let _ = std::fs::remove_dir_all(root);
     }
 }
