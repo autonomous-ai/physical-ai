@@ -2400,6 +2400,42 @@ fn between_decisions_the_mind_stays_listed_as_the_decisions_publisher() {
     alive.join().unwrap();
 }
 
+/// A line as `pai-hear` tells it, with nothing of who said it: the talk has it with the face the eyes
+/// saw saying it, from `world/state`, and so knows whose line it is.
+#[test]
+fn a_line_the_hearing_tells_has_the_face_the_world_saw_saying_it() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut hears = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+        .unwrap();
+    let now = pai_bus::monotonic_us();
+    let told = json!({"line": "l-5", "final": true, "called": {"open": false}, "start_us": now,
+        "opened": "person", "words": "what did I plan for today"});
+    hears.publish_json(now, &told).unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while senses.heard_line("l-5").is_none() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(senses.heard_line("l-5").unwrap().face, None);
+
+    let world = pai_bus::Declaration::new("pai_msgs/WorldState", 1, pai_bus::Kind::Latest);
+    let mut sees = bus
+        .publisher_declared(WORLD_TOPIC, &world, "world")
+        .unwrap();
+    let mut view = standing();
+    view["happened"] = json!({"n": 1, "entries": [{"n": 1, "kind": "heard", "at_us": now,
+        "since_us": now, "ref": "l-5",
+        "heard": {"words": "what did I plan for today", "who": 0, "face": "f4", "faced": true}}]});
+    sees.publish_json(now, &view).unwrap();
+    let heard = senses.heard_line("l-5").unwrap();
+    assert_eq!((heard.who, heard.face.as_deref()), (Some(0), Some("f4")));
+    assert!(heard.faced);
+}
+
 #[test]
 fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
     let root = bus_root();

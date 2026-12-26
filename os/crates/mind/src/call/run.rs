@@ -6,6 +6,7 @@
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
 use super::{Answer, AtAPause, Call, PUBLISHER, SUBSCRIBER, opens_with};
+use crate::bus_door::as_seen;
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard, Sounds};
 use crate::model::Model;
@@ -641,7 +642,7 @@ pub fn serve(
                 })
         });
         for pause in call.pauses_to_ask() {
-            let (line, until_us) = (&pause.line, pause.until_us);
+            let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
             let sounds = call.sounds(&line.line);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
@@ -677,7 +678,7 @@ pub fn serve(
             // One asked about at its pause that got no answer was over in an earlier look.
             let line = (over.iter().find(|line| line.r#final && line.line == id))
                 .or_else(|| call.over_as_it_paused(&id))
-                .cloned();
+                .map(|line| as_seen(bus, line.clone()));
             let line = line.as_ref();
             let talk = line
                 .zip(call.if_for_me(&id, now_us))

@@ -222,7 +222,8 @@ pub fn serve_harm(
         let Some(heard) = heard.filter(|heard| heard.harm) else {
             continue;
         };
-        let Some(line) = line_of_harm(heard).filter(|line| !answered.contains(&line.line)) else {
+        let line = line_of_harm(crate::bus_door::as_seen(bus, heard));
+        let Some(line) = line.filter(|line| !answered.contains(&line.line)) else {
             continue;
         };
         answered.push_back(line.line.clone());

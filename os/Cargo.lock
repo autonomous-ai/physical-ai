@@ -3910,6 +3910,7 @@ dependencies = [
  "pai-tasks",
  "pai-update",
  "pai-voice",
+ "pai-world",
  "regex",
  "ring",
  "rustix",

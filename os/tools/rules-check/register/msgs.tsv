@@ -5,6 +5,8 @@ msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest 
 msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn
 msgs/arbitration.rs DrawnLight::MOST_MS	plumbing	as long as a claim may hold (Claim::MOST_US)
 msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point that says the lamp thinks, as the ring has always drawn it
+msgs/bodies.rs Body::SHOULDERS_APART	signal	moved from pai-eyes' bodies.rs, so that the eyes and the world have one bar for a sure body; measured on 2,086 recorded looks (#11135)
+msgs/bodies.rs Body::SHOULDER_SURE	signal	the same
 msgs/brain_act.rs ActAskReply::PARTS	plumbing	the names of set-up's own units, which may ask to have something said and nothing else
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
@@ -63,6 +65,7 @@ msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceCare::GOOD_FOR	plumbing	how long a message is good for once its writer is gone
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods
+msgs/presence.rs RoomPresence::BODY_HOLDS_AT_MOST	plumbing	moved from pai-eyes' away.rs, for the world too: a coat on a chair is not someone all night
 msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
 msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
 msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest
