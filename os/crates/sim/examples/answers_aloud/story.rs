@@ -177,7 +177,9 @@ pub fn play(lamp: &mut Lamp, clips: &[Clip], seed: u64, part: (usize, usize)) ->
         let first = ends.first().cloned().unwrap_or_default();
         let whole = first["outcome"] == "did";
         let after = &ends[ends.len().min(1)..];
-        let answered = after.iter().filter(|end| end["outcome"] == "did").count();
+        // An answer of no words is silence, as the mind means it after a stop.
+        let answers = |end: &&Value| end["outcome"] == "did" && end["heard"] != 0;
+        let answered = after.iter().filter(answers).count();
         let sound_ms = lamp.sounded(from, Instant::now());
         let story_ms = long(&STORY);
         let sound = lamp.sound.lock().unwrap().clone();
@@ -193,8 +195,8 @@ pub fn play(lamp: &mut Lamp, clips: &[Clip], seed: u64, part: (usize, usize)) ->
         let right = match kind {
             // It ends there, and nothing more is said.
             "stop" | TAP => {
-                // By a person, and not taken back for another reason. To "stop it, please" it may say a word.
-                !whole && first["by"] == "person" && answered <= usize::from(kind == "stop")
+                // By a person, and not taken back for another reason.
+                !whole && first["by"] == "person" && answered == 0
             }
             // It ends there, and the question has its answer.
             "question" => !whole && first["by"] == "person" && answered == 1,
