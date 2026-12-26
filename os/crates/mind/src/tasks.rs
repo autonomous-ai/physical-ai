@@ -158,8 +158,98 @@ fn beside() -> Value {
         and they want this as well. Leave it out otherwise."})
 }
 
-/// The task functions the model is offered, with the voice's names and wire.
-pub fn tools() -> Vec<Value> {
+/// Where work is to be done, as the model says it: one of `places` ([`pai_msgs::places`]), the person's
+/// computers that work can go to. What is on a computer of theirs can be found and shown only there; told
+/// nothing of that, it left the place out at "on my Mac" too, and the work went to the lamp (Bench M2's
+/// count, 26 Dec: 18 of 42 went right, with this 39). With none known, as `status` tells of them.
+fn on(places: &[String]) -> Value {
+    if places.is_empty() {
+        return json!({"type": "string", "description": "Only when they said where this work is to be \
+            done: \"robot\" for yourself, or a computer as your status names it \
+            (\"office\", \"claude on computer 2\"). Leave it out otherwise."});
+    }
+    let computers: Vec<String> = (places.iter())
+        .filter(|place| !place.contains(" on "))
+        .map(|place| format!("\"{place}\""))
+        .collect();
+    let (whose, there) = match computers.len() {
+        1 => ("their computer", "it"),
+        _ => ("their computers", "one of them"),
+    };
+    let description = format!(
+        "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
+         their files, windows or programs. Else only when they said where this work is to be done, \
+         \"robot\" for yourself. Leave it out otherwise.",
+        computers.join(", ")
+    );
+    let robot = std::iter::once(pai_msgs::ROBOT);
+    let all: Vec<&str> = robot.chain(places.iter().map(String::as_str)).collect();
+    json!({"type": "string", "enum": all, "description": description})
+}
+
+#[cfg(test)]
+#[test]
+fn the_computers_there_are_are_the_places_work_can_go_to() {
+    let start = |places: &[&str]| {
+        let places: Vec<String> = places.iter().map(|&place| place.to_owned()).collect();
+        let tools = tools(&places);
+        let start = tools
+            .into_iter()
+            .find(|tool| tool["function"]["name"] == START_TASK);
+        start.unwrap()["function"].take()
+    };
+    // With none known nothing is said of what is on one.
+    let none = start(&[]);
+    assert!(none["parameters"]["properties"]["on"]["enum"].is_null());
+    assert!(
+        !none["description"]
+            .as_str()
+            .unwrap()
+            .contains("their computer")
+    );
+    for (places, begins) in [
+        (
+            &["office"][..],
+            "\"office\", their computer, for whatever is on it or",
+        ),
+        (
+            &[
+                "office",
+                "computer 2",
+                "claude on office",
+                "codex on office",
+            ][..],
+            "\"office\", \"computer 2\", their computers, for whatever is on one of them or",
+        ),
+    ] {
+        let start = start(places);
+        let on = &start["parameters"]["properties"]["on"];
+        assert_eq!(on["enum"], json!([&["robot"][..], places].concat()));
+        assert!(
+            on["description"].as_str().unwrap().starts_with(begins),
+            "{on}"
+        );
+        assert_eq!(start["parameters"]["required"], json!(["task"]));
+        assert!(
+            start["description"]
+                .as_str()
+                .unwrap()
+                .contains("on their computer")
+        );
+        // Each is taken as it stands.
+        for place in places {
+            assert_eq!(pai_msgs::GoesTo::place(place).as_deref(), Some(*place));
+        }
+    }
+}
+
+/// The task functions the model is offered, with the voice's names and wire. `places` are those of the
+/// person's computers that work can go to ([`on`]).
+pub fn tools(places: &[String]) -> Vec<Value> {
+    let there = match places {
+        [] => "",
+        _ => "finding a file or opening a page on their computer, ",
+    };
     vec![
         function(
             MAKE_SKILL,
@@ -173,16 +263,16 @@ pub fn tools() -> Vec<Value> {
         ),
         function(
             START_TASK,
-            "Start long work the person asks for (writing or changing code, research, making a \
+            &format!(
+                "Start long work the person asks for ({there}writing or changing code, research, making a \
          file or an app): the lamp's agent does it, and they are told when it is done. Call it \
          when they ask for such work, or say yes to it, with the work in their words, whole. Its \
          answer says whether the work began: tell them from that, in a few words, and say nothing of \
-         it before. If you aren't sure what they want, ask first. Never do the work yourself.",
+         it before. If you aren't sure what they want, ask first. Never do the work yourself."
+            ),
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
-                "on": {"type": "string", "description": "Only when they said where this work is to be \
-                    done: \"robot\" for yourself, or a computer as your status names it \
-                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."},
+                "on": on(places),
                 "tell": {"type": "boolean", "description": "True only when they asked to be told as \
                     it ends (\"let me know when it's done\"). Leave it out otherwise."},
                 BESIDE: beside()},
@@ -369,7 +459,7 @@ pub fn every_tool() -> Vec<Value> {
         does: String::new(),
         camera_waits: false,
     };
-    (tools().into_iter())
+    (tools(&[]).into_iter())
         .chain(skill_tool(&[any]))
         .chain([crate::sign_in::tool()])
         .collect()

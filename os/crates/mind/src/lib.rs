@@ -965,6 +965,11 @@ pub trait Senses: Send + Sync + 'static {
     fn status(&self, _of: &str) -> Value {
         status::none(status::why::AWAY)
     }
+    /// The person's computers that work can go to ([`pai_msgs::places`]): none by default, or while
+    /// `pai-tasks` doesn't answer. Blocking, on the way to every answer.
+    fn places(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
     /// before one was read.
     fn agent(&self) -> Option<String> {
@@ -4046,6 +4051,17 @@ impl Mind {
     async fn skills(&self) -> Value {
         let actors = self.actors.clone();
         tokio::task::spawn_blocking(move || actors.skills())
+            .await
+            .unwrap_or_default()
+    }
+
+    /// Where work can be sent; nothing is asked of nobody.
+    async fn places(&self) -> Vec<String> {
+        if self.tasks.is_none() {
+            return Vec::new();
+        }
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.places())
             .await
             .unwrap_or_default()
     }

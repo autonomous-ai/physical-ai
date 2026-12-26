@@ -8166,6 +8166,54 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     assert_eq!(told["content"], why.to_string());
 }
 
+/// The computers `pai-tasks` knows as a line comes are the places its work can be sent to.
+#[tokio::test]
+async fn work_is_offered_to_the_computers_there_are() {
+    struct Paired(Vec<String>);
+    impl Senses for Paired {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn places(&self) -> Vec<String> {
+            self.0.clone()
+        }
+    }
+    /// Keeps the places it was offered, and answers from its script.
+    struct Offered(Arc<Scripted>, Mutex<Vec<Value>>);
+    impl Model for Offered {
+        fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+            let start = (ask.tools.iter()).find(|tool| tool["function"]["name"] == START_TASK);
+            let on = start.map(|tool| tool["function"]["parameters"]["properties"]["on"].clone());
+            self.1
+                .lock()
+                .unwrap()
+                .push(on.unwrap_or_default()["enum"].take());
+            self.0.ask(ask)
+        }
+    }
+    for (paired, offered) in [
+        (vec!["office".to_owned()], json!(["robot", "office"])),
+        (Vec::new(), Value::Null),
+    ] {
+        let model = Arc::new(Offered(
+            Scripted::new(vec![Turn::says(&["Hm."])]),
+            Mutex::default(),
+        ));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paired(paired)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Handed::answering(Ok(())),
+        );
+        hear(&mind, said_by("l-20", "Find my tax file", Some(1))).await;
+        assert_eq!(model.1.lock().unwrap()[0], offered);
+    }
+}
+
 /// That they asked to be told as it ends goes with the work, and is left out when they didn't.
 #[tokio::test]
 async fn that_they_asked_to_be_told_goes_with_the_work() {

@@ -1,6 +1,6 @@
 ---
 name: look-for-things
-description: Someone asks you to find a thing on or near the desk, such as keys, glasses or a phone.
+description: Someone asks you to find a thing on or near the desk, such as keys, glasses or a phone. You look with your own eye, which sees nothing of what is in a computer: a file there is work for an agent.
 ---
 
 # Look for things
