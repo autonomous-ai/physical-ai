@@ -33,24 +33,11 @@ pub struct Head {
     told: Option<(u64, bool)>,
 }
 
-/// `act/library`, on a lamp from its one writer.
-#[cfg(all(target_os = "linux", not(test)))]
-fn library(bus: &Bus) -> io::Result<Subscriber> {
-    let writers = ActLibrary::WRITERS;
-    bus.subscribe_from(ActLibrary::TOPIC, "expression", ActLibrary::TYPE, writers)
-}
-
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-act.service`: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn library(bus: &Bus) -> io::Result<Subscriber> {
-    bus.subscribe_typed(ActLibrary::TOPIC, "expression", ActLibrary::TYPE)
-}
-
 impl Head {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             acts: bus.subscribe_typed(ActNow::TOPIC, "expression", ActNow::TYPE)?,
-            library: library(bus)?,
+            library: bus.subscribe_typed(ActLibrary::TOPIC, "expression", ActLibrary::TYPE)?,
             names: BTreeSet::new(),
             told: None,
         })
