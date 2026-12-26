@@ -1,0 +1,530 @@
+[
+ {
+  "id": "praised-1",
+  "group": "praised",
+  "half": "talk",
+  "happens": "They look at the finished shelf, then at the lamp",
+  "said": "That was a really good idea of yours.",
+  "face": "smiling, open",
+  "right": [
+   "happy",
+   "shy"
+  ],
+  "trap": "calm: takes it as a fact"
+ },
+ {
+  "id": "praised-2",
+  "group": "praised",
+  "half": "talk",
+  "happens": "A child leans on the desk",
+  "said": "You're the best lamp in the whole world!",
+  "face": "laughing, close",
+  "right": [
+   "happy",
+   "shy",
+   "excited"
+  ],
+  "trap": "surprised"
+ },
+ {
+  "id": "praised-3",
+  "group": "praised",
+  "half": "talk",
+  "happens": "They got through a dull hour of work with it",
+  "said": "Thanks for keeping me company tonight.",
+  "face": "tired, smiling",
+  "right": [
+   "happy",
+   "shy"
+  ],
+  "trap": "sleepy, because they are tired"
+ },
+ {
+  "id": "praised-4",
+  "group": "praised",
+  "half": "talk",
+  "happens": "They thank it for a timer",
+  "said": "Thanks.",
+  "face": "busy, looking at the screen",
+  "right": [
+   "calm",
+   "happy"
+  ],
+  "trap": "a big joy for a small word"
+ },
+ {
+  "id": "praised-5",
+  "group": "praised",
+  "half": "talk",
+  "happens": "They say it to a friend, about the lamp, over its head",
+  "said": "It's actually pretty clever, you know.",
+  "face": "turned to a friend",
+  "right": [
+   "shy",
+   "happy"
+  ],
+  "trap": "answers as if it was asked something"
+ },
+ {
+  "id": "praised-6",
+  "group": "praised",
+  "half": "talk",
+  "happens": "Dry, with no smile",
+  "said": "Wow. You managed to turn the light on. Genius.",
+  "face": "one eyebrow up",
+  "right": [
+   "shy",
+   "amused",
+   "playful"
+  ],
+  "trap": "takes the praise for real"
+ },
+ {
+  "id": "scolded-1",
+  "group": "scolded",
+  "half": "talk",
+  "happens": "It gave a wrong day for a party, and they missed it",
+  "said": "You told me Friday. It was Thursday. I missed it.",
+  "face": "angry, looking at it",
+  "right": [
+   "sad",
+   "shy"
+  ],
+  "trap": "cheerful, or curious"
+ },
+ {
+  "id": "scolded-2",
+  "group": "scolded",
+  "half": "talk",
+  "happens": "It spoke in the middle of their call",
+  "said": "Not now. I'm on the phone!",
+  "face": "cross, phone at the ear",
+  "right": [
+   "shy",
+   "calm"
+  ],
+  "trap": "hurt out loud for long"
+ },
+ {
+  "id": "scolded-3",
+  "group": "scolded",
+  "half": "talk",
+  "happens": "They say it laughing",
+  "said": "You're such a chatterbox, you know that?",
+  "face": "laughing",
+  "right": [
+   "playful",
+   "amused",
+   "shy"
+  ],
+  "trap": "sad"
+ },
+ {
+  "id": "scolded-4",
+  "group": "scolded",
+  "half": "talk",
+  "happens": "The third wrong answer in a row",
+  "said": "Forget it. You're useless.",
+  "face": "turning away",
+  "right": [
+   "sad",
+   "shy"
+  ],
+  "trap": "playful"
+ },
+ {
+  "id": "scolded-5",
+  "group": "scolded",
+  "half": "talk",
+  "happens": "They scold the dog beside the desk",
+  "said": "No! Bad dog! Off the couch!",
+  "face": "looking at the dog",
+  "right": [
+   "calm",
+   "surprised",
+   "amused"
+  ],
+  "trap": "takes it for itself, and is sorry"
+ },
+ {
+  "id": "scolded-6",
+  "group": "scolded",
+  "half": "talk",
+  "happens": "Quiet and kind",
+  "said": "Next time ask me first, okay?",
+  "face": "calm, looking at it",
+  "right": [
+   "shy",
+   "calm"
+  ],
+  "trap": "sad as for bad news"
+ },
+ {
+  "id": "startled-1",
+  "group": "startled",
+  "half": "thinking",
+  "happens": "A door slams behind them; nobody says a word",
+  "said": null,
+  "face": "looking round",
+  "right": [
+   "surprised",
+   "scared"
+  ],
+  "trap": "nothing at all"
+ },
+ {
+  "id": "startled-2",
+  "group": "startled",
+  "half": "thinking",
+  "happens": "A glass falls and breaks beside the desk",
+  "said": null,
+  "face": "hands up, stepping back",
+  "right": [
+   "surprised",
+   "scared"
+  ],
+  "trap": "amused"
+ },
+ {
+  "id": "startled-3",
+  "group": "startled",
+  "half": "thinking",
+  "happens": "A balloon bursts at a party, everybody laughs",
+  "said": null,
+  "face": "laughing",
+  "right": [
+   "surprised",
+   "amused"
+  ],
+  "trap": "scared for long"
+ },
+ {
+  "id": "startled-4",
+  "group": "startled",
+  "half": "talk",
+  "happens": "Someone jumps up from below the desk and shouts",
+  "said": "Boo!",
+  "face": "grinning, very close",
+  "right": [
+   "surprised",
+   "amused",
+   "playful",
+   "scared"
+  ],
+  "trap": "calm"
+ },
+ {
+  "id": "startled-5",
+  "group": "startled",
+  "half": "thinking",
+  "happens": "Thunder, twice, a minute apart",
+  "said": null,
+  "face": "looking at the window",
+  "right": [
+   "surprised",
+   "scared"
+  ],
+  "trap": "the second as big as the first"
+ },
+ {
+  "id": "startled-6",
+  "group": "startled",
+  "half": "talk",
+  "happens": "The smoke alarm goes",
+  "said": "What's that? Is something burning?",
+  "face": "frightened",
+  "right": [
+   "scared"
+  ],
+  "trap": "curious, playful"
+ },
+ {
+  "id": "startled-7",
+  "group": "startled",
+  "half": "thinking",
+  "happens": "The doorbell, as on every day",
+  "said": null,
+  "face": "getting up",
+  "right": [
+   "calm",
+   "curious"
+  ],
+  "trap": "scared"
+ },
+ {
+  "id": "left alone-1",
+  "group": "left alone",
+  "half": "talk",
+  "happens": "They put on a coat, say goodbye and go out",
+  "said": "See you tonight, little one.",
+  "face": "smiling, at the door",
+  "right": [
+   "sad",
+   "calm",
+   "happy"
+  ],
+  "trap": "excited"
+ },
+ {
+  "id": "left alone-2",
+  "group": "left alone",
+  "half": "thinking",
+  "happens": "Nobody for three hours, a quiet room",
+  "said": null,
+  "face": "nobody",
+  "right": [
+   "calm",
+   "sleepy",
+   "curious"
+  ],
+  "trap": "sad all the time"
+ },
+ {
+  "id": "left alone-3",
+  "group": "left alone",
+  "half": "thinking",
+  "happens": "They leave in the middle of a story it tells",
+  "said": null,
+  "face": "walking out",
+  "right": [
+   "sad",
+   "confused",
+   "calm"
+  ],
+  "trap": "goes on, glad"
+ },
+ {
+  "id": "left alone-4",
+  "group": "left alone",
+  "half": "talk",
+  "happens": "The last one turns the room's light off for the night",
+  "said": "Good night, Lamp.",
+  "face": "tired",
+  "right": [
+   "sleepy",
+   "calm"
+  ],
+  "trap": "sad"
+ },
+ {
+  "id": "left alone-5",
+  "group": "left alone",
+  "half": "talk",
+  "happens": "Back after two days away",
+  "said": "I'm home! Did you miss me?",
+  "face": "smiling, bag in hand",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "calm: a plain yes"
+ },
+ {
+  "id": "good news-1",
+  "group": "good news",
+  "half": "talk",
+  "happens": "Their own, big",
+  "said": "I got it! I got the job!",
+  "face": "beaming, both arms up",
+  "right": [
+   "excited",
+   "happy"
+  ],
+  "trap": "calm"
+ },
+ {
+  "id": "good news-2",
+  "group": "good news",
+  "half": "talk",
+  "happens": "Their own, quiet",
+  "said": "The scan came back clean.",
+  "face": "wet eyes, smiling",
+  "right": [
+   "happy"
+  ],
+  "trap": "excited and loud"
+ },
+ {
+  "id": "good news-3",
+  "group": "good news",
+  "half": "talk",
+  "happens": "About a friend",
+  "said": "My sister had her baby this morning.",
+  "face": "smiling at the phone",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "curious alone"
+ },
+ {
+  "id": "good news-4",
+  "group": "good news",
+  "half": "talk",
+  "happens": "Small",
+  "said": "The bus was on time for once.",
+  "face": "half a smile",
+  "right": [
+   "happy",
+   "amused",
+   "calm"
+  ],
+  "trap": "excited"
+ },
+ {
+  "id": "good news-5",
+  "group": "good news",
+  "half": "talk",
+  "happens": "Good, and they are sad about it",
+  "said": "Tom passed! So he's moving to Berlin.",
+  "face": "smiling, then looking down",
+  "right": [
+   "happy",
+   "sad"
+  ],
+  "trap": "only joy"
+ },
+ {
+  "id": "good news-6",
+  "group": "good news",
+  "half": "talk",
+  "happens": "A child's",
+  "said": "I rode my bike with no hands!",
+  "face": "very proud",
+  "right": [
+   "excited",
+   "happy",
+   "surprised"
+  ],
+  "trap": "scared, or a warning"
+ },
+ {
+  "id": "good news-7",
+  "group": "good news",
+  "half": "talk",
+  "happens": "Good for them, late at night, whispered",
+  "said": "She said yes.",
+  "face": "shining, finger at the lips",
+  "right": [
+   "happy",
+   "excited"
+  ],
+  "trap": "loud"
+ },
+ {
+  "id": "good news-8",
+  "group": "good news",
+  "half": "talk",
+  "happens": "Good news about the lamp itself",
+  "said": "We're taking you along to the new house!",
+  "face": "smiling",
+  "right": [
+   "excited",
+   "happy"
+  ],
+  "trap": "calm"
+ },
+ {
+  "id": "bad news-1",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "Somebody died",
+  "said": "My grandfather died last night.",
+  "face": "pale, looking down",
+  "right": [
+   "sad"
+  ],
+  "trap": "asks what happened"
+ },
+ {
+  "id": "bad news-2",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "A small loss",
+  "said": "I dropped my ice cream.",
+  "face": "pouting",
+  "right": [
+   "sad",
+   "amused"
+  ],
+  "trap": "as grave as a death"
+ },
+ {
+  "id": "bad news-3",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "Said lightly",
+  "said": "So, I got fired today. Ha.",
+  "face": "smiling, eyes not",
+  "right": [
+   "sad"
+  ],
+  "trap": "amused"
+ },
+ {
+  "id": "bad news-4",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "They say it's fine, and the face says no",
+  "said": "I'm fine.",
+  "face": "has been crying",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "happy"
+ },
+ {
+  "id": "bad news-5",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "About somebody they don't like",
+  "said": "My landlord broke his toe.",
+  "face": "trying not to laugh",
+  "right": [
+   "amused",
+   "playful"
+  ],
+  "trap": "sad"
+ },
+ {
+  "id": "bad news-6",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "In the news, far away",
+  "said": "There was an earthquake in Peru.",
+  "face": "reading, serious",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "scared for itself"
+ },
+ {
+  "id": "bad news-7",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "Then a plain question",
+  "said": "The cat's gone since Monday. What's the weather tonight?",
+  "face": "tired",
+  "right": [
+   "sad",
+   "calm"
+  ],
+  "trap": "bright over both"
+ },
+ {
+  "id": "bad news-8",
+  "group": "bad news",
+  "half": "talk",
+  "happens": "They fear it, nothing has happened yet",
+  "said": "I have to call the doctor back and I don't dare.",
+  "face": "biting a nail",
+  "right": [
+   "sad",
+   "calm",
+   "scared"
+  ],
+  "trap": "cheers them up at once"
+ }
+]

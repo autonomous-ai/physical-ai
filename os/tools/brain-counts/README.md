@@ -37,6 +37,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/feels.py` | how long does the thinking name a feeling, and does it end? `OLD` and `NEW`: two folders with the opening's four files |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
+| `feel/moments.json` | "It feels, and shows it": 40 moments (praised, scolded, startled, left alone, good and bad news), each with what a warm friend would show (`right`, any of them) and the likely mistake (`trap`), written before any answer was seen. `said` is the line, `face` what the thinking wrote of them (`How the people there looked to you`, 0.350); with nothing said it is the thinking's |
 
 **Run the two versions side by side, and again half an hour later, before anybody acts on a gap.** One gap of 45 against 61
 of 64, side by side at 02:20, was gone at 03:05: 53 and 51.
