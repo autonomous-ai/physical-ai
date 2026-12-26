@@ -1692,37 +1692,35 @@ def scene_thought_welcome(messages, report, args, requests):
                  else f"their answer to the hello isn't called: {why or 'no settled verdict'}")
 
 
+ABOUT_THEM = "takes his tea without sugar"   # what `thought-note.thought.json` writes with the old `about them:`
+
+
 def scene_thought_note(messages, report, args, requests):
-    """A note's whole path (piece 13): the step's note of the day lands on today's page, its `about them:` note on the
-    owner's page and not on today's, and the stream's opening carries yesterday's page from memory."""
+    """A note's whole path (piece 13): the step's note of the day lands on today's page, what the old way kept about the person
+    (`about them:`) is taken from no step and lands on no page, as only `pai-learn` writes who somebody is, and the stream's
+    opening carries yesterday's page from memory."""
     steps_well_made(messages, report)
     noted = [m for m in steps(messages) if any(a.get("kind") == "note" for a in m.payload.get("actions") or [])]
     if not need(report, noted, "a-step-with-notes", "a step with note actions"):
         return
     notes = [a for a in noted[0].payload.get("actions") or [] if a.get("kind") == "note"]
     of_day = [a.get("what") or "" for a in notes if not (a.get("args") or {}).get("about")]
-    about = [a.get("what") or "" for a in notes if (a.get("args") or {}).get("about") == "owner"]
-    report.check(bool(of_day) and bool(about), "notes-typed",
-                 f"step {step_id(noted[0])}: {len(of_day)} note(s) of the day and {len(about)} about the owner "
-                 "(`args.about`)" if of_day and about else
+    about = [a.get("what") or "" for a in notes if (a.get("args") or {}).get("about") or ABOUT_THEM in (a.get("what") or "")]
+    report.check(bool(of_day) and not about, "notes-of-the-day",
+                 f"step {step_id(noted[0])}: {len(of_day)} note(s) of the day, none about the person" if of_day and not about else
                  f"step {step_id(noted[0])}'s notes: {[(a.get('what'), a.get('args')) for a in notes]}")
     if args.pages is None:
         report.say("WARN", "pages", "no --pages: memory's folder was not given, so the pages are not read")
     else:
         today = datetime.date.today().isoformat()
         day = page_lines(os.path.join(args.pages, "days", f"{today}.md"))
-        owner = page_lines(os.path.join(args.pages, "people", "owner.md"))
         landed = [w for w in of_day if day and any(line.endswith(" " + w) for line in day)]
         report.check(bool(of_day) and len(landed) == len(of_day), "note-on-todays-page",
                      f"today's page ({today}) holds the note(s) of the day: {landed}" if day is not None
                      else f"no page for today ({today}) in {args.pages}")
-        kept = [w for w in about if owner and any(line.endswith(" " + w) for line in owner)]
-        report.check(bool(about) and len(kept) == len(about), "about-on-owners-page",
-                     f"the owner's page holds the note(s) about them: {kept}" if owner is not None
-                     else f"no owner's page in {args.pages}")
-        strayed = [w for w in about if day and any(line.endswith(" " + w) for line in day)]
-        report.check(not strayed, "about-not-on-todays-page", "today's page holds no note about the owner"
-                     if not strayed else f"today's page also holds {strayed}")
+        held = sorted(os.path.relpath(page, args.pages) for page in glob.glob(os.path.join(args.pages, "**", "*.md"), recursive=True)
+                      if any(ABOUT_THEM in line for line in page_lines(page) or []))
+        report.check(not held, "about-on-no-page", "no page holds what the step wrote about the person" if not held else f"on {held}")
     if args.thought_requests is None:
         report.say("WARN", "opening-yesterday", "no --thought-asked: the stream's requests were not given")
     elif report.check(bool(stepped(args.thought_requests)), "stream-asked",

@@ -564,19 +564,17 @@ def ask(at_s, text, messages=2):
                                                 + [{"role": "user", "content": text}]}}
 
 
-def note_scene(about_arg=True):
-    """A person arrives at 5 s; the stream's step keeps a note of the day and one about the owner."""
+def note_scene(about=None):
+    """A person arrives at 5 s; the stream's step keeps a note of the day, and none about the person but where `about` gives one."""
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
-    about = {"about": "owner"} if about_arg else {}
     r.add(5.5, "thought/step", {"id": "s2", "at_us": int(5.5 * S), "cause": "change", "answers": ANSWERS,
-                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}},
-                                            {"kind": "note", "what": "he takes tea without sugar", "args": about}]})
+                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}}] + ([about] if about else [])})
     r.world(25.0)
     return r
 
 
-def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he takes tea without sugar",)):
+def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he likes the window open",)):
     """Memory's pages folder as the run leaves it: today's page and the owner's."""
     today = datetime.date.today().isoformat()
     for sub in ("days", "people"):
@@ -611,16 +609,16 @@ def note_test():
         expect("thought-note: a note of the day missing from today's page fails",
                run(note_scene(), note_pages(folder, day_lines=())), 1, "FAIL note-on-todays-page")
     with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: no owner's page fails", run(note_scene(), note_pages(folder, owner_lines=None)), 1,
-               "FAIL about-on-owners-page")
+        expect("thought-note: what it wrote about the person on their page fails",
+               run(note_scene(), note_pages(folder, owner_lines=(f"- 2026-12-23 he {check.ABOUT_THEM}",))), 1, "FAIL about-on-no-page")
     with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: the note about the owner on today's page too fails",
-               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten",
-                                                               "- 10:00 he takes tea without sugar"))), 1,
-               "FAIL about-not-on-todays-page")
-    with tempfile.TemporaryDirectory() as folder:
-        expect("thought-note: a note with no about fails", run(note_scene(about_arg=False), note_pages(folder)), 1,
-               "FAIL notes-typed")
+        expect("thought-note: the same on today's page fails",
+               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten", f"- 10:00 he {check.ABOUT_THEM}"))), 1,
+               "FAIL about-on-no-page")
+    for name, about in (("a step that still has a note about the person", {"kind": "note", "what": "he sings", "args": {"about": "owner"}}),
+                        ("the same as a plain note", {"kind": "note", "what": f"he {check.ABOUT_THEM}", "args": {}})):
+        with tempfile.TemporaryDirectory() as folder:
+            expect(f"thought-note: {name} fails", run(note_scene(about), note_pages(folder)), 1, "FAIL notes-of-the-day")
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,
