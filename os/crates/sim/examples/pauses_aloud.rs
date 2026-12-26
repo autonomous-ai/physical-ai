@@ -569,10 +569,15 @@ fn main() -> io::Result<()> {
         let record = Some(dir.join(format!("{name}.asked.jsonl")));
         Standin::start_at(script, here, token.clone(), record)
     };
+    // At a pause a build of 26 Dec, 17:01 leaves out the mark speech to text wrote there.
+    let unmarked = |words: String| {
+        let bare = words.trim_end_matches(['.', '?', '!']).to_owned();
+        [words, bare]
+    };
     let answers = |words: Vec<String>, yes: &str, no: &str| {
         // What a radio said just before the name may come with it, as the name's beginning isn't known to the word.
         let said = |words: String| json!({"ends": format!("{words}\""), "again": true, "first_ms": 300, "say": yes});
-        let mut turns: Vec<Value> = words.into_iter().map(said).collect();
+        let mut turns: Vec<Value> = words.into_iter().flat_map(unmarked).map(said).collect();
         turns.push(json!({"again": true, "first_ms": 300, "say": no}));
         turns
     };
@@ -606,6 +611,7 @@ fn main() -> io::Result<()> {
         .collect();
     let at_a_pause = done
         .into_iter()
+        .flat_map(unmarked)
         .map(|words| json!({"holds": [format!("{words}\"\nThen silence")], "again": true, "first_ms": 300, "say": "answer"}))
         .chain([json!({"again": true, "first_ms": 300, "say": "wait"})])
         .collect();
