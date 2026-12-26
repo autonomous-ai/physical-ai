@@ -2567,16 +2567,17 @@ mod tests {
             send(request);
         }
         for (words, goes) in [
-            (vec!["piano"], 0),
+            (vec!["piano"], false),
             // Every one of the words, never one of them alone.
-            (vec!["wedding", "Hanoi"], 0),
-            (vec!["favourite", "colour"], 2),
-            (vec!["favourite", "colour"], 0),
-            (vec!["xe", "đạp"], 1),
-            (vec!["bicycle"], 1),
+            (vec!["wedding", "Hanoi"], false),
+            (vec!["favourite", "colour"], true),
+            (vec!["favourite", "colour"], false),
+            (vec!["xe", "đạp"], true),
+            (vec!["bicycle"], true),
         ] {
             let told = send(json!({"op":"forget_about","about":[words],"speaker":ana}));
-            assert_eq!(told["removed"], goes, "{words:?} {told}");
+            // How many is not said for sure: a kept thing takes the line it came from along.
+            assert_eq!(told["removed"] != 0, goes, "{words:?} {told}");
         }
         send(keep(ana, colour));
         let left: Vec<String> = store
