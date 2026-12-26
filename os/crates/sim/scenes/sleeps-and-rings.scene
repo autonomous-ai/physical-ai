@@ -1,0 +1,15 @@
+# What they set themselves sounds on a lamp they sent to sleep, and on no lamp they muted or shut (contract 0.367). Told to go to
+# sleep, it says good night. The first is due while it sleeps: told on time, with the microphones and the camera still shut. Then
+# `mute` (the button): the second stays silent until `unmute`. The slide closes: the third stays silent until it opens.
+# Run it with `run-scene.py sleeps-and-rings`, at real time.
+0:00 remind 0:40 Wake me up.
+0:00 remind 1:05 Water the plant.
+0:00 remind 1:30 Time for the call.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, go to sleep.
+0:55 mute
+1:15 unmute
+1:25 slide closed
+1:40 slide open
+1:55 end
