@@ -1822,22 +1822,31 @@ def first_minute_test():
     expect("slide-job: news told twice fails", slide_job(told=2), 1, "FAIL told-once")
     expect("slide-job: news told behind the slide fails", slide_job(told=0, early=True), 1, "FAIL says-nothing-closed")
     expect("slide-job: an answer to the question it cut fails", slide_job(answers=True), 1, "FAIL cut-stays-cut")
-    def story_due(told=(26.0,), goes_on=True):
+    tale = "Once there was a lamp. It stood on a desk. One night it snowed. The end."
+    def story_due(told=(26.0,), rest="It stood on a desk. One night it snowed. The end.", cut=True, answers="l-1", heard=20):
         r = Recording().world(4.0).add(17.0, "voice/state", {"state": "speaking"})
         r.add(24.0, "schedule/due", {"pending": 1})
-        r.outcome(25.5, "l-1", "l-1", who="voice", what="reply", outcome="cut", took_ms=8_700)
-        r.add(25.6, "voice/state", {"state": "listening"})
+        r.add(25.5, "robot/outcome", {"ask": "d-1", "cause": "d", "who": "voice", "what": "reply", "outcome": "cut", "why": None,
+                                      "by": None, "at_us": int(25.5 * S), "took_ms": 8_700, "heard": heard})
+        r.add(25.6, "voice/state", {"state": "listening"}).add(25.7, "voice/line", {"by": "lamp", "text": tale, "cut": cut, "ask": "d-1", "answers": "l-1"})
         for at in told:
-            r.add(at, "voice/state", {"state": "speaking"}).add(at + 1.0, "voice/line", {"by": "lamp", "text": "Your eggs are ready."})
+            r.add(at, "voice/state", {"state": "speaking"}).add(at + 1.0, "voice/line", {"by": "lamp", "text": "Your eggs are ready.", "ask": "due-1"})
             r.outcome(at + 1.1, "due-1", "due-1", who="voice", what="talk", took_ms=1_000).add(at + 1.2, "voice/state", {"state": "listening"})
-        if goes_on:
-            r.outcome(58.0, "l-1-2", "l-1", who="voice", what="reply", took_ms=20_000)
+        if rest:
+            r.add(57.9, "voice/line", {"by": "lamp", "text": rest, "ask": "d-1-p2", "answers": answers})
+            r.outcome(58.0, "d-1-p2", "d", who="voice", what="reply", took_ms=20_000)
         return r.run("story-due")
-    expect("story-due: passes", story_due(), 0, "PASS goes-on")
+    expect("story-due: passes", story_due(), 0, "PASS nothing-lost-or-twice")
+    expect("story-due: the broken sentence said again from its beginning passes", story_due(rest=tale[23:], heard=30), 0, "PASS nothing-lost-or-twice")
     expect("story-due: told after the whole story fails", story_due(told=(50.0,)), 1, "FAIL told-soon")
     expect("story-due: told twice fails", story_due(told=(26.0, 40.0)), 1, "FAIL told-once")
     expect("story-due: never told fails", story_due(told=()), 1, "FAIL told-once")
-    expect("story-due: a story that stops there fails", story_due(goes_on=False), 1, "FAIL goes-on")
+    expect("story-due: a story that stops there fails", story_due(rest=None), 1, "FAIL goes-on")
+    expect("story-due: \"Okay.\" in place of the rest fails", story_due(rest="Okay."), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: an answer to another line is not the rest", story_due(answers="l-2"), 1, "FAIL goes-on")
+    expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
     def slide_look(pictures=(35.5, 65.5), says=(70.0,)):
         r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
         r.add(15.8, "gate/muted", {"muted": True, "reason": "sleep"}).add(25.0, "gate/muted", {"muted": False})

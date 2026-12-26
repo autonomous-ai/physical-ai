@@ -2813,8 +2813,23 @@ def scene_story_due(messages, report, args, requests):
         began = min((us for us in (words_began(messages, m) for m in ends if m.n >= told[0].n or str(m.payload.get("ask")).startswith("due-")) if us is not None), default=told[0].at_us)
         wait = (began - due[0].at_us) / 1e6
         report.check(wait <= 8, "told-soon", f"told {wait:.1f} s after it fell due")
-        rest = [m for m in story if m.n > told[0].n and m.payload.get("outcome") == "did"]
-        report.check(bool(rest), "goes-on", f"the story told to its end after it (n={rest[0].n})" if rest else "the rest of the story was never told")
+    # Of a cut answer `voice/line` has all that was written, of the rest only the rest; `heard` is how much of it was.
+    tale = next((m for m in said if m.payload.get("cut") and m.payload.get("answers")), None)
+    if not report.check(tale is not None, "stops-the-story", "cut for the timer" if tale else "no answer was cut"):
+        return
+    whole = tale.payload["text"]
+    end = next((m.payload for m in ends if m.payload.get("ask") == tale.payload.get("ask")), {})
+    rest = [m for m in said if m.n > tale.n and m.payload.get("answers") == tale.payload["answers"]]
+    if not report.check(len(rest) == 1 and not rest[0].payload.get("cut"), "goes-on", f"the rest told whole at n={rest[0].n}" if len(rest) == 1
+                        else f"{len(rest)} answer(s) to that line after it ({ns(rest)})"):
+        return
+    begins = len(whole) - len(rest[0].payload["text"])
+    # The sentence that was being heard: told to its end, or from its beginning again.
+    bounds = [0, *(m.end() for m in re.finditer(r"[.!?]\s+", whole))]
+    first = max(b for b in bounds if b <= max((end.get("heard") or 1) - 1, 0))
+    after = next((b for b in bounds if b > first), len(whole))
+    ok = whole.endswith(rest[0].payload["text"]) and begins in (first, after)
+    report.check(ok, "nothing-lost-or-twice", f"it goes on at character {begins} of {len(whole)}, {end.get('heard')} heard, that sentence is {first} to {after}")
 
 
 def scene_slide_look(messages, report, args, requests):
