@@ -3807,17 +3807,19 @@ def made_forgets_test():
         if forgot:
             r.add(forgot, "memory/forgot_one", {})
 
-        def ask(at, text):
-            return json.dumps({"scene_us": int(at * 1e6), "body": {"messages": [{"role": "user", "content": text}]}}) + "\n"
+        def ask(at, text, tools=({"type": "function"},)):
+            return json.dumps({"scene_us": int(at * 1e6), "body": {"messages": [{"role": "user", "content": text}], "tools": list(tools)}}) + "\n"
         r.files = {"cases.json": json.dumps({"cases": given}),
-                   "model.asked.jsonl": ask(14.5, "the canoe is on monday") + ask(40.5, talk_after + " what do you still have"),
+                   "model.asked.jsonl": ask(14.5, "the canoe is on monday") + ask(40.5, talk_after + " what do you still have")
+                   # Whether anything is open between them, asked beside the answer.
+                   + ask(42.0, 'They said: "what do you still have of what I told you?"', tools=()),
                    "thought.asked.jsonl": ask(15.0, "said: the canoe is on monday") + ask(41.0, thinking_after),
                    "day.1.jsonl": row + "\n"}
         return r.world(52.0).run("made-forgets", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl",
                                  "--thought-asked", "{dir}/thought.asked.jsonl", "--record", "{dir}")
     expect("made-forgets: gone everywhere, and the other stays, passes", run(), 0, "CASE ok canoe: forgotten 1.0 s after the asking, everywhere")
     expect("made-forgets: what nobody asked to forget is counted too", run(), 0, "CASE ok violin: stays")
-    expect("made-forgets: the talk still has it is bad", run(talk_after="the canoe and the violin"), 1, "CASE bad canoe: 1 of 1 later ask(s) of the talk have it")
+    expect("made-forgets: the talk still has it is bad", run(talk_after="the canoe and the violin"), 1, "CASE bad canoe: 1 of 2 later ask(s) of the talk have it")
     expect("made-forgets: the thinking still has it is bad", run(thinking_after="canoe"), 1, "CASE bad canoe: 1 of 1 later ask(s) of the thinking have it")
     expect("made-forgets: the record still has it is bad", run(row="violin canoe"), 1, "CASE bad canoe: 1 row(s) of the day's record have it")
     expect("made-forgets: no forget told is bad", run(forgot=None), 1, "CASE bad canoe: no `memory/forgot_one`")
@@ -3955,7 +3957,7 @@ def made_forgets_more_test():
             r.add(at, "voice/heard", {"text": text, "finished": True})
             if "forget" in text:
                 r.add(at + 1, "memory/forgot_one", {})
-        ask = lambda at, text: json.dumps({"scene_us": int(at * 1e6), "body": {"messages": [{"role": "user", "content": text}]}}) + "\n"
+        ask = lambda at, text: json.dumps({"scene_us": int(at * 1e6), "body": {"messages": [{"role": "user", "content": text}], "tools": [{"type": "function"}]}}) + "\n"
         r.files = {"cases.json": json.dumps({"cases": cases}), "Record/day.1.jsonl": row + "\n", "Pages/days/2026-12-24.md": page + "\n",
                    "model.asked.jsonl": ask(14.5, "ottilie, the canoe is on monday") + ask(45.0, between) + ask(70.5, last + " what do you still have"),
                    "thought.asked.jsonl": ask(15.0, "ottilie") + ask(46.0, "nothing") + ask(71.0, "nothing")}
