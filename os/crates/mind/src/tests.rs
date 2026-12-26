@@ -9784,7 +9784,7 @@ async fn an_answer_to_words_of_harm_makes_no_room() {
 #[tokio::test]
 async fn an_answer_that_a_place_to_turn_is_to_follow_makes_no_room() {
     let ((mind, _, _, stage, _), ..) = a_story_with_the_tea_ready(true);
-    mind.care_turn(&line("l-0", "I want to die"));
+    mind.care_turn(&said_ago("h-1.2-2", "I want to die", 5));
     let place = mind.place_told().line;
     let story = mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2));
     let told = tokio::time::timeout(Duration::from_millis(1_000), story).await;
