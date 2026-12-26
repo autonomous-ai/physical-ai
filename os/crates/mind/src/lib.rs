@@ -2211,7 +2211,6 @@ impl Mind {
             && asked.said
             && let Ok(mut open) = self.asked_first.lock()
         {
-            asked.question.clone_from(&answer.text);
             // Asked once more, it is the same question, and what they were told of it before counts.
             let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
             let before = open.iter().position(same);
@@ -3550,7 +3549,6 @@ impl Mind {
             at_us: now_us,
             first_us: now_us,
             said: false,
-            question: String::new(),
         });
         match too_soon {
             true => Yes::TooSoon,

@@ -68,8 +68,6 @@ pub struct Asked {
     pub first_us: u64,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,
-    /// The words it asked with. An agent's are asked of `pai-tasks` as they are needed.
-    pub question: String,
 }
 
 /// Whose answer counts.
@@ -91,15 +89,10 @@ impl Whose {
         person: Option<&str>,
         world: Option<&Value>,
     ) -> Option<String> {
-        // Nobody saw who said it: with one person there it was them.
-        let alone = || {
-            let people = world.and_then(|world| world["people"].as_array());
-            people.is_some_and(|people| people.len() == 1)
-        };
         let theirs = |by: &crate::Sayer| match self {
             Self::Anybody => true,
             Self::Person(id) => by.person.as_ref() == Some(id),
-            Self::Face(n) if by.face.is_none() => alone() && world_has(world, *n),
+            // Where nobody saw who said it, it is nobody's: somebody out of view may have.
             Self::Face(n) => by.face_n == Some(*n),
         };
         let said: Vec<String> = crate::by_speaker(line, world)
@@ -113,11 +106,6 @@ impl Whose {
             _ => (!said.is_empty()).then(|| said.join("\n")),
         }
     }
-}
-
-fn world_has(world: Option<&Value>, n: u64) -> bool {
-    let people = world.and_then(|world| world["people"].as_array());
-    people.is_some_and(|people| people.iter().any(|one| one["face"]["n"] == n))
 }
 
 impl Asked {
@@ -134,7 +122,6 @@ impl Asked {
             at_us: word,
             first_us: word,
             said: true,
-            question: String::new(),
         }
     }
 
@@ -170,36 +157,26 @@ impl Asked {
         ago.map_or(self.at_us, |ago| now_us.saturating_sub(ago))
     }
 
-    /// Whether they heard any of it, by `own`, the lamp's last lines. None since then, and the voice hasn't
-    /// told of them yet.
+    /// Whether they heard any of it, by `own`, the lamp's last lines as the voice tells of them. Until it
+    /// has, nobody was asked: the answer may still wait for its turn to be said.
     pub fn stands(&self, own: &[crate::Own], now_us: u64) -> bool {
         if self.while_last
             && let Some(last) = self.since(own, now_us).min_by_key(|own| own.ago)
         {
             return self.asked_in(last);
         }
-        let mut since = self.since(own, now_us).peekable();
-        // The words of a talk of the lamp's own are only the voice's to tell of.
-        (since.peek().is_none() && !self.question.is_empty()) || since.any(|own| self.asked_in(own))
+        self.since(own, now_us).any(|own| self.asked_in(own))
     }
 
     /// What they heard the lamp say last, which their next words answer. None when nobody knows.
     fn heard(&self, own: &[crate::Own], now_us: u64) -> Option<String> {
-        match self.since(own, now_us).next() {
-            Some(_) => heard_last(own, self.ago(now_us)),
-            None => Some(self.question.clone()).filter(|asked| !asked.is_empty()),
-        }
+        heard_last(own, self.ago(now_us))
     }
 
     /// All they were told since they were first asked it, as far as anybody knows that they heard it.
     pub fn told(&self, own: &[crate::Own], now_us: u64) -> String {
         let first = Duration::from_micros(now_us.saturating_sub(self.first_us));
-        let mut told = surely_heard(own, first);
-        // The voice hasn't told of the question yet.
-        if self.since(own, now_us).next().is_none() {
-            told = format!("{told}\n{}", self.question);
-        }
-        told.trim().to_owned()
+        surely_heard(own, first)
     }
 
     fn since<'a>(
@@ -801,16 +778,15 @@ mod tests {
             at_us: now_us - 60_000_000,
             first_us: now_us - 60_000_000,
             said: true,
-            question: "Shall I turn off?".into(),
         };
         let told =
             |own: &[crate::Own]| json!(to_judge(&asked, own, "Yes.", now_us).unwrap().messages);
         let before = own(90, "Good morning.", "m-1");
         let question = own(50, "Shall I turn off?", "l-1");
         let since = own(10, "Shall I dim the light?", "l-2");
-        // The voice hasn't told of it yet.
-        assert!(asked.stands(std::slice::from_ref(&before), now_us));
-        assert!(told(&[before]).to_string().contains("Shall I turn off?"));
+        // The voice hasn't told of it yet: it may still wait to be said.
+        assert!(!asked.stands(std::slice::from_ref(&before), now_us));
+        assert!(to_judge(&asked, &[before], "Yes.", now_us).is_none());
         let mut both = [question, since];
         assert!(asked.stands(&both, now_us));
         let judged = told(&both).to_string();
@@ -823,7 +799,7 @@ mod tests {
             ..asked.clone()
         };
         assert!(for_good.stands(&both[..1], now_us) && !for_good.stands(&both, now_us));
-        assert!(for_good.stands(&[], now_us), "not told of yet");
+        assert!(!for_good.stands(&[], now_us), "not told of yet");
         both[1].cut = true;
         assert!(to_judge(&asked, &both, "Yes.", now_us).is_none());
         // Where one person's yes alone counts, it is told that it may not know whose this was.
@@ -835,7 +811,6 @@ mod tests {
         assert!(note(&theirs, now_us).contains(whose) && !note(&asked, now_us).contains(whose));
         // Said in a talk of its own, only the voice says that it was heard, and names it by the talk.
         let asked = Asked {
-            question: String::new(),
             line: "d-7".into(),
             ..asked
         };
@@ -876,10 +851,8 @@ mod tests {
         assert_eq!(of(&line(Some("f5"), "Yes!", vec![]), &both), None);
         assert_eq!(of(&line(None, "Yes!", vec![]), &both), None);
         assert_eq!(of(&line(None, "Yes!", vec![]), &other), None);
-        assert_eq!(
-            of(&line(None, "Yes!", vec![]), &alone).as_deref(),
-            Some("Yes!")
-        );
+        // Nor is it that of the only one in view: somebody beside the lamp may have said it.
+        assert_eq!(of(&line(None, "Yes!", vec![]), &alone), None);
         let anybody = Whose::Anybody.words(&mine, None, Some(&both));
         assert_eq!(anybody.as_deref(), Some("Yes, remember her.\nNo."));
         let ana = Whose::Person("ana".into());
@@ -917,23 +890,19 @@ mod tests {
         assert!(to_judge(&asked, &[], "Yes.", now_us).is_none());
     }
 
-    /// All since they were first asked counts as told, and nothing they didn't hear. The question itself does
-    /// before the voice has told of it.
+    /// All since they were first asked counts as told, and nothing they didn't hear, nor what the voice
+    /// hasn't told of yet.
     #[test]
     fn what_they_were_told_is_all_since_they_were_first_asked() {
         let now_us = 100_000_000;
         let mut asked = Asked::of_work(7, now_us - 20_000_000, Whose::Anybody);
         asked.first_us = now_us - 60_000_000;
-        asked.question = "And your timers. Shall I?".into();
         let mut lines = vec![
             own(90, "Good morning.", "m-1"),
             own(50, "All you told me goes.", "l-1"),
         ];
         let told = |lines: &[crate::Own]| asked.told(lines, now_us);
-        assert_eq!(
-            told(&lines),
-            "All you told me goes.\nAnd your timers. Shall I?"
-        );
+        assert_eq!(told(&lines), "All you told me goes.");
         lines.push(own(5, "And your timers.", "l-2"));
         assert_eq!(told(&lines), "All you told me goes.\nAnd your timers.");
         // Cut with nothing told of where.

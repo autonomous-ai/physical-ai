@@ -7801,8 +7801,8 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
             Some(false),
         ),
         (&unsaid, &asked, Some("f1"), "Yes.", Some("yes"), Some(true)),
-        // Nobody saw who said it, and one person is there.
-        (&one, &asked, None, "Yes.", Some("yes"), Some(true)),
+        // Nobody saw who said it: one person is there, and somebody beside the lamp may have.
+        (&one, &asked, None, "Yes.", None, None),
         (
             &one,
             &asked,
@@ -18248,15 +18248,44 @@ struct Remembers {
     forgets: bool,
     /// The lamp's own last lines.
     own: Mutex<Vec<Own>>,
+    /// What the voice said of its answers, and to which lines ([`aloud_to`]).
+    said: Mutex<Vec<(std::time::Instant, String, String)>>,
     /// Nobody is known to have set the lamp up.
     nobodys: std::sync::atomic::AtomicBool,
     /// The work there is, as `tasks/progress` and the view tell it.
     works: Mutex<Option<pai_msgs::TasksProgress>>,
 }
 
+impl Remembers {
+    /// The voice has said `text`, the answer to `line`.
+    fn says(&self, line: &str, text: &str) {
+        let one = (std::time::Instant::now(), line.into(), text.into());
+        self.said.lock().unwrap().push(one);
+    }
+}
+
+/// As [`hear`], and the voice says the answer whole.
+async fn aloud_to(mind: &Arc<Mind>, senses: &Remembers, line: Line) {
+    let id = line.line.clone();
+    let (_, said) = hear(mind, line).await;
+    senses.says(&id, &said.concat());
+}
+
 impl Senses for Remembers {
     fn own_lines(&self) -> Vec<Own> {
-        self.own.lock().unwrap().clone()
+        let said = self.said.lock().unwrap();
+        let said = said.iter().map(|(at, of, text)| Own {
+            ago: at.elapsed(),
+            theirs: false,
+            by: Sayer::default(),
+            text: text.clone(),
+            cut: false,
+            as_is: false,
+            of: vec![of.clone()],
+            unheard: String::new(),
+        });
+        said.chain(self.own.lock().unwrap().iter().cloned())
+            .collect()
     }
     fn forgot_us(&self) -> u64 {
         u64::from(self.forgets && self.left.load(Ordering::SeqCst))
@@ -19169,8 +19198,8 @@ async fn nothing_is_forgotten_without_their_own_yes_to_the_question() {
                     question(),
                     Turn::says(&["Ten."]),
                     Turn::says(&["other"]),
+                    // The lamp said something since: it isn't even asked about.
                     Turn::says(&["Yes?"]),
-                    Turn::says(&["other"]),
                 ],
             ),
         ),
@@ -19232,7 +19261,7 @@ async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
             line: n.into(),
             ..from("7", words)
         };
-        hear(&mind, line("l-0", "Forget everything about me")).await;
+        aloud_to(&mind, &senses, line("l-0", "Forget everything about me")).await;
         senses.own.lock().unwrap().push(Own {
             ago: Duration::ZERO,
             theirs: false,
@@ -19313,8 +19342,8 @@ async fn her_yes_is_hers_alone_with_anothers_line_beside_it() {
             vec![call(json!({})), Turn::says(&["Everything, for good? "])],
             turns,
         ];
-        let (mind, model, _, stage) = remembering(all.concat(), stage);
-        hear(&mind, from("7", "Forget everything about me")).await;
+        let (mind, model, senses, stage) = remembering(all.concat(), stage);
+        aloud_to(&mind, &senses, from("7", "Forget everything about me")).await;
         let both = ana_then_ben(hers, theirs);
         hear(&mind, both).await;
         let asked = stage.asked();
@@ -19373,7 +19402,7 @@ async fn a_question_nobody_answered_is_gone_once_the_talk_is_over() {
             .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
             .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
         let (mind, model, senses, stage) = remembering(yes_to_it().1, stage);
-        hear(&mind, from("7", "Forget everything about me")).await;
+        aloud_to(&mind, &senses, from("7", "Forget everything about me")).await;
         senses.over.store(over, Ordering::SeqCst);
         mind.talk_over();
         senses.over.store(false, Ordering::SeqCst);
@@ -19458,8 +19487,8 @@ async fn a_word_said_right_after_the_yes_keeps_everything() {
         let stage = Stage::default()
             .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
             .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
-        let (mind, model, _, stage) = remembering(turns, stage);
-        hear(&mind, from("7", "Forget everything about me")).await;
+        let (mind, model, senses, stage) = remembering(turns, stage);
+        aloud_to(&mind, &senses, from("7", "Forget everything about me")).await;
         let yes = Line {
             line: "l-2".into(),
             ..from("7", "Yes.")
@@ -19589,13 +19618,13 @@ async fn everything(
         .answering(acts::FORGET_SESSIONS, Ok(json!({"forgotten": true})));
     let done = Ok(json!({"ok": true}));
     stage.replies.lock().unwrap().insert("set_up", done);
-    let (mind, model, _, stage) = remembering(turns.clone(), stage);
+    let (mind, model, senses, stage) = remembering(turns.clone(), stage);
     for (n, (face, words)) in lines.iter().enumerate() {
         let said = Line {
             line: format!("l-{n}"),
             ..from(face, words)
         };
-        hear(&mind, said).await;
+        aloud_to(&mind, &senses, said).await;
     }
     let asked = model.asked();
     // A call's result is text in the message: its quotes as they were.
@@ -19621,7 +19650,7 @@ async fn the_setup_answer_is_theirs_even_when_somebody_else_spoke_last() {
             stage,
         );
         senses.nobodys.store(true, Ordering::SeqCst);
-        hear(&mind, from("7", "Hello.")).await;
+        aloud_to(&mind, &senses, from("7", "Hello.")).await;
         hear(&mind, ana_then_ben(words, "What's the time?")).await;
         let asks = stage.asked();
         assert_eq!(asks.len(), 1, "{words}");
@@ -19681,8 +19710,9 @@ async fn who_set_it_up_is_kept_once_they_said_so_themselves() {
         senses.nobodys.store(nobodys, Ordering::SeqCst);
         for (n, face) in faces.into_iter().enumerate() {
             let line = format!("l-{n}");
-            hear(
+            aloud_to(
                 &mind,
+                &senses,
                 Line {
                     line,
                     ..from(face, "Yes, that's right.")
@@ -19887,8 +19917,9 @@ async fn an_installed_skill_starts_with_its_owners_yes_alone() {
             .enumerate()
         {
             let line = format!("l-{n}");
-            hear(
+            aloud_to(
                 &mind,
+                &senses,
                 Line {
                     line,
                     ..from("7", words)
@@ -19949,11 +19980,11 @@ async fn a_yes_to_a_skill_that_waited_starts_nothing() {
         let stage = Stage::default()
             .answering(acts::SKILL_YES, Ok(needs.clone()))
             .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})));
-        let (mind, model, _, stage) = remembering(turns, stage);
+        let (mind, model, senses, stage) = remembering(turns, stage);
         let of: pai_msgs::SkillNeeds = serde_json::from_value(needs.clone()).unwrap();
-        let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
-        asked.question = "The skill photo-booth uses the camera. May it?".into();
+        let asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
         mind.asked_first.lock().unwrap().push(asked);
+        senses.says("t-9", "The skill photo-booth uses the camera. May it?");
         mind.skill_files("photo-booth", Some(files.clone()));
         hear(&mind, from("7", "Fine by me.")).await;
         let asked = stage.asked();
@@ -20087,13 +20118,13 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
         let stage = stage
             .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
             .ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
-        let (mind, model, _, stage) = remembering(turns, stage);
+        let (mind, model, senses, stage) = remembering(turns, stage);
         for (n, (face, words)) in lines.iter().enumerate() {
             let said = Line {
                 line: format!("l-{n}"),
                 ..from(face, words)
             };
-            hear(&mind, said).await;
+            aloud_to(&mind, &senses, said).await;
         }
         let did: Vec<_> = (stage.asked().into_iter())
             .map(|(service, _, body)| (service, body["action"]["args"].clone()))
@@ -20187,8 +20218,8 @@ fn what_was_set_up_is_gone_once_its_helper_says_done() {
 async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
     for unheard in [true, false] {
         let stage = Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})));
-        let (mind, _, _, stage) = remembering(yes_to_it().1, stage);
-        hear(&mind, from("7", "Forget everything about me")).await;
+        let (mind, _, senses, stage) = remembering(yes_to_it().1, stage);
+        aloud_to(&mind, &senses, from("7", "Forget everything about me")).await;
         let yes = Line {
             line: "l-2".into(),
             cut: Some(CutHeard {
@@ -20239,7 +20270,7 @@ async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
             Arc::new(stage),
             handed.clone(),
         );
-        hear(&mind, from("7", "Remove movie.")).await;
+        aloud_to(&mind, &senses, from("7", "Remove movie.")).await;
         assert!(handed.asks().is_empty());
         if interrupted {
             senses.own.lock().unwrap().push(Own {
@@ -20278,6 +20309,7 @@ async fn removing_a_page_tells_tasks_whose_yes_it_was() {
     ] {
         let handed = Handed::answering(Ok(()));
         let stage = Stage::default().answering(acts::CHECK_OWNER, Ok(json!({"owner":true})));
+        let senses = Arc::new(Remembers::default());
         let mind = Mind::with_tasks(
             Scripted::new(vec![
                 Turn::says(&[]).calling(tasks::REMOVE_SKILL, json!({"skill": "movie"})),
@@ -20287,12 +20319,12 @@ async fn removing_a_page_tells_tasks_whose_yes_it_was() {
                 Turn::says(&["no"]),
                 Turn::says(&["Okay."]),
             ]),
-            Arc::new(Remembers::default()),
+            senses.clone(),
             Arc::new(Kept::default()),
             Arc::new(stage),
             handed.clone(),
         );
-        hear(&mind, from("7", "Remove movie.")).await;
+        aloud_to(&mind, &senses, from("7", "Remove movie.")).await;
         assert!(handed.asks().is_empty());
         hear(&mind, ana_then_ben(ana, ben)).await;
         let asks = handed.asks();
@@ -20482,7 +20514,6 @@ async fn with_two_questions_open_each_has_its_own_answer() {
             at_us: ago(30),
             first_us: ago(30),
             said: true,
-            question: "Shall I turn off?".into(),
         };
         mind.asked_first.lock().unwrap().push(off.clone());
         hear(&mind, said_by("l-1", "Yes.", Some(0))).await;
