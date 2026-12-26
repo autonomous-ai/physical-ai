@@ -532,7 +532,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         since_us: 1,
         nobody_since_us: Some(2),
         heard_us: Some(3),
-        felt_us: None,
+        felt_us: Some(6),
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
     };
