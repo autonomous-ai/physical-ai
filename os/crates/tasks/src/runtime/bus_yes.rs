@@ -4,7 +4,7 @@
 //! Work needs none beside its asking (`TasksRequest::check`). Signing their computer in asks them
 //! something ("Sign in as …?"), so its answer is a later line:
 //!
-//! - one `pai-call` said was for the lamp on `call/verdict`, its one writer, and that *began* after
+//! - one `pai-mind` settled as for the lamp on `call/verdict`, its one writer, and that *began* after
 //!   the question was given (`not_called`): a verdict comes late by design (`waited_ms`, up to the
 //!   stream's `for me:`), so a line begun before the question is no answer to it;
 //! - within [`crate::engine::CONFIRM_MS`] of it (`lapsed`);
@@ -17,14 +17,21 @@ use pai_msgs::{CallKind, CallVerdict};
 
 /// The bus name the verdicts are read under.
 const NAME: &str = "tasks";
-/// The lines called for the lamp, newest kept.
+/// How many lines keep their settled verdict.
 const CALLED_MOST: usize = 32;
 /// A question waits this long for its answer.
 const ASKED_FOR: Duration = Duration::from_millis(crate::engine::CONFIRM_MS);
 
+/// Keep a no as well so an older delivery cannot turn it back into a yes.
+struct Verdict {
+    line: String,
+    at_us: u64,
+    yes: Option<Instant>,
+}
+
 pub(super) struct Yeses {
     verdicts: Option<Subscriber>,
-    called: VecDeque<(String, Instant)>,
+    called: VecDeque<Verdict>,
     /// The sign-in whose question the action layer was given, and when.
     sign_in: Option<(u64, Instant)>,
 }
@@ -66,7 +73,7 @@ pub(super) fn is_a_yes(verdict: &CallVerdict) -> bool {
 fn refusal(
     at: Option<Instant>,
     cause: Option<&str>,
-    called: &VecDeque<(String, Instant)>,
+    called: &VecDeque<Verdict>,
     now: Instant,
 ) -> Option<&'static str> {
     let Some(at) = at else {
@@ -80,7 +87,7 @@ fn refusal(
     }
     if !called
         .iter()
-        .any(|(called, began)| called == line && *began > at)
+        .any(|v| v.line == line && v.yes.is_some_and(|began| began > at))
     {
         return Some("not_called");
     }
@@ -113,40 +120,42 @@ impl Yeses {
         }
     }
 
-    /// The verdicts since the last look: each line called for the lamp, and when it began, the
-    /// verdict's own wait (`waited_ms`, from the line's start) before it was read.
+    /// Keep the settled verdict on each line. A yes dates from the start of the
+    /// line, the verdict's own wait (`waited_ms`) before it was read.
     pub(super) fn read(&mut self) {
         let Some(mut verdicts) = self.verdicts.take() else {
             return;
         };
         while let Ok(Some(message)) = verdicts.recv(Duration::ZERO) {
-            // Only a start is a yes: a person's "stop" or "wait" is a call too (contract 0.56),
-            // and one with no line names nothing an answer could (Reviewer 4's HOLD).
-            // One said again for the line's second reading is no news of when it was said.
+            // An early call can be taken back when the words arrive (0.114).
+            // A second reading's acknowledgement is no new answer (0.265).
             if let Ok(verdict) = message.parse::<CallVerdict>()
+                && verdict.settled
                 && verdict.again.is_none()
-                && is_a_yes(&verdict)
             {
-                let now = Instant::now();
-                let waited = Duration::from_millis(u64::from(verdict.waited_ms));
-                let began = now.checked_sub(waited).unwrap_or(now);
-                self.called(verdict.line, verdict.called.open, began);
+                let yes = is_a_yes(&verdict).then(|| {
+                    let now = Instant::now();
+                    let waited = Duration::from_millis(u64::from(verdict.waited_ms));
+                    now.checked_sub(waited).unwrap_or(now)
+                });
+                self.called(verdict.line, verdict.at_us, yes);
             }
         }
         self.verdicts = Some(verdicts);
     }
 
-    /// A line called for the lamp (`open`), with when it began.
-    pub(super) fn called(&mut self, line: String, open: bool, began: Instant) {
-        if !open {
+    fn called(&mut self, line: String, at_us: u64, yes: Option<Instant>) {
+        if let Some(kept) = self.called.iter_mut().find(|v| v.line == line) {
+            if at_us > kept.at_us {
+                kept.at_us = at_us;
+                kept.yes = yes;
+            }
             return;
         }
-        // Its settled verdict says again what an early one said (contract 0.114).
-        self.called.retain(|(other, _)| *other != line);
         if self.called.len() == CALLED_MOST {
             self.called.pop_front();
         }
-        self.called.push_back((line, began));
+        self.called.push_back(Verdict { line, at_us, yes });
     }
 
     /// The action layer was given sign-in `id`'s question ("Sign in as …?"). Read again while an answer
@@ -182,7 +191,7 @@ mod tests {
         let t0 = Instant::now();
         let after = |s| t0 + Duration::from_secs(s);
         let mut yeses = Yeses::none();
-        yeses.called("line-1".into(), true, t0);
+        yeses.called("line-1".into(), 1, Some(t0));
         assert_eq!(yeses.sign_in(7, Some("line-1"), t0), Err("not_offered"));
         yeses.asking(7, after(1));
         assert_eq!(yeses.sign_in(7, None, after(2)), Err("no_yes"));
@@ -195,7 +204,7 @@ mod tests {
             yeses.sign_in(7, Some("line-2"), after(2)),
             Err("not_called")
         );
-        yeses.called("line-3".into(), true, after(3));
+        yeses.called("line-3".into(), 3, Some(after(3)));
         // Another sign-in's question isn't this one's.
         assert_eq!(
             yeses.sign_in(8, Some("line-3"), after(4)),
@@ -216,6 +225,49 @@ mod tests {
 mod late {
     use super::*;
     use pai_msgs::{Called, CalledWhy};
+
+    /// A settled no supersedes an early call, even if its older message arrives last.
+    #[test]
+    fn a_call_taken_back_is_no_yes_in_either_order() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut yeses = Yeses::bind(&bus);
+        let mut calls = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+            .unwrap();
+        yeses.asking(7, Instant::now() - Duration::from_secs(1));
+        let mut send = |line: &str, open: bool, settled: bool, at: u64| {
+            let verdict = json!({"line": line, "at_us": at, "waited_ms": 0,
+                "called":{"open":open, "why":open.then_some("name")}, "settled":settled});
+            calls.publish_json(at, &verdict).unwrap();
+        };
+        send("early", true, false, 1);
+        send("withdrawn", true, false, 1);
+        send("withdrawn", false, true, 2);
+        send("reversed", false, true, 2);
+        send("reversed", true, false, 1);
+        send("corrected", true, true, 1);
+        send("corrected", false, true, 2);
+        send("older", false, true, 2);
+        send("older", true, true, 1);
+        send("other", true, true, 3);
+        let until = Instant::now() + Duration::from_secs(3);
+        loop {
+            yeses.read();
+            if yeses.sign_in(7, Some("other"), Instant::now()).is_ok() {
+                break;
+            }
+            assert!(Instant::now() < until);
+            std::thread::yield_now();
+        }
+        for line in ["early", "withdrawn", "reversed", "corrected", "older"] {
+            assert_eq!(
+                yeses.sign_in(7, Some(line), Instant::now()),
+                Err("not_called"),
+                "{line}"
+            );
+        }
+    }
 
     /// Line 7 leads to the question, and pai-call's verdict on line 7 comes after it (it waits for the
     /// stream's `for me:`). Read late, it is stamped by when line 7 began, so it is no answer; a line
@@ -240,7 +292,7 @@ mod late {
             waited_ms,
             at_us: 1,
             kind: None,
-            settled: false,
+            settled: true,
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
@@ -266,11 +318,10 @@ mod late {
         // The yes, line 8, begun just now and called at once.
         verdicts.publish_json(2, &verdict("line-8", 0)).unwrap();
         let end = Instant::now() + Duration::from_secs(3);
-        while yeses.called.len() < 2 && Instant::now() < end {
+        while yeses.sign_in(4, Some("line-8"), Instant::now()).is_err() && Instant::now() < end {
             yeses.read();
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(yeses.called.len(), 2);
         assert_eq!(
             yeses.sign_in(4, Some("line-7"), Instant::now()),
             Err("not_called")
