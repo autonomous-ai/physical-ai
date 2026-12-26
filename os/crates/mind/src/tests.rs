@@ -19510,8 +19510,9 @@ async fn a_secret_that_is_corrected_stays_one() {
             (&json!(op), &json!(words))
         );
         assert_eq!(asked[0].2["secret"] == true, secret);
-        // The old one goes once the new one is there.
-        assert_eq!(asked.len(), if secret { 2 } else { 1 });
+        // The old one goes with the same ask.
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].2["takes"].is_object(), secret);
     }
 }
 
@@ -19611,7 +19612,7 @@ async fn a_wish_with_an_end_is_not_corrected_into_one_for_good() {
         *senses.ends.lock().unwrap() = old;
         hear(&mind, from("7", "make it nine")).await;
         let asked = stage.asked();
-        assert_eq!(asked.len(), if kept { 2 } else { 0 }, "{args}");
+        assert_eq!(asked.len(), usize::from(kept), "{args}");
         let told = model.asked()[1].messages.last().unwrap()["content"].clone();
         let told = told.as_str().unwrap();
         assert_eq!(told.contains("until_is_missing"), !kept, "{told}");
