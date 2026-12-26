@@ -2617,23 +2617,31 @@ fn own_remark(request: &ActRequest) -> bool {
 
 /// What the lamp, a skill, an agent or a computer's program shows or says with nobody having asked for it: a
 /// remark, a greeting, a skill's words or its light. Not an answer or what goes with its phrases, nor what a
-/// person asked for or set for a time, an app's tap, the light that is owed, or a warning of a part's.
+/// person asked for or set for a time, an app's tap, the light that is owed, or a warning of a part's. A
+/// computer's program lights the lamp and lets it go dark as ever: somebody chose it, and a light says nothing.
 fn unasked(request: &ActRequest) -> bool {
-    use ActFrom::{Agent, Computer, Skill, Talk, Thought};
-    let by_itself = match request.from {
-        Thought | Skill | Agent | Computer => true,
-        Talk => request.phrase().is_none(),
-        _ => false,
-    };
-    let shows = match request.action.kind {
-        ActionKind::Talk | ActionKind::Light | ActionKind::Body | ActionKind::Act => true,
-        ActionKind::Skill => true,
+    let lights = match request.action.kind {
+        ActionKind::Light => true,
         ActionKind::Call => {
             pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light
         }
         _ => false,
     };
-    by_itself && shows && !by_a_person(request) && !request.answers_a_call() && !request.owed()
+    let shows = lights
+        || matches!(
+            request.action.kind,
+            ActionKind::Talk | ActionKind::Body | ActionKind::Act | ActionKind::Skill
+        );
+    // Each asker by its name, so that a new one can't go by unweighed.
+    let by_itself = match request.from {
+        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => shows,
+        ActFrom::Computer => shows && !lights,
+        ActFrom::Talk => shows && request.phrase().is_none(),
+        ActFrom::Attention | ActFrom::Expression | ActFrom::App | ActFrom::Gate | ActFrom::Part => {
+            false
+        }
+    };
+    by_itself && !by_a_person(request) && !request.answers_a_call() && !request.owed()
 }
 
 /// What a skill, a part of the lamp or a computer has to say by itself, a reminder or a warning: it is owed
@@ -2822,7 +2830,7 @@ mod tests {
             own("skill", "talk", "Fancy a stretch?"),
             own("skill", "light", "pink"),
             own("computer", "talk", "The build is done."),
-            own("computer", "light", "green"),
+            own("computer", "act", "nod"),
         ] {
             assert_eq!(held(&unasked, &in_need), Some("held"), "{unasked:?}");
             assert_eq!(held(&unasked, &open()), None, "else it goes: {unasked:?}");
@@ -2857,6 +2865,10 @@ mod tests {
                     .insert(ActRequest::OWED.into(), json!(true));
             }),
             own("app", "light", "green"),
+            // A program's light goes on and off, and is given back.
+            own("computer", "light", "green"),
+            own("computer", "call", "light"),
+            own("computer", "call", "settle"),
             own("gate", "body", "stop"),
             own("thought", "note", "today: he was sad"),
         ] {
