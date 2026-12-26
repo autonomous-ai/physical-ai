@@ -59,16 +59,16 @@ pub(super) enum Held {
 
 /// The line held: its number, what the admission accepted with every block
 /// since, its End once it came, its first block's capture time, how many
-/// of its parts' words were asked for and are not yet answered, and where
-/// in its blocks each part carried in it begins whose part before has no
-/// answer yet.
+/// of its parts' words were asked for and are not yet answered, and the
+/// first block (its sequence) of each line carried in it, pre-roll and
+/// all, whose part before has no answer yet.
 struct Line {
     number: u64,
     accepted: Accepted,
     end: Option<ObservedAudio>,
     opened_us: u64,
     asked: usize,
-    parts: std::collections::VecDeque<usize>,
+    parts: std::collections::VecDeque<u64>,
 }
 
 impl Line {
@@ -168,6 +168,10 @@ impl LiteVeto {
     pub(super) fn hold(&mut self, line: u64, mut accepted: Accepted) -> Option<Accepted> {
         // Its pre-roll may reach back into the held line's tail: those
         // blocks are heard and kept once.
+        let begins = accepted
+            .audio
+            .first()
+            .map_or(u64::MAX, |frame| frame.sequence);
         let after = self.held.as_ref().map_or(0, Line::last_sequence);
         accepted.audio.retain(|frame| frame.sequence > after);
         for frame in &accepted.audio {
@@ -185,7 +189,7 @@ impl LiteVeto {
                 );
                 let end = held.end.take();
                 held.accepted.audio.extend(end);
-                held.parts.push_back(held.accepted.audio.len());
+                held.parts.push_back(begins);
                 held.accepted.audio.append(&mut accepted.audio);
                 held.accepted.candidate = accepted.candidate;
                 held.accepted.basis = accepted.basis;
@@ -242,9 +246,10 @@ impl LiteVeto {
         let mut lost = false;
         // Each part's answer, in order: one with none leaves the parts
         // still asked for to decide. A part with a line carried after it,
-        // answered with none, is the room's, and its blocks are left out:
-        // the request starts where the line carried in it did, as that
-        // line's own would. Carried whole, its speech to text heard the
+        // answered with none, is the room's, and its blocks before the
+        // carried line's first are left out: the request starts at that
+        // line's first block, its pre-roll's though the held line had it
+        // too, block for block as that line's own would. Carried whole, its speech to text heard the
         // room's sound first, and its words came that much later (Jerry,
         // 26 December: 1.0 to 6.0 s of it, the last word 2.2 to 5.9 s
         // after the line's end, against about 1.2 s).
@@ -254,10 +259,11 @@ impl LiteVeto {
                 Some(Answer::Words(_)) => {
                     held.asked = held.asked.saturating_sub(1);
                     if let Some(next) = held.parts.pop_front() {
+                        let next = held
+                            .accepted
+                            .audio
+                            .partition_point(|frame| frame.sequence < next);
                         held.accepted.audio.drain(..next);
-                        for part in &mut held.parts {
-                            *part -= next;
-                        }
                         eprintln!(
                             "pai-voice: Lite line {}: a part with no word in it, {next} blocks, left out as the room's (#12837)",
                             held.number
@@ -715,9 +721,9 @@ mod tests {
             matches!(before.steps[30], Step::Candidate(candidate) if candidate.id == CandidateId::for_test(2))
         );
         assert!(veto.holding() && before.released.is_none());
-        // Its pre-roll heard, the held line's slow answer of none comes,
-        // and the word four blocks on, at the carried line's 34th block,
-        // as it would on its own.
+        // Its pre-roll after the held line's End heard, the held line's
+        // slow answer of none comes, and the word four blocks on, at the
+        // 34th block its stream hears.
         assert!(veto.hold(80, the_next()).is_none());
         let told = told(
             &mut veto,
@@ -735,8 +741,8 @@ mod tests {
         assert_eq!(admitted.candidate.id, CandidateId::for_test(2));
         // The held line's part, answered with none, is the room's: left
         // out, the line is admitted with the blocks the carried line would
-        // have had alone, at the same block of its own.
-        assert_eq!(sequences(&admitted), (61..=95).collect::<Vec<_>>());
+        // have had alone, its pre-roll into the held line's tail with them.
+        assert_eq!(sequences(&admitted), (51..=95).collect::<Vec<_>>());
         assert!(told.end.is_none());
     }
 
