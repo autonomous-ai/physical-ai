@@ -764,7 +764,10 @@ impl Tasks for ActTasks {
                     return Err("bad_request".to_owned());
                 }
             }
-            match self.outcomes.began(&ask.id, request.at_us, until) {
+            match self
+                .outcomes
+                .reply_to(&ask.id, request.at_us, until, &self.bus)
+            {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
                 // Its failure is news of its own: here it is only no beginning.
@@ -794,13 +797,12 @@ impl Tasks for ActTasks {
             return refused;
         };
         asked.retain_mut(|request| {
-            // Work `pai-tasks` has is told of from there, its end too.
-            if request.at_us <= forgot_us || self.outcomes.has(&request.id) {
+            if request.at_us <= forgot_us {
                 return false;
             }
             match self
                 .outcomes
-                .began(&request.id, request.at_us, Instant::now())
+                .reply_to(&request.id, request.at_us, Instant::now(), &self.bus)
             {
                 Some(Began::Begun(_) | Began::Never) => return false,
                 Some(Began::Not(why)) => {
