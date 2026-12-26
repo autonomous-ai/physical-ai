@@ -13529,6 +13529,32 @@ async fn what_they_asked_is_taken_back_as_whose_it_is() {
     }
 }
 
+/// Memory is told who asked a forget when the lamp knows, so that only what they said is kept from the
+/// night (contract 0.278): by the face that said the line, never by the model's word.
+#[tokio::test]
+async fn a_forget_says_who_asked_it() {
+    for (asks, who) in [
+        (from("7", "forget about the party"), Some(ANA)),
+        (line("l-1", "forget about the party"), None),
+    ] {
+        let args = json!({"words": ["party"], "speaker": "p-fedcba9876543210"});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FORGET, args),
+                Turn::says(&["Done."]),
+            ],
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+        );
+        hear(&mind, asks).await;
+        let mut ask = json!({"op": "forget_about", "about": [["party"]]});
+        if let Some(who) = who {
+            ask[acts::SPEAKER] = who.into();
+        }
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(asked, [ask]);
+    }
+}
+
 /// A correction kept in nobody's place says so.
 #[test]
 fn a_correction_in_nothings_place_put_nothing_aside() {
