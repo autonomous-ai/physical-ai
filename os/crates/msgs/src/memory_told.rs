@@ -87,6 +87,10 @@ pub struct MemoryOfPerson {
     /// Whether they are the one the lamp lives with, its owner (contract 0.245).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owner: bool,
+    /// Whether it may have been them who set the lamp up: nobody is known to have, and they haven't said
+    /// that it wasn't them (contract 0.366). Never of somebody whose face the eyes don't know.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub may_have_set_up: bool,
     /// What is known of them, at most [`ABOUT_LINES`] and [`ABOUT_BYTES`]; empty for nothing.
     pub about: String,
     /// The newest week the night wrote of them.
@@ -103,6 +107,37 @@ pub struct MemoryOfPerson {
     /// and is without what went. A reader that kept something made from an earlier one lets it go
     /// when this differs, so a forget it was busy or down for reaches it too.
     pub forgot: String,
+}
+
+/// What `memory/remember` is asked once somebody said whether they are the one who set the lamp up
+/// (contract 0.366): `pai-mind` alone asks it, after their own yes or no.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaidOfSetUp {
+    /// [`Self::OP`].
+    pub op: String,
+    /// Memory's id of who said it.
+    pub person: String,
+    pub yes: bool,
+}
+
+impl SaidOfSetUp {
+    pub const OP: &str = "set_up";
+
+    pub fn of(person: &str, yes: bool) -> Self {
+        Self {
+            op: Self::OP.to_owned(),
+            person: person.to_owned(),
+            yes,
+        }
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.op != Self::OP || !crate::known::is_person_id(&self.person) {
+            return invalid("set_up: of one person, by memory's id".into());
+        }
+        Ok(())
+    }
 }
 
 fn day_ok(day: &str) -> Result<(), Invalid> {

@@ -10,6 +10,7 @@ use pai_bus::{
     service::{self, Writer},
 };
 use pai_msgs::memory_moment::Moment;
+use pai_msgs::memory_told::SaidOfSetUp;
 use serde_json::Value;
 use std::{io, path::Path, time::Duration};
 
@@ -656,6 +657,19 @@ impl Server {
             }
             return false;
         }
+        // Whether somebody is the one who set the lamp up, in their own words (contract 0.366). It goes to
+        // the pages, never to the store, and no yes takes the place of an owner who is known.
+        if op == Operation::Remember && request.body["op"] == SaidOfSetUp::OP {
+            let result = match request.caller.unit.as_deref() == Some(MIND.unit) {
+                true => self.said_of_set_up(request.body.take()),
+                false => Err("not allowed".to_owned()),
+            };
+            let changes = result.is_ok();
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return changes;
+        }
         // A recall asked `ahead`: what was kept for the line, never the store,
         // on the watcher's own clock (`crate::ahead::watch`).
         if op == Operation::Recall
@@ -794,8 +808,24 @@ impl Server {
         named(reply, |id| crate::told::who_is(id, owner.as_ref(), names).0);
     }
 
+    fn said_of_set_up(&mut self, said: Value) -> Result<Value, String> {
+        let said: SaidOfSetUp = serde_json::from_value(said).map_err(|_| "bad request")?;
+        said.check().map_err(|_| "bad request")?;
+        let (Some(told), Some(pages)) = (self.told.as_mut(), self.pages.as_ref()) else {
+            return Err("none".to_owned());
+        };
+        let names = told.names_with(&said.person);
+        if !crate::told::may_have_set_up(&said.person, pages, names) {
+            return Err("known_already".to_owned());
+        }
+        pages
+            .said_of_set_up(&said.person, said.yes)
+            .map_err(|_| "failed".to_owned())?;
+        Ok(serde_json::json!({"ok": true}))
+    }
+
     /// The id and name of the one who set the lamp up: also of one the eyes have under a new name.
-    fn who_set_up(&self) -> Option<(String, String)> {
+    fn who_set_up(&self) -> Option<crate::told::Owner> {
         let nobody = crate::told::Names::new();
         let names = self.told.as_ref().map_or(&nobody, |told| told.names());
         (self.pages.as_ref()).and_then(|pages| crate::told::owner_of(pages, names))

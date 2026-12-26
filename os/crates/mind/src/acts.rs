@@ -265,6 +265,7 @@ pub fn is_a_persons(name: &str) -> bool {
     [
         FORGET,
         FORGET_ME,
+        crate::set_up::NAME,
         FROM_NOW_ON,
         NOT_ANY_MORE,
         CORRECT,
@@ -762,6 +763,7 @@ fn fixed(name: &str) -> bool {
             | CORRECT
             | FORGET
             | FORGET_ME
+            | crate::set_up::NAME
             | SET_POSE
             | STOP
             | GO_TO_SLEEP
