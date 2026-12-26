@@ -35,7 +35,7 @@ pub const STOP_TASK: &str = "stop_agent_task";
 /// own. The functions stay on offer: without them the model said that it has no agent, or did the work
 /// itself, and with them it asked each time (16 asks each way, 26 Dec).
 pub fn hands_over(name: &str) -> bool {
-    [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
+    changes_skill(name) || [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
 }
 /// Why it didn't, as the model is told it.
 pub const ASK_FIRST: &str = "ask_them_first";
@@ -80,9 +80,26 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
     }})
 }
 
+pub const MAKE_SKILL: &str = "make_skill";
+pub const REMOVE_SKILL: &str = "remove_skill";
+
+pub fn changes_skill(name: &str) -> bool {
+    matches!(name, MAKE_SKILL | REMOVE_SKILL)
+}
+
 /// The task functions the model is offered, with the voice's names and wire.
 pub fn tools() -> Vec<Value> {
     vec![
+        function(
+            MAKE_SKILL,
+            "When they request a reusable skill or agree to your offer to make one, give your agent the full wish in their words, including what to do and when. For one-off work, timers and reminders use their own tools. When making, tell them the agent is writing it. The result comes separately.",
+            json!({"type":"object","properties":{"wish":{"type":"string","description":"The whole request including the original words before any confirmation."}},"required":["wish"],"additionalProperties":false}),
+        ),
+        function(
+            REMOVE_SKILL,
+            "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead.",
+            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"},"yes":{"type":"boolean","description":"Only after the owner answered your removal question with a clear yes."}},"required":["skill"],"additionalProperties":false}),
+        ),
         function(
             START_TASK,
             "Start long work the person asks for (writing or changing code, research, making a \
@@ -129,7 +146,14 @@ pub struct Paged {
 pub fn paged(reply: &Value) -> Vec<Paged> {
     let listed: Vec<pai_msgs::SkillListed> =
         serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
-    (listed.into_iter().filter(|listed| listed.page))
+    // Older briefs omit "turned". With the shared switch (0.296) an
+    // off page remains available to turn back on, never to start.
+    listed
+        .into_iter()
+        .zip(reply["skills"].as_array().into_iter().flatten())
+        .filter_map(|(listed, row)| {
+            (listed.page && (row["turned"].is_null() || row["turned"] == "on")).then_some(listed)
+        })
         .map(|listed| Paged {
             skill: listed.skill,
             does: listed.does,
@@ -226,6 +250,9 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: where
     /// it goes.
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String>;
+    fn change_skill(&self, _ask: &TaskAsk, _what: &str, _work: &str) -> Result<Value, String> {
+        Err("unavailable".to_owned())
+    }
     /// `skill` started for what the person asked, `task`, in their words.
     fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String>;
     /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
@@ -333,6 +360,58 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
+    fn change_skill(&self, ask: &TaskAsk, what: &str, work: &str) -> Result<Value, String> {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::os::unix::net::UnixStream;
+        let request = match what {
+            MAKE_SKILL => {
+                json!({"make":{"request_id":ask.id,"cause":ask.cause,"words":work,"person":ask.person,"line_us":ask.line_us}})
+            }
+            REMOVE_SKILL => json!({"remove_page":work}),
+            _ => return Err("bad_request".into()),
+        };
+        // A make returns a receipt. Its end is told as work, even after another line.
+        let call = || -> std::io::Result<Value> {
+            // A simulated talker uses the scene's socket. Keep the simulated
+            // unit identities for acts, just as the product uses its units.
+            let unit = pai_bus::sim_units::unit_of_part(self.bus.root(), std::process::id());
+            let socket = if unit.as_deref() == Some("pai-mind.service") {
+                self.bus.root().with_file_name("skill-make.sock")
+            } else {
+                "/run/pai-tasks/skill-make.sock".into()
+            };
+            let mut stream = UnixStream::connect(socket)?;
+            stream.set_write_timeout(Some(TASK_LIMIT))?;
+            stream.set_read_timeout(Some(TASK_LIMIT))?;
+            writeln!(stream, "{request}")?;
+            let mut reply = String::new();
+            BufReader::new(stream.take(8192)).read_line(&mut reply)?;
+            Ok(serde_json::from_str(&reply)?)
+        };
+        let answer = call().map_err(|_| "not_confirmed".to_owned())?;
+        if what == REMOVE_SKILL && answer["removed"] == work {
+            Ok(json!({"ok":true,"removed":work}))
+        } else if what == MAKE_SKILL && answer["state"] == "on" && answer["name"].is_string() {
+            Ok(json!({"ok":true,"state":"on","name":answer["name"]}))
+        } else {
+            if what == MAKE_SKILL && answer["making"] == true {
+                return Ok(json!({"ok":true,"state":"making"}));
+            }
+            let reason = answer["refused"]
+                .as_str()
+                .or_else(|| answer["why"].as_str())
+                .unwrap_or("No confirmed change.");
+            let reason = if reason == "no such personal page" {
+                "That is not a personal page. Use the app to remove an older skill."
+            } else {
+                reason
+            };
+            Ok(
+                json!({"ok":false,"why":if what==REMOVE_SKILL {"not_removed"} else {"not_kept"},"error":reason}),
+            )
+        }
+    }
+
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
         let mut args = by(ask);
         if let Some(on) = &ask.on {
@@ -406,4 +485,13 @@ impl Tasks for ActTasks {
             )),
         }
     }
+}
+
+#[test]
+fn off_pages_are_not_offered_as_work() {
+    for turned in ["off", "off_until_tomorrow"] {
+        let listed = json!({"skills":[{"skill":"moon","description":"Moon","does":"Look for the moon","page":true,"turned":turned}]});
+        assert!(paged(&listed).is_empty());
+    }
+    assert!(hands_over(MAKE_SKILL) && hands_over(REMOVE_SKILL));
 }

@@ -17,17 +17,11 @@
 //! - **Never as the Store's**: a package carrying the Store's signature is
 //!   refused, [`FROM_THE_STORE`]; the Store has its own route.
 //! - **No code**: a `run.py`, or any file but `skill.toml` and `SKILL.md`.
-//! - **A name the lamp holds** (core, Store, pushed; pai-voice adds those
-//!   made or added here that are on or being put on) is refused, never
-//!   replaced.
 //!
-//! Then the two files go to pai-voice's app-make socket
-//! (`pai_voice::upload_skill`), which holds them to a made skill's checks
-//! and its own (no trigger, the cap, at most five), keeps it, and asks
-//! aloud; only a spoken yes at the lamp puts it on. The kind's second
-//! reply, which lets the backend delete the file, waits for that: `success`
-//! once a spoken yes put it on, `failure` with a plain reason on any check
-//! that fails, or when it was left off ([`Uploads::settle`]).
+//! Only the page goes to pai-skills (0.298). The install lock protects
+//! occupied names. pai-skills checks the page and keeps it without grants.
+//! The second reply lets the backend release the file once the installer
+//! has answered. Only a pending legacy receipt can still need pai-voice.
 //!
 //! A repeat of the same kind while that upload is still in flight (fetched,
 //! checked, or waiting for the yes, until the broker acks its result) is
@@ -215,6 +209,9 @@ pub struct Uploads {
     pub store_key: PathBuf,
     /// pai-voice's app-make socket.
     pub socket: PathBuf,
+    /// New pages go directly to the helper. Keep the old endpoint for
+    /// receipts of uploads already pending when the lamp was upgraded.
+    pub pages: Option<PathBuf>,
     /// HTTPS only: off only in tests, against a local port.
     pub https_only: bool,
     /// [`SETTLE_EVERY`], [`SETTLE_WITHIN`] and [`RETRY_WITHIN`], shorter
@@ -263,8 +260,9 @@ impl Uploads {
                 Path::new("/var/lib/pai/skills"),
                 Path::new(pai_skills::PUSHED_DIR),
                 Path::new(pai_skills::package::STORE_KEY),
-                Path::new(crate::make_skill::SOCKET),
+                Path::new("/run/pai-app-make/make.sock"),
             );
+            uploads.pages = Some(pai_skills::package::MANAGE_SOCKET.into());
             uploads.state = state.map(|dir| dir.join(STATE_FILE));
             Arc::new(uploads)
         })
@@ -287,6 +285,7 @@ impl Uploads {
             pushed: pushed.into(),
             store_key: store_key.into(),
             socket: socket.into(),
+            pages: None,
             https_only: true,
             settle_every: SETTLE_EVERY,
             settle_within: SETTLE_WITHIN,
@@ -424,7 +423,10 @@ impl Uploads {
                     })),
                     None => {
                         let (kept, journal) = uploads.run_until(&id, retry_until);
-                        if let Ok(kept) = &kept {
+                        if let Ok(kept) = &kept
+                            && kept["state"] != "on"
+                            && !waiting_for_key(kept)
+                        {
                             uploads.asking(&kind, kept["sha256"].as_str().unwrap_or_default());
                         }
                         uploads.busy.store(false, Ordering::Release);
@@ -441,7 +443,9 @@ impl Uploads {
                 eprintln!(
                     "pai-cloud: a skill from a file: {}",
                     match &result {
-                        Ok(_) => "put on by a spoken yes".to_owned(),
+                        Ok(Some(page)) if waiting_for_key(page) =>
+                            "saved off, awaiting a key".to_owned(),
+                        Ok(_) => "installed".to_owned(),
                         Err(why) => format!("not on: {}", journaled(why)),
                     }
                 );
@@ -560,6 +564,10 @@ impl Uploads {
         let mut journal = Vec::new();
         let result = self.kept(id, retry_until, &mut journal);
         journal.push(match &result {
+            Ok(page) if waiting_for_key(page) => {
+                "a skill from a file: saved off, awaiting a key".to_owned()
+            }
+            Ok(page) if page["state"] == "on" => "a skill from a file: installed".to_owned(),
             Ok(_) => "a skill from a file: kept; the lamp asks about it aloud".to_owned(),
             Err(why) => format!("a skill from a file: not added: {}", journaled(why)),
         });
@@ -595,6 +603,35 @@ impl Uploads {
                 .is_some_and(|toml| toml.len() > MOST_FILE_BYTES)
         {
             return Err(TOO_LONG.into());
+        }
+        if let Some(socket) = &self.pages {
+            // The paired app supplies the page only. In particular the
+            // manifest of a package can never give the page a grant.
+            let keys = toml
+                .as_deref()
+                .map(pai_services::skill_secrets::needed_of_toml)
+                .unwrap_or_default();
+            let page = if keys.is_empty() {
+                json!(card)
+            } else {
+                json!({"upload":card,"keys":keys})
+            };
+            let reply = exchange(socket, &json!({"keep_page":page}))?;
+            let mut page = reply
+                .get("done")
+                .filter(|p| p["state"] == "on" || waiting_for_key(p))
+                .cloned()
+                .ok_or_else(|| {
+                    reply["refused"]
+                        .as_str()
+                        .unwrap_or("The skill was not installed.")
+                        .to_owned()
+                })?;
+            page["upload_id"] = json!(id);
+            page["added"] = json!("file");
+            page["uploaded"] = json!(true);
+            page["may_use"] = json!(crate::skills::may_use(&Default::default()));
+            return Ok(page);
         }
         if let Some(why) = held(&card, &self.skills, &self.pushed) {
             return Err(why);
@@ -668,6 +705,9 @@ impl Uploads {
     /// never asked is `failure` with why (left off: [`LEFT_OFF`] and
     /// pai-voice's why, [`left_off`]).
     pub fn settle(&self, mut kept: Value) -> Result<Option<Value>, String> {
+        if kept["state"] == "on" || waiting_for_key(&kept) {
+            return Ok(Some(kept));
+        }
         let sha256 = kept["sha256"].as_str().unwrap_or_default().to_owned();
         let until = Instant::now() + self.settle_within;
         loop {
@@ -853,6 +893,10 @@ pub fn decoded(data: &Value, id: &str) -> Result<(Vec<u8>, String), String> {
     Ok((bytes, format))
 }
 
+fn waiting_for_key(receipt: &Value) -> bool {
+    receipt["state"] == "off" && receipt["waiting_for"] == "key"
+}
+
 /// The file's `skill.toml` (none for a bare `SKILL.md`) and `SKILL.md`, or
 /// why it can't be added: a package with the Store's signature, with code
 /// or other files, or neither a package nor a `SKILL.md`.
@@ -916,7 +960,7 @@ pub fn held(card: &str, skills: &Path, pushed: &Path) -> Option<String> {
     })
 }
 
-/// One line to pai-voice, one line back, within [`VOICE_WAIT`].
+/// One line to the helper, one line back, within [`VOICE_WAIT`].
 fn exchange(socket: &Path, line: &Value) -> Result<Value, String> {
     use std::io::{BufRead, BufReader, Read, Write};
     let asked = || -> std::io::Result<String> {

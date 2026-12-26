@@ -2724,11 +2724,16 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::START_SKILL | tasks::STOP_TASK | sign_in::SIGN_IN
+                    tasks::START_TASK
+                        | tasks::START_SKILL
+                        | tasks::STOP_TASK
+                        | sign_in::SIGN_IN
+                        | tasks::MAKE_SKILL
+                        | tasks::REMOVE_SKILL
                 )
             {
                 let ask = answer.ask_id(at);
-                let (act, result) = self.task_call(tasks, call, ask, line, answer).await;
+                let (act, result) = self.task_call(tasks, call, ask, line, answer, turn).await;
                 answer.acts.extend(act);
                 results.push(result);
                 continue;
@@ -2855,8 +2860,9 @@ impl Mind {
         let Some(person) = self.who_said(answer).await else {
             return (None, forget_me::nobody());
         };
-        let asked = (answer.may_forget.as_ref())
-            .filter(|asked| asked.person == person && call.args["yes"] == true);
+        let asked = (answer.may_forget.as_ref()).filter(|asked| {
+            asked.page.is_none() && asked.person == person && call.args["yes"] == true
+        });
         let yes = match asked {
             Some(asked) => forget_me::is_yes(&*self.model, asked, &line.all_words()).await,
             None => false,
@@ -2868,6 +2874,7 @@ impl Mind {
         if !yes {
             let page = self.remembered(Some(person.clone())).await.person;
             answer.to_forget = Some(forget_me::Asked {
+                page: None,
                 person,
                 line: answer.cause_id.clone(),
                 at_us: clock::now_us(),
@@ -2961,6 +2968,7 @@ impl Mind {
         id: String,
         line: &Line,
         answer: &mut Answer,
+        turn: u64,
     ) -> (Option<Act>, Value) {
         let person = person_of(line, self.senses.world().as_ref());
         let (now, clock_id) = self.actors.clock();
@@ -2978,6 +2986,71 @@ impl Mind {
             },
         };
         let tasks = tasks.clone();
+        if tasks::changes_skill(&call.name) {
+            let work = if call.name == tasks::MAKE_SKILL {
+                call.args["wish"].as_str().unwrap_or_default().trim()
+            } else {
+                call.args["skill"].as_str().unwrap_or_default().trim()
+            };
+            if line.is_note() || work.is_empty() {
+                return (
+                    None,
+                    serde_json::json!({"ok":false,"why":"missing_request"}),
+                );
+            }
+            if call.name == tasks::REMOVE_SKILL {
+                let Some(who) = self.who_said(answer).await else {
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"owner_unknown","error":"Only the recognized owner can delete it. They can also use the app."}),
+                    );
+                };
+                let actors = self.actors.clone();
+                let check = serde_json::json!({"is_owner":who});
+                let id = ask.id.clone();
+                let owner = blocking(move || actors.ask(acts::CHECK_OWNER, &id, &check)).await;
+                if !owner.is_ok_and(|v| v["owner"] == true) {
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"owner_only","error":"Only the owner can remove a personal skill."}),
+                    );
+                }
+                let consent = answer.may_forget.take().filter(|prior| {
+                    prior.person == who
+                        && prior.page.as_deref() == Some(work)
+                        && call.args["yes"] == true
+                });
+                let Some(prior) = consent else {
+                    answer.to_forget = Some(forget_me::Asked {
+                        page: Some(work.to_owned()),
+                        person: who,
+                        line: answer.cause_id.clone(),
+                        at_us: clock::now_us(),
+                        said: false,
+                        question: String::new(),
+                    });
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"ask_them_first","ask":"Ask the owner if they want to permanently delete that skill by name. It cannot be undone."}),
+                    );
+                };
+                if !forget_me::is_yes(&*self.model, &prior, &line.all_words()).await
+                    || answer.out.is_closed()
+                    || self.newest.load(Ordering::SeqCst) != turn
+                {
+                    return (None, serde_json::json!({"ok":false,"why":"not_confirmed"}));
+                }
+            }
+            let work = work.to_owned();
+            let what = call.name.clone();
+            let result = match blocking(move || tasks.change_skill(&ask, &what, &work)).await {
+                Ok(value) => value,
+                Err(why) => serde_json::json!({"ok":false,"why":tasks::short_code(&why)}),
+            };
+            let why = (result["ok"] != true)
+                .then(|| result["why"].as_str().unwrap_or("not_confirmed").to_owned());
+            return (Some(Act::new("tasks", &call.name, why)), result);
+        }
         if call.name == sign_in::SIGN_IN {
             let open = self.senses.world().as_ref().and_then(sign_in::of);
             let asked = open.filter(|open| open.stands == pai_msgs::SignInStands::Asking);

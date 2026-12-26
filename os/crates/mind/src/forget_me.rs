@@ -32,6 +32,8 @@ pub const FORGET_SESSIONS: Service = Service {
 /// Somebody was asked whether everything about them is to be forgotten.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
+    /// Some only for a personal page. A yes can never cross the two questions.
+    pub page: Option<String>,
     /// Memory's id of who was asked.
     pub person: String,
     /// The line the question answered.
@@ -47,8 +49,7 @@ pub struct Asked {
 /// took a question or a doubt for a yes 5 times of 20, and by itself 0 of 60, with every one of 30
 /// yeses seen. "Yes, but what happens to my timers?" passed until the last words stood here: then 0 of
 /// 130, and 60 of 60 yeses (core-loop-m2 on #12964, 26 Dec).
-const YES: &str = "You asked somebody whether to forget everything you know about them, for good. You are \
-given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. If \
+const YES: &str = "You are given your question and what they said next. Did they say yes to it? Answer with one word: yes or no. If \
 they ask something back, doubt it, want something changed first or speak of something else, it isn't a \
 yes, even when it begins with one.";
 
@@ -73,13 +74,18 @@ pub async fn is_yes(model: &dyn Model, asked: &Asked, words: &str) -> bool {
         quoted(&asked.question),
         quoted(words)
     );
-    match crate::for_me::one_word(model, Ask::line(YES, &told, Vec::new())).await {
+    let question = match &asked.page {
+        Some(name) => format!(
+            "Verify that the question was to permanently delete the skill {name} and that they agreed to delete it. Turning it off is different. {YES}"
+        ),
+        None => format!(
+            "You asked somebody whether to forget everything you know about them, for good. {YES}"
+        ),
+    };
+    match crate::for_me::one_word(model, Ask::line(&question, &told, Vec::new())).await {
         Ok(word) => word.eq_ignore_ascii_case("yes"),
         Err(why) => {
-            eprintln!(
-                "pai-mind: whether they said yes to being forgotten isn't known: {}",
-                why.0
-            );
+            eprintln!("pai-mind: their confirmation isn't known: {}", why.0);
             false
         }
     }
@@ -102,6 +108,11 @@ pub fn tool() -> Value {
 
 /// Beside the next line, once they were asked.
 pub fn note(asked: &Asked, now_us: u64) -> String {
+    if let Some(name) = &asked.page {
+        return format!(
+            "You just asked whether to delete the personal skill {name} for good. Only if they agree call remove_skill with that exact skill and yes=true. Turning it off keeps it."
+        );
+    }
     let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
     format!(
         "(For you to know, not to answer: {ago} you asked whether to forget everything about them. \

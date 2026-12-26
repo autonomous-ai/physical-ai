@@ -5882,6 +5882,13 @@ impl Handed {
 }
 
 impl Tasks for Handed {
+    fn change_skill(&self, ask: &TaskAsk, op: &str, work: &str) -> Result<Value, String> {
+        self.asks
+            .lock()
+            .unwrap()
+            .push(("change", ask.clone(), format!("{op}: {work}")));
+        self.answer.clone().map(|()| json!({"ok":true}))
+    }
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
         let kept = ("start", ask.clone(), task.to_owned());
         self.asks.lock().unwrap().push(kept);
@@ -14350,6 +14357,38 @@ fn what_it_remembers_is_memorys_own_answer() {
     );
 }
 
+#[tokio::test]
+async fn skill_wishes_use_the_persons_words_and_the_named_package() {
+    use crate::tasks as A;
+    let work = "When I come home, show blue.";
+    let op = A::MAKE_SKILL;
+    for words in [work, "Yes, please."] {
+        let args = json!({"wish":work});
+        let handed = Handed::answering(Ok(()));
+        let (mind, _, _) = tasked(
+            vec![Turn::says(&[]).calling(op, args), Turn::says(&["Okay."])],
+            &handed,
+        );
+        hear(&mind, said_by("l-20", words, Some(1))).await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1, "{op}");
+        assert_eq!(asks[0].1.cause.as_deref(), Some("l-20"));
+        assert_eq!(asks[0].2, format!("{op}: {work}"));
+    }
+}
+
+#[test]
+fn a_personal_page_decision_names_the_operation_without_the_request() {
+    for verb in [tasks::MAKE_SKILL, tasks::REMOVE_SKILL] {
+        let act = pai_msgs::MindAct {
+            actor: pai_msgs::Actor::Tasks,
+            verb: verb.into(),
+            setting: Some("accepted".into()),
+        };
+        act.check().unwrap();
+    }
+}
+
 /// "Forget everything about me" (contract 0.297): asked once, and gone with their yes from every part
 /// that keeps something of theirs. The yes and what was said to it are kept nowhere.
 #[tokio::test]
@@ -14712,5 +14751,63 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
         };
         hear(&mind, yes).await;
         assert_eq!(stage.asked().is_empty(), unheard);
+    }
+}
+
+#[tokio::test]
+async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
+    for (owner, yes, skill, interrupted, count) in [
+        (true, "yes", "movie", false, 1),
+        (true, "yes", "movie", true, 0),
+        (true, "no", "movie", false, 0),
+        (true, "yes", "another", false, 0),
+        (false, "yes", "movie", false, 0),
+    ] {
+        let calls = |name: &str, yes: bool| {
+            Turn::says(&[]).calling(tasks::REMOVE_SKILL, json!({"skill":name,"yes":yes}))
+        };
+        let mut turns = vec![
+            calls("movie", false),
+            Turn::says(&["Delete movie for good? "]),
+            calls(skill, true),
+        ];
+        if owner && skill == "movie" && !interrupted {
+            turns.push(Turn::says(&[yes]));
+        }
+        turns.push(Turn::says(&["Okay."]));
+        let handed = Handed::answering(Ok(()));
+        let stage = Stage::default().answering(acts::CHECK_OWNER, Ok(json!({"owner":owner})));
+        let senses = Arc::new(Remembers::default());
+        let mind = Mind::with_tasks(
+            Scripted::new(turns),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+            handed.clone(),
+        );
+        hear(&mind, from("7", "Remove movie.")).await;
+        assert!(handed.asks().is_empty());
+        if interrupted {
+            senses.own.lock().unwrap().push(Own {
+                ago: Duration::ZERO,
+                theirs: false,
+                by: Sayer::default(),
+                text: "Shall I dim the light?".into(),
+                cut: false,
+                as_is: false,
+                of: vec!["t-9".into()],
+                misnamed: false,
+                unheard: String::new(),
+            });
+        }
+        hear(
+            &mind,
+            Line {
+                line: "l-2".into(),
+                ..from("7", "Yes, please.")
+            },
+        )
+        .await;
+        assert_eq!(handed.asks().len(), count, "{owner}, {yes}, {skill}");
     }
 }

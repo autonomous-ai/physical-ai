@@ -421,7 +421,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "784dcb7a1fdbaddeb974752bdee15ec676ac32bcbd13e47f21f921c68ecf9291",
+            "438b51dd11f674b5522df99abbf7b4083021990b4a3f112b75f0bdb215299fc9",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
