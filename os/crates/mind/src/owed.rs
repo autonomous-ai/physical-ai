@@ -313,7 +313,9 @@ fn visit(world: &Value, person: Option<&str>) -> String {
     };
     let span = |s: u64| crate::remembered::for_how_long(s.saturating_mul(1_000_000));
     format!(
-        "\nThe person this is for has been back in view for {} after {} away. This turn includes any greeting that fits their return.",
+        "\nThe person this is for has been here for {}. Before that they were away for {}. \
+         Nobody else says hello to them. If they have just come in after a while, say it in this turn; \
+         someone who only looked away for a moment, or has been sitting here, just gets the news.",
         span(here),
         span(away)
     )
@@ -1754,10 +1756,20 @@ mod tests {
         assert!(worded(&mind, &request).await.said);
         let prompt = model.asked()[0].messages.last().unwrap().to_string();
         assert!(
-            prompt.contains("back in view for 3 s after 2 h away"),
+            prompt.contains("has been here for 3 s. Before that they were away for 2 h."),
             "{prompt}"
         );
         assert!(!prompt.contains(ANA));
+    }
+
+    #[test]
+    fn a_long_stay_and_a_glance_away_are_told_as_two_durations() {
+        let desk = json!({"people":[{"person":ANA, "here_s":10800, "away_s":10}]});
+        let words = visit(&desk, Some(ANA));
+        assert!(words.contains("has been here for 3 h. Before that they were away for 10 s."));
+        assert!(!words.contains("their return"));
+        assert!(visit(&desk, Some("p-0000000000000013")).is_empty());
+        assert!(visit(&json!({"people":[{"person":ANA,"here_s":3}]}), Some(ANA)).is_empty());
     }
 
     #[test]
