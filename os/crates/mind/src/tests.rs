@@ -13394,6 +13394,43 @@ async fn the_move_of_a_feeling_named_again_in_its_reply_is_made_once() {
     }
 }
 
+/// A feeling makes its whole gesture in a reply, but an excitement the quick one: `happy_wiggle` outlasts
+/// the words by 5 s. An act the model marks itself goes as its file draws it.
+#[tokio::test]
+async fn a_feelings_move_is_over_about_when_its_reply_is() {
+    let quick = json!({"size": 0.6, "speed": 1.6});
+    for (says, moves) in [
+        ("[feel happy] That's lovely!", vec![("delight", json!({}))]),
+        (
+            "[feel excited] You got it!",
+            vec![("delight", quick.clone())],
+        ),
+        (
+            "[feel excited] You got it! [delight] I knew it!",
+            vec![("delight", quick), ("delight", json!({}))],
+        ),
+        (
+            "[feel sad] Oh. [nod] I'm here.",
+            vec![("droop", json!({})), ("nod", json!({}))],
+        ),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &stage);
+        mind.hear_aloud(line("l-1", "Guess what")).await.unwrap();
+        let requests = stage.requests.lock().unwrap();
+        let asked = requests
+            .iter()
+            .filter(|r| r.action.kind == pai_msgs::ActionKind::Act);
+        let asked: Vec<_> = asked
+            .map(|r| (r.action.what.as_str(), json!(r.action.args)))
+            .collect();
+        assert_eq!(asked, moves, "{says}");
+    }
+}
+
 /// The lamp's own line said in two asks: the voice begins anew at the second, so it is told the
 /// feeling again.
 #[tokio::test]
@@ -13693,6 +13730,35 @@ async fn the_first_mark_of_an_act_just_called_is_that_act() {
         assert_eq!(model.asked().len(), 2);
         let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
         assert_eq!(asked, left, "{called} {taken}");
+    }
+}
+
+/// "Show me how happy you are": the call made the delight, and the feeling its words begin with makes no
+/// second one (Reviewer 6, 26 Dec). Refused, the feeling makes its own.
+#[tokio::test]
+async fn an_act_just_called_is_the_move_of_the_feeling_in_its_words() {
+    for feeling in ["happy", "excited"] {
+        for (reply, moves) in [
+            (Ok(json!({"accepted": true})), 0),
+            (Err("busy".to_owned()), 1),
+        ] {
+            let said = format!("[feel {feeling}] Like this!");
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(acts::ACT, json!({"name": "delight"})),
+                Turn::says(&[&said]),
+            ]);
+            let stage = Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            };
+            let stage = Arc::new(stage.answering(BODY_MOVE, reply));
+            let mind = bare(&model, &stage);
+            let heard = mind.hear_aloud(line("l-1", "Show me how happy you are"));
+            assert!(heard.await.unwrap().decision.said);
+            let asked = asked_of_act(&stage).into_iter();
+            let made = asked.filter(|(what, _)| what == "delight").count();
+            assert_eq!(made, moves, "{feeling}");
+        }
     }
 }
 

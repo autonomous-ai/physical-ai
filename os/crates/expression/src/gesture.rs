@@ -76,6 +76,13 @@ impl Move {
     pub(crate) const fn whole(name: &'static str) -> Self {
         Self::new(name, 1.0, 1.0)
     }
+
+    /// How `pai-act` is asked for it: only what isn't as its file draws it.
+    pub fn args(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
+        let made = [("size", self.size), ("speed", self.speed)];
+        let made = made.into_iter().filter(|(_, by)| *by != 1.0);
+        made.map(|(arg, by)| (arg.to_owned(), by.into())).collect()
+    }
 }
 
 /// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those
@@ -215,6 +222,18 @@ pub fn nearest_at_medium_there(felt: Dials, has: impl Fn(&str) -> bool) -> Vec<M
     }
     let near = nearest_there(felt, has).into_iter();
     near.map(Move::whole).collect()
+}
+
+/// What a feeling makes in a reply: its whole gesture, of the acts there are. Of an excitement that is
+/// `happy_wiggle`, which goes on for 9 s where a reply's words take four, so there it is the quick
+/// [`nearest_at_medium_there`], 3 s. The others are over in 4 to 7 s, no longer than their medium ones,
+/// and were better read whole: 48 of 58 readings, against 34 (silent films of 29 replies, 26 Dec).
+pub fn in_a_reply(felt: Dials, has: impl Fn(&str) -> bool + Copy) -> Option<Move> {
+    let whole = nearest_there(felt, has).first().copied()?;
+    match whole {
+        "happy_wiggle" => nearest_at_medium_there(felt, has).first().copied(),
+        _ => Some(Move::whole(whole)),
+    }
 }
 
 fn by_nearness(

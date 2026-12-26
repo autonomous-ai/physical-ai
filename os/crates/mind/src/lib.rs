@@ -2463,10 +2463,8 @@ impl Mind {
             let voice = mark.voice(answer.marks.acts());
             // The act this answer has just begun, named where its words speak of it: not asked
             // again, and its words are still said its way.
-            let begun = match &mark {
-                marks::Marked::Act(name) => answer.begun.iter().position(|begun| begun == name),
-                _ => None,
-            };
+            let begun = mark.act_name();
+            let begun = begun.and_then(|name| answer.begun.iter().position(|begun| begun == name));
             if let Some(begun) = begun {
                 answer.begun.remove(begun);
                 if voice.is_none() {

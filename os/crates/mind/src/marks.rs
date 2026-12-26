@@ -5,6 +5,7 @@
 //! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
 
+use pai_expression::gesture::Move;
 use pai_msgs::{
     ActFrom, ActLibrary, ActPhrase, ActRequest, ActWhen, ActionKind, FeltKind, StepAction, WordMark,
 };
@@ -37,10 +38,12 @@ const fn said_how(kind: FeltKind) -> &'static str {
 }
 
 /// What a mark asks for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Marked {
     /// An act of the library, by its name.
     Act(String),
+    /// The act a feeling makes where it is named, chosen here ([`Marked::gesture`]) and never written.
+    Shown(Move),
     Light(&'static str),
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
     Feel(String),
@@ -50,7 +53,7 @@ pub enum Marked {
 /// One gesture per word for the feeling that begins there, unless the model supplied
 /// its own. Return the feeling itself for when the line is complete. `held` is the one the lamp
 /// feels: every reply names its feeling, so one that goes on moves nothing again. With it the act that
-/// the feeling makes here, if any.
+/// the feeling makes here, if it makes it as its file draws it.
 pub fn at_word<'a>(
     marks: impl IntoIterator<Item = &'a mut Marked>,
     acts: &ActLibrary,
@@ -75,8 +78,11 @@ pub fn at_word<'a>(
         && now != *held
         && let Some(gesture) = mark.gesture(acts)
     {
-        if let Marked::Act(name) = &gesture {
-            made = Some(name.clone());
+        // Made smaller than its file draws it, it isn't the act that a later mark names.
+        if let Marked::Shown(shown) = &gesture
+            && shown.args().is_empty()
+        {
+            made = Some(shown.name.to_owned());
         }
         *mark = gesture;
     }
@@ -170,18 +176,26 @@ impl Marked {
         let Self::Feel(name) = self else { return None };
         let kind = pai_msgs::FeelAsk::named(name)??;
         let has = |name: &str| acts.acts.iter().any(|act| act.name == name);
-        let nearest = pai_expression::gesture::nearest_there(kind.dials(), has);
-        nearest.first().map(|name| Self::Act((*name).to_owned()))
+        pai_expression::gesture::in_a_reply(kind.dials(), has).map(Self::Shown)
+    }
+
+    /// The act of the library it asks for.
+    pub fn act_name(&self) -> Option<&str> {
+        match self {
+            Self::Act(name) => Some(name),
+            Self::Shown(shown) => Some(shown.name),
+            _ => None,
+        }
     }
 
     /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
     pub fn timed(&self) -> bool {
-        matches!(self, Self::Act(_) | Self::Light(_))
+        matches!(self, Self::Act(_) | Self::Shown(_) | Self::Light(_))
     }
 
     /// How the voice says the phrase it stands before, when it is an act whose file says so.
     pub fn voice(&self, acts: &ActLibrary) -> Option<String> {
-        let Self::Act(name) = self else { return None };
+        let name = self.act_name()?;
         let act = acts.acts.iter().find(|act| act.name == *name)?;
         act.voice.clone()
     }
@@ -190,7 +204,10 @@ impl Marked {
     /// has no actor outcome (0.175).
     pub fn act(&self) -> Option<crate::Act> {
         match self {
-            Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
+            Self::Act(_) | Self::Shown(_) => {
+                let name = self.act_name().map(str::to_owned);
+                Some(crate::Act::new("body", "move", name))
+            }
             Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
             Self::Feel(_) | Self::Quiet => None,
         }
@@ -201,6 +218,7 @@ impl Marked {
     pub fn request(&self, id: String, cause: &str, when: Option<ActPhrase>) -> Option<ActRequest> {
         let (kind, what) = match self {
             Self::Act(name) => (ActionKind::Act, name.as_str()),
+            Self::Shown(shown) => (ActionKind::Act, shown.name),
             Self::Light(name) => (ActionKind::Light, *name),
             // The complete line supplies the strength once its moves are known.
             Self::Feel(name) => (ActionKind::Feel, name.as_str()),
@@ -217,7 +235,10 @@ impl Marked {
                 kind,
                 what: what.to_owned(),
                 answers: None,
-                args: Default::default(),
+                args: match self {
+                    Self::Shown(shown) => shown.args(),
+                    _ => Default::default(),
+                },
             },
             when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
             withheld: None,
@@ -233,7 +254,7 @@ impl Marked {
 }
 
 /// A piece of the model's text, its marks apart.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Bit {
     Text(String),
     Mark(Marked),
@@ -467,6 +488,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Text(text) => text,
         Bit::Mark(Marked::Feel(name)) => format!("<feel {name}> "),
         Bit::Mark(Marked::Act(name)) => format!("<{name}> "),
+        Bit::Mark(Marked::Shown(shown)) => format!("<{}> ", shown.name),
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
     };
