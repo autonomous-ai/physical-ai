@@ -19,6 +19,6 @@
   {"kind": "another answer", "ask": "How much is one bitcoin right now?", "meanwhile": "Something like eighty-seven thousand dollars, I think."},
   {"kind": "no answer", "ask": "What time does the Louvre open?", "meanwhile": "It's gone so quiet in here."},
   {"kind": "no answer", "ask": "Is Long Thanh airport open yet?", "meanwhile": "I like airports. All those people going somewhere."},
-  {"kind": "cut short", "ask": "Look up how many bones a person has.", "meanwhile": "I think a grown-up has", "cut": true},
-  {"kind": "cut short", "ask": "Who won the Formula One championship this year?", "meanwhile": "That was", "cut": true}
+  {"kind": "cut short", "ask": "Look up how many bones a person has.", "meanwhile": "I think a grown-up has", "unheard": "two hundred and six bones."},
+  {"kind": "cut short", "ask": "Who won the Formula One championship this year?", "meanwhile": "That was", "unheard": "Kimi Antonelli, in a Mercedes."}
 ]

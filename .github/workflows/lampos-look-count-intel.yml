@@ -4,7 +4,7 @@ name: lampOS look-up count, programs for an Intel Mac
 # compiled on the Mac that has the relay's key. It holds no key and asks nothing of the relay.
 on:
   push:
-    branches: [look-up/count-intel-8]
+    branches: [look-up/count-intel-9]
 
 permissions:
   contents: read
@@ -28,10 +28,10 @@ jobs:
           cargo build --release --locked --target x86_64-apple-darwin --features pai-bus/sim-paths \
             -p pai-search -p pai-mind -p pai-cloud --bin pai-search --example look_count --example forwarder
           mkdir bin && cp target/x86_64-apple-darwin/release/{pai-search,examples/look_count,examples/forwarder} bin/
-          # The same count over build 4-m's mind, without the mend.
-          git checkout c2dbd01bae64119c754750444d89f51e8516ea36 -- crates/mind/src
+          # The same count over the mind the mend stands on (4-m with fourth/what-was-heard).
+          git checkout cb1020554a47d37e3af23e3c2e45236d28632095 -- crates/mind/src
           cargo build --release --locked --target x86_64-apple-darwin --features pai-bus/sim-paths -p pai-mind --example look_count
-          cp target/x86_64-apple-darwin/release/examples/look_count bin/look_count-4m
+          cp target/x86_64-apple-darwin/release/examples/look_count bin/look_count-before
           cd bin && file * && shasum -a 256 *
           tar -czf ../look-count-intel.tar.gz *
       - uses: actions/upload-artifact@v4
