@@ -7,9 +7,10 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 - **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp. Said twice a second, good for 1.5 s; a gate that is stopped says shut first.
 - **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or from a press. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none.
 - **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was.
-- **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
+- **Asleep or awake,** on `gate/muted`: by a person's mute, or by the slide, closed. Opening the slide wakes the lamp.
+- **The record of a person's mute,** on disk, so it is still there after a restart. A hand, a paired computer and the app ask for it, or for its lift, on `gate/mute`.
 
-The design also gives it `gate/mute` to answer and `voice/say` to ask; neither is in the code yet.
+The design also gives it `voice/say` to ask, which is not in the code yet.
 
 ## What it never does
 
@@ -27,7 +28,6 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
 | `stop/heard` | event | `pai-stop` |
-| `voice/mute` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 
 ## What it writes
@@ -36,8 +36,8 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-voice` |
 | `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule`, `pai-sound` |
-| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
-| `gate/senses` | kept | `pai-act`, `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-light`, `pai-mind`, `pai-npu`, `pai-skills`, `pai-thought`, `pai-voice`, `pai-world` |
+| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
+| `gate/senses` | kept | `pai-act`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-light`, `pai-mind`, `pai-npu`, `pai-skills`, `pai-thought`, `pai-voice`, `pai-world` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
 
 ## Asks
@@ -45,15 +45,15 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | It answers | Asked by |
 |---|---|
 | `gate/ask_stop` | `pai-mind` |
-| `gate/mute` | by the design, not seen in the code: `pai-control`, `pai-controls` |
+| `gate/mute` | `pai-cloud`, `pai-control`, `pai-controls`, `pai-mind` |
 
 ## Its code and tests
 
 - **Code:** `os/crates/gate`
 - **On a lamp:** `os/deploy/product/pai-gate.service`
-- **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`, `os/crates/gate/tests/who_tells_the_slide.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-gate`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 

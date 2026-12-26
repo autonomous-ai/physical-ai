@@ -1807,6 +1807,17 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 None
             }
         };
+    // On a scene, what its parts stamp on its clock is judged by it too.
+    let scene_bus = || {
+        scene
+            .as_ref()
+            .map(|scene| pai_bus::Bus::from_environment().map(|bus| scene.bus(bus)))
+            .transpose()
+    };
+    // `pai-gate` runs on a scene's clock, and `pai-mind`, so the stop, the hold,
+    // the sleep and the verdict on a line are read on it: the host's takes them for
+    // another boot's and drops them unseen.
+    let gate_bus = || scene_bus().and_then(|on| on.map_or_else(pai_bus::Bus::from_environment, Ok));
     // `--lease-socket` (#3504, phase 0): pai-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
     // suspends it is read from the last step (the care hold, a hand) and the
@@ -1836,7 +1847,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     };
     let mut lease_mute = lease_door
         .as_ref()
-        .and_then(|_| pai_bus::Bus::from_environment().ok())
+        .and_then(|_| gate_bus().ok())
         .map(pai_body::sleep_in::SleepIn::on);
     if lease_door.is_some() && lease_mute.is_none() {
         eprintln!(
@@ -1938,7 +1949,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // now and takes nothing new until woken. Only with `PAI_HEAD_TOUCH=on`;
     // looked at with the moods.
     let mut sleep = pai_body::sleep_in::enabled_from_environment()
-        .then(|| pai_bus::Bus::from_environment().ok())
+        .then(|| gate_bus().ok())
         .flatten()
         .map(pai_body::sleep_in::SleepIn::on);
     let asleep = std::cell::Cell::new(false);
@@ -2011,17 +2022,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Subscribe independently: a missing or conflicting topic must leave
     // both sockets and the other command path available.
     use pai_body::targets::Targets;
-    // On a scene, what its parts stamp on its clock is judged by it too.
-    let scene_bus = || {
-        scene
-            .as_ref()
-            .map(|scene| pai_bus::Bus::from_environment().map(|bus| scene.bus(bus)))
-            .transpose()
-    };
-    // `pai-gate` runs on a scene's clock, and `pai-mind`, so the stop, the hold
-    // and the verdict on a line are read on it: the host's takes them for
-    // another boot's and drops them unseen.
-    let gate_bus = || scene_bus().and_then(|on| on.map_or_else(pai_bus::Bus::from_environment, Ok));
     let mut mood_targets = pai_bus::Bus::from_environment()
         .and_then(|bus| Targets::moods(&bus))
         .and_then(|targets| targets.on_scene(scene_bus()?.as_ref()))

@@ -378,10 +378,6 @@ const PREVIEW_WAIT: Duration = Duration::from_millis(PREVIEW_EXPIRES_MS + 30_000
 /// The longest preview text, in characters, as the character words are.
 pub const PREVIEW_MOST: usize = 200;
 
-/// The voice's say socket, `PAI_SAY_SOCKET` unless the default: the app's
-/// mute lift alone ([`crate::lamp`]); the preview asks on the bus.
-pub const SAY_SOCKET: &str = "/run/pai-say/say.sock";
-
 /// Why a preview that couldn't begin in time failed.
 pub const PREVIEW_BUSY: &str = "the lamp is busy; try again in a moment";
 

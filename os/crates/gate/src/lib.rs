@@ -89,6 +89,10 @@ pub struct Gate {
     /// A level was read from the slide since the gate started: from then on,
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
+    /// The last level read from the slide was closed: the lamp sleeps ([`mute::Record::says`]).
+    slide_closed: bool,
+    /// The slide has been opened since [`Self::opened`] was last asked.
+    opened: bool,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
@@ -111,13 +115,14 @@ impl Gate {
         Self::default()
     }
 
-    /// A `controls/state` read at `now_us`.
     /// A `controls/state` read at `now_us`; a new press read as a stop is
     /// returned, to be asked on `act/request`.
     pub fn controls(&mut self, state: &ControlsState, now_us: u64) -> Option<GateStop> {
         let slide = slide_of(state);
-        if matches!(slide, Slide::Read { .. }) {
+        if let Slide::Read { closed } = slide {
             self.slide_seen = true;
+            self.opened |= self.slide_closed && !closed;
+            self.slide_closed = closed;
         }
         self.slide = Some((slide, now_us));
         let press = state
@@ -128,8 +133,7 @@ impl Gate {
         let first = self.touch_seen.is_none();
         let seen = self.touch_seen.replace(press.clone()).flatten();
         // A press on a lamp muted or put to sleep wakes it (the voice's): no stop.
-        let resting = self.mute != Some(Mute::Open);
-        if first || press.is_none() || press == seen || resting {
+        if first || press.is_none() || press == seen || self.resting() {
             return None;
         }
         Some(self.stopped(
@@ -180,7 +184,7 @@ impl Gate {
         let asks = fresh
             && touch.enabled
             && touch.source != TouchSource::Primary
-            && touch.intent(speaks, self.mute != Some(Mute::Open)) == Some(TouchIntent::Stop);
+            && touch.intent(speaks, self.resting()) == Some(TouchIntent::Stop);
         let stopped_by_it =
             (self.stop.as_ref()).is_some_and(|stop| stop.said() >= touch.began_us.max(1));
         (asks && !stopped_by_it).then(|| {
@@ -191,6 +195,11 @@ impl Gate {
                 now_us,
             )
         })
+    }
+
+    /// Whether the lamp is asleep or muted, by the slide or by a person: a hand wakes it then.
+    fn resting(&self) -> bool {
+        self.slide_closed || self.mute != Some(Mute::Open)
     }
 
     /// `voice/state` read at `now_us`.
@@ -252,6 +261,17 @@ impl Gate {
     /// the senses at once, before it is kept.
     pub fn muted(&mut self, mute: Mute) {
         self.mute = Some(mute);
+    }
+
+    /// Whether a person's slide is closed, by the last level read from it; `None` until the controls
+    /// have said anything.
+    pub fn slide_closed(&self) -> Option<bool> {
+        self.slide.map(|_| self.slide_closed)
+    }
+
+    /// Whether a person has opened the slide since this was last asked.
+    pub fn opened(&mut self) -> bool {
+        std::mem::take(&mut self.opened)
     }
 
     /// `gate/senses` at `now_us`: the slide's reading first, then a

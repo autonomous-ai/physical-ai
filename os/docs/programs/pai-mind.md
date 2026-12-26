@@ -106,6 +106,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `camera/glimpse` | `pai-eyes` |
 | `eyes/who` (not yet) | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
+| `gate/mute` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |

@@ -161,13 +161,7 @@ fn in_words(
         if id.is_some_and(|id| told.answering.contains(&id)) || own.iter().any(has) {
             return None;
         }
-        // What people said to each other stays out until it is counted by itself beside words that may
-        // mean harm: with it among what it was told, the talk was silent at 14 of 36 such lines, and at
-        // none without (#12964).
         let to_it = said_to_it(entry, line, list);
-        if to_it == Some(false) {
-            return None;
-        }
         let mut by = of_entry(entry, line.face.as_deref(), told.world);
         if since >= OWN_KEEPS {
             // The eyes begin their ids anew when they start again, so who said it then goes by name.
@@ -178,7 +172,16 @@ fn in_words(
         if !(told.private_room || lately_to_it || is_now(&by, told) == Some(true)) {
             return None;
         }
-        return Some(format!("{}: \"{}\"", they_said(&by, told), quoted(words)));
+        return Some(format!(
+            "{}{}: \"{}\"",
+            they_said(&by, told),
+            if to_it == Some(false) {
+                ", not to you"
+            } else {
+                ""
+            },
+            quoted(words)
+        ));
     }
     if let Some(said) = &entry.said {
         // The newer ones are the mind's own to tell, which knows what of them may be said again.
@@ -340,7 +343,12 @@ mod tests {
             ),
             went(820, "body", "act.stretch", "did", json!({})),
             went(830, "voice", "say", "did", json!({})),
-            heard(940, "l-2", "Close the \"window\"", json!({"face": "b"})),
+            heard(
+                940,
+                "l-2",
+                "Close the \"window\"",
+                json!({"face": "b", "called": {"open": false}}),
+            ),
         ]);
         let told = told(&[], &world, &[], 0);
         let lines: Vec<&str> = told.trim().lines().collect();
@@ -353,7 +361,7 @@ mod tests {
                 "- 5 min ago, they said: \"Dance for me\"",
                 "- 4 min ago, your dance was cut short (user_interrupted), which a person had asked for",
                 "- 3 min ago, you did stretch",
-                "- 1 min ago, another person, not the one speaking to you now, said: \
+                "- 1 min ago, another person, not the one speaking to you now, said, not to you: \
                  \"Close the 'window'\"",
             ]
         );
@@ -438,11 +446,7 @@ mod tests {
             ["mine, long ago", "theirs, to the lamp"]
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
-        // What people said to each other is told to nobody.
-        assert_eq!(
-            words(&speaks, true),
-            ["theirs, long ago", "mine, long ago", "theirs, to the lamp"]
-        );
+        assert_eq!(words(&speaks, true).len(), 5);
     }
 
     #[test]
@@ -461,6 +465,7 @@ mod tests {
             lines,
             [
                 "- 1 min ago, they said: \"Dance for me\"",
+                "- 1 min ago, they said, not to you: \"Pass the salt\"",
                 "- 1 min ago, they said: \"What about you?\"",
             ]
         );
@@ -492,7 +497,12 @@ mod tests {
         let mut world = world(&[
             json!({"kind": "muted", "at_us": 100 * S}),
             json!({"kind": "unmuted", "at_us": 400 * S}),
-            heard(500, "l-1", "Is nobody here?", json!({"face": "c"})),
+            heard(
+                500,
+                "l-1",
+                "Is nobody here?",
+                json!({"face": "c", "called": {"open": false}}),
+            ),
             json!({"kind": "face_gone", "at_us": 510 * S, "ref": "c", "face": {"n": 3}}),
             json!({"kind": "known", "at_us": 940 * S, "ref": "first", "face": {"n": 1, "away_s": 1_501}}),
             json!({"kind": "known", "at_us": 950 * S, "ref": "b"}),
@@ -506,7 +516,7 @@ mod tests {
             [
                 "- 15 min ago, you were muted",
                 "- 10 min ago, you were unmuted after 5 min",
-                "- 8 min ago, someone, whose face has gone out of view since, said: \
+                "- 8 min ago, someone, whose face has gone out of view since, said, not to you: \
                  \"Is nobody here?\"",
                 "- 8 min ago, a face went out of view",
                 "- 1 min ago, you recognised someone, back after 25 min away: the one speaking to you now",

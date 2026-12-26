@@ -357,6 +357,15 @@ fn is_read_again(heard: &HearingLine) -> bool {
     }
 }
 
+/// A sleep a person asked for, until the answer that says so is over.
+pub(crate) struct ToSleep {
+    /// The line it was asked in.
+    pub(crate) line: String,
+    /// The model's id of the call, and the ask's.
+    pub(crate) call: String,
+    pub(crate) ask: String,
+}
+
 /// What becomes of a line that waited, once its second reading is over.
 enum Reread {
     Answered(Line),
@@ -518,7 +527,8 @@ impl Mind {
             line,
             at_us: clock::now_us(),
         }]);
-        if start_us > self.newest_start_us() {
+        // A program's note is nobody's word: it waits for the end of what is being said.
+        if !note && start_us > self.newest_start_us() {
             self.newest.fetch_add(1, Ordering::SeqCst);
             self.turned.notify_waiters();
         }
@@ -826,6 +836,9 @@ impl Mind {
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
+                let whole = matches!(said, Said::Whole | Said::Nothing);
+                let whole = whole && newest() && !ended();
+                self.sleep_after(&answers, whole, newest).await;
             }
         );
         if care && newest() {
@@ -877,6 +890,51 @@ impl Mind {
             };
             mind.hear_aloud(note).await;
         });
+    }
+
+    /// Puts the lamp to sleep, if somebody asked for that in `line` and its answer was said `whole`. The
+    /// gate is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and
+    /// what a person asked for that waits for the voice, a timer that is due, so that is told first. A
+    /// stop meanwhile ends that one, and the lamp sleeps: they had heard its good night. With a newer
+    /// line, no longer `newest`, they talk with it again, and it stays awake; a program's note is no line
+    /// of theirs. That line is told so, as is the next one of an answer that was cut or a gate that refused.
+    async fn sleep_after(&self, line: &str, whole: bool, newest: impl Fn() -> bool) {
+        let Some(sleep) = (self.to_sleep.lock().ok())
+            .and_then(|mut asked| asked.take_if(|asked| asked.line == line))
+        else {
+            return;
+        };
+        if whole && self.asked_beside(line).await {
+            const WAITS: &str = "you have said good night, and sleep once something they asked for before has been \
+                 told. If they speak to you before that, as now, you are still awake and stay so.";
+            self.held.not_done(line, &sleep.call, "waits", Some(WAITS));
+            while newest() && self.asked_beside(line).await {
+                tokio::time::sleep(LOOK_EVERY).await;
+            }
+            if !newest() {
+                eprintln!("pai-mind: line {line}: asked to sleep, and a newer line came first");
+                return;
+            }
+        }
+        let slept = if whole {
+            let (actors, ask) = (self.actors.clone(), sleep.ask);
+            tokio::task::spawn_blocking(move || crate::acts::sleep(actors.as_ref(), &ask))
+                .await
+                .unwrap_or_else(|_| Err("failed".to_owned()))
+        } else {
+            Err(crate::rules::why::CUT.to_owned())
+        };
+        if let Err(why) = slept {
+            eprintln!("pai-mind: line {line}: asked to sleep, and still awake: {why}");
+            let awake = if whole {
+                "you said you would sleep and did not: you are still awake, and hear and see as before."
+            } else {
+                "your answer was cut before its end, so you are still awake."
+            };
+            self.held.not_done(line, &sleep.call, &why, Some(awake));
+        } else {
+            self.held.done(line, &sleep.call);
+        }
     }
 
     /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is

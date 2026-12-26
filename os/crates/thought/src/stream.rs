@@ -196,6 +196,10 @@ pub enum OwedFrom {
     TheirAnswer,
 }
 
+/// Told after what its voice will tell them: only that is the voice's. Without it a pan on fire beside a
+/// look-up was spoken of in 1 of 8, with it in 8 of 8 (core-loop-m2, 26 Dec).
+const THE_REST: &str = "Anything else you see or think of is yours to say, now as ever.\n";
+
 impl Owed {
     /// Those in `world/state`, the oldest first.
     fn of(state: &Value) -> Vec<Self> {
@@ -1893,8 +1897,14 @@ impl Stream {
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
         }
-        for owed in view.owes.iter().cloned().chain(Owed::of_the_agent(view)) {
+        let owes: Vec<Owed> = (view.owes.iter().cloned())
+            .chain(Owed::of_the_agent(view))
+            .collect();
+        for owed in &owes {
             text.push_str(&owed.told(now_us));
+        }
+        if !owes.is_empty() {
+            text.push_str(THE_REST);
         }
         text.push_str(&view.timers);
         if let Some(eyes) = self.eyes(now_us) {
