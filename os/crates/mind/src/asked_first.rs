@@ -194,7 +194,7 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
     format!(
         "(For you to know, not to answer: {ago} you asked them {whether}. A clear yes to that has it done \
          for you, and what came of it stands after their words. With nothing there, what they say now was \
-         no yes, and nothing is done yet: they may ask you about it, want it otherwise, or let it go.{more})"
+         no yes, and that isn't done yet: they may ask you about it, want it otherwise, or let it go.{more})"
     )
 }
 
@@ -205,19 +205,29 @@ pub fn ask_first(whether: &str) -> Value {
                          them shortly {whether}. Then wait.")})
 }
 
+/// What came of a skill's run (`began`), with what the person is asked now that it has begun.
+pub fn ask_them(mut began: Value, whether: &str) -> Value {
+    began["state"] = "started".into();
+    began["next"] = format!(
+        "It has begun, and only that. Tell them so, and ask them shortly {whether}. Then wait."
+    )
+    .into();
+    began
+}
+
 /// What the model is told when it calls once more what was just done with their yes.
 pub fn done_already() -> Value {
     json!({"ok": true, "now": "Done already, with their yes: once is enough."})
 }
 
-/// The same function, as the model is given it: told that it asks first.
+/// The same function, as the model is given it: told that it asks them.
 pub fn declared(mut function: Value) -> Value {
     let about = function["function"]["description"]
         .as_str()
         .unwrap_or_default();
     let about = format!(
-        "{about} Nothing is done when you call it: you are told what to ask them. Once they say yes to \
-         that, it is done for you."
+        "{about} It begins at once, and you are told what to ask them. What they say to that is then done \
+         for you."
     );
     function["function"]["description"] = about.into();
     function

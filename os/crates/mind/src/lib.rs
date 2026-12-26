@@ -2627,6 +2627,7 @@ impl Mind {
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
+        let mut ask_them = Vec::new();
         for (at, call) in calls.iter().enumerate() {
             if call.name == acts::STOP {
                 results.push(stopped.clone());
@@ -2740,27 +2741,34 @@ impl Mind {
                 results.push(told);
                 continue;
             }
-            // A skill that asks first runs with their yes alone (contract 0.320).
-            let with_yes = match call.args[acts::ASKS_FIRST].as_object() {
+            // A skill that asks them once it began: what they said goes with its next run (contract
+            // 0.320).
+            let run = match call.args[acts::ASKS_THEN].as_object() {
                 None => None,
                 Some(first) => {
                     let word = |key: &str| first[key].as_str().unwrap_or_default().to_owned();
                     let (function, whether) = (word("function"), word("whether"));
                     let asked = (function.as_str(), whether.as_str(), Whose::Anybody);
-                    let refused = match self.their_yes(call, asked, turn, answer) {
-                        Yes::Said => None,
-                        Yes::Already => Some(asked_first::done_already()),
-                        Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
-                        Yes::AskFirst => Some(asked_first::ask_first(&whether)),
+                    let said = match self.their_yes(call, asked, turn, answer) {
+                        Yes::Said => Some(true),
+                        Yes::SaidNo => Some(false),
+                        Yes::AskFirst => {
+                            ask_them.push((results.len(), whether));
+                            None
+                        }
+                        Yes::Already => {
+                            results.push(asked_first::done_already());
+                            continue;
+                        }
+                        Yes::Cut => {
+                            results.push(acts::not_taken(rules::why::CUT));
+                            continue;
+                        }
                     };
-                    if let Some(told) = refused {
-                        results.push(told);
-                        continue;
-                    }
-                    Some(acts::with_their_yes(call))
+                    Some(acts::with_their_yes(call, said))
                 }
             };
-            let call = with_yes.as_ref().unwrap_or(call);
+            let call = run.as_ref().unwrap_or(call);
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
                 let (act, result) = self.app_call(app, call).await;
                 answer.acts.extend(act);
@@ -2829,6 +2837,14 @@ impl Mind {
             return results;
         }
         self.came_to(awaited, &mut results).await;
+        for (at, whether) in ask_them {
+            // What didn't begin leaves nothing to ask.
+            if results[at]["ok"] == true {
+                results[at] = asked_first::ask_them(results[at].take(), &whether);
+            } else {
+                answer.asks_first = None;
+            }
+        }
         self.not_done(cause, calls, &results);
         for (call, result) in calls.iter().zip(&results) {
             if call.name == acts::ACT && result["ok"] == true {
@@ -2900,7 +2916,7 @@ impl Mind {
             Yes::Said => {}
             Yes::Already => return asked_first::done_already(),
             Yes::Cut => return acts::not_taken(rules::why::CUT),
-            Yes::AskFirst => return forget_me::ask_first(),
+            Yes::AskFirst | Yes::SaidNo => return forget_me::ask_first(),
         }
         let actors = self.actors.clone();
         let told =
@@ -2924,7 +2940,7 @@ impl Mind {
         turn: u64,
         answer: &mut Answer,
     ) -> Yes {
-        if let Some((asked, done)) = &mut answer.their_yes
+        if let Some((asked, yes, done)) = &mut answer.their_yes
             && asked.call.name == function
             && asked.whose == whose
         {
@@ -2936,17 +2952,19 @@ impl Mind {
             }
             *done = true;
             self.answered_first(asked);
-            return Yes::Said;
+            return if *yes { Yes::Said } else { Yes::SaidNo };
         }
         // As the model made it: a skill's own function stands in the run it became.
         let args = call.args.get("args").unwrap_or(&call.args).clone();
+        let kept = Call {
+            id: call.id.clone(),
+            name: function.to_owned(),
+            args,
+        };
         answer.asks_first = Some(asked_first::Asked {
-            call: Call {
-                id: call.id.clone(),
-                name: function.to_owned(),
-                args,
-            },
-            on_no: None,
+            // A skill that asks them once it began is told their no as well.
+            on_no: call.args.get(acts::ASKS_THEN).map(|_| kept.clone()),
+            call: kept,
             whether: whether.to_owned(),
             whose,
             line: answer.cause_id.clone(),
@@ -2977,12 +2995,16 @@ impl Mind {
         match asked_first::reply(reply).await {
             asked_first::Reply::Yes => {
                 let call = asked.call.clone();
-                answer.their_yes = Some((asked, false));
+                answer.their_yes = Some((asked, true, false));
                 Some(call)
             }
             asked_first::Reply::No => {
                 self.answered_first(&asked);
-                asked.on_no
+                let call = asked.on_no.clone();
+                if call.as_ref().is_some_and(|call| *call == asked.call) {
+                    answer.their_yes = Some((asked, false, false));
+                }
+                call
             }
             asked_first::Reply::Other => None,
         }
@@ -3568,6 +3590,8 @@ enum Publish {
 /// What came of asking somebody first ([`asked_first`]).
 enum Yes {
     Said,
+    /// They said no, to a skill that is told so too ([`acts::ASKS_THEN`]).
+    SaidNo,
     /// It was done with it in this very answer.
     Already,
     /// More was said since, or the voice let the answer go.
@@ -3613,7 +3637,8 @@ struct Answer {
     /// What they were asked before this line, which may be their yes.
     was_asked: Option<asked_first::Asked>,
     /// That, once this line is judged to be the yes, and whether it was done with it.
-    their_yes: Option<(asked_first::Asked, bool)>,
+    /// Whether that was a yes, and whether what they said has been done.
+    their_yes: Option<(asked_first::Asked, bool, bool)>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,

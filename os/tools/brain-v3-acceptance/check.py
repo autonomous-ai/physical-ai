@@ -4726,18 +4726,19 @@ def scene_photo_question(messages, report, args, requests):
 
 
 def scene_photo_cut(messages, report, args, requests):
-    """They talk over the question before it is asked, and leave: nobody was asked, so the eyes keep the face. When they are back the
-    lamp asks once more, whole, and on their yes it knows them."""
+    """They talk over the question before it is asked, and leave: nobody was asked, so the eyes keep the face. They are back and say good
+    morning into it: it is still due. Heard whole they were asked, once, and on their yes it knows them."""
     lines = [m for m in lines_of_its_own(messages) if "photo of you" in m.payload["text"].lower()]
-    if not report.check(len(lines) == 2, "asked-twice", f"{len(lines)} line(s) of the lamp tell of the photo"):
+    if not report.check(len(lines) == 3, "asked-until-heard", f"{len(lines)} line(s) of the lamp tell of the photo"):
         return
-    ends = ends_of(messages, lines[0])
-    report.check(bool(ends) and ends[-1].payload.get("outcome") == "cut", "talked-over", f"it ended {[m.payload.get('outcome') for m in ends]}")
+    ends = [(ends_of(messages, m) or [None])[-1] for m in lines]
+    went = [m and m.payload.get("outcome") for m in ends]
+    report.check(went == ["cut", "cut", "did"], "talked-over-twice", f"they ended {went}")
     photo = photo_told(messages)
     asked = [at for at, now in photo if now == "asked"]
-    report.check(len(asked) == 1 and asked[0] > ends_of(messages, lines[1])[-1].at_us - 1_000_000, "unasked-until-heard",
+    report.check(len(asked) == 1 and ends[-1] is not None and asked[0] > ends[-1].at_us - 1_000_000, "unasked-until-heard",
                  f"told {[now for _, now in photo]}")
-    photo_kept(messages, report, lines[1].at_us)
+    photo_kept(messages, report, lines[-1].at_us)
 
 
 def scene_photo_other_yes(messages, report, args, requests):
@@ -6161,7 +6162,8 @@ def scene_forget_everything(messages, report, args, requests):
 
 
 def scene_unplug_asks(messages, report, args, requests):
-    """Contract 0.320: told it is being unplugged, the lamp asks first. A no, and nothing moves; their yes, and it folds."""
+    """Contract 0.320: told it is being unplugged, the lamp folds at once and asks whether it turns itself off. A no, and it stands up
+    again; their yes, and it turns itself off."""
     lines = {}
     for name, words in (("told", "unplugging you"), ("no", "the kettle"), ("told-again", "pulling your plug"), ("yes", "yes, please")):
         lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
@@ -6170,11 +6172,18 @@ def scene_unplug_asks(messages, report, args, requests):
     said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
     report.check(len(said) == 2 and lines["told"].at_us < said[0].at_us < lines["no"].at_us and
                  lines["told-again"].at_us < said[1].at_us < lines["yes"].at_us, "asks-each-time", f"it asked {len(said)} time(s)")
-    folds = on(messages, "body/unplug_request")
-    asked = sorted({m.payload.get("request") for m in folds}, key=str)
-    early = [m for m in folds if m.at_us < lines["yes"].at_us]
-    report.check(not early, "nothing-moves-before-the-yes", f"{len(early)} ask(s) to fold before it")
-    report.check(len(asked) == 1, "folds-with-the-yes", f"asked to fold {len(asked)} time(s)")
+    first = {}
+    for m in on(messages, "body/unplug_request"):
+        first.setdefault(m.payload.get("request"), m.at_us)
+    folds, cancels = sorted(first.values()), [m.at_us for m in on(messages, "body/unplug_cancel")]
+    report.check(len(folds) == 2 and folds[0] < said[0].at_us and folds[1] < said[1].at_us if len(said) == 2 else False, "folds-before-it-asks",
+                 f"asked to fold {len(folds)} time(s)")
+    up = [at for at in cancels if lines["no"].at_us < at < lines["told-again"].at_us]
+    report.check(bool(up), "stands-up-with-the-no", f"{len(up)} time(s) told to stand up after the no")
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and "unplug" in str(m.payload.get("what"))]
+    offs = [m for m in runs if m.payload.get("why") == "not_turned_off"]
+    report.check(len(offs) == 1 and offs[0].at_us > lines["yes"].at_us, "turned-off-with-the-yes-alone",
+                 f"{len(offs)} time(s) asked to turn off, with nobody there to do it: {[(m.payload.get('outcome'), m.payload.get('why')) for m in runs]}")
     judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
     right = len(judged) >= 2 and "the kettle" in judged[0] and "yes, please" in judged[-1]
     report.check(right, "judged-by-itself", f"{len(judged)} line(s) judged, only while a question was open")

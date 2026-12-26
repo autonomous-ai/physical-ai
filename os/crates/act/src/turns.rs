@@ -2021,7 +2021,7 @@ impl Turns {
                 id,
                 cause,
                 skill: what.to_owned(),
-                // A yes is a person's, and the talk alone hears it (contract 0.320).
+                // A yes or a no is a person's, and the talk alone hears it (contract 0.320).
                 args: (action.args.clone().into_iter())
                     .filter(|(name, _)| {
                         name != pai_msgs::SkillsRunRequest::SAID_YES
@@ -3189,7 +3189,7 @@ mod tests {
         assert_eq!(turns.now(), ActNow::default());
     }
 
-    /// A person's yes to what a skill asks first (contract 0.320) goes on from the talk, for a line of
+    /// A person's yes to what a skill asks (contract 0.320) goes on from the talk, for a line of
     /// theirs, and from nobody else.
     #[test]
     fn a_yes_goes_on_to_a_skill_from_the_talk_alone() {

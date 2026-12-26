@@ -179,8 +179,8 @@ struct May {
     moment: bool,
     /// When what the run is for was asked ([`pai_skills::Run::said_us`]).
     said_us: Option<u64>,
-    /// The person's yes to what the skill asks first ([`pai_skills::Run::said_yes`]).
-    said_yes: bool,
+    /// The person's yes or no to what the skill asks ([`pai_skills::Run::said_yes`]).
+    said_yes: Option<bool>,
     /// The id of the ask it runs for ([`pai_skills::Run::asked`]): its steps' `cause`.
     run: Option<String>,
 }
@@ -2615,11 +2615,11 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
-        // The person's yes is the ask's, no argument of the skill's function.
+        // The person's yes or no is the ask's, no argument of the skill's function.
         let mut args = body["args"].clone();
         let said_yes = (args.as_object_mut())
             .and_then(|args| args.remove(SkillsRunRequest::SAID_YES))
-            .is_some_and(|yes| yes == true);
+            .and_then(|yes| yes.as_bool());
         let now_us = clock::now_us();
         // The run its own trigger offered, while its moment still holds, with the moment's
         // details: when the ask names that step (`args.on`), or none.
@@ -2711,15 +2711,6 @@ impl ImpulseSide {
         }
         // What a function's call is refused before it is a run (`tool_call`) is refused here
         // too, whichever way the skill is run.
-        if run.calls.contains(&Call::PrepareUnplug)
-            && pai_skills::unplug::off_socket().is_some()
-            && !said_yes
-        {
-            eprintln!(
-                "pai-skills: skill:{skill}: refused for skills/run: they weren't asked first"
-            );
-            return refuse(NO_YES);
-        }
         if let Some(why) = refused_before_a_run(
             engine,
             &runner.sockets_for(skill).may,
@@ -4283,7 +4274,7 @@ impl Runner {
             made: self.made.borrow().contains(skill),
             moment: false,
             said_us: None,
-            said_yes: false,
+            said_yes: None,
             run: None,
         };
         sockets
@@ -4357,7 +4348,7 @@ type RunFor = (
     Option<String>,
     bool,
     bool,
-    (Option<String>, Option<u64>, bool),
+    (Option<String>, Option<u64>, Option<bool>),
 );
 
 /// Whether the person asked for a stop after what this `skills/run` ask is for (contract 0.122):
@@ -4928,16 +4919,6 @@ fn tool_call(
         eprintln!("pai-skills: skill:{}: refused {name}: {why}", skill.name);
         return refuse(pai_skills::CAMERA_NOT_ALLOWED);
     }
-    // Turning the lamp off waits for a yes, which only `skills/run` brings (contract 0.320).
-    let folds = |skill: &&pai_skills::Skill| {
-        skill.tool.as_deref() == Some(name.as_str()) && skill.prepares_unplug()
-    };
-    if pai_skills::unplug::off_socket().is_some()
-        && engine.skills().iter().any(|skill| folds(&skill))
-    {
-        eprintln!("pai-skills: refused {name}: they weren't asked first");
-        return refuse(ASK_THEM_FIRST);
-    }
     // A run with no pose to hold, under way: refused before it is a run,
     // so nothing moves, the line is not said again, and `[again]`'s while
     // still runs from the run under way (#999: "again!" mid-dance).
@@ -5236,7 +5217,7 @@ fn tool_call(
         let made = start(
             run.skill,
             made,
-            (None, false, true, (None, None, false)),
+            (None, false, true, (None, None, None)),
             hides,
             busy,
             out,
@@ -5751,15 +5732,15 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             RunWent::not_made("not_enabled"),
         );
     }
-    // A lamp that turns off at the fold folds only once the person was asked
-    // and said yes (contract 0.320), whichever way the run came to be.
-    let off_socket = unplug::off_socket();
-    if off_socket.is_some() && !sockets.may.said_yes {
-        return (
-            "unplug preparation refused: nobody was asked whether to turn off".into(),
-            RunWent::not_made(NO_YES),
-        );
+    // Asked whether it turns itself off, they said no: it stands up again.
+    if sockets.may.said_yes == Some(false) {
+        return stand_up(sockets, bus);
     }
+    // Whoever says it has a hand on the plug: it folds at once. A lamp that
+    // turns itself off at the fold does that with their yes alone (contract
+    // 0.320), whichever way the run came to be.
+    let off_socket = unplug::off_socket();
+    let asks_them = off_socket.is_some() && sockets.may.said_yes.is_none();
     let began = clock::now_us();
     let (request, since) = match unplug::begin(bus, &sockets.may.permissions, began) {
         Ok(request) => request,
@@ -5775,6 +5756,12 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
         let (sockets, bus, request) = (sockets.clone(), bus.clone(), request.clone());
         let minutes = unplug::STAY_MIN;
         std::thread::spawn(move || {
+            // Nobody waits for the fold of a run that is over: seen to here.
+            if asks_them && let Err(why) = folded(&bus, &request, since, began) {
+                let said = say_unplug_failure(&sockets.may.skill, &sockets);
+                eprintln!("pai-skills: unplug preparation failed: {why}; {said}");
+                return;
+            }
             if let Some(outcome) =
                 stay_after(&sockets, &bus, &request, Duration::from_secs(minutes * 60))
             {
@@ -5782,15 +5769,32 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             }
         });
     }
+    if asks_them {
+        return (
+            format!("unplug: folding for {request}; they are asked whether to turn off"),
+            RunWent::default(),
+        );
+    }
+    // A product lamp turns off at the fold (#5763's P1): a running lamp, its
+    // storage still written, never says it may be unplugged. They said yes.
+    if let Some(socket) = off_socket {
+        return match folded(bus, &request, since, began) {
+            Ok(()) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
+            Err(why) => {
+                // The run that began the fold says so itself.
+                let said = match since == began {
+                    true => say_unplug_failure(skill, sockets),
+                    false => "said where it began".to_owned(),
+                };
+                (
+                    format!("unplug preparation failed: {why}; {said}"),
+                    RunWent::over(Went::Failed, "not_confirmed", None),
+                )
+            }
+        };
+    }
     let failure = loop {
         match unplug::read(bus, &request, since, clock::now_us()) {
-            // A product lamp turns off at the fold (#5763's P1): a running
-            // lamp, its storage still written, never says it may be unplugged.
-            // They said yes to that before it folded (#5774's P2).
-            Ok(Progress::Ready) if off_socket.is_some() => {
-                let socket = off_socket.unwrap_or_default();
-                return turn_off(sockets, bus, &request, since, Path::new(&socket));
-            }
             Ok(Progress::Ready) => {
                 // Recheck after the socket opens, immediately before sending.
                 // The voice must not queue a readiness claim for a later scene.
@@ -5818,6 +5822,53 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     (
         format!("unplug preparation failed: {failure}; {outcome}"),
         RunWent::over(Went::Failed, "not_confirmed", None),
+    )
+}
+
+/// Waits until the fold `request` asks for is proven, or why it isn't.
+fn folded(bus: &Bus, request: &str, since: u64, began: u64) -> Result<(), String> {
+    use pai_skills::unplug::{self, Progress};
+    loop {
+        match unplug::read(bus, request, since, clock::now_us()) {
+            Ok(Progress::Ready) => return Ok(()),
+            Ok(Progress::Failed(why)) => return Err(why),
+            Err(error) => return Err(format!("completion evidence could not be read: {error}")),
+            Ok(Progress::Waiting) => {}
+        }
+        if clock::now_us().saturating_sub(began) >= unplug::WAIT_US {
+            return Err("the body and asleep presentation were not confirmed in time".into());
+        }
+        clock::sleep(POLL);
+    }
+}
+
+/// They said no to turning off (contract 0.320): the lamp stands up again, as after a "never mind". The
+/// talk says so itself, and only a body that can't stand is told of here.
+fn stand_up(sockets: &Sockets, bus: &Bus) -> (String, RunWent) {
+    use pai_skills::unplug;
+    let now = clock::now_us();
+    let request = match unplug::may_stay(bus, now, false) {
+        Ok(request) => request,
+        Err(why) => return (why, RunWent::not_made("not_folded")),
+    };
+    if let Err(error) = unplug::cancel(bus, &request, now) {
+        return (
+            format!("the cancel was not published: {error}"),
+            RunWent::over(Went::Failed, "not_cancelled", None),
+        );
+    }
+    let (sockets, bus, cancelled) = (sockets.clone(), bus.clone(), request.clone());
+    std::thread::spawn(move || {
+        if failed_after_cancel(&bus, &cancelled) {
+            eprintln!(
+                "pai-skills: unplug: it can't stand up again: {}",
+                say_check(&sockets)
+            );
+        }
+    });
+    (
+        format!("unplug: they said no; cancel published for {request}"),
+        RunWent::default(),
     )
 }
 
@@ -6114,12 +6165,6 @@ const TURN_OFF_WAIT: Duration = Duration::from_secs(2);
 /// pai-skills, so nothing may wait here for the update to end (#5777's
 /// P2): the lamp says `updating`, stands up at once, and is asked again.
 const OFF_UPDATING: &str = "an update is being installed: try again once it is done";
-
-/// Why the lamp doesn't fold to turn off: nobody was asked, or nobody said yes.
-const NO_YES: &str = "no_yes";
-/// The same, to a model that called the function at the voice's own door.
-const ASK_THEM_FIRST: &str =
-    "Nothing was done: the lamp would turn itself off, and nobody said yes to that.";
 
 /// At a confirmed fold, with a turn-off socket: Ready read once more, then
 /// the helper asked to turn the lamp off, as the app's Turn off asks. Its
@@ -9732,7 +9777,7 @@ mod tests {
         let _ = start(
             "welcome-back".into(),
             calls(),
-            (None, false, false, (None, None, false)),
+            (None, false, false, (None, None, None)),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -10852,7 +10897,7 @@ mod tests {
                 made: false,
                 moment: false,
                 said_us: None,
-                said_yes: false,
+                said_yes: None,
                 run: None,
             },
         }
@@ -10887,7 +10932,7 @@ mod tests {
                 not_off:
                     "I couldn't turn myself off just now, so please don't unplug me yet."
                         .into(),
-                asks_first: "whether to fold up and turn yourself off now".into(),
+                asks_then: "whether to fold up and turn yourself off now".into(),
                 ask_off: None,
                 updating: "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done.".into(),
             }
@@ -12292,7 +12337,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    (None, false, false, (None, None, false)),
+                    (None, false, false, (None, None, None)),
                     false,
                     &mut HashSet::new(),
                     &mut out,
@@ -12455,7 +12500,7 @@ mod tests {
         let told = start(
             "study".into(),
             vec![task()],
-            (None, false, false, (None, None, false)),
+            (None, false, false, (None, None, None)),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -12549,7 +12594,7 @@ mod tests {
                 Some("room/activity has held for 3000 s".into()),
                 false,
                 false,
-                (None, None, false),
+                (None, None, None),
             ),
             false,
             &mut busy,
@@ -12572,7 +12617,7 @@ mod tests {
         let _ = start(
             "water".into(),
             nudge(),
-            (None, false, true, (None, None, false)),
+            (None, false, true, (None, None, None)),
             false,
             &mut busy,
             &mut out,
@@ -12585,7 +12630,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false, (None, None, false)),
+            (Some("room/air".into()), false, false, (None, None, None)),
             false,
             &mut busy,
             &mut out,
@@ -12604,7 +12649,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false, (None, None, false)),
+            (Some("room/air".into()), false, false, (None, None, None)),
             false,
             &mut busy,
             &mut out,
@@ -14154,7 +14199,7 @@ mod tests {
             let _ = start(
                 skill.into(),
                 calls,
-                (None, false, false, (Some("mind-7".into()), None, false)),
+                (None, false, false, (Some("mind-7".into()), None, None)),
                 hides,
                 &mut HashSet::new(),
                 &mut self.out,

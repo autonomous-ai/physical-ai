@@ -77,16 +77,24 @@ impl Mind {
         turn: u64,
         answer: &mut Answer,
     ) -> Option<Value> {
-        let world = self.world().await;
-        let Some((face, _)) = world.as_ref().and_then(in_view) else {
-            return Some(acts::not_taken("not_here"));
+        // The question they answered knows whose face it is of. The world is asked only for a call
+        // of the talk's own.
+        let answered = (answer.their_yes.as_ref())
+            .filter(|(asked, ..)| asked.call.name == acts::KEEP_PHOTO_FACE)
+            .map(|(asked, ..)| asked.whose.clone());
+        let whose = match answered {
+            Some(whose) => whose,
+            None => match self.world().await.as_ref().and_then(in_view) {
+                Some((face, _)) => Whose::Face(face),
+                None => return Some(acts::not_taken("not_here")),
+            },
         };
-        let asked = (acts::KEEP_PHOTO_FACE, WHETHER, Whose::Face(face));
+        let asked = (acts::KEEP_PHOTO_FACE, WHETHER, whose);
         match self.their_yes(call, asked, turn, answer) {
             Yes::Said => None,
             Yes::Already => Some(asked_first::done_already()),
             Yes::Cut => Some(acts::not_taken(crate::rules::why::CUT)),
-            Yes::AskFirst => Some(asked_first::ask_first(WHETHER)),
+            Yes::AskFirst | Yes::SaidNo => Some(asked_first::ask_first(WHETHER)),
         }
     }
 }

@@ -1,6 +1,6 @@
 ---
 name: prepare-unplug
-description: When the person says to the lamp that they are unplugging it, will unplug it, or are turning it off (such as "I'm unplugging you now", "I'm going to unplug you", "I'll unplug you", "turning you off"), call prepare_to_unplug before saying anything else; do not answer in words instead. It requests a guarded fold; the initial answer is not permission to unplug. Tell them to wait, and never claim readiness yourself. The skill reports readiness separately only after fresh body and asleep-presentation confirmation. Where you turn yourself off with it, you are told to ask first. Do not call for ordinary bedtime, a pause in conversation, or a quoted/example unplug sentence.
+description: When the person says to the lamp that they are unplugging it, will unplug it, or are turning it off (such as "I'm unplugging you now", "I'm going to unplug you", "I'll unplug you", "turning you off"), call prepare_to_unplug before saying anything else; do not answer in words instead. It requests a guarded fold; the initial answer is not permission to unplug. Tell them to wait, and never claim readiness yourself. The skill reports readiness separately only after fresh body and asleep-presentation confirmation. Where you can turn yourself off with it, you are told to ask them that. Do not call for ordinary bedtime, a pause in conversation, or a quoted/example unplug sentence.
 when: When told you're being unplugged or turned off, call it before any words. Its first answer isn't permission to unplug; never claim readiness yourself. Not for bedtime, a pause or a quoted sentence.
 ---
 
@@ -21,4 +21,4 @@ readiness speech itself, until reboot or a "never mind": the reserved
 unbroken minutes Ready (`pai_skills::unplug::STAY_MIN`). The skill says it will stay before the
 body, after its own checks, stands again. A failed or interrupted attempt does
 not resume motors. If the body cannot confirm the fold, keep power connected and have the
-operator inspect it. On a product lamp (`PAI_UNPLUG_OFF_SOCKET` set), the talk asks the person first whether to fold up and turn off. Nothing moves without their yes; with it, the confirmed fold turns the lamp off through setup's shutdown. Without that socket it prepares the arm only and never shuts the operating system down.
+operator inspect it. On a product lamp (`PAI_UNPLUG_OFF_SOCKET` set), it folds at once and the talk asks the person whether to turn off. With their yes, the confirmed fold turns the lamp off through setup's shutdown; with their no it stands up again. Without that socket it prepares the arm only and never shuts the operating system down.

@@ -367,7 +367,7 @@ pub struct SkillFunction {
     pub skill: String,
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
-    pub asks_first: Option<String>,
+    pub asks_then: Option<String>,
 }
 
 /// The installed skills' own functions, from `pai-skills`' `tools.json` (`tools`, and `skills`,
@@ -410,16 +410,16 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 Value::Object(given) => Value::Object(given.clone()),
                 _ => json!({"type": "object", "properties": {}}),
             };
-            let asks_first = catalog[ASKS_FIRST][name].as_str().map(str::to_owned);
+            let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
-            if asks_first.is_some() {
+            if asks_then.is_some() {
                 declared = crate::asked_first::declared(declared);
             }
             (!covered).then(|| SkillFunction {
                 declared,
                 skill: skill.to_owned(),
-                asks_first,
+                asks_then,
             })
         })
         .take(MOST_SKILLS)
@@ -492,8 +492,8 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     {
         Some(found) => {
             let mut args = json!({"skill": found.skill, "args": call.args});
-            if let Some(whether) = &found.asks_first {
-                args[ASKS_FIRST] = json!({"function": call.name, "whether": whether});
+            if let Some(whether) = &found.asks_then {
+                args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
             }
             Call {
                 args,
@@ -505,15 +505,16 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     }
 }
 
-/// What a skill's function asks first, in `tools.json` by the function's name and in the act it is made
+/// What a skill's function asks them once it began, in `tools.json` by the function's name and in the act it is made
 /// ([`as_run`]).
-pub const ASKS_FIRST: &str = "asks_first";
+pub const ASKS_THEN: &str = "asks_then";
 
-/// The run of a skill that asks first, once they said yes: the yes goes with it to `pai-skills`.
-pub fn with_their_yes(call: &Call) -> Call {
+/// The run of a skill that asks them ([`ASKS_THEN`]) as `pai-skills` takes it: with their yes or no to
+/// that, once they said it.
+pub fn with_their_yes(call: &Call, yes: Option<bool>) -> Call {
     let mut args = call.args["args"].clone();
-    if let Some(args) = args.as_object_mut() {
-        args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), true.into());
+    if let (Some(args), Some(yes)) = (args.as_object_mut(), yes) {
+        args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), yes.into());
     }
     Call {
         args: json!({"skill": call.args["skill"], "args": args}),

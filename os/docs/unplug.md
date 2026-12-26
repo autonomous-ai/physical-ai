@@ -120,16 +120,17 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    remain authoritative.
 7. **With `PAI_UNPLUG_OFF_SOCKET` set** (the product's pai-skills unit:
    `/run/pai-setup-change/change.sock`, root:pai 0660), the `ready`
-   line is never said, and the lamp asks before anything folds (contract
-   [0.320](contract/0.320.md)). `tools.json` says so (`asks_first`, from the
-   skill's own `asks_first`), and `pai-mind` asks whether to fold up and turn
-   off, in its own words and the person's language (`mind/src/asked_first.rs`).
-   What they say is judged by the model alone, by one question; with a yes the
-   mind sends the run itself, with `said_yes`, which `pai-act` passes on from the talk
-   for a person's line and from nobody else. Without it Skills refuses the
-   run (`no_yes`), whoever asks and by whichever door: nothing moves (#5774's
-   P2: a TV's "I'm unplugging you" or "I'm unplugging the kettle" folded the
-   arm, then asked). With it the lamp folds, and at the same three receipts,
+   line is never said. The lamp folds at once, as whoever says it has a hand
+   on the plug, and is asked for no yes to that; only turning itself off waits
+   for one (contract [0.320](contract/0.320.md)). `tools.json` says so
+   (`asks_then`, from the skill's own), and `pai-mind` asks whether to turn
+   itself off, in its own words and the person's language
+   (`mind/src/asked_first.rs`). What they say is judged by the model alone, by
+   one question; the mind then sends the next run itself, with `said_yes` true
+   or false, which `pai-act` passes on from the talk for a person's line and
+   from nobody else. With a no the lamp stands up again, as after a "never
+   mind". The first run ends as the fold begins; a fold that isn't confirmed
+   is still said (`failed`). With a yes, at the same three receipts,
    Ready read once more,
    Skills sends setup's change helper `{"shutdown":"lamp"}`, the app's Turn
    off (shutdown.md, "The ways a person asks"), and waits 2 s for its answer.
@@ -169,7 +170,8 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    (a follow-up). Anybody's yes counts, on the line right after the question.
    Tests:
    `a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes`,
-   `a_skill_that_asks_first_runs_with_their_yes_alone` (`pai-mind`),
+   `a_skill_that_asks_them_is_told_their_yes_or_no_alone` (`pai-mind`),
+   `a_lamp_told_no_stands_up_again_and_stays_on`,
    `a_yes_goes_on_to_a_skill_from_the_talk_alone` (`pai-act`),
    `a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again`,
    `a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now`,

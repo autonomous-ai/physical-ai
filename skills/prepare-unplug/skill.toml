@@ -21,14 +21,14 @@ failed = "I could not confirm a safe folded position. Please do not unplug yet."
 stay = "Okay, I'll stay."
 timeout = "I'm still plugged in, so I'm getting back up."
 check = "I can't get up by myself; I need to be checked."
-# With a turn-off socket (the product, #5763) ready is never said. The talk
-# asks the person first, in its own words, whether asks_first says; only
-# once they said yes does the lamp fold, and at the confirmed fold it turns
-# itself off, the shutdown saying the last words (contract 0.320). updating
+# With a turn-off socket (the product, #5763) ready is never said. It folds
+# at once, and the talk asks the person, in its own words, what asks_then
+# says; with their yes the confirmed fold turns it off, the shutdown saying
+# the last words, and with their no it stands up (contract 0.320). updating
 # is said when an update holds the turn-off: it stands up and asks to be told
 # again; not_off is said when it could not.
 not_off = "I couldn't turn myself off just now, so please don't unplug me yet."
-asks_first = "whether to fold up and turn yourself off now"
+asks_then = "whether to turn yourself off now"
 updating = "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done."
 
 [[do]]

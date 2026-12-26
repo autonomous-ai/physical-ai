@@ -6406,6 +6406,9 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
         "face": {"n": 1, "ids": ["f1"]}});
     let ana = json!({"track": "f2", "ids": ["f2"], "here_s": 60, "face": {"n": 2, "ids": ["f2"]}});
     let (one, two) = (json!([lan]), json!([lan, ana]));
+    // The eyes were late: for a moment the world has nothing of a photo.
+    let mut unsaid = one.clone();
+    unsaid[0].as_object_mut().unwrap().remove("photo");
     let said = |of: &str, text: &str| Own {
         ago: Duration::from_secs(3),
         theirs: false,
@@ -6432,6 +6435,7 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
             Some("no"),
             Some(false),
         ),
+        (&unsaid, &asked, Some("f1"), "Yes.", Some("yes"), Some(true)),
         // Nobody saw who said it, and one person is there.
         (&one, &asked, None, "Yes.", Some("yes"), Some(true)),
         (
@@ -14746,13 +14750,22 @@ async fn everything(
     (stage, given.collect())
 }
 
-/// "I'm unplugging you" (contract 0.320): a skill that asks first runs only once they were asked and said
-/// yes to it, whoever they are, and its yes goes with it. Without, nothing is asked of any part, whatever
-/// the model writes.
+/// "I'm unplugging you" (contract 0.320): a skill that asks them once it began begins at once, and what
+/// they say to that, whoever they are, goes with its next run: a yes or a no. The model's own word never
+/// does, whatever it writes.
 #[tokio::test]
-async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
+async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
     const FOLD: &str = "prepare_to_unplug";
-    let ran = |args: Value| vec![(SKILLS_RUN.name, args)];
+    let ran = |args: &[Value]| -> Vec<_> {
+        args.iter()
+            .map(|args| (SKILLS_RUN.name, args.clone()))
+            .collect()
+    };
+    let (began, yes, no) = (
+        json!({}),
+        json!({"said_yes": true}),
+        json!({"said_yes": false}),
+    );
     let call = |args| Turn::says(&[]).calling(FOLD, args);
     let first = || call(json!({}));
     let question = || Turn::says(&["Shall I fold up and turn off? "]);
@@ -14770,7 +14783,7 @@ async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
                 first(),
                 Turn::says(&["Wait."]),
             ],
-            ran(json!({"said_yes": true})),
+            ran(&[began.clone(), yes.clone()]),
         ),
         (
             "a yes some lines later",
@@ -14784,7 +14797,7 @@ async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
                 Turn::says(&["yes"]),
                 Turn::says(&["Wait."]),
             ],
-            ran(json!({"said_yes": true})),
+            ran(&[began.clone(), yes.clone()]),
         ),
         (
             "no",
@@ -14792,10 +14805,11 @@ async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
             vec![
                 first(),
                 question(),
-                Turn::says(&["Okay, I stay."]),
+                Turn::says(&["Okay."]),
                 Turn::says(&["no"]),
+                Turn::says(&["I'm getting up."]),
             ],
-            vec![],
+            ran(&[began.clone(), no]),
         ),
         (
             "a doubt the talk took for a yes",
@@ -14807,13 +14821,13 @@ async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
                 Turn::says(&["other"]),
                 question(),
             ],
-            vec![],
+            ran(&[began.clone(), began.clone()]),
         ),
         (
             "a yes nobody was asked for",
             vec![ask],
-            vec![call(json!({"yes": true, "said_yes": true})), question()],
-            vec![],
+            vec![call(json!({"said_yes": true})), question()],
+            ran(std::slice::from_ref(&began)),
         ),
         (
             "the same by the skill's name",
@@ -14825,27 +14839,29 @@ async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
                 ),
                 question(),
             ],
-            // `pai-skills` refuses it.
-            ran(json!({})),
+            ran(std::slice::from_ref(&began)),
         ),
     ];
     let skills = json!({
         "tools": [{"name": FOLD, "description": "When told you're being unplugged."}],
         "skills": {FOLD: "prepare-unplug"},
-        "asks_first": {FOLD: "whether to turn yourself off"},
+        "asks_then": {FOLD: "whether to turn yourself off"},
     });
     let fold = &acts::skill_functions(&skills, &[])[0].declared["function"];
     assert!(
         fold["description"]
             .as_str()
             .unwrap()
-            .contains("Once they say yes")
+            .contains("begins at once")
     );
     for (what, lines, turns, runs) in cases {
         let stage = Stage {
             skills: skills.clone(),
             ..Stage::default()
         };
+        let stage = stage
+            .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+            .ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
         let (mind, model, _, stage) = remembering(turns, stage);
         for (n, (face, words)) in lines.iter().enumerate() {
             let said = Line {
@@ -14861,7 +14877,11 @@ async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
         assert_eq!(did, runs, "{what}");
         let given = |at: usize| json!(model.asked()[at].messages).to_string();
         if what != "the same by the skill's name" {
-            assert!(given(1).contains("ask_them_first"), "{what}: {}", given(1));
+            assert!(
+                given(1).contains("ask them shortly"),
+                "{what}: {}",
+                given(1)
+            );
             assert!(given(1).contains("whether to turn yourself off"));
         }
         if what == "their yes" {
@@ -14883,6 +14903,30 @@ async fn a_skill_that_asks_first_runs_with_their_yes_alone() {
             assert!(given(5).contains("Done already"), "{}", given(5));
         }
     }
+}
+
+/// What a skill refused to begin leaves nothing to ask: a yes after it is to nothing.
+#[tokio::test]
+async fn a_skill_that_didnt_begin_asks_them_nothing() {
+    let skills = json!({
+        "tools": [{"name": "prepare_to_unplug", "description": "When told you're being unplugged."}],
+        "skills": {"prepare_to_unplug": "prepare-unplug"},
+        "asks_then": {"prepare_to_unplug": "whether to turn yourself off"},
+    });
+    let stage = Stage {
+        skills,
+        ..Stage::default()
+    };
+    let refused = json!({"accepted": false, "why": "not_enabled"});
+    let turns = vec![
+        Turn::says(&[]).calling("prepare_to_unplug", json!({})),
+        Turn::says(&["I can't fold up just now."]),
+    ];
+    let (mind, model, _, _) = remembering(turns, stage.answering(SKILLS_RUN, Ok(refused)));
+    hear(&mind, from("7", "I'm unplugging you.")).await;
+    let told = json!(model.asked()[1].messages).to_string();
+    assert!(!told.contains("ask them shortly"), "{told}");
+    assert!(mind.asked_first.lock().unwrap().is_none());
 }
 
 /// What was set up is changed by its helper alone: one line to it, and gone only once it says so.
