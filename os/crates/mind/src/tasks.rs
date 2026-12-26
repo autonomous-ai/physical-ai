@@ -68,7 +68,7 @@ pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
             "they have just answered its question. Your agent has it and goes on with it, and you are \
              told when it is over"
         }
-        Reply::TooSoon | Reply::Other => return None,
+        Reply::Later | Reply::Conditional | Reply::TooSoon | Reply::Other => return None,
     })
 }
 /// What the talk is told of a yes given before they had heard all of the agent's `question`, and which

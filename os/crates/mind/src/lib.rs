@@ -3596,6 +3596,12 @@ impl Mind {
                 }
                 on_no.map(Came::Call)
             }
+            // Put the proposal down. A later yes to something else cannot
+            // grant it, and the owner can be asked afresh another time.
+            (For::Call { .. }, Reply::Later | Reply::Conditional) => {
+                self.answered_first(&asked);
+                None
+            }
             (For::Call { .. }, _) => None,
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.

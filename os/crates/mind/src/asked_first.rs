@@ -223,11 +223,15 @@ pub enum Reply {
     /// A yes from before they were told all it is to: nothing is done with it, and they are asked again.
     TooSoon,
     No,
+    /// They put the question off.
+    Later,
+    /// They would agree only on their own terms.
+    Conditional,
     /// They want it otherwise.
     Change,
     /// It wasn't one for a yes or a no, and they answered it.
     Answer,
-    /// None of these, a yes for later, or nobody could say: nothing is done, and it stays open.
+    /// None of these or nobody could say: nothing is done, and it stays open.
     Other,
 }
 
@@ -266,6 +270,8 @@ pub async fn reply(pieces: mpsc::Receiver<Piece>) -> Reply {
         Ok(word) => match word.to_ascii_lowercase().as_str() {
             "yes" => Reply::Yes,
             "no" => Reply::No,
+            "later" => Reply::Later,
+            "conditional" => Reply::Conditional,
             "change" => Reply::Change,
             "answer" => Reply::Answer,
             _ => Reply::Other,
@@ -970,7 +976,8 @@ mod tests {
             (vec!["No", "."], Reply::No),
             (vec!["Change"], Reply::Change),
             (vec!["answer"], Reply::Answer),
-            (vec!["later"], Reply::Other),
+            (vec!["later"], Reply::Later),
+            (vec!["Conditional", "."], Reply::Conditional),
             (vec!["other"], Reply::Other),
             (vec![], Reply::Other),
         ] {

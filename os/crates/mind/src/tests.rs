@@ -19975,6 +19975,40 @@ async fn a_yes_to_a_skill_that_waited_starts_nothing() {
     }
 }
 
+/// Only an outright refusal may persist as a no. A pause or a condition
+/// also closes the old question before an unrelated yes can reach it.
+#[tokio::test]
+async fn a_skill_put_off_or_given_a_condition_gets_neither_a_grant_nor_a_refusal() {
+    let files = "ab".repeat(32);
+    let needs = json!({"stands": "waiting", "sha256": files, "may": ["uses the camera"]});
+    for (words, verdict) in [
+        ("Not now.", "later"),
+        ("Yes, if nobody else is here.", "conditional"),
+    ] {
+        let turns = vec![
+            Turn::says(&["Okay."]),
+            Turn::says(&[verdict]),
+            Turn::says(&["Okay."]),
+        ];
+        let stage = Stage::default()
+            .answering(acts::SKILL_YES, Ok(needs.clone()))
+            .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})));
+        let (mind, _, _, stage) = remembering(turns, stage);
+        let of = serde_json::from_value(needs.clone()).unwrap();
+        let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
+        asked.question = "The skill photo-booth uses the camera. May it?".into();
+        mind.asked_first.lock().unwrap().push(asked);
+        mind.skill_files("photo-booth", Some(files.clone()));
+        hear(&mind, from("7", words)).await;
+        assert!(mind.asked_first.lock().unwrap().is_empty(), "{words}");
+        hear(&mind, from("8", "Yes.")).await;
+        for (service, _, body) in stage.asked() {
+            assert_ne!(service, SKILLS_RUN.name, "{words}");
+            assert_ne!(body["op"], "said", "{words}");
+        }
+    }
+}
+
 /// "I'm unplugging you" (contract 0.320): a skill that asks them once it began begins at once, and what
 /// they say to that, whoever they are, goes with its next run: a yes or a no. The model's own word never
 /// does, whatever it writes.
