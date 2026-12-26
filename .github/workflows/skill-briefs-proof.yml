@@ -31,3 +31,6 @@ jobs:
       - name: Run all three suites
         if: success() || failure()
         run: cargo test --locked -p pai-thought -p pai-skills -p pai-msgs --no-fail-fast -- --test-threads=3
+      - name: Product skills release digest
+        if: success() || failure()
+        run: cargo test --locked -p pai-update --test stable_writes the_published_units_and_installed_skills_keep_their_shipped_bytes -- --exact
