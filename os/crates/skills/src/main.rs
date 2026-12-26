@@ -633,7 +633,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             };
             let Some(asker) = asker else {
                 eprintln!(
-                    "pai-skills: asked: refused a peer that is not pai-cloud, the voice, pai-control or the developer kit"
+                    "pai-skills: asked: refused an unknown peer"
                 );
                 println!(
                     "{}",

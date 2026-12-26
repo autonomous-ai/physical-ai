@@ -76,7 +76,8 @@
 //!   `too_long`, `busy`, `not_held_off`, `no_namespace`, `run_failed` or
 //!   `no_answer`.
 //! - **The socket** ([`MakeHandOvers`]): `serve` binds
-//!   [`MAKE_SOCKET`] for pai-voice alone, as root, one make at a time,
+//!   [`MAKE_SOCKET`] serves talk and app page requests (0.298) and the
+//!   legacy protocol only for pai-voice as root. One make at a time,
 //!   sweeping old make folders first ([`sweep`]). It is not bound only
 //!   when the hand-over is on: that switch, `PAI_MAKE_SKILL_AGENT`, is
 //!   pai-voice's alone (set in its unit, which the unit census keeps), so
@@ -1887,7 +1888,7 @@ mod pages;
 impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
-    /// folder, pai-voice alone as caller.
+    /// folder. Only pai-voice can access the legacy operations.
     pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
         let held = held(pai_env::var(NET_SWITCH).ok().as_deref());
         eprintln!(

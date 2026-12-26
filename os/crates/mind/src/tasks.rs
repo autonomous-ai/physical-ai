@@ -272,6 +272,8 @@ pub fn short_code(code: &str) -> String {
 
 /// The longest `pai-act` takes for one ask about work: a copy of its `tasks::TASK_LIMIT`.
 const TASK_LIMIT: Duration = Duration::from_millis(3_500);
+/// The existing agent deadline plus both socket round trips.
+const PAGE_LIMIT: Duration = Duration::from_secs(610);
 
 /// Long work asked of `pai-act` (`act/ask`), which asks pai-tasks. The ask's id is the act's, so
 /// `robot/outcome` names it. A skill is asked of pai-tasks itself (`tasks/request`).
@@ -374,7 +376,7 @@ impl Tasks for ActTasks {
             let mut stream = UnixStream::connect(socket)?;
             stream.set_write_timeout(Some(TASK_LIMIT))?;
             // The agent's own maximum work time plus the helper round trip.
-            stream.set_read_timeout(Some(Duration::from_secs(610)))?;
+            stream.set_read_timeout(Some(PAGE_LIMIT))?;
             writeln!(stream, "{request}")?;
             let mut reply = String::new();
             BufReader::new(stream.take(8192)).read_line(&mut reply)?;
