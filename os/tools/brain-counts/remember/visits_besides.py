@@ -8,7 +8,7 @@ def recall(args):
     if os.environ.get("KEPT") == "1" and not found: found = ["Kept on Friday, 25 December: they asked you to keep the blue gate in mind."]
     out = {"ok": True, "found": found} if found else {"ok": False, "why": "nothing_found"}
     left = 4 - (1 if n else 0)
-    if os.environ.get("BESIDES") == "1" and left > 0: out["besides"] = f"Exchanges of those days that these words didn't find: {left}. The days without words give them."
+    if os.environ.get("BESIDES") == "1" and left > 0: out["besides"] = f"Exchanges of those days that aren't told here: {left}. Ask for the days without words to see what else was said."
     return out
 v.recall = recall
 v.main()
