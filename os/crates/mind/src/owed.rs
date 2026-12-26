@@ -300,7 +300,7 @@ impl Of {
 
 /// An absence of this listener, not the time the desk stood empty. Keep
 /// both ages. How to receive them after a glance or a day is the model's.
-fn visit(world: &Value, person: Option<&str>) -> String {
+fn visit(world: &Value, person: Option<&str>, own: &[crate::Own]) -> String {
     let Some(people) = world["people"].as_array() else {
         return String::new();
     };
@@ -315,13 +315,31 @@ fn visit(world: &Value, person: Option<&str>) -> String {
         return String::new();
     };
     let span = |s: u64| crate::remembered::for_how_long(s.saturating_mul(1_000_000));
-    format!(
-        "\nThe person this is for has been here for {}. Before that they were away for {}. \
-         Nobody else says hello to them. If they have just come in after a while, say it in this turn; \
-         someone who only looked away for a moment, or has been sitting here, just gets the news.",
+    let mut note = format!(
+        "\nThe person this is for has been here for {}. Before that they were away for {}. ",
         span(here),
         span(away)
-    )
+    );
+    // Only the heard part, from this stay. In company we don't know
+    // which person the last words were addressed to.
+    if let Some(last) = own
+        .iter()
+        .filter(|line| line.lamps() && !line.text.trim().is_empty() && line.ago.as_secs() <= here)
+        .min_by_key(|line| line.ago)
+    {
+        let to = if people.len() == 1 && !world["here"]["heard_us"].is_u64() {
+            " to them"
+        } else {
+            ""
+        };
+        note.push_str(&format!(
+            "The last thing you said{to}, {}: \"{}\" ",
+            crate::ago(last.ago),
+            crate::lately::quoted(&last.text)
+        ));
+    }
+    note.push_str("Is a hello due between the two of you now, as between people who know each other? Then it goes into this turn, and if not, they just get the news.");
+    note
 }
 
 impl Owed {
@@ -573,17 +591,14 @@ pub(crate) fn end_of(world: &Value, begins: &str, ask: &str) -> Option<RobotOutc
 }
 
 impl Mind {
-    /// How to word the talk `id`, if it is the one that is due.
-    pub(crate) async fn owed_wording(&self, id: &str) -> Option<Wording> {
-        if !self
-            .owed
+    pub(crate) fn tells_owed(&self, id: &str) -> bool {
+        self.owed
             .lock()
-            .ok()?
-            .iter()
-            .any(|one| one.request.id == id)
-        {
-            return None;
-        }
+            .is_ok_and(|all| all.iter().any(|one| one.request.id == id))
+    }
+
+    /// How to word the talk `id`, if it is the one that is due.
+    pub(crate) async fn owed_wording(&self, id: &str, own: &[crate::Own]) -> Option<Wording> {
         let senses = self.senses.clone();
         let (away, world, private, call) = tokio::task::spawn_blocking(move || {
             (
@@ -633,11 +648,19 @@ impl Mind {
         let visit = visit(
             &world,
             recipient.or_else(|| primary.item["person"].as_str()),
+            own,
         );
         let owed = &mut all[index];
         owed.theirs = false;
         owed.begun_us = clock::now_us();
-        if owed.companions != companions {
+        // If another turn got through before the retry, an unheard
+        // welcome may already have been said by that turn.
+        let since = Duration::from_micros(owed.begun_us.saturating_sub(owed.sent_us));
+        let spoke = !visit.is_empty()
+            && own
+                .iter()
+                .any(|line| line.lamps() && !line.text.trim().is_empty() && line.ago < since);
+        if owed.companions != companions || spoke {
             owed.written = None;
         }
         owed.companions = companions;
@@ -1176,6 +1199,7 @@ mod tests {
         world: Mutex<Value>,
         private: AtomicBool,
         named_reminders: AtomicBool,
+        recent: Mutex<Vec<crate::Own>>,
         shut: AtomicBool,
         /// The voice's service can't be reached.
         away: AtomicBool,
@@ -1203,6 +1227,9 @@ mod tests {
     impl Senses for Eyes {
         fn private_room(&self) -> bool {
             self.0.private.load(Ordering::SeqCst)
+        }
+        fn own_lines(&self) -> Vec<crate::Own> {
+            self.0.recent.lock().unwrap().clone()
         }
         fn world(&self) -> Option<Value> {
             Some(self.0.world.lock().unwrap().clone())
@@ -1851,7 +1878,7 @@ mod tests {
         let visitor = json!({"people":[{"person":"p-0000000000000013","here_s":3,"away_s":1}]});
         *room.world.lock().unwrap() = visitor.clone();
         assert!(matches!(
-            mind.owed_wording(&request.id).await,
+            mind.owed_wording(&request.id, &[]).await,
             Some(Wording::Absent)
         ));
         assert!(mind.owed_note("l-1", To::Room).is_none());
@@ -1870,11 +1897,109 @@ mod tests {
     #[test]
     fn a_long_stay_and_a_glance_away_are_told_as_two_durations() {
         let desk = json!({"people":[{"person":ANA, "here_s":10800, "away_s":10}]});
-        let words = visit(&desk, Some(ANA));
+        let words = visit(&desk, Some(ANA), &[]);
         assert!(words.contains("has been here for 3 h. Before that they were away for 10 s."));
         assert!(!words.contains("their return"));
-        assert!(visit(&desk, Some("p-0000000000000013")).is_empty());
-        assert!(visit(&json!({"people":[{"person":ANA,"here_s":3}]}), Some(ANA)).is_empty());
+        assert!(visit(&desk, Some("p-0000000000000013"), &[]).is_empty());
+        assert!(
+            visit(
+                &json!({"people":[{"person":ANA,"here_s":3}]}),
+                Some(ANA),
+                &[]
+            )
+            .is_empty()
+        );
+    }
+
+    fn heard(words: &str, seconds: u64) -> crate::Own {
+        crate::Own {
+            ago: Duration::from_secs(seconds),
+            theirs: false,
+            by: crate::Sayer::default(),
+            text: words.into(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            misnamed: false,
+            unheard: String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reminder_knows_the_last_words_heard_in_this_visit() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        *room.world.lock().unwrap() = json!({"people":[{"person":ANA,"here_s":60,"away_s":7200}]});
+        *room.recent.lock().unwrap() = vec![
+            crate::Own {
+                theirs: true,
+                ..heard("Their question", 1)
+            },
+            crate::Own {
+                as_is: true,
+                ..heard("An action failed", 2)
+            },
+            crate::Own {
+                unheard: "Something else".into(),
+                cut: true,
+                ..heard("", 3)
+            },
+            crate::Own {
+                unheard: "Next sentence".into(),
+                cut: true,
+                ..heard("Hello, welcome back!", 4)
+            },
+            heard("Before that", 6),
+        ];
+        mind.due(&one(1));
+        let request = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &request).await.said);
+        let prompt = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            prompt.contains("The last thing you said to them, 4 s ago"),
+            "{prompt}"
+        );
+        assert!(prompt.contains("Hello, welcome back!"));
+        assert!(!prompt.contains("Nobody else says hello") && !prompt.contains("Next sentence"));
+    }
+
+    #[test]
+    fn an_earlier_visit_is_not_this_one_and_company_leaves_the_listener_open() {
+        let mut desk = json!({"people":[{"person":ANA,"here_s":10,"away_s":300}]});
+        let words = visit(&desk, Some(ANA), &[heard("Before", 25)]);
+        assert!(!words.contains("last thing") && words.contains("Is a hello due"));
+        desk["people"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"person":BO}));
+        let words = visit(&desk, Some(ANA), &[heard("Good morning", 4)]);
+        assert!(words.contains("The last thing you said, 4 s ago"));
+        assert!(!words.contains("said to them"));
+    }
+
+    #[tokio::test]
+    async fn an_unheard_welcome_is_reconsidered_if_the_lamp_spoke_in_between() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Welcome back. Time to call Ana."]),
+            Turn::says(&["Time to call Ana."]),
+        ]);
+        *room.world.lock().unwrap() = json!({"people":[{"person":ANA,"here_s":60,"away_s":7200}]});
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+        mind.due(&one(1));
+        let again = room.asked.lock().unwrap().last().unwrap().clone();
+        *room.recent.lock().unwrap() = vec![heard("Welcome home!", 0)];
+        assert!(worded(&mind, &again).await.said);
+        assert_eq!(model.asked().len(), 2);
+        assert!(
+            model.asked()[1]
+                .messages
+                .last()
+                .unwrap()
+                .to_string()
+                .contains("Welcome home!")
+        );
     }
 
     #[test]

@@ -279,7 +279,8 @@ identify can still hear it, including a person who spoke from beside the lamp an
 Outside a private room, when nobody knows who asked, it says only that work is done, failed or waiting. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 
 **[Coming back to news.](contract/0.310.md)** The talker tells the model how long the listener was away and how long they have been back, when
-`world/state` knows both. The model decides what greeting fits. The [thinking](thought.md) knows that this turn includes
+`world/state` knows both. It includes the last words heard from the lamp in this stay, so the model can judge
+whether they have already exchanged greetings. The [thinking](thought.md) knows that this turn includes
 the greeting. Work for that listener and timers already waiting can go in the same reply. Each keeps its own receipt.
 For each additional item the mind checks what the person actually heard, including when they cut the lamp short.
 

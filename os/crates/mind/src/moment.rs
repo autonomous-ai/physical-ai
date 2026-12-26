@@ -656,7 +656,15 @@ impl Mind {
             Some((found, care, again)) => (Some(found), care, again),
             None => (None, false, None),
         };
-        let owed = self.owed_wording(&talk.id).await.or(found);
+        // The reminder and the general history must agree about the
+        // last words they heard. Read those lines just once.
+        let (owed, recent) = if self.tells_owed(&talk.id) {
+            let recent = self.last_lines(&[]).await;
+            let owed = self.owed_wording(&talk.id, &recent).await;
+            (Some(owed.unwrap_or(Owed::Absent)), Some(recent))
+        } else {
+            (found, None)
+        };
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -767,7 +775,12 @@ impl Mind {
         let own_words = talk.answers.is_none() && !due;
         let (time, own, (remembered, recalled), learned, had) = tokio::join!(
             self.time(),
-            self.last_lines(&answering),
+            async {
+                match recent {
+                    Some(lines) => lines,
+                    None => self.last_lines(&answering).await,
+                }
+            },
             self.remembered_and(person.clone(), self.recall(&id, &talk.what, person)),
             self.learned(),
             had
