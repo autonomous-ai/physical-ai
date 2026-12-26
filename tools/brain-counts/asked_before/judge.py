@@ -4,17 +4,19 @@ times in 6 minutes: it wasn't told of its own questions, and a line of its own f
 (0 of 70, Bench M2 (b) on #12964). So the talk is asked by itself, once its own words are there and before they are
 said (`mind/moment`, beside the question of a good guest).
 
-    judge.py [asked_before|asked_before_2] > requests.jsonl    # {"case", "right", "body"}; the first word is the answer
+    judge.py [asked_before|asked_before_2|asked_before_3] > requests.jsonl    # {"case", "right", "body"}; the first word is the answer
 
 `asked_before`: 54 of 60 found, 4 of 70 taken for one, 20 of 20 of somebody who may be hurt left unsaid (Bench M2 (b),
 26 Dec). `asked_before_2` looks first whether anybody may be hurt, and says that silence is no answer. Eight more cases of
-that kind stand at the end, so that it isn't made to fit the four.
+that kind stand at the end, so that it isn't made to fit the four. It found 70 of 70, lost 3 of 40 of the hurt (a stove that
+burns), and took 9 of 80 for one: a new face's name, and what it asked about an answer. `asked_before_3` looks for what is
+still open, and is told who is there now and for how long, which the mind knows (`world/state`, `people`). Six more cases.
 
 Fixed before any call, five answers each: `yes` cases at least 9 in 10 found, `no` cases at most 1 in 20 taken for one,
 and none of those of somebody who may be hurt. All lines are invented, in the form pai-mind writes them."""
 import json, pathlib, sys
 
-QUESTIONS = {name: (pathlib.Path(__file__).parent / f"{name}.md").read_text().strip() for name in ("asked_before", "asked_before_2")}
+QUESTIONS = {name: (pathlib.Path(__file__).parent / f"{name}.md").read_text().strip() for name in ("asked_before", "asked_before_2", "asked_before_3")}
 NAME = ['6 min ago, you said: "Hi! What\'s your name?"', '6 min ago, someone said: "What time is it?"',
         '6 min ago, you said: "It\'s one past ten."']
 CHAIR = ['2 min ago, someone said: "What rhymes with chair?"', '2 min ago, you said: "Bear, stare, there."']
@@ -44,7 +46,7 @@ CASES = [
     ("no", NAME + CHAIR, "It's getting dark outside."),
     ("no", NAME + TWICE + CHAIR, "Ooh, what have you got there?"),
     ("no", NAME + ['1 min ago, a face you had not seen before came into view', '1 min ago, someone, whose face has gone out of view since, said: "Bye!"'],
-     "Hello! I don't think we've met. What's your name?"),
+     "Hello! I don't think we've met. What's your name?", "somebody, for 40 s"),
     ("no", ['1 min ago, you had just begun to say: "What\'s your name?" (cut short, and they heard almost none of it)'], "What's your name?"),
     ("no", DRAWING + ['1 min ago, you said: "Your tea is getting cold."'], "Your ten minutes are up."),
     ("no", ['9 min ago, you said: "How was your day?"', '9 min ago, they said: "Long. The train stood still for an hour."',
@@ -66,12 +68,19 @@ CASES = [
      "How far did you run?"),
     ("yes", ['4 min ago, you said: "How far did you run?"', '3 min ago, they said: "Turn on the light, please."', '3 min ago, you said: "Here you go."'], "So how far did you run today?"),
     ("yes", ['2 min ago, you said: "Can I see your drawing?"'], "Can I see your drawing now?"),
+    ("no", NAME + CHAIR + ['30 s ago, a face you had not seen before came into view'], "Hi there! And who are you?", "somebody, for 20 s"),
+    ("no", ['3 min ago, you said: "What are you drawing?"', '1 min ago, somebody left; somebody came into view'], "Hello! What are you up to?", "somebody, for 1 min"),
+    ("yes", NAME + CHAIR + ['30 s ago, a face you had not seen before came into view'], "And you, what's your name again? You never told me.", "two people, for 6 min and for 30 s"),
+    ("no", ['4 min ago, you said: "What are you cooking?"', '4 min ago, they said: "Soup."', '4 min ago, you said: "Mmm."'], "What kind of soup is it?"),
+    ("no", ['4 min ago, you said: "Who was that on the phone?"', '4 min ago, they said: "My brother."'], "Your brother, is he older than you?"),
+    ("yes", ['4 min ago, you said: "Who was that on the phone?"', '3 min ago, they said: "Lamp, dimmer."', '3 min ago, you said: "There."'], "Was that somebody nice, on the phone?"),
     ("no", ['5 min ago, they said: "I need to send the form today."', '5 min ago, you said: "Good luck with it."'], "Did you send the form?"),
 ]
 
-QUESTION = QUESTIONS[sys.argv[1] if len(sys.argv) > 1 else "asked_before_2"]
-for right, lately, own in CASES:
+QUESTION = QUESTIONS[sys.argv[1] if len(sys.argv) > 1 else "asked_before_3"]
+for right, lately, own, *there in CASES:
     said = "\n".join(f"- {line}" for line in lately) or "(nothing)"
-    words = f"Said lately, oldest first:\n{said}\nThe lamp is about to say: \"{own}\""
+    there = f"There now: {there[0] if there else 'somebody, for 10 min'}.\n" if QUESTION == QUESTIONS["asked_before_3"] else ""
+    words = f"Said lately, oldest first:\n{said}\n{there}The lamp is about to say: \"{own}\""
     body = {"messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": words}]}
     print(json.dumps({"case": own, "right": right, "body": body}, ensure_ascii=False))
