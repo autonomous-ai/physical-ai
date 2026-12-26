@@ -40,6 +40,7 @@ one picture for one ask, is.
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
+| `update/status` | – | – |
 | `voice/activity` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 
