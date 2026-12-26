@@ -42,8 +42,10 @@ The full instruction stays in the private store.
 A weekday repeat uses Monday through Friday in the time zone where it was set.
 A repeat set in conversation that fell due while the lamp was off comes up once on return and advances to the next future time after acknowledgement.
 The list shows the skill by name. Cancellation removes a future run and forgetting the person removes their schedules.
-The store writes schema 3 while it contains a skill or a weekday repeat. Older builds set that store aside on downgrade.
-With ordinary timers and reminders alone the store still uses schema 1 or 2.
+The store is written as schema 1 or 2, whatever it holds. An older build that a lamp goes back to doesn't know a skill's
+or a page's time, nor a repeat from Monday to Friday or on a list of days. It keeps each of those as it is, unsounded,
+and sounds the ordinary timers and reminders; with the next update the kept ones are there again
+(`the_build_before_sounds_the_ordinary_alarms_and_keeps_the_new_kinds`).
 
 ### A time that belongs to a skill
 
@@ -74,9 +76,7 @@ It keeps the latest missed delivery for that skill. The talker reads its name an
 waits until somebody is there and says what was missed. Acknowledging that news leaves later runs alone.
 A start that had already been offered before shutdown keeps its existing delivery for recovery.
 
-An installed skill’s own time needs schema 4. A list of days needs schema 5. The lamp
-uses the oldest schema that fits. A build too old to read the schema sets the whole
-store aside, including ordinary reminders. Reading older stores still works.
+Builds of 24 to 26 December wrote schema 3, 4 and 5 for these. They are still read, and written back as 1 or 2.
 
 ## Who asks, and how
 
@@ -551,9 +551,9 @@ save, so the build that wrote it finds it again. It counts toward the 128-item
 bound, and health warns ("Schedule kept stored reminders from a newer build
 that this build can't read; they will not sound") with `unread`. The part
 starts and serves. An item that reads but doesn't hold together (an incoherent
-`local`, id 0, empty text) still refuses the store. A new stored value still
-needs a `schema` bump, pinned by `a_new_stored_value_comes_with_a_schema_bump`
-(`src/engine/stored.rs`). Tests:
+`local`, id 0, empty text) still refuses the store. A new stored value
+must be one an older build can't read, so that it keeps the item and sounds the others; the values are
+pinned by `every_value_a_stored_reminder_can_hold_is_known_here` (`src/engine/stored.rs`). Tests:
 `a_reminder_this_build_cannot_read_is_kept_as_it_is_and_the_part_serves`,
 `a_reminder_by_newer_rules_for_a_known_zone_is_kept_unread` and two beside
 it (`tests/forward.rs`),
@@ -623,8 +623,11 @@ expect at 1, is still refused (corruption, not a newer build). Tests:
 `each_set_aside_at_the_same_version_keeps_its_own_stamp`
 (`tests/it/storage.rs`), `a_newer_schedule_database_is_set_aside_and_the_part_serves`
 (`tests/it/runtime.rs`). A future writer
-must bump the JSON schema for new enum values, required fields, raised bounds,
-or optional fields whose omission could change scheduling or delivery behavior.
+doesn't raise the JSON schema for one new kind of item: an older build would set
+every alarm of the lamp aside. The item itself must be unreadable to an older
+build: a new enum value, another shape, or, for an optional field whose omission
+would change what is done or when, a place inside such a value. The number rises
+only where the store as a whole can no longer be read.
 
 There is one storage owner, protected by a lifetime advisory lock. Each change
 is prepared on a copy, committed with `synchronous=FULL`, and followed by a
