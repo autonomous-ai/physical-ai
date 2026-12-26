@@ -484,7 +484,12 @@ impl Of {
     }
 
     fn present(&self, world: &Value, private: bool) -> bool {
-        *self == Self::Schedule || audience(self.person(), world, private).is_some()
+        match self {
+            Self::Schedule => true,
+            // The question is for that very face: whoever stands there instead isn't in the photo.
+            Self::Photo { face } => crate::photo::to_ask(world) == Some(*face),
+            _ => audience(self.person(), world, private).is_some(),
+        }
     }
 }
 
@@ -1148,9 +1153,8 @@ impl Mind {
         let mut notes = Vec::new();
         for one in owed.iter_mut().filter(|one| !one.said) {
             let theirs = match (&one.of, to) {
-                // The question is said aloud to all who are there, as a reminder is.
-                (Of::Schedule | Of::Photo { .. }, _) => true,
-                (_, To::Room) => one.there(&room, true),
+                (Of::Schedule, _) => true,
+                (_, To::Room) | (Of::Photo { .. }, _) => one.there(&room, true),
                 (
                     Of::Waiting { person } | Of::Work { person, .. } | Of::Refused { person, .. },
                     To::One(asks),
@@ -2389,6 +2393,61 @@ mod tests {
         mind.photo();
         assert_eq!((told_the_eyes(), newest().unwrap().id), (1, next.id));
         assert!(mind.owed.lock().unwrap().is_empty());
+    }
+
+    /// The question is for the face in the photo. Somebody else who stands there by the time its turn
+    /// comes, or who speaks then, hears neither the question nor the name.
+    #[tokio::test]
+    async fn a_photos_question_is_for_its_face_alone() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Shall I remember you?"])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let lan = json!({"track": "f4", "face": {"n": 4, "ids": ["f4"]}, "photo": "to_ask"});
+        let visitor = json!({"track": "f3", "face": {"n": 3, "ids": ["f3"]}, "person": ANA});
+        *room.world.lock().unwrap() = json!({"people": [lan]});
+        mind.photo();
+        let ask = room.asked.lock().unwrap().last().cloned().unwrap();
+        *room.world.lock().unwrap() = json!({"people": [visitor]});
+        assert!(mind.owed_note("b", To::Room).is_none());
+        assert!(mind.owed_note("b", To::One(Some(ANA))).is_none());
+        assert!(!worded(&mind, &ask).await.said);
+        assert!(model.asked().is_empty(), "nothing is written for them");
+        *room.world.lock().unwrap() = json!({"people": [lan, visitor]});
+        assert!(mind.owed_note("b", To::Room).unwrap().contains("Lan"));
+    }
+
+    /// A question and a reminder that are due together have a turn each, whichever came first: a "yes"
+    /// is then an answer to one thing.
+    #[tokio::test]
+    async fn a_question_beside_a_reminder_has_a_turn_of_its_own() {
+        for photo_first in [false, true] {
+            let mut turns = vec![
+                Turn::says(&["Time to call Ana."]),
+                Turn::says(&["Shall I remember you?"]),
+            ];
+            if photo_first {
+                turns.reverse();
+            }
+            let (room, mind, model) = lamp(turns);
+            room.no_call.store(true, Ordering::SeqCst);
+            let lan = json!({"track": "f4", "face": {"n": 4, "ids": ["f4"]}, "photo": "to_ask"});
+            *room.world.lock().unwrap() = json!({"people": [lan]});
+            if photo_first {
+                mind.photo();
+                mind.due(&one(1));
+            } else {
+                mind.due(&one(1));
+                mind.photo();
+            }
+            let asks = room.asked.lock().unwrap().clone();
+            assert_eq!(asks.len(), 2);
+            for (at, ask) in asks.iter().enumerate() {
+                assert!(worded(&mind, ask).await.said);
+                let told = model.asked()[at].messages.last().unwrap().to_string();
+                let photo = (at == 0) == photo_first;
+                assert_eq!(told.contains("a photo of them"), photo, "{told}");
+                assert_eq!(told.contains("call Ana"), !photo, "{told}");
+            }
+        }
     }
 
     /// Answered over, the model is told it was begun and cut: quiet then means they have had it,
