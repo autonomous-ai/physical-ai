@@ -13317,6 +13317,10 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
         // An agent does it by its page: it makes no call here to replay.
         return Ok((0, 0));
     }
+    if skill.triggers.is_empty() && skill.tool.is_none() && !dir.join("tests").exists() {
+        // No topic and no function starts it, the thinking picks its moment: nothing to replay.
+        return Ok((0, 0));
+    }
     let watches = skill.watch.is_some();
     let mut cases: Vec<PathBuf> = fs::read_dir(dir.join("tests"))
         .map_err(|error| format!("tests/: {error}"))?
