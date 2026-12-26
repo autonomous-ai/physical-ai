@@ -18591,6 +18591,7 @@ impl Senses for Remembers {
                 id: 1,
                 text: text.into(),
                 until_unix_ms: None,
+                secret: text == pai_msgs::memory_asked::TO_ITSELF,
             }]
         };
         self.of.lock().unwrap().push(person.map(str::to_owned));
@@ -18603,7 +18604,7 @@ impl Senses for Remembers {
             }),
             today: Some(pai_msgs::memory_told::MemoryToday {
                 text: "- 08:00 good morning".into(),
-                asked: asked("Hum."),
+                asked: asked(pai_msgs::memory_asked::TO_ITSELF),
                 ..Default::default()
             }),
             ..Default::default()
@@ -19032,6 +19033,36 @@ async fn a_wish_that_memory_cannot_hold_whole_is_not_kept() {
         assert_eq!(stage.asked().len(), 1);
     }
     assert!(holds[1] < holds[0], "{holds:?}");
+}
+
+/// Memory is told which wish is between the two of them, by the talk's own word for it. One that takes
+/// a secret's place is a secret too, whatever the talk says of it: number 2 on its list is one.
+#[tokio::test]
+async fn a_secret_is_kept_as_one() {
+    for (between_us, number, kept) in [
+        (json!(true), json!(null), true),
+        (json!(false), json!(null), false),
+        (json!(null), json!(null), false),
+        (json!(null), json!(1), false),
+        (json!(null), json!(2), true),
+        (json!(false), json!(2), true),
+        (json!(null), json!(3), false),
+    ] {
+        let args =
+            json!({"text": "Leave out the party.", "between_us": between_us, "number": number});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "the party is a surprise, tell nobody")).await;
+        let keep: pai_msgs::memory_asked::Keep =
+            serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
+        assert_eq!(keep.check(), Ok(()));
+        assert_eq!(keep.secret, kept);
+    }
 }
 
 /// "For an hour" is kept with when that is, by the lamp's clock. A time that is past or is none is

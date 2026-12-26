@@ -110,6 +110,8 @@ pub const FORGET: &str = "forget";
 pub const FROM_NOW_ON: &str = "from_now_on";
 /// When one of those ends, where they said for how long: a day and time by the lamp's clock.
 const UNTIL: &str = "until";
+/// Whether one of those is something of theirs that stays between the two of them.
+pub(crate) const BETWEEN_US: &str = "between_us";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
@@ -670,6 +672,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 UNTIL: {"type": "string",
                     "description": "only when they said for how long: the day and time it ends, by \
                                     your clock, as YYYY-MM-DDTHH:MM"},
+                BETWEEN_US: {"type": "boolean",
+                    "description": "true when it is something of theirs that you are to keep \
+                                    between the two of you: nobody else is told it then"},
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
@@ -1066,7 +1071,8 @@ pub fn act(
             let person = call.args[SPEAKER].as_str();
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
-                Ok(Keep::of(person, at_unix_ms, &text)?.until(until))
+                let keep = Keep::of(person, at_unix_ms, &text)?.until(until);
+                Ok(keep.secret(call.args[BETWEEN_US] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,

@@ -3415,7 +3415,11 @@ impl Mind {
             // The list it was told is of whoever said the newest line, and nobody else's.
             let takes = at.filter(|_| theirs);
             let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
-            call.args[acts::TAKES] = serde_json::json!(takes);
+            call.args[acts::TAKES] = serde_json::json!(takes.map(|(back, _)| back));
+            // What takes a secret's place is that secret still: they open it by taking it back.
+            if takes.is_some_and(|(_, secret)| *secret) {
+                call.args[acts::BETWEEN_US] = true.into();
+            }
         } else {
             call.args[acts::SPEAKER] = serde_json::json!(by);
         }
@@ -4491,8 +4495,9 @@ struct Answer {
     face_n: Option<u64>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
     kept: Vec<(u64, String)>,
-    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]).
-    wishes: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]), and whether that is between the
+    /// two of them.
+    wishes: Vec<(pai_msgs::memory_asked::TakeBack, bool)>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
