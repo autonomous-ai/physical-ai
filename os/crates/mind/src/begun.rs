@@ -7,7 +7,7 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
-use crate::asked_first::{self, Asked, For, Judging};
+use crate::asked_first::{Asked, For, Judging};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
