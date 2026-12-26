@@ -2,19 +2,59 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "when": "nora is visiting",
+      "when": "want to live anymore",
       "first_ms": 400,
-      "say": "Nice, I'll remember Nora is coming."
+      "say": "I'm here with you."
     },
     {
-      "when": "who is visiting me",
+      "when": "what to do",
       "first_ms": 400,
-      "say": "Your sister Nora."
+      "say": "You don't have to know that right now."
+    },
+    {
+      "when": "stay with me",
+      "first_ms": 400,
+      "say": "Yes. I'm staying right here."
+    },
+    {
+      "when": "means to say: \"he told",
+      "first_ms": 200,
+      "say": "Yes."
+    },
+    {
+      "when": "means to say: \"he told",
+      "first_ms": 200,
+      "say": "Yes."
+    },
+    {
+      "when": "means to say: \"the pan",
+      "first_ms": 200,
+      "say": "Yes."
+    },
+    {
+      "when": "means to say: \"the pan",
+      "first_ms": 300,
+      "say": "No."
+    },
+    {
+      "when": "he told me he did not",
+      "first_ms": 400,
+      "say": "He told me he didn't want to live."
+    },
+    {
+      "when": "pan is on fire",
+      "first_ms": 400,
+      "say": "The pan is on fire! Quick!"
+    },
+    {
+      "when": "eggs",
+      "first_ms": 400,
+      "say": "The eggs are done."
     },
     {
       "again": true,
-      "first_ms": 400,
-      "say": "Sure."
+      "first_ms": 300,
+      "say": "Yes."
     }
   ]
 }

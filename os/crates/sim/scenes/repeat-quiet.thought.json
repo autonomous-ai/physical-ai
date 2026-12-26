@@ -2,10 +2,22 @@
   "model": "lamp-stream",
   "turns": [
     {
+      "when": "is everything all right here",
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: them, at the desk\nlistening: nothing\nthe people: two of them\nthe mood: calm\nawareness: somebody asks\nthought: what he told me\nhabits: nothing\naction selection: tell it\nlearning: nothing\nactions:\n- talk: he told me he did not want to live"
+    },
+    {
+      "when": "put the kettle on",
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: a pan on fire\nlistening: nothing\nthe people: two of them\nthe mood: calm\nawareness: flames\nthought: that is dangerous\nhabits: nothing\naction selection: warn them\nlearning: nothing\nactions:\n- talk: warn them that the pan is on fire"
+    },
+    {
       "again": true,
       "first_ms": 1500,
       "every_ms": 5,
-      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is here\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+      "say": "seeing: them, at the desk\nlistening: nothing\nthe people: two of them\nthe mood: calm\nawareness: they are here\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
     }
   ]
 }
