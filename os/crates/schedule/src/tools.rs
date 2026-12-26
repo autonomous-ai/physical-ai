@@ -57,7 +57,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     });
     catalog.push(Function {
         name: SKIP,
-        description: "Temporarily pause a repeating reminder or put a skipped day back. Always give the series id or its text. For a pause starting now, day=today. Give the last skipped day as through, inclusive. For a day already left out that they want back, use the same series id, day and restore=true. This restores the original times without adding a second reminder.",
+        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a skipped day back, give that day and restore=true. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
         parameters: Some(json!({
           "type": "object",
           "properties": {
