@@ -39,9 +39,6 @@ impl Pieces {
         if self.0.iter().any(|open| open.talk == piece.talk) {
             return false;
         }
-        // One whose last words the voice has gets no more, if its end was never heard. One that
-        // still waits for the voice keeps all of it.
-        self.0.retain(|open| !open.ended || open.behind.is_some());
         self.0.push(Talk {
             talk: piece.talk.clone(),
             ask: ask.to_owned(),
@@ -70,10 +67,16 @@ impl Pieces {
         }
     }
 
-    /// The first piece asked under `ask` goes to the voice: what waited behind it goes after it.
+    /// The act `ask` goes to its part. A talk's first piece goes to the voice: what waited behind it goes
+    /// after it. The voice says one talk at a time, so one it had all the words of is over by then,
+    /// also if its end was never heard. Until then it can be taken back, whoever waits behind it.
     pub fn given(&mut self, ask: &str) -> Vec<Later> {
         let open = self.0.iter_mut().find(|open| open.ask == ask);
-        open.and_then(|open| open.behind.take()).unwrap_or_default()
+        let Some(behind) = open.map(|open| open.behind.take()) else {
+            return Vec::new();
+        };
+        (self.0).retain(|open| open.ask == ask || !open.ended || open.behind.is_some());
+        behind.unwrap_or_default()
     }
 
     /// The talk asked under `ask` is over, or was never begun.
@@ -139,13 +142,19 @@ mod tests {
         assert_eq!(pieces.later("a5".into(), piece("a", 5, false)), Next::Cut);
     }
 
-    /// A talk whose end was never heard is let go as the next one comes, once its last words went.
+    /// A talk whose end was never heard is let go as the voice gets the next one, once its last words
+    /// went. Not before: a story is written long before it is said, and is taken back for the very line
+    /// that has come to wait behind it. A move or a light meanwhile is no talk.
     #[test]
     fn a_talk_with_no_more_to_come_is_let_go() {
         let mut pieces = Pieces::default();
         assert!(pieces.first("a1", &piece("a", 1, true)));
         assert!(pieces.given("a1").is_empty());
         assert!(pieces.first("b1", &piece("b", 1, false)));
+        assert!(pieces.given("a-move").is_empty());
+        assert!(pieces.sent("a1"), "the voice still says it");
+        assert!(pieces.given("b1").is_empty());
+        assert!(!pieces.sent("a1") && pieces.sent("b1"));
         assert!(pieces.first("c1", &piece("c", 1, false)));
         assert_eq!(pieces.0.len(), 2);
         // "Stop, what time is it?": the talk that answers the question goes on.
