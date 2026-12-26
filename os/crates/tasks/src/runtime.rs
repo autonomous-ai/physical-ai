@@ -2220,7 +2220,32 @@ impl Drop for OwnerGate {
         self.gate.starting(&mut self.marked, false);
     }
 }
+/// The readiness wait runs off the owner thread, with the task still
+/// queued and stoppable. Only this owner can commit a dispatch attempt.
+fn launch_after_check(
+    engine: &mut Engine<Store>,
+    now: &ClockSample,
+    checked: Option<(u64, Option<LaunchOutcome>)>,
+) -> Result<Option<Job>, EngineError> {
+    engine.tick(now)?;
+    let Some((id, launch)) = engine.next_launch() else {
+        return Ok(None);
+    };
+    let Some((_, refusal)) = checked.filter(|(checked, _)| *checked == id) else {
+        return Ok(Some(Job::CheckAgent(id, launch.clone())));
+    };
+    let Some(job) = engine.begin_launch(now)? else {
+        return Ok(None);
+    };
+    if let Some(refused) = refusal {
+        engine.finish_launch(job.task_id, refused, now)?;
+        return Ok(None);
+    }
+    Ok(Some(Job::Launch(job)))
+}
+
 enum Job {
+    CheckAgent(u64, Launch),
     Launch(LaunchJob),
     Observe(ObservationJob),
     Status(String),
@@ -2269,6 +2294,7 @@ fn observe_line(job: &ObservationJob, result: Result<&str, &str>, took_ms: u128)
 }
 
 enum Outcome {
+    AgentChecked(u64, Option<LaunchOutcome>),
     /// A launch's task id, its label, and how it went.
     Launch(u64, String, LaunchOutcome),
     /// A read, how it went, and how long `show` took in ms.
@@ -2611,6 +2637,7 @@ fn owner<C: Clock>(
     }
     let mut requests = 0u64;
     let mut busy = false;
+    let mut agent_checked = None;
     // The spoken task for the lamp's pane handed to the worker (#7246):
     // its id and launch name, until its launch is answered.
     let mut pane_launch: Option<(u64, String, Instant)> = None;
@@ -2875,6 +2902,10 @@ fn owner<C: Clock>(
             moved = true;
             let now = clock.sample()?;
             match outcome {
+                Outcome::AgentChecked(id, refusal) => {
+                    agent_checked = Some((id, refusal));
+                    Ok(())
+                }
                 // No Harness daemon on this computer (`harness_not_running`):
                 // nothing started, so the daemon is started now and the
                 // task handed over once more, first in the queue, after it
@@ -3825,6 +3856,9 @@ fn owner<C: Clock>(
                     )
                     .map_err(io::Error::other)?;
             }
+            // A check applies to this turn only. Recheck after a daemon
+            // restart, a different task, or another hold.
+            let readiness = agent_checked.take();
             let launch = match daemon {
                 Some(job) => Some(job),
                 None if start_daemon_due.is_some() => None,
@@ -3844,10 +3878,9 @@ fn owner<C: Clock>(
                 {
                     None
                 }
-                None => engine
-                    .begin_launch(&now)
-                    .map_err(io::Error::other)?
-                    .map(Job::Launch),
+                None => {
+                    launch_after_check(&mut engine, &now, readiness).map_err(io::Error::other)?
+                }
             };
             let next = match launch {
                 Some(job) => Some(job),
@@ -6810,35 +6843,29 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 match jobs_rx.recv_timeout(TICK) {
                     Ok(job) => {
                         let result = match job {
-                            Job::Launch(job) => Outcome::Launch(
-                                job.task_id,
-                                job.launch.name.clone(),
-                                // A direct Hermes task waits on its own
-                                // session's readiness; OpenClaw's on the
-                                // Gateway wait, as Harness's.
-                                // OpenClaw not the lamp's default:
-                                // refused at once, never its Gateway's
-                                // 60 s wait for a gateway not run.
-                                crate::direct::not_default_for(&job.launch)
+                            Job::CheckAgent(id, launch) => Outcome::AgentChecked(
+                                id,
+                                crate::direct::not_default_for(&launch)
                                     .or_else(|| {
                                         crate::direct::not_ready_for(
-                                            &job.launch,
+                                            &launch,
                                             crate::gateway::READY_WITHIN,
                                         )
                                     })
-                                    .unwrap_or_else(|| {
-                                        crate::gateway::launch_with(
-                                            gateway.as_mut(),
-                                            &job.launch,
-                                            || {
-                                                let skills =
-                                                    || crate::skill_page::client(&skills_bus);
-                                                crate::agent_steps::of_task(job.task_id, || {
-                                                    launch_skill(&adapter, skills, &job)
-                                                })
-                                            },
-                                        )
+                                    .or_else(|| {
+                                        crate::gateway::not_ready_for(gateway.as_mut(), &launch)
                                     }),
+                            ),
+                            Job::Launch(job) => Outcome::Launch(
+                                job.task_id,
+                                job.launch.name.clone(),
+                                crate::agent_steps::of_task(job.task_id, || {
+                                    launch_skill(
+                                        &adapter,
+                                        || crate::skill_page::client(&skills_bus),
+                                        &job,
+                                    )
+                                }),
                             ),
                             Job::Observe(job) => {
                                 // A direct task: its gateway run's look,
@@ -10725,6 +10752,80 @@ mod tests {
         assert!(shared.busy());
         drop(gate);
         assert!(!shared.busy());
+    }
+
+    #[test]
+    fn waiting_for_the_agent_keeps_the_task_visible_and_stoppable() {
+        use pai_msgs::{WaitsFor, WorkStatus};
+        let root = tempfile::tempdir().unwrap();
+        let (mut engine, ids) = queued_many_for_the_lamp(root.path(), 2);
+        let (first, second) = (ids[0], ids[1]);
+        assert!(
+            matches!(launch_after_check(&mut engine,&boot(1),None).unwrap(),
+            Some(Job::CheckAgent(id,_)) if id==first)
+        );
+        let progress = engine.progress(&boot(2), &BTreeSet::new(), None);
+        progress.check().unwrap();
+        assert_eq!(progress.tasks.len(), 2);
+        for task in progress.tasks {
+            assert_eq!(
+                (task.status, task.waits_for),
+                (WorkStatus::Started, Some(WaitsFor::Turn))
+            );
+        }
+        let stop = Request::Stop {
+            guard: crate::protocol::Guard {
+                store_id: engine.store_id().into(),
+                revision: engine.revision(),
+                request_id: "stop-first".into(),
+            },
+            id: first,
+            wait_ms: None,
+        };
+        assert_eq!(
+            engine.handle(&stop, &boot(3), true).unwrap()["stop"],
+            "not_started"
+        );
+        // A late answer neither revives the first job nor releases the second.
+        assert!(
+            matches!(launch_after_check(&mut engine,&boot(4),Some((first,None))).unwrap(),
+            Some(Job::CheckAgent(id,_)) if id==second)
+        );
+        assert_eq!(dispatch_of(&mut engine, first, 4).0, "cancelled");
+        assert_eq!(dispatch_of(&mut engine, second, 4).0, "queued");
+        assert!(
+            matches!(launch_after_check(&mut engine,&boot(5),Some((second,None))).unwrap(),
+            Some(Job::Launch(job)) if job.task_id==second)
+        );
+        let progress = engine.progress(&boot(6), &BTreeSet::new(), None);
+        progress.check().unwrap();
+        let started = progress.tasks.iter().find(|t| t.id == second).unwrap();
+        assert_eq!(
+            (started.status, started.waits_for),
+            (WorkStatus::Started, None)
+        );
+    }
+
+    #[test]
+    fn waiting_for_the_agent_refusal_sends_no_launch() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut engine, id) = queued_for_the_lamp(root.path());
+        assert!(matches!(
+            launch_after_check(&mut engine, &boot(1), None).unwrap(),
+            Some(Job::CheckAgent(..))
+        ));
+        let refused = LaunchOutcome::NotSent {
+            code: crate::gateway::NOT_READY.into(),
+        };
+        assert!(
+            launch_after_check(&mut engine, &boot(2), Some((id, Some(refused))))
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            dispatch_of(&mut engine, id, 3),
+            ("not_sent".into(), Some(crate::gateway::NOT_READY.into()))
+        );
     }
 
     /// A store with one spoken OpenClaw task for the lamp, prepared and

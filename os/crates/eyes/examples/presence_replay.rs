@@ -48,8 +48,8 @@ struct Header {
 enum Event {
     /// A look, with its tallest face that counts.
     Look(Option<f32>),
-    /// A body run, sure or not.
-    Body(bool),
+    /// A body run: whether it found one, and a sure one.
+    Body(bool, bool),
     /// The picture's mean luma, from `eyes/light`.
     Light(f32),
 }
@@ -112,7 +112,14 @@ fn main() {
                 .into_iter()
                 .filter_map(|(at, unix, bytes)| {
                     let said: Bodies = serde_json::from_slice(&bytes).ok()?;
-                    Some((at, unix, Event::Body(said.bodies.iter().any(bodies::sure))))
+                    Some((
+                        at,
+                        unix,
+                        Event::Body(
+                            !said.bodies.is_empty(),
+                            said.bodies.iter().any(bodies::sure),
+                        ),
+                    ))
                 }),
         );
     }
@@ -149,7 +156,10 @@ fn main() {
         while let Some((at, _, event)) = events.get(next).filter(|(at, _, _)| *at <= tick) {
             match event {
                 Event::Look(face) => judge.looked(*at, *face),
-                Event::Body(sure) => judge.body_run(*at, *sure),
+                Event::Body(found, sure) => {
+                    judge.place_run(*at, *found);
+                    judge.body_run(*at, *sure);
+                }
                 Event::Light(luma) => judge.lit(*luma),
             }
             next += 1;

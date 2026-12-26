@@ -689,7 +689,8 @@ mod tests {
         }
 
         fn turn_at(&mut self, now: u64) {
-            self.act.senses_at = Some((now, true));
+            let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
+            self.act.may_say_at = Some((now, all));
             self.act.hold_at = Some((now, Vec::new()));
             self.act.poll(now);
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
@@ -2093,7 +2094,7 @@ mod tests {
     #[test]
     fn the_breath_is_heard_while_a_hand_puts_the_lamp_to_sleep() {
         use pai_expression::reflexes::{FALLING_ASLEEP, Reflexes, Told};
-        use pai_msgs::{GateSenses, HEAD_SLEEP_US, OwnSound, VoiceMute};
+        use pai_msgs::{GateMaySay, HEAD_SLEEP_US, OwnSound};
         let breathes = r#"
             echo '{"id": "s1", "action": {"kind": "talk", "what": "breath", "args": {"sound": "breath"}}}'
             read end; echo '{"done": true}'"#;
@@ -2103,11 +2104,8 @@ mod tests {
             let heard = speaks(&lamp);
             lamp.until("the list", |lamp| lamp.act.library.has(FALLING_ASLEEP));
             let bus = Bus::new(lamp.root.join("bus")).unwrap();
-            let declared = GateSenses::declaration();
-            let mut senses =
-                (bus.publisher_declared(GateSenses::TOPIC, &declared, "gate")).unwrap();
-            let declared = VoiceMute::declaration();
-            let mut mutes = bus.publisher_declared(VoiceMute::GATE_TOPIC, &declared, "gate");
+            let declared = GateMaySay::declaration();
+            let mut says = (bus.publisher_declared(GateMaySay::TOPIC, &declared, "gate")).unwrap();
             let mut gate = pai_gate::Gate::new();
             let no_slide = json!({"stamp": {"clock_id": "c", "at_us": 1, "sequence": 1},
                 "session_id": "s", "enabled": true, "ready": true, "buttons": [], "head_active": false,
@@ -2124,11 +2122,8 @@ mod tests {
                 if sleeps {
                     gate.muted(pai_gate::Mute::PutToSleep);
                 }
-                let told = gate.senses(now);
-                // The mute first, as the gate says them.
-                let mute = json!({"muted": sleeps, "reason": sleeps.then_some("sleep")});
-                (mutes.as_mut().unwrap().publish_json(now, &mute)).unwrap();
-                senses.publish_json(now, &told).unwrap();
+                let told = gate.may_say(now);
+                says.publish_json(now, &told).unwrap();
                 let view = json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
                     "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
                     "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
@@ -2144,7 +2139,7 @@ mod tests {
                     let ask = ActRequest { at_us: now, ..ask };
                     lamp.requests.publish_json(now, &ask).unwrap();
                 }
-                lamp.act.senses_at = Some((now, told.open));
+                lamp.act.may_say_at = Some((now, told));
                 lamp.act.hold_at = Some((now, Vec::new()));
                 lamp.act.poll(now);
                 std::thread::sleep(Duration::from_millis(5));

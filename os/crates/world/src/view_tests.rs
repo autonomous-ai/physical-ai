@@ -1004,6 +1004,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
+            seen_empty: false,
         })
     };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
@@ -6300,7 +6301,11 @@ fn how_long_a_head_was_down_is_known_once_it_is_up() {
     // A glance up, and back over the page.
     assert_eq!(down(930, "at_desk", 0, 930), Some((340, Some(900))));
     assert_eq!(down(960, "head_down", 0, 960), Some((340, None)));
-    assert_eq!(down(3_000, "head_down", 2_040, 3_000), Some((340, None)));
+    // The eyes say it once a second.
+    for s in 961..=3_000 {
+        let still = down(u64::from(s), "head_down", s - 960, s);
+        assert_eq!(still, Some((340, None)), "{s}");
+    }
     assert_eq!(down(3_060, "at_desk", 0, 3_060), Some((340, Some(3_000))));
     // Up for longer: the next is another.
     assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
@@ -6900,4 +6905,22 @@ fn a_hand_on_the_lamp_with_nobody_in_view_is_somebody() {
     assert!(run.kinds().contains(&WorldEventKind::HandOn));
     let here = run.world.view(T0 + 5 * S, false).here.unwrap();
     assert_eq!((here.someone, here.felt_us), (false, None));
+}
+
+/// That the eyes have seen the place empty is passed on as they say it, whoever else is there by their
+/// voice, and is no word more than theirs.
+#[test]
+fn a_place_seen_empty_is_told_as_the_eyes_say_it() {
+    let mut run = Replay::new();
+    for (s, empty) in [(0, false), (30, false), (31, true), (32, false)] {
+        let at = T0 + s * S;
+        let mut said = json!({"someone": false, "someone_now": false, "nobody_s": 100 + s});
+        if empty {
+            said["seen_empty"] = json!(true);
+        }
+        run.feed(Input::Presence, "eyes", at, said);
+        assert_eq!(run.counts.unreadable, 0);
+        let here = run.world.view(at, false).here.unwrap();
+        assert_eq!((here.someone, here.seen_empty), (false, empty), "{s}");
+    }
 }

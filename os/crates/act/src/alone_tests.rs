@@ -3,7 +3,7 @@
 //! gate's word from a test.
 use crate::Act;
 use pai_bus::{Bus, action::Server, caller::Caller, monotonic_us};
-use pai_msgs::{GateHold, GateSenses, HearingLine, NameHeard, SpeakerPlay, SpeakerPlayed, trouble};
+use pai_msgs::{GateHold, GateMaySay, HearingLine, NameHeard, SpeakerPlay, SpeakerPlayed, trouble};
 use pai_speak::{
     keep::{Keep, parts},
     serve::{Doors, NAME, SAY, Serve},
@@ -110,7 +110,7 @@ fn who_calls_a_lamp_with_no_mind_and_no_service_hears_it_speak() {
         let out = |topic, declared: &pai_bus::Declaration, by| {
             bus.publisher_declared(topic, declared, by).unwrap()
         };
-        let mut senses = out(GateSenses::TOPIC, &GateSenses::declaration(), "gate");
+        let mut may = out(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate");
         let mut hold = out(GateHold::TOPIC, &GateHold::declaration(), "gate");
         let mut names = out(NameHeard::TOPIC, &NameHeard::declaration(), "name");
         let mut heard = out(HearingLine::TOPIC, &HearingLine::declaration(), "hear");
@@ -132,7 +132,7 @@ fn who_calls_a_lamp_with_no_mind_and_no_service_hears_it_speak() {
             if told.is_none_or(|at: Instant| at.elapsed() > Duration::from_secs(1)) {
                 told = Some(Instant::now());
                 let now = monotonic_us();
-                senses.publish_json(now, &json!({"open": true})).unwrap();
+                may.publish_json(now, &json!({"may": "all"})).unwrap();
                 hold.publish_json(now, &json!({"scopes": []})).unwrap();
                 // `pai-sound` is there, and has let go of all that came before.
                 let let_go = json!({"from": 0, "to": 0, "start_us": now, "end_us": now,

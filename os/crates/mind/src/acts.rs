@@ -61,8 +61,9 @@ pub enum SaidFor<'a> {
     /// The person's line they answer, by its id.
     Line(&'a str),
     /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
-    /// talk whose end tells how much of it was heard (0.209).
-    Due,
+    /// talk whose end tells how much of it was heard (0.209). `rings`: they set it to sound at its
+    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't.
+    Due { rings: bool },
     /// The same in plain words, which the voice has rendered already: one line, said with no link.
     Ring,
     /// Nobody asked: the lamp's own words.
@@ -78,7 +79,7 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due | Self::Ring | Self::Own => None,
+            Self::Due { .. } | Self::Ring | Self::Own => None,
         }
     }
 }
@@ -114,9 +115,6 @@ pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
 /// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
-/// Whether a [`FROM_NOW_ON`] is that the light stays on while nobody is there: the model's to say, as
-/// the skill that lets it go out reads no words.
-const LIGHT_STAYS_ON: &str = "light_stays_on";
 /// Why nothing was kept: memory would hold it without its end.
 const TOO_LONG: &str = "too_long";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
@@ -601,16 +599,14 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              are to be quiet.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string",
-                    "description": "one short sentence to yourself, with every condition they gave"},
+                    "description": "one short sentence to yourself that says how things are from now on, \
+                                    with every condition they gave"},
                 UNTIL: {"type": "string",
                     "description": "only when they said for how long: the day and time it ends, by \
                                     your clock, as YYYY-MM-DDTHH:MM"},
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
-                LIGHT_STAYS_ON: {"type": "boolean",
-                    "description": "true when what they ask is that your light stays on while nobody \
-                                    is there; left out for anything else"},
             }, "required": ["text"]}),
         ),
         function(
@@ -1000,10 +996,10 @@ pub fn act(
             };
             // "For an hour" tells nobody when that is: whoever reads the wish reads its end with it.
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
+            let person = call.args[SPEAKER].as_str();
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
-                let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text)?;
-                Ok(keep.until(until).light(call.args[LIGHT_STAYS_ON] == true))
+                Ok(Keep::of(person, at_unix_ms, &text)?.until(until))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
@@ -1430,7 +1426,7 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if matches!(to, SaidFor::Due | SaidFor::Ring) {
+            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -1441,7 +1437,7 @@ impl Actors for BusActors {
         let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": to.line().is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
-        if to == SaidFor::Due {
+        if matches!(to, SaidFor::Due { .. }) {
             let piece = pai_msgs::TalkPiece {
                 talk: call_id.to_owned(),
                 n: 1,
@@ -1461,6 +1457,9 @@ impl Actors for BusActors {
         }
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
+        }
+        if matches!(to, SaidFor::Due { rings: true } | SaidFor::Ring) {
+            asked[ActRequest::RINGS] = json!(true);
         }
         self.ask_voice(call_id, &asked, within)
     }
@@ -1532,8 +1531,8 @@ impl Actors for BusActors {
     }
 }
 
-/// The most of `pai-skills`' `tools.json` read, as the voice reads it.
-const MOST_SKILLS_BYTES: u64 = 65_536;
+/// The most of `pai-skills`' `tools.json` read.
+pub const MOST_SKILLS_BYTES: u64 = 65_536;
 
 /// `pai-skills`' own folder on a lamp (its unit's `RuntimeDirectory`), which holds its `tools.json`.
 pub const SKILLS_FOLDER: &str = "/run/pai-skills";

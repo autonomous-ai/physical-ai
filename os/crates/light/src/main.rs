@@ -51,7 +51,7 @@ fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io:
     let mut trouble_said = 0;
     while !stop.load(Ordering::Relaxed) {
         let now_us = monotonic_us();
-        calls.look(now_us);
+        calls.look(now_us, asks.lives_by(now_us));
         if let Some(lit) = calls.for_a_while() {
             asks.light_for(lit, now_us);
         }
