@@ -334,6 +334,18 @@ fn run(args: Args) -> Result<(), String> {
     {
         let (mind, bus) = (mind.clone(), bus.clone());
         std::thread::Builder::new()
+            .name("mind-body".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::owed::serve_body(&bus, &mind, &stop) {
+                    eprintln!("pai-mind: body diagnostics stopped: {error}");
+                }
+            })
+            .map_err(|error| format!("body diagnostics thread: {error}"))?;
+    }
+    {
+        let (mind, bus) = (mind.clone(), bus.clone());
+        std::thread::Builder::new()
             .name("mind-work".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);

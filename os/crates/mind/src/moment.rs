@@ -731,7 +731,10 @@ impl Mind {
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
         let current = || {
-            due || self.newest.load(Ordering::SeqCst) == line_turn
+            if due {
+                return self.body_turn_current(&talk.id);
+            }
+            self.newest.load(Ordering::SeqCst) == line_turn
                 && self.moments.load(Ordering::SeqCst) == mine
         };
         let id = new_id("d");
@@ -766,6 +769,13 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
+        // A queued request can outlive its report, or the voice can close
+        // before it reaches us. Neither is the model choosing silence.
+        if !self.body_turn_current(&talk.id) {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
+        }
         // What was looked up, stopped or forgotten since, or with nobody there: told to nobody.
         if gone && ahead {
             return decide(false, Some(quiet::UNSAID));
@@ -795,7 +805,11 @@ impl Mind {
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
-        let busy = if due { None } else { self.busy().await };
+        let busy = if due && !Self::body_turn(&talk.id) {
+            None
+        } else {
+            self.busy().await
+        };
         if let Some(why) = busy {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
@@ -1151,7 +1165,17 @@ impl Mind {
         }
         let mut acts = Vec::new();
         let written = first.clone();
-        let (words, mut marked) = marks::split(&first, &library);
+        // A request for help with a stuck joint can be spoken or silent.
+        // It cannot ask that same body to perform the model's gestures.
+        let help = ids.iter().any(|id| Self::body_turn(id));
+        let split = |piece: &str| {
+            let (words, mut marked) = marks::split(piece, &library);
+            if help {
+                marked.retain(|(mark, _)| *mark == Marked::Quiet);
+            }
+            (words, marked)
+        };
+        let (words, mut marked) = split(&first);
         // It thought better of it: taken, so the stream isn't asked for it again, and what it marked
         // without words goes at once. Left out for a talk of others, its gestures go with the words.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
@@ -1237,7 +1261,7 @@ impl Mind {
             )
             .await;
         }
-        let (words, mut marked) = marks::split(&rest.join(" "), &library);
+        let (words, mut marked) = split(&rest.join(" "));
         if current() {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
