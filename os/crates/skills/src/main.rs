@@ -2229,14 +2229,13 @@ struct ImpulseSide {
     /// on `robot/outcome` when the run ends ([`impulse_run_ended`]). A skill
     /// here takes no second ask until its run ends.
     running: HashMap<String, Asked>,
-    /// Who said what (`robot/outcome`): words said for an impulse of these
+    /// Who said what (`act/progress`): words said for an impulse of these
     /// skills end it, however they came (the mind's, the voice's own).
     heard: Subscriber,
     /// The mind's decisions on a moment (`mind/decision`): the voice's
     /// outcome of its words names the decision, whose `cause_id` is the
     /// impulse.
     minds: Subscriber,
-    decided: HashMap<String, String>,
 }
 
 impl ImpulseSide {
@@ -2327,8 +2326,32 @@ impl ImpulseSide {
             running: HashMap::new(),
             heard: pai_ipc::act_ends::subscribe(bus, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
-            decided: HashMap::new(),
         })
+    }
+
+    /// The speech endings and their decisions can arrive on different turns.
+    fn speech(&mut self, now: u64) {
+        while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
+            if let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload)
+                && decision["cause"] == "moment"
+                && let (Some(id), Some(impulse)) =
+                    (decision["id"].as_str(), decision["cause_id"].as_str())
+            {
+                self.impulses.decided(id, impulse);
+            }
+        }
+        while let Ok(Some(message)) = self.heard.recv(Duration::ZERO) {
+            let Ok(told) = message.parse::<pai_msgs::ActProgress>() else {
+                continue;
+            };
+            let spoken = told.kind == pai_msgs::ActSort::Speech || told.what.starts_with("say");
+            if told.status != pai_msgs::ActStatus::Done || !spoken {
+                continue;
+            }
+            if let Some(cause) = told.cause.as_deref() {
+                self.impulses.spoken(cause, now);
+            }
+        }
     }
 
     /// A run of one of the four that ask their actor directly (contract
@@ -3316,38 +3339,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                 None => {}
             }
         }
-        while let Ok(Some(message)) = side.minds.recv(Duration::ZERO) {
-            if let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload)
-                && decision["cause"] == "moment"
-                && let (Some(id), Some(impulse)) =
-                    (decision["id"].as_str(), decision["cause_id"].as_str())
-            {
-                if side.decided.len() >= 64 {
-                    side.decided.clear();
-                }
-                side.decided.insert(id.to_owned(), impulse.to_owned());
-            }
-        }
-        while let Ok(Some(message)) = side.heard.recv(Duration::ZERO) {
-            let Ok(told) = message.parse::<pai_msgs::ActProgress>() else {
-                continue;
-            };
-            let spoken = told.kind == pai_msgs::ActSort::Speech || told.what.starts_with("say");
-            if told.status != pai_msgs::ActStatus::Done || !spoken {
-                continue;
-            }
-            if let Some(cause) = told.cause.as_deref() {
-                let impulse = side
-                    .decided
-                    .get(cause)
-                    .map_or(cause, String::as_str)
-                    .to_owned();
-                if side.impulses.get(&impulse).is_some() {
-                    eprintln!("pai-skills: impulse {impulse} said: let go");
-                }
-                side.impulses.said(&impulse, now);
-            }
-        }
+        side.speech(now);
         side.impulses.expire(now);
         // A hello whose trigger no longer holds (they left, or the room
         // talks) is let go.
@@ -12776,6 +12768,66 @@ mod tests {
         let other = runner.sockets_for("other");
         assert_eq!(other.may.permissions, Permissions::default());
     }
+    #[test]
+    fn a_spoken_impulse_ends_in_either_order_even_across_turns() {
+        let dir = tempfile::Builder::new()
+            .prefix("si")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut side = ImpulseSide::open(&bus, &bus, &Arc::new(waker)).unwrap();
+        let mut progress = bus
+            .publisher_declared(
+                pai_msgs::ActProgress::TOPIC,
+                &pai_msgs::ActProgress::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let mut minds = bus
+            .publisher_declared(
+                pai_msgs::MindDecision::TOPIC,
+                &pai_msgs::MindDecision::declaration(),
+                "mind",
+            )
+            .unwrap();
+        for order in ["decision-first", "both-queued", "direct", "speech-first"] {
+            let run = Run::made(order, vec![], vec![Call::Say("A short note".into())]);
+            let now = clock::stamp_us();
+            let id = side.impulses.raise(run, now).unwrap();
+            let decision = format!("d-{order}");
+            let cause = if order == "direct" { &id } else { &decision };
+            let mut decide = |which: &str| {
+                let moment = json!({
+                    "id": which, "cause": "moment", "cause_id": id,
+                    "said": true, "acts": [], "says": [format!("{which}-s1")]
+                });
+                minds.publish_json(now, &moment).unwrap();
+            };
+            if order == "decision-first" {
+                decide(&decision);
+                side.speech(now);
+                assert!(side.impulses.get(&id).is_some());
+            }
+            let end = json!({
+                "id": format!("{decision}-s1"), "status": "done", "kind": "speech",
+                "what": "say", "cause": cause, "at_us": now, "took_ms": 12
+            });
+            progress.publish_json(now, &end).unwrap();
+            if order == "speech-first" {
+                side.speech(now);
+                decide("unrelated");
+                side.speech(now);
+                assert!(side.impulses.get(&id).is_some());
+            }
+            if matches!(order, "speech-first" | "both-queued") {
+                decide(&decision);
+            }
+            side.speech(now);
+            assert!(side.impulses.get(&id).is_none(), "{order}");
+        }
+    }
+
     /// A direct act the Policy never starts (nobody subscribed to
     /// `skills/ask`: not asked) leaves no ask open, so the skill's next
     /// trigger isn't dropped `under_way` (Core Loop's P2 on #11926): its id
