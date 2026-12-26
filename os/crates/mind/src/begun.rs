@@ -11,7 +11,7 @@ use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SIGHT_UNTOLD, app_tools, aware_note, care, clock,
     earlier_note, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
     set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
@@ -724,7 +724,7 @@ impl Mind {
             .collect();
         let now = crate::Sayer::seen(line.face.as_deref(), world);
         system.push_str(&self.lately(&read.own, &now, world, &answering));
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SIGHT_UNTOLD)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         // Such words themselves come with how to answer them.
         let hard = match line.care {
