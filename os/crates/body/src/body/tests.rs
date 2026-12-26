@@ -87,6 +87,13 @@ struct Lamp {
     /// motor's reading evens it out, not over the wire's own few microseconds.
     gained: (Duration, f32, f32),
     load_cap: Option<f32>,
+    /// The shoulder and the elbow come this many seconds behind their goals, as a loaded arm does. 0, at once.
+    arm_lags: f32,
+    /// With `costs`, a joint that sticks: at a start or a turn-round it doesn't move until its goal is this many counts
+    /// ahead, reading this much for each count meanwhile; then it breaks loose (the laptop team's model, #12964).
+    sticks: Option<(f32, f32)>,
+    /// Whether it is loose now, and which way it last turned.
+    loose: (bool, f32),
     /// What the head's motor reads as it goes down onto a hand (`against`); `None`, its rest, as without one.
     held_below: Option<f32>,
     uneven: f32,
@@ -245,6 +252,9 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             starting: 0.0,
             gained: (Duration::ZERO, 0.0, 0.0),
             load_cap: None,
+            arm_lags: 0.0,
+            sticks: None,
+            loose: (false, 0.0),
             held_below: None,
             uneven: 0.0,
             against: None,
@@ -438,10 +448,27 @@ impl Lamp {
                 _ => rising,
             };
             let mut moved = (wanted - servo.position).clamp(-rising * step, fastest * step);
+            if self.arm_lags > 0.0 && (index == 1 || index == 2) {
+                moved = (wanted - servo.position) * (1.0 - (-step / self.arm_lags).exp());
+            }
             if let Some((costly, rest, turning)) = self.costs
                 && costly == index
             {
                 let mut load = rest;
+                if let Some((by, per)) = self.sticks {
+                    let gap = f32::from(servo.goal) - servo.position;
+                    let arrived = gap.abs() < 1.0;
+                    if arrived || (gap.signum() != self.loose.1 && gap.abs() < by) {
+                        self.loose = (false, if arrived { 0.0 } else { self.loose.1 });
+                    }
+                    if !self.loose.0 && gap.abs() >= by {
+                        self.loose = (true, gap.signum());
+                    }
+                    if !self.loose.0 {
+                        moved = 0.0;
+                        load += gap.abs() * per;
+                    }
+                }
                 if let Some((_, _, more, share)) = self
                     .against
                     .filter(|(from, until, ..)| (*from..*until).contains(&now))
