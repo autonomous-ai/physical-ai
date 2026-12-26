@@ -397,6 +397,15 @@ impl Server {
         Ok(())
     }
 
+    /// Give the line watcher only the local model's speculative input.
+    pub fn anticipate_meaning(&self, store: &crate::days::Days) {
+        if let Some((shared, _)) = &self.ahead
+            && let Ok(mut kept) = shared.lock()
+        {
+            kept.early = store.semantic.as_ref().and_then(|backend| backend.early());
+        }
+    }
+
     /// Keep the plain pages (`crate::pages`): `memory/note` writes on them and `memory/page` reads
     /// them.
     pub fn keeping_pages(&mut self, pages: crate::pages::Pages) {

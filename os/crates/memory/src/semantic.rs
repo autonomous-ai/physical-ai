@@ -97,6 +97,10 @@ pub trait Semantic: Send {
     /// The question's vector is begun beside whatever else is asked, for the
     /// find of the same question that comes next.
     fn begin(&mut self, _query: &str) {}
+    /// Only the on-lamp model can take unfinished words. No search or indexing.
+    fn early(&self) -> Option<local::Early> {
+        None
+    }
     /// Ready to read when the backend has made what it was given, so that the
     /// memory's loop comes to [`Self::idle`] then.
     fn made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {

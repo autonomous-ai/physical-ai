@@ -186,6 +186,7 @@ impl MemoryAhead {
 /// What is kept, shared by the watcher and the `memory/recall` service.
 #[derive(Debug, Default)]
 pub struct Kept {
+    pub(crate) early: Option<crate::semantic::local::Early>,
     line: Option<String>,
     /// The world view's slot the line was placed on.
     slot: Option<PersonSlot>,
@@ -215,6 +216,7 @@ impl Kept {
         let placed = placed.filter(|(_, who)| pai_msgs::known::is_person_id(who));
         let who = placed.map(|(_, who)| who.to_owned());
         *self = Kept {
+            early: self.early.take(),
             line: Some(line.to_owned()),
             slot: placed.map(|(slot, _)| slot),
             who: who.clone(),
@@ -276,6 +278,7 @@ impl Kept {
             return false;
         }
         *self = Kept {
+            early: self.early.take(),
             line: self.line.take(),
             opened_us: self.opened_us,
             state: Some(State::None),
@@ -287,7 +290,7 @@ impl Kept {
     /// Past [`KEPT_FOR_US`], nothing is kept. True if that changed anything.
     pub fn expire(&mut self, now_us: u64) -> bool {
         if self.line.is_some() && now_us.saturating_sub(self.opened_us) >= KEPT_FOR_US {
-            *self = Kept::default();
+            self.forget();
             return true;
         }
         false
@@ -295,7 +298,14 @@ impl Kept {
 
     /// A forget: what was recalled may hold what was just forgotten.
     pub fn forget(&mut self) {
-        *self = Kept::default();
+        let early = self.early.take();
+        if let Some(model) = &early {
+            model.clear();
+        }
+        *self = Kept {
+            early,
+            ..Kept::default()
+        };
     }
 
     /// The topic's message.
@@ -485,10 +495,18 @@ fn run(
         let mut any = false;
         while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
             any = true;
-            if let Ok(newest) = message.parse::<HearingLine>()
-                && let Some(change) = lines.heard(&(ask.seen)(newest))
-            {
-                opened = Some(change);
+            if let Ok(newest) = message.parse::<HearingLine>() {
+                // Words can grow without a change of speaker. A second
+                // reading of a past line must not replace the live one.
+                if (newest.again.is_none() || lines.last.as_ref() == Some(&newest.line))
+                    && let Ok(state) = kept.lock()
+                    && let Some(early) = &state.early
+                {
+                    early.heard(&newest);
+                }
+                if let Some(change) = lines.heard(&(ask.seen)(newest)) {
+                    opened = Some(change);
+                }
             }
         }
         let now = clock.now_us();

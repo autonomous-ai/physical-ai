@@ -62,6 +62,119 @@ type Asked = Receiver<std::result::Result<Vec<f32>, &'static str>>;
 /// A kept thing's row id and its words, and its vector if it was made.
 type Made = (i64, String, Option<Vec<f32>>);
 
+/// Only a fingerprint and the way back from the local model. Never a
+/// person, any recalled lines or a copy of the words once the model is done.
+type Pending = Arc<Mutex<Option<Prepared>>>;
+
+#[derive(Clone)]
+struct Prepared {
+    key: [u8; 32],
+    // Only the store waits on this lock. The watcher can drop or replace
+    // its handle while the store is using the old one.
+    answer: Arc<Mutex<Answer>>,
+}
+
+struct Answer {
+    from_model: Asked,
+    ready: Option<Vec<f32>>,
+}
+
+impl Prepared {
+    fn new(key: [u8; 32], from_model: Asked) -> Self {
+        Self {
+            key,
+            answer: Arc::new(Mutex::new(Answer {
+                from_model,
+                ready: None,
+            })),
+        }
+    }
+
+    fn vector(&self) -> Option<Vec<f32>> {
+        let mut answer = self.answer.lock().ok()?;
+        if answer.ready.is_none() {
+            answer.ready = answer.from_model.recv().ok()?.ok();
+        }
+        answer.ready.clone()
+    }
+}
+
+fn fingerprint(words: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(words.as_bytes()).into()
+}
+
+/// The line watcher can offer the current words to an idle model. It
+/// never waits for the model or queues partial lines behind other work.
+pub struct Early {
+    foreground: Arc<Mutex<Embed>>,
+    embed: Arc<Mutex<Embed>>,
+    asking: Arc<AtomicBool>,
+    running: Arc<AtomicBool>,
+    pending: Pending,
+}
+
+impl std::fmt::Debug for Early {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Early")
+    }
+}
+
+impl Early {
+    pub(crate) fn clear(&self) {
+        if let Ok(mut pending) = self.pending.lock() {
+            *pending = None;
+        }
+    }
+
+    pub(crate) fn heard(&self, line: &pai_msgs::HearingLine) {
+        let Some(words) = line.said_aloud().filter(|_| !line.care && !line.harm) else {
+            self.clear();
+            return;
+        };
+        let Ok(mut pending) = self.pending.lock() else {
+            return;
+        };
+        let key = fingerprint(words);
+        if pending.as_ref().is_some_and(|prior| prior.key == key) {
+            return;
+        }
+        *pending = None;
+        // On closing, only keep a matching head start. The talk may
+        // have already taken it during the pause.
+        if line.r#final
+            || self.foreground.try_lock().is_err()
+            || self.asking.load(Ordering::Acquire)
+            || self.running.swap(true, Ordering::AcqRel)
+        {
+            return;
+        }
+        let running = Lowered(self.running.clone());
+        let (embed, asking, words) = (self.embed.clone(), self.asking.clone(), words.to_owned());
+        let (done, answer) = sync_channel(1);
+        let started = std::thread::Builder::new()
+            .name("early-meaning".into())
+            .spawn(move || {
+                let Ok(mut model) = embed.try_lock() else {
+                    return;
+                };
+                if asking.load(Ordering::Acquire) {
+                    return;
+                }
+                let start = std::time::Instant::now();
+                let result = model(&words).map_err(|_| "the words could not be embedded");
+                let us = start.elapsed().as_micros();
+                drop(model);
+                drop(running);
+                let _ = done.send(result);
+                eprintln!("pai-memory: local question early=true model_us={us}");
+            });
+        if started.is_ok() {
+            *pending = Some(Prepared::new(key, answer));
+        }
+    }
+}
+
 pub struct Local {
     /// Which model made a vector: one of another model is never compared,
     /// and is made again at the next find.
@@ -99,7 +212,11 @@ pub struct Local {
     /// Lines the model failed on: a find tries one again, the backlog doesn't.
     failed: std::collections::HashSet<i64>,
     /// The question begun last and its vector on its way ([`Semantic::begin`]).
-    begun: Option<(String, Asked)>,
+    begun: Option<Prepared>,
+    early: Pending,
+    /// Separate entry to the same immutable model. A changed final question
+    /// can start even if the model is finishing an obsolete prefix.
+    early_embed: Arc<Mutex<Embed>>,
 }
 
 impl Local {
@@ -154,6 +271,7 @@ impl Local {
         });
         Self {
             model: model.into(),
+            early_embed: embed.clone(),
             embed,
             asking,
             within_running: Arc::new(AtomicBool::new(false)),
@@ -167,6 +285,7 @@ impl Local {
             behind: true,
             failed: Default::default(),
             begun: None,
+            early: Pending::default(),
         }
     }
 
@@ -239,17 +358,31 @@ impl Local {
         tokenizer_sha256: &str,
     ) -> std::result::Result<Self, String> {
         let model = Model::open(dir, model_sha256, tokenizer_sha256)?;
-        Ok(Self::new(
+        Ok(Self::with_shared_model(
             model_sha256.get(..16).unwrap_or(model_sha256),
-            Box::new(move |text| model.embed(text)),
+            move |text| model.embed(text),
         ))
+    }
+
+    /// One model and tokenizer, independent runs. At most one speculative
+    /// run, and never a backlog of them. The foreground never waits on it
+    /// unless the query matches.
+    fn with_shared_model(
+        name: &str,
+        embed: impl Fn(&str) -> std::result::Result<Vec<f32>, String> + Send + Sync + 'static,
+    ) -> Self {
+        let early = Arc::new(embed);
+        let real = early.clone();
+        let mut local = Self::new(name, Box::new(move |text| real(text)));
+        local.early_embed = Arc::new(Mutex::new(Box::new(move |text| early(text))));
+        local
     }
 
     /// A find's question, before any line the embedding thread has queued.
     /// One begun already ([`Semantic::begin`]) is waited for, not made twice.
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
-        if let Some((_, begun)) = self.begun.take_if(|(begun, _)| begun == text)
-            && let Ok(Ok(vector)) = begun.recv()
+        if let Some(begun) = self.begun.take_if(|begun| begun.key == fingerprint(text))
+            && let Some(vector) = begun.vector()
         {
             return Ok(vector);
         }
@@ -301,9 +434,14 @@ impl Local {
         );
         let (done, vector) = sync_channel(1);
         std::thread::spawn(move || {
-            let vector = (lock_model(&embed))(&text).map_err(|_| "the words could not be embedded");
+            let mut model = lock_model(&embed);
+            let start = std::time::Instant::now();
+            let vector = model(&text).map_err(|_| "the words could not be embedded");
+            let us = start.elapsed().as_micros();
+            drop(model);
             drop(lowered);
             let _ = done.send(vector);
+            eprintln!("pai-memory: local question early=false model_us={us}");
         });
         Some(vector)
     }
@@ -398,16 +536,42 @@ impl Semantic for Local {
         days: Option<(&str, &str)>,
         k: usize,
     ) -> Result<Vec<Vec<(u64, f32)>>> {
+        let started = std::time::Instant::now();
         let asked = self.vector(query)?;
-        (scopes.iter())
+        let wait = started.elapsed().as_micros();
+        let scan = std::time::Instant::now();
+        let found = (scopes.iter())
             .map(|scope| self.closest(db, scope, &asked, days, k, true))
-            .collect()
+            .collect();
+        eprintln!(
+            "pai-memory: local recall vector_wait_us={wait} scan_us={}",
+            scan.elapsed().as_micros()
+        );
+        found
     }
 
     fn begin(&mut self, query: &str) {
-        if self.begun.as_ref().is_none_or(|(begun, _)| begun != query) {
-            self.begun = self.start(query).map(|vector| (query.to_owned(), vector));
+        let key = fingerprint(query);
+        if self.begun.as_ref().is_some_and(|begun| begun.key == key) {
+            return;
         }
+        // An unchanged pause may be asked for again on the final reading.
+        // Keep only that local vector, never a search result or a person.
+        let early = self.early.lock().ok().and_then(|mut pending| {
+            pending.take_if(|prior| prior.key != key);
+            pending.clone()
+        });
+        self.begun = early.or_else(|| self.start(query).map(|rx| Prepared::new(key, rx)));
+    }
+
+    fn early(&self) -> Option<Early> {
+        Some(Early {
+            foreground: self.embed.clone(),
+            embed: self.early_embed.clone(),
+            asking: self.asking.clone(),
+            running: Arc::new(AtomicBool::new(false)),
+            pending: self.early.clone(),
+        })
     }
 
     fn made(&self) -> Option<BorrowedFd<'_>> {
@@ -829,6 +993,120 @@ mod tests {
             assert!(Instant::now() < until, "never: {what}");
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    fn partial(words: &str) -> pai_msgs::HearingLine {
+        serde_json::from_value(serde_json::json!({
+            "line":"test","start_us":1,"final":false,"called":{"open":false},"words":words
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn early_meaning_is_made_once_for_identical_pause_and_final_words() {
+        let (began, started) = channel();
+        let (release, held) = channel();
+        let mut local = Local::new(
+            "test",
+            Box::new(move |words| {
+                began.send(words.to_owned()).unwrap();
+                held.recv_timeout(HANG).unwrap();
+                Ok(vec![1.0])
+            }),
+        );
+        let early = local.early().unwrap();
+        let mut line = partial("where are the keys");
+        early.heard(&line);
+        assert_eq!(
+            started.recv_timeout(HANG).unwrap(),
+            line.words.as_deref().unwrap()
+        );
+        early.heard(&line);
+        line.r#final = true;
+        early.heard(&line);
+        local.begin(line.words.as_deref().unwrap());
+        assert!(early.pending.lock().unwrap().is_some());
+        release.send(()).unwrap();
+        assert_eq!(local.vector(line.words.as_deref().unwrap()).unwrap(), [1.0]);
+        local.begin(line.words.as_deref().unwrap());
+        assert_eq!(local.vector(line.words.as_deref().unwrap()).unwrap(), [1.0]);
+        assert!(started.try_recv().is_err());
+    }
+
+    #[test]
+    fn early_meaning_does_not_queue_prefixes_or_answer_with_old_words() {
+        let (began, started) = channel();
+        let (release, held) = channel();
+        let held = Mutex::new(held);
+        let mut local = Local::with_shared_model("test", move |words| {
+            began.send(words.to_owned()).unwrap();
+            if words == "one" {
+                held.lock().unwrap().recv_timeout(HANG).unwrap();
+            }
+            Ok(vec![words.len() as f32])
+        });
+        let early = local.early().unwrap();
+        early.heard(&partial("one"));
+        assert_eq!(started.recv_timeout(HANG).unwrap(), "one");
+        for s in ["one two", "one two three"] {
+            early.heard(&partial(s));
+        }
+        let query = "one two three four";
+        local.begin(query);
+        assert_eq!(local.vector(query).unwrap(), [query.len() as f32]);
+        assert_eq!(started.recv_timeout(HANG).unwrap(), query);
+        assert!(started.try_recv().is_err());
+        release.send(()).unwrap();
+        wait_for("old prefix released", || {
+            !early.running.load(Ordering::Acquire)
+        });
+        early.heard(&partial("five"));
+        assert_eq!(started.recv_timeout(HANG).unwrap(), "five");
+        local.begin("six");
+        assert_eq!(local.vector("six").unwrap(), [3.0]);
+        assert_eq!(started.recv_timeout(HANG).unwrap(), "six");
+    }
+
+    #[test]
+    fn early_meaning_clears_on_care_mute_forget_and_expiry() {
+        let local = Local::new("test", Box::new(|_| Ok(vec![1.0])));
+        let mut kept = crate::ahead::Kept::default();
+        kept.early = local.early();
+        for reason in ["care", "mute", "forget", "expiry"] {
+            kept.open("test", None, 1);
+            let early = kept.early.as_ref().unwrap();
+            let mut line = partial("question");
+            early.heard(&line);
+            wait_for("question done", || !early.running.load(Ordering::Acquire));
+            assert!(local.early.lock().unwrap().is_some());
+            match reason {
+                "care" => {
+                    line.care = true;
+                    early.heard(&line);
+                }
+                "mute" => {
+                    line.words = None;
+                    early.heard(&line);
+                }
+                "forget" => kept.forget(),
+                _ => assert!(kept.expire(1 + crate::ahead::KEPT_FOR_US)),
+            }
+            assert!(local.early.lock().unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn early_meaning_gives_way_to_a_busy_model() {
+        let mut local = Local::new("test", Box::new(|s| Ok(vec![s.len() as f32])));
+        let early = local.early().unwrap();
+        let held = lock_model(&local.embed);
+        early.heard(&partial("waiting"));
+        wait_for("speculation yielded", || {
+            !early.running.load(Ordering::Acquire)
+        });
+        drop(held);
+        local.begin("waiting");
+        assert_eq!(local.vector("waiting").unwrap(), [7.0]);
     }
 
     /// A find's question goes ahead of the queued fill (#9388), by order

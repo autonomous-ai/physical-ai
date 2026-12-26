@@ -391,6 +391,18 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
 
 - **A line opens** on `hearing/line`, a line id not seen before: the id
   the mind answers the same line under.
+- **While someone speaks**, an idle local meaning model can begin the
+  question vector from the words so far, even before a person is identified.
+  This never searches the store or sends words to a cloud model. The watcher
+  offers one input at a time without queuing older versions. Only a recall
+  with exactly the same words can take its result. Changed or missing words,
+  a care turn, a forget or expiry drop the pending result. The actual recall
+  still determines whose lines to search and checks them against the live store.
+  A repeated reading of the same words can reuse the vector. The model and
+  tokenizer are shared, so the final words can run while a different prefix
+  finishes. The log gives model time (`model_us`), the wait for the question
+  vector (`vector_wait_us`) and time comparing stored vectors (`scan_us`).
+  These are microseconds on the host, with no words or person IDs.
 - **For whom:** only the person the line is placed on. `hearing/line`'s
   `who` is that person's slot, and the voice gives it only for the one seen
   saying the line (the contract). The slot must be the one person in view

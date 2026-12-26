@@ -877,6 +877,61 @@ fn the_minds(scratch: &Scratch) -> (Bus, Server) {
 }
 
 /// Recall ahead of the turn, through the application's own server loop,
+/// Unplaced partial words on the bus start only local inference. The
+/// subsequent pair of real recall requests needs no second inference.
+#[test]
+fn the_watcher_starts_early_meaning_even_without_a_face() {
+    use crate::semantic::local::Local;
+    use pai_msgs::HearingLine;
+    let _turn = one_store_at_a_time();
+    let scratch = Scratch(PathBuf::from(format!("/tmp/lmv{}", std::process::id())));
+    fs::create_dir(&scratch.0).unwrap();
+    let root = scratch.0.join("b");
+    let bus = Bus::new(&root).unwrap();
+    let mut store = Days::open(
+        Options {
+            dir: scratch.0.join("store"),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        },
+        NOW,
+    )
+    .unwrap();
+    let (made, seen) = std::sync::mpsc::channel();
+    let model = Local::new(
+        "test",
+        Box::new(move |words| {
+            made.send(words.to_owned()).unwrap();
+            Ok(vec![1.0])
+        }),
+    );
+    store.enable_semantic(Box::new(model)).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .recalling_ahead(&root, crate::ahead::Clock::Host)
+        .unwrap();
+    server.anticipate_meaning(&store);
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let words = "where is the violin";
+    let line: HearingLine = serde_json::from_value(json!({
+        "line":"partial","start_us":1,"final":false,"called":{"open":false},"words":words
+    }))
+    .unwrap();
+    voice.publish_json(pai_ipc::monotonic_us(), &line).unwrap();
+    assert_eq!(seen.recv_timeout(WAIT).unwrap(), words);
+    for first in [true, false] {
+        let request = json!({"op":"recall","query":words,"with_room":true,
+            "words_first":first,"fused":true,"limit":200,"max_bytes":32768});
+        let answer = crate::days_protocol::answer(&mut store, request.to_string().as_bytes(), NOW);
+        let answer: Value = serde_json::from_str(&answer.line).unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+    }
+    assert!(seen.try_recv().is_err());
+    server.stopper().stop();
+}
+
 /// Days store, socket and bus: a line the voice places on the one known
 /// person alone in view is recalled at once and said ready on
 /// `memory/ahead` with no words; the mind's `memory/recall` with that line

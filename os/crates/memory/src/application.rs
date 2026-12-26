@@ -377,6 +377,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         }
         // Keyword, meaning and names ranked together (#9681).
         store.enable_recall_fused();
+        server.anticipate_meaning(&store);
         // A found line's later change joins the answer.
         store.enable_correction_pull();
         if let Some(health) = health {
