@@ -501,10 +501,7 @@ def holds(draw):
         cases.append({"how": how, "words": words is not None})
         now = max(sound, words or 0) + draw.choice((14, 15, 16))
     events.append((now, "end"))
-    # The judge, asked of a line and of what stands in the sound alone (contract 0.356).
-    judge = {"first": "Answer with one word: lamp, person", "again": True, "first_ms": 700}
-    return events, [{**judge, "when": ": \"stop\"", "say": "stop"}, {**judge, "when": ": \"Stop.\"", "say": "stop"}, {**judge, "say": "person"},
-                    {"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+    return events, [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
                     {"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
