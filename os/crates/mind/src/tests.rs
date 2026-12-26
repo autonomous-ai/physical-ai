@@ -7263,6 +7263,42 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         "\nSomeone has been here with you for 1 h 15 min.\nYour body: standing, 100% up."
     );
     assert!(now_note(&at(75, 94)).ends_with("Your body: standing, 94% up."));
+    // It fell, and can't get up: that is told, and no stand.
+    let mut fell = at(75, 0);
+    fell["self"]["posture"] =
+        json!({"stand": "folded", "share": 0, "since_us": 0, "waits_for_hand": true});
+    let told = now_note(&fell);
+    assert!(
+        told.contains("You can't get up or move by yourself"),
+        "{told}"
+    );
+    // Since when it lies there isn't known: `since_us` is when it folded.
+    assert!(
+        !told.contains("folded") && !told.contains(", for "),
+        "{told}"
+    );
+    // What it needs is the body's to say, once: a head that is propped wants no help to stand up.
+    let warm =
+        json!({"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 0});
+    let body = json!({"part": "body", "level": "error", "says": "Please fold my arm gently down.", "since_us": 0});
+    fell["self"]["unwell"] = json!([body, warm]);
+    let told = now_note(&fell);
+    assert!(
+        told.contains("as you would say it: Please fold my arm gently down.\n"),
+        "{told}"
+    );
+    assert_eq!(told.matches("fold my arm").count(), 1, "{told}");
+    assert!(
+        !told.contains("sets you upright") && told.contains("the camera does not open"),
+        "{told}"
+    );
+    // Standing, what isn't right with the body is told among the rest.
+    fell["self"]["posture"] = json!({"stand": "standing", "share": 100});
+    let told = now_note(&fell);
+    assert!(
+        told.contains("Not working in you now: body, for "),
+        "{told}"
+    );
     assert!(now_note(&at(0, 100)).contains("with you for 0 s."));
     // Back from a short walk, or here for the first time today: told apart by how long nobody was.
     let mut back = at(0, 100);
