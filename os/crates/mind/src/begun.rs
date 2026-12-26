@@ -7,7 +7,7 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
-use crate::asked_first::{self, Asked, For, Judging};
+use crate::asked_first::{self, Asked, For, Judging, Word};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
@@ -46,6 +46,16 @@ struct Read {
     own: Vec<Own>,
     learned: String,
     took: [Duration; READS.len()],
+}
+
+/// One question that waits, on its way to the model.
+struct Judged {
+    /// Its place among those that wait.
+    at: usize,
+    asked: Asked,
+    /// As in [`Judging`].
+    missing: Vec<String>,
+    will: Option<(String, String)>,
 }
 
 /// The first ask of the model for a line, and what its answer is then held to.
@@ -340,15 +350,10 @@ impl Mind {
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let pieces = self.model.ask(first.ask.clone());
-        let mut judging = Vec::new();
-        for asked in &left.questions {
-            let person = first.person.as_deref();
-            let words = asked.whose.words(&line, person, first.world.as_ref());
-            judging.push(match words {
-                Some(words) => self.judging(asked, &left.questions, words).await,
-                None => None,
-            });
-        }
+        let (person, world) = (first.person.as_deref(), first.world.as_ref());
+        let asked = (left.questions.iter())
+            .map(|asked| (asked.clone(), asked.whose.words(&line, person, world)));
+        let judging = self.judging(asked.collect()).await;
         Begun {
             line,
             at,
@@ -737,51 +742,71 @@ impl Mind {
         asks.collect()
     }
 
-    /// Asks the model what `words` are to what somebody was `asked`, if anybody can say. `open` is all that
-    /// waits for an answer, this one with it.
+    /// Asks the model what somebody's words are to each question they were asked, in its place: none for
+    /// one those words can't answer, or where nobody can say. The questions with the same words are one ask.
     pub(crate) async fn judging(
         &self,
-        asked: &Asked,
-        open: &[Asked],
-        words: String,
-    ) -> Option<Judging> {
-        let others: Vec<Asked> = open.iter().filter(|one| *one != asked).cloned().collect();
-        let mut asked = asked.clone();
+        asked: Vec<(Asked, Option<String>)>,
+    ) -> Vec<Option<Judging>> {
+        let many = asked.len();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
-        let judge = tokio::task::spawn_blocking(move || {
+        let asks = tokio::task::spawn_blocking(move || {
             let (own, now_us) = (senses.own_lines(), clock::now_us());
-            let quoted = |question: &str| format!("\"{}\"", question.replace('"', "'"));
-            let mut missing = Vec::new();
-            let asked_us = asked.last_us(&own, now_us);
-            let mut beside = Vec::new();
-            for one in others {
-                let whether = match one.of {
-                    For::Work { id, word } => {
-                        let question = crate::owed::question(actors.as_ref(), id, word);
-                        question.map(|(question, _)| quoted(&question))
-                    }
-                    For::Call { .. } => Some(one.whether.clone()),
+            let mut groups: Vec<(String, Vec<Judged>)> = Vec::new();
+            for (at, (mut asked, words)) in asked.into_iter().enumerate() {
+                let Some(words) = words else { continue };
+                let mut missing = Vec::new();
+                if let For::Work { id, word } = asked.of {
+                    let Some((question, say)) = crate::owed::question(actors.as_ref(), id, word)
+                    else {
+                        continue;
+                    };
+                    asked.whether = format!("\"{}\"", question.replace('"', "'"));
+                    missing = crate::owed::not_heard(say, &asked.told(&own, now_us));
+                    asked.will = Some(question);
+                }
+                let told = asked.told(&own, now_us);
+                let will = asked.will.clone().map(|will| (will, told));
+                let one = Judged {
+                    at,
+                    asked,
+                    missing,
+                    will,
                 };
-                let after = one.last_us(&own, now_us) > asked_us;
-                beside.extend(whether.map(|whether| (after, whether)));
+                match groups.iter_mut().find(|(said, _)| *said == words) {
+                    Some((_, group)) => group.push(one),
+                    None => groups.push((words, vec![one])),
+                }
             }
-            if let For::Work { id, word } = asked.of {
-                let (question, say) = crate::owed::question(actors.as_ref(), id, word)?;
-                asked.whether = quoted(&question);
-                missing = crate::owed::not_heard(say, &asked.told(&own, now_us));
-                asked.will = Some(question);
-            }
-            let judge = crate::asked_first::to_judge(&asked, &beside, &own, &words, now_us)?;
-            let told = asked.told(&own, now_us);
-            Some((judge, missing, asked.will.map(|will| (will, told))))
+            let asks = groups.into_iter().filter_map(|(words, mut group)| {
+                group.sort_by_key(|one| one.asked.last_us(&own, now_us));
+                let ask = match group.as_slice() {
+                    [one] => crate::asked_first::to_judge(&one.asked, &own, &words, now_us)?,
+                    _ => {
+                        let asked: Vec<&Asked> = group.iter().map(|one| &one.asked).collect();
+                        crate::asked_first::to_judge_each(&asked, &own, &words, now_us)?
+                    }
+                };
+                Some((ask, group))
+            });
+            asks.collect::<Vec<_>>()
         });
-        let (judge, missing, will) = judge.await.ok().flatten()?;
-        let pieces = self.model.ask(judge);
-        Some(Judging {
-            pieces,
-            missing,
-            will,
-        })
+        let mut judging: Vec<Option<Judging>> = (0..many).map(|_| None).collect();
+        for (ask, group) in asks.await.unwrap_or_default() {
+            let pieces = self.model.ask(ask);
+            let words = match group.len() {
+                1 => vec![Word::Alone(pieces)],
+                many => Word::among(pieces, many),
+            };
+            for (one, word) in group.into_iter().zip(words) {
+                judging[one.at] = Some(Judging {
+                    word,
+                    missing: one.missing,
+                    will: one.will,
+                });
+            }
+        }
+        judging
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by

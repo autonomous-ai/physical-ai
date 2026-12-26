@@ -3568,26 +3568,27 @@ impl Mind {
         answer: &mut Answer,
     ) -> Came {
         let person = self.who_said_it(answer).await;
-        let mut judging = judging.into_iter();
-        // All are asked before the first is waited for.
-        let mut each = Vec::new();
-        for asked in answer.was_asked.clone() {
-            let begun = judging.next().flatten();
-            let Some(words) = asked.whose.words(line, person.as_deref(), world) else {
-                continue;
-            };
-            let judging = match begun {
-                Some(judging) => Some(judging),
-                None => {
-                    let open = &answer.was_asked;
-                    self.judging(&asked, open, words.clone()).await
-                }
-            };
-            each.extend(judging.map(|judging| (asked, words, judging)));
-        }
+        let asked: Vec<(Asked, Option<String>)> = (answer.was_asked.iter())
+            .map(|asked| {
+                let words = asked.whose.words(line, person.as_deref(), world);
+                (asked.clone(), words)
+            })
+            .collect();
+        // Begun without one that has an answer now, all are asked of anew: what a "yes" is to hangs on
+        // what else waits.
+        let begun = judging.len() == asked.len()
+            && (asked.iter().zip(&judging))
+                .all(|((_, words), judging)| words.is_none() || judging.is_some());
+        let judging = match begun {
+            true => judging,
+            false => self.judging(asked.clone()).await,
+        };
         let mut came = Came::default();
-        for one in each {
-            self.their_answer(turn, line, one, answer, &mut came).await;
+        for ((asked, words), judging) in asked.into_iter().zip(judging) {
+            if let (Some(words), Some(judging)) = (words, judging) {
+                let one = (asked, words, judging);
+                self.their_answer(turn, line, one, answer, &mut came).await;
+            }
         }
         came
     }
@@ -3601,7 +3602,7 @@ impl Mind {
         answer: &mut Answer,
         came: &mut Came,
     ) {
-        let mut reply = asked_first::reply(judging.pieces).await;
+        let mut reply = judging.word.reply().await;
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
         if reply == Reply::Yes && !judging.missing.is_empty() {

@@ -341,8 +341,8 @@ another is there and they aren't, it waits. An answer goes to the agent word for
 **What waits for their answer** (`asked_first.rs`) is one list: what an agent asked, and what the lamp asks before it does it (contract
 [0.320](contract/0.320.md)). Once they have heard a question, by what the voice says of it (never by what was written), each line of theirs is looked at for the answer, beside the talk's own
 (`their_answer`), by a question of its own to the model (`they_said.md`): is it a yes, a no, a change, an answer or something else? It is given the last they
-heard the lamp say, so a yes to something it asked since, or to a question's first words, is none. With two open, each is judged
-by itself in that way: "yes" is to the one they were asked last, "yes, send the mail" to the one before too. What isn't answered stays open, and the talk is told to ask it again once the other is settled. For what can't be undone, and for an agent's question, a yes is
+heard the lamp say, so a yes to something it asked since, or to a question's first words, is none. With more than
+one open the model is asked of all at once, in the order they were asked (`they_said_each.md`), and says what the line is to each: "yes" is to the one they were asked last, "yes, both" to the one before too. What isn't answered stays open, and the talk is told to ask it again once the other is settled. For what can't be undone, and for an agent's question, a yes is
 followed by one more question of its own (`heard_all.md`): is anything in what will be done (`Asked::will`) that they weren't told since they were first asked?
 Then nothing is done, and they are asked again with the rest.
 
