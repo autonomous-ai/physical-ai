@@ -258,13 +258,20 @@ pub(crate) fn restore(
     if !found {
         return Ok(None);
     }
-    let mut first_back = on_or_after(first, target)?;
+    // Keep the ordinary series independent of the day being restored. A
+    // later request can bring back an earlier day. Jump to today first so
+    // a long break in a minute interval can't exhaust next_ahead's steps.
+    let mut ordinary = on_or_after(first, today)?;
+    if ordinary.unix_ms <= now.unix_ms {
+        ordinary = next_ahead(&ordinary, now)?.ok_or(TimeError::InvalidDeadline)?;
+    }
+    let mut first_back = on_or_after(&ordinary, target)?;
     while let Some(r) = &first_back.repeat {
         if r.parts().2 != date {
             break;
         }
         if first_back.unix_ms > now.unix_ms && skipped.iter().any(|s| s.includes(&first_back)) {
-            return Ok(Some((remaining, first_back)));
+            return Ok(Some((remaining, ordinary)));
         }
         first_back = advance(&first_back)?.ok_or(TimeError::InvalidDeadline)?;
     }

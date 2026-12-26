@@ -1812,19 +1812,17 @@ impl<P: Persistence> Engine<P> {
                     if through.is_some() || time.is_some() {
                         return Err(bad_time("one day"));
                     }
-                    let Some((remaining, earliest)) =
+                    let Some((remaining, ordinary)) =
                         skips::restore(&item.deadline, &item.skipped, now, day)
                             .map_err(bad_time)?
                     else {
                         return Ok(unchanged());
                     };
                     item.skipped = remaining;
-                    // Never bring back a past occurrence earlier on the restored day.
-                    if item.after_skip.is_some()
-                        && earliest.unix_ms < before.unix_ms
-                        && item.deadline.unix_ms <= now.unix_ms
-                    {
-                        item.deadline = earliest;
+                    // Advance only a past skipped base. Keep any delivery
+                    // already due, and let project apply the remaining skips.
+                    if item.deadline.unix_ms <= now.unix_ms && item.series().unix_ms > now.unix_ms {
+                        item.deadline = ordinary;
                     }
                 } else {
                     let first = if item.snooze.is_some() {
