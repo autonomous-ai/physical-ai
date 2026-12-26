@@ -1178,6 +1178,8 @@ pub struct Mind {
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
     /// What somebody was asked for their yes to, for the lines after it ([`asked_first::note`]).
     asked_first: std::sync::Mutex<Vec<Asked>>,
+    /// What the talk waits for from somebody, for the thinking ([`asked_first::Waits`]).
+    pub waits_for: Arc<asked_first::Waits>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
@@ -1703,6 +1705,7 @@ impl Mind {
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
+            waits_for: Arc::default(),
             owed: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -1832,6 +1835,7 @@ impl Mind {
             if !self.place.holds(std::time::Instant::now()) {
                 state.in_need_us = None;
             }
+            state.waits_for = self.waits_for.now();
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
@@ -1883,8 +1887,14 @@ impl Mind {
     /// forgotten.
     pub fn talk_again(&self) {
         let forgot_us = self.senses.forgot_us();
+        // Nobody is here to do their part.
+        let nobody = |world: Value| world["here"]["someone"] == false;
+        if self.waits_for.now().is_some() && self.senses.world().is_some_and(nobody) {
+            self.waits_for.let_go();
+        }
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
+                self.waits_for.let_go();
                 state.forget();
             }
         });
@@ -2201,6 +2211,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
+            self.waits_for.let_go();
             self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
@@ -2218,6 +2229,18 @@ impl Mind {
                 _ => (by, words),
             });
             self.journal(&line, said_by.collect(), said);
+        }
+        if line.care {
+            self.waits_for.let_go();
+        } else if self.waits_for.asks()
+            && answer.said
+            && ended == ended::WHOLE
+            && !line.is_note()
+            && !(answer.forgot || answer.names_it || answer.telling.sign_in().is_some())
+        {
+            let (waits, model) = (self.waits_for.clone(), self.model.clone());
+            let (they, lamp) = (line.all_words(), answer.text.clone());
+            tokio::spawn(async move { waits.answered(&*model, &they, &lamp).await });
         }
         let decision = Decision {
             id,

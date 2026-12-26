@@ -360,6 +360,8 @@ pub struct View {
     pub in_need_us: Option<u64>,
     /// What its voice looks up for somebody and has yet to tell them (`signals.looking`, contract 0.315).
     pub owes: Vec<Owed>,
+    /// What its voice waits for from somebody, as in a game (`signals.waits_for`, contract 0.388).
+    pub waits_for: Option<pai_msgs::TalkWait>,
     /// The timers and reminders its voice keeps, in words ([`timers_told`]).
     pub timers: String,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
@@ -444,6 +446,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
+        waits_for: Option::deserialize(&state["signals"]["waits_for"]).unwrap_or_default(),
         timers: String::new(),
         time: String::new(),
         due: Vec::new(),
@@ -2298,6 +2301,13 @@ impl Stream {
         }
         if !owes.is_empty() {
             text.push_str(THE_REST);
+        }
+        if let Some(wait) = &view.waits_for {
+            let long = for_how_long(now_us.saturating_sub(wait.since_us));
+            text.push_str(&format!(
+                "You are waiting for {}, for {long} now.\n",
+                wait.what
+            ));
         }
         text.push_str(&view.timers);
         if let Some(eyes) = self.eyes(now_us) {

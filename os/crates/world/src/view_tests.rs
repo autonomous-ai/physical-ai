@@ -449,6 +449,38 @@ fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     assert!(!told(&mut run, T0 + 5 * s));
 }
 
+/// What the talk waits for from somebody (contract 0.388) is told also while the voice answers nobody,
+/// for as long as the talk says so and lives.
+#[test]
+fn what_the_talk_waits_for_is_told_for_as_long_as_it_says_so() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let waits = json!({"what": "their next guess", "since_us": T0});
+    let says = |run: &mut Replay, at: u64, waits: &Value| {
+        let mut talk = json!({"at_us": at, "answers": "l-1", "said": "Higher!"});
+        if waits.is_object() {
+            talk["waits_for"] = waits.clone();
+        }
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        json!(view.signals.unwrap().waits_for)
+    };
+    says(&mut run, T0, &waits);
+    assert_eq!(told(&mut run, T0), waits);
+    assert_eq!(told(&mut run, T0 + 3 * s), waits);
+    assert_eq!(
+        told(&mut run, T0 + 3 * s + MS),
+        Value::Null,
+        "the talk is gone"
+    );
+    says(&mut run, T0 + 4 * s, &waits);
+    says(&mut run, T0 + 5 * s, &Value::Null);
+    assert_eq!(told(&mut run, T0 + 5 * s), Value::Null);
+}
+
 /// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
 /// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
 #[test]

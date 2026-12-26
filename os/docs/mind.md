@@ -307,6 +307,8 @@ last; the one before stays open, and the talk is told to ask it again once the o
 followed by one more question of its own (`heard_all.md`): is anything in what will be done (`Asked::will`) that they weren't told since they were first asked?
 Then nothing is done, and they are asked again with the rest.
 
+**What the talk waits for** (`asked_first.rs`, `Waits`, contract 0.388) stands beside that list: in a game it is somebody's turn, or the lamp has to know something for what they asked. After each answer to a person that was said whole, the model is asked by itself whether what it waited for is over (`waits_over.md`), and what it waits for now (`waits_new.md`, or `waits_still.md` while the game goes on). Nobody waits for these two questions. It is told on `talk/state` as `waits_for`, and through the world to the thinking, which spoke into 17 of 70 moments of games, 13 of them while it was their turn. It ends when the model says so, once nobody is here, with a forget, and with words that may mean harm.
+
 ## Its rules
 
 Checked in code, before any ask, never left to the prompt ([the twelve rules](brain-v3-rules-in-code.md)):

@@ -214,6 +214,7 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
     );
+    mind.waits_for.begin();
     if let Some(before) = before {
         mind.take_up(&before);
     }

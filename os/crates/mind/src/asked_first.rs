@@ -23,6 +23,12 @@
 //!   It is never asked for the yes itself: with an answer to give and a function to choose besides, it said
 //!   "I'll remember you" and called nothing (10 of 20, Bench M2 on #12964, 26 Dec), and took "Will you
 //!   still know my name?" for a yes (5 of 20, core-loop-m2).
+//!
+//! **What the talk waits for** stands here too ([`Waits`], contract 0.388): in a game it is somebody's turn,
+//! or it has to know something for what they asked. Nothing is done with their answer but by the talk itself,
+//! which has all that was said, so it is no question of the kinds above. The thinking hasn't: it broke into
+//! 17 of 70 such moments, 13 of them as it was their turn (Brain Loop's count, 26 Dec), and is told now.
+use crate::clock;
 use crate::model::{Ask, Call, Piece};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -414,9 +420,184 @@ pub fn declared(mut function: Value) -> Value {
     function
 }
 
+/// Whether what it waited for is over, by what was said since (`over`, `on`).
+const OVER: &str = include_str!("waits_over.md");
+/// What it waits for after an answer, with nothing open before it.
+const NEW: &str = include_str!("waits_new.md");
+/// The same with something open, which hasn't ended.
+const STILL: &str = include_str!("waits_still.md");
+/// How what it waits for goes on, as the model is asked for it and the thinking is told it.
+const WAITING: &str = "You are waiting for";
+
+/// What the talk waits for from somebody. After each answer said whole the model is asked, beside
+/// everything else, so nobody waits for it. A game stays on over something else asked in between: that it is
+/// over is a question of its own, as asked in one the game went with the first "what time is it?".
+#[derive(Default)]
+pub struct Waits {
+    /// The model is asked: by the program ([`Self::begin`]), not by a mind of a test's.
+    on: std::sync::atomic::AtomicBool,
+    open: std::sync::Mutex<Open>,
+    /// Its answers in their order: each question goes on from what the one before it found.
+    in_turn: tokio::sync::Mutex<()>,
+}
+
+#[derive(Default)]
+struct Open {
+    /// What it waits for, and the words it asked for it with.
+    now: Option<(pai_msgs::TalkWait, String)>,
+    /// How often all was let go: a question begun before that finds nothing any more.
+    let_go: u64,
+}
+
+impl Waits {
+    pub fn begin(&self) {
+        self.on.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn asks(&self) -> bool {
+        self.on.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub fn now(&self) -> Option<pai_msgs::TalkWait> {
+        let open = self.open.lock().ok()?;
+        open.now.as_ref().map(|(wait, _)| wait.clone())
+    }
+
+    /// It waits for nobody any more: they have gone, something was forgotten, or somebody is in need.
+    pub fn let_go(&self) {
+        if let Ok(mut open) = self.open.lock() {
+            open.now = None;
+            open.let_go += 1;
+        }
+    }
+
+    /// Somebody said `they`, and the lamp answered `lamp`, whole.
+    pub async fn answered(&self, model: &dyn crate::model::Model, they: &str, lamp: &str) {
+        let _in_turn = self.in_turn.lock().await;
+        let Some((before, let_go)) =
+            (self.open.lock().ok()).map(|open| (open.now.clone(), open.let_go))
+        else {
+            return;
+        };
+        let now = waits_after(model, before, they, lamp).await;
+        if let Ok(mut open) = self.open.lock()
+            && open.let_go == let_go
+        {
+            open.now = now;
+        }
+    }
+}
+
+/// What it waits for after they said `they` and it `lamp`, with what it waited for `before`. Nothing when
+/// nobody can say.
+async fn waits_after(
+    model: &dyn crate::model::Model,
+    before: Option<(pai_msgs::TalkWait, String)>,
+    they: &str,
+    lamp: &str,
+) -> Option<(pai_msgs::TalkWait, String)> {
+    let quoted = |words: &str| words.trim().replace('"', "'");
+    let (they, lamp) = (quoted(they), quoted(lamp));
+    let said = format!("They said: \"{they}\"\nYou said: \"{lamp}\"");
+    let on = match &before {
+        None => false,
+        Some((wait, asked)) => {
+            let told = format!(
+                "Lamp said: \"{asked}\"\nSo it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \
+                 \"{lamp}\"",
+                wait.what
+            );
+            let word = crate::for_me::first_word_of(model.ask(Ask::line(OVER, &told, Vec::new())));
+            !(word.await.ok()?).eq_ignore_ascii_case("over")
+        }
+    };
+    let (question, told) = match &before {
+        None => (NEW, said),
+        Some((wait, _)) if on => (STILL, format!("{WAITING} {}.\n{said}", wait.what)),
+        Some((wait, _)) => {
+            let was = &wait.what;
+            (
+                NEW,
+                format!("You were waiting for {was}, and that is over now.\n{said}"),
+            )
+        }
+    };
+    let what = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await?;
+    let what = what.strip_prefix(WAITING).unwrap_or(&what);
+    let what = what.trim().trim_matches(['"', '.']).trim().to_owned();
+    if what.is_empty() || what.to_ascii_lowercase().starts_with("nothing") {
+        return None;
+    }
+    match before {
+        // The same still, whatever was said in between.
+        Some(same) if on && same.0.what == what => Some(same),
+        _ => {
+            let since_us = clock::now_us().max(1);
+            let wait = pai_msgs::TalkWait { what, since_us };
+            // Too long for `talk/state`, it would keep all of that from being said.
+            wait.check().is_ok().then_some((wait, lamp))
+        }
+    }
+}
+
+/// All that `pieces` write, on one line; none of an answer that failed.
+async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
+    let mut text = String::new();
+    while let Some(piece) = pieces.recv().await {
+        match piece {
+            Piece::Text(more) => text.push_str(&more),
+            Piece::Done => return Some(text.split_whitespace().collect::<Vec<_>>().join(" ")),
+            _ => return None,
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A game stays on over something else asked in between, and ends when the model says so; what was
+    /// let go meanwhile stays so.
+    #[tokio::test]
+    async fn what_the_talk_waits_for_stays_until_it_is_over_or_let_go() {
+        use crate::model::{Scripted, Turn};
+        let model = Scripted::new(
+            [
+                "You are waiting for their first guess.",
+                "on",
+                "their first guess",
+                "over",
+                "nothing",
+                "their guess",
+            ]
+            .map(|word| Turn::says(&[word]))
+            .into(),
+        );
+        let waits = Waits::default();
+        (waits.answered(&*model, "Think of an animal.", "Got one!")).await;
+        let first = waits.now().unwrap();
+        assert_eq!(first.what, "their first guess");
+        (waits.answered(&*model, "What time is it?", "Ten past four.")).await;
+        assert_eq!(waits.now(), Some(first), "since then, not since the time");
+        let asked = model.asked();
+        assert_eq!((asked[1].system.as_str(), asked.len()), (OVER, 3));
+        // What it was waiting for is told by the words it was asked with, not by those in between.
+        assert!(
+            asked[1]
+                .words
+                .starts_with("Lamp said: \"Got one!\"\nSo it was")
+        );
+        (waits.answered(&*model, "A penguin?", "Yes! You got it!")).await;
+        assert_eq!(waits.now(), None);
+        (waits.answered(&*model, "Again!", "Okay, go!")).await;
+        assert!(waits.now().is_some());
+        waits.let_go();
+        assert_eq!(waits.now(), None);
+        // Nobody can say: it waits for nothing.
+        (waits.answered(&*model, "Hm?", "Go on!")).await;
+        assert_eq!(waits.now(), None);
+    }
 
     fn own(ago: u64, text: &str, of: &str) -> crate::Own {
         crate::Own {
