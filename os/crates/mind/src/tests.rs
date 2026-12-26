@@ -10893,11 +10893,14 @@ async fn two_lines_taken_together_get_one_answer_to_both() {
 /// done it, the next answer knows of it.
 #[tokio::test]
 async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
+    // A dance let go before it began, after the answer had gone on without its end, is no move they saw.
     let timer = json!({"label": "tea", "seconds": 60});
-    for (name, args, done) in [
-        ("list_reminders", json!({}), false),
-        ("act", json!({"name": "happy_wiggle"}), false),
-        ("set_timer", timer, true),
+    let wiggle = json!({"name": "happy_wiggle"});
+    for (name, args, done, went) in [
+        ("list_reminders", json!({}), false, Went::Did),
+        ("act", wiggle.clone(), false, Went::Did),
+        ("act", wiggle, false, Went::Dropped),
+        ("set_timer", timer, true, Went::Did),
     ] {
         let stage = Stage {
             settings: vec![json!({"name": name})],
@@ -10905,11 +10908,12 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
             ..Stage::default()
         }
         .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})))
-        .answering(ACTIONS_CALL, Ok(json!({"ok": true, "result": {}})));
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true, "result": {}})))
+        .ending(ACTIONS_CALL, outcomes::MOTION_WAIT * 2, went, None);
         let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
         let model = Scripted::new(vec![
             Turn::says(&[]).calling(name, args),
-            Turn::says(&["At nine."]).every(Duration::from_millis(900)),
+            Turn::says(&["At nine."]).every(outcomes::MOTION_WAIT * 5),
             Turn::says(&["The dentist, at nine."]),
         ]);
         let mind = Mind::new(
@@ -10923,6 +10927,7 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
             while model.asked().len() < 2 {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
+            tokio::time::sleep(outcomes::MOTION_WAIT * 2).await;
             mind.hear_aloud(said_ago("h-1.2-4", "Of course.", 0)).await
         };
         tokio::join!(mind.hear_aloud(asked), short);
@@ -10932,7 +10937,8 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
         assert!(told.contains("what's up for me today?"), "{name}: {told}");
         assert_eq!(told.contains("done twice"), done, "{name}: {told}");
         let moved = told.contains("moved for it already: act {\"name\":\"happy_wiggle\"}");
-        assert_eq!(moved, name == "act", "{name}: {told}");
+        let seen = name == "act" && went == Went::Did;
+        assert_eq!(moved, seen, "{name}, {went:?}: {told}");
     }
 }
 

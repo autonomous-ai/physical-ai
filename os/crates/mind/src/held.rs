@@ -127,6 +127,8 @@ pub struct Telling {
 struct Called {
     /// The model's id of the call.
     id: String,
+    /// The id its actor is asked under, which its end names (`robot/outcome`).
+    ask: String,
     /// The call, as the model wrote it.
     act: String,
     /// Why it was not done, once its actor said so.
@@ -190,13 +192,14 @@ impl Held {
         }
     }
 
-    /// The answer to `line` asks for `act` now, the model's call `id`.
-    pub fn acted(&self, line: &str, id: &str, act: String) {
+    /// The answer to `line` asks for `act` now, the model's call `id`, of its actor as `ask`.
+    pub fn acted(&self, line: &str, (id, ask): (&str, String), act: String) {
         if let Ok(mut asked) = self.asked.lock()
             && let Some(asked) = asked.iter_mut().rev().find(|asked| asked.line == line)
         {
             asked.acts.push(Called {
                 id: id.to_owned(),
+                ask,
                 act,
                 not_done: None,
                 answer: None,
@@ -217,6 +220,18 @@ impl Held {
         {
             act.not_done = Some(why.to_owned());
             act.answer = answer.map(str::to_owned);
+        }
+    }
+
+    /// The acts their actors let go before they began, each with why, as `dropped` finds it by the id its
+    /// actor was asked under: their ends come after the answer has gone on without them, and a dance
+    /// that waited its turn and never began was told as one they had seen.
+    pub fn let_go(&self, dropped: impl Fn(&str) -> Option<String>) {
+        if let Ok(mut asked) = self.asked.lock() {
+            let acts = asked.iter_mut().flat_map(|asked| &mut asked.acts);
+            for act in acts.filter(|act| act.not_done.is_none()) {
+                act.not_done = dropped(&act.ask);
+            }
         }
     }
 
@@ -721,7 +736,11 @@ mod tests {
             unheard: true,
         };
         held.answering("l-1", "What do I have to do today?", 10);
-        held.acted("l-1", "c-1", "list_reminders {}".to_owned());
+        held.acted(
+            "l-1",
+            ("c-1", String::new()),
+            "list_reminders {}".to_owned(),
+        );
         assert_eq!(held.moved_for("l-1"), None);
         let note = held.unheard(&cut, None).expect("told");
         assert!(note.contains("What do I have to do today?"), "{note}");
@@ -729,8 +748,12 @@ mod tests {
         assert!(!note.contains("done twice"), "{note}");
         // A move they saw is told, and lets no line go. One that was refused nobody saw.
         let dance = "act {\"name\":\"dance_529\"}";
-        held.acted("l-1", "c-2", dance.to_owned());
-        held.acted("l-1", "c-4", "look {\"at\":\"left\"}".to_owned());
+        held.acted("l-1", ("c-2", String::new()), dance.to_owned());
+        held.acted(
+            "l-1",
+            ("c-4", String::new()),
+            "look {\"at\":\"left\"}".to_owned(),
+        );
         held.not_done("l-1", "c-4", "waiting_for_a_hand", None);
         assert!(!held.has_acted("l-1"));
         assert_eq!(held.moved_for("l-1").as_deref(), Some(dance));
@@ -740,7 +763,20 @@ mod tests {
                 && !note.contains("asked for nothing"),
             "{note}"
         );
-        held.acted("l-1", "c-3", "set_timer {\"minutes\":10}".to_owned());
+        // One its actor let go before it began, told after the answer had gone on: nobody saw it either.
+        let turn = "look {\"at\":\"right\"}";
+        held.acted("l-1", ("c-5", "d-1-a5".to_owned()), turn.to_owned());
+        assert!(
+            held.moved_for("l-1")
+                .is_some_and(|told| told.contains(turn))
+        );
+        held.let_go(|ask| (ask == "d-1-a5").then(|| "outranked".to_owned()));
+        assert_eq!(held.moved_for("l-1").as_deref(), Some(dance));
+        held.acted(
+            "l-1",
+            ("c-3", String::new()),
+            "set_timer {\"minutes\":10}".to_owned(),
+        );
         assert!(held.has_acted("l-1"));
         let note = held.unheard(&cut, None).expect("told");
         assert!(
@@ -756,9 +792,9 @@ mod tests {
         let held = Held::default();
         let ask = "Ask for it, then call this again with it.";
         held.answering("l-1", "Remember my face.", 5);
-        held.acted("l-1", "c-1", "remember_face {}".to_owned());
+        held.acted("l-1", ("c-1", String::new()), "remember_face {}".to_owned());
         held.not_done("l-1", "c-1", "no_name", Some(ask));
-        held.acted("l-1", "c-2", "look_at {}".to_owned());
+        held.acted("l-1", ("c-2", String::new()), "look_at {}".to_owned());
         held.not_done("l-1", "c-2", "busy", None);
         let told = |now: &str| -> Vec<String> {
             let open = held.not_done_yet(&[now.to_owned()]);
@@ -772,7 +808,11 @@ mod tests {
         );
         assert!(told("l-1").is_empty());
         held.answering("l-2", "Tom.", 6);
-        held.acted("l-2", "c-3", "remember_face {\"name\":\"Tom\"}".to_owned());
+        held.acted(
+            "l-2",
+            ("c-3", String::new()),
+            "remember_face {\"name\":\"Tom\"}".to_owned(),
+        );
         assert!(told("l-3").is_empty());
     }
 
@@ -852,7 +892,11 @@ moving too, which makes a sound of its own. "
         assert!(note.contains("Set a timer for ten minutes."), "{note}");
         assert!(note.contains("asked for nothing"), "{note}");
         assert!(!note.contains("begun to answer"), "{note}");
-        held.acted("l-1", "c-1", "set_timer {\"minutes\":10}".to_owned());
+        held.acted(
+            "l-1",
+            ("c-1", String::new()),
+            "set_timer {\"minutes\":10}".to_owned(),
+        );
         held.telling("l-1", "d-1", "Ten minutes.");
         let note = held.unheard(&cut(true), None).expect("told");
         assert!(note.contains("set_timer {\"minutes\":10}"), "{note}");

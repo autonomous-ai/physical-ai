@@ -2824,8 +2824,11 @@ impl Mind {
                 results.push(acts::not_taken(why));
                 continue;
             }
-            self.held
-                .acted(cause, &call.id, format!("{} {}", call.name, call.args));
+            self.held.acted(
+                cause,
+                (call.id.as_str(), answer.ask_id(at)),
+                format!("{} {}", call.name, call.args),
+            );
             if call.name == acts::GO_TO_SLEEP {
                 // Only an answer said here is known to be over.
                 if !self.speaking_aloud() {
