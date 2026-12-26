@@ -27,7 +27,8 @@
 //!   was written before that, or before memory forgot something, is written anew.
 //! - The end of work they asked for is owed them in the same way ([`Mind::work`]), and so is a no that
 //!   came after the talk had told them that it was asked ([`Mind::refused_since`]).
-//! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
+//! - When the model had no words for it, or kept quiet, or the voice could make none of them, the next ask is said in
+//!   plain ones, made from the person's.
 //!   So it is while the internet is away (`robot/online`), in the lamp's language: the sound of how they begin is
 //!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
 //!   internet is back, knowing what they heard.
@@ -420,7 +421,9 @@ impl Owed {
         if !unheard || why == VOICE {
             self.written = None;
         }
-        self.plain = [MODEL, LATE, UNSAID, NO_WORDS].contains(&why);
+        // Nor could the voice make any of these: how the plain ones begin is kept as sound.
+        self.plain = [MODEL, LATE, UNSAID, NO_WORDS].contains(&why)
+            || end.outcome == Went::Failed && unheard;
         if !self.said {
             self.anew();
         }
@@ -2581,6 +2584,37 @@ mod tests {
         }
         assert_eq!(room.said.lock().unwrap().len(), 2);
         assert_eq!(acks(&room), 1);
+    }
+
+    /// The internet is there, and the voice's own service can't make words (an account that ran out). The model's words
+    /// then sound as little as any, and how the plain ones begin does: it is kept.
+    #[tokio::test]
+    async fn words_the_voice_could_not_make_are_followed_by_the_plain_ones() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Time to call Ana."]),
+            Turn::says(&["no"]),
+            Turn::says(&["It was to call Ana."]),
+        ]);
+        mind.due(&one(1));
+        for heard in [0, 17, 0, 0] {
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &next).await.said);
+            *room.heard.lock().unwrap() = Some(heard);
+            *room.end.lock().unwrap() = Some((Went::Failed, Some("unavailable")));
+            mind.due(&one(1));
+        }
+        assert_eq!(
+            room.said.lock().unwrap()[..],
+            [
+                "Time to call Ana.",
+                "You have a reminder. call Ana",
+                "It was to call Ana.",
+                "It was to call Ana.",
+            ],
+            "its beginning once, and then the rest until it can be heard"
+        );
+        assert_eq!(model.asked().len(), 3, "nothing is written twice");
+        assert_eq!(acks(&room), 0);
     }
 
     /// Only the quiet it was asked for says that they have had it: a nod with no words doesn't, and
