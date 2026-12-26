@@ -1126,6 +1126,8 @@ impl Mind {
                 Part::Over(Said::Whole) => return Said::Whole,
                 Part::Over(Said::Cut(more)) => return Said::Cut(more.map(|more| heard + more)),
                 Part::Over(said) if part == 1 => return said,
+                // Parts that ran out before anybody heard them, and then this one was let go of.
+                Part::Over(Said::Nothing | Said::Unheard) if heard == 0 => return Said::Unheard,
                 Part::Over(Said::Nothing | Said::Unheard) => return Said::Cut(Some(heard)),
             }
             part += 1;
@@ -1337,6 +1339,11 @@ impl Mind {
                     .await
             }
         };
+        // The voice found no moment for it: somebody else's line was open all the time. Nothing has made it wrong,
+        // so it is said once they are done. Lost without a word, it was 12 of 171 answers (26 Dec, #12992).
+        if matches!(went, Some((Went::Dropped, _))) && on() && self.ran_out(&first).await {
+            return Part::GaveWay(left.go_on_from(&given, 0, marks));
+        }
         left.words.close();
         if let Some((Went::Failed, heard)) = went
             && (talk.asked || place.is_some())
@@ -1360,6 +1367,17 @@ impl Mind {
             Some((_, heard)) => Said::Cut(heard),
             None => Said::Cut(None),
         })
+    }
+
+    /// Whether the voice had the words asked as `ask` and no moment to begin them, while somebody is still there to
+    /// hear them.
+    async fn ran_out(&self, ask: &str) -> bool {
+        let expired = |end: pai_msgs::RobotOutcome| end.why.as_deref() == Some(EXPIRED);
+        if !(self.actors.outcome(ask, Instant::now())).is_some_and(expired) {
+            return false;
+        }
+        let world = self.world().await;
+        world.is_none_or(|world| world["here"]["someone"] != false)
     }
 
     /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it.
@@ -1776,10 +1794,14 @@ fn split_at(words: &str, at: u32) -> (&str, &str) {
     words.split_at(end.map_or(words.len(), |(end, _)| end))
 }
 
+/// Why the voice ends words it had no moment to begin.
+const EXPIRED: &str = "expired";
+
 /// How a part of a talk ended.
 enum Part {
     Over(Said),
-    /// Something a person asked for goes first. How much of it was heard, spaces left out.
+    /// The rest is said in a part of its own: after something a person asked for, or as the voice had no moment for it.
+    /// How much of it was heard, spaces left out.
     GaveWay(u32),
 }
 
