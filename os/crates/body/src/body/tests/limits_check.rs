@@ -266,7 +266,7 @@ fn every_move_against_every_limit() {
         ],
     };
     let asks: Vec<Asks> = serde_json::from_slice(&std::fs::read(from).unwrap()).unwrap();
-    let out = Mutex::new(std::fs::File::create(to).unwrap());
+    let out = Mutex::new(std::io::LineWriter::new(std::fs::File::create(to).unwrap()));
     let mut over = None;
     let mut sent = Sent::reach(Reach::today(250));
     let mut plays: Vec<(
