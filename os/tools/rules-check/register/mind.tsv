@@ -19,7 +19,7 @@ mind/care.rs never say you are calling or telling anyone;	safety	the safety read
 mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question, said otherwise once the ears have told how sure they are that a person spoke, so that "nobody" is an answer too; the model decides
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
-mind/lately.rs This time you don't keep the talk going by asking:	judgment	ruled c8097982828: the rule that stands in marks.rs MOMENTS (after a question of its own the next thing asks nothing), told where it matters; it is about small talk alone
+mind/lately.rs this time you don't keep the talk going by asking.	judgment	ruled c8097982828: the rule that stands in marks.rs MOMENTS (after a question of its own the next thing asks nothing), told where it matters; it is about small talk alone
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/lib.rs They never said the word that was written, so they'd be puzzled to be asked about it.	plumbing	tells the model what it can't see: the bare name is written as another word 35 of 37 times, and whoever called doesn't know that; what it answers is the model's own (a call answered as one: 7 of 66 without it, 39 with it, 26 Dec)
