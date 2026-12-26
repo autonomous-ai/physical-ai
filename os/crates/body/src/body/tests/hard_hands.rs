@@ -1,0 +1,544 @@
+//! Twenty hard cases for "you put a hand on it, and it stops" (#12964): what a hand on a moving joint does to its motor,
+//! and what a move does to it with nobody there. The fake motor pays for turning and for getting faster as the films say; it
+//! can't show a hand that carries the joint along, as it knows no load for that.
+use super::*;
+
+/// What one joint's motor pays, and what is done to it.
+#[derive(Clone)]
+struct Case {
+    name: &'static str,
+    joint: usize,
+    clip: &'static Clip,
+    /// Load at rest, for a count a second, for a count a second gained in a second.
+    costs: (f32, f32, f32),
+    cap: f32,
+    uneven: f32,
+    /// From when after the move begins, for how long, the load it adds, the share of its speed it leaves.
+    hand: Option<(u64, u64, f32, f32)>,
+    /// A second clip asked this long after the first, which plays on.
+    then: Option<(u64, &'static Clip)>,
+    /// The servo's fastest, counts a second; 0 as it is.
+    slow: u16,
+    lost: bool,
+    sticks: Option<(f32, f32)>,
+    /// How far the arm comes behind its goals, s.
+    lags: f32,
+}
+
+/// How one case went.
+#[derive(Debug, Default)]
+struct Went {
+    /// First said as a hand, after the hand came (or the move began, with nobody there).
+    felt: Option<i64>,
+    fate: Option<&'static str>,
+    /// How often the joint was given way after the first time.
+    again: u16,
+    stop: String,
+    peak: u16,
+    /// The most an arm goal was sent back, or changed its speed, in one step of 20 ms once the move had begun.
+    arm_back: f32,
+    arm_jerk: f32,
+    /// How long after the hand went a hand was still said, ms.
+    still_said: i64,
+    /// How far the joint is from where it stood before the move, at the end.
+    off: f32,
+}
+
+/// `below`: what the head's motor reads as it goes down onto a hand.
+fn play(case: &Case, below: Option<f32>) -> Went {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.costs = Some((case.joint, case.costs.0, case.costs.1));
+    (lamp.starting, lamp.load_cap, lamp.uneven) = (case.costs.2, Some(case.cap), case.uneven);
+    if case.slow > 0 {
+        lamp.climb = Some((case.joint, f32::from(case.slow)));
+    }
+    // Only one that holds it still is under it.
+    lamp.held_below = below.filter(|_| case.hand.is_some_and(|(_, _, _, share)| share == 0.0));
+    lamp.sticks = case.sticks;
+    lamp.arm_lags = case.lags;
+    let begins = ms(11_500);
+    let from = case.hand.map(|(at, ..)| begins + ms(at));
+    let gone = case.hand.map(|(at, long, ..)| begins + ms(at + long));
+    lamp.against = case
+        .hand
+        .map(|(at, long, more, share)| (begins + ms(at), begins + ms(at + long), more, share));
+    if case.lost {
+        lamp.lost_reads = vec![(56, 0)];
+        lamp.misreads = (0..24u64)
+            .map(|n| (begins + ms(n * 130), case.joint, 37_639, 1))
+            .collect();
+    }
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let before = Rc::new(Cell::new(0.0f32));
+    // Long after the move, before the run folds the lamp.
+    let after = Rc::new(Cell::new(0.0f32));
+    let ends = after.clone();
+    let (keeps, joint) = (
+        before.clone(),
+        COMMANDED
+            .iter()
+            .position(|it| it.index() == case.joint)
+            .unwrap(),
+    );
+    let mut asked = [false; 2];
+    let mut went = Went::default();
+    let (clip, then) = (case.clip, case.then);
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let first = !asked[0] && time.get() >= begins;
+            asked[0] |= first;
+            let second = then.filter(|(at, _)| !asked[1] && time.get() >= begins + ms(*at));
+            asked[1] |= second.is_some();
+            let asked = Asked {
+                gesture: first.then_some(clip).or(second.map(|(_, clip)| clip)),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            for (_, fate) in glimpse.gesture_fates {
+                went.fate = Some(fate);
+            }
+            if seen_at.get() < begins {
+                keeps.set(f32::from(glimpse.positions[joint]));
+            }
+            if seen_at.get() < ms(23_500) {
+                ends.set(f32::from(glimpse.positions[joint]));
+            }
+            if glimpse.hand
+                && let Some(gone) = gone
+                && seen_at.get() > gone
+            {
+                went.still_said = (seen_at.get() - gone).as_millis() as i64;
+            }
+            if glimpse.hand && seen_at.get() >= begins {
+                let since = from.unwrap_or(begins).as_millis() as i64;
+                went.felt
+                    .get_or_insert(seen_at.get().as_millis() as i64 - since);
+            }
+        },
+    );
+    let arm: Vec<(Duration, [f32; 2])> = lamp
+        .goal_times
+        .iter()
+        .zip(&lamp.goals)
+        .filter(|(at, write)| **at >= begins && write.iter().any(|(id, _)| *id == 2))
+        .map(|(at, write)| {
+            (
+                *at,
+                [Joint::BasePitch, Joint::ElbowPitch].map(|joint| f32::from(goal_of(write, joint))),
+            )
+        })
+        .collect();
+    for three in arm.windows(3) {
+        if three[2].0 - three[0].0 > ms(50) {
+            continue;
+        }
+        for (joint, _) in ARM.iter().enumerate() {
+            let [first, then] = [0, 1].map(|at| three[at + 1].1[joint] - three[at].1[joint]);
+            went.arm_jerk = went.arm_jerk.max((then - first).abs());
+            if first * then < 0.0 {
+                went.arm_back = went.arm_back.max(then.abs());
+            }
+        }
+    }
+    went.off = after.get() - before.get();
+    went.again = report.eased.iter().sum::<u16>().saturating_sub(1);
+    went.stop = format!("{:?}", report.stop);
+    went.peak = report.peak_load.iter().copied().max().unwrap_or(0);
+    went
+}
+
+const PITCH_AS_IT_IS: (f32, f32, f32) = (130.0, 0.29, 0.0175);
+const ROLL_AS_IT_IS: (f32, f32, f32) = (40.0, 0.29, 0.006);
+const BASE_AS_IT_IS: (f32, f32, f32) = (40.0, 0.27, 0.0072);
+
+fn cases() -> Vec<Case> {
+    let pitch = Case {
+        name: "",
+        joint: PITCH,
+        clip: &clips::STRETCHING,
+        costs: PITCH_AS_IT_IS,
+        cap: 600.0,
+        uneven: 0.0,
+        hand: None,
+        then: None,
+        slow: 0,
+        lost: false,
+        sticks: None,
+        lags: 0.0,
+    };
+    let quick = Case {
+        clip: &clips::EXCITED,
+        ..pitch.clone()
+    };
+    let roll = Case {
+        joint: ROLL,
+        clip: &clips::DANCE_GROOVE,
+        costs: ROLL_AS_IT_IS,
+        ..pitch.clone()
+    };
+    let base = Case {
+        joint: YAW,
+        clip: &clips::HEADSHAKE,
+        costs: BASE_AS_IT_IS,
+        ..pitch.clone()
+    };
+    vec![
+        // Nobody there.
+        Case {
+            name: "nobody, as it is",
+            ..pitch.clone()
+        },
+        Case {
+            name: "nobody, a quick move",
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, stiff: turning costs 0.40",
+            costs: (130.0, 0.40, 0.0175),
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, stiff from the cold: 165 at rest",
+            costs: (165.0, 0.35, 0.0175),
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, starting costs twice",
+            costs: (130.0, 0.29, 0.035),
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, readings go up and down by 60",
+            uneven: 60.0,
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, a weak motor, 200 counts a second",
+            slow: 200,
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, a bad read every 0.13 s",
+            lost: true,
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, a second move asked meanwhile",
+            then: Some((700, &clips::NOD)),
+            ..quick.clone()
+        },
+        Case {
+            name: "nobody, the base in a headshake",
+            ..base.clone()
+        },
+        // A hand.
+        Case {
+            name: "a firm hand that holds it",
+            hand: Some((1_000, 3_000, 150.0, 0.0)),
+            ..pitch.clone()
+        },
+        Case {
+            name: "a soft hand: slower by a fifth, +60",
+            hand: Some((1_000, 3_000, 60.0, 0.8)),
+            ..pitch.clone()
+        },
+        Case {
+            name: "two fingers on the rim, the roll at 0.6, +70",
+            hand: Some((1_000, 3_000, 70.0, 0.6)),
+            ..roll.clone()
+        },
+        Case {
+            name: "a hand on it as the move begins",
+            hand: Some((0, 3_000, 150.0, 0.0)),
+            ..quick.clone()
+        },
+        Case {
+            name: "a tap: lets go after 0.1 s",
+            hand: Some((1_000, 100, 200.0, 0.2)),
+            ..pitch.clone()
+        },
+        Case {
+            name: "a cloth: drags all the time, +40",
+            hand: Some((0, 6_000, 40.0, 0.95)),
+            ..pitch.clone()
+        },
+        Case {
+            name: "a hand, readings going up and down by 60",
+            uneven: 60.0,
+            hand: Some((1_000, 3_000, 150.0, 0.0)),
+            ..pitch.clone()
+        },
+        Case {
+            name: "a hand on a weak motor that gives 300",
+            cap: 300.0,
+            hand: Some((1_000, 3_000, 150.0, 0.0)),
+            ..pitch.clone()
+        },
+        Case {
+            name: "a hand on a quick move",
+            hand: Some((600, 2_500, 150.0, 0.0)),
+            ..quick.clone()
+        },
+        Case {
+            name: "a hand on the turning base",
+            hand: Some((500, 3_000, 200.0, 0.0)),
+            ..base.clone()
+        },
+        Case {
+            name: "a hand, a second move asked meanwhile",
+            hand: Some((900, 2_500, 150.0, 0.0)),
+            then: Some((700, &clips::NOD)),
+            ..quick
+        },
+    ]
+}
+
+#[test]
+#[ignore = "says how each went"]
+fn how_each_hard_hand_went() {
+    for case in cases() {
+        println!("CASE {:46} {:?}", case.name, play(&case, Some(300.0)));
+    }
+}
+
+/// How much load a hand has to add to be felt within a second, by how much of its speed it leaves the joint.
+#[test]
+#[ignore = "says how each went"]
+fn how_soft_a_hand_is_felt() {
+    let all = cases();
+    let find = |name: &str| all.iter().find(|case| case.name == name).unwrap().clone();
+    for (what, case) in [
+        ("pitch, up", find("a firm hand that holds it")),
+        ("roll", find("two fingers on the rim, the roll at 0.6, +70")),
+        ("base", find("a hand on the turning base")),
+    ] {
+        for share in [0.0, 0.5, 0.8] {
+            let least = (0..=300).step_by(10).find(|added| {
+                let mut case = case.clone();
+                case.hand = Some((1_000, 2_500, *added as f32, share));
+                play(&case, None)
+                    .felt
+                    .is_some_and(|ms| (0..=1_000).contains(&ms))
+            });
+            println!("SOFT {what:10} leaves {share} of its speed: felt from {least:?}");
+        }
+    }
+}
+
+/// The laptop team's two (#12964): a joint that sticks with nobody there, at the loads real lamps showed; and a hand that
+/// holds a joint for a second in the middle of a move and goes away.
+#[test]
+#[ignore = "says how each went"]
+fn how_a_sticking_joint_and_a_hand_that_goes_away_went() {
+    let all = cases();
+    let find = |name: &str| all.iter().find(|case| case.name == name).unwrap().clone();
+    let moves: [&'static Clip; 10] = [
+        &clips::EXCITED,
+        &clips::LAUGH,
+        &clips::HAPPY,
+        &clips::SURPRISED,
+        &clips::DANCE_HYPE,
+        &clips::DANCE_GROOVE,
+        &clips::HEADSHAKE,
+        &clips::STRETCHING,
+        &clips::NOD,
+        &clips::CONFUSED,
+    ];
+    let joints = [
+        ("pitch", "nobody, a quick move", 150.0),
+        (
+            "roll",
+            "two fingers on the rim, the roll at 0.6, +70",
+            250.0,
+        ),
+        ("base", "nobody, the base in a headshake", 250.0),
+    ];
+    for (by, per) in [(8.0, 11.0), (8.0, 16.0), (12.0, 16.0), (20.0, 13.0)] {
+        let hands = joints.map(|(_, name, _)| {
+            moves
+                .iter()
+                .filter(|clip| {
+                    let case = Case {
+                        clip,
+                        hand: None,
+                        sticks: Some((by, per)),
+                        ..find(name)
+                    };
+                    play(&case, None).felt.is_some()
+                })
+                .count()
+        });
+        println!(
+            "STICKS by {by}, {per} a count: a hand said in {hands:?} of {} moves (pitch, roll, base)",
+            moves.len()
+        );
+    }
+    let most = |went: &[Went], of: fn(&Went) -> f32| went.iter().map(of).fold(0.0, f32::max);
+    for lags in [0.0, 0.06, 0.1] {
+        for (joint, name, added) in joints {
+            let [held, alone] = [Some((700, 1_000, added, 0.0)), None].map(|hand| {
+                moves
+                    .iter()
+                    .map(|clip| {
+                        play(
+                            &Case {
+                                clip,
+                                hand,
+                                lags,
+                                ..find(name)
+                            },
+                            Some(300.0),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            });
+            println!(
+                "GOES {joint:6} the arm {lags} s behind: felt in {} of {}, at most {:.0} counts off after it (alone {:.0}); the arm's goal back by at most {:.0} (alone {:.0}), its speed changed by at most {:.0} a step (alone {:.0})",
+                held.iter().filter(|went| went.felt.is_some()).count(),
+                held.len(),
+                most(&held, |went| went.off.abs()),
+                most(&alone, |went| went.off.abs()),
+                most(&held, |went| went.arm_back),
+                most(&alone, |went| went.arm_back),
+                most(&held, |went| went.arm_jerk),
+                most(&alone, |went| went.arm_jerk),
+            );
+        }
+    }
+}
+
+/// With nobody there no move is taken for a hand, whatever its motor pays; and a firm hand is felt within 0.3 s, put on at
+/// every fifth of a second of a move. On its way down the head pushes onto a hand, and feels it only where its motor reads
+/// over its 240 for it: at 200 it takes up to two seconds, until the head turns up again.
+#[test]
+fn nobody_is_no_hand_and_a_firm_one_is_felt_at_any_moment() {
+    let all = cases();
+    for case in all.iter().filter(|case| case.name.starts_with("nobody")) {
+        let went = play(case, None);
+        assert!(
+            went.felt.is_none() && went.stop == "Cancelled",
+            "{}: {went:?}",
+            case.name
+        );
+    }
+    let find = |name: &str| all.iter().find(|case| case.name == name).unwrap().clone();
+    let late = |name: &str, added: f32, below: f32| {
+        (0..2_500u64)
+            .step_by(200)
+            .filter(|at| {
+                let mut case = find(name);
+                case.hand = Some((*at, 2_500, added, 0.0));
+                let felt = play(&case, Some(below)).felt;
+                !felt.is_some_and(|ms| (0..=300).contains(&ms))
+            })
+            .count()
+    };
+    assert_eq!(late("a firm hand that holds it", 150.0, 300.0), 0);
+    assert_eq!(late("a hand on a quick move", 150.0, 300.0), 0);
+    assert_eq!(late("a hand on the turning base", 200.0, 300.0), 0);
+    assert_eq!(
+        late("two fingers on the rim, the roll at 0.6, +70", 200.0, 300.0),
+        0
+    );
+    assert!(
+        late("a hand on a quick move", 150.0, 200.0) > 0,
+        "mended: say so above"
+    );
+}
+
+/// A hand holds a joint for a second at each fifth of a second of ten moves and goes away: how long is it still said?
+#[test]
+#[ignore = "says how each went"]
+fn how_long_a_hand_that_went_is_still_said() {
+    let all = cases();
+    let find = |name: &str| all.iter().find(|case| case.name == name).unwrap().clone();
+    let moves: [&'static Clip; 10] = [
+        &clips::EXCITED,
+        &clips::LAUGH,
+        &clips::HAPPY,
+        &clips::SURPRISED,
+        &clips::DANCE_HYPE,
+        &clips::DANCE_GROOVE,
+        &clips::HEADSHAKE,
+        &clips::STRETCHING,
+        &clips::NOD,
+        &clips::CONFUSED,
+    ];
+    for (joint, name, added) in [
+        ("pitch", "nobody, a quick move", 150.0),
+        (
+            "roll",
+            "two fingers on the rim, the roll at 0.6, +70",
+            250.0,
+        ),
+        ("base", "nobody, the base in a headshake", 250.0),
+    ] {
+        let mut long = Vec::new();
+        let mut plays = 0;
+        for clip in moves {
+            for at in (0..2_000u64).step_by(200) {
+                let went = play(
+                    &Case {
+                        clip,
+                        hand: Some((at, 1_000, added, 0.0)),
+                        ..find(name)
+                    },
+                    Some(300.0),
+                );
+                plays += 1;
+                if went.still_said > 4_000 || went.off.abs() > 2.0 {
+                    long.push((clip.name, at, went.still_said, went.off.round() as i32));
+                }
+            }
+        }
+        println!(
+            "STILL {joint}: {} of {plays} over 4 s after it went, or not back in its place (move, moment, ms, counts off): {long:?}",
+            long.len()
+        );
+    }
+}
+
+/// A hand that is gone is no hand (#12964): the body gives way for two seconds, and is then itself again. These five
+/// froze the head for 11 to 20 s: two where the hand had it outside its window, three where it took its own weight, learned
+/// in the middle of a move, for a press.
+#[test]
+fn a_hand_that_is_gone_is_soon_said_no_more() {
+    let quick = cases()
+        .into_iter()
+        .find(|case| case.name == "nobody, a quick move");
+    let quick = quick.unwrap();
+    let moments: [(&'static Clip, u64); 5] = [
+        (&clips::LAUGH, 400),
+        (&clips::HAPPY, 1_000),
+        (&clips::LAUGH, 200),
+        (&clips::EXCITED, 1_600),
+        (&clips::DANCE_HYPE, 800),
+    ];
+    for (clip, at) in moments {
+        let case = Case {
+            clip,
+            hand: Some((at, 1_000, 150.0, 0.0)),
+            ..quick.clone()
+        };
+        let went = play(&case, Some(300.0));
+        assert!(went.felt.is_some(), "{} at {at}: {went:?}", clip.name);
+        assert!(went.still_said <= 4_000, "{} at {at}: {went:?}", clip.name);
+        assert!(went.off.abs() <= 1.0, "{} at {at}: {went:?}", clip.name);
+    }
+}

@@ -8361,8 +8361,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Where each held joint last moved more than `HAND_MOVED`, and steps
     // held since ([`HAND_STILL_STEPS`]).
     let mut held_still = [(0u16, 0u16); 3];
-    // What each joint read on its last step neither held, a hand nor over
-    // its bound: its own weight.
+    // What each joint read on the last step it stood, neither held, a hand
+    // nor over its bound: its own weight.
     let mut rest_load = [0u16; 3];
     // Where a joint first gave way, kept while it is held and across the
     // holds of one push (`last_held`): re-held where a hand has it each
@@ -13406,7 +13406,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 0
             };
-            if !held[index] && !felt[index] && is.load <= strained {
+            // As it stands, not in a move: there its weight can't be told from what the move costs.
+            let stands = reads
+                .iter()
+                .all(|(_, at)| at.abs_diff(is.position) <= STOOD_JITTER);
+            if stands && !held[index] && !felt[index] && is.load <= strained {
                 rest_load[index] = is.load;
             }
             over_full[index] = held[index] && (over_full[index] || is.load > strained);
@@ -13620,13 +13624,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
-                    gave_at[index] = is.position;
+                    gave_at[index] = commanded[index].round() as u16;
                     if stay && moved {
                         // Left where it was put, inside the same reach and
                         // window as every goal, and later moods are laid
                         // from there.
                         kept[index] = commanded[index] - home_now[index] - offsets[index];
-                        held_from[index] = is.position;
+                        held_from[index] = commanded[index].round() as u16;
                         report.kept_where_put[index] =
                             report.kept_where_put[index].saturating_add(1);
                     }
@@ -13732,10 +13736,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         && !touched
                         && away <= STALL_SLACK
                         && is.load <= limits.load[index];
+                    // Where it is held now, which is where it is but for one a hand has outside its window: brought
+                    // back into that by the body itself, it was still said to be in a hand, for good (#12964).
                     gave_at[index] = if pushed && !alone {
                         written[index]
                     } else {
-                        is.position
+                        commanded[index].round() as u16
                     };
                     // Stopped short of its own goal where the goal left it,
                     // no hand having moved it: kept as a stop it cannot pass.
@@ -13778,7 +13784,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     held_from[index] = if pushed && !left_by_goal {
                         written[index]
                     } else {
-                        is.position
+                        commanded[index].round() as u16
                     };
                     if last_held[index].is_none_or(|at| report.steps - at > u64::from(EASE_STEPS)) {
                         gave_first[index] = gave_at[index];
