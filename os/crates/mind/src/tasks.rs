@@ -162,6 +162,27 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
         .collect()
 }
 
+/// Only a talk with a startable skill can choose between doing the work
+/// later and reminding the person. Keep the schedule's own wording.
+pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
+    let Some(start) = skill_tool(pages) else {
+        return;
+    };
+    if pages.iter().any(|page| !page.camera_waits) {
+        for tool in tools.iter_mut() {
+            let function = &mut tool["function"];
+            if matches!(
+                function["name"].as_str(),
+                Some("set_reminder" | "repeat_reminder")
+            ) && let Some(Value::String(description)) = function.get_mut("description")
+            {
+                description.push_str(" It only says those words to them then. What you are to do for them at that time, such as read or find something, is start_skill with its when.");
+            }
+        }
+    }
+    tools.push(start);
+}
+
 /// [`START_SKILL`], over the skills there are; none with none.
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
@@ -181,13 +202,13 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
             START_SKILL,
             &format!(
                 "Start a skill that takes you a while, when the person asks for what it does. It \
-                 starts now unless they asked for a particular time. Only then include when. \
+                 starts now, unless they asked you to do it later or again and again: then say when. \
                  For a reminder to do something themselves use a reminder instead. The skills:\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {
                 "skill": {"type": "string", "enum": names},
-                "when": {"type":"object", "description":"Only for a skill they want run later. Use their local time.",
+                "when": {"type":"object", "description":"When you are to begin, in their local time, only if they asked you to begin later. A time that is part of what they want found or read (a train at nine, tomorrow's calendar) isn't it: that stays in the task, and you begin now.",
                     "properties":{
                         "kind":{"type":"string","enum":["after","at","daily","weekdays","weekly"]},
                         "seconds":{"type":"integer","description":"Delay for after."},
@@ -200,6 +221,53 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                 "required": ["skill", "task"]}),
         )
     })
+}
+
+#[test]
+fn scheduled_skill_explains_start_time_only_when_there_is_work_to_offer() {
+    let initial = || {
+        pai_schedule::tools::catalog()
+            .iter()
+            .map(|tool| json!({"type":"function","function":tool}))
+            .collect::<Vec<_>>()
+    };
+    let page = |camera_waits| Paged {
+        skill: "trains".into(),
+        does: "Find a train.".into(),
+        camera_waits,
+    };
+    let mut none = initial();
+    offer_skills(&mut none, &[]);
+    assert_eq!(none, initial());
+    for waits in [true, false] {
+        let mut tools = initial();
+        let before = tools.clone();
+        offer_skills(&mut tools, &[page(waits)]);
+        let start = tools.pop().unwrap();
+        assert_eq!(start["function"]["name"], START_SKILL);
+        let when = &start["function"]["parameters"]["properties"]["when"];
+        assert!(
+            when["description"]
+                .as_str()
+                .unwrap()
+                .contains("a train at nine")
+        );
+        let mut changed = Vec::new();
+        for (tool, old) in tools.iter().zip(&before) {
+            if tool != old {
+                let desc = tool["function"]["description"].as_str().unwrap();
+                assert!(desc.starts_with(old["function"]["description"].as_str().unwrap()));
+                assert!(desc.ends_with("start_skill with its when."));
+                changed.push(tool["function"]["name"].as_str().unwrap());
+            }
+        }
+        if waits {
+            assert!(changed.is_empty());
+        } else {
+            changed.sort_unstable();
+            assert_eq!(changed, ["repeat_reminder", "set_reminder"]);
+        }
+    }
 }
 
 #[cfg(test)]
