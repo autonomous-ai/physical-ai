@@ -227,8 +227,8 @@ impl Now {
         }
         if self.posture.as_ref().is_some_and(|now| now.waits_for_hand) {
             text.push_str(
-                "Your body lies as it fell or was left. You can't get up or move by yourself: somebody has to \
-                 set you upright with their hands.\n",
+                "Your body lies as it fell or was left. You can't get up or move by yourself. What you need is \
+                 somebody who sets you upright with their hands.\n",
             );
         } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
