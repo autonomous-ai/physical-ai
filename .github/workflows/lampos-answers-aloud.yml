@@ -6,7 +6,7 @@ name: lampOS answers aloud
 # needs one that nobody else keeps busy.
 on:
   push:
-    branches: ['echo/three-in-sim*']
+    branches: ['echo/three-in-sim*', 'hearing-dec-22/over-a-story*']
 
 permissions:
   contents: read
@@ -53,13 +53,14 @@ jobs:
           retention-days: 3
 
   count:
-    name: count ${{ matrix.voice }} ${{ matrix.echo }} ${{ matrix.part }}
+    name: ${{ matrix.list }} ${{ matrix.voice }} ${{ matrix.echo }} ${{ matrix.part }}
     needs: build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        list: [asks, over-a-story]
         voice: [three]
         echo: [none, '-10']
         part: [1, 2, 3]
@@ -82,13 +83,14 @@ jobs:
           # As late as from a card and through the air: at once, no canceller could follow it.
           E="--echo ${{ matrix.echo }} --late 40"
           [ "${{ matrix.echo }}" = none ] && E=
+          [ "${{ matrix.list }}" = asks ] || E="$E --${{ matrix.list }}"
           bin/${{ matrix.voice }}/answers_aloud /dev/shm/al/run bin/${{ matrix.voice }} clips 1 --part ${{ matrix.part }}/3 $E
       - if: always()
         run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; tail -n 30 /tmp/al/run/pai-{sound,hear,speak}.log || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: run-${{ matrix.voice }}-${{ matrix.echo }}-${{ matrix.part }}
+          name: run-${{ matrix.list }}-${{ matrix.voice }}-${{ matrix.echo }}-${{ matrix.part }}
           path: |
             /tmp/al/run
             !/tmp/al/run/**/*.sock
