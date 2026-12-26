@@ -3060,6 +3060,13 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
+        // The lamp's own say when they are right; an installed one may say it in its triggers alone.
+        let moment = (skill.kind != pai_skills::SkillKind::Core)
+            .then(|| pai_skills::moment::said(skill))
+            .flatten();
+        let does = moment
+            .and_then(|moment| one_line(&format!("{moment}: {does}")))
+            .unwrap_or(does);
         let mut on: Vec<String> = Vec::new();
         if skill.triggers.len() > 1 {
             for name in skill
