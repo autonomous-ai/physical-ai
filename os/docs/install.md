@@ -94,6 +94,7 @@ differs. Folders are what the unit makes or names.
 | hear | `pai-hear` (words out of sound; `pai-turn-end` beside it judges the end of a turn) | pai | none | `/etc/pai/voice/second.json` and its key, as systemd credentials; two models beside it in `/opt/pai/hear/current/` | the bus |
 | speak | `pai-speak` (words into sound) | pai | none | the same setting, the person's own keys and voices (`/etc/pai/voice/own`) and the notices of `/opt/pai/speak/notices/` | the bus |
 | stop | `pai-stop` ([stop-word.md](stop-word.md)) | pai | none | the numbers of the name's models, `/opt/pai/name/models` | the bus |
+| same-voice | `pai-same-voice` ([same-voice.md](same-voice.md)): whose voice said a line, among those heard lately | pai | none | its model beside it in `/opt/pai/same-voice/current/` | the bus |
 | body | `pai-body` | orangepi, `dialout` | `/run/pai-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `present` (no `who.sock`: every caller asks the eyes on the bus, `eyes/who` and `eyes/known`, #10152); `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `pai-name` | orangepi | none | models, `/opt/pai/name/models`, outside the build's folder | the bus |
@@ -423,16 +424,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   before they were made (19 Oct) still installs every part, and install says
   once for each tool that it was left out, so a lamp can be put back on an
   older build (#2249). A test reads steps.sh's `*_BIN` defaults and fails when
-  a step runs a tool that install does not put there. The voice's same-voice
-  check `pai-same-voice` ([same-voice.md](same-voice.md)) goes beside
-  `pai-voice` the same way, when the build carries it; it runs only when
-  `PAI_SAME_VOICE_MODEL` is set, which the product's `pai-voice.service`
-  sets since 4 November, for the linked services alone
-  (`PAI_SAME_VOICE_FOR=services`). A round fills
-  a part's new folder from what is beside its binary now plus the build's
-  files (`round::wants_of`), so a lamp whose voice folder has no
-  `pai-same-voice` yet gets it only from its next `lamp-update install`,
-  not from a round.
+  a step runs a tool that install does not put there. A round fills
+  a part's new folder from what is beside its binary now plus the tools
+  the build carries (`round::wants_of`).
 - **What a build does not carry**, never inside a build's folder: models in
   `/opt/pai/<part>/models/` (the eyes' two, the name's), beside
   `current`; the product's settings in `/etc/pai/<part>/` (decided by the
@@ -3929,10 +3923,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   (#8907, #9226); the October one was `1d238ca7…`. The same-voice
   check's CAM++ (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
   `357a834f…`, 29,596,978 bytes, Apache-2.0) is in `models-2026-11-04`
-  with its licence beside it, placed beside the voice through `current/`;
-  the voice reads it only where `PAI_SAME_VOICE_MODEL` names it, as the
-  product's `pai-voice.service` does at that path since 4 November, for
-  the linked services alone ([same-voice.md](same-voice.md)). The voice's five
+  with its licence beside it, placed beside `pai-same-voice` through
+  `current/` ([same-voice.md](same-voice.md)). The voice's five
   recorded lines and their manifest are in `notices-2026-11-03`, placed in
   `/opt/pai/voice/notices` (#1844, [failure-notices.md](failure-notices.md)). The ears'
   YAMNet pair, `yamnet.onnx` (`c7e50179…`, 29,489 bytes) and `yamnet.data`

@@ -396,6 +396,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
         }
+        // Whose voice said a line, a child of the old voice's until now.
+        "product/pai-same-voice.service" => {
+            Some("c8b56afd4bd8006cd03753adce6e7f59af8913ca9f8f0f337ad61ddbeb77953f")
+        }
         _ => None,
     }
 }
@@ -492,9 +496,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
+        // 0.326: each skill says in one line (`when`) when it fits, and the thinking picks by it.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "0e72be84f9a5b522bb3ed65c483f84f21f9618afeea2ce69619bdd4296e7e1ad",
+            "a190bd7d3c7fb0ed22677fa11183295b1cf3f631e2afcce68614c407e1a2a983",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -529,9 +534,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: `page`, a skill an agent does by its page alone.
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
+        // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3c453d49dc1b450d61f8e7be1be67d5cd0d26e60a4c686a613af3c0fc93c9790",
+            "09ea5bfc6f70ef70ed1878aafa600537fa55e8644ffa7a1f99a3c1e97d73ef81",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -822,6 +828,20 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "product/pai-eyes.service",
         " --body-socket /run/pai-body/gaze.sock",
+        "",
+    ),
+    // Who is speaking is read from the eyes' own ears alone: `voice/activity`
+    // was the old voice's, and went with it (#12964).
+    (
+        "product/pai-eyes.service",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is\n",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # (SPEECH_OWN) and no other program's word, the one near face speaking while that line is\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "Environment=PAI_EYES_HEARD_ACTIVITY=on\n",
         "",
     ),
     // The eyes do not read how a face seems (#12464, the PM's ruling of 24
@@ -1853,7 +1873,7 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
     // `pai-peek` retired (#12964).
-    assert_eq!(install::PRODUCT.len(), 78);
+    assert_eq!(install::PRODUCT.len(), 79);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1895,7 +1915,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup. `pai-peek` retired (#12964).
-    assert_eq!(build.units.len(), 66);
+    assert_eq!(build.units.len(), 67);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

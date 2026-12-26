@@ -34,13 +34,11 @@ one picture for one ask, is.
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-sound`, `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
 | `update/status` | – | – |
-| `voice/activity` | – | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 | `world/state` | kept | `pai-world` |
 

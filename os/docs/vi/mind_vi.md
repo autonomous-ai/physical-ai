@@ -22,6 +22,7 @@ chỗ liên quan.
 | Việc đã giao kể từ khi đèn khởi động (0.184) | `self.tasks` của `world/state` | mỗi câu, không bao giờ cho một khoảnh khắc | có, bằng lời (`work.rs`): mỗi việc có số, đang ra sao và được nhờ cách đây bao lâu. Việc để làm gì, nó hỏi gì và kết quả ra sao chỉ được kể khi chính người đã nhờ nói câu đó, hoặc trong phòng riêng (`PAI_PRIVATE_ROOM`); với người khác, và khi đèn không biết ai đang nói hay việc của ai, chỉ biết là có người đã nhờ. Không có việc nào thì cũng nói vậy; chưa ai biết thì không nói gì |
 | Đèn đang ở đâu, theo mức mà múi giờ người dùng đặt nói được (0.190) | `zone` của `world/state` | mỗi câu và mỗi khoảnh khắc; không có gì khi chưa ai đặt | có, bằng lời (`whereabouts`) và không nằm trong JSON: tên quốc gia, theo bảng của chính hệ thống (`pai_local_time::country_of`), và rằng điều đó không cho biết thành phố nào. Tên múi giờ không được kể ở đâu cả: nó là tên một thành phố cho mọi nơi dùng chung giờ, và bị hiểu là nơi đèn đang ở. Không có gì với múi giờ không thuộc quốc gia nào (`Etc/UTC`). Mô tả của hàm tra cứu nói rằng công cụ tìm kiếm không biết đèn ở đâu, nên câu tìm nêu tên quốc gia khi giá cả hay điều tương tự phụ thuộc vào đó |
 | Khu vực người dùng đặt trong ứng dụng cho nơi đèn đứng (0.302) | `setup/place` | mỗi câu, và mỗi lượt kể điều đã tra được | chỉ biết là đã có, trong mô tả của `web_search`. Tên khu vực đi vào lượt tra về nơi này, và được cho biết cùng với điều tìm được |
+| Tính cách mà người dùng viết trong ứng dụng là họ muốn đèn có ([0.375](../contract/0.375.md)) | `setup/character` | mỗi câu và mỗi khoảnh khắc | có, trích nguyên văn trong một câu ngay sau phần đèn là ai, cùng câu với phần mở đầu của dòng suy nghĩ |
 | Những gì một chiếc đèn mới chưa gặp (0.212) | `self.meeting` của `world/state` | mỗi câu và mỗi khoảnh khắc, cho đến khi đủ cả | có, bằng lời (`now.rs`), chỉ những gì còn thiếu: đã có ai nói chuyện với nó chưa, nó chưa thấy rõ ai, chưa học khuôn mặt nào, chưa được chạm đầu hay chưa được gọi tên, và nó đang được cập nhật |
 | Giờ và ngày tại chỗ của đèn | múi giờ của hệ thống (`pai_local_time`) và đồng hồ thực mà mind chạy theo: của máy, hoặc của cảnh trên đồng hồ cảnh của đèn ảo (`--clock-file`); kernel cho biết đồng hồ của máy đã được đặt chưa | mỗi câu và mỗi khoảnh khắc, lúc được hỏi | có: giờ chính xác, ngày và cách nói giờ đó, như giọng nói hôm nay báo cho tuyến thứ hai (`time.rs`); đồng hồ chưa đặt thì được báo như vậy, không bao giờ đưa một giờ. Nên "mấy giờ rồi?" được trả lời mà không cần một vòng gọi công cụ. Giờ ở một nơi khác là hàm `the_time`, với múi giờ IANA của nơi đó: đọc từ các múi giờ đèn có sẵn, kèm nơi đó cách đây mấy giờ (`from_here`), không phải hành động và không tìm trên mạng. Lời gọi của một câu có `list_reminders` còn được dặn gọi nó trước cho hẹn giờ và lời nhắc của chính người đó; lời gọi của một khoảnh khắc không có công cụ nào nên không được dặn |
 | Điều đèn nhớ (contract [0.239](../contract/0.239.md)) | `memory/week`, `memory/people/<person>`, `memory/today`, theo dõi khi bộ nhớ báo từng thay đổi; giá trị lúc đầu lấy từ `memory/page`, `told` (riêng tư), trong một câu trả lời (`pages.rs`) | mỗi câu, mỗi khoảnh khắc và mỗi `talk`, từ những gì đang giữ: không ai phải chờ. Chỉ hỏi bộ nhớ, tối đa 350 ms, ở lần đầu, với người chưa từng hỏi tới, và sau khi quên, nên điều đã quên thì câu sau không còn. Trang của một người chỉ được đọc cho người có khuôn mặt đã nói câu đó; với lời của chính đèn, chỉ cho người ở một mình trong tầm nhìn và được nhận ra | có, ngay sau phần nói đèn là ai và trước mọi thứ thay đổi theo từng câu, thứ ít đổi nhất đứng trước, để mô hình giữ được phần đã đọc (`remembered.rs`): bảy ngày qua, người đang nói cùng điều họ đã dặn đèn, và hôm nay cùng điều căn phòng đã dặn |
@@ -89,6 +90,17 @@ của chính bộ óc, `cut` bởi `person`, hoặc câu trả lời giọng nó
 thúc là `cut`. Một lần cắt bởi một yêu cầu cao hơn ghi tên yêu cầu đó, và không phải là chen ngang.
 Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: người đó có thể chưa nghe phần còn lại,
 điều họ nói bây giờ được ưu tiên, và phần bị cắt chỉ được nhắc lại khi họ hỏi, thật ngắn.
+
+**Lời bị cắt bởi một câu "chờ" được giữ lại** (`src/held.rs`). Câu tiếp theo được cho biết họ đã nghe gì và chưa nghe gì.
+Khi họ muốn đèn nói tiếp, mô hình viết `[go_on]`, một dấu chỉ được dạy trong ghi chú đó. Bộ óc nói phần còn lại đúng như đã
+viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ những gì mô hình viết sau dấu ấy. Trước lúc đó, câu nào cũng được
+cho biết, kể cả sau một câu hỏi xen vào. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
+được cho biết và cũng không thể bảo đèn nói tiếp, và nó vẫn được giữ cho người đầu tiên. Khi không ai phân biệt được, nó được
+đưa ra, nhưng lời nói với một người đang cần giúp thì chỉ cho câu ngay sau đó. Người khác nói chen vào một câu trả lời như thế
+cũng không được cho biết lời của nó. Nó được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
+nhấn), khi quên, khi một câu trả lời mới hơn bị một câu "chờ" cắt, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đang viết chỉ
+có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó. Một điệu nhảy bị câu "chờ" dừng lại
+cũng đi tiếp bằng dấu ấy, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
 
 Một câu được xác định là gọi đèn, bằng tên hoặc bằng cách chạm, mà không có lời nào đến được (0.198), cũng
 được trả lời. Mô hình được bảo rằng có người đã gọi, rằng không lời nào của họ đến được, và những gì biết về
@@ -242,12 +254,13 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   của câu trả lời đã được nghe trước đó và câu mới hơn không rút lại nó: khi đó
   các hành động mà lời ấy đã hứa vẫn được nhờ (bước 1).
 - **Một câu mới hơn đang nói thì giữ các hành động lại**, để người nói "đặt hẹn giờ" hai lần không
-  có hai hẹn giờ. Chúng được nhờ ngay khi giọng nói phán câu đó không phải nói với đèn
-  (`voice/turn`), hoặc câu đó kết thúc mà không có lời nào (tiếng ồn trong phòng; `words` của
+  có hai hẹn giờ. Chúng được nhờ ngay khi `call/verdict` đã chốt câu đó không phải nói với đèn
+  (theo id của câu), hoặc câu đó kết thúc mà không có lời nào (tiếng ồn trong phòng; `words` của
   `hearing/turn`, hợp đồng 0.78). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi
   nó kết thúc; quá 15 s
   thì vẫn được nhờ. **Một lượt chỉ có động tác, độ cao và lệnh dừng (`move`, `set_pose`, `stop`) không bao giờ chờ**:
   nhờ hai lần thì thân máy chỉ diễn lại, không có gì bị đặt hai lần.
+- **Bên cạnh một người đang gặp nguy** (hợp đồng 0.339) lời tự nghĩ ra của đèn được viết trọn trước, rồi mô hình được hỏi hai câu cùng lúc: đó có phải là mối nguy trong phòng lúc này không, và nó có kể ai đó đang ra sao hay đã nói gì không. Chỉ "có" rồi "không" mới được nói; còn lại đều giữ lại (`held`).
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
   với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
   của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao

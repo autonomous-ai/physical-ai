@@ -348,6 +348,7 @@ pub fn air_of(text: &str) -> Option<AirState> {
         pm1_0: number("pm1_0").map(|v| v as f32),
         pm2_5,
         dust: pai_msgs::AirDust::of_pm2_5(pm2_5),
+        pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(pm2_5),
         pm4_0: number("pm4_0").map(|v| v as f32),
         pm10: number("pm10").map(|v| v as f32),
         humidity: number("humidity").map(|v| v as f32),

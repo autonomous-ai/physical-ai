@@ -6513,20 +6513,20 @@ mod tests {
         }
     }
 
-    /// A lamp whose voice folder was made before the voice's same-voice
-    /// check shipped took every round after it with only what was already
-    /// beside the voice, so the check never arrived (lamp-06c1 on build
-    /// 11091, 10 Nov): a round puts a tool the build carries beside its part,
-    /// as install does.
+    /// A lamp whose folder of a part was made before a tool of it shipped took
+    /// every round after it with only what was already beside the part, so the
+    /// tool never arrived (the same-voice check on lamp-06c1, build 11091, 10
+    /// Nov): a round puts a tool the build carries beside its part, as install
+    /// does.
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
         check_carried_tools(
-            "/opt/pai/hear/",
-            "pai-hear",
-            "pai-turn-end",
-            "pai-same-voice",
+            "/opt/pai/body/",
+            "pai-body",
+            "pai-body-mood",
             "pai-body-measure",
-            "lamp-same-voice",
+            "pai-turn-end",
+            "lamp-body-measure",
         );
     }
 

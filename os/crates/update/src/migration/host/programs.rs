@@ -692,7 +692,7 @@ pub(in crate::migration) mod tests {
             ("body", "pai-body-measure"),
             ("body", "pai-body-mood"),
             ("hear", "pai-turn-end"),
-            ("hear", "pai-same-voice"),
+            ("same-voice", "pai-same-voice"),
         ] {
             assert_eq!(
                 fs::read(root.join(format!("opt/pai/{owner}/current/{name}"))).unwrap(),
@@ -929,12 +929,12 @@ pub(in crate::migration) mod tests {
     #[test]
     fn postboot_rechecks_links_modes_and_companion_bytes() {
         let (_tmp, root, files, mut build) = fixture();
-        build.files.retain(|f| f.name != "pai-same-voice");
+        build.files.retain(|f| f.name != "pai-body-mood");
         stage(&root, &build, &files).unwrap();
         verify(&root, &build).unwrap();
         let current = root.join("opt/pai/hear/current");
-        let unsigned = current.join("pai-same-voice");
-        fs::write(&unsigned, b"pai-same-voice").unwrap();
+        let unsigned = current.join("pai-body-mood");
+        fs::write(&unsigned, b"pai-body-mood").unwrap();
         assert!(verify(&root, &build).is_err());
         fs::remove_file(unsigned).unwrap();
         let target = fs::read_link(&current).unwrap();

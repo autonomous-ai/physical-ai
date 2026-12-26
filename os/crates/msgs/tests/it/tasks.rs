@@ -2,8 +2,7 @@
 use pai_bus::Kind;
 use pai_msgs::{
     AgentState, Decision, EngineNotReady, EngineReadiness, ExchangeCall, ExchangeWords, Sign,
-    StepKind, TASK_ENGINES_MOST, TASK_STATUS_MOST_TASKS, TASK_STEP_MOST_ANSWER_BYTES,
-    TASK_STEP_MOST_RESULT_BYTES, TaskEngines, TaskProgress, TaskSettled, TaskStatus, TaskStep,
+    TASK_ENGINES_MOST, TASK_STATUS_MOST_TASKS, TaskEngines, TaskProgress, TaskSettled, TaskStatus,
     VoiceExchange, cut_whole_chars, declaration_of, first_topics, tasks_topics, turn_topics,
 };
 use serde_json::{Value, json};
@@ -287,142 +286,12 @@ fn a_progress_decision_names_its_work_and_an_attention_one_is_written_as_before(
     }
 }
 
-/// #7267: one step an agent took, declared ahead of its publisher.
-#[test]
-fn a_step_names_its_task_tool_and_a_short_result() {
-    let step = TaskStep {
-        task: 2,
-        engine: "openclaw".into(),
-        n: 1,
-        at_unix_ms: 1_791_964_812_345,
-        kind: StepKind::Reply,
-        tool: "web_search".into(),
-        args: "{\"q\":\"lamps\"}".into(),
-        // 70 two-byte characters cut to 120 bytes: 60, none split.
-        result: cut_whole_chars(&"\u{e9}".repeat(70), TASK_STEP_MOST_RESULT_BYTES).into(),
-        ok: Some(true),
-        store_id: Some("0123456789abcdef0123456789abcdef".into()),
-    };
-    assert!(
-        serde_json::to_string(&step)
-            .unwrap()
-            .contains("\"kind\":\"reply\"")
-    );
-    assert_eq!(step.result.chars().count(), 60);
-    assert_eq!(cut_whole_chars("a\u{e9}", 2), "a");
-    step.check().unwrap();
-    let text = serde_json::to_string(&step).unwrap();
-    assert_eq!(serde_json::from_str::<TaskStep>(&text).unwrap(), step);
-    let refused = |change: &dyn Fn(&mut TaskStep)| {
-        let mut wrong = step.clone();
-        change(&mut wrong);
-        wrong.check().is_err()
-    };
-    assert!(refused(&|s| s.tool = "x".repeat(41)));
-    assert!(refused(&|s| s.args = "x".repeat(121)));
-    assert!(refused(&|s| s.n = 0));
-    // A reply is the agent's answer: up to 4 KB (#9211); a call's or an
-    // error's result stays at 120.
-    assert!(!refused(
-        &|s| s.result = "x".repeat(TASK_STEP_MOST_ANSWER_BYTES)
-    ));
-    assert!(refused(
-        &|s| s.result = "x".repeat(TASK_STEP_MOST_ANSWER_BYTES + 1)
-    ));
-    assert!(refused(&|s| {
-        s.kind = StepKind::Call;
-        s.result = "x".repeat(121);
-    }));
-    assert!(refused(&|s| {
-        s.kind = StepKind::Error;
-        s.tool.clear();
-        s.result = "x".repeat(121);
-    }));
-    assert!(refused(&|s| s.engine = "Open Claw".into()));
-    assert!(refused(&|s| s.store_id = Some("0123".into())));
-    // The Reviewer's P2 on #9130: a step names its store; one from a
-    // pai-tasks before it has none and still reads, and this one reads
-    // there (an unknown field is passed over).
-    let old: TaskStep = serde_json::from_str(
-        r#"{"task":2,"engine":"openclaw","n":1,"at_unix_ms":1,"kind":"call","tool":"t","args":"","result":""}"#,
-    )
-    .unwrap();
-    assert_eq!(old.store_id, None);
-    old.check().unwrap();
-    assert!(text.contains("\"store_id\":\"0123456789abcdef0123456789abcdef\""));
-    // Each kind: a call names its tool; a reply and an error may not.
-    let of = |kind, tool: &str| TaskStep {
-        kind,
-        tool: tool.into(),
-        ..step.clone()
-    };
-    of(StepKind::Call, "web_search").check().unwrap();
-    assert!(of(StepKind::Call, "").check().is_err());
-    of(StepKind::Reply, "").check().unwrap();
-    of(StepKind::Error, "").check().unwrap();
-    for (kind, word) in [
-        (StepKind::Call, "call"),
-        (StepKind::Reply, "reply"),
-        (StepKind::Error, "error"),
-        (StepKind::Prompt, "prompt"),
-    ] {
-        assert_eq!(serde_json::to_value(kind).unwrap(), word);
-    }
-    let declared = TaskStep::declaration();
-    assert_eq!(declared.type_name, "pai_msgs/TaskStep");
-    assert_eq!(declared.kind, Kind::Event);
-    assert!(tasks_topics().contains(&(TaskStep::TOPIC, declared.clone())));
-    assert_eq!(declaration_of("tasks/step"), Some(declared));
-}
-
-/// #9211: step 0 is the task's prompt, and only it is numbered 0; on the
-/// bus a step has no words.
-#[test]
-fn step_0_is_the_prompt_and_the_bus_copy_has_no_words() {
-    let prompt = TaskStep {
-        task: 2,
-        engine: "openclaw".into(),
-        n: 0,
-        at_unix_ms: 1_791_964_812_345,
-        kind: StepKind::Prompt,
-        tool: String::new(),
-        args: String::new(),
-        result: "Find three papers on desk lamps.".into(),
-        ok: None,
-        store_id: None,
-    };
-    prompt.check().unwrap();
-    assert!(
-        TaskStep {
-            n: 1,
-            ..prompt.clone()
-        }
-        .check()
-        .is_err()
-    );
-    assert!(
-        TaskStep {
-            kind: StepKind::Reply,
-            ..prompt.clone()
-        }
-        .check()
-        .is_err()
-    );
-    let bare = TaskStep {
-        args: "{\"q\":\"lamps\"}".into(),
-        ..prompt.clone()
-    }
-    .without_words();
-    assert!(bare.args.is_empty() && bare.result.is_empty());
-    assert_eq!((bare.n, bare.kind, bare.task), (0, StepKind::Prompt, 2));
-    assert_eq!(TaskStep::declaration().version, 2);
-}
-
 /// #9211: a turn's exchange on `voice/exchange`; words cut at 2 KB on a
 /// whole character, saying so, and none left in the bus copy.
 #[test]
 fn an_exchange_cuts_its_words_and_its_bus_copy_has_none() {
     let long = "\u{e9}".repeat(1_100);
+    assert_eq!(cut_whole_chars("a\u{e9}", 2), "a");
     let words = ExchangeWords::of(&long);
     assert_eq!(words.text.len(), 2_048);
     assert!(words.cut);

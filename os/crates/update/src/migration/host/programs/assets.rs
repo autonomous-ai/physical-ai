@@ -55,6 +55,7 @@ fn legacy_path(path: &str) -> String {
     let old = [
         ("hear/current/", "voice/current/"),
         ("speak/notices/", "voice/notices/"),
+        ("same-voice/current/", "voice/current/"),
     ];
     old.iter()
         .find_map(|(new, old)| Some(format!("{old}{}", path.strip_prefix(new)?)))
