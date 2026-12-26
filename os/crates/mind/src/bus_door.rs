@@ -1260,8 +1260,9 @@ impl Senses for BusSenses {
         // The line the voice answers, or owes an answer, is shown there too, and is the mind's to answer.
         let answers = self.answering_now();
         let mine = |by: &String| by == line || answers.as_ref() == Some(by);
+        let part = |ask: &pai_msgs::ActHeld| ask.from == pai_msgs::ActFrom::Part;
         let mut asks = self.at_voice().into_iter();
-        asks.any(|ask| ask.asked_by.is_some_and(|by| !mine(&by)))
+        asks.any(|ask| part(&ask) || ask.asked_by.is_some_and(|by| !mine(&by)))
     }
     fn sentence_ends(&self) -> Option<(u32, Duration)> {
         let sounds = self.sounds.lock().ok()?;

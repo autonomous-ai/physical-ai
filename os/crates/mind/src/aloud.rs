@@ -425,9 +425,10 @@ enum Said {
 }
 
 impl Mind {
-    /// Whether an answer is being said by [`Self::hear_aloud`]: a remark of the lamp's own waits.
+    /// Whether an answer is being said by [`Self::hear_aloud`]: a remark of the lamp's own waits. Not one
+    /// that has made room: what it made room for may be such a remark.
     pub(crate) fn speaking_aloud(&self) -> bool {
-        self.aloud.load(Ordering::SeqCst) > 0
+        self.aloud.load(Ordering::SeqCst) > self.making_room.load(Ordering::SeqCst)
     }
 
     /// Answers `line` as [`Self::hear`] does, its words said as they are written. One begun after
@@ -866,9 +867,10 @@ impl Mind {
     /// `place`: the line with a place to turn that it ends with, after the model's own words or in
     /// their place where it failed.
     ///
-    /// Something a person asked for that waits for the voice meanwhile ("your tea is ready", in a
-    /// long story) is told as the sentence under way ends: the talk ends there, `pai-act` gives the
-    /// turn to what waits, and the rest is said after it as a talk of its own (contract 0.275).
+    /// Something a person asked for, or a part of the lamp has to say, that waits for the voice
+    /// meanwhile ("your tea is ready", in a long story) is told as the sentence under way ends: the
+    /// talk ends there, `pai-act` gives the turn to what waits, and the rest is said after it as a
+    /// talk of its own (contract 0.275).
     async fn say_talk(
         &self,
         talk: &Talk<'_>,
@@ -886,6 +888,7 @@ impl Mind {
             written: Some(written),
             end: None,
             went_out: String::new(),
+            room: None,
         };
         // What was heard of the parts before this one.
         let (mut part, mut heard) = (1, 0);
@@ -904,12 +907,12 @@ impl Mind {
 
     /// Says what is `left` of `talk` to say, its part `part`: to its end, or up to the end of a
     /// sentence where it gives way.
-    async fn say_part(
-        &self,
+    async fn say_part<'a>(
+        &'a self,
         talk: &Talk<'_>,
         part: u32,
         on: &impl Fn() -> bool,
-        left: &mut Left,
+        left: &mut Left<'a>,
         (taken, place): (&mut Vec<Waiting>, &mut Option<String>),
     ) -> Part {
         let id = match part {
@@ -941,6 +944,7 @@ impl Mind {
                 }
             }
         }
+        left.room = None;
         // What goes with its phrases was let go as the part before it ended: asked again.
         for (mark, request) in &mut left.marks {
             if let Some(request) = request {
@@ -1073,6 +1077,8 @@ impl Mind {
         let went = match went {
             Ends::Went(Some(went)) => Some(went),
             Ends::GivesWay(at) => {
+                // Before `pai-act` hears that the voice is free, and gives it to what waits.
+                left.room = Some(Counted::begin(&self.making_room));
                 self.take_back(&first).await;
                 let by = Instant::now() + crate::acts::ASK_LIMIT;
                 let went = self.how_it_went(&first, by).await;
@@ -1102,7 +1108,8 @@ impl Mind {
         })
     }
 
-    /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it.
+    /// Whether something else than the answer to `line` is to be told, and has the voice's turn or waits
+    /// for it ([`crate::Senses::asked_beside`]).
     async fn asked_beside(&self, line: &str) -> bool {
         let (senses, line) = (self.senses.clone(), line.to_owned());
         tokio::task::spawn_blocking(move || senses.asked_beside(&line))
@@ -1110,7 +1117,7 @@ impl Mind {
             .unwrap_or(false)
     }
 
-    /// Returns as a sentence of `talk` ends while something else that a person asked for waits for the
+    /// Returns as a sentence of `talk` ends while something else that is to be told waits for the
     /// voice: how many characters of the words said now there are up to there. Never for an answer to
     /// words that may mean harm, nor while the line with a place to turn is to come at the end of this
     /// one, whoever says it ([`Mind::place_told`]): what waits comes after that.
@@ -1296,7 +1303,7 @@ struct Talk<'a> {
 }
 
 /// What is left to say of a talk: written and not given to the voice, or still being written.
-struct Left {
+struct Left<'a> {
     words: mpsc::Receiver<String>,
     /// More may be written.
     open: bool,
@@ -1310,9 +1317,11 @@ struct Left {
     end: Option<Written>,
     /// The words the voice was given, those of the parts before this one with them: each once.
     went_out: String,
+    /// It made room, and what it made room for isn't over.
+    room: Option<Counted<'a>>,
 }
 
-impl Left {
+impl Left<'_> {
     /// The next of the words, as they are written.
     async fn more(&mut self) {
         match self.words.recv().await {
