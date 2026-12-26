@@ -15364,6 +15364,59 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
     }
 }
 
+/// A failed reading leaves the first words as certain or uncertain as they
+/// were. A successful one can confirm them, replace them or find no words.
+#[tokio::test]
+async fn only_a_whole_reading_with_words_clears_the_partial_words_warning() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    let first = "What time is it?";
+    let (mind, _, _) = lamp(Vec::new());
+    for why in [Name, ForMe] {
+        for early in [true, false] {
+            for (again, words) in [
+                ("not_read", Some(first)),
+                ("none", None),
+                ("better", Some(first)),
+                ("better", Some("what time is it?")),
+                ("better", Some("What time is it in Rome?")),
+            ] {
+                let original = Line {
+                    early,
+                    why: Some(why),
+                    ..line("l-1", first)
+                };
+                let heard: pai_msgs::HearingLine = serde_json::from_value(json!({
+                    "line":"l-1", "final":true, "called":{"open":false},
+                    "start_us":1, "words":words, "again":again,
+                }))
+                .unwrap();
+                heard.check().unwrap();
+                let read = aloud::how_it_went(&heard).unwrap();
+                let after = aloud::read_better(&mind, original.clone(), read);
+                if again == "none" && why == ForMe {
+                    assert!(after.is_none());
+                    continue;
+                }
+                let after = after.unwrap();
+                let still_early = early && again != "better";
+                assert_eq!(!early_note(&after).is_empty(), still_early);
+                let expected = words
+                    .filter(|text| !text.eq_ignore_ascii_case(first))
+                    .unwrap_or(first);
+                assert_eq!(after.words, expected);
+                if expected == first {
+                    // A reply begun under the old warning must see that the
+                    // words have since been confirmed.
+                    assert_eq!(
+                        original.told_otherwise(&after),
+                        (early != still_early).then_some("words_as_first_heard")
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// A line whose words are those had while it was being said is told as such (contract 0.133), and
 /// any other is not.
 #[tokio::test]
