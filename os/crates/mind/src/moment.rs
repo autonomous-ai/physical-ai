@@ -688,7 +688,10 @@ impl Mind {
             self.time(),
             self.last_lines(&[]),
             self.briefed(&taken),
-            self.remembered_and(person.clone(), self.recall(&id, &words, person.clone())),
+            self.remembered_and(
+                person.clone(),
+                self.recall(&id, &words, person.clone(), false)
+            ),
             self.learned(person)
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
@@ -896,7 +899,7 @@ impl Mind {
             .iter()
             .map(|answers| answers.line.clone())
             .collect();
-        // A line begun since it was asked goes first, and may ask of it.
+        // An answer made knowing of it since goes first, and may tell it.
         let ids = std::slice::from_ref(&talk.id);
         if due && !ahead && (self.owed_waits(ids) || self.found_waits(ids).await) {
             return self
@@ -939,7 +942,10 @@ impl Mind {
         let (time, (own, since, did), (remembered, recalled), learned, had) = tokio::join!(
             self.time(),
             own,
-            self.remembered_and(person.clone(), self.recall(&id, &talk.what, person.clone())),
+            self.remembered_and(
+                person.clone(),
+                self.recall(&id, &talk.what, person.clone(), false)
+            ),
             self.learned(person),
             had
         );
@@ -983,7 +989,11 @@ impl Mind {
                     .await;
             }
         }
-        let cause = json!({"cause": cause, "cause_id": cause_id});
+        let mut cause = json!({"cause": cause, "cause_id": cause_id});
+        // What was looked up for a line is read with that line.
+        if let Some(line) = self.found_for_line(&talk.id) {
+            cause["answers"] = line.into();
+        }
         // Its words come before the world has what their step was told.
         if let Some(why) = talk.withheld {
             self.withhold(why);
@@ -1126,6 +1136,8 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
+        let library = self.senses.acts();
+        let mut directions = marks::Marks::of(library.clone());
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
@@ -1133,6 +1145,7 @@ impl Mind {
                     Some(_) => vec![self.search_tool(false).await],
                     None => Vec::new(),
                 };
+                directions.offered(&tools);
                 telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
             }
         };
@@ -1141,8 +1154,6 @@ impl Mind {
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
-        let library = self.senses.acts();
-        let mut directions = marks::Marks::of(library.clone());
         let left = deadline.saturating_duration_since(Instant::now());
         let words = async {
             if ahead {
@@ -1327,8 +1338,9 @@ impl Mind {
             if whole && calls.is_empty() {
                 self.found_words(&ids, &written);
             }
+            self.found_said(&ids, &sent);
         }
-        // A line begun while what is due was worded goes first too, and these words are kept.
+        // So does one made while this was worded, and these words are kept.
         if self.owed_waits(&ids) || self.found_waits(&ids).await {
             self.let_go(&ids);
             let decision = decide(false, Some(quiet::SUPERSEDED));
@@ -1347,6 +1359,8 @@ impl Mind {
             }
             Ok(_) => (None, false),
             Err(why) if why == "no_answer" => (Some(quiet::LATE), true),
+            // Its words are good for the next ask.
+            Err(why) if why == pai_msgs::VoiceNow::ANSWER_FIRST => (Some(quiet::SUPERSEDED), false),
             Err(_) => (Some(quiet::VOICE), false),
         };
         if let Some(why) = why {
@@ -1408,6 +1422,7 @@ impl Mind {
                 if matches!(to, SaidFor::Due { .. }) {
                     let all = format!("{written} {}", rest.join(" "));
                     self.owed_words(&ids, id, whole.then_some(all.as_str()), &sent);
+                    self.found_said(&ids, &sent);
                 }
                 feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
@@ -1547,7 +1562,7 @@ impl Mind {
     /// Whether what the person is doing holds the moment: on a call, read sure enough.
     async fn busy(&self) -> Option<&'static str> {
         // A person's answer is being said, by asks the voice doesn't know are one answer.
-        if self.speaking_aloud() {
+        if self.speaking_aloud() && !self.waits_for_its_moment() {
             return Some(quiet::SUPERSEDED);
         }
         let senses = self.senses.clone();

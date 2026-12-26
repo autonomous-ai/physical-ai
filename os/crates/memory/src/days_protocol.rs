@@ -567,6 +567,13 @@ enum Extra {
         speaker: String,
         lines: Vec<(u64, u64)>,
     },
+    /// What was looked up for one of the room's lines, by its id and time
+    /// (`Days::found`).
+    Found {
+        id: u64,
+        at_unix_ms: u64,
+        text: String,
+    },
     /// What one person said, or the room's, wherever it stands
     /// (`Days::said_after`).
     SaidAfter {
@@ -1869,6 +1876,13 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
         Extra::Whose { speaker, lines } => {
             json!({"ok":true,"theirs":store.whose(&speaker, &lines)?})
         }
+        Extra::Found {
+            id,
+            at_unix_ms,
+            text,
+        } => {
+            json!({"ok":true,"found":store.found(id, at_unix_ms, &text)?})
+        }
         Extra::SaidBy { back } => {
             let said: serde_json::Map<String, Value> = store
                 .said_by(back)?
@@ -2018,6 +2032,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "exchanges_after",
             "said_by",
             "whose",
+            "found",
             "said_after",
             "keep",
             "correct",

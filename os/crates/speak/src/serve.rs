@@ -16,10 +16,10 @@ use pai_bus::{
 };
 use pai_ipc::{act_ends::ActEnds, near::Near};
 use pai_msgs::{
-    ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallVerdict, Diagnostic, GateHold,
-    GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine,
-    SpeakerPlay, SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
-    Went,
+    ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
+    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome,
+    SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying,
+    VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -57,6 +57,7 @@ pub struct Doors {
     may_say: Subscriber,
     turns: Subscriber,
     verdicts: Subscriber,
+    pauses: Subscriber,
     decisions: Subscriber,
 }
 
@@ -112,6 +113,13 @@ impl Doors {
                 CallVerdict::TOPIC,
                 CallVerdict::TYPE,
                 CallVerdict::WRITERS,
+            )?,
+            pauses: from(
+                bus,
+                anybody,
+                CallPause::TOPIC,
+                CallPause::TYPE,
+                CallPause::WRITERS,
             )?,
             decisions: from(
                 bus,
@@ -195,8 +203,6 @@ pub struct Serve {
     bus: Bus,
     /// Until when the newest hold and the newest turn stand, if nobody says them again.
     hold_until: Option<u64>,
-    /// The gate's newest word on what may be said.
-    may_say: Option<GateMaySay>,
     turn_until: Option<u64>,
     /// The line somebody is saying, or said last.
     line: Option<String>,
@@ -270,7 +276,6 @@ impl Serve {
             told: None,
             bus: bus.clone(),
             hold_until: None,
-            may_say: None,
             turn_until: None,
             line: None,
             passed: None,
@@ -356,6 +361,7 @@ impl Serve {
                 &doors.may_say,
                 &doors.turns,
                 &doors.verdicts,
+                &doors.pauses,
                 &doors.decisions,
             ],
             Some(doors.goals.goal_fd()),
@@ -407,6 +413,8 @@ impl Serve {
             }
         }
         self.make();
+        // Asked again: what came since the first look may have taken a while (a file read, an ask written down).
+        self.holds();
         self.sound()?;
         self.told()?;
         self.keeps();
@@ -703,15 +711,11 @@ impl Serve {
         {
             self.desk.hold(None);
         }
-        // Kept as it was last said: a gate that isn't there takes back no mute, and has muted nobody.
         for message in waiting(&mut self.doors.may_say) {
             let may = message.parse::<GateMaySay>().ok();
-            self.may_say = may
-                .filter(|may| may.check().is_ok())
-                .or(self.may_say.take());
-        }
-        if let Some(may) = &self.may_say {
-            self.desk.may_say(may);
+            if let Some(may) = may.filter(|may| may.check().is_ok()) {
+                self.desk.may_say(may);
+            }
         }
     }
 
@@ -740,6 +744,12 @@ impl Serve {
             .is_some();
         if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
             self.desk.talks(None);
+        }
+        for message in waiting(&mut self.doors.pauses) {
+            let said = message.parse::<CallPause>().ok();
+            if let Some(said) = said.filter(|said| said.check().is_ok()) {
+                self.desk.so_far(&said);
+            }
         }
         for message in waiting(&mut self.doors.verdicts) {
             let verdict = message.parse::<CallVerdict>().ok();

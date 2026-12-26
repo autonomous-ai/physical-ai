@@ -1824,6 +1824,7 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
 
 #[test]
 fn recalled_entries_become_lines_for_the_model() {
+    use bus_door::Recalling::ThinkingBack;
     let reply = json!({"entries": [
         {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "how do I take my coffee", "said": "Black."},
         {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "takes coffee black"},
@@ -1831,24 +1832,25 @@ fn recalled_entries_become_lines_for_the_model() {
         {"kind": "other"}
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&reply, None),
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
         [
             "earlier, they said: how do I take my coffee (you answered then: Black.)",
             "kept (number 2): takes coffee black"
         ]
     );
-    assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
+    assert!(bus_door::recalled_lines(&json!({"ok": false}), None, ThinkingBack).is_empty());
 }
 
 /// An exchange with one side only tells that side, with no empty place for the other.
 #[test]
 fn a_recalled_exchange_with_one_side_tells_that_side() {
+    use bus_door::Recalling::ThinkingBack;
     let reply = json!({"entries": [
         {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I have a cat", "said": ""},
         {"kind": "exchange", "id": 2, "at_unix_ms": 2, "said": "Good morning."}
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&reply, None),
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
         [
             "earlier, they said: I have a cat",
             "earlier, you said: Good morning."
@@ -1860,13 +1862,14 @@ fn a_recalled_exchange_with_one_side_tells_that_side() {
 /// lines; an unknown or missing speaker, or a word that is neither, says nothing.
 #[test]
 fn a_recalled_line_says_whose_it_is_when_memory_knows() {
+    use bus_door::Recalling::ThinkingBack;
     let entry = |speaker: Value| {
         let reply = json!({"entries": [
             {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I'm Sam", "said": "Hi.",
                 "speaker": speaker},
             {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "has a cat", "speaker": speaker},
         ]});
-        bus_door::recalled_lines(&reply, None)
+        bus_door::recalled_lines(&reply, None, ThinkingBack)
     };
     assert_eq!(
         entry(json!("this")),
@@ -1890,7 +1893,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
             "name": "Lynn"},
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&named, None),
+        bus_door::recalled_lines(&named, None, ThinkingBack),
         [
             "earlier, Lynn said: I sing on Tuesdays",
             "kept (number 2), from Lynn: has a cat"
@@ -1901,7 +1904,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
         {"kind": "kept", "id": 3, "at_unix_ms": 3, "text": "the dentist is on Monday", "changed": true},
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&changed, None),
+        bus_door::recalled_lines(&changed, None, ThinkingBack),
         ["kept (number 3), changed since, now: the dentist is on Monday"]
     );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
@@ -1919,6 +1922,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
 /// with the day before and the day after it, so "yesterday" or "tomorrow" in it reads from that day.
 #[test]
 fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
+    use bus_door::Recalling::ThinkingBack;
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
     // Now: Sunday 20 December 2026 there; the line Thursday 17 December, the kept thing 1 December.
     const NOW: u64 = 1_797_769_920_000;
@@ -1930,7 +1934,7 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
         {"kind": "exchange", "id": 5, "at_unix_ms": NOW - 3 * 86_400_000 + 1, "heard": "good night"}
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&reply, Some((&zone, NOW))),
+        bus_door::recalled_lines(&reply, Some((&zone, NOW)), ThinkingBack),
         [
             "on Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
              Wednesday 2 December 2026):\n  - kept (number 2): sister visits often",
@@ -1938,6 +1942,61 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
              Friday 18 December 2026):\n  - the person here now said: my sister came over yesterday (you \
              answered then: Nice.)\n  - they said: good night"
         ]
+    );
+}
+
+/// What the lamp answered then stands in no question by itself: there it was said again, word for word.
+/// It has it once it thinks back. What people told it, and what was kept, is there each time.
+#[test]
+fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
+    use bus_door::Recalling::{ForAMoment, ForTheLine, ThinkingBack};
+    let reply = json!({"entries": [
+        {"kind": "exchange", "id": 1, "heard": "can you feel my hand", "said": "Yes, on my head."},
+        {"kind": "exchange", "id": 2, "said": "Looking that up."},
+        {"kind": "kept", "id": 3, "text": "has a cat"}
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ForTheLine),
+        [
+            "earlier, they said: can you feel my hand (recall has what you answered)",
+            "kept (number 3): has a cat"
+        ]
+    );
+    // A moment's words are written with no function to think back by.
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ForAMoment),
+        [
+            "earlier, they said: can you feel my hand",
+            "kept (number 3): has a cat"
+        ]
+    );
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
+        [
+            "earlier, they said: can you feel my hand (you answered then: Yes, on my head.)",
+            "earlier, you said: Looking that up.",
+            "kept (number 3): has a cat"
+        ]
+    );
+}
+
+/// What the lamp looked up for a line comes with that line each time; that it said "one moment" only
+/// where it thinks back.
+#[test]
+fn what_was_looked_up_comes_with_the_question() {
+    use bus_door::Recalling::{ForTheLine, ThinkingBack};
+    let reply = json!({"entries": [{"kind": "exchange", "id": 1, "heard": "is the museum open",
+        "said": "One moment.", "found": "On Fridays until nine."}]});
+    let found = "(you looked it up then and told them: On Fridays until nine.)";
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ForTheLine),
+        [format!("earlier, they said: is the museum open {found}")]
+    );
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
+        [format!(
+            "earlier, they said: is the museum open (you answered then: One moment.) {found}"
+        )]
     );
 }
 
@@ -7822,8 +7881,20 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         tasks::Tasks::start(&act, &ask(id, on), skill, &words)
     };
     assert_eq!(start("d-0-a1", None), Err("not_there".to_owned()));
+    // A recording sees every ask. That doesn't mean anybody took the work.
+    let mut recorder = bus
+        .subscribe_typed(TasksRequest::TOPIC, "record", TasksRequest::TYPE)
+        .unwrap();
+    assert_eq!(start("d-0-a2", None), Err("not_there".to_owned()));
+    assert!(tasks::Tasks::unanswered(&act).is_empty());
+    let recorded = recorder.recv(Duration::from_secs(3)).unwrap().unwrap();
+    assert_eq!(recorded.parse::<TasksRequest>().unwrap().id, "d-0-a2");
     let mut asks = bus
-        .subscribe_typed(TasksRequest::TOPIC, "tasks", TasksRequest::TYPE)
+        .subscribe_typed(
+            TasksRequest::TOPIC,
+            TasksRequest::READER,
+            TasksRequest::TYPE,
+        )
         .unwrap();
     let mut seen = || {
         let ask = asks.recv(Duration::from_secs(3)).unwrap().unwrap();
@@ -7920,6 +7991,10 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     works(lost.at_us + 1, begun(&lost.id, "office"));
     refuse(&lost.id);
     assert_eq!((unanswered(), late(0).len()), (0, 0));
+    // The same publisher must notice when the worker goes away again.
+    drop(asks);
+    assert_eq!(start("d-7-a1", Some("office")), Err("not_there".to_owned()));
+    assert_eq!(unanswered(), 0);
 }
 
 /// "Start it again" while it is going: nothing is started, and the model is told what is going, its
@@ -9155,6 +9230,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     assert_eq!((&piece.talk[..], piece.n), ("d-1.ab-2-s1", 1));
     assert_eq!(piece.ended, Some(pai_msgs::AnswerEnd::Whole));
     assert!(due.body.get("answers_line").is_none());
+    assert_eq!(due.body["answers"], false, "the voice says answers first");
     let start_before = due.body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US);
     let due = voice.accept(due).unwrap();
@@ -12117,6 +12193,49 @@ fn in_a_room(room: Room, says_end: Option<Went>, turns: Vec<Turn>) -> InARoom {
     let model = Scripted::new(turns);
     let mind = Mind::new(model.clone(), room.clone(), kept.clone(), stage.clone());
     (mind, model, room, stage, kept)
+}
+
+/// Somebody else's line is open for as long as the voice may keep an answer: it has no moment to begin it, and ends it
+/// unheard, `expired`. Nothing has made it wrong, so the same words are said again until they are heard, and the model
+/// isn't asked anew. Not once somebody said something newer to the lamp, and not when nobody is there any more.
+#[tokio::test]
+async fn an_answer_the_voice_had_no_moment_for_is_said_once_it_has() {
+    let words = "It's three o'clock.";
+    for (ends, someone, said) in [
+        (vec![Some("expired"), Some("expired"), None], true, 3),
+        (vec![Some("expired")], false, 1),
+        (vec![Some("user_interrupted")], true, 1),
+        (vec![Some("expired"), Some("user_interrupted")], true, 2),
+    ] {
+        let (mind, model, room, stage, _) =
+            in_a_room(Room::default(), None, vec![Turn::says(&[words])]);
+        *room.world.lock().unwrap() = Some(json!({"here": {"someone": someone}}));
+        let voice = async {
+            for (n, why) in ends.iter().enumerate() {
+                let ask = loop {
+                    let ask = stage.said.lock().unwrap().get(n).map(|said| said.0.clone());
+                    match ask {
+                        Some(ask) => break ask,
+                        None => tokio::time::sleep(Duration::from_millis(5)).await,
+                    }
+                };
+                let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1,
+                    "outcome": if why.is_some() { "dropped" } else { "did" }, "why": why});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+            }
+        };
+        let asked = mind.hear_aloud(said_ago("h-1.2-3", "what time is it?", 1));
+        let (heard, ()) = tokio::time::timeout(Duration::from_secs(20), async {
+            tokio::join!(asked, voice)
+        })
+        .await
+        .expect("it ends");
+        assert!(heard.is_some());
+        let asks = stage.said.lock().unwrap().clone();
+        assert_eq!(asks.len(), said, "{ends:?} {someone}");
+        assert!(asks.iter().all(|(_, text)| text == words), "{asks:?}");
+        assert_eq!(model.asked().len(), 1);
+    }
 }
 
 /// The stream's yes comes seconds late. A line begun since has its answer first: an older one never
@@ -15235,6 +15354,28 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
 }
 
+/// The talk's own functions are what tells a call written as words: it goes to nobody's ear, in whatever pieces it comes.
+#[tokio::test]
+async fn a_call_the_talk_writes_as_words_is_not_said() {
+    let says = [
+        "[feel calm] Okay. [recall words: Mira came by on Satur",
+        "day, and I don't tell the others that she was here with the cake",
+        "] It stays with me.",
+    ];
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![Turn::says(&says)]);
+    let mind = bare(&model, &stage);
+    mind.hear_aloud(line("l-1", "Don't tell them about Mira"))
+        .await
+        .unwrap();
+    assert!(model.asked()[0].tools.iter().any(|name| name == "recall"));
+    let said = stage.said.lock().unwrap()[0].1.clone();
+    assert_eq!(said.trim(), "Okay. It stays with me.");
+}
+
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
     pai_msgs::WordMark {
         id: id.into(),
@@ -16076,6 +16217,59 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             let words = says.concat().replace("[nod] ", "");
             let means = format!("The lamp means to say: \"{words}\"");
             assert_eq!(ask.words, means, "{what}");
+        }
+    }
+}
+
+/// A failed reading leaves the first words as certain or uncertain as they
+/// were. A successful one can confirm them, replace them or find no words.
+#[tokio::test]
+async fn only_a_whole_reading_with_words_clears_the_partial_words_warning() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    let first = "What time is it?";
+    let (mind, _, _) = lamp(Vec::new());
+    for why in [Name, ForMe] {
+        for early in [true, false] {
+            for (again, words) in [
+                ("not_read", Some(first)),
+                ("none", None),
+                ("better", Some(first)),
+                ("better", Some("what time is it?")),
+                ("better", Some("What time is it in Rome?")),
+            ] {
+                let original = Line {
+                    early,
+                    why: Some(why),
+                    ..line("l-1", first)
+                };
+                let heard: pai_msgs::HearingLine = serde_json::from_value(json!({
+                    "line":"l-1", "final":true, "called":{"open":false},
+                    "start_us":1, "words":words, "again":again,
+                }))
+                .unwrap();
+                heard.check().unwrap();
+                let read = aloud::how_it_went(&heard).unwrap();
+                let after = aloud::read_better(&mind, original.clone(), read);
+                if again == "none" && why == ForMe {
+                    assert!(after.is_none());
+                    continue;
+                }
+                let after = after.unwrap();
+                let still_early = early && again != "better";
+                assert_eq!(!early_note(&after).is_empty(), still_early);
+                let expected = words
+                    .filter(|text| !text.eq_ignore_ascii_case(first))
+                    .unwrap_or(first);
+                assert_eq!(after.words, expected);
+                if expected == first {
+                    // A reply begun under the old warning must see that the
+                    // words have since been confirmed.
+                    assert_eq!(
+                        original.told_otherwise(&after),
+                        (early != still_early).then_some("words_as_first_heard")
+                    );
+                }
+            }
         }
     }
 }
@@ -19279,4 +19473,81 @@ fn air_in_the_talk_separates_the_warm_base_from_the_room() {
 fn air_unavailable_is_told_to_the_talk() {
     let world = json!({"air_unavailable":"no_reading_now"});
     assert_eq!(told_world(&world)["air_unavailable"], "no_reading_now");
+}
+
+/// Runs an answer the voice finds no moment for, twenty times at most; `meanwhile` runs after the first.
+async fn waits_on(meanwhile: impl AsyncFn(&Arc<Mind>, &Room)) -> usize {
+    let (mind, _, room, stage, _) = in_a_room(
+        Room::default(),
+        None,
+        vec![
+            Turn::says(&["Your code is four two."]),
+            Turn::says(&["The pan is on fire!"]),
+        ],
+    );
+    *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}}));
+    let voice = async {
+        let mut done = 0;
+        for _ in 0..200 {
+            let ask = stage
+                .said
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|s| s.1.contains("code"))
+                .nth(done)
+                .map(|s| s.0.clone());
+            if let Some(ask) = ask {
+                if done == 1 {
+                    meanwhile(&mind, &room).await;
+                }
+                done += 1;
+                let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1,
+                    "outcome": "dropped", "why": "expired"});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let asked = mind.hear_aloud(said_ago("h-1.2-3", "what is my code?", 1));
+    tokio::select! { _ = asked => {}, () = voice => {} }
+    stage
+        .said
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.1.contains("code"))
+        .count()
+}
+
+#[tokio::test]
+async fn a_forget_ends_an_answer_that_waits_for_its_moment() {
+    let said = waits_on(async |_, room| {
+        room.forgot_us
+            .store(crate::clock::now_us(), Ordering::SeqCst);
+    })
+    .await;
+    assert!(said <= 2, "asked {said} times, after the forget too");
+}
+
+#[tokio::test]
+async fn an_answer_that_waits_is_not_told_to_somebody_who_came() {
+    let said = waits_on(async |_, room| {
+        *room.world.lock().unwrap() =
+            Some(json!({"here": {"someone": true}, "people": [{"track": "t-ben"}]}));
+    })
+    .await;
+    assert!(said <= 2, "asked {said} times, with only Ben there");
+}
+
+#[tokio::test]
+async fn a_wish_is_taken_while_an_answer_waits_for_its_moment() {
+    waits_on(async |mind, _| {
+        let talk = json!({"id": "s-7-1", "what": "tell them the pan is on fire"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert!(decision.said, "quiet: {:?}", decision.quiet);
+    })
+    .await;
 }

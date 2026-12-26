@@ -551,7 +551,7 @@ impl Mind {
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
-                timed(self.recall(&line.line, &words, person.clone()))
+                timed(self.recall(&line.line, &words, person.clone(), true))
             ),
             timed(async {
                 tokio::join!(
