@@ -142,7 +142,13 @@ impl speech::Engine for Tone {
     fn speak(&self, text: &str, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
         self.0.lock().unwrap().push(text.to_owned());
         thread::sleep(Duration::from_millis(200));
-        let tone = |at: usize| if (at / 60).is_multiple_of(2) { 3_000 } else { -3_000 };
+        let tone = |at: usize| {
+            if (at / 60).is_multiple_of(2) {
+                3_000
+            } else {
+                -3_000
+            }
+        };
         let speech = |at: usize| self.1.get(at % self.1.len().max(1)).copied();
         let samples: Vec<u8> = (0..text.chars().count() * TONE)
             .flat_map(|at| speech(at).unwrap_or_else(|| tone(at)).to_le_bytes())
