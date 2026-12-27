@@ -706,8 +706,8 @@ fn ask<'a>(
     Ok(Ask {
         query,
         day,
-        limit: limit.unwrap_or(8).min(50) as usize,
-        max_bytes: bytes.unwrap_or(4096).min(16384) as usize,
+        limit: limit.unwrap_or(8).min(crate::semantic::wide(50, 200)) as usize,
+        max_bytes: bytes.unwrap_or(4096).min(crate::semantic::wide(16384, 65536)) as usize,
     })
 }
 /// The most days a span names, both ends counted (#2176): "last week" is

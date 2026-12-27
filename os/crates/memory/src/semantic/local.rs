@@ -210,7 +210,7 @@ impl Local {
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
         // On the server's own thread: a panic here would end pai-memory.
-        embed_caught(&self.embed, text)
+        embed_caught(&self.embed, &asked_as(&self.model, text))
             .and_then(|made| made.ok())
             .ok_or_else(|| Error::new("semantic", "the words could not be embedded"))
     }
@@ -231,7 +231,7 @@ impl Local {
             eprintln!("pai-memory: hits meaning embed busy, none started");
             return Ok(None);
         }
-        let (embed, text) = (self.embed.clone(), text.to_owned());
+        let (embed, text) = (self.embed.clone(), asked_as(&self.model, text));
         self.asking.store(true, Ordering::Release);
         // Owned by the thread, so both are let go when its embed ends or
         // panics (#9771, RL): a stuck `asking` would stall the embedding
@@ -450,6 +450,39 @@ fn lock_model(embed: &Mutex<Embed>) -> std::sync::MutexGuard<'_, Embed> {
 /// One embed on a thread that must outlive it; none when it panicked.
 fn embed_caught(embed: &Mutex<Embed>, text: &str) -> Option<std::result::Result<Vec<f32>, String>> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (lock_model(embed))(text))).ok()
+}
+
+/// BENCH ONLY: the bench's model, which wants a question put as one, behind an
+/// embedding server on this machine (`PAI_MEMORY_BENCH_EMBED`, HOST:PORT).
+pub const BENCH_MODEL: &str = "qwen3-embedding:4b";
+
+fn asked_as(model: &str, text: &str) -> String {
+    if model == BENCH_MODEL {
+        format!(
+            "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:{text}"
+        )
+    } else {
+        text.to_owned()
+    }
+}
+
+/// BENCH ONLY: one line's vector from `at`, plain HTTP on this machine.
+pub fn bench_embed(at: &str, text: &str) -> std::result::Result<Vec<f32>, String> {
+    use std::io::{Read, Write};
+    let body = serde_json::json!({"model": BENCH_MODEL, "input": [text]}).to_string();
+    let said = |error: std::io::Error| error.to_string();
+    let mut stream = std::net::TcpStream::connect(at).map_err(said)?;
+    write!(
+        stream,
+        "POST /v1/embeddings HTTP/1.1\r\nhost: {at}\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .map_err(said)?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).map_err(said)?;
+    let body = answer.split_once("\r\n\r\n").ok_or("no answer")?.1;
+    let answer: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    serde_json::from_value(answer["data"][0]["embedding"].clone()).map_err(|e| e.to_string())
 }
 
 fn cosine(a: &[f32], b: &[f32]) -> f32 {

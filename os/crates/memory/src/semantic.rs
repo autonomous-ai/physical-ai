@@ -39,6 +39,18 @@ pub const TOKENIZER_SHA256: &str = "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256";
 /// The most a `semantic` request answers.
 pub const MOST_FOUND: usize = 20;
 
+/// BENCH ONLY: `as_is`, or `wider` with `PAI_MEMORY_BENCH_WIDE=on`.
+pub(crate) fn wide(as_is: u64, wider: u64) -> u64 {
+    static WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = WIDE
+        .get_or_init(|| pai_env::var("PAI_MEMORY_BENCH_WIDE").is_ok_and(|value| value == "on"));
+    if *on { wider } else { as_is }
+}
+
+pub(crate) fn most_found() -> usize {
+    wide(MOST_FOUND as u64, 400) as usize
+}
+
 /// A meaning search's backend. A person is always a known person's own
 /// scope: never the room's, a guest's or a rules scope.
 pub trait Semantic: Send {
@@ -104,6 +116,13 @@ pub fn from_env(
             )))
         }
         Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
+        Some("bench") => {
+            let at = get("PAI_MEMORY_BENCH_EMBED").ok_or("PAI_MEMORY_BENCH_EMBED is not set")?;
+            let embed = Box::new(move |text: &str| local::bench_embed(&at, text));
+            Ok(Some(Box::new(
+                local::Local::new(local::BENCH_MODEL, embed).with_exchanges(true),
+            )))
+        }
         Some(_) => Err(format!("{BACKEND} is not local or cloud")),
     }
 }
@@ -198,7 +217,7 @@ impl Days {
         if query.trim().is_empty() {
             return Err(Error::new("bad_request", "a semantic search needs a query"));
         }
-        let limit = limit.min(MOST_FOUND);
+        let limit = limit.min(most_found());
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };

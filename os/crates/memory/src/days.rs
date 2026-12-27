@@ -597,7 +597,7 @@ impl Days {
                                 [person.as_str()],
                                 |r| r.get(0),
                             )?;
-                            if count >= MAX_RECORDS {
+                            if count >= crate::semantic::wide(MAX_RECORDS, 10_000_000) {
                                 return Err(Error::new(
                                     "full",
                                     "the import exceeds the per-person record limit",
@@ -1549,7 +1549,7 @@ impl Days {
             match self.semantic_find_within(
                 person,
                 query,
-                crate::semantic::MOST_FOUND,
+                crate::semantic::most_found(),
                 true,
                 wider.meaning_within,
             ) {
@@ -1904,7 +1904,7 @@ impl Days {
                 "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
-        let limit = ask.limit.min(50);
+        let limit = ask.limit.min(crate::semantic::wide(50, 200) as usize);
         let fused = meant.filter(|_| expression.is_some());
         // How many hits one query reads: fused, more to rank against the
         // others; else one past the limit (#10529: no match-count pool).
@@ -2113,7 +2113,7 @@ impl Days {
             })
             .collect::<Result<Vec<_>>>()?;
         let mut result = vec![];
-        let mut room = ask.max_bytes.min(16384);
+        let mut room = ask.max_bytes.min(crate::semantic::wide(16384, 65536) as usize);
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
@@ -2133,7 +2133,7 @@ impl Days {
                 person,
                 &mut result,
                 limit,
-                ask.max_bytes.min(16384),
+                ask.max_bytes.min(crate::semantic::wide(16384, 65536) as usize),
                 wider.not_ids,
             )?;
         }
@@ -4623,7 +4623,7 @@ pub(crate) fn next_id(db: &Connection, person: &Person) -> Result<u64> {
         [person.as_str()],
         |r| r.get(0),
     )?;
-    if count >= MAX_RECORDS {
+    if count >= crate::semantic::wide(MAX_RECORDS, 10_000_000) {
         return Err(Error::new("full", "the per-person record limit is reached"));
     }
     let id: u64 = db.query_row(
