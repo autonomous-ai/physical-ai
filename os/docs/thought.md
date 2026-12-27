@@ -60,9 +60,11 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 **The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for four pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and the newest earlier page (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
-what was asked and yesterday's events just before the record. No memory, no
+what was asked and the newest earlier page just before the record. The page names its actual
+weekday and date. Its age counts local calendar days, even across days with no pages. If the
+clock is unset or the date is no longer earlier, only the date is given. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
@@ -102,10 +104,10 @@ the last step saw counts as a change too, as it may be what they wait for. The d
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
-person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
+person's page or of the newest earlier page, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
 and once more when something asked for a time is over (the answer's `each`). So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
-and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
+and the previous page is read again with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).

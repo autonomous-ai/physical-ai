@@ -486,15 +486,16 @@ pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
     }
 }
 
-/// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
+/// The local minute, weekday (0 is Monday) and calendar day since 1970-01-01 at `unix_ms`; none before the clock
 /// was set ([`CLOCK_SET_MS`]).
-pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize)> {
+pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize, i64)> {
     if unix_ms < CLOCK_SET_MS {
         return None;
     }
     // 1970-01-01 was a Thursday.
-    let weekday = (zone.day(unix_ms) + 3).rem_euclid(7) as usize;
-    Some((zone.minute_of_day(unix_ms), weekday))
+    let day = zone.day(unix_ms);
+    let weekday = (day + 3).rem_euclid(7) as usize;
+    Some((zone.minute_of_day(unix_ms), weekday, day))
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
