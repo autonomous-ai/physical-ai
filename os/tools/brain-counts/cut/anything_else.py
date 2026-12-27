@@ -7,6 +7,7 @@ The PM's third form (27 Dec, 10:26), beside those of `one_teller.py`: two questi
 Do they ask for anything else? Yes and no: the rest alone, and the talk isn't asked at all. Yes and yes: the talk, told
 that the rest follows, without its words. This asks the second one of the same seventy lines, one call each. Given what
 `one_teller.py` printed on the same day, it puts the two together, with that file's form "first" where the talk is asked.
+Then only the lines are asked where the first question said yes: elsewhere this one's answer changes nothing.
 "Lost" is a line that asks for something and gets the rest alone. Every answer is printed, to be read.
 """
 
@@ -25,8 +26,8 @@ They heard: {heard}
 They have not heard yet: {unheard}
 Somebody says now: {words}
 
-The robot can go on with what they haven't heard yet by itself, word for word as it stands above. Do they say anything now that needs more from the robot than that?
-Yes, if there is something to do or to answer: a change of its voice or its light, a question, a wish. No, if they only show that they are listening, laugh, make a sound, or want it to go on.
+The robot is about to go on with what they haven't heard yet, word for word as it stands above. Before it goes on: is there anything for it to change, do or answer first?
+Yes, if they want something of it, also how it speaks as it goes on, or ask something. No, if they only show that they are listening, laugh, make a sound, or want it to go on as it was.
 Your whole answer is one word: yes or no."""
 ASKS = rest.ASKS | {"new question", "new wish", "wants quiet", "in another language", "in other words", "only how it sounds"}
 # Said to somebody else, or that they have had enough: nothing is right or wrong here, as the first question says no.
@@ -50,7 +51,8 @@ def main():
             row["then"] = "the talk" if not beside["yes"] else "the talk, then the rest" if row["more"] else "the rest alone"
             row["twice"] = row["then"] == "the talk, then the rest" and beside["first"]["told"]
 
-    rows = rest.play_all(one_teller.LINES, play)
+    lines = [one for one in one_teller.LINES if first.get((0, one["id"]), {}).get("yes", True)]
+    rows = rest.play_all(lines, play)
     print("\n| | played | asks for more | right | the rest alone | lost | the talk, then the rest | twice | failed |")
     print("|---|" + "---:|" * 8)
     for kind in [*dict.fromkeys(row["kind"] for row in rows), None]:
