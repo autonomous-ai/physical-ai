@@ -38,6 +38,8 @@ they are gone. If they ask for it, say so.)";
 /// What is asked of one rest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rest {
+    /// The previous line whose answer these words continue.
+    pub line: String,
     /// The decision whose words they are.
     pub decision: String,
     /// What the person had said to it.
@@ -253,6 +255,8 @@ impl Mind {
         let Some(bits) = bits.filter(|_| !self.waits_for_them_to_go(rest)) else {
             return Ok(false);
         };
+        self.held
+            .resumed(&answer.cause_id, &rest.line, answer.asked_us);
         // "Okay!" and the rest are two words.
         answer.after_acts |= answer.said;
         for bit in bits {
@@ -277,6 +281,7 @@ mod tests {
     #[test]
     fn a_rest_is_asked_with_what_was_heard_of_it() {
         let rest = Rest {
+            line: "l-1".into(),
             decision: "d-1".to_owned(),
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),

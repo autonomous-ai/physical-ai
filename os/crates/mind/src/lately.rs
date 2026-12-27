@@ -101,10 +101,34 @@ impl Mind {
             ..Told::default()
         };
         let mut pairs = Vec::new();
-        for pair in lines.rchunks_exact(2) {
-            let Some(exchange) = self.task_exchange(pair, &told) else {
+        let mut history = lines.rchunks_exact_mut(2);
+        while let Some(pair) = history.next() {
+            let Some(mut exchange) = self.task_exchange(pair, &told) else {
                 break;
             };
+            // A request such as “louder” can carry the rest of an earlier
+            // answer. Join only the heard parts, checking the speaker and
+            // privacy of every link. A missing link ends the search.
+            let mut current = &pair[1];
+            while let Some(id) = self.held.continues(&current.of) {
+                let Some(previous) = history.next() else {
+                    return pairs;
+                };
+                if !previous[1].cut
+                    || !previous[1].of.contains(&id)
+                    || !previous[0].of.contains(&id)
+                {
+                    return pairs;
+                }
+                // Only the linked continuation supplies this missing end.
+                previous[1].cut = false;
+                let Some(earlier) = self.task_exchange(previous, &told) else {
+                    return pairs;
+                };
+                exchange.they = earlier.they;
+                exchange.you = format!("{} {}", earlier.you.trim_end(), exchange.you.trim_start());
+                current = &previous[1];
+            }
             pairs.push(exchange);
         }
         pairs

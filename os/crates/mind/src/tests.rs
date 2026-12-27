@@ -10092,6 +10092,31 @@ async fn handover_the_talk_sees_both_conditions_and_can_give_the_complete_job() 
     let speaker = history[2].by.clone();
     let pairs = |lines: &[Own]| reader.task_exchanges(lines, &speaker, None).len();
     assert_eq!(pairs(&history), 2);
+    // The tail is heard over “louder”. It still belongs to the
+    // original request, or to nobody if that request cannot travel.
+    {
+        let (reader, _, _) = lamp(Vec::new());
+        let mut story = history.clone();
+        story[0].text = "Tell me a story.".into();
+        story[1].text = "A fox ran.".into();
+        story[1].cut = true;
+        story[2].text = "Louder.".into();
+        story[3].text = "It reached home.".into();
+        reader.held.resumed("l-19", "l-18", 20);
+        let exchanges = |lines: &[Own]| reader.task_exchanges(lines, &speaker, None);
+        let one = exchanges(&story);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].they, "Tell me a story.");
+        assert_eq!(one[0].you, "A fox ran. It reached home.");
+        assert!(exchanges(&story[2..]).is_empty());
+        story[0].by.face = Some("f3".into());
+        assert!(exchanges(&story).is_empty());
+        story[0].by = speaker.clone();
+        story[3].cut = true;
+        assert!(exchanges(&story).is_empty());
+        reader.held.forget_asked(21);
+        assert!(reader.held.continues(&story[3].of).is_none());
+    }
     history[0].by.face = Some("f3".into());
     assert_eq!(pairs(&history), 1);
     history[2].by.face = Some("f3".into());
@@ -11693,6 +11718,11 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
         };
         let (_, came) = hear(&mind, over).await;
         assert_eq!(came.concat().trim(), said, "{thinks}");
+        let link = mind.held.continues(&["l-2".into()]);
+        assert_eq!(
+            link.as_deref(),
+            matches!(thinks, "rest" | "both").then_some("l-1")
+        );
         assert_eq!(mind.held.rests().len(), 1, "until it was heard: {thinks}");
         let asked = model.asked();
         assert_eq!(asked.len(), 1 + asks, "{thinks}");

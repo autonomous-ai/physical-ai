@@ -463,6 +463,8 @@ pub struct Held {
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
     telling: Mutex<Option<Telling>>,
+    /// The answering line, the one it continued and when, never the words.
+    resumes: Mutex<VecDeque<(String, String, u64)>>,
     /// What was cut before the last answer, or cut of that one, once a line came after it. The oldest first.
     paused: Mutex<Vec<Paused>>,
     /// The jobs whose rest was let go of after [`KEPT_FOR`], until each is owed again ([`Held::rest_is`]).
@@ -747,8 +749,28 @@ impl Held {
             .collect()
     }
 
+    /// Keep the link on the history the selector can read, including
+    /// when the next request cuts the continuation again.
+    pub(crate) fn resumed(&self, line: &str, earlier: &str, at_us: u64) {
+        if let Ok(mut links) = self.resumes.lock() {
+            links.push_back((line.into(), earlier.into(), at_us));
+            while links.len() > crate::OWN_MOST {
+                links.pop_front();
+            }
+        }
+    }
+
+    pub(crate) fn continues(&self, ids: &[String]) -> Option<String> {
+        let links = self.resumes.lock().ok()?;
+        let (_, earlier, _) = links.iter().rev().find(|(id, _, _)| ids.contains(id))?;
+        Some(earlier.clone())
+    }
+
     /// The lines asked from before a forget, at `forgot_us`, go.
     pub fn forget_asked(&self, forgot_us: u64) {
+        if let Ok(mut links) = self.resumes.lock() {
+            links.retain(|(_, _, at)| *at > forgot_us);
+        }
         if let Ok(mut did) = self.did.lock() {
             did.retain(|deed| deed.said_us > forgot_us);
         }
@@ -1254,6 +1276,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
     let of = |paused: &Paused| {
         let (heard, unheard) = split(&paused.told.words, paused.told.heard?);
         Some(Rest {
+            line: paused.told.line.clone(),
             decision: paused.told.decision.clone(),
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
