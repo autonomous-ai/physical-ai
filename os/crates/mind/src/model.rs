@@ -38,7 +38,8 @@ pub const USAGE_LIMIT_WHY: &str = "status 429: code=usage_limit";
 pub struct Call {
     pub id: String,
     pub name: String,
-    /// The arguments object; `{}` when the model sent none or sent no object.
+    /// The arguments object, `{}` when the model sent none. Null when it sent what is no object: nobody knows what it
+    /// meant then, so nothing is done of it ([`crate::acts::unreadable`]).
     pub args: Value,
 }
 
@@ -1136,7 +1137,8 @@ fn given(arguments: &str) -> Option<Value> {
 /// Tool calls as a stream gives them: in fragments keyed by `index`, handed out whole at the end.
 #[derive(Default)]
 pub struct Calls {
-    pending: Vec<(String, String, String)>,
+    /// Each call's `index`, id, name and arguments so far.
+    pending: Vec<(u64, String, String, String)>,
 }
 
 impl Calls {
@@ -1152,15 +1154,23 @@ impl Calls {
             return;
         };
         for fragment in fragments {
-            let index = fragment["index"].as_u64().unwrap_or(0) as usize;
-            if index >= Self::MOST {
-                continue;
-            }
-            while self.pending.len() <= index {
-                self.pending.push(Default::default());
-            }
-            let (id, name, arguments) = &mut self.pending[index];
-            if let Some(given) = fragment["id"].as_str() {
+            let index = fragment["index"].as_u64().unwrap_or(0);
+            let given = fragment["id"].as_str().unwrap_or_default();
+            // A call is its id: another one under the same index is another call, never more of the one before.
+            let open = (self.pending.iter()).rposition(|(at, id, ..)| {
+                *at == index && (given.is_empty() || id.is_empty() || id == given)
+            });
+            let open = match open {
+                Some(open) => open,
+                None if self.pending.len() >= Self::MOST => continue,
+                None => {
+                    self.pending
+                        .push((index, String::new(), String::new(), String::new()));
+                    self.pending.len() - 1
+                }
+            };
+            let (_, id, name, arguments) = &mut self.pending[open];
+            if id.is_empty() {
                 id.push_str(given);
             }
             if let Some(given) = fragment["function"]["name"].as_str() {
@@ -1176,9 +1186,9 @@ impl Calls {
     pub fn take(&mut self) -> Option<Piece> {
         let calls: Vec<Call> = std::mem::take(&mut self.pending)
             .into_iter()
-            .filter(|(_, name, _)| !name.is_empty())
+            .filter(|(_, _, name, _)| !name.is_empty())
             .enumerate()
-            .map(|(at, (id, name, arguments))| Call {
+            .map(|(at, (_, id, name, arguments))| Call {
                 id: if id.is_empty() {
                     format!("call-{at}")
                 } else {
@@ -1186,8 +1196,8 @@ impl Calls {
                 },
                 args: given(&arguments).unwrap_or_else(|| {
                     // Its name alone: what stood there may be somebody's words.
-                    eprintln!("pai-mind: {name} was called with arguments that can't be read, taken as none");
-                    json!({})
+                    eprintln!("pai-mind: {name} was called with arguments that can't be read: nothing is done of it");
+                    Value::Null
                 }),
                 name,
             })

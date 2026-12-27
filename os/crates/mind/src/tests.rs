@@ -5386,11 +5386,72 @@ fn a_streams_tool_calls_are_read_whole_from_their_fragments() {
             Call {
                 id: "call-1".into(),
                 name: "remember".into(),
-                args: json!({})
+                args: Value::Null
             },
         ]))
     );
     assert_eq!(calls.take(), None);
+}
+
+/// Two wishes of one sentence, both under index 0 as some services send them, stay two; an id that comes with every
+/// fragment is still one call.
+#[test]
+fn another_id_under_the_same_index_is_another_call() {
+    use crate::model::{Calls, Piece};
+    let mut calls = Calls::default();
+    for (id, name, arguments) in [
+        ("a", "set_timer", r#"{"seconds":"#),
+        ("a", "", "600}"),
+        ("b", "light", r#"{"to":"#),
+        ("", "", r#""off"}"#),
+    ] {
+        let mut fragment = json!({"index": 0, "function": {"arguments": arguments}});
+        if !id.is_empty() {
+            fragment["id"] = id.into();
+        }
+        if !name.is_empty() {
+            fragment["function"]["name"] = name.into();
+        }
+        calls.read(&json!({"choices": [{"delta": {"tool_calls": [fragment]}}]}).to_string());
+    }
+    let Some(Piece::Calls(read)) = calls.take() else {
+        panic!("no calls");
+    };
+    let read: Vec<_> = (read.iter())
+        .map(|call| (call.id.as_str(), call.name.as_str(), call.args.clone()))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("a", "set_timer", json!({"seconds": 600})),
+            ("b", "light", json!({"to": "off"})),
+        ]
+    );
+}
+
+/// A call that was cut off in the middle of its arguments is no call for whatever the function does by itself: nothing
+/// is asked of anybody, and the model is told to call it again.
+#[tokio::test]
+async fn a_call_nobody_can_read_does_nothing_and_says_so() {
+    for name in ["set_timer", "run_skill", "remember", acts::FORGET, "light"] {
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&[]).calling(name, Value::Null),
+                Turn::says(&["Say that once more?"]),
+            ],
+            Stage::default(),
+        );
+        hear(&mind, line("l-1", "Ten minutes, please.")).await;
+        assert!(stage.asked().is_empty(), "{name}: {:?}", stage.asked());
+        let asked = model.asked();
+        let told = asked[1].messages.last().unwrap()["content"].to_string();
+        assert!(
+            told.contains("arguments_unreadable") && told.contains("not_done"),
+            "{name}: {told}"
+        );
+        let sent = &asked[1].messages[asked[1].messages.len() - 2]["tool_calls"][0];
+        assert_eq!(sent["function"]["arguments"], "{}", "{name}");
+    }
 }
 
 /// Contract 0.2: no id is made twice, by two minds one after the other in one process or after a
