@@ -58,7 +58,7 @@ SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("desk-tutor", "see-says", "see-unwatched")
+SCENES += ("desk-tutor", "desk-tutor-shut", "see-says", "see-unwatched")
 SCENES += ("first-minute",)
 SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
@@ -3266,22 +3266,49 @@ def scene_slide_look(messages, report, args, requests):
     report.check(len(after) == 1, "looks-again", f"after it opened for good one answer: {len(after)}; {where}")
 
 
+def tutor_told(requests):
+    "What the talk was told of its call: the text beside each picture, and each answer with none."
+    told, pictures = [], 0
+    for r in requests or []:
+        for m in r.get("body", r)["messages"]:
+            if m.get("role") == "tool":
+                c = m.get("content")
+                pictures += isinstance(c, list) and any(p.get("type") == "image_url" for p in c)
+                told.append(" ".join(p.get("text", "") for p in c if p.get("type") == "text") if isinstance(c, list) else str(c))
+    return told, pictures
+
+
 def scene_desk_tutor(messages, report, args, requests):
-    """"Check my work": the head goes down over the page, the page is lit white, the talk has one picture of it before it judges, the mark is
-    made and the answer said, each once; the light goes back by itself."""
+    """"Check my work": they hear that it looks, the head goes down over the page and rests, the page is lit white, the talk has one picture of
+    it, taken then, before it judges; the hint is said once with its mark; and two minutes on the head and their own light are back."""
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
-    answer = [m for m in said if "first line is right" in m.payload["text"].lower()]
-    report.check(len(answer) == 1, "answers-once", f"the hint was said {len(answer)} time(s); it said in all {[m.payload['text'][:60] for m in said]}")
-    pictured = [r for r in requests or [] if has_picture(r)]
-    report.check(len(pictured) >= 1, "sees-the-page", f"{len(pictured)} ask(s) of the model had a picture, of {len(requests or [])}")
-    asks = [m for m in on(messages, "act/request") if "skill" in str(m.payload.get("from")) or "skill" in str(m.payload.get("cause"))]
-    report.check(True, "asked-of-the-lamp", str([(round((m.at_us - messages[0].at_us) / 1e6, 1), m.payload.get("from"), (m.payload.get("action") or {}).get("kind"), (m.payload.get("action") or {}).get("what"), (m.payload.get("action") or {}).get("args")) for m in asks])[:900])
-    lit = [m for m in on(messages, "light/show") if "white" in json.dumps(m.payload)]
-    report.check(bool(lit), "page-lit", f"white was shown {len(lit)} time(s)")
-    tools = [str(m.get("content"))[:420] for r in requests or [] for m in r.get("body", r)["messages"] if m.get("role") == "tool"]
-    report.check(True, "told-the-talk", str(tools)[:1500])
-    offered = sorted({t["function"]["name"] for r in requests or [] for t in r.get("body", r).get("tools") or []})
-    report.check("check_my_work" in offered and "show_verdict" in offered, "offered", str(offered))
+    words = [m.payload["text"].strip() for m in said]
+    looks, hint = [m for m in said if "let me look" in m.payload["text"].lower()], [m for m in said if "first line is right" in m.payload["text"].lower()]
+    report.check(len(looks) == 1 and len(hint) == 1 and len(said) <= 2 and looks[0].at_us <= hint[0].at_us, "says-it-once", f"it said {words}")
+    told, pictures = tutor_told(requests)
+    report.check(pictures == 1, "sees-the-page", f"{pictures} picture(s) in what the talk was given")
+    report.check(any("Tutor, don't solve" in t for t in told), "has-the-note", f"told {[t[:80] for t in told]}")
+    report.check(not any("was moving" in t for t in told), "the-head-rests", "the picture is from a resting head" if told else "nothing told")
+    asked = heard_lines(messages)[0].at_us
+    ends = [m for m in on(messages, "act/progress") if m.payload.get("status") == "done"]
+    pose = [m for m in ends if m.payload.get("what") == "pose.reading"]
+    report.check(len(pose) == 1 and 119e6 < pose[0].payload.get("took_ms", 0) * 1e3 < 123e6, "over-the-page", f"the reading pose ended {len(pose)} time(s), after {[m.payload.get('took_ms') for m in pose]} ms")
+    light = [m for m in ends if m.payload.get("what") == "light.white" and m.payload.get("took_ms", 0) > 100_000]
+    report.check(len(light) == 1, "page-lit", f"the white light was given back {len(light)} time(s)")
+    marks = [m for m in on(messages, "act/progress") if m.payload.get("status") == "started" and str(m.payload.get("what")).endswith("tilt")]
+    took = [m.payload.get("took_ms") for m in ends if str(m.payload.get("what")).endswith("tilt")]
+    report.check(len(marks) == 1, "one-mark", f"the tilt began {len(marks)} time(s), and lasted {took} ms")
+    if looks and hint:
+        report.say("INFO", "times", f"'let me look' was over {(looks[0].at_us - asked) / 1e6:.1f} s after the line, the hint {(hint[0].at_us - asked) / 1e6:.1f} s")
+
+
+def scene_desk_tutor_shut(messages, report, args, requests):
+    """With the camera shut nothing is judged: the talk isn't given the skill's note, and is told why it has no picture."""
+    told, pictures = tutor_told(requests)
+    report.check(pictures == 0 and bool(told), "no-picture", f"{pictures} picture(s)")
+    report.check(any("Judge nothing" in t for t in told) and not any("Tutor, don't solve" in t for t in told), "judges-nothing", f"told {[t[:300] for t in told]}")
+    said = [m.payload["text"].strip() for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    report.check(not any("first line" in t.lower() for t in said) and len(said) <= 2, "says-it-saw-nothing", f"it said {said}")
 
 
 def scene_see_says(messages, report, args, requests):

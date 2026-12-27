@@ -1,0 +1,7 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "check my work", "first_ms": 400, "calls": [{"name": "check_my_work", "arguments": {"say": "Let me look."}}]},
+    {"role": "tool", "first_ms": 900, "say": "I can't see anything, my eye is covered."}
+  ]
+}
