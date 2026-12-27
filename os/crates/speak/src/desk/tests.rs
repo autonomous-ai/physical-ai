@@ -892,6 +892,79 @@ fn an_answer_does_not_wait_for_a_voice_that_was_there_already() {
     assert_eq!(room.heard(), 9 * 1_600);
 }
 
+/// Somebody calls it by name in the middle of a talk of others, over its words. Their line is parted in one instant: what came
+/// before the call, the call, and the rest, a voice that was there already. The call isn't settled yet, so the lamp says no more
+/// of its old answer. Settled for the lamp, that is over; for somebody else, it goes on.
+#[test]
+fn it_waits_for_a_call_that_was_cut_out_of_a_longer_line() {
+    for for_it in [true, false] {
+        let mut room = Room::new();
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-1", true));
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        for (line, state) in [
+            ("l-2", TurnState::Ended),
+            ("l-3", TurnState::Speaking),
+            ("l-3", TurnState::Ended),
+            ("l-4", TurnState::Speaking),
+            ("l-4", TurnState::GoesOn),
+        ] {
+            room.desk.talks(of_line(line, state, None));
+        }
+        assert_eq!(room.steps(20), ["a: begun"], "{for_it}");
+        assert_eq!(room.heard(), heard, "not a sound of it: {for_it}");
+        // What came before the call is settled first, and says nothing of the call.
+        room.desk.judged(&verdict("l-2", false));
+        room.steps(20);
+        assert_eq!(room.heard(), heard, "{for_it}");
+        room.desk.judged(&verdict("l-3", for_it));
+        let told = room.steps(80);
+        if for_it {
+            assert!(
+                told[1].starts_with("a: Cut user_interrupted person "),
+                "{told:?}"
+            );
+        } else {
+            assert_eq!(told, ["a: begun", "a: Did - - 8"]);
+        }
+    }
+}
+
+/// The call was for somebody else, and the rest of that line is over too, not judged yet: a line of the lamp's own accord
+/// still waits for it, as it does for people who talk to each other (Radio on #13006).
+#[test]
+fn its_own_words_wait_for_the_rest_of_a_parted_line_too() {
+    let mut room = Room::new();
+    for (line, state) in [
+        ("l-2", TurnState::Speaking),
+        ("l-2", TurnState::Ended),
+        ("l-3", TurnState::Speaking),
+        ("l-3", TurnState::Ended),
+        ("l-4", TurnState::Speaking),
+        ("l-4", TurnState::GoesOn),
+    ] {
+        room.desk.talks(of_line(line, state, None));
+    }
+    room.desk.judged(&verdict("l-2", false));
+    room.desk.judged(&verdict("l-3", false));
+    room.desk
+        .talks(of_line("l-4", TurnState::Ended, Some(true)));
+    let own = Ask {
+        whose: ActFor::Own,
+        waits: true,
+        ..ask("a")
+    };
+    room.desk.ask(own, line("t-a")).unwrap();
+    assert!(room.steps(20).is_empty());
+    room.desk.judged(&verdict("l-4", false));
+    assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
+}
+
 /// What a person sent from the app, or what the lamp owes, is said beside a radio, though it is no talk. What it says of its
 /// own accord isn't, though it be one: a hello said into the talk of two people.
 #[test]
