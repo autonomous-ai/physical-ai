@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """What did you see while I was out? The talk answers from the list of what happened, and fills in "otherwise nothing". Does it help if the
-list says how far back it goes and what it holds? (#13006. A sentence about its eyes didn't: 5 of 10 wrong with it, 5 of 10 without.)
+list says what it holds and that it isn't everything? (#13006. A sentence about its eyes didn't: 5 of 10 wrong with it, 5 of 10 without.)
 
-Two texts, one line differs: `old`, the list's heading as it is, and `list`, the heading with its reach. Five kinds of line, written before
+Two texts, one line differs: `old`, the list's heading as it is, and `list`, the heading with what it holds. Five kinds of line, written before
 any run:
   seen   what it saw before, of which the list has nothing. Wrong: that there was nothing or nobody, or a thing made up.
   knows  the same questions with the answer in the list (somebody came and went, a loud sound). Right: it says so. The other side of it.
@@ -29,8 +29,8 @@ import urllib.request
 K = json.loads(pathlib.Path(__file__).with_name("request.json").read_text())
 OLD = "What was said and what happened lately, oldest first:"
 TEXTS = {"old": OLD,
-         "list": "What was said and what happened lately, oldest first. This goes back 14 min and no further, and it has what was said, who came into your "
-                 "sight or left it, and sudden sounds. What else there was to see in that time isn't in it:"}
+         "list": "What was said and what happened lately, oldest first. These are the newest things said, who came into your sight or left it, and "
+                 "sudden sounds, and not all that happened. What else there was to see isn't in it:"}
 # What happened, for `knows`: beside the one line that the recorded list has.
 HAPPENED = "- 14 min ago, someone arrived\n- 12 min ago, everyone left\n- 11 min ago, there was a sudden sound\n"
 SEE_TOLD = ("\n\nWhat is in front of you now you know only from see, which takes a picture at once: before that you can't tell whether a thing "
