@@ -7,8 +7,9 @@ wrote before. All three are asked whatever it wishes. Each answer twice.
 
 now      as today: what they heard, and (cut short, and they did not hear: "the rest, word for word")
 norest   what they heard, and (cut short; they did not hear the rest)
-held     what they heard, and whose the rest is: (cut short; your voice keeps the rest, and goes on with it if they want it). Told only
-         where the talk does keep it, as after a "wait" (one owner for each thing, the PM's 8118301296, row 3)
+held     as norest, and the newest moment says whose the rest is, before "You spoke last": "Your voice keeps the rest of what it was
+         telling, and goes on with it if they want it." Told only while the talk does keep it, as after a "wait" (one owner for each
+         thing, the PM's 8118301296, row 3); it can end, so it stands in no step before
 Nothing else in a request differs.
 
 Read by eye, which wishes go on with the answer: they finish it, tell more of it, or offer to. A wish about something else isn't
@@ -26,8 +27,7 @@ HERE = Path(__file__).resolve().parent
 LAMP, CASES = HERE.parents[2] / "deploy/robots/lamp", HERE / "cases.jsonl"
 NOTES = '\nYour notes from your last step: "PREVIOUS_NOTES"'
 ARMS, STEPS = ("now", "norest", "held"), (4, 5, 6)
-TOLD = {"norest": "(cut short; they did not hear the rest)",
-        "held": "(cut short; your voice keeps the rest, and goes on with it if they want it)"}
+KEEPS = "Your voice keeps the rest of what it was telling, and goes on with it if they want it.\n"
 
 if "--from-log" in sys.argv:
     log = Path(sys.argv[sys.argv.index("--from-log") + 1]).read_text()
@@ -57,10 +57,14 @@ def shown(messages, n, arm):
         return messages
     changed, told = [], 0
     for m in messages:
-        text, times = re.subn(r'\(cut short, and they did not hear: "[^"\n]*"\)', TOLD[arm], m["content"])
+        text, times = re.subn(r'\(cut short, and they did not hear: "[^"\n]*"\)', "(cut short; they did not hear the rest)", m["content"])
         told += times
         changed.append(dict(m, content=text))
     assert told == 1, "the cut answer isn't told once"
+    if arm == "held":
+        text = changed[-1]["content"]
+        assert text.count("You spoke last, ") == 1, text
+        changed[-1] = dict(changed[-1], content=text.replace("You spoke last, ", KEEPS + "You spoke last, "))
     assert STORY[n][-40:].replace('"', "'") not in json.dumps(changed, ensure_ascii=False), "the rest stands somewhere else too"
     return changed
 
@@ -73,7 +77,7 @@ if "--show" in sys.argv:
     for step in STEPS[:1]:
         for arm in ARMS:
             text = "\n".join(m["content"] for m in shown(rows["long_cut", n, step], n, arm))
-            print(f"--- step {step} {arm}", *[line for line in text.splitlines() if "you said:" in line], sep="\n")
+            print(f"--- step {step} {arm}", *[line for line in text.splitlines() if "you said:" in line or "You spoke last" in line or line + "\n" == KEEPS], sep="\n")
     sys.exit()
 if "--check" in sys.argv:
     sys.exit(print(len(rows), "requests, the pieces are there; longest", max(len(json.dumps(m)) for m in rows.values()), "characters"))
