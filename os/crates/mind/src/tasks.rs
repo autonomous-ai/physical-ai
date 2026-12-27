@@ -434,7 +434,7 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                         "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
                     }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words."},
+                    "description": "What they asked for, whole, in their words. For a scheduled start, the task must fit in 300 UTF-8 bytes and contain no control characters."},
                 BESIDE: beside()},
                 "required": ["skill", "task"]}),
         )
