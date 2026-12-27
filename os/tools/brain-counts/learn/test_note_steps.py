@@ -54,6 +54,15 @@ class Notes(unittest.TestCase):
             self.assertEqual(str(a[3]).replace("Notes you asked to be kept in the last 10 minutes",
                                                "Already on your page for today"), str(b[3]))
 
+    def test_event_changes_only_the_action_description(self):
+        confirmed = list(page_fact.questions())[1::2]
+        new = list(page_fact.questions(event=True))
+        self.assertEqual(len(new), 12)
+        for a, b in zip(confirmed, new, strict=True):
+            self.assertEqual(a[:2], b[:2])
+            self.assertEqual(a[3][1:], b[3][1:])
+            self.assertIn("new event", b[3][0]["content"])
+
     @patch.dict("os.environ", {"KEY": "made-up", "URL": "https://example.invalid"})
     @patch("urllib.request.urlopen")
     def test_private_scratch_is_not_a_day_note(self, call):

@@ -1,6 +1,7 @@
 """Paired, invented moments for #13006. No input from the lamp.
 --check builds all 24 questions offline. --run asks the team's Qwen, one call at a time.
 Only the source of the earlier note changes. Read the actions to judge the event.
+--event runs the same 12 confirmed cases, changing only what the note action does.
 """
 import argparse
 import json
@@ -22,9 +23,18 @@ EVENTS = [
 ]
 
 
-def questions():
+def opening():
     parts = [(LAMP / "thought" / f"{name}.md").read_text() for name in ("character", "steps", "manners", "record")]
-    opening = parts[0] + "\n".join(parts[1:])
+    return parts[0] + "\n".join(parts[1:])
+
+
+def questions(event=False):
+    system = opening()
+    if event:
+        old = "what happened today, for your page of this day."
+        assert system.count(old) == 1
+        system = system.replace(old, "each note adds a new event to today’s page, with its own time. "
+                               "The same thing happening again is a new event.")
     for n, (before, still, next_one) in enumerate(EVENTS, 1):
         for case, view in (("same", still), ("again", next_one)):
             history = f'At 9:00 AM:\n  - {before}\nYour notes from your last step: "{before}"'
@@ -32,14 +42,16 @@ def questions():
             moment = f"A new moment ({cause}).\nIt is 9:01 AM.\nThe picture: {view}\nNobody is here.\n"
             for variant, heading in (("asked", "Notes you asked to be kept in the last 10 minutes"),
                                      ("page", "Already on your page for today")):
-                yield n, case, variant, [
-                    {"role": "system", "content": opening},
+                if event and variant != "page":
+                    continue
+                yield n, case, "event" if event else variant, [
+                    {"role": "system", "content": system},
                     {"role": "user", "content": history},
                     {"role": "user", "content": moment + f'{heading}:\n  - 1 minute ago: "{before}"\n'},
                 ]
 
 
-def ask(messages):
+def completion(messages):
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines()
                           if line.startswith("pai-thought "))
     model = os.environ.get("MODEL") or os.environ.get("TALK") or model
@@ -51,6 +63,11 @@ def ask(messages):
                                   "User-Agent": "lamp-count/1"})
     with urllib.request.urlopen(req, timeout=45) as response:
         text = json.load(response)["choices"][0]["message"]["content"]
+    return text
+
+
+def ask(messages):
+    text = completion(messages)
     actions = re.split(r"(?im)^\s*actions\s*:", text, maxsplit=1)
     return actions[1].strip() if len(actions) == 2 else ""
 
@@ -60,16 +77,19 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--run", action="store_true")
-    if parser.parse_args().check:
-        print(len(list(questions())), "questions, no calls")
+    parser.add_argument("--event", action="store_true")
+    args = parser.parse_args()
+    cases = list(questions(args.event))
+    if args.check:
+        print(len(cases), "questions, no calls")
     else:
         failed = 0
-        for n, case, variant, messages in questions():
+        for n, case, variant, messages in cases:
             try:
                 actions = ask(messages)
             except (OSError, ValueError, IndexError, TypeError):
                 actions = ""
             failed += not actions
             print(n, case, variant, json.dumps(actions or "UNREAD"), flush=True)
-        print("unread", failed, "of 24")
+        print("unread", failed, "of", len(cases))
         raise SystemExit(int(bool(failed)))
