@@ -47,7 +47,7 @@ use crate::{Mind, clock};
 use pai_bus::Bus;
 use pai_msgs::word_for_word::in_language;
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, RobotOutcome, ScheduleDue, ScheduleNotice, StepAction,
+    ActFrom, ActRequest, ActionKind, Ring, RobotOutcome, ScheduleDue, ScheduleNotice, StepAction,
     TaskWords, TaskWork, TasksProgress, TasksRequest, WaitsFor, Went, WorkStatus,
 };
 use serde_json::{Value, json};
@@ -1625,6 +1625,18 @@ impl Mind {
             .is_ok_and(|owed| (owed.iter()).any(|one| one.request.id == id && one.of.rings()))
     }
 
+    /// What sounds before the words of the talk `id`: only for what a person set, and once. Of what they have heard some
+    /// of already they need no more than the rest.
+    pub(crate) fn owed_ring(&self, id: &str) -> Option<Ring> {
+        let owed = self.owed.lock().ok()?;
+        let one = owed.iter().find(|one| one.request.id == id)?;
+        let first = one.of.rings() && one.cut == 0 && one.heard.is_empty();
+        first.then(|| match one.item["wake"] == true {
+            true => Ring::WakeUp,
+            false => Ring::Timer,
+        })
+    }
+
     /// The answer to `line` is over, and they heard these `words` of it, begun at `written_us`.
     pub(crate) fn owed_answered(&self, line: &str, heard: Option<(u64, String, bool)>) {
         if let Some(words) = heard.as_ref() {
@@ -2753,7 +2765,7 @@ mod tests {
             to: acts::SaidFor,
             _: Duration,
         ) -> Result<String, String> {
-            let due = matches!(to, acts::SaidFor::Due { .. } | acts::SaidFor::Ring);
+            let due = matches!(to, acts::SaidFor::Due { .. } | acts::SaidFor::Ring(_));
             assert!(due, "what a person asked to be told of");
             if self.0.no_rest.load(Ordering::SeqCst) && !self.0.said.lock().unwrap().is_empty() {
                 return Err("held".into());
@@ -2847,6 +2859,45 @@ mod tests {
             serde_json::from_value(json!({"id": request.id, "what": request.action.what})).unwrap();
         let by = Instant::now() + Duration::from_secs(3);
         mind.talk_by(mind.talk_of(&talk), by, |_| {}).await
+    }
+
+    /// What a person set rings once, before the first words of it they hear; nothing else does.
+    #[tokio::test]
+    async fn only_what_they_set_rings_and_only_the_first_time() {
+        for (wake, ring) in [(false, Ring::Timer), (true, Ring::WakeUp)] {
+            let (room, mind, _) = lamp(Vec::new());
+            room.wake.store(wake, Ordering::SeqCst);
+            mind.due(&one(1));
+            let id = owed_id(&mind);
+            assert_eq!(mind.owed_ring(&id), Some(ring));
+            mind.owed.lock().unwrap()[0].cut = 1;
+            assert_eq!(mind.owed_ring(&id), None, "they heard some of it");
+        }
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.work(&works(Some(1)));
+        assert_eq!(mind.owed_ring(&owed_id(&mind)), None, "ended work");
+    }
+
+    /// It rang and no word followed, as nobody could make them: it is still due, rings again, and nobody was called.
+    /// Stopped by a hand while it rang, it is over.
+    #[tokio::test]
+    async fn a_ring_alone_tells_nothing() {
+        for (went, why, acked) in [(Went::Failed, "unavailable", 0), (Went::Cut, RobotOutcome::TOUCHED, 1)] {
+            let (room, mind, _) = lamp(vec![Turn::says(&["Time to wake up."])]);
+            room.wake.store(true, Ordering::SeqCst);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            *room.heard.lock().unwrap() = Some(0);
+            *room.end.lock().unwrap() = Some((went, Some(why)));
+            mind.due(&one(1));
+            assert_eq!(acks(&room), acked, "{why}");
+            assert!(mind.talk.lock().unwrap().rang.is_none(), "{why}");
+            if acked == 0 {
+                assert_eq!(mind.owed_ring(&owed_id(&mind)), Some(Ring::WakeUp));
+            }
+        }
     }
 
     /// Asked for as the person's, with none of their words; worded by the model, though they are on

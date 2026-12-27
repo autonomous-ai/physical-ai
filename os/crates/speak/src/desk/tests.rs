@@ -21,6 +21,7 @@ fn ask(id: &str) -> Ask {
         line: None,
         voice: None,
         gives_way: false,
+        ring: None,
         speech: true,
     }
 }
@@ -216,6 +217,7 @@ impl Room {
     fn step(&mut self) {
         self.now += 20_000;
         let mut told = Vec::new();
+        self.desk.rings_out();
         if let Some(talk) = self.desk.sounding() {
             while let Some((nth, words)) = talk.to_ask() {
                 talk.sound(nth, &vec![9; words.len() * 1_600]);
@@ -297,6 +299,7 @@ fn an_answer_waits_for_the_line_that_sounds_and_goes_before_the_others() {
     room.desk.ask(answer("a"), line("t-a")).unwrap();
     let sound = Ask {
         gives_way: true,
+        ring: None,
         ..ask("purr")
     };
     for other in [ask("app"), sound] {
@@ -486,6 +489,7 @@ fn a_speaker_that_is_gone_ends_the_ask_and_not_the_desk() {
 fn an_acts_sound_gives_way_to_words_and_words_to_no_sound() {
     let sound = |id: &str| Ask {
         gives_way: true,
+        ring: None,
         ..ask(id)
     };
     let mut room = Room::new();
@@ -1409,5 +1413,118 @@ fn words_taken_back_for_a_stop_end_by_the_person() {
         });
         assert!(room.desk.cancel("b"));
         assert_eq!(room.steps(20)[2..], ["b: Dropped cancelled mind 0"]);
+    }
+}
+
+/// What a person set, with `ring` before its words.
+fn set(ring: Ring) -> Ask {
+    Ask {
+        ring: Some(ring),
+        rings: true,
+        answers_nobody: true,
+        whose: ActFor::Person,
+        ..waits("set")
+    }
+}
+
+/// How many samples of a ring were played before the first of the words: the room's words are all nines.
+fn rang_for(room: &Room) -> usize {
+    let samples: Vec<_> = (room.speaker.have.chunks_exact(2))
+        .map(|two| i16::from_le_bytes([two[0], two[1]]))
+        .collect();
+    let words = samples
+        .windows(400)
+        .position(|part| part.iter().all(|one| *one == 9));
+    words.expect("the words came")
+}
+
+/// The ring, then the words, one ask with one end. What was heard of it is counted in its words alone.
+#[test]
+fn a_ring_goes_before_the_words_and_is_one_with_them() {
+    let mut room = Room::new();
+    room.desk.ask(set(Ring::Timer), line("t")).unwrap();
+    assert_eq!(room.steps(200), ["set: begun", "set: Did - - 8"]);
+    assert_eq!(rang_for(&room), 24_000 * 4 / 5);
+}
+
+/// A stop, a mute, or its asker, while it rings: silence, and no word after it.
+#[test]
+fn what_ends_words_ends_a_ring() {
+    let ends: [(fn(&mut Desk), &str); 3] = [
+        (
+            |desk| {
+                desk.stop(&GateStop {
+                    id: "x".to_owned(),
+                    by: StopBy::Touch,
+                    at_us: 9 * S,
+                    said_us: None,
+                });
+            },
+            "set: Cut touched person 0",
+        ),
+        (
+            |desk| {
+                desk.may_say(GateMaySay {
+                    may: MaySay::Nothing,
+                    ends_before_us: Some(S + 1),
+                });
+            },
+            "set: Cut shut person 0",
+        ),
+        (
+            |desk| {
+                desk.cancel("set");
+            },
+            "set: Cut",
+        ),
+    ];
+    for ring in [Ring::Timer, Ring::WakeUp] {
+        for (end, told) in &ends {
+            let mut room = Room::new();
+            room.desk.ask(set(ring), line("t")).unwrap();
+            room.steps(20);
+            end(&mut room.desk);
+            let heard = room.heard();
+            let last = room.steps(100).last().unwrap().clone();
+            assert!(last.starts_with(told), "{last}");
+            assert!(room.heard() <= heard + 480, "it rang on");
+        }
+    }
+}
+
+/// A ring whose words can't be made has told nobody anything: it failed, and none of it was heard.
+#[test]
+fn a_ring_without_its_words_is_nothing_said() {
+    let mut room = Room::new();
+    room.desk.ask(set(Ring::Timer), line("t")).unwrap();
+    let (nth, _) = room.desk.words("set").unwrap().to_ask().unwrap();
+    room.steps(10);
+    room.desk.words("set").unwrap().lost(nth);
+    let told = room.steps(100);
+    assert_eq!(told, ["set: begun", "set: Failed unavailable - 0"]);
+}
+
+/// Asleep it rings; with nobody awake it grows to the full and then says why, once.
+#[test]
+fn a_wake_up_call_rings_on_and_then_says_its_words() {
+    let mut room = Room::new();
+    room.desk.may_say(GateMaySay::of(MaySay::Set));
+    room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
+    assert_eq!(room.steps(2_500), ["set: begun", "set: Did - - 8"]);
+    assert!(rang_for(&room) > 30 * 24_000);
+}
+
+/// A word of theirs and the words come as soon as the telling that sounds is over; a chair moved changes nothing.
+#[test]
+fn a_wake_up_call_says_its_words_once_somebody_speaks() {
+    for (words, soon) in [(Some(true), true), (Some(false), false), (None, false)] {
+        let mut room = Room::new();
+        room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
+        room.steps(300);
+        room.desk.talks(of_line("l-1", TurnState::Ended, words));
+        room.steps(2_500);
+        let rang_s = rang_for(&room) as f64 / 24_000.0;
+        assert_eq!(rang_s < 12.0, soon, "{words:?}: {rang_s}");
+        assert!(room.told.last().unwrap().starts_with("set: Did"));
     }
 }

@@ -12889,7 +12889,10 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
                 "d-1.ab-2-s1",
                 "d-1.ab-2",
                 &[],
-                acts::SaidFor::Due { rings: true },
+                acts::SaidFor::Due {
+                    rings: true,
+                    ring: Some(pai_msgs::Ring::Timer),
+                },
             ),
         )
     });
@@ -12932,6 +12935,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         }
     };
     assert_eq!(due.body["claim"]["priority"], "person");
+    assert_eq!(due.body["ring"], "timer");
     // As a talk of one piece, so that its end tells how much was heard (0.209).
     let piece: pai_msgs::TalkPiece = serde_json::from_value(due.body.clone()).unwrap();
     piece.check().unwrap();
@@ -12977,7 +12981,13 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
         let say = |(nth, text): (usize, &String)| {
             let at = u32::try_from(text.chars().count() - 1).unwrap();
             let marks = [word_mark("m1", 3), word_mark("m2", at)];
-            let (id, due) = (format!("d-{nth}-s1"), acts::SaidFor::Due { rings: false });
+            let (id, due) = (
+                format!("d-{nth}-s1"),
+                acts::SaidFor::Due {
+                    rings: false,
+                    ring: None,
+                },
+            );
             actors.say(&id, "d-1", text, &marks, due, Duration::from_secs(3))
         };
         told.iter().enumerate().map(say).collect::<Vec<_>>()
@@ -13036,7 +13046,13 @@ fn a_long_result_whose_next_piece_gets_no_answer_is_taken_back() {
     .unwrap();
     let actors = acts::BusActors::with_outcomes(bus, Default::default());
     let asked = std::thread::spawn(move || {
-        let (text, due) = ("A train. ".repeat(300), acts::SaidFor::Due { rings: false });
+        let (text, due) = (
+            "A train. ".repeat(300),
+            acts::SaidFor::Due {
+                rings: false,
+                ring: None,
+            },
+        );
         actors.say("d-1-s1", "d-1", &text, &[], due, Duration::from_secs(1))
     });
     let (mut taken, mut unanswered) = (None, Vec::new());
@@ -13151,7 +13167,10 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
     const { assert!(acts::REST_START_WITHIN_US < acts::CLAIM_US) };
     for to in [
         acts::SaidFor::Line("h-1.2-3"),
-        acts::SaidFor::Due { rings: false },
+        acts::SaidFor::Due {
+            rings: false,
+            ring: None,
+        },
     ] {
         let within = acts::start_within_us("d-1.ab-1-s1", to);
         assert_eq!(within, acts::ANSWER_START_WITHIN_US, "{to:?}");
@@ -20151,7 +20170,11 @@ async fn a_job_being_prepared_is_not_told_as_undone_behind_its_promise() {
         mind.thinks_first_with(Arc::new(Counts(Mutex::default())));
         let (_, out) = hear(&mind, said_by("l-20", "Send the mail.", Some(1))).await;
         assert_eq!(out.concat(), said, "{what}");
-        assert_eq!(mind.preparing().pop().unwrap().words, "Send the mail", "{what}");
+        assert_eq!(
+            mind.preparing().pop().unwrap().words,
+            "Send the mail",
+            "{what}"
+        );
         assert!(model.asked().len() >= asks, "{what}");
     }
 }

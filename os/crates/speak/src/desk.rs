@@ -6,7 +6,7 @@
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
-    LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
+    LineSource, MindCause, MindDecision, Output, Ring, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
     TurnState, Voice, VoiceNow, VoiceSaying, Went,
 };
 
@@ -37,6 +37,8 @@ pub struct Ask {
     pub gives_way: bool,
     /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
     pub rings: bool,
+    /// The ring before its words, as its asker named it.
+    pub ring: Option<Ring>,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -165,7 +167,11 @@ impl Desk {
     }
 
     fn takes_words(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
-        let (talk, mut words) = (piece.talk.clone(), Talk::new(&ask.id));
+        let talk = piece.talk.clone();
+        let mut words = match ask.ring {
+            Some(ring) => Talk::ringing(&ask.id, ring),
+            None => Talk::new(&ask.id),
+        };
         // Silence as an answer makes no sound: there is nothing to hold, and nothing in its way.
         if !piece.has_nothing() {
             self.may(&ask)?;
@@ -230,6 +236,13 @@ impl Desk {
             }
         }
         self.asks.insert(at, saying);
+    }
+
+    /// A ring that has sounded to its end is followed by its words.
+    pub fn rings_out(&mut self) {
+        for saying in &mut self.asks {
+            saying.words.rings_out();
+        }
     }
 
     /// More of a talk's words.
@@ -339,6 +352,10 @@ impl Desk {
             Some(false) => self.wordless = Some(turn.line.clone()),
             Some(true) => {
                 self.wordless.take_if(|line| *line == turn.line);
+                // Somebody is awake.
+                for saying in &mut self.asks {
+                    saying.words.rang();
+                }
             }
             // Nobody has read what came last. Without a word so far it stays a noise.
             None => {}
