@@ -232,6 +232,14 @@ fn skill_wait(work: &pai_msgs::TaskWork) -> Option<&'static str> {
     })
 }
 
+/// The line dates the request, even if the job had to wait its turn.
+fn requested_when(now_us: u64, line_us: u64) -> String {
+    match line_us {
+        pai_msgs::TaskWork::BEFORE_THIS_START => "before this boot".to_owned(),
+        _ => format!("{} ago", for_how_long(now_us.saturating_sub(line_us))),
+    }
+}
+
 impl Owed {
     /// Those in `world/state`, the oldest first.
     fn of(state: &Value) -> Vec<Self> {
@@ -289,11 +297,7 @@ impl Owed {
             true => "somebody who asked".to_owned(),
             false => format!("\"{}\"", quoted(&self.words)),
         };
-        // Work from before the lamp's start has no time ([`pai_msgs::TaskWork::BEFORE_THIS_START`]).
-        let long = match self.since_us {
-            0 => "a long time".to_owned(),
-            since_us => for_how_long(now_us.saturating_sub(since_us)),
-        };
+        let requested = || requested_when(now_us, self.since_us);
         let how = match self.from {
             OwedFrom::Web => {
                 let what: Vec<String> = (self.what.iter())
@@ -303,16 +307,20 @@ impl Owed {
                     true => "it".to_owned(),
                     false => what.join(" and "),
                 };
+                let long = match self.since_us {
+                    0 => "a long time".to_owned(),
+                    since_us => for_how_long(now_us.saturating_sub(since_us)),
+                };
                 format!("it has been looking {what} up for {long}, and tells them itself what it finds")
             }
             OwedFrom::Stop(fact) => fact.to_owned(),
             OwedFrom::Agent => format!(
-                "your agent is still at it, for {long} now, and your voice tells them itself what comes \
-                 of it"
+                "your agent is still at it (requested {}), and your voice tells them itself what comes of it",
+                requested()
             ),
             OwedFrom::Turn => format!(
-                "it was asked for {long} ago and hasn't begun, as it waits its turn, and your voice tells \
-                 them itself what comes of it"
+                "it was asked for {} and hasn't begun, as it waits its turn, and your voice tells them itself what comes of it",
+                requested()
             ),
             // How the work stands: told only that there is something for them, it called work that still
             // went on ready (the test lamp, 26 Dec).
@@ -2320,17 +2328,20 @@ impl Stream {
             })
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;
-                let since = for_how_long(now_us.saturating_sub(work.line_us));
+                let when = requested_when(now_us, work.line_us);
                 let own = work.ask.as_deref().and_then(|ask| self.words_of(ask));
                 Some(match own {
                     Some(words) => {
                         let words = words.strip_prefix("task ").unwrap_or(words);
-                        format!("{} ({skill}, your own idea, for {since})", quoted(words))
+                        format!(
+                            "{} ({skill}, your own idea, requested {when})",
+                            quoted(words)
+                        )
                     }
                     None if work.cause.is_some() => {
-                        format!("{skill} (a person asked for it, for {since})")
+                        format!("{skill} (a person asked for it {when})")
                     }
-                    None => format!("{skill} (for {since})"),
+                    None => format!("{skill} (requested {when})"),
                 })
             });
         let starting = self.starting.iter().map(|start| {
@@ -2970,11 +2981,11 @@ impl Stream {
                 own.is_none()
             })
             .filter_map(|work| {
-                let since = for_how_long(now_us.saturating_sub(work.line_us));
+                let when = requested_when(now_us, work.line_us);
                 let skill = work.skill.as_deref()?;
                 Some(match skill_wait(work) {
                     Some(fact) => format!("{skill}: {fact}\n"),
-                    None => format!("{skill}, for {since}\n"),
+                    None => format!("{skill}, requested {when}\n"),
                 })
             })
             .collect()
@@ -4513,6 +4524,24 @@ mod skill_progress {
         View {
             works: Some(works),
             ..View::default()
+        }
+    }
+
+    #[test]
+    fn the_request_dates_neither_the_start_of_work_nor_the_lamps_uptime() {
+        let stream = Stream::new(Scripted::new(vec![]), "opening".into());
+        for (line, when) in [(1_000_000, "4 s ago"), (0, "before this boot")] {
+            let v = view(json!({"line_us":line}));
+            let work = stream.under_way(&v, 5_000_000);
+            let picker = stream.asked_work(&v, 5_000_000);
+            assert!(
+                work.contains(&format!("a person asked for it {when}")),
+                "{work}"
+            );
+            assert_eq!(picker, format!("shopping, requested {when}\n"));
+            let v = view(json!({"line_us":line,"skill":null}));
+            let agent = Owed::of_the_agent(&v).next().unwrap().told(5_000_000);
+            assert!(agent.contains(&format!("requested {when}")), "{agent}");
         }
     }
 

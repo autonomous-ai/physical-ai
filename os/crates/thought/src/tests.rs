@@ -1922,8 +1922,8 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
     let began = "your act: task be a storm (began, act-it-out, your ask)";
     let going = |own: &str, theirs: &str| {
         format!(
-            "Work of yours under way: be a storm (act-it-out, your own idea, for {own}); \
-             look-for-things (a person asked for it, for {theirs}).\n"
+            "Work of yours under way: be a storm (act-it-out, your own idea, requested {own} ago); \
+             look-for-things (a person asked for it {theirs} ago).\n"
         )
     };
     let [first, second, third, over] = told.as_slice() else {
@@ -5809,7 +5809,7 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     };
     let asked = "Your voice is answering \"will it rain in London tomorrow?\":";
     let words = work(json!({})).await;
-    let at_it = "your agent is still at it, for 4 s now, and your voice tells them itself what comes of it.\n";
+    let at_it = "your agent is still at it (requested 4 s ago), and your voice tells them itself what comes of it.\n";
     assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
     for (why, fact) in [
         (None, "a stop was requested and has not been confirmed"),
