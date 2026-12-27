@@ -13139,6 +13139,15 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         "\nSomeone has been here with you for 1 h 15 min.\nYour body: standing, 100% up."
     );
     assert!(now_note(&at(75, 94)).ends_with("Your body: standing, 94% up."));
+    // At rest it settles a little at its full height, and is told so: it isn't a low stand. One a hand left there is.
+    let mut rests = at(75, 65);
+    rests["signals"]["sits_since_us"] = json!(100 * 60_000_000_u64 - 1);
+    let settled = "Your body: standing at your full height, settled to 65% up.\n";
+    assert!(now_note(&rests).contains(settled), "{}", now_note(&rests));
+    rests["self"]["posture"]["by_hand"] = json!(true);
+    assert!(
+        now_note(&rests).contains("Your body: standing, 65% up, because a hand left you there.\n")
+    );
     // It can't get up: that is told, and no stand. Not that it fell, nor a help nobody named.
     let mut fell = at(75, 0);
     fell["self"]["posture"] =
