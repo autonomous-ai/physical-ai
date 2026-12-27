@@ -634,7 +634,13 @@ impl Serve {
             if let Some(talk) = self.desk.words(ask) {
                 while let Some((nth, words)) = talk.to_ask() {
                     if let Some(making) = &mut open.making {
-                        making.make(nth, words);
+                        if crate::service::has_words(&words) {
+                            making.make(nth, words);
+                        } else {
+                            // Keep the character offsets for later marks. This part
+                            // is complete without asking a voice for sound.
+                            talk.sounded(nth);
+                        }
                     }
                 }
             }
@@ -868,8 +874,9 @@ impl Serve {
         let Some(open) = self.open.remove(&id) else {
             return Ok(());
         };
-        // Nobody heard a talk that ended before it began.
-        let heard = matches!(end.outcome, Went::Did | Went::Cut) || end.heard > 0;
+        // A cut can fall inside the first word. A completed talk can be
+        // punctuation alone, with no sound at all.
+        let heard = end.outcome == Went::Cut || end.heard > 0;
         let line = end
             .ask
             .line

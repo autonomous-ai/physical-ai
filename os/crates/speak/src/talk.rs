@@ -384,6 +384,11 @@ impl Talk {
     /// How many of its characters were heard, to the last whole word, spaces left out.
     pub fn characters_heard(&self) -> u32 {
         let mut left = self.way.heard();
+        // Silent parts keep their offsets, but nobody heard a prefix
+        // until the speaker played something.
+        if left == 0 {
+            return 0;
+        }
         let mut heard = 0;
         for part in &self.parts {
             let lasts = part.lasts();

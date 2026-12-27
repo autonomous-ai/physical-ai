@@ -985,7 +985,8 @@ impl Mind {
             id: &id,
             answers: &answers,
             called,
-            asked: called && !line.is_note(),
+            // A scheduled job runs as a line too, but nobody just asked it.
+            asked: called && !line.is_note() && !self.at_its_time(&answers),
             care: line.care,
             to_them: care,
             lines,

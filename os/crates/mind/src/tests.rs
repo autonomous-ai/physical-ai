@@ -6922,6 +6922,46 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
     }
 }
 
+/// Schedule hands the lamp its own work as a line. A voice failure
+/// halfway through it cannot ask a person to repeat a question.
+#[tokio::test]
+async fn scheduled_words_that_break_off_do_not_ask_anyone_to_repeat_them() {
+    'cases: for (voice, heard, end) in [
+        (Went::Failed, 4, End::Done),
+        (Went::Failed, 0, End::Done),
+        (Went::Did, 4, End::Failed),
+    ] {
+        let stage = Stage {
+            says_end: Some(voice),
+            heard: Some(heard),
+            ..Stage::default()
+        };
+        let stage =
+            Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has("tell me to stretch"))));
+        let mind = Mind::new(
+            Scripted::new(vec![Turn::says(&["Time to stretch."]).ending(end)]),
+            Arc::new(Aware(None)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        let due = yours_due(1);
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if stage.asked().iter().any(|(_, _, body)| body["op"] == "ack")
+                || mind.said_instead(due.clone()).oldest.is_some()
+            {
+                let pieces = stage.pieces.lock().unwrap();
+                let text: String = pieces.iter().map(|(p, _)| p.text.as_str()).collect();
+                assert_eq!(text.trim(), "Time to stretch.");
+                continue 'cases;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("scheduled line did not finish");
+    }
+}
+
 /// A search has its own telling. The silent round after it owes no failure. A rejected
 /// search with the same empty answer still leaves the job unfinished.
 #[tokio::test]
