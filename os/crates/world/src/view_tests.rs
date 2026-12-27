@@ -4560,7 +4560,10 @@ fn a_withheld_answer_is_marked_where_it_stands() {
     for (at, line, withheld, first) in [
         (0, "l-1", Some("sign_in"), true),
         (1, "l-2", Some("sign_in"), false),
-        (2, "l-3", None, true),
+        (2, "l-3", Some("care"), true),
+        (3, "l-4", Some("forgot"), false),
+        (4, "l-5", Some("between_us"), true),
+        (5, "l-6", None, true),
     ] {
         let at = T0 + at * S;
         if first {
@@ -4575,9 +4578,12 @@ fn a_withheld_answer_is_marked_where_it_stands() {
     assert_eq!(run.counts.unreadable, 0);
     let marked: Vec<_> = (run.world.happened().entries.iter())
         .filter_map(|entry| entry.said.as_ref())
-        .map(|said| said.withheld.is_some())
+        .map(|said| json!(said.withheld))
         .collect();
-    assert_eq!(marked, [true, true, false]);
+    assert_eq!(
+        json!(marked),
+        json!(["sign_in", "sign_in", "care", "forgot", "between_us", null])
+    );
 }
 
 /// A line speech to text failed on is not one with no word in it (contract 0.165).
@@ -7489,4 +7495,35 @@ fn the_face_that_asked_stays_with_the_job_until_forgotten() {
             .task_faces
             .is_empty()
     );
+}
+
+#[test]
+fn said_to_stays_beside_the_verdict_in_either_order() {
+    for order in ["before", "together", "after"] {
+        let mut run = Replay::new();
+        let mut no = verdict("line-1", false, true, T0 + S);
+        no["said_to"] = json!("phone");
+        if order == "before" {
+            run.feed(Input::Verdict, "call", T0 + S, no.clone());
+        }
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0,
+            over("line-1", Some("Are you there?"), T0),
+        );
+        if order == "after" {
+            listed(&mut run);
+        }
+        if order != "before" {
+            run.feed(Input::Verdict, "call", T0 + S, no);
+        }
+        listed(&mut run);
+        let list = run.world.happened();
+        assert_eq!(list.entries.len(), if order == "after" { 2 } else { 1 });
+        let entry = list.entries.last().unwrap();
+        assert_eq!(entry.said_to, Some(pai_msgs::SaidTo::Phone));
+        assert_eq!(entry.judged.is_some(), order == "after");
+        assert!(list.check().is_ok());
+    }
 }

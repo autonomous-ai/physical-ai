@@ -58,6 +58,9 @@ struct Line {
     how: How,
     /// How often the line with a place to turn was begun here.
     told: u8,
+    /// The minds that were there as it came, or as one of them began its answer: each by its `boot`. None where
+    /// the bus couldn't say.
+    minds: Option<Vec<String>>,
 }
 
 #[derive(Debug, Default)]
@@ -67,9 +70,27 @@ pub struct Alone {
     name: Option<u64>,
     /// Words of harm whose line with a place to turn wasn't heard whole, though another line came since.
     owed: Option<Line>,
+    /// The minds that are there now, by their `boot`. One that has just gone may still be among them.
+    minds: Option<Vec<String>>,
+    /// The newest lines answered here, and by which ask: a mind that comes back to one of them would answer it
+    /// twice. One whose answer wasn't heard whole is none of them.
+    mine: Vec<(String, String)>,
 }
 
+/// How many lines answered here are remembered.
+const MINE: usize = 8;
+
 impl Alone {
+    /// The minds that are there, by their `boot`: told before a line or an answer that comes.
+    pub fn there(&mut self, minds: Option<Vec<String>>) {
+        self.minds = minds;
+    }
+
+    /// Whether `line` has its answer from here.
+    pub fn answered(&self, line: &str) -> bool {
+        self.mine.iter().any(|(mine, _)| mine == line)
+    }
+
     /// The lamp's name was heard, begun at `began_us`: in the newest line, or before the next.
     pub fn named(&mut self, began_us: u64) {
         match self.line.as_mut() {
@@ -119,6 +140,7 @@ impl Alone {
             harm: heard.harm,
             how: How::Waits { broke: false },
             told: 0,
+            minds: self.minds.clone(),
         };
         if self.name.is_some_and(|began_us| line.opened_by(began_us)) {
             self.name = None;
@@ -151,8 +173,18 @@ impl Alone {
 
     /// The talk asked as `ask` answers `line`.
     pub fn answers(&mut self, line: &str, ask: &str, own: bool) {
+        let minds = self.minds.clone();
+        if own {
+            self.mine.retain(|(mine, _)| mine != line);
+            self.mine.push((line.to_owned(), ask.to_owned()));
+            let over = self.mine.len().saturating_sub(MINE);
+            self.mine.drain(..over);
+        }
         if let Some(line) = self.of(line) {
             line.told += u8::from(own && line.harm);
+            if !own {
+                line.minds = minds;
+            }
             line.how = How::Answered {
                 ask: ask.to_owned(),
                 own,
@@ -163,6 +195,9 @@ impl Alone {
 
     /// The talk asked as `ask` ended so.
     pub fn ended(&mut self, ask: &str, went: Went, heard: Option<u32>) {
+        if went != Went::Did {
+            self.mine.retain(|(_, by)| by != ask);
+        }
         let lines = self.line.iter_mut().chain(&mut self.owed);
         for line in lines {
             let How::Answered {
@@ -203,16 +238,17 @@ impl Alone {
         all.into_iter().any(|line| line.waits(now_us))
     }
 
-    /// What there is to do with no mind there. `written`: all the words of a talk have come. `online`: the
-    /// internet can be reached.
+    /// What there is to do for a line whose mind isn't there: none is, or another has come in its place.
+    /// `written`: all the words of a talk have come. `online`: the internet can be reached.
     pub fn due(
         &mut self,
         written: impl Fn(&str) -> bool,
         online: Option<bool>,
         now_us: u64,
     ) -> Option<Do> {
+        let minds = self.minds.as_deref().unwrap_or_default();
         let lines = self.owed.iter_mut().chain(&mut self.line);
-        for line in lines.filter(|line| line.waits(now_us)) {
+        for line in lines.filter(|line| line.waits(now_us) && line.left_by(minds)) {
             match &mut line.how {
                 How::Waits { broke } => {
                     let words = match (line.harm, *broke, online) {
@@ -251,6 +287,13 @@ impl Line {
     /// Whether a name begun at `began_us` opened it: not one begun once it was over.
     fn opened_by(&self, began_us: u64) -> bool {
         NameHeard::opens(began_us, self.start_us) && began_us <= self.came_us
+    }
+
+    /// Whether the mind that had it is gone: none is there, or one that came after it. One runs at a time, and
+    /// a new one is never given what was said before it.
+    fn left_by(&self, minds: &[String]) -> bool {
+        let another = |had: &Vec<String>| minds.iter().any(|mind| !had.contains(mind));
+        minds.is_empty() || self.minds.as_ref().is_some_and(another)
     }
 
     /// Somebody waits for an answer to it. Not to one older than any ask may stand.
@@ -402,6 +445,34 @@ mod tests {
         alone.heard(&line("b", json!({})), NOW);
         alone.over("b");
         assert_eq!(alone.due(|_| false, None, NOW), None);
+    }
+
+    /// A line from here that ended unheard is no answer: a mind that comes back late may still give one. One
+    /// heard whole is, and so is one still being said.
+    #[test]
+    fn a_late_answer_is_taken_once_the_line_from_here_went_unheard() {
+        for went in [Went::Cut, Went::Dropped, Went::Failed] {
+            let mut alone = Alone::default();
+            alone.heard(&line("a", json!({"harm": true, "care": true})), NOW);
+            for ask in ["x", "y"] {
+                assert!(alone.due(|_| true, None, NOW).is_some());
+                alone.answers("a", ask, true);
+                assert!(alone.answered("a"), "it is being said");
+                alone.ended(ask, went, Some(3));
+                assert!(!alone.answered("a"), "{went:?}");
+            }
+            assert_eq!(alone.due(|_| true, None, NOW), None, "said twice");
+        }
+        // Though other lines came since.
+        let mut alone = Alone::default();
+        for id in ["a", "b", "c"] {
+            alone.heard(&line(id, json!({"opened": "touch"})), NOW);
+            alone.answers(id, &format!("{id}-ask"), true);
+        }
+        alone.ended("a-ask", Went::Cut, Some(3));
+        alone.ended("b-ask", Went::Did, Some(9));
+        let answered = ["a", "b", "c"].map(|id| alone.answered(id));
+        assert_eq!(answered, [false, true, true]);
     }
 
     /// Whoever it was said to, and though they speak over it: said once more, and then no more.

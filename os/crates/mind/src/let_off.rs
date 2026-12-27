@@ -16,7 +16,8 @@
 //! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
 //!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
-//! - **Only this once** is an answer of its own, and changes nothing.
+//! - **Only this once** is an answer of its own, and changes nothing. So is **only later**: with no place for it "But only
+//!   from tomorrow on." and "When Ben's gone." ended the wish at once in 17 of 30, with it in one (Qwen, 27 Dec).
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
 use crate::acts::{self, NOT_ANY_MORE};
@@ -36,9 +37,34 @@ const WITHIN: Duration = Duration::from_secs(90);
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place.
 pub(crate) struct Open {
-    turn: u64,
-    face: Option<String>,
-    said: Vec<(String, String)>,
+    pub turn: u64,
+    pub face: Option<String>,
+    pub voice: Option<u64>,
+    pub said: Vec<(String, String)>,
+}
+
+/// Whether two lines are taken for one person's, by their face and else by their voice. Of two nobody has seen or can
+/// tell apart by voice they are: "No, wait" is too short for a voice to be known by.
+fn one_persons(one: (&Option<String>, Option<u64>), other: (&Option<String>, Option<u64>)) -> bool {
+    match (one, other) {
+        ((Some(one), _), (Some(other), _)) => one == other,
+        ((_, Some(one)), (_, Some(other))) => one == other,
+        ((one, _), (other, _)) => one == other,
+    }
+}
+
+/// What of a line's `words` was said to the lamp for certain, as `why` it is for it. Words before the call may have
+/// been for somebody else: "You don't have to whisper any more, sweetheart. Hey Lamp, what time is it?" ended the
+/// lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the question still ended it in 4 of 11, or
+/// thought on without an end.
+fn said_to_it(words: &str, why: Option<pai_msgs::CalledWhy>) -> &str {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    let call = match why {
+        Some(Name) => crate::call::within(words, true),
+        Some(ForMe) => crate::call::within(words, false),
+        _ => None,
+    };
+    call.map_or(words, |call| crate::call::from_the_call(words, &call))
 }
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
@@ -108,14 +134,19 @@ impl Mind {
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
         let theirs = line.earlier.iter();
-        let theirs = theirs.filter(|before| before.face == line.face);
-        let theirs = theirs.map(|before| (before.line.clone(), before.words.clone()));
+        let by = (&line.face, line.voice);
+        let theirs = theirs.filter(|before| one_persons((&before.face, before.voice), by));
+        let theirs = theirs.map(|before| {
+            let words = said_to_it(&before.words, before.called.why);
+            (before.line.clone(), words.to_owned())
+        });
+        let to_it = said_to_it(&line.words, line.why);
         let now: Vec<_> = theirs
-            .chain([(line.line.clone(), line.words.clone())])
+            .chain([(line.line.clone(), to_it.to_owned())])
             .collect();
         let words = {
             let mut open = self.let_off_open.lock().ok()?;
-            let at = open.iter().position(|one| one.face == line.face);
+            let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
             let mut said = at.map_or_else(Vec::new, |at| open.remove(at).said);
             said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
             said.extend(now);
@@ -124,6 +155,7 @@ impl Mind {
             open.push(Open {
                 turn,
                 face: line.face.clone(),
+                voice: line.voice,
                 said,
             });
             words
@@ -139,12 +171,8 @@ impl Mind {
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
     /// or forgotten meanwhile.
     fn let_off_counts(&self, turn: u64) -> bool {
-        let Ok(mut open) = self.let_off_open.lock() else {
-            return false;
-        };
-        let before = open.len();
-        open.retain(|one| one.turn != turn);
-        open.len() < before && !self.taken_back(turn)
+        let open = self.let_off_open.lock();
+        open.is_ok_and(|open| open.iter().any(|one| one.turn == turn)) && !self.taken_back(turn)
     }
 
     /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.
@@ -161,23 +189,27 @@ impl Mind {
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
             let over = asking.await.unwrap_or_default();
-            if !mind.let_off_counts(turn) {
-                return;
-            }
             for at in over {
+                // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
+                if !mind.let_off_counts(turn) {
+                    break;
+                }
                 let Some(wish) = wishes.get(at) else {
                     continue;
                 };
                 let id = format!("{line}-over{}", at + 1);
-                let shown = Call {
+                let mut shown = Call {
                     id: id.clone(),
                     name: NOT_ANY_MORE.to_owned(),
                     args: json!({"number": at + 1}),
                 };
+                // What stays between the two of them stays so in the list of what it did.
+                if wish.secret {
+                    shown.args[acts::BETWEEN_US] = true.into();
+                }
                 let mut call = shown.clone();
                 call.args[acts::TAKES] = json!(wish.back);
                 call.args[acts::WAS] = json!(wish.text);
-                call.args[acts::BETWEEN_US] = json!(wish.secret);
                 let (actors, cause) = (Arc::clone(&mind.actors), line.clone());
                 let result = tokio::task::spawn_blocking(move || {
                     acts::act(actors.as_ref(), &[], &call, &id, &cause).1
@@ -199,6 +231,9 @@ impl Mind {
                         .did(&line, said_us, vec![(shown.id.clone(), shown, result)]);
                 }
             }
+            if let Ok(mut open) = mind.let_off_open.lock() {
+                open.retain(|one| one.turn != turn);
+            }
         });
     }
 }
@@ -208,11 +243,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn two_lines_are_one_persons_by_face_and_else_by_voice() {
+        let by = |face: Option<&str>, voice| (face.map(str::to_owned), voice);
+        for (one, other, same) in [
+            (by(Some("7"), Some(1)), by(Some("7"), Some(2)), true),
+            (by(Some("7"), Some(1)), by(Some("8"), Some(1)), false),
+            (by(None, Some(1)), by(Some("7"), Some(1)), true),
+            (by(None, Some(1)), by(None, Some(2)), false),
+            (by(None, Some(1)), by(None, None), true),
+            (by(Some("7"), None), by(None, None), false),
+        ] {
+            assert_eq!(
+                one_persons((&one.0, one.1), (&other.0, other.1)),
+                same,
+                "{one:?} {other:?}"
+            );
+        }
+    }
+
+    #[test]
     fn only_a_line_that_says_over_ends_one() {
         for (answer, ends) in [
             ("1 stands\n2 over", vec![1]),
             ("**1 over**\n2. Over", vec![0, 1]),
             ("1 once\n2 stands", vec![]),
+            ("1 later\n2 over", vec![1]),
             ("3 over\n0 over", vec![]),
             (
                 "**1. over**: they may be spoken to again.\n**2. stands**: over is only the first.",

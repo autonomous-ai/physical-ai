@@ -148,6 +148,13 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   gọi cho ai. Lời của chính đèn vọng lại không phải là của ai cả. Khi một câu trả lời như thế bị cắt và ba giây sau không ai nói gì,
   đèn nói một lần rằng nó vẫn ở đây, kèm câu đó (`still_here`); tắt tiếng thì bỏ qua. `PAI_REGION_FILE` và `PAI_CARE_LINES_FILE` là bản sao hai tệp của
   giọng nói mà unit trao cho, đọc khi trí óc khởi động.
+  Trong lượt chăm sóc đó, mô hình không được mời gọi một kỹ năng, việc của tác nhân, hay một hành động theo tên
+  riêng; một lời gọi vẫn tới được cũng bị chặn ở đó. Nhìn, một thiết lập (đèn, âm lượng, dừng lại) và ngủ đều có
+  hàm riêng của chúng và vẫn còn; một dấu trong lời nói vẫn có thể gọi tên một cảm xúc hay một ánh đèn, không bao
+  giờ một hành động. Có một lối ra bên cạnh (lời của PM, 26 Dec, 0.339): một tin nhắn gửi cho người được nêu tên,
+  qua kỹ năng mail riêng của đèn, đọc to và chỉ gửi khi họ gật đầu. Khi kỹ năng đó có mặt và là kỹ năng gốc (chưa
+  bao giờ là một kỹ năng tự tạo trùng tên), start_skill chỉ được mời cho riêng nó; cửa cũng để lời gọi ấy qua theo
+  cùng hai dấu hiệu đó. Nếu không có, start_skill không được mời chút nào và đèn nói thẳng điều đó.
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Một ghi chú
   không ai nói: được trả lời ngay, và được diễn đạt như một câu, bằng một lời nói mang id của ghi chú. Với
   `again` thì đó là lúc lần đọc thứ hai của một câu đã nghe kết thúc (khi tách hai mô hình nghe), và câu ấy được trả lời ngay lúc đó, theo
@@ -164,6 +171,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   khi bộ óc nó đã hỏi không còn chạy, hoặc đã khởi động lại, câu trả lời coi như thất bại và người đó được báo ngay.
 
 ## Một câu, từng bước
+
+Khi kết luận một câu không dành cho đèn, bộ xét gửi người nghe qua `call/verdict.said_to` ([0.425](../contract/0.425.md)). Kết luận tại chỗ ngắt chỉ được dùng khi vẫn đúng với câu cuối cùng. Câu gọi đèn, bảo dừng hoặc bảo chờ không có trường này.
 
 1. Câu đến từ một trong hai cửa. Câu mới hơn từ cửa nào cũng dừng câu trả lời cũ ở mảnh kế tiếp.
    Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
@@ -182,7 +191,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
    dừng sau 8 lượt (`MOST_ROUNDS`). Khi có điều người ta đã dặn đèn từ đó về sau, một câu hỏi nhỏ đi bên cạnh câu trả lời:
    câu này có thôi dặn điều đó không (`let_off.rs`, hợp đồng 0.419)? Điều đã thôi được rút lại sau khi câu trả lời đã nói xong,
    bằng yêu cầu của `not_any_more`; "chỉ lần này" không đổi gì. Câu kế của cùng người đó, nói khi chưa có kết quả, được hỏi
-   chung với câu trước, và chỉ kết quả ấy được tính ("Khoan, chưa đâu."). Mỗi hành động của một câu trả lời có id riêng, đếm qua các lượt. Từ khi một app trả lời,
+   chung với câu trước, và chỉ kết quả ấy được tính ("Khoan, chưa đâu."). "Để sau" thì chưa thôi gì cả, và lời nói trước lúc gọi tên đèn không được tính, vì có thể là nói với người khác. Mỗi hành động của một câu trả lời có id riêng, đếm qua các lượt. Từ khi một app trả lời,
    không lượt nào có hàm nữa: lời của app không bao giờ gọi được hàm. Sau một tấm ảnh hay một lần `recall`, không giao việc và
    không đăng nhập máy nào (`tasks::hands_over`): đèn hỏi trước. Một lần gọi hàm viết ra thành chữ (`<｜DSML｜…`)
    không phải lời nói và không bao giờ được đọc lên: câu trả lời coi như hỏng ở đó (`model::Words`).
@@ -222,7 +231,7 @@ viết, không bao giờ bằng từ ngữ; chữ trong dấu sao ở giữa câ
 thì chỉ mất dấu sao (`I *love* that`). Mỗi dấu thành một
 `act/request` gửi `pai-act` (`from: talk`) trước lời của nó, với `when` chỉ cụm từ, và giọng nói nhận chỗ
 cụm từ bắt đầu (`marks` trên các đoạn của lời nói, nhiều nhất 32). Động tác chạy khi giọng nói bắt đầu cụm từ đó
-(`voice/phrase`), và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat,
+(`voice/phrase`). Dấu mang đúng tên của yêu cầu động tác (`ANSWER-m1`), nên hai câu trả lời cho cùng một câu nói không bao giờ trùng tên, và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat,
 nơi bên gọi không báo cụm từ nào bắt đầu, nó chạy ngay. Trong một khoảnh khắc hay một `talk`, các
 dấu đi cùng lời trên `voice/say`, và động tác được yêu cầu theo cụm từ của nó khi giọng nói đã nhận lời,
 nên lời bị giọng nói từ chối thì không có động tác nào chạy. Các hành động nằm trong quyết định. Động tác do người yêu

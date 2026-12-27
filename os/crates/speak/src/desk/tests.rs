@@ -237,7 +237,7 @@ impl Room {
         for tell in self.desk.tell(self.now) {
             self.told.push(match tell {
                 Tell::Begun { ask, .. } => format!("{}: begun", ask.id),
-                Tell::Phrase { ask, mark, .. } => format!("{ask}: {mark}"),
+                Tell::Phrase { of, mark, .. } => format!("{of}: {mark}"),
                 Tell::Over(end) => format!(
                     "{}: {:?} {} {} {}",
                     end.ask.id,
@@ -543,6 +543,7 @@ fn verdict(line: &str, open: bool) -> CallVerdict {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        said_to: None,
         name_confirmed: false,
         seems_for_it: false,
         again: None,

@@ -364,6 +364,45 @@ mod tests {
     }
 
     #[test]
+    fn a_plain_question_after_a_private_talk_is_private_until_the_context_clears() {
+        use pai_msgs::memory_record::Withheld;
+        for reason in [Withheld::Care, Withheld::Forgot, Withheld::BetweenUs] {
+            let mut audience = speaking();
+            audience.decisions.clear();
+            let mut d = decision();
+            d.withheld = Some(reason);
+            audience.decided(d);
+            audience.observe(&room(), 24);
+            // No care flag on this question. Only the mind knows its context.
+            assert!(
+                audience
+                    .allowed(&room(), reply(), 22, |_| panic!("no lookup"))
+                    .is_none()
+            );
+            let mut fresh = decision();
+            fresh.id = "fresh".into();
+            fresh.cause_id = "next".into();
+            audience.decided(fresh);
+            audience.progress(ActProgress::started(
+                ("b", Some("fresh")),
+                ActSort::Speech,
+                "say".into(),
+                35,
+                0,
+            ));
+            let mut later = room();
+            let entry = &mut later.happened.as_mut().unwrap().entries[0];
+            entry.r#ref = Some("next".into());
+            entry.at_us = 30;
+            audience.observe(&later, 44);
+            let mut line = reply();
+            line.ask = Some("b".into());
+            line.answers = Some("next".into());
+            assert!(audience.allowed(&later, line, 42, |_| true).is_some());
+        }
+    }
+
+    #[test]
     fn a_withheld_sign_in_cannot_be_released_even_by_a_later_unmarked_decision() {
         let mut audience = speaking();
         audience.decisions.clear();

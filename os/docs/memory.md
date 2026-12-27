@@ -253,7 +253,9 @@ here reads it back.
 - **Any forget takes all of it, before the store forgets,** whatever the store
   then finds. A file that can't go is tried again each minute, and no row is
   written until it has.
-- **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
+- **`withheld` on a row** says why it has no words. The reasons include
+  `care`, `between_us` (a request made in confidence or a change to one),
+  `sign_in` (an account or sign-in code), `forgot` (it began
   before the last forget, or was told from what didn't know of it yet: its
   `forgot_us`, [0.238](contract/0.238.md)) or `restart` (it began before this process did).
 - **Written on a thread of its own,** so no other caller waits for the disk.

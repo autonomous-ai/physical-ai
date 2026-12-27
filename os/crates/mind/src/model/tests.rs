@@ -430,6 +430,99 @@ async fn a_model_that_gives_no_answer_gives_way_to_the_next_for_one_question() {
     assert_eq!(answered_by(&first).await, (whole(), took));
 }
 
+/// A door that refuses for as long as it is told to: how often it was asked, and whether it refuses.
+async fn door_that_refuses() -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (asks, refuses) = (
+        Arc::new(AtomicUsize::new(0)),
+        Arc::new(AtomicBool::new(true)),
+    );
+    let (count, shut) = (asks.clone(), refuses.clone());
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let (count, shut) = (count.clone(), shut.clone());
+            tokio::spawn(async move {
+                let mut asked = h2::server::handshake(stream).await.unwrap();
+                while let Some(Ok((_, mut answer))) = asked.accept().await {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    let shut = shut.load(Ordering::SeqCst);
+                    let mut head = http::Response::new(());
+                    *head.status_mut() =
+                        http::StatusCode::from_u16(if shut { 402 } else { 200 }).unwrap();
+                    let mut out = answer.send_response(head, shut).unwrap();
+                    if !shut {
+                        let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\ndata: [DONE]\n\n";
+                        let _ = out.send_data(words.into(), true);
+                    }
+                }
+            });
+        }
+    });
+    (port, asks, refuses)
+}
+
+/// Until `there`, for as long as a test may take.
+async fn until(there: impl Fn() -> bool) {
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while !there() {
+        assert!(std::time::Instant::now() < by);
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+/// A refusal is kept: the next question goes to the next model at once, and the first is asked beside it whether it still
+/// refuses. As it takes one again, the question after that is its own. A judge that has it alone, and another behind it of
+/// its own, is told so at once.
+#[tokio::test]
+async fn a_model_that_refuses_is_passed_by_until_it_takes_a_question_again() {
+    let ((shut, asks, refuses), (port, _)) = (door_that_refuses().await, door().await);
+    let first = named("first", shut).then(named("next", port));
+    let judge = first.clone().alone().at_temperature(0.0);
+    let (by_next, by_first) = (vec!["next".to_owned()], vec!["first".to_owned()]);
+    let idle = || !first.out.asked.load(Ordering::SeqCst);
+    assert_eq!(first.name(), "first");
+    assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+    assert_eq!(
+        (asks.load(Ordering::SeqCst), first.name()),
+        (1, "next".to_owned())
+    );
+    let before = vec![Piece::Failed("refused before".into())];
+    assert_eq!(answered_by(&judge).await, (before, Vec::new()));
+    until(idle).await;
+    assert_eq!(asks.load(Ordering::SeqCst), 2);
+    refuses.store(false, Ordering::SeqCst);
+    assert_eq!(answered_by(&first).await, (whole(), by_next));
+    until(idle).await;
+    assert_eq!(asks.load(Ordering::SeqCst), 3);
+    assert_eq!(answered_by(&judge).await, (whole(), by_first.clone()));
+    assert_eq!(answered_by(&first).await, (whole(), by_first));
+}
+
+/// Its word on one question, and silence, say nothing of the next. With nobody else to ask it is asked each time.
+#[tokio::test]
+async fn only_a_refusal_to_be_asked_is_kept_and_only_beside_another() {
+    let (port, _) = door().await;
+    for fault in [Fault::Status(400), Fault::Status(429), Fault::NoHead] {
+        let first = named("first", faulty(fault).await).then(named("next", port));
+        let first = first.head_within(Duration::from_millis(300));
+        assert_eq!(answered_by(&first).await.0, whole(), "{fault:?}");
+        assert!(!first.is_out(), "{fault:?}");
+    }
+    let (shut, asks, refuses) = door_that_refuses().await;
+    for only in [named("first", shut), named("first", shut).alone()] {
+        refuses.store(true, Ordering::SeqCst);
+        let before = asks.load(Ordering::SeqCst);
+        assert_eq!(
+            answered_by(&only).await.0,
+            [Piece::Failed("status 402".into())]
+        );
+        refuses.store(false, Ordering::SeqCst);
+        assert_eq!(answered_by(&only).await.0, whole());
+        assert_eq!(asks.load(Ordering::SeqCst), before + 2);
+    }
+}
+
 /// A word of the answer is out: another's beside it would be a second answer.
 #[tokio::test]
 async fn an_answer_begun_is_not_asked_of_the_next() {
