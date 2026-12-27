@@ -29,6 +29,7 @@ pub mod acts;
 mod alone;
 #[cfg(test)]
 mod alone_tests;
+mod available;
 pub mod carried;
 mod fold;
 pub mod opening;
@@ -379,6 +380,8 @@ pub struct Act {
     posture: Subscriber,
     /// `light/state`: the person's own light, which `dim` and `lift` go from.
     own_light: Subscriber,
+    reports: available::Reports,
+    waits_for_hand: Option<u64>,
     verdicts: Subscriber,
     outcomes: Subscriber,
     lease: Subscriber,
@@ -541,6 +544,8 @@ impl Act {
                 BUS_NAME,
                 pai_msgs::BodyPosture::TYPE,
             )?,
+            reports: available::Reports::new(bus)?,
+            waits_for_hand: None,
             own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
             verdicts: one_writer(
                 bus,
@@ -1734,10 +1739,12 @@ impl Act {
             self.world_seen = Some(world);
         }
         if let Some(said) = newest::<pai_msgs::BodyPosture>(&mut self.posture, &*self.note) {
+            self.waits_for_hand = said.waits_for_hand.then_some(now_us);
             self.turns.stands(said.stand, said.since_us);
             self.stands_at = Some((now_us, said.stand));
         }
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
+            self.reports.light(now_us);
             self.turns.person_light(light);
         }
         if let Some(lease) = newest::<BodyLease>(&mut self.lease, &*self.note) {
@@ -1749,6 +1756,9 @@ impl Act {
         while let Ok(Some(message)) = self.plays.recv(Duration::ZERO) {
             match message.parse::<BodyNow>() {
                 Ok(plays) => {
+                    if !message.expired {
+                        self.reports.body(message.header.at_us, &plays);
+                    }
                     self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
                     self.other_plays = plays.other;
                     if let Some(ask) = &plays.ask {

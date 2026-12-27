@@ -6,6 +6,9 @@ import random
 from pai_act.flow import Flow, breathe, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def lean(robot, size=1.0, speed=1.0):
     """Leans in toward them, tips its head and stays close a moment, its light warming: I'm with you."""
     side = random.choice((-1, 1))

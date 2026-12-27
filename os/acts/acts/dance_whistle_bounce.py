@@ -6,6 +6,9 @@ import random
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def dance_whistle_bounce(robot, size=1.0, speed=1.0):
     """A sailor's dance at the wheel in broad, even swings, then reaches up and pulls a whistle cord in a puff of white steam."""
     side = random.choice((-1, 1))

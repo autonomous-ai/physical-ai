@@ -4,6 +4,7 @@ import random
 
 from pai_act.flow import CHIN_UP, COIL, Flow, fill, glow
 
+NEEDS = ("body", "light", "voice")
 VOICE = "yawning, sleepy"
 
 

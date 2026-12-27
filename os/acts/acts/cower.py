@@ -7,6 +7,9 @@ import random
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def cower(robot, size=1.0, speed=1.0):
     """Folds low and away, trembles under a pale light and creeps back out, still scared."""
     side = random.choice((-1, 1))

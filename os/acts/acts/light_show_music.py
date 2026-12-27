@@ -6,6 +6,7 @@ import random
 
 from pai_act.flow import Flow
 
+NEEDS = ("body", "light")
 COLOURS = [
     ("purple", (70, 3, 117)), ("blue", (4, 29, 120)),
     ("pink", (111, 2, 55)), ("orange", (118, 35, 0)),

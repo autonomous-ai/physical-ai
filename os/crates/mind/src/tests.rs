@@ -28871,3 +28871,92 @@ async fn one_yes_answers_both_questions_about_a_skill() {
         "answered, and still open"
     );
 }
+
+#[tokio::test]
+async fn the_library_with_a_missing_body_keeps_voice_and_light_and_no_move() {
+    use pai_msgs::{ActPart::*, ActParts};
+    struct Offered(library::Library);
+    impl Senses for Offered {
+        fn world(&self) -> Option<Value> {
+            None
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+            self.0.now()
+        }
+    }
+    let mut installed = (*library::of(&[
+        ("nod", "Nods."),
+        ("show", "Dances with light."),
+        ("whisper", "Whispers."),
+        ("glow", "Lights the room."),
+    ]))
+    .clone();
+    installed.acts[0].needs = vec![Body];
+    installed.acts[1].needs = vec![Body, Light];
+    installed.acts[2].needs = vec![Voice];
+    installed.acts[2].voice = Some("whispers".into());
+    installed.acts[2].voice_only = true;
+    installed.acts[3].needs = vec![Light];
+    let library = library::Library::default();
+    let select = |body, light| {
+        let mut offer = installed.clone();
+        offer.available = Some(ActParts {
+            body,
+            light,
+            voice: true,
+        });
+        library.set(offer);
+        library.now()
+    };
+    let on = select(true, true);
+    assert_eq!(on.moves().collect::<Vec<_>>(), ["nod", "show", "glow"]);
+    assert_eq!(select(true, false).moves().collect::<Vec<_>>(), ["nod"]);
+    let off = select(false, false);
+    assert_eq!(library::told(&off).as_deref(), Some("whisper: Whispers."));
+    for name in ["act", "look", "set_pose"] {
+        let has = |a| {
+            acts::tools(a, &[], &[])
+                .iter()
+                .any(|t| t["function"]["name"] == name)
+        };
+        assert!(!has(&off));
+        assert!(has(&on));
+        let call = model::Call {
+            id: "m".into(),
+            name: name.into(),
+            args: json!({"name":"nod"}),
+        };
+        assert!(acts::unavailable(&call, &off));
+        assert!(!acts::unavailable(&call, &on));
+    }
+    let stale = marks::Marked::Act("nod".into());
+    assert!(stale.can_request(&on));
+    assert!(!stale.can_request(&off));
+    let ring = select(false, true);
+    assert_eq!(ring.moves().collect::<Vec<_>>(), ["glow"]);
+    let note = marks::note(&ring);
+    assert!(!note.contains("Dances with light.") && !note.contains("[nod]"));
+    let model = Scripted::new(vec![Turn::says(&["[whisper] Quiet. [nod] Yes."])]);
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model,
+        Arc::new(Offered(library.clone())),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    mind.hear_aloud(line("l-1", "Is it late?")).await.unwrap();
+    assert!(asked_of_act(&stage).is_empty());
+    assert!(stage.pieces.lock().unwrap().iter().any(|(piece, _)| {
+        piece
+            .marks
+            .iter()
+            .any(|m| m.voice.as_deref() == Some("whispers"))
+    }));
+    assert_eq!(select(true, true), on);
+}

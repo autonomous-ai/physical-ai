@@ -55,7 +55,16 @@ impl Head {
             if let Ok(library) = message.parse::<ActLibrary>()
                 && library.check().is_ok()
             {
-                self.names = library.acts.into_iter().map(|act| act.name).collect();
+                self.names = library
+                    .acts
+                    .into_iter()
+                    .filter(|act| {
+                        !act.reflex
+                            && !act.voice_only
+                            && library.available.is_none_or(|parts| act.playable(parts))
+                    })
+                    .map(|act| act.name)
+                    .collect();
             }
         }
         self.told.is_some_and(|(at_us, free)| {
@@ -142,6 +151,25 @@ mod tests {
     use pai_msgs::FeltKind;
 
     const S: u64 = 1_000_000;
+
+    #[test]
+    fn a_feeling_cannot_pick_a_gesture_missing_one_of_its_parts() {
+        let root = std::env::temp_dir().join(format!("feel-parts-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let mut head = Head::on(&bus).unwrap();
+        let mut acts = bus
+            .publisher_declared(ActLibrary::TOPIC, &ActLibrary::declaration(), "act")
+            .unwrap();
+        for light in [true, false, true] {
+            let now = pai_bus::monotonic_us();
+            let list = serde_json::json!({"available":{"body":true,"light":light,"voice":true},
+                "acts":[{"name":"nod","line":"A nod with light.","digest":"0".repeat(64),"needs":["body","light"]}]});
+            acts.publish_json(now, &list).unwrap();
+            head.free(now);
+            assert_eq!(head.has("nod"), light);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     fn felt(kind: FeltKind, strength: FeltStrength, since_us: u64) -> Felt {
         Felt {

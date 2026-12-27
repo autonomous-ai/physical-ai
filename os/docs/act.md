@@ -18,6 +18,15 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   same name whose docstring's first line says what it shows. `kind: act` with that name plays it; a name no file
   has is refused, `unknown_act`. `act/library` says every name with its line, read from the files, told as
   one changes and each second, as a mind hears only what is said while it listens.
+  - **Parts** ([contract 0.469](contract/0.469.md)). Put the parts needed for a complete performance in the file, for example
+    `NEEDS = ("body", "light")` for a light timed to a move. Include `"voice"` for spoken lines
+    or a voice direction. The list reader reads this literal without running the act. Older files
+    default to body plus any voice, except for a voice direction alone.
+    `act/library` keeps all installed names and their `needs`. Its `available` field says which of
+    body, light and voice can play now. Both minds offer an act only when all its parts are there.
+    A folded arm that can rise still counts. While a hand holds it, the guard has seated it, or
+    body reports are missing, words and independent lights still work. A choice lost before it
+    starts ends there. When a part returns it takes a new request.
   - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
     starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
     there counts before the build's.

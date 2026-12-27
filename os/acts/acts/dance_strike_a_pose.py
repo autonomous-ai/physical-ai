@@ -5,6 +5,9 @@
 from pai_act.flow import Flow, burst, glow, run
 
 
+NEEDS = ("body", "light")
+
+
 async def dance_strike_a_pose(robot, size=1.0, speed=1.0):
     """Vogues for the camera, a dance that freezes in each pose as the ring flashes."""
     right = {"turn": 18, "shoulder": 13, "elbow": 6, "nod": -10, "tilt": -8}

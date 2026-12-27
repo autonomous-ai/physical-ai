@@ -6432,6 +6432,7 @@ fn the_examples_do_only_acts_there_are() {
     let opening = crate::stream::DEFAULT_OPENING;
     let with = |names: &[&str]| {
         let acts = names.iter().map(|name| pai_msgs::NamedAct {
+            needs: Vec::new(),
             name: (*name).to_owned(),
             line: "What it shows.".into(),
             digest: "0".repeat(64),
@@ -6442,6 +6443,7 @@ fn the_examples_do_only_acts_there_are() {
             reflex: false,
         });
         let acts = pai_msgs::ActLibrary {
+            available: None,
             acts: acts.collect(),
         };
         record::taught(opening, &acts)
@@ -6472,8 +6474,10 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
     let taught: Vec<&str> = taught.filter(names).collect();
     assert_eq!(taught, ["happy_wiggle", "lean"]);
     let library = pai_msgs::ActLibrary {
+        available: None,
         acts: (acts.iter())
             .map(|name| pai_msgs::NamedAct {
+                needs: Vec::new(),
                 name: name.clone(),
                 line: "What it shows.".into(),
                 digest: "0".repeat(64),
@@ -8806,4 +8810,19 @@ async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
     let begun = picked(&mut stream, 121_000_000, &view(over), Fresh::default()).await;
     assert_eq!(begun[0].step.as_deref(), Some("back"));
     assert_eq!(model.asked().len(), 2);
+}
+
+#[test]
+fn no_move_examples_or_look_while_the_body_is_unavailable() {
+    let acts = pai_msgs::ActLibrary {
+        acts: Vec::new(),
+        available: Some(pai_msgs::ActParts {
+            voice: true,
+            light: true,
+            body: false,
+        }),
+    };
+    let opening = record::taught(crate::stream::DEFAULT_OPENING, &acts);
+    assert!(!opening.contains("- act: ") && !opening.contains("- look: "));
+    assert!(opening.contains("- light: ") && opening.contains("- talk: "));
 }

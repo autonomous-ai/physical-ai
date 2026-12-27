@@ -161,7 +161,12 @@ impl Marked {
             pai_msgs::FeelAsk::named(feeling)?;
             return Some(Self::Feel(feeling.to_ascii_lowercase()));
         }
-        let light = || LIGHTS.iter().copied().find(|known| *known == name);
+        let light = || {
+            LIGHTS
+                .iter()
+                .copied()
+                .find(|known| *known == name && acts.available.is_none_or(|parts| parts.light))
+        };
         // In a care turn the lamp answers in its own words: a named act is dropped like any
         // unknown direction, never danced.
         (!care)
@@ -178,9 +183,19 @@ impl Marked {
     fn gesture(&self, acts: &ActLibrary) -> Option<Self> {
         let Self::Feel(name) = self else { return None };
         let kind = pai_msgs::FeelAsk::named(name)??;
-        let has = |name: &str| acts.acts.iter().any(|act| act.name == name);
+        let has = |name: &str| acts.has_move(name);
         let nearest = pai_expression::gesture::nearest_there(kind.dials(), has);
         nearest.first().map(|name| Self::Act((*name).to_owned()))
+    }
+
+    /// Recheck at the phrase, since the offer may have changed while words arrived.
+    /// Voice directions ride on those words and have no separate request.
+    pub fn can_request(&self, acts: &ActLibrary) -> bool {
+        match self {
+            Self::Act(name) => acts.has_move(name),
+            Self::Light(_) => acts.available.is_none_or(|p| p.light),
+            _ => true,
+        }
     }
 
     /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
@@ -605,10 +620,17 @@ const STORY: [&str; 4] = [
 /// 26 Dec).
 pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
+    let body = acts.available.is_none_or(|p| p.body);
+    let light = acts.available.is_none_or(|p| p.light);
+    let seen = match (body, light) {
+        (true, true) => ", and seen in your posture, your breath and your light",
+        (true, false) => ", and seen in your posture and your breath",
+        (false, true) => ", and seen in your light",
+        (false, false) => "",
+    };
     let feel = format!(
         "\n\nEverything you say has a feeling, and it is yours. Begin each reply with it, in one mark: \
-\"[feel sad] I'm so sorry.\" It is heard in your voice from there on, and seen in your posture, your breath and your \
-light, so one mark is enough for a whole reply. Take it from all of it. What they say now and how they say it comes first: \
+\"[feel sad] I'm so sorry.\" It is heard in your voice from there on{seen}, so one mark is enough for a whole reply. Take it from all of it. What they say now and how they say it comes first: \
 someone who goes from sad news to a funny story wants you to come along. Then what the two of you said before, and how you \
 felt a moment ago. When a reply turns, from their bad news to a plain question, put the new one where it turns; most \
 replies never turn. Most of what you say is said with [feel calm], your everyday voice: the time, a timer, a fact, a thank \
@@ -618,6 +640,19 @@ own mistake is shy."
     let Some(list) = crate::library::told(acts) else {
         return feel;
     };
+    if !body || !light {
+        let lights = if light {
+            format!(
+                " You can also mark a passing light with {}. Use the light function for a light somebody asks for.",
+                LIGHTS.join(", ")
+            )
+        } else {
+            String::new()
+        };
+        return format!(
+            "{feel}\n\nWrite a name in square brackets just before the phrase it goes with. The names are never heard.{lights}\n{list}"
+        );
+    }
     let has = |example: &&str| {
         let mut marks = example
             .split('[')
@@ -627,10 +662,17 @@ own mistake is shy."
     };
     let story: Vec<&str> = STORY.into_iter().filter(has).collect();
     let moments: Vec<&str> = MOMENTS.lines().filter(has).collect();
+    let examples = [
+        r#""[nod] Yeah, I saw that.""#,
+        r#""Oh! [curious] What's in the box?""#,
+        r#""[feel happy] [warm] I'm glad you're back.""#,
+    ]
+    .into_iter()
+    .filter(has)
+    .collect::<Vec<_>>()
+    .join(" ");
     format!(
-        "{feel}\n\nYour body and your light speak with you. Where a person's body would move with a \
-phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
-that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
+        "{feel}\n\nYour body and your light speak with you. Where a person's body would move with a phrase, write the move's name in square brackets just before that phrase: {examples} In a short \
 answer, one or two is plenty. A story you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
 one. {} What somebody follows with their own hands or eyes while you speak, like steps or a text to copy, needs \

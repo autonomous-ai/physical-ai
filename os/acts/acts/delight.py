@@ -4,6 +4,9 @@ import random
 from pai_act.flow import Flow, breathe, glow, over, run, twinkle
 
 
+NEEDS = ("body", "light")
+
+
 async def delight(robot, size=1.0, speed=1.0):
     """Rocks its head from side to side as it rises, then beams up high in a golden sparkle: delighted."""
     side = random.choice((-1, 1))

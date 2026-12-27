@@ -957,7 +957,7 @@ fn or_for_an_occasion(mut reminder: Value) -> Value {
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
 /// none known, `run_skill`), then the settings on offer.
 pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
-    let names: Vec<&str> = acts.acts.iter().map(|act| act.name.as_str()).collect();
+    let names: Vec<&str> = acts.moves().collect();
     let mut tools = vec![
         function(
             ACT,
@@ -1091,7 +1091,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 "required": ["words"]}),
         ),
     ];
-    if acts.acts.is_empty() {
+    if names.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != ACT);
     }
     tools.extend(
@@ -1114,7 +1114,29 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
+    if let Some(parts) = acts.available {
+        tools.retain(|tool| match tool["function"]["name"].as_str() {
+            Some(LOOK | SET_POSE) => parts.body,
+            Some(LIGHT) => parts.light,
+            _ => true,
+        });
+    }
     tools
+}
+
+/// Recheck a call made from a previous offer, including one streamed across a change of parts.
+pub(crate) fn unavailable(call: &Call, library: &ActLibrary) -> bool {
+    let Some(parts) = library.available else {
+        return false;
+    };
+    match call.name.as_str() {
+        LOOK | SET_POSE => !parts.body,
+        LIGHT => !parts.light,
+        ACT => call.args["name"]
+            .as_str()
+            .is_some_and(|name| !library.has_move(name.trim())),
+        _ => false,
+    }
 }
 
 /// The key words of a forget, each a single word; none for anything else.

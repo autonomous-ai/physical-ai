@@ -199,7 +199,7 @@ fn with_skills(opening: &str, skills: Option<&str>) -> String {
 /// nothing. No example in it does one that isn't there.
 fn with_acts(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
     let opening = pai_thought::record::taught(opening, acts);
-    match pai_mind::library::told(acts) {
+    match pai_mind::library::moves(acts) {
         Some(acts) => {
             format!("{opening}\n\nYour acts, by name, and what each shows:\n{acts}")
         }

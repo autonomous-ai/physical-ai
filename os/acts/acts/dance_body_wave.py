@@ -3,6 +3,9 @@
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 def ripple(beat, pixel):
     # Two sides of one wave. They meet at the crown, pause there and roll down together.
     up = min(1, beat / 5.4, max(0, (14 - beat) / 5.4))

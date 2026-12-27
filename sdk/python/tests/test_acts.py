@@ -555,3 +555,42 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
     # drew it (the PM, 26 Dec, #12964), which is 10.5 on the axis that goes farthest.
     seen = 10.5 if name == "playful" else 11
     assert farthest * 360 / 4096 >= seen
+
+
+def test_parts_cover_every_step_in_each_installed_act():
+    """Exercise the scripts against a local receiver. A cue beside a move needs both parts."""
+    import asyncio
+    import runpy
+    from pai_act.robot import End, Robot
+
+    library = motion.Library(LAMP)
+    files = library.files("acts", ".py")
+    listed = {act["name"]: act for act in acts(library)}
+    assert listed.keys() == files.keys()
+
+    async def play(name, file):
+        module = runpy.run_path(str(file))
+        declared = listed[name]["needs"]
+        assert list(module["NEEDS"]) == declared
+        parts = {"voice"} if "VOICE" in module else set()
+
+        def accept(row):
+            kind = row["action"]["kind"]
+            parts.add("voice" if kind == "talk" else kind)
+            robot.began(row["id"])
+            robot.ended(row["id"], End("did"))
+
+        robot = Robot(library, accept)
+        await module[name](robot)
+        await robot.over()
+        assert parts == set(declared), name
+
+    for name, file in files.items():
+        asyncio.run(play(name, file))
+
+
+def test_required_parts_are_data_and_bad_declarations_do_not_hide_other_acts(tmp_path):
+    for name, spec in [("lamp", '("light",)'), ("twice", '("body", "body")'),
+                       ("bad", '("lamp",)'), ("empty", '()'), ("computed", 'set()')]:
+        added(tmp_path, name, f'NEEDS = {spec}\nasync def {name}(robot):\n    """A light."""\n    robot.light("blue")\n')
+    assert [(a["name"], a["needs"]) for a in acts(motion.Library(tmp_path))] == [("lamp", ["light"])]

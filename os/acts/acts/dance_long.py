@@ -1,3 +1,6 @@
+NEEDS = ("body", "light")
+
+
 async def dance_long(robot):
     """A long dance, for when somebody asks for one: three dances in a row, half a minute."""
     robot.light("warm", level=2)

@@ -5,6 +5,9 @@ from math import cos, pi, sin
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 def _heels(beat, pixel):
     # Yellow follows the turning base. Pink swings round the other half with the head.
     swing = sin(pi * beat)

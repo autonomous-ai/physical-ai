@@ -31,22 +31,29 @@ impl Library {
     /// Read from now on, under `name`.
     pub fn read(bus: &Bus, name: &str) -> Self {
         let library = Self::default();
+        library.set(Self::unheard());
         let held = Arc::downgrade(&library.0);
         let reading = subscribe(bus, name).and_then(|mut said| {
             std::thread::Builder::new()
                 .name("mind-library".into())
                 .spawn(move || {
+                    let mut told = std::time::Instant::now();
                     while let Some(kept) = held.upgrade() {
                         match said.recv(pai_msgs::ActNow::EVERY) {
                             Ok(Some(message)) => {
                                 if let Ok(now) = message.parse::<ActLibrary>()
                                     && now.check().is_ok()
                                 {
+                                    told = std::time::Instant::now();
                                     Self(kept).set(now);
+                                    continue;
                                 }
                             }
                             Ok(None) => {}
                             Err(_) => std::thread::sleep(pai_msgs::ActNow::EVERY),
+                        }
+                        if said.source_gone() || told.elapsed() >= pai_msgs::ActNow::LASTS {
+                            Self(kept).set(Self::unheard());
                         }
                     }
                 })
@@ -57,9 +64,17 @@ impl Library {
         library
     }
 
-    /// The reflexes aren't theirs to choose.
-    fn set(&self, mut now: ActLibrary) {
-        now.acts.retain(|act| !act.reflex);
+    fn unheard() -> ActLibrary {
+        ActLibrary {
+            available: Some(pai_msgs::ActParts::default()),
+            acts: Vec::new(),
+        }
+    }
+
+    /// Both minds choose from the same complete performances. Reflexes stay automatic.
+    pub(crate) fn set(&self, mut now: ActLibrary) {
+        now.acts
+            .retain(|act| !act.reflex && now.available.is_none_or(|parts| act.playable(parts)));
         if let Ok(mut kept) = self.0.lock()
             && **kept != now
         {
@@ -75,8 +90,17 @@ impl Library {
 
 /// The list as a model is told it, one line an act. None for none.
 pub fn told(library: &ActLibrary) -> Option<String> {
+    lines(library.acts.iter())
+}
+
+/// Independent actions only. Phrase directions have no words to modify in Thought.
+pub fn moves(library: &ActLibrary) -> Option<String> {
+    lines(library.acts.iter().filter(|act| !act.voice_only))
+}
+
+fn lines<'a>(acts: impl Iterator<Item = &'a pai_msgs::NamedAct>) -> Option<String> {
     let line = |act: &pai_msgs::NamedAct| format!("{}: {}", act.name, act.line.trim());
-    let lines: Vec<String> = library.acts.iter().map(line).collect();
+    let lines: Vec<String> = acts.map(line).collect();
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
@@ -106,6 +130,7 @@ pub(crate) fn todays() -> Arc<ActLibrary> {
 #[cfg(test)]
 pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
     let acts = acts.iter().map(|(name, line)| pai_msgs::NamedAct {
+        needs: Vec::new(),
         name: (*name).into(),
         line: (*line).into(),
         digest: "0".repeat(64),
@@ -116,6 +141,7 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
         reflex: false,
     });
     let library = ActLibrary {
+        available: None,
         acts: acts.collect(),
     };
     library.check().expect("a library");

@@ -5,6 +5,9 @@ import random
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def bob(robot, size=1.0, speed=1.0):
     """Bounces up three times, head tipped, the middle one highest, like a little cheer."""
     side = random.choice((-1, 1))

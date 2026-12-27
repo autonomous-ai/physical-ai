@@ -5,6 +5,9 @@ import random
 from pai_act.flow import Flow, glow, halves
 
 
+NEEDS = ("body", "light")
+
+
 async def peek(robot, size=1.0, speed=1.0):
     """Leans out around a corner, looks for a moment, then slips back out of sight."""
     side = random.choice((-1, 1))

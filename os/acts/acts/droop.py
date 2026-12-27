@@ -5,6 +5,9 @@ import random
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def droop(robot, size=1.0, speed=1.0):
     """Loses heart, eyes down first, then the whole arm sinking under the weight of the head."""
     side = random.choice((-1, 1))

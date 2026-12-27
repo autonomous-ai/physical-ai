@@ -6,6 +6,7 @@ import random
 from pai_act.flow import Flow
 
 # Position in pixels from twelve o'clock. Keep counting through both turns.
+NEEDS = ("body", "light")
 PATH = ((0, -4), (1, -11), (1.5, -12), (2, -24), (2.6, -28), (3, -32),
         (3.7, -41), (4, -48), (4.5, -56), (5.2, -58), (5.5, -56), (6, -68))
 COLOURS = [

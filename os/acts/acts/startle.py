@@ -6,6 +6,9 @@ import random
 from pai_act.flow import Flow, burst, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def startle(robot, size=1.0, speed=1.0):
     """Jerks up tall with a white flash, freezes with its head askew, then sinks back slowly: startled."""
     side = random.choice((-1, 1))

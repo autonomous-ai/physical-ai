@@ -1213,8 +1213,10 @@ pub(crate) mod tests {
                 .publisher_declared(ActLibrary::TOPIC, &ActLibrary::declaration(), "act")
                 .unwrap();
             let acts_there = ActLibrary {
+                available: None,
                 acts: ["nod", "bob", "headshake", "happy_wiggle", "whisper"]
                     .map(|name| NamedAct {
+                        needs: Vec::new(),
                         name: name.into(),
                         line: format!("What {name} shows."),
                         digest: "0".repeat(64),

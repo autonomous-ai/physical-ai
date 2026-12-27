@@ -3194,6 +3194,7 @@ impl Mind {
                 out.push((heard, None));
             }
         }
+        let current = self.senses.acts();
         for mark in waiting {
             if !mark.timed() {
                 continue;
@@ -3226,7 +3227,7 @@ impl Mind {
                 of: answer.cause_id.clone(),
                 mark: name.clone(),
             });
-            let request = (begun.is_none())
+            let request = (begun.is_none() && mark.can_request(&current))
                 .then(|| mark.request(name.clone(), &answer.cause_id, when))
                 .flatten();
             if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
@@ -3546,6 +3547,10 @@ impl Mind {
             };
             if let Some(why) = not_asked {
                 results.push(acts::not_taken(why));
+                continue;
+            }
+            if acts::unavailable(call, &self.senses.acts()) {
+                results.push(acts::not_taken("held"));
                 continue;
             }
             if answer.whose_yes(call).is_none()

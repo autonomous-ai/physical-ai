@@ -532,6 +532,8 @@ pub struct Turns {
     library: BTreeSet<String>,
     /// Those of them that are the voice's alone.
     voice_only: BTreeSet<String>,
+    /// A choice made just before a part went away must not wait for its return.
+    unavailable: BTreeSet<String>,
     /// The pose held, which takes no turn.
     poses: Poses,
     /// The act a person asked for that has the ring.
@@ -1056,6 +1058,14 @@ impl Turns {
     /// not.
     fn give(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
         let action = &request.action;
+        if matches!(
+            request.from,
+            ActFrom::Talk | ActFrom::Thought | ActFrom::Expression
+        ) && action.kind == ActionKind::Act
+            && self.unavailable.contains(action.what.trim())
+        {
+            return Taken::Passed("held");
+        }
         let Some(device) = self.turn_for(request) else {
             if self.ring_is_kept(request) {
                 return Taken::Passed("busy");
@@ -1288,6 +1298,17 @@ impl Turns {
             what: None,
             since_us: at_us,
         });
+    }
+
+    pub(super) fn offered(&mut self, library: &pai_msgs::ActLibrary) {
+        if let Some(parts) = library.available {
+            self.unavailable = library
+                .acts
+                .iter()
+                .filter(|a| !a.reflex && !a.playable(parts))
+                .map(|a| a.name.clone())
+                .collect();
+        }
     }
 
     /// The names of the acts there are.
@@ -4740,6 +4761,29 @@ mod tests {
         assert!(turns.has_head("a1"));
         turns.poll(&gate, no, MOVE_HOLDS_US);
         assert!(!turns.has_head("a1"));
+    }
+
+    #[test]
+    fn losing_a_part_after_selection_ends_the_ask_and_recovery_needs_a_new_one() {
+        let mut turns = Turns::new();
+        let mut list: pai_msgs::ActLibrary=serde_json::from_value(serde_json::json!({
+            "acts":[{"name":"sway","line":"Lights up as it sways.","digest":"0".repeat(64),"needs":["body","light"]}],
+            "available":{"body":true,"light":false,"voice":true}
+        })).unwrap();
+        turns.knows(list.moves().map(str::to_owned));
+        turns.offered(&list);
+        let ask = |id| req(id, "asks", "talk", "act", "sway");
+        assert_eq!(
+            turns.request(&ask("a1"), &open(), &unjudged, 300),
+            Taken::Passed("held")
+        );
+        list.available.as_mut().unwrap().light = true;
+        turns.offered(&list);
+        assert!(turns.poll(&open(), &unjudged, 400).is_empty());
+        assert!(matches!(
+            turns.request(&ask("a2"), &open(), &unjudged, 500),
+            Taken::Given(_)
+        ));
     }
 
     /// An act that is only the voice's takes no head from what goes with the same words, and one asked

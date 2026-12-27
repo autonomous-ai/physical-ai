@@ -82,6 +82,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lamp-act-sounds-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let act = |name: &str, says: &[&str]| pai_msgs::NamedAct {
+            needs: Vec::new(),
             name: name.into(),
             line: "It does.".into(),
             digest: "0a".repeat(32),
@@ -92,6 +93,7 @@ mod tests {
             reflex: false,
         };
         let library = ActLibrary {
+            available: None,
             acts: vec![
                 act("sigh", &["[sighs]"]),
                 act("cat", &["[sleepy, soft] Mrrrow?", "[purring] Prrrr."]),

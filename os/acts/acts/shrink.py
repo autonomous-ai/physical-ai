@@ -7,6 +7,9 @@ import random
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def shrink(robot, size=1.0, speed=1.0):
     """Ducks down and aside at once, takes one quick look back and ducks again: scared."""
     side = random.choice((-1, 1))

@@ -1,3 +1,4 @@
+NEEDS = ("voice",)
 VOICE = "whispers"
 
 

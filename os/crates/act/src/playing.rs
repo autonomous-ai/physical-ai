@@ -161,7 +161,16 @@ impl Act {
             }
             self.no_library = error;
         }
-        let mut told = due && !self.library.list.acts.is_empty();
+        let leased = self
+            .lease_at
+            .is_some_and(|(at, held)| held && now_us.saturating_sub(at) <= super::STALE_US);
+        let waits = self
+            .waits_for_hand
+            .is_some_and(|at| now_us.saturating_sub(at) <= super::STALE_US);
+        let available = self.reports.available(now_us, leased, waits);
+        let changed = self.library.list.available != Some(available);
+        self.library.list.available = Some(available);
+        let mut told = changed;
         match self.library.read() {
             Ok(false) => {}
             Ok(true) => {
@@ -180,8 +189,13 @@ impl Act {
             }
             Err(why) => (self.note)(format!("act/library: the list isn't read: {why}")),
         }
+        if told {
+            self.turns.offered(&self.library.list);
+        }
         // Said again as it stands: a mind that begins to listen later has it too.
-        if told && let Err(error) = self.acts_told.publish_json(now_us, &self.library.list) {
+        if (due || told)
+            && let Err(error) = self.acts_told.publish_json(now_us, &self.library.list)
+        {
             (self.note)(format!("act/library not said: {error}"));
         }
     }
@@ -718,6 +732,13 @@ mod tests {
             self.act.hold_at = Some((now, Vec::new()));
             self.act.world_at = Some((now, Vec::new()));
             self.act.world_seen = Some(json!({}));
+            // The simulated parts advertise themselves. A move may still race a service
+            // going away after it advertised, as in the missing-server case below.
+            self.act.reports.body(
+                now,
+                &serde_json::from_value(json!({"since_us":now})).unwrap(),
+            );
+            self.act.reports.light(now);
             self.act.poll(now);
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
                 self.ended.push(message.parse().unwrap());
@@ -801,6 +822,37 @@ mod tests {
         read end; case "$end" in *one*did*) ;; *) echo '{"failed": "no end"}'; exit;; esac
         echo '{"id": "two", "action": {"kind": "body", "what": "look_down"}}'
         read end; echo '{"done": true}'"#;
+
+    #[test]
+    fn the_installed_names_stay_when_the_body_goes_and_returns_in_one_poll() {
+        use pai_msgs::BodyNow;
+        let mut lamp = Lamp::new("parts", SWAYS);
+        let bus = Bus::new(lamp.root.join("bus")).unwrap();
+        let mut body = bus
+            .publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")
+            .unwrap();
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let told = || {
+            bus.latest(ActLibrary::TOPIC)
+                .unwrap()
+                .unwrap()
+                .parse::<ActLibrary>()
+                .unwrap()
+        };
+        let installed = told();
+        assert!(installed.available.unwrap().body);
+        let later = pai_ipc::monotonic_us() + BodyNow::LASTS.as_micros() as u64 + 1;
+        lamp.act.poll(later);
+        let gone = told();
+        assert_eq!(gone.acts, installed.acts);
+        assert!(!gone.available.unwrap().body);
+        body.publish_json(later + 1, &json!({"since_us":later+1}))
+            .unwrap();
+        lamp.act.poll(later + 1);
+        let back = told();
+        assert_eq!(back.acts, installed.acts);
+        assert!(back.available.unwrap().body);
+    }
 
     /// Asked for its moves alone, as a program's gesture is, an act leaves the ring to whoever has it,
     /// and says no sound. Its script goes on to its end all the same.

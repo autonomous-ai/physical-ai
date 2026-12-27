@@ -246,11 +246,20 @@ pub const MOVES: [&str; 6] = [
 /// taken out would teach it to ask for what isn't there. The rest of such an example stays.
 pub fn taught(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
     let is_there = |line: &&str| {
+        if acts.available.is_some_and(|p| !p.body)
+            && (line.starts_with("- look: ") || line.starts_with("- body: "))
+        {
+            return false;
+        }
+        if acts.available.is_some_and(|p| !p.light) && line.starts_with("- light: ") {
+            return false;
+        }
         let Some(name) = line.strip_prefix("- act: ") else {
             return true;
         };
         // The form's own line says what may stand there.
-        name.contains([' ', '.']) || acts.acts.iter().any(|act| act.name == name)
+        (name.contains([' ', '.']) && (acts.available.is_none() || acts.moves().next().is_some()))
+            || acts.has_move(name)
     };
     let lines: Vec<&str> = opening.lines().filter(is_there).collect();
     lines.join("\n")

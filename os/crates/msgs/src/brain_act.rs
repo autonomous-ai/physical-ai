@@ -246,10 +246,41 @@ impl ActNow {
     }
 }
 
+/// Parts needed together for one complete performance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActPart {
+    Body,
+    Light,
+    Voice,
+}
+
+/// Parts reporting that they are available. A fresh body can be folded and able to rise.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActParts {
+    pub body: bool,
+    pub light: bool,
+    pub voice: bool,
+}
+
+impl ActParts {
+    pub fn has(self, part: ActPart) -> bool {
+        match part {
+            ActPart::Body => self.body,
+            ActPart::Light => self.light,
+            ActPart::Voice => self.voice,
+        }
+    }
+}
+
 /// One act the lamp can do: its file's name, and what it shows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NamedAct {
+    /// Required parts declared by the author. Older libraries omitted this.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<ActPart>,
     pub name: String,
     /// The first line of what its file says of it: what a mind chooses it by.
     pub line: String,
@@ -283,6 +314,9 @@ pub const ACT_SOUND_SKILL: &str = "act";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActLibrary {
+    /// Absent from old publishers. The complete inventory stays in `acts`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available: Option<ActParts>,
     pub acts: Vec<NamedAct>,
 }
 
@@ -315,8 +349,28 @@ impl ActLibrary {
 }
 
 impl NamedAct {
+    /// Old files predate declarations. Their voice-only flag is authoritative.
+    pub fn playable(&self, now: ActParts) -> bool {
+        if self.needs.is_empty() {
+            return if self.voice_only { now.voice } else { now.body };
+        }
+        self.needs.iter().all(|&part| now.has(part))
+    }
+
     /// A name an ask may give, and one line of words.
     pub fn check(&self) -> Result<(), Invalid> {
+        if self
+            .needs
+            .iter()
+            .enumerate()
+            .any(|(i, p)| self.needs[..i].contains(p))
+            || (!self.needs.is_empty()
+                && ((self.voice_only && self.needs != [ActPart::Voice])
+                    || ((self.voice.is_some() || !self.says.is_empty())
+                        && !self.needs.contains(&ActPart::Voice))))
+        {
+            return invalid("an act needs its parts once each, including its voice".into());
+        }
         if RobotOutcome::act("act", Some(&self.name)).is_none() {
             return invalid(format!("{:?} is no act's name", self.name));
         }

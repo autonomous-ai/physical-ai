@@ -7,6 +7,9 @@ import random
 from pai_act.flow import Flow, burst, glow, over
 
 
+NEEDS = ("body", "light")
+
+
 def partners(side, close=False):
     # Two fans, one scarlet and one gold. On each step one leads and the other follows.
     def paint(beat, pixel):

@@ -2,7 +2,7 @@
 
 ``pai-act`` has it started for each act and talks to it in JSON lines. The first line in says what is
 wanted: ``{"list": true}``, answered with
-``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?, "says"?, "reflex"?}]}``, or ``{"act": NAME, "args"?}``.
+``{"acts": [{"name", "line", "digest", "needs", "open"?, "voice"?, "voice_only"?, "says"?, "reflex"?}]}``, or ``{"act": NAME, "args"?}``.
 Then each thing the act asks is a line out, ``{"id", "action", "drawn"?, "with"?}``, an ``ActRequest``'s
 own fields without who asks: whose act it is, ``pai-act`` knows. As the body begins a move of the act's, a line
 in says so, ``{"id", "begins": true}``, and how each thing asked ended is another, ``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why, "id"?}``: ``id`` is
@@ -53,10 +53,30 @@ def acts(library: Library) -> list[dict[str, Any]]:
                     act["voice_only"] = True
             if _set(tree, "REFLEX") is True:
                 act["reflex"] = True
+            act["needs"] = _needs(tree, act)
             out.append(act | ({"open": True} if _open(tree) else {}))
         except Exception as error:  # one bad file takes no other act with it
             print(f"pai_act: {file} is no act: {error}", file=sys.stderr)
     return out
+
+
+def _needs(tree: ast.Module, act: dict[str, Any]) -> list[str]:
+    """The complete performance, including cues waiting on another part. Never execute a file to list it."""
+    voice = bool(act.get("voice") or act.get("says"))
+    declarations = [part.value for part in tree.body if isinstance(part, ast.Assign)
+                    and any(getattr(to, "id", None) == "NEEDS" for to in part.targets)]
+    if not declarations:
+        # Older files are moves unless they only colour the voice.
+        return ([] if act.get("voice_only") else ["body"]) + (["voice"] if voice else [])
+    parts = ast.literal_eval(declarations[0])
+    if (len(declarations) != 1 or not isinstance(parts, (tuple, list)) or not parts
+            or any(p not in ("body", "light", "voice") for p in parts)
+            or len(set(parts)) != len(parts) or (voice and "voice" not in parts)):
+        raise ValueError("NEEDS must list each required part once, including the voice when used")
+    if act.get("voice_only") and list(parts) != ["voice"]:
+        # An act can ask light without awaiting anything.
+        del act["voice_only"]
+    return list(parts)
 
 
 def _line(name: str, tree: ast.Module) -> str:

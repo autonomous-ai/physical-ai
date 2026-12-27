@@ -6,6 +6,9 @@ import random
 from pai_act.flow import CURL, Flow, breathe, fill, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def hide(robot, size=1.0, speed=1.0):
     """Lowers its head slowly to one side and looks halfway back: shy."""
     side = random.choice((-1, 1))

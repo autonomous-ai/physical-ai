@@ -1933,9 +1933,10 @@ impl Mind {
         worded: bool,
         acts: &mut Vec<crate::Act>,
     ) {
+        let current = self.senses.acts();
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
             // The feeling belongs to the whole line, once both parts are known.
-            if matches!(mark, Marked::Feel(_)) {
+            if matches!(mark, Marked::Feel(_)) || !mark.can_request(&current) {
                 continue;
             }
             let of = say_id(id, n);

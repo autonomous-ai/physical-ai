@@ -6,6 +6,9 @@ import random
 from pai_act.flow import Flow, burst, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def recoil(robot, size=1.0, speed=1.0):
     """Flinches straight back in surprise, hangs there watching, then eases forward again."""
     side = random.choice((-1, 1))

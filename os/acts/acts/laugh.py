@@ -1,3 +1,4 @@
+NEEDS = ("body", "voice")
 VOICE = "laughs"
 
 

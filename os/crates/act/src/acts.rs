@@ -283,7 +283,10 @@ impl Library {
             left_out.extend(bad.iter().map(|why| format!("{:?}: {}", act.name, why.0)));
             bad.is_none()
         });
-        let list = ActLibrary { acts };
+        let list = ActLibrary {
+            acts,
+            available: self.list.available,
+        };
         let new = list != self.list || left_out != self.left_out;
         (self.list, self.left_out) = (list, left_out);
         Ok(new)

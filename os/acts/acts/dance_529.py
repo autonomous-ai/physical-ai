@@ -4,6 +4,7 @@ import math
 from pai_act.motion import JOINTS, STILL
 
 # From the lite brain (lamp-brain-lite, demo/dance.py), without its song.
+NEEDS = ("body", "light")
 STEP_MS = 77
 BEAT = 6  # steps a beat: 130 beats a minute
 LOW = {"shoulder": -22, "elbow": -28, "nod": 14}  # the arm goes 360 counts at most without a map of the lamp

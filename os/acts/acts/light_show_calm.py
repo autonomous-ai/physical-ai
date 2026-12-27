@@ -4,6 +4,9 @@ import math
 import random
 
 
+NEEDS = ("body", "light")
+
+
 def drift(t, way, width, pace):
     # Stay in deep indigo. The bell fills the ring once, then all that is left is the ember.
     phase = math.tau * t / 10

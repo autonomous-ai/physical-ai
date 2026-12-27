@@ -6,6 +6,9 @@ import random
 from pai_act.flow import Flow, glow
 
 
+NEEDS = ("body", "light")
+
+
 async def tilt(robot, size=1.0, speed=1.0):
     """Tips its head to one side, coming down a little, and holds it: listening, or not quite sure."""
     side = random.choice((-1, 1))
