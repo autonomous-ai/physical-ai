@@ -35,8 +35,8 @@ CONTROLS = {
 }
 
 
-def cases():
-    asks = [json.loads(line) for line in (HERE / "asks.jsonl").read_text().splitlines()]
+def cases(source):
+    asks = [json.loads(line) for line in source.read_text().splitlines()]
     assert len(asks) == len({a["said"] for a in asks}) == 20
     assert sum(a["asks_for_it"] for a in asks) == 10
     for a in asks:
@@ -66,6 +66,7 @@ def verdict(skill, want, calls):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--fresh", type=pathlib.Path, help="20 fresh unplug lines, with the candidate skill description")
     args = parser.parse_args()
     talk = json.loads((HERE / "talk.json").read_text())
     model, base = next(row.split()[1:3] for row in (HERE.parents[2] / "deploy/robots/lamp/models").read_text().splitlines()
@@ -79,7 +80,17 @@ def main():
     choices = functions["turn_skills"]["parameters"]["properties"]["skills"]["items"]["enum"]
     assert PALE in choices and FOLD not in choices and "prepare_to_unplug" in functions
     send = runpy.run_path(str(HERE.parent / "light-asked/asked.py"))["ask"]
-    rows = list(cases())
+    rows = list(cases(args.fresh or HERE / "asks.jsonl"))
+    if args.fresh:
+        # Keep the tool suffix pai-mind adds for functions that ask after starting.
+        function = functions["prepare_to_unplug"]
+        suffix = " It begins at once,"
+        _, found, end = function["description"].rpartition(suffix)
+        assert found
+        page = (HERE.parents[3] / "skills" / FOLD / "SKILL.md").read_text()
+        brief = next(line.removeprefix("description: ") for line in page.splitlines() if line.startswith("description: "))
+        function["description"] = brief + suffix + end
+        rows = [case for case in rows if case[0] == FOLD]
     print(len(rows), "cases,", len(functions), "functions")
     if args.check:
         assert verdict(FOLD, "comes", [["prepare_to_unplug", {}]])
