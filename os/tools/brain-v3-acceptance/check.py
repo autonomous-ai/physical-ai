@@ -822,7 +822,8 @@ def lines_dealt_with(messages, report):
     there = on(messages, "mind/state")
     if not there:
         return
-    until = max(m.at_us for m in messages) - LINE_DEALT_WITHIN_US
+    # On the mind's own clock: another may be far ahead (a timer's end is told on the host's).
+    until = max(m.at_us for m in messages if m.clock == there[0].clock) - LINE_DEALT_WITHIN_US
     lines = {m.payload.get("line") for m in on(messages, "hearing/line") if m.payload.get("final")
              and (m.payload.get("words") or "").strip() and there[0].at_us <= m.at_us <= until}
     if not lines:
