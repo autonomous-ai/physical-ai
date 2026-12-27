@@ -72,7 +72,8 @@ export const RUNS = [
   },
   {
     name: 'phrase.js', args: [], needs: 'sim',
-    nudge: async (sim) => { await sim('hear', 'good night lamp'); },
+    // A phrase is told of a line that is for the lamp. With no model here only the name says so.
+    nudge: async (sim) => { await sim('hear', 'Hey Lamp, good night lamp'); },
     shows: async (lamp) => (await drawn(lamp)) === 'warm 2',
   },
   {
