@@ -3017,7 +3017,7 @@ def tap_scene(edge_called=True, stop_calls=False, edge=True, ring=0.1, back=None
         r.add(t + 5.1, "call/verdict", {"line": f"l-{n}", "called": {"open": by_touch, "why": "touch" if by_touch else None}, "settled": True})
     r.add(80.0, "controls/touch", {"source": "head", "gesture": "tap", "began_us": int(79.8 * S), "released_us": 80 * S})
     if ring is not None:
-        r.add(80.0 + ring, "light/show", {"request": {"id": "called-b-80", "light": {"on": True, "colour": "warm", "level": 3}}})
+        r.add(80.0 + ring, "light/show", {"request": {"id": "touched-b-80", "light": {"on": True, "colour": "warm", "level": 3}}})
     if back is not None:
         r.add(80.0 + back, "light/show", {})
     r.add(85.0, "voice/heard", {"text": "And what is for lunch?"})

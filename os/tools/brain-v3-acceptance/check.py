@@ -5166,7 +5166,7 @@ def ring_tells_of_a_touch(messages, report, tap, line):
     `light/show` is on the host's clock."""
     before = [m for m in on(messages, "light/show") if m.recv_us < line.recv_us]
     after = [m for m in before if m.recv_us >= tap.recv_us]
-    lifted = lambda m: light_shown(m, "called")
+    lifted = lambda m: light_shown(m, "touched")
     first = next((m for m in after if lifted(m)), None)
     late_us = first.recv_us - tap.recv_us if first else None
     report.check(first is not None and late_us <= TOUCH_SHOWN_US, "ring-at-once", f"the ring lifted {late_us / 1000:.0f} ms after the hand was told of"
