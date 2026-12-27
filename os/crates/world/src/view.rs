@@ -104,6 +104,20 @@ struct FaceSeen {
     lips: Option<LipsRead>,
 }
 
+/// How far a face moved is told over this long, up to when it was last in view.
+const MOVED_US: u64 = 1_000_000;
+
+/// The middle of `face` in the picture.
+fn middle_of(face: &pai_msgs::Face) -> WorldPlace {
+    let middle = |low: f32, high: f32| {
+        (f64::from(f32::midpoint(low, high)).clamp(0.0, 1.0) * 100.0).round() / 100.0
+    };
+    WorldPlace {
+        x: middle(face.xmin, face.xmax),
+        y: middle(face.ymin, face.ymax),
+    }
+}
+
 /// A face's passing id, as it is kept.
 #[derive(Clone, Debug)]
 struct FaceKept {
@@ -128,6 +142,8 @@ struct FaceKept {
     /// It is told as another by its place or by the time alone, and no print or name has said so since:
     /// good enough to go on with, and no proof of whose words or name are whose.
     guessed: bool,
+    /// Where it was in the last second it was in view, and how wide: the oldest first.
+    places: VecDeque<(u64, WorldPlace, f64)>,
 }
 
 impl FaceKept {
@@ -699,6 +715,7 @@ impl Grown {
                     names: Vec::new(),
                     away,
                     guessed,
+                    places: VecDeque::new(),
                 });
             }
             let Some(kept) = self.tracks.iter_mut().find(|kept| kept.id == id) else {
@@ -708,6 +725,12 @@ impl Grown {
                 kept.back = at_us;
             }
             kept.seen = at_us;
+            let wide = f64::from((face.xmax - face.xmin).clamp(0.0, 1.0));
+            kept.places.push_back((at_us, middle_of(face), wide));
+            while (kept.places.front()).is_some_and(|(at, ..)| at_us.saturating_sub(*at) > MOVED_US)
+            {
+                kept.places.pop_front();
+            }
             seen.push(FaceSeen {
                 id,
                 track: kept.track.clone(),
@@ -739,17 +762,56 @@ impl Grown {
             .iter()
             .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
         {
-            let middle = |low: f32, high: f32| {
-                (f64::from(f32::midpoint(low, high)).clamp(0.0, 1.0) * 100.0).round() / 100.0
-            };
-            let place = WorldPlace {
-                x: middle(face.xmin, face.xmax),
-                y: middle(face.ymin, face.ymax),
-            };
-            self.face_at = Some((at_us, place));
+            self.face_at = Some((at_us, middle_of(face)));
         }
         self.faces = Some((at_us, seen));
         self.two_are_two();
+    }
+
+    /// Whose face has gone out of view, as of the look at `now_us` or just before it.
+    fn gone(&self, now_us: u64) -> Vec<pai_msgs::WorldGone> {
+        let Some((looked, seen)) =
+            (self.faces.as_ref()).filter(|(at, _)| now_us.saturating_sub(*at) <= crate::SEEN_US)
+        else {
+            return Vec::new();
+        };
+        let here = |kept: &FaceKept| {
+            kept.seen == *looked || seen.iter().any(|one| one.track == kept.track)
+        };
+        let theirs = |kept: &FaceKept| {
+            let person = kept.person();
+            (self.tracks.iter().filter(|other| here(other)))
+                .any(|other| other.n == kept.n || person.is_some() && other.person() == person)
+        };
+        let mut gone: Vec<&FaceKept> = (self.tracks.iter())
+            .filter(|kept| !here(kept) && !theirs(kept))
+            .collect();
+        gone.sort_by_key(|kept| std::cmp::Reverse(kept.seen));
+        let mut told: Vec<pai_msgs::WorldGone> = Vec::new();
+        for kept in gone {
+            let person =
+                (kept.person().filter(|id| pai_msgs::known::is_person_id(id))).map(str::to_owned);
+            let same = |one: &pai_msgs::WorldGone| {
+                one.n == kept.n || person.is_some() && one.person == person
+            };
+            let (Some((_, from, _)), Some((last_us, at, wide))) =
+                (kept.places.front(), kept.places.back())
+            else {
+                continue;
+            };
+            if told.len() < WorldView::PEOPLE_MOST && !told.iter().any(same) {
+                let share = |of: f64| (of * 100.0).round() / 100.0;
+                told.push(pai_msgs::WorldGone {
+                    n: kept.n,
+                    person,
+                    last_us: *last_us,
+                    at: *at,
+                    wide: share(*wide),
+                    moved: share(at.x - from.x),
+                });
+            }
+        }
+        told
     }
 
     /// Whether `face` shows someone, or did in a look before: who was told stays, however unsure the
@@ -1729,6 +1791,7 @@ impl World {
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.stirred_us = self.grown.seen_to_stir;
+        signals.gone = self.grown.gone(now_us);
         let last = self.grown.stirred_at.max(self.grown.spoke_at);
         signals.rang = signals
             .rang

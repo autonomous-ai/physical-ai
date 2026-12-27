@@ -30,6 +30,7 @@ pub mod forget_me;
 mod guest;
 pub mod held;
 pub mod http;
+pub mod last_seen;
 pub mod lately;
 mod let_off;
 pub mod library;
