@@ -949,13 +949,16 @@ fn on_a_scene_s_clock_schedule_due_is_stamped_on_it_for_its_readers() {
     let start = Instant::now();
     let message = loop {
         if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap()
+            // A slow store startup can first publish a withdrawn report.
+            // Exercise a fresh offer once the store can serve it.
+            && message.parse::<ScheduleDue>().unwrap().ready
             && !message.expired
         {
             break message;
         }
         assert!(
             start.elapsed() < Duration::from_secs(4),
-            "no fresh schedule/due on the scene's clock"
+            "no ready, fresh schedule/due on the scene's clock"
         );
     };
     // Judged by the scene's wall clock, as the schedule stamps no monotonic
@@ -980,7 +983,25 @@ fn on_a_scene_s_clock_schedule_due_is_stamped_on_it_for_its_readers() {
     );
     let state = receive_due(&bus, |d| !d.told.is_empty());
     assert!(state.oldest.is_none());
-    assert!(state.told[0].said_unix_ms.abs_diff(scene_wall_ms as i64) < 60_000);
+    let first = &state.told[0];
+    assert!(first.said_unix_ms.abs_diff(scene_wall_ms as i64) < 60_000);
+
+    // One ordinary second, then a night in the scene alone. Wait for the
+    // new heartbeat, not a retained snapshot from before the clock change.
+    let (start_us, start_ms) = s.config.topics_clock.as_ref().unwrap().now();
+    let mut seq = state.stamp.sequence;
+    for (host, elapsed) in [(1_000, 1_000), (2_000, 2_000 + SCENE_WALL_AHEAD_MS)] {
+        let wall = start_ms + elapsed;
+        let at = start_us + elapsed * 1_000;
+        let new = file.with_extension("new");
+        fs::write(&new, format!("{at} {wall}\n")).unwrap();
+        fs::rename(new, &file).unwrap();
+        s.advance(60_000 + host);
+        let next = receive_due(&bus, |d| d.ready && d.stamp.sequence > seq + 1);
+        seq = next.stamp.sequence;
+        assert_eq!(next.told, state.told);
+        assert_eq!(wall - next.told[0].said_unix_ms as u64, elapsed);
+    }
 }
 
 /// Without the scene's clock (the virtual lamp before this), the schedule's

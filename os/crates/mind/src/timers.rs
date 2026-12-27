@@ -63,7 +63,16 @@ pub fn due(world: &Value, to: To<'_>) -> Option<String> {
 
 /// The same deeds in both minds, with the age of the acknowledgement rather
 /// than the age of the deadline. The talk merges them with its other deeds.
-pub fn announced(world: &Value, to: To<'_>, wall_ms: u64) -> Vec<(Duration, String)> {
+pub fn announced(
+    world: &Value,
+    to: To<'_>,
+    wall_ms: u64,
+    now_us: u64,
+    forgot_us: u64,
+) -> Vec<(Duration, String)> {
+    // World and the listener can hear about the same forget in either order.
+    let forgot_us = forgot_us.max(world["happened"]["forgot_us"].as_u64().unwrap_or_default());
+    let since_forget = Duration::from_micros(now_us.saturating_sub(forgot_us));
     let Ok(list) = Vec::<ScheduleTold>::deserialize(&world["signals"]["told"]) else {
         return Vec::new();
     };
@@ -73,7 +82,7 @@ pub fn announced(world: &Value, to: To<'_>, wall_ms: u64) -> Vec<(Duration, Stri
     list.iter()
         .filter_map(|one| {
             let since = Duration::from_millis(wall_ms.checked_sub(one.said_unix_ms as u64)?);
-            (since < crate::OWN_KEEPS).then(|| {
+            (since < crate::OWN_KEEPS && (forgot_us == 0 || since < since_forget)).then(|| {
                 (
                     since,
                     format!("you already announced the {}", named(&one.words, to)),
@@ -292,12 +301,17 @@ mod tests {
         ] {
             let allowed = matches!(to, To::Room | To::One(Some(ANA)));
             assert_eq!(due(&w, to).unwrap().contains("eggs"), allowed);
-            let deeds = announced(&w, to, 5_000);
+            let deeds = announced(&w, to, 5_000, 9_000_000, 0);
             assert_eq!(deeds[0].0, Duration::from_secs(4));
             assert_eq!(deeds[0].1.contains("eggs"), allowed);
             assert!(!deeds[0].1.contains(ANA));
-            assert!(announced(&w, to, 999).is_empty());
-            assert!(announced(&w, to, 1_000 + crate::OWN_KEEPS.as_millis() as u64).is_empty());
+            assert!(announced(&w, to, 999, 9_000_000, 0).is_empty());
+            assert!(announced(&w, to, 5_000, 9_000_000, 5_000_000).is_empty());
+            assert_eq!(announced(&w, to, 5_000, 9_000_000, 4_999_999), deeds);
+            assert!(
+                announced(&w, to, 1_000 + crate::OWN_KEEPS.as_millis() as u64, 0, 0).is_empty()
+            );
+            assert!(announced(&w, to, 1_000 + 8 * 3_600_000, 0, 0).is_empty());
         }
     }
 

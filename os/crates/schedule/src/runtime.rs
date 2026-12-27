@@ -788,6 +788,9 @@ fn serve_bound<C: Clock>(
     let mut diagnostic =
         topics.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
     let topics_clock = config.topics_clock.clone();
+    // One store per publisher. Keep just the scene timestamps of deliveries
+    // still in the bounded history, including across a temporary withdrawal.
+    let mut said_on_scene = std::collections::BTreeMap::new();
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
@@ -887,12 +890,18 @@ fn serve_bound<C: Clock>(
                 let scene = topics_clock.as_ref().map(|clock| clock.now());
                 let at_us = scene.map_or(state.stamp.at_us, |(at, _)| at);
                 let wall = scene.map(|(_, ms)| ms);
-                // Both minds read ages on the scene clock. Leave the owner's
-                // deadline and durable receipt on its own clock.
-                if let Some(ms) = wall.and_then(|ms| i64::try_from(ms).ok()) {
+                // Translate each acknowledgement once. A scene can jump overnight
+                // between heartbeats while the host advances only a second.
+                if ready && let Some(ms) = wall.and_then(|ms| i64::try_from(ms).ok()) {
+                    said_on_scene
+                        .retain(|key, _| state.told.iter().any(|d| (d.id, d.delivery) == *key));
                     for deed in &mut state.told {
-                        let age = report.sample.unix_ms.saturating_sub(deed.said_unix_ms);
-                        deed.said_unix_ms = ms.saturating_sub(age);
+                        deed.said_unix_ms = *said_on_scene
+                            .entry((deed.id, deed.delivery))
+                            .or_insert_with(|| {
+                                let age = report.sample.unix_ms.saturating_sub(deed.said_unix_ms);
+                                ms.saturating_sub(age)
+                            });
                     }
                 }
                 publish(&mut due, at_us, &state, &mut publish_errors);

@@ -5659,6 +5659,24 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         words.contains("15 s ago, you already announced the reminder \"call Jo\""),
         "{words}"
     );
+    let mut snapshot = world(deliveries.clone(), false);
+    for from_world in [false, true] {
+        let forget = 6 * S;
+        if from_world {
+            snapshot["happened"]["forgot_us"] = json!(forget);
+        }
+        let words = crate::stream::timers_told_since(
+            &snapshot,
+            true,
+            18_000,
+            20 * S,
+            if from_world { 0 } else { forget },
+        );
+        assert!(
+            words.contains("eggs") && !words.contains("call Jo"),
+            "{words}"
+        );
+    }
     let (words, _) = told(world(deliveries, false), false).await;
     assert!(words.contains("eggs") && !words.contains("call Jo") && !words.contains("stretch"));
     // The agent works on it for them, and then has something: the same is told, until they had it.

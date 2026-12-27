@@ -137,11 +137,13 @@ impl Mind {
             } else {
                 crate::timers::To::One(now.person.as_deref())
             };
-            all.extend(
-                crate::timers::announced(world, to, wall)
-                    .into_iter()
-                    .filter(|(age, _)| told.forgot_us == 0 || *age < since(told.forgot_us)),
-            );
+            all.extend(crate::timers::announced(
+                world,
+                to,
+                wall,
+                told.now_us,
+                told.forgot_us,
+            ));
         }
         for entry in list.iter().flat_map(|list| &list.entries) {
             let known = |deed: &Deed| entry.r#ref.as_ref() == Some(&deed.ask);

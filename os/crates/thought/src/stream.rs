@@ -334,6 +334,17 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
 /// `private` is a private room, where everybody may hear everything. One that is due is among those to come no
 /// more, and its voice is at it until they have heard it (`signals.due`).
 pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
+    timers_told_since(world, private, wall_ms, pai_mind::clock::now_us(), 0)
+}
+
+/// As above, also respecting a forget heard directly before World catches up.
+pub fn timers_told_since(
+    world: &Value,
+    private: bool,
+    wall_ms: u64,
+    now_us: u64,
+    forgot_us: u64,
+) -> String {
     use pai_mind::timers::{To, announced, due, of, voices};
     let to = match private {
         true => To::Room,
@@ -343,7 +354,7 @@ pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
     if let Some(what) = due(world, to) {
         told.push_str(&format!("{what} is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n"));
     }
-    let deeds = announced(world, to, wall_ms);
+    let deeds = announced(world, to, wall_ms, now_us, forgot_us);
     if !deeds.is_empty() {
         told.push_str("What you have done lately, newest last:\n");
         for (since, what) in deeds {
