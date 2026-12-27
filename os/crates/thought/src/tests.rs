@@ -3549,7 +3549,7 @@ async fn what_its_own_acts_came_to_never_asks_whether_a_skill_fits() {
         did(&ask, "run.not-feeling-well", "did"),
         // What it saw itself, beside an older picture.
         Fresh {
-            looked: vec![(61_000_000, "this is new there: \"a cup\"".into())],
+            looked: vec![(61_000_000, "this is different there now: \"a cup\"".into())],
             ..Fresh::default()
         },
     ] {
@@ -3567,7 +3567,7 @@ async fn what_its_own_acts_came_to_never_asks_whether_a_skill_fits() {
         "your act: sleepy (dropped, not there)",
         "light.warm",
         "look-for-things (a person asked",
-        "this is new there: ",
+        "this is different there now: ",
     ] {
         assert!(asked[1].contains(told), "{told}: {}", asked[1]);
     }

@@ -684,8 +684,9 @@ the day.
 - **The pictures kept for it:** the last one written down of each place, small, of the newest 32 places, in this
   program's memory alone. A closed camera (the slide, a mute) and a forget end them all at once. One with somebody in it stays while nobody is
   there, so what came to an empty desk is new, and goes once they have left and somebody else is there.
-- **What the stream is told of it:** `new:` alone, what came there between the two pictures, once, among what happened since
-  the last moment, at the time its picture was taken and with how long lay between them. It is the lamp's own look: it
+- **What the stream is told of it:** `new:` alone, what is different there, once, among what happened since
+  the last moment, at the time its picture was taken and with how long before it had last looked there, also where that
+  look found nothing new. A step's own older picture is of the same place as its newest too, or there is none. It is the lamp's own look: it
   starts no step, and is no news from the room, so no question is asked anew for it or let go. A thing that came while the lamp looked elsewhere
   is not in the pictures of a step, and a step goes on in its own last words; this look is never given any. The first
   picture of a place after a start, a closed camera or a forget has none before it, so nothing is new in it.
@@ -701,7 +702,8 @@ the day.
 - **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
-  written, 2 the same, 0 failed, 0 with no word of how it stood, the longest 3100 ms`, never their words.
+  written, 2 the same, 0 failed, 1 of a place it kept no picture of,
+  0 with no word of how it stood, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
   up the rest of the day (`SeenDay::look_up`).
 

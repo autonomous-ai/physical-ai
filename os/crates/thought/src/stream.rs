@@ -1082,6 +1082,8 @@ struct Described {
     what: String,
     /// Small: large it was 185 KB more for each step to send.
     url: String,
+    /// How the lamp stood then: beside a picture of another place all that stood there would be new.
+    pose: Option<pai_msgs::head_settle::Pose>,
     who: Who,
 }
 
@@ -1599,8 +1601,8 @@ struct Running {
     seen_at_us: Option<u64>,
     /// That picture as it was sent, to ask where a thing it names is ([`Stream::find`]).
     newest: Option<(u64, String)>,
-    /// The same picture small, and who was in view: what is kept of it once it is described ([`Described`]).
-    small: Option<(u64, String)>,
+    /// The same picture small, how the lamp stood, and who was in view: what is kept of it once it is described ([`Described`]).
+    small: Option<(u64, String, Option<pai_msgs::head_settle::Pose>)>,
     who: Who,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
@@ -2213,6 +2215,7 @@ impl Stream {
         self.said_to.clear();
         self.again.clear();
         self.recent.clear();
+        self.look_failed_us = None;
         self.described = None;
         self.to_say = None;
         self.let_go = 0;
@@ -3168,12 +3171,15 @@ impl Stream {
         }
     }
 
-    /// What goes before a moment's own pictures: the one it described last, if it isn't one of them. Also where something
+    /// What goes before a moment's own pictures: the one it described last, if it is of the same place and isn't one of them. Also where something
     /// moves in them: a hand that puts a thing down is all that the ten tell, and the thing would be in the next one described.
     fn beside_the_newest(&self, shown: usize) -> Option<&Described> {
         let first = self.recent.iter().rev().take(shown).next_back()?;
         let described = self.described.as_ref();
-        described.filter(|described| described.at_us < first.at_us)
+        let now = self.recent.back()?.pose;
+        described.filter(|described| {
+            described.at_us < first.at_us && crate::describe::same_place(described.pose, now)
+        })
     }
 
     /// Lets the described picture go once somebody in it has gone and somebody else is there, or nobody is: a picture of who
@@ -3980,7 +3986,8 @@ impl Stream {
             seeing,
             seen_at_us,
             newest: seen_at_us.zip(urls.pop()),
-            small: seen_at_us.zip(self.recent.back().map(Frame::data_url)),
+            small: (seen_at_us.zip(self.recent.back()))
+                .map(|(at_us, frame)| (at_us, frame.data_url(), frame.pose)),
             who: Who::of(&view.world),
             withheld: self.withheld,
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
@@ -4478,14 +4485,17 @@ impl Stream {
                                 && !step.answers.seeing.trim().is_empty()
                             {
                                 let seeing = step.answers.seeing.trim();
-                                if let Some((at_us, url)) = running.small
-                                    && (self.described.as_ref())
-                                        .is_none_or(|described| described.what != seeing)
+                                if let Some((at_us, url, pose)) = running.small
+                                    && (self.described.as_ref()).is_none_or(|described| {
+                                        described.what != seeing
+                                            || !crate::describe::same_place(described.pose, pose)
+                                    })
                                 {
                                     self.described = Some(Described {
                                         at_us,
                                         what: seeing.to_owned(),
                                         url,
+                                        pose,
                                         who: running.who,
                                     });
                                 }
@@ -5345,7 +5355,7 @@ mod skill_progress {
     /// picture, and a camera that has none.
     #[test]
     fn something_new_a_failed_look_and_no_picture_are_told_apart() {
-        const NEW: &str = "this is new there: \"a box\"";
+        const NEW: &str = "this is different there now: \"a box\"";
         const FAILED: &str = "You tried to look again 1 s ago, and got no picture.\n";
         const NONE: &str = "No picture from your camera comes with this moment.\n";
         const S: u64 = 1_000_000;
@@ -5371,7 +5381,43 @@ mod skill_progress {
         stream.no_picture();
         assert_eq!(told(&stream, 3 * S), [true, false, true]);
         assert!(!stream.news(None, 3 * S), "its own look is no news");
+        stream.look_failed(3 * S);
         stream.forget();
-        assert_eq!(told(&stream, 3 * S), [false, false, true]);
+        assert_eq!(told(&stream, 4 * S), [false, false, true]);
+    }
+
+    /// The step's older picture is of the same place as its newest, or there is none: after a turn of the head all that
+    /// stood there would be new.
+    #[test]
+    fn a_step_compares_pictures_of_one_place_alone() {
+        const S: u64 = 1_000_000;
+        let pose = |base_yaw| {
+            Some(pai_msgs::head_settle::Pose {
+                base_yaw,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.2,
+            })
+        };
+        let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
+        stream.described = Some(Described {
+            at_us: S,
+            what: "a desk".into(),
+            url: "data:,desk".into(),
+            pose: pose(0.0),
+            who: Who::default(),
+        });
+        for (base_yaw, beside) in [(0.0, true), (1.5, false)] {
+            stream.recent.clear();
+            stream.recent.push_back(Frame {
+                at_us: 60 * S,
+                jpeg: b"foo".to_vec(),
+                changed_pct: None,
+                large: None,
+                pose: pose(base_yaw),
+            });
+            assert_eq!(stream.beside_the_newest(1).is_some(), beside);
+        }
     }
 }

@@ -7,6 +7,7 @@
 use crate::record::labelled;
 use crate::stream::{Call, Frame, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
+use pai_msgs::head_settle::Pose;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -49,30 +50,31 @@ pub const SAME_PLACE: f32 = 0.05;
 const MOST_PLACES: usize = 32;
 
 /// Whether two pictures are of the same place. Of a body that doesn't say how it stands, all are.
-fn same_place(one: &Frame, other: &Frame) -> bool {
-    match (one.pose, other.pose) {
+pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
+    match (one, other) {
         (Some(one), Some(other)) => one.moved(&other) <= SAME_PLACE,
         (None, None) => true,
         _ => false,
     }
 }
 
-/// What came between two pictures of one place, in the model's own words, and how long lay between them. The whole description says
+/// What is different in one place, in the model's own words, and how long ago it had last looked there and found nothing else. The whole description says
 /// it among everything that was there before, and the day alone has that.
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
     pub what: String,
     /// When the newer picture was taken.
     pub at_us: u64,
+    /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
     pub within_us: u64,
 }
 
 impl New {
-    /// As the stream is told it, once, as something that happened. How long lay between the two stays true however long
-    /// it is told.
+    /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
+    /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
         format!(
-            "you looked where you had looked {} before, and this is new there: \"{}\"",
+            "you looked where you had looked {} before, and this is different there now: \"{}\"",
             for_how_long(self.within_us),
             quoted(&self.what)
         )
@@ -105,6 +107,8 @@ pub struct Cost {
     pub failed: u32,
     /// Of those asked, pictures of which the body didn't say how the lamp stood: taken as all of one place.
     pub unplaced: u32,
+    /// Of those asked, pictures of a place it kept none of, so nothing was compared.
+    pub new_place: u32,
     /// The longest one that ended, from its ask to its end.
     pub longest_ms: u64,
 }
@@ -155,9 +159,29 @@ struct Running {
     at_ms: u64,
     asked: Instant,
     who: Who,
-    /// The one last written down of the same place, if it was shown that beside it: how long before it that
-    /// was taken, and when on the wall clock.
-    beside: Option<(u64, u64)>,
+    /// The one last written down of the same place, if it was shown that beside it.
+    beside: Option<Beside>,
+}
+
+#[derive(Clone, Copy)]
+struct Beside {
+    /// When that picture was taken, and when on the wall clock.
+    of_us: u64,
+    of_ms: u64,
+    /// How long before the newer picture it last looked there.
+    within_us: u64,
+}
+
+/// A place it has written down.
+struct Place {
+    /// The picture its last description is of. Not the last one looked at: beside that one, a scene that changes slowly
+    /// would never be seen to change.
+    frame: Frame,
+    /// When that was taken on the wall clock.
+    at_ms: u64,
+    who: Who,
+    /// When the last picture of it was taken that showed this or nothing else.
+    looked_us: u64,
 }
 
 /// Describes the newest picture, one at a time.
@@ -168,9 +192,8 @@ pub struct Describer {
     began_us: Option<u64>,
     /// Who is in view now ([`Self::in_view`]).
     who: Who,
-    /// Of each place the picture its last description is of, when that was taken on the wall clock, and who was in view. Not
-    /// the last one looked at: beside that one, a scene that changes slowly would never be seen to change.
-    places: Vec<(Frame, u64, Who)>,
+    /// The places it has written down, the last one written last.
+    places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
 }
@@ -191,7 +214,7 @@ impl Describer {
     /// Who is in view now. A picture of somebody who gave way to somebody else is let go: nobody's goes out beside
     /// another's. While nobody is there they stay: what came meanwhile is new when it looks there.
     pub fn in_view(&mut self, who: Who) {
-        self.places.retain(|(.., was)| !was.gave_way_to(&who));
+        self.places.retain(|place| !place.who.gave_way_to(&who));
         self.who = who;
     }
 
@@ -205,11 +228,16 @@ impl Describer {
             return false;
         }
         let taken = |frame: &Frame| ago(now_us.saturating_sub(frame.at_us));
-        let last = (self.places.iter()).find(|(last, ..)| same_place(last, frame));
-        let beside =
-            last.map(|(last, last_ms, _)| (frame.at_us.saturating_sub(last.at_us), *last_ms));
+        // A picture between two places is of both: the one written last knows the most.
+        let last =
+            (self.places.iter().rev()).find(|place| same_place(place.frame.pose, frame.pose));
+        let beside = last.map(|place| Beside {
+            of_us: place.frame.at_us,
+            of_ms: place.at_ms,
+            within_us: frame.at_us.saturating_sub(place.looked_us),
+        });
         let (prompt, content) = match last {
-            Some((last, ..)) => (
+            Some(Place { frame: last, .. }) => (
                 AGAIN,
                 with_pictures(
                     &format!(
@@ -244,6 +272,7 @@ impl Describer {
         });
         self.cost.asked += 1;
         self.cost.unplaced += u32::from(frame.pose.is_none());
+        self.cost.new_place += u32::from(last.is_none());
         self.began_us = Some(now_us);
         true
     }
@@ -268,8 +297,13 @@ impl Describer {
                     changed: Some(false),
                     ..
                 }),
-                Some((_, of_ms)),
-            ) => Ended::Same { of_ms, at_ms },
+                Some(Beside { of_us, of_ms, .. }),
+            ) => {
+                if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
+                    place.looked_us = frame.at_us;
+                }
+                Ended::Same { of_ms, at_ms }
+            }
             (
                 Ok(Said {
                     seen: Some(text),
@@ -279,25 +313,26 @@ impl Describer {
                 _,
             ) => {
                 let at_us = frame.at_us;
-                self.places.retain(|(last, ..)| !same_place(last, &frame));
-                self.places.push((
-                    Frame {
+                (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
+                self.places.push(Place {
+                    frame: Frame {
                         large: None,
                         ..frame
                     },
                     at_ms,
                     who,
-                ));
+                    looked_us: at_us,
+                });
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
                 }
                 Ended::Written {
                     at_ms,
                     text,
-                    new: new.zip(beside).map(|(what, (within_us, _))| New {
+                    new: new.zip(beside).map(|(what, beside)| New {
                         what,
                         at_us,
-                        within_us,
+                        within_us: beside.within_us,
                     }),
                 }
             }
@@ -329,7 +364,6 @@ impl Describer {
 mod tests {
     use super::*;
     use pai_mind::model::Piece;
-    use pai_msgs::head_settle::Pose;
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use tokio::sync::mpsc;
@@ -421,7 +455,7 @@ mod tests {
         assert_eq!(text, "A notebook, a mug and a red box.");
         assert_eq!(
             new.unwrap().told(),
-            "you looked where you had looked 23 min before, and this is new there: \"a 'red' box, left of the notebook\""
+            "you looked where you had looked 23 min before, and this is different there now: \"a 'red' box, left of the notebook\""
         );
         assert!(describer.show(&frame(24 * 60 * S, 3), 24 * 60 * S, 3));
         assert_eq!(
@@ -430,6 +464,62 @@ mod tests {
         );
         assert!(describer.show(&frame(25 * 60 * S, 4), 25 * 60 * S, 4));
         assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
+    }
+
+    /// Since when it is there: since it last looked, also where that look found nothing new and wrote nothing down.
+    #[tokio::test]
+    async fn what_is_new_came_after_the_last_look_and_not_after_the_last_words() {
+        let (model, mut describer) = describer(&[
+            "seen: A desk.",
+            "changed: no",
+            "changed: no",
+            "changed: yes\nnew: a parcel\nseen: A desk and a parcel.",
+        ]);
+        for (n, at_s) in [0, 10, 23 * 60].into_iter().enumerate() {
+            assert!(describer.show(&frame(at_s * S, n as u8), at_s * S, at_s));
+            ended(&mut describer).await;
+        }
+        let now = 23 * 60 * S + 10 * S;
+        assert!(describer.show(&frame(now, 3), now, 4));
+        let Ended::Written { new: Some(new), .. } = ended(&mut describer).await else {
+            panic!("nothing new");
+        };
+        assert_eq!(new.within_us, 10 * S);
+        // Beside the picture it wrote down all the same.
+        assert!(model.asked.lock().unwrap()[3].contains(&frame(0, 0).data_url()));
+    }
+
+    /// A picture between two places it keeps is of both: it goes beside the one written last, where the parcel is already.
+    #[tokio::test]
+    async fn between_two_places_the_one_written_last_is_beside_it() {
+        let (model, mut describer) =
+            describer(&["seen: A desk.", "seen: A desk and a parcel.", "changed: no"]);
+        // The most a turn may be, for one place, found by the measure itself.
+        let at = |at_us, mark, base_yaw| Frame {
+            pose: Some(Pose {
+                base_yaw,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.2,
+            }),
+            ..frame(at_us, mark)
+        };
+        let still = at(0, 0, 0.0).pose;
+        let most = (1..200)
+            .map(|step| step as f32 * 0.002)
+            .take_while(|yaw| same_place(still, at(0, 0, *yaw).pose))
+            .last()
+            .unwrap();
+        for (n, yaw) in [0.0, 1.6 * most, 0.8 * most].into_iter().enumerate() {
+            let at_us = n as u64 * 10 * S;
+            assert!(describer.show(&at(at_us, n as u8, yaw), at_us, n as u64));
+            ended(&mut describer).await;
+        }
+        let asked = model.asked.lock().unwrap();
+        let shows = |at: usize, mark: u8| asked[at].contains(&frame(0, mark).data_url());
+        assert!(!shows(1, 0), "another place");
+        assert!(shows(2, 1) && !shows(2, 0));
     }
 
     /// It turns to the door and back to the desk: each is shown beside the last picture of its own place, a place it
@@ -456,7 +546,7 @@ mod tests {
         let (low, mut up) = (at(0, 1, 0.0), at(0, 1, 0.0));
         let pose = up.pose.as_mut().unwrap();
         (pose.shoulder, pose.elbow) = (0.8, 0.8);
-        assert!(same_place(&low, &low) && !same_place(&low, &up));
+        assert!(same_place(low.pose, low.pose) && !same_place(low.pose, up.pose));
         assert!(describer.show(&at(0, 1, 0.0), 0, 1));
         assert_eq!(ended(&mut describer).await, written(1, "A desk."));
         assert!(describer.show(&at(10 * S, 2, 1.5), 10 * S, 2));
