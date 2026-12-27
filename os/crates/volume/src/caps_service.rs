@@ -316,7 +316,7 @@ impl Service {
         self.volume_required = wanted.is_some();
         // At start, the level a cap lowered before a restart is handed back to
         // the control, so its release still gives it back (#6479).
-        let mut restored = false;
+        let mut restored = None;
         if self.applied.is_none()
             && let Some(kept) = self
                 .controller
@@ -325,12 +325,12 @@ impl Service {
             && let Some(volume) = sound.as_mut()
         {
             volume.restore_lowered(kept);
-            restored = true;
+            restored = Some(kept);
         }
         // With no restriction at a fresh start, there is no hardware change
         // or confirmation to obtain. Avoid polling the ordinary mixer, unless
         // a cap that ended while the voice was down left a level to give back.
-        if self.applied.is_none() && wanted.is_none() && !restored {
+        if self.applied.is_none() && wanted.is_none() && restored.is_none() {
             self.applied = Some(None);
             return;
         }
@@ -353,10 +353,14 @@ impl Service {
         self.applied = Some(wanted);
         let result = sound.as_mut().map(|volume| {
             let set = volume.set_limit(wanted);
-            match restored && waived {
-                true => set.and_then(|_| volume.back_to_the_night()),
-                false => set,
-            }
+            let Some(kept) = restored.filter(|_| waived || wanted.is_some()) else {
+                return set;
+            };
+            set.and_then(|_| {
+                // The ceiling has just put its own level in the night's place.
+                volume.restore_lowered(kept);
+                volume.back_to_the_night()
+            })
         });
         // Space retries after completion too: a slow failed mixer must not
         // cause back-to-back subprocess batches on the next idle pass.
@@ -986,7 +990,7 @@ mod tests {
     }
 
     #[test]
-    fn a_persons_change_after_a_restart_under_the_cap_stands_at_its_release() {
+    fn a_persons_quieter_night_stands_through_a_restart_and_ends_with_the_cap() {
         let mut bench = Bench::new(false);
         bench.service.tick(&mut bench.sound).unwrap();
         bench.ask(json!({"op":"caps_put","cap":request("one", WALL)}));
@@ -996,11 +1000,13 @@ mod tests {
         assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 20);
         bench.advance(EVERY_US);
         bench.service.tick(&mut bench.sound).unwrap();
-        // A second restart reads what the person's change left kept: nothing.
+        // A second restart: what they left by day is set back first, and then the night is as they had it.
         let mut bench = restarted(bench);
+        (bench.sound.as_mut().unwrap().restore_kept(Kept::Level(80))).unwrap();
         bench.service.tick(&mut bench.sound).unwrap();
-        release(&mut bench);
         assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 20);
+        release(&mut bench);
+        assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 80);
     }
 
     /// A store an older build wrote has no level to give back: the lift
@@ -1060,7 +1066,7 @@ mod tests {
     }
 
     #[test]
-    fn explicit_release_with_unknown_time_preserves_a_newer_person_choice() {
+    fn explicit_release_with_unknown_time_gives_back_the_day() {
         let mut bench = Bench::new(true);
         bench.service.tick(&mut bench.sound).unwrap();
         bench.sound.as_mut().unwrap().to_share(10).unwrap();
@@ -1069,8 +1075,8 @@ mod tests {
         let reply = bench.ask(json!({"op":"caps_remove","source":"bedtime","token":"one"}));
         assert_eq!(reply["accepted"], true);
         assert_eq!(reply["active"], false);
-        assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 10);
-        assert_eq!(bench.mixer.writes.load(Ordering::SeqCst), writes);
+        assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 80);
+        assert_eq!(bench.mixer.writes.load(Ordering::SeqCst), writes + 1);
         assert!(bench.latest().entries.is_empty());
         assert_eq!(
             bench.ask(json!({"op":"caps_put","cap":request("two", WALL + 1)}))["code"],
