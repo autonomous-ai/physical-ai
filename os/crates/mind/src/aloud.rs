@@ -405,8 +405,6 @@ pub(crate) struct ToSleep {
     since: Vec<(String, String, u64)>,
     /// The question whether that leaves the wish as it was.
     still: Option<StillSleep>,
-    /// How often it was asked.
-    asks: u32,
     /// They want it awake, by all that was said since.
     awake: bool,
     /// Somebody waits for the moment to do it ([`Mind::sleep_soon`]).
@@ -422,7 +420,6 @@ impl ToSleep {
             asked_us: clock::now_us(),
             since: Vec::new(),
             still: None,
-            asks: 0,
             awake: false,
             watched: false,
         }
@@ -431,11 +428,23 @@ impl ToSleep {
 
 /// The question whether they still want it asleep, asked beside the answer to what they said since. Let go of, it is closed
 /// at the model too.
-pub(crate) struct StillSleep(tokio::task::JoinHandle<Option<bool>>);
+pub(crate) struct StillSleep {
+    asking: tokio::task::JoinHandle<()>,
+    /// Whether they want it awake. Nothing here once it is over: nobody can tell.
+    awake: Arc<std::sync::OnceLock<bool>>,
+}
+
+impl StillSleep {
+    /// Whether they want it awake, once the question is over: no answer is no.
+    fn over(&self) -> Option<bool> {
+        let over = self.asking.is_finished();
+        over.then(|| self.awake.get().copied().unwrap_or(false))
+    }
+}
 
 impl Drop for StillSleep {
     fn drop(&mut self) {
-        self.0.abort();
+        self.asking.abort();
     }
 }
 
@@ -1167,7 +1176,6 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         (sleep.since).retain(|(id, _, at_us)| *id != line.line && *at_us > forgot_us);
         (sleep.since).push((line.line.clone(), line.words.clone(), line.start_us));
-        sleep.asks += 1;
         let words: Vec<_> = sleep
             .since
             .iter()
@@ -1187,11 +1195,20 @@ impl Mind {
             ..crate::model::Ask::default()
         }
         .of("whether it is still to sleep", 50);
-        Some(StillSleep(tokio::spawn(async move {
+        let awake = Arc::new(std::sync::OnceLock::new());
+        let says = Arc::clone(&awake);
+        let asking = tokio::spawn(async move {
             let answer = crate::let_off::answered(model.as_ref(), ask);
             let answer = tokio::time::timeout(crate::let_off::WITHIN, answer).await;
-            still_sleep(&answer.ok().flatten()?)
-        })))
+            if let Some(sleeps) = answer
+                .ok()
+                .flatten()
+                .and_then(|answer| still_sleep(&answer))
+            {
+                let _ = says.set(!sleeps);
+            }
+        });
+        Some(StillSleep { asking, awake })
     }
 
     /// Sees to the sleep somebody asked for, if any, beside whatever is said meanwhile.
@@ -1216,6 +1233,12 @@ impl Mind {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 
+    /// Whether the lamp listens for a line without its name, as after a hand on its head: they may be about to say something.
+    async fn ear_is_open(&self) -> bool {
+        let world = self.world().await;
+        world.is_some_and(|world| !world["signals"]["open"].is_null())
+    }
+
     /// Whether something of theirs is still open: a line that may be for the lamp, an answer, or what they asked for that
     /// waits for the voice beside the line `but`, as a timer that is due. A mute would end each.
     async fn has_something_open(&self, but: &str) -> bool {
@@ -1224,6 +1247,18 @@ impl Mind {
             || self.speaking_aloud()
             || self.aloud_turn.try_lock().is_err()
             || self.asked_beside(but).await
+            || self.ear_is_open().await
+    }
+
+    /// The sleep somebody asked for, taken off to be done, once no question about it is open. That stays on the wish until it is
+    /// over, so that it is open for whoever looks; and what came of it and the taking are one step.
+    fn sleep_to_do(&self) -> Option<ToSleep> {
+        let mut to_sleep = self.to_sleep.lock().ok()?;
+        let sleep = to_sleep.as_mut()?;
+        if let Some(asked) = &sleep.still {
+            sleep.awake = asked.over()?;
+        }
+        to_sleep.take()
     }
 
     /// Puts the lamp to sleep, as somebody asked, once nothing of theirs is open. That was all they asked: whether its good
@@ -1241,24 +1276,9 @@ impl Mind {
                 tokio::time::sleep(LOOK_EVERY).await;
                 continue;
             }
-            let asked = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
-                let sleep = sleep.as_mut()?;
-                Some((sleep.still.take()?, sleep.asks))
-            });
-            if let Some((mut still, said)) = asked {
-                let awake = (&mut still.0).await.ok().flatten() == Some(false);
-                // What was said meanwhile asks anew, with this.
-                if let Ok(mut sleep) = self.to_sleep.lock()
-                    && let Some(sleep) = sleep.as_mut().filter(|sleep| sleep.asks == said)
-                {
-                    sleep.awake = awake;
-                }
-                continue;
-            }
-            let sleep = (self.to_sleep.lock().ok())
-                .and_then(|mut sleep| sleep.take_if(|sleep| sleep.still.is_none()));
-            if let Some(sleep) = sleep {
-                break sleep;
+            match self.sleep_to_do() {
+                Some(sleep) => break sleep,
+                None => tokio::time::sleep(LOOK_EVERY).await,
             }
         };
         let slept = if sleep.awake {
