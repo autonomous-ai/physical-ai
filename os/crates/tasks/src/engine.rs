@@ -3290,10 +3290,7 @@ impl<P: Persistence> Engine<P> {
                     .find(|p| p.id == id && p.status == WorkStatus::Started)
                     .ok_or_else(|| err("unknown", "No such skill request in progress."))?;
                 let (status, details) = match result {
-                    Ok(name) => (
-                        WorkStatus::Done,
-                        format!("The personal skill {name} is now on."),
-                    ),
+                    Ok(details) => (WorkStatus::Done, details),
                     Err(why) => (
                         WorkStatus::Failed,
                         format!("The skill was not installed. {why}"),
@@ -6072,9 +6069,12 @@ mod tests {
     #[test]
     fn page_results_stay_until_the_person_hears_them() {
         let (mut engine, _) = opened();
-        for (n, result) in [Ok("movie".to_owned()), Err("skill name in use".to_owned())]
-            .into_iter()
-            .enumerate()
+        for (n, result) in [
+            Ok("The personal skill movie is now on every day at 22:00.".to_owned()),
+            Err("skill name in use".to_owned()),
+        ]
+        .into_iter()
+        .enumerate()
         {
             use crate::skill_make::pages::Update;
             let (saved, stored) = std::sync::mpsc::channel();
@@ -6103,7 +6103,7 @@ mod tests {
                 .note
                 .as_ref()
                 .unwrap()
-                .contains("movie is now on")
+                .contains("movie is now on every day at 22:00")
         );
         assert!(
             progress.tasks[1]
