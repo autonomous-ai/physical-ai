@@ -10370,6 +10370,7 @@ async fn unconfirmed_work_is_visible_without_a_second_start() {
     let tasks = tasks::ActTasks::new(bus, Arc::new(crate::outcomes::Kept::default()));
     let mut script = handing("my private list").to_vec();
     script.extend(handing("my private list"));
+    script.insert(3, Turn::says(&["yes"]));
     let model = Scripted::new(script);
     let mut world = standing();
     world["self"]["tasks"] = json!([]);
@@ -10973,7 +10974,7 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
             asks: Mutex::default(),
             show_pending: true,
         });
-        let talk = Scripted::new(vec![
+        let mut turns = vec![
             Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
             Turn::says(&["I've queued it."]),
             if calls_stop {
@@ -10984,7 +10985,12 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
                 Turn::says(&["It's on the table."])
             },
             Turn::says(&["Okay."]),
-        ]);
+        ];
+        if !calls_stop && who == 1 {
+            // Whether it is the mail that is on its way already.
+            turns.insert(3, Turn::says(&["yes"]));
+        }
+        let talk = Scripted::new(turns);
         let mind = Mind::with_tasks(
             talk.clone(),
             Arc::new(KnownOffer),
@@ -11219,9 +11225,11 @@ async fn which_work_to_stop_is_kept_with_the_queued_job_among_it() {
     for since in ["queued", "started", "done"] {
         let (way, go) = OnItsWay::with(json!([poem()]));
         let (sent, mut questions) = mpsc::unbounded_channel();
-        let start = json!({"task": "Compare the books", "beside": true});
+        let start = json!({"task": "Compare the books"});
         let talk = Scripted::new(vec![
             Turn::says(&[]).calling(START_TASK, start),
+            // Not the poem that is going.
+            Turn::says(&["no"]),
             Turn::says(&["I've queued it."]),
             Turn::says(&[]).calling(STOP_TASK, json!({})),
             Turn::says(&["The poem or the books?"]),
