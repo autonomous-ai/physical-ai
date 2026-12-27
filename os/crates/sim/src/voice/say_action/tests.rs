@@ -754,6 +754,22 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
     let after = talk(2, "Hello.", Some("whole"));
     mind.goal("say-2", &after, wait).unwrap().unwrap();
     assert_eq!(end(), shut("say-2", Went::Dropped, "pai-gate"));
+    // An act's words and its sound wait for no turn, and begin as little (Results on #13006).
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    for (id, what) in [
+        ("act-1", json!({"text": "Prr."})),
+        ("act-2", json!({"sound": "hm"})),
+    ] {
+        let mut body = json!({"act": true, "exact": true, "cause": "d-2", "claim": minds_claim("skill", 20_000_000)});
+        body.as_object_mut()
+            .unwrap()
+            .extend(what.as_object().unwrap().clone());
+        mind.goal(id, &body, wait).unwrap().unwrap();
+        assert_eq!(end(), shut(id, Went::Dropped, "pai-gate"));
+    }
+    assert!(lines.recv(Duration::from_millis(100)).unwrap().is_none());
 
     says(pai_msgs::MaySay::All, false);
     thread::sleep(Duration::from_millis(200));

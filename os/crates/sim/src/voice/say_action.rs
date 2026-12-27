@@ -338,6 +338,10 @@ fn speak(
     cancelled: &Arc<AtomicBool>,
     voices: &Voices,
 ) -> Ended {
+    // Over before it is looked at: an act's own waits for no turn, where that is seen of the others.
+    if cancelled.load(Ordering::SeqCst) {
+        return not_begun("cancelled", None);
+    }
     if body["act"] == true {
         return speak_for_an_act(body, ask, cancelled, voices);
     }
