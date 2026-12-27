@@ -98,7 +98,12 @@ class Step:
         return [at for at, b in self.on("voice/line") if b.get("by") == "lamp" and bool(b.get("answers")) == answers]
 
     def stops(self):
-        return [at for at, b in self.on("act/request") if (b.get("action") or {}).get("kind") == "stop"]
+        """One "Stop." is told twice, from its sound and then from its word; the second has nothing left to end."""
+        out = []
+        for at, b in self.on("act/request"):
+            if (b.get("action") or {}).get("kind") == "stop" and not (out and at - out[-1] < 3000):
+                out.append(at)
+        return out
 
     def quiet_after(self, at):
         rest = [when for when, b in self.on("voice/state") if b.get("state") == "resting" and when >= at]

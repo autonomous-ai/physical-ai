@@ -40,7 +40,8 @@ def good():
     rows += [said(s(3, 22_000)), said(s(3, 45_000)), said(s(17, 61_000))]
     for i in range(3):
         rows += [(s(4, 6000 * i), "controls/touch", {"source": "head", "gesture": "tap"}), act(s(4, 6000 * i + 50), "hm")]
-        rows += stop(s(5, 20_000 * i)) + [event(s(11, 20_000 * i), "facing"), event(s(12, 20_000 * i + 700), "facing")]
+        # Told from its sound, and once more from its word.
+        rows += stop(s(5, 20_000 * i)) + stop(s(5, 20_000 * i + 700)) + [event(s(11, 20_000 * i), "facing"), event(s(12, 20_000 * i + 700), "facing")]
         rows += [(s(31, 9000 * i), "act/request", {"action": {"kind": "stop"}}),
                  (s(31, 9000 * i + 400), "act/progress", {"kind": "move", "status": "stopped"})]
     rows += [(s(4, 30_000 + 6000 * i), "controls/touch", {"source": "head", "gesture": "stroke"}) for i in range(2)]

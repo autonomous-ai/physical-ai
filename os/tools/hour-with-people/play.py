@@ -8,6 +8,7 @@ only, so they are a lamp of their own. The models are scripted: what is judged i
 model would say. EYE names what this can't show."""
 
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -21,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hour  # noqa: E402
 
-SAM = "p-24d4b96f58da6d4a"
+SAM = "p-" + hashlib.sha256(b"sam").hexdigest()[:16]  # memory's id for that name
 LEAD = 12  # seconds of an empty room before the first step
 STORY = "Once there was a small lamp on a wide desk, and every evening it watched the street go blue. " * 8
 SIX = ["Hey Lamp, set a timer for five minutes for the tea.", "No, make it twelve. It's the thick kind.",
@@ -268,11 +269,13 @@ def people(args, lamp, plan):
         lamp.start(["--full", "--called-looks"], clock)
         time.sleep(1 if lamp.cut else args.settle)
         events = scene(half, half[0]["at_s"])
-        if half[0]["n"] >= 26:
-            events = [(LEAD - 11, "arrive"), (LEAD - 10, "sit"), *events]
+        if half[0]["n"] > 1:  # somebody has been there since step 1, and it knows them since step 7
+            there = [(1, "arrive"), (2, "sit")] + ([(1, f"known {SAM}")] if half[0]["n"] > 7 else [])
+            events = sorted(there + ([(3, "another arrives")] if 17 < half[0]["n"] < 21 else []), key=lambda row: row[0]) + events
         if any(what.startswith("slide") for _, what in events):
             events.insert(0, (0.0, "slide open"))
-        end = half[-1]["at_s"] - half[0]["at_s"] + LEAD + args.last
+        after = [step["at_s"] for step in hour.steps() if step["n"] == half[-1]["n"] + 1] or [half[-1]["at_s"] + 20]
+        end = after[0] - half[0]["at_s"] + LEAD
         path = os.path.join(lamp.folder, f"hour{lamp.cut}.scene")
         with open(path, "w") as out:
             out.write("".join(f"{at:.2f} {what}\n" for at, what in events if at < end) + f"{end:.2f} end\n")
@@ -376,7 +379,6 @@ def main():
     parser.add_argument("--to", type=int, default=34)
     parser.add_argument("--hands", action="store_true")
     parser.add_argument("--settle", type=float, default=10)
-    parser.add_argument("--last", type=float, default=100, help="how long the last step is, in seconds")
     args = parser.parse_args()
     signal.signal(signal.SIGINT, signal.default_int_handler)  # started with nohup, it and all it starts would be deaf to it
     lamp = Lamp(os.path.abspath(args.folder), os.path.abspath(args.bin))
