@@ -707,6 +707,10 @@ pub enum AtPause {
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
 /// `at_first`: the question while the model hasn't said yet that they are in the middle of it. `waited`: how long it had
 /// been each time it said so. `taken` is called as its service has the question.
+///
+/// Told its own "middle", the model keeps to it: five of 13 calls that stood for over four seconds had the very words at the
+/// pause that it called whole 3 to 13 answers later (Pipeline's lamp, 27 Dec). So the second time the first question is put
+/// once more beside it, of the words by themselves: no line before them, and nothing it said of them. Called whole there, they are.
 pub async fn finished(
     model: &dyn Model,
     at_first: &str,
@@ -720,14 +724,43 @@ pub async fn finished(
     let question = if first { at_first } else { AT_A_LONGER_PAUSE };
     let ask =
         Ask::line(question.trim_end(), &told, Vec::new()).of("whether they have finished", A_WORD);
-    let word = first_word_of(model.ask_telling(ask, taken)).await?;
-    match word.to_ascii_lowercase().as_str() {
-        "done" => Ok(AtPause::Finished),
-        "middle" if first => Ok(AtPause::Middle),
-        "another" if first => Ok(AtPause::OthersFollow),
-        "wait" if !first => Ok(AtPause::Middle),
-        "ask" if !first => Ok(AtPause::SaySomething),
-        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    let told_so = model.ask_telling(ask, taken);
+    let told_so = async {
+        let word = first_word_of(told_so).await?;
+        match word.to_ascii_lowercase().as_str() {
+            "done" => Ok(AtPause::Finished),
+            "middle" if first => Ok(AtPause::Middle),
+            "another" if first => Ok(AtPause::OthersFollow),
+            "wait" if !first => Ok(AtPause::Middle),
+            "ask" if !first => Ok(AtPause::SaySomething),
+            _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+        }
+    };
+    if waited.len() != 1 {
+        return told_so.await;
+    }
+    let words = format!("Just now, somebody said: {}", quoted(&heard.words));
+    let ask = Ask::line(at_first.trim_end(), &words, Vec::new())
+        .of("whether the words are whole by themselves", A_WORD);
+    let alone = first_word_of(model.ask(ask));
+    let whole = async { (alone.await).is_ok_and(|word| word.eq_ignore_ascii_case("done")) };
+    tokio::pin!(told_so, whole);
+    let said = tokio::select! {
+        biased;
+        done = &mut whole => {
+            return if done { Ok(AtPause::Finished) } else { told_so.await };
+        }
+        said = &mut told_so => said,
+    };
+    match said {
+        Ok(AtPause::Middle | AtPause::SaySomething) => {
+            if whole.await {
+                Ok(AtPause::Finished)
+            } else {
+                said
+            }
+        }
+        said => said,
     }
 }
 
@@ -1680,6 +1713,37 @@ mod tests {
             assert_eq!(asked.system, question.trim_end());
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
+        }
+    }
+
+    /// The second time the words are asked about by themselves too: whole there, the line is over. Any other answer to that, or
+    /// none, leaves it as the other one says; and it is asked once, not at each look after it.
+    #[tokio::test]
+    async fn the_second_time_the_words_are_asked_about_by_themselves() {
+        let ms = Duration::from_millis;
+        for (waited, usual, alone, answer) in [
+            (&[ms(400)][..], "wait", Some("done"), AtPause::Finished),
+            (&[ms(400)][..], "ask", Some("done"), AtPause::Finished),
+            (&[ms(400)][..], "wait", Some("middle"), AtPause::Middle),
+            (&[ms(400)][..], "wait", Some(""), AtPause::Middle),
+            (&[ms(400), ms(900)][..], "wait", None, AtPause::Middle),
+        ] {
+            let turns = [Some(usual), alone].into_iter().flatten();
+            let model = Scripted::new(turns.map(|word| Turn::says(&[word])).collect());
+            let quiet = Quiet {
+                word: ms(1_100),
+                sound: None,
+            };
+            let taken: Taken = Arc::new(|_: &str| {});
+            let said = finished(&*model, AT_A_PAUSE_YOURS, &logo(), waited, quiet, taken).await;
+            assert_eq!(said, Ok(answer), "{usual} {alone:?}");
+            let asked = model.asked();
+            assert_eq!(asked.len(), 1 + usize::from(alone.is_some()));
+            if alone.is_some() {
+                assert_eq!(asked[1].system, AT_A_PAUSE_YOURS.trim_end());
+                let words = format!("Just now, somebody said: {}", quoted(&logo().words));
+                assert_eq!(asked[1].words, words);
+            }
         }
     }
 
