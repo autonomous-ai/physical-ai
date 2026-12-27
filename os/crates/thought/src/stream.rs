@@ -618,6 +618,9 @@ pub struct Fresh {
     /// Each ask that is over (`act/progress`), and whether somebody heard some of it or it isn't to be said again
     /// ([`pai_mind::looked::is_over`]). [`Did::went`] is for the model: a talk they spoke into is a sentence there.
     pub ended: Vec<(String, bool)>,
+    /// Typed drops and requests that never left this process. A failed
+    /// or interrupted act did start and cannot be retried as a drop.
+    pub not_started: Vec<String>,
     /// The lamp's acts and what came of each (`act/progress`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
@@ -1547,14 +1550,27 @@ impl SkillStarts {
         }
     }
 
-    fn take_step(&self, step: &mut ThoughtStep) {
+    fn release(&self, ask: &str) {
+        self.0
+            .lock()
+            .expect("skill starts")
+            .retain(|_, id| id != ask);
+    }
+
+    fn take_step(&self, step: &mut ThoughtStep, mut duplicate: impl FnMut(&str)) {
         let mut n = 0;
         step.actions.retain(|action| {
             let skill = match action.kind {
                 ActionKind::Skill => Some(action.what.as_str()),
                 _ => skill_of(action),
             };
-            let keep = skill.is_none_or(|name| self.claim(name, format!("{}-{n}", step.id)));
+            let keep = skill.is_none_or(|name| {
+                let first = self.claim(name, format!("{}-{n}", step.id));
+                if !first {
+                    duplicate(name);
+                }
+                first
+            });
             n += usize::from(keep);
             keep
         });
@@ -3688,6 +3704,7 @@ impl Stream {
             asked_us: asking.asked_us,
         };
         if !asking.starts.claim(&fit.skill.name, fit.ask()) {
+            self.duplicate_skill(now_us, &fit.skill.name);
             return None;
         }
         let step = fit
@@ -3855,6 +3872,30 @@ impl Stream {
         });
     }
 
+    fn duplicate_skill(&mut self, now_us: u64, skill: &str) {
+        self.keep_act(
+            now_us,
+            Did {
+                at_us: now_us,
+                ask: String::new(),
+                what: format!("skill {skill}"),
+                went: "dropped, already asked for on this occasion, your ask".into(),
+            },
+        );
+    }
+
+    /// A late answer can still refer to the previous occasion. Release
+    /// only that request, never a newer start of the same skill.
+    fn never_started(&self, ask: &str) {
+        self.skill_moment.starts.release(ask);
+        if let Some(step) = &self.running {
+            step.starts.release(ask);
+        }
+        if let Some(pick) = &self.fitting {
+            pick.starts.release(ask);
+        }
+    }
+
     /// One look: takes what arrived, and starts, cuts or ends a step. Call it often (every
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
@@ -3869,6 +3910,19 @@ impl Stream {
             && light.whose == pai_msgs::LightOwner::Person
         {
             self.persons_light = Some(light.clone());
+        }
+        for ask in &fresh.not_started {
+            self.never_started(ask);
+        }
+        if let Some(works) = &view.works {
+            for work in &works.tasks {
+                if work.status == pai_msgs::WorkStatus::Failed
+                    && (work.why.is_some() || work.untold == Some(pai_msgs::TaskWork::NEVER_BEGAN))
+                    && let Some(ask) = &work.ask
+                {
+                    self.never_started(ask);
+                }
+            }
         }
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
@@ -4319,7 +4373,9 @@ impl Stream {
                                 actions: record.actions,
                             };
                             if step.check().is_ok() {
-                                running.starts.take_step(&mut step);
+                                running.starts.take_step(&mut step, |name| {
+                                    self.duplicate_skill(now_us, name)
+                                });
                             }
                             self.last_whole_us = Some(now_us);
                             let notice = |at_us: u64, what: &str| pai_msgs::MindNotice {
@@ -5104,7 +5160,9 @@ mod skill_progress {
         }))
         .unwrap();
         step.check().unwrap();
-        starts.take_step(&mut step);
+        let mut left = Vec::new();
+        starts.take_step(&mut step, |name| left.push(name.to_owned()));
+        assert_eq!(left, ["posture", "sip-of-water"]);
         step.check().unwrap();
         let acts = act_requests(&step, 6);
         let named: Vec<_> = acts

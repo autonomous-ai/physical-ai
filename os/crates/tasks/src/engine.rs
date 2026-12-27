@@ -467,6 +467,9 @@ struct Stop {
 /// Who asked for a task and when ([`TasksProgress`]), kept from its start.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Asked {
+    /// One counterpart per start. Another wish by that same mind is new work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    counterpart: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     occasion: Option<Box<crate::handover::Occasion>>,
     line_us: u64,
@@ -490,15 +493,18 @@ struct Asked {
 }
 
 impl Asked {
-    fn same_line_as(&self, task: &Task) -> bool {
+    fn counterpart_of(&self, task: &Task) -> bool {
+        use pai_msgs::ActFrom::{Talk, Thought};
         let Some(other) = task.asked.as_ref() else {
             return false;
         };
-        let spoken = |a: &Self| a.occasion.as_ref().is_some_and(|o| o.spoken());
+        let speaker = |a: &Self| a.occasion.as_ref()?.speaker();
         self.cause.is_some()
             && self.cause == other.cause
-            && spoken(self)
-            && spoken(other)
+            && matches!(
+                (speaker(self), speaker(other)),
+                (Some(Talk), Some(Thought)) | (Some(Thought), Some(Talk))
+            )
             && self
                 .person
                 .as_ref()
@@ -541,6 +547,7 @@ fn asked_by(
         ));
     }
     Ok(Asked {
+        counterpart: None,
         occasion: None,
         line_us: line_us.unwrap_or(now_us),
         owed: true,
@@ -2958,16 +2965,43 @@ impl<P: Persistence> Engine<P> {
                 {
                     return Err(err("bad_skill", "A skill is named by its name."));
                 }
-                // Each mind numbers its own calls. A named skill on one spoken
-                // line belongs to the first task, even after it finished. A
-                // later delivery has the schedule's own identity instead.
-                if let Some(task) = self.state.tasks.iter().find(|task| {
-                    task.created.boot_id == now.boot_id
-                        && task.skill == *skill
-                        && skill.is_some()
-                        && asked.same_line_as(task)
-                }) {
-                    return self.reply(json!({"id":task.id,"already_started":true}));
+                // A mind can ask for two letters in a single line. Only the
+                // other mind can describe this same start under another id.
+                if skill.is_some() && asked.occasion.as_ref().and_then(|o| o.speaker()).is_some() {
+                    let pairs = |t: &&Task| {
+                        t.created.boot_id == now.boot_id
+                            && t.skill == *skill
+                            && asked.counterpart_of(t)
+                    };
+                    let mut same = self.state.tasks.iter().filter(pairs);
+                    if let Some(task) = same.clone().find(|t| {
+                        t.asked.as_ref().and_then(|a| a.counterpart.as_ref())
+                            == Some(&guard.request_id)
+                    }) {
+                        return self.reply(json!({"id":task.id,"already_started":true}));
+                    }
+                    if let Some(task) = same.find(|t| {
+                        t.asked.as_ref().is_some_and(|a| a.counterpart.is_none())
+                            && !matches!(
+                                t.dispatch.state,
+                                DispatchState::NotSent | DispatchState::Invalidated
+                            )
+                            && !t
+                                .observations
+                                .last()
+                                .is_some_and(|o| never_began_kept(&o.data))
+                    }) {
+                        let id = task.id;
+                        let original = next
+                            .tasks
+                            .iter_mut()
+                            .find(|t| t.id == id)
+                            .and_then(|t| t.asked.as_mut())
+                            .ok_or_else(storage)?;
+                        original.counterpart = Some(guard.request_id.clone());
+                        self.save(next)?;
+                        return self.reply(json!({"id":id,"already_started":true}));
+                    }
                 }
                 let (target, engine) = match skill {
                     Some(_) => (crate::runtime::PAI_TARGET.to_owned(), None),
@@ -6680,7 +6714,30 @@ mod tests {
         assert_ne!(first, later);
         assert_eq!(later, ask("f", Talk, "l-1", name, words, true));
         assert_ne!(later, ask("g", Talk, "l-1", name, words, true));
-        assert_eq!(engine.state.tasks.len(), 5);
+        // "Mail Ana that I'm late, and mail Ben that he can start."
+        let ana = ask("h", Talk, "l-3", "mail", "Tell Ana I'm late", false);
+        let ben = ask("i", Talk, "l-3", "mail", "Tell Ben he can start", false);
+        assert_ne!(ana, ben);
+        assert_eq!(ana, ask("j", Thought, "l-3", "mail", "Let Ana know", false));
+        assert_eq!(
+            ben,
+            ask("i", Talk, "l-3", "mail", "Tell Ben he can start", false)
+        );
+        let rain = ask("k", Thought, "l-4", "poem", "About rain", false);
+        let sea = ask("m", Thought, "l-4", "poem", "About the sea", false);
+        assert_ne!(rain, sea);
+        // The first ask from the other mind must not swallow two more
+        // wishes from the talk, and replaying either id starts nothing.
+        assert_eq!(rain, ask("n", Talk, "l-4", "poem", "A rainy poem", false));
+        assert_eq!(
+            sea,
+            ask("o", Talk, "l-4", "poem", "A poem of the sea", false)
+        );
+        assert_eq!(
+            sea,
+            ask("o", Talk, "l-4", "poem", "A poem of the sea", false)
+        );
+        assert_eq!(engine.state.tasks.len(), 9);
         assert_eq!(engine.state.tasks[0].prepare_request_id, "a");
         assert_eq!(engine.state.tasks[1].prepare_request_id, "c");
     }
