@@ -1,0 +1,22 @@
+ROW | whispers | of 10: sounds so 7, loud enough 9, whole 9
+   whispers 0: way | 1.35 s, 9 letters/s, tone 0.02, 421 Hz, -25 dB, clicks 0, end -66 dB | plain 1.15 s, 10 letters/s, tone 0.40, 250 Hz, -24 dB, clicks 0, end -68 dB
+   whispers 1: way | 2.05 s, 8 letters/s, tone 0.07, 471 Hz, -24 dB, clicks 0, end -67 dB | plain 1.95 s, 8 letters/s, tone 0.36, 242 Hz, -24 dB, clicks 0, end -69 dB
+   whispers 2: ok | 1.40 s, 10 letters/s, tone 0.02, 421 Hz, -27 dB, clicks 0, end -64 dB | plain 1.35 s, 10 letters/s, tone 0.57, 258 Hz, -19 dB, clicks 0, end -72 dB
+   whispers 3: ok | 1.95 s, 10 letters/s, tone 0.06, 471 Hz, -21 dB, clicks 0, end -70 dB | plain 1.90 s, 11 letters/s, tone 0.47, 242 Hz, -18 dB, clicks 0, end -72 dB
+   whispers 4: loud whole | 2.20 s, 10 letters/s, tone 0.13, 471 Hz, -27 dB, clicks 1, end -64 dB | plain 1.95 s, 12 letters/s, tone 0.63, 333 Hz, -12 dB, clicks 0, end -78 dB
+   whispers 5: ok | 1.95 s, 9 letters/s, tone 0.03, 471 Hz, -26 dB, clicks 0, end -65 dB | plain 1.70 s, 11 letters/s, tone 0.63, 267 Hz, -17 dB, clicks 0, end -73 dB
+   whispers 6: ok | 1.50 s, 11 letters/s, tone 0.10, 471 Hz, -24 dB, clicks 0, end -53 dB | plain 1.20 s, 13 letters/s, tone 0.79, 276 Hz, -14 dB, clicks 0, end -76 dB
+   whispers 7: ok | 1.75 s, 14 letters/s, tone 0.18, 471 Hz, -26 dB, clicks 0, end -65 dB | plain 2.00 s, 12 letters/s, tone 0.59, 267 Hz, -23 dB, clicks 0, end -68 dB
+   whispers 8: ok | 1.60 s, 14 letters/s, tone 0.12, 471 Hz, -24 dB, clicks 0, end -67 dB | plain 1.45 s, 15 letters/s, tone 0.64, 296 Hz, -20 dB, clicks 0, end -69 dB
+   whispers 9: way | 1.40 s, 10 letters/s, tone 0.21, 471 Hz, -22 dB, clicks 0, end -69 dB | plain 1.25 s, 11 letters/s, tone 0.59, 250 Hz, -25 dB, clicks 0, end -66 dB
+ROW | sleepy   | of 10: sounds so 9, loud enough 6, whole 10
+   sleepy 0: loud | 1.25 s, 7 letters/s, tone 0.60, 211 Hz, -24 dB, clicks 0, end -66 dB | plain 0.75 s, 12 letters/s, tone 0.88, 296 Hz, -17 dB, clicks 0, end -73 dB
+   sleepy 1: ok | 2.05 s, 6 letters/s, tone 0.65, 250 Hz, -20 dB, clicks 0, end -70 dB | plain 1.65 s, 8 letters/s, tone 0.70, 276 Hz, -24 dB, clicks 0, end -44 dB
+   sleepy 2: ok | 2.05 s, 8 letters/s, tone 0.56, 250 Hz, -24 dB, clicks 0, end -67 dB | plain 1.75 s, 9 letters/s, tone 0.78, 250 Hz, -21 dB, clicks 0, end -54 dB
+   sleepy 3: ok | 1.80 s, 10 letters/s, tone 0.74, 296 Hz, -22 dB, clicks 0, end -69 dB | plain 1.50 s, 12 letters/s, tone 0.95, 333 Hz, -22 dB, clicks 0, end -65 dB
+   sleepy 4: ok | 2.20 s, 9 letters/s, tone 0.35, 242 Hz, -24 dB, clicks 0, end -66 dB | plain 1.65 s, 12 letters/s, tone 0.61, 276 Hz, -20 dB, clicks 0, end -57 dB
+   sleepy 5: way | 1.70 s, 7 letters/s, tone 0.43, 308 Hz, -24 dB, clicks 0, end -58 dB | plain 0.90 s, 13 letters/s, tone 0.50, 286 Hz, -20 dB, clicks 0, end -62 dB
+   sleepy 6: ok | 2.30 s, 7 letters/s, tone 0.48, 229 Hz, -26 dB, clicks 0, end -64 dB | plain 1.55 s, 10 letters/s, tone 0.61, 250 Hz, -21 dB, clicks 0, end -69 dB
+   sleepy 7: loud | 2.10 s, 4 letters/s, tone 0.38, 235 Hz, -23 dB, clicks 0, end -67 dB | plain 1.35 s, 7 letters/s, tone 0.64, 276 Hz, -14 dB, clicks 0, end -76 dB
+   sleepy 8: loud | 1.65 s, 7 letters/s, tone 0.38, 242 Hz, -27 dB, clicks 0, end -56 dB | plain 0.90 s, 12 letters/s, tone 0.72, 296 Hz, -19 dB, clicks 0, end -72 dB
+   sleepy 9: loud | 1.70 s, 11 letters/s, tone 0.74, 250 Hz, -22 dB, clicks 0, end -70 dB | plain 1.05 s, 18 letters/s, tone 0.76, 276 Hz, -12 dB, clicks 0, end -76 dB
