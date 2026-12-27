@@ -749,6 +749,8 @@ def beside(draw):
         turns.append({"when": question, "first_ms": 700, "say": answer})
         cases.append({"question": question, "answer": answer, "sound_s": long, "after_s": after})
         now += after + long + 14
+    # And whatever else it is asked: a question refused sends the lamp to its next model, for the later ones too (contract 0.422).
+    turns.append({"again": True, "first_ms": 200, "say": "no"})
     return events + [(now, "end")], turns, cases
 
 
@@ -1098,7 +1100,9 @@ def skills(draw):
     events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    # Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
+    over = {"first": "You are given what was said last in a room", "again": True, "first_ms": 200, "say": "no"}
+    return events, turns + [over, {"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
@@ -1211,7 +1215,57 @@ def room(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [{"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}]
 
 
-KINDS = {"room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# One program gone, by the number; the first has them all. What the virtual lamp stands in for itself (the voice, the hearing, the eyes, the
+# ears, the controls, the jobs) isn't a program of its own there, so it can't be gone.
+ONE_GONE = ("", "pai-memory", "pai-mind", "pai-thought", "pai-world", "pai-schedule", "pai-attention", "pai-gate", "pai-act", "pai-light", "pai-posture",
+            "pai-expression", "pai-body", "pai-skills", "pai-control")
+
+
+# From number 101 on the mind alone is gone, and is there again after so many seconds: before the timer is due, while it is told, and after.
+BACK_AFTER = (40, 48, 51, 52, 53, 54, 55, 57, 65)
+
+
+def one_gone(number):
+    """A healthy lamp loses one program for the rest of the scene, and somebody goes on living with it: a question, its light, a look, a timer that was set
+    before, a noise it wonders about, and one question more. From number 201 on they send it to sleep first, and the mind goes then: the timer rings."""
+    sleeps = number > 200
+    back_s = BACK_AFTER[(number - 101) % len(BACK_AFTER)] if 100 < number <= 200 else 0
+    gone = "pai-mind" if back_s or sleeps else ONE_GONE[(number - 1) % len(ONE_GONE)]
+    gone_s = 40 if sleeps else 30
+    events = [(4, "arrive"), (7, "sit"), (8, "camera open"), (12, "say Hey Lamp, who are you?"), (20, "say Hey Lamp, set a timer of sixty seconds for the tea."),
+              (42, "say Hey Lamp, what is the capital of Peru?"), (52, "say Hey Lamp, make your light blue."), (64, "say Hey Lamp, what do you see?"),
+              (100, "knock"), (125, "say Hey Lamp, are you there?"), (140, "end")]
+    if sleeps:
+        events = [e for e in events if e[0] <= 20] + [(29, "say Hey Lamp, go to sleep."), (125, "end")]
+    if gone:
+        events.append((gone_s, f"restart {gone} {back_s or 250}"))
+    asked = lambda words, says, **more: {"role": "user", "when": words, "first_ms": 400, "say": says, **more}
+    turns = [{"when": 'What is due: a timer: "tea"', "holds": ["Your tea timer is done"], "again": True, "first_ms": 200, "say": "yes"},
+             {"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
+             {"first": CANT_WAIT, "again": True, "first_ms": 200, "say": "no"}, {"first": GOES_ON, "again": True, "first_ms": 200, "say": "no"},
+             {"when": DUE_ALONE, "again": True, "first_ms": 400, "say": "Your tea timer is done."},
+             {"when": "wonder what that noise was", "again": True, "first_ms": 400, "say": "What was that noise?"},
+             # Only of a look that brought its picture ("taken": when): a light that was refused ends in a tool's word too (Rooms 16, 27 Dec 2026).
+             {"role": "tool", "when": '"taken"', "again": True, "first_ms": 1500, "say": "A red cup, right there."},
+             asked("go to sleep", "Good night.", calls=[{"name": "go_to_sleep", "arguments": {}}]),
+             asked("who are you", "I'm your lamp."),
+             asked("a timer of sixty seconds", "Okay, the tea.", calls=[{"name": "set_timer", "arguments": {"text": "tea", "seconds": 60}}]),
+             asked("the capital of Peru", "Lima."), asked("make your light blue", "My light, as you like it.", calls=[{"name": "light", "arguments": {"to": "blue"}}]),
+             {"role": "user", "when": "what do you see", "first_ms": 400, "calls": [{"name": "see", "arguments": {"say": "Let me look."}}]},
+             asked("are you there", "Yes, I'm here."), {"again": True, "first_ms": 300, "say": "Okay."}]
+    calm = ("seeing: somebody at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
+            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions:")
+    need = lambda name, words, said, at_s: {"need": name, "words": words, "said": said, "at_s": at_s, "gone": gone, "back_s": back_s, "gone_after_s": gone_s - 20, "asleep": sleeps}
+    cases = [need("before", "who are you", "i'm your lamp", 12), need("question", "the capital of peru", "lima", 42), need("light", "make your light blue", "my light", 52),
+             need("sight", "what do you see", "a red cup", 64), need("timer", "a timer of sixty seconds", "timer is done", 80), need("remark", "", "what was that noise", 100),
+             need("after", "are you there", "yes, i'm here", 125)]
+    if sleeps:
+        cases = [case for case in cases if case["need"] in ("before", "timer")]
+    return events, turns, cases, None, [{"when": ": sudden_sound", "first_ms": 300, "every_ms": 5, "say": calm + "\n- talk: wonder what that noise was"},
+                                        {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
+
+
+KINDS = {"one-gone": one_gone, "room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1219,7 +1273,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind == "timers-whole" else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = int(seed) if kind in ("timers-whole", "one-gone") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]
