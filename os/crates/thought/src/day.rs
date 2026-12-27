@@ -153,9 +153,14 @@ pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -
         let (by, text) = (&one.by, &one.text);
         format!("What {by} asked of you{at}, and it holds: {text}")
     };
-    // What waits for something is asked about by itself ([`crate::once`]).
-    let held = |one: &&One| one.when.is_none() && !over(one, now_unix_ms);
-    each.iter().filter(held).map(told).collect()
+    held(each, now_unix_ms).map(told).collect()
+}
+
+/// Those of them that hold now, in the order [`holds`] tells them. What waits for something is asked about by itself
+/// ([`crate::once`]).
+pub(crate) fn held(each: &[One], now_unix_ms: Option<u64>) -> impl Iterator<Item = &One> {
+    each.iter()
+        .filter(move |one| one.when.is_none() && !over(one, now_unix_ms))
 }
 
 /// What follows the last of them in a step's moment. It had noted "ask him, when he puts the pen down",
@@ -163,7 +168,7 @@ pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -
 pub const GO_BY_IT: &str = "See whether what you are about to say or do, and what you noted, is \
 something they asked for since, or goes by this.";
 
-pub(crate) fn over(one: &One, now_unix_ms: Option<u64>) -> bool {
+fn over(one: &One, now_unix_ms: Option<u64>) -> bool {
     matches!((one.until_unix_ms, now_unix_ms), (Some(until), Some(now)) if until <= now)
 }
 
