@@ -225,19 +225,15 @@ impl TalkPiece {
     }
 }
 
-/// Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`,
-/// served by `pai-mind`).
+/// What the lamp's stream of thought wants said (`mind/moment`, contract 0.33),
+/// asked by `pai-act` in its turn, served by `pai-mind`: the mind words it, as
+/// it words every line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindMomentRequest {
-    /// The impulses let through to the mind, by id.
-    pub impulses: Vec<String>,
+    pub talk: MindTalk,
     pub opening: Opening,
     /// How long the mind has, in milliseconds.
     pub deadline_ms: u32,
-    /// What the stream wants said (contract 0.33): the mind words it, as
-    /// it words every line. With one, `impulses` may be empty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub talk: Option<MindTalk>,
 }
 
 /// A step's `talk` (contract 0.33): what to say, never the words, from
@@ -336,30 +332,12 @@ impl MindMomentRequest {
     pub const SERVICE: &str = "mind/moment";
     pub const STEM: &str = "pai_msgs/MindMoment";
     pub const TOPIC: &str = "mind/moment/request";
-    /// The most impulses in one moment, as `skills/impulses` holds.
-    pub const MOST: usize = crate::Impulses::MOST;
-
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        if let Some(talk) = &self.talk {
-            talk.check()?;
-            if self.impulses.contains(&talk.id) {
-                return invalid(format!("talk {} is an impulse too", talk.id));
-            }
-        }
-        let fewest = usize::from(self.talk.is_none());
-        if self.impulses.len() < fewest || self.impulses.len() > Self::MOST {
-            return invalid(format!("impulses: {fewest} to {}", Self::MOST));
-        }
-        for (at, id) in self.impulses.iter().enumerate() {
-            check_id("impulse", id)?;
-            if self.impulses[..at].contains(id) {
-                return invalid(format!("impulse {id} twice"));
-            }
-        }
+        self.talk.check()?;
         if self.deadline_ms == 0 {
             return invalid("deadline_ms is 0".into());
         }
@@ -391,24 +369,16 @@ impl MindMomentReply {
         service_declaration(Self::TYPE)
     }
 
-    /// Its own sense: at most as many as a moment asks, no id twice, and
-    /// nothing said of nothing taken.
+    /// Its own sense: at most the one talk, and nothing said of nothing taken.
     pub fn check(&self) -> Result<(), Invalid> {
-        if self.taken.len() > MindMomentRequest::MOST {
-            return invalid(format!(
-                "taken {}: at most {}",
-                self.taken.len(),
-                MindMomentRequest::MOST
-            ));
+        if self.taken.len() > 1 {
+            return invalid(format!("taken {}: at most 1", self.taken.len()));
         }
-        for (at, id) in self.taken.iter().enumerate() {
+        for id in &self.taken {
             check_id("taken", id)?;
-            if self.taken[..at].contains(id) {
-                return invalid(format!("taken {id} twice"));
-            }
         }
         if self.said && self.taken.is_empty() {
-            return invalid("said something of no impulse".into());
+            return invalid("said something of no talk".into());
         }
         if let Some(why) = &self.why
             && (self.said || !is_code(why))
@@ -424,12 +394,7 @@ impl MindMomentReply {
     /// An answer to `asked`: it takes only what was asked.
     pub fn check_answers(&self, asked: &MindMomentRequest) -> Result<(), Invalid> {
         self.check()?;
-        let talk = asked.talk.as_ref().map(|talk| talk.id.as_str());
-        match self
-            .taken
-            .iter()
-            .find(|id| !asked.impulses.contains(id) && talk != Some(id.as_str()))
-        {
+        match self.taken.iter().find(|id| **id != asked.talk.id) {
             Some(id) => invalid(format!("took {id}, which was not asked")),
             None => Ok(()),
         }

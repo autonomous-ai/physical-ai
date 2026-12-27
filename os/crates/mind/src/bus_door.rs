@@ -39,50 +39,10 @@ pub(crate) fn as_seen(bus: &Bus, line: pai_msgs::HearingLine) -> pai_msgs::Heari
 }
 /// The count `pai-skills` last said (`skills/changed`, contract 0.115), with its run.
 type SkillsMark = Option<(String, u64)>;
-/// Each skill's brief as `pai-skills` answered it, kept until the skills change. With no count
-/// heard nothing would say so, and none is kept.
-#[derive(Default)]
-struct Briefs {
-    at: SkillsMark,
-    kept: std::collections::HashMap<String, Option<String>>,
-}
-
-impl Briefs {
-    /// `skill`'s brief as kept, with the skills now at `mark`.
-    fn kept(&mut self, mark: &SkillsMark, skill: &str) -> Option<Option<String>> {
-        if mark.is_none() || self.at != *mark {
-            self.kept.clear();
-            self.at.clone_from(mark);
-        }
-        self.kept.get(skill).cloned()
-    }
-
-    /// `skill`'s `brief`, asked when the skills were at `mark`.
-    fn keep(&mut self, mark: &SkillsMark, skill: &str, brief: &Option<String>) {
-        if mark.is_some() && self.at == *mark {
-            self.kept.insert(skill.to_owned(), brief.clone());
-        }
-    }
-}
-
-/// `pai-skills`, the one server whose briefs are taken.
+/// `pai-skills`, the one server whose list is taken.
 pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
-/// How long `pai-skills` has to give a brief: off the answer's path only by being kept.
+/// How long `pai-skills` has to list its skills: off the answer's path only by being kept.
 pub const BRIEF_LIMIT: Duration = Duration::from_millis(300);
-/// The most bytes of a brief (contract 0.7).
-pub const BRIEF_MOST: usize = 300;
-
-/// A brief as `skills/brief` answered it: one line of at most [`BRIEF_MOST`] bytes, else none.
-pub fn brief_of(reply: &Value) -> Option<String> {
-    reply["brief"]
-        .as_str()
-        .map(str::trim)
-        .filter(|brief| {
-            !brief.is_empty() && brief.len() <= BRIEF_MOST && !brief.contains(['\n', '\r'])
-        })
-        .map(str::to_owned)
-}
-
 /// How long memory has to answer a recall, inside [`crate::RECALL_WITHIN`].
 pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
 /// How long it has when the model itself thinks back, which it says as a person would: only a memory
@@ -95,9 +55,9 @@ pub const RECALL_BYTES: u64 = 32 * 1024;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
-    /// The topics read (the world view, the impulses), on the mind's clock.
+    /// The topics read (the world view), on the mind's clock.
     bus: Bus,
-    /// Memory's ask and the skills' brief, on the host's clock, as their servers judge a request's
+    /// Memory's ask and the skills' list, on the host's clock, as their servers judge a request's
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
@@ -121,9 +81,8 @@ pub struct BusSenses {
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
     calls: AtomicU64,
-    /// `skills/brief`'s client, and each skill's brief as it answered, kept until
-    /// `skills/changed` says another count.
-    briefs: Mutex<(Option<Client>, Briefs)>,
+    /// `skills/brief`'s client.
+    skills: Mutex<Option<Client>>,
     /// The skills the agent does by their page and those a person can turn off, and the mark they were listed at.
     listed: Mutex<(SkillsMark, Listed)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
@@ -194,7 +153,9 @@ fn keep_skills_mark(bus: &Bus) -> Arc<Mutex<SkillsMark>> {
             })
     });
     if let Err(error) = reading {
-        eprintln!("pai-mind: skills/changed is not read, and each brief is asked anew: {error}");
+        eprintln!(
+            "pai-mind: skills/changed is not read, and the skills are listed anew each time: {error}"
+        );
     }
     mark
 }
@@ -836,7 +797,7 @@ impl BusSenses {
             found: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
-            briefs: Mutex::new((None, Briefs::default())),
+            skills: Mutex::default(),
             listed: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
@@ -854,14 +815,14 @@ impl BusSenses {
         if mark.is_some() && kept.0 == mark {
             return kept.1.clone();
         }
-        let Ok(mut held) = self.briefs.lock() else {
+        let Ok(mut client) = self.skills.lock() else {
             return Listed::default();
         };
-        if held.0.is_none() {
-            held.0 = self.brief_client().ok();
+        if client.is_none() {
+            *client = self.brief_client().ok();
         }
         let ask = json!({"skill": "", "all": true});
-        let asked = (held.0.as_mut()).and_then(|client| {
+        let asked = client.as_mut().and_then(|client| {
             client
                 .call(&crate::new_id("listed"), &ask, BRIEF_LIMIT)
                 .ok()
@@ -1592,23 +1553,6 @@ impl Senses for BusSenses {
         })
     }
 
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        // The skills' kept set, in date.
-        let now = crate::clock::now_us();
-        self.bus
-            .latest(pai_msgs::Impulses::TOPIC)
-            .ok()
-            .flatten()
-            .into_iter()
-            .filter(|message| !message.expired)
-            .filter_map(|message| message.parse::<pai_msgs::Impulses>().ok())
-            // Held to the contract's checks: an unchecked fact's free text never reaches the model.
-            .filter(|set| set.check().is_ok())
-            .flat_map(|set| set.impulses)
-            .filter(|impulse| impulse.until_us > now)
-            .collect()
-    }
-
     fn doing(&self) -> Option<(String, f32)> {
         let message = self.bus.latest(pai_msgs::WorldDoing::TOPIC).ok()??;
         if message.expired {
@@ -1751,34 +1695,6 @@ impl Senses for BusSenses {
             },
         )
         .unwrap_or_else(|| status::none(why::AWAY))
-    }
-
-    fn brief(&self, skill: &str) -> Option<String> {
-        let Ok(mut held) = self.briefs.lock() else {
-            return None;
-        };
-        let (client, briefs) = &mut *held;
-        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
-        if let Some(brief) = briefs.kept(&mark, skill) {
-            return brief;
-        }
-        if client.is_none() {
-            *client = self.brief_client().ok();
-        }
-        let asked = client.as_mut()?.call(
-            &crate::new_id("brief"),
-            &json!({"skill": skill}),
-            BRIEF_LIMIT,
-        );
-        match asked {
-            Ok(reply) => {
-                let brief = brief_of(&reply);
-                briefs.keep(&mark, skill, &brief);
-                brief
-            }
-            // Not served, or late: none this time, and asked again next moment.
-            Err(_) => None,
-        }
     }
 
     /// Asked anew only once the skills have changed, so a line waits for it once.
@@ -2087,31 +2003,5 @@ mod tests {
             found(&reply, None, Recalling::ThinkingBack),
             Found::default()
         );
-    }
-
-    /// Contract 0.115: a brief is kept while the skills stay at the count it was asked at, and
-    /// never while no count is heard.
-    #[test]
-    fn a_brief_is_kept_until_the_skills_change() {
-        let at = |n| Some(("a".to_owned(), n));
-        let warm = Some("a warm hello".to_owned());
-        let mut briefs = Briefs::default();
-        assert_eq!(briefs.kept(&None, "hello"), None);
-        briefs.keep(&None, "hello", &warm);
-        assert_eq!(
-            briefs.kept(&None, "hello"),
-            None,
-            "nothing would say it changed"
-        );
-        assert_eq!(briefs.kept(&at(1), "hello"), None);
-        briefs.keep(&at(1), "hello", &warm);
-        briefs.keep(&at(1), "dance", &None);
-        assert_eq!(briefs.kept(&at(1), "hello"), Some(warm.clone()));
-        assert_eq!(briefs.kept(&at(1), "dance"), Some(None), "it has none");
-        assert_eq!(briefs.kept(&at(2), "hello"), None);
-        assert_eq!(briefs.kept(&at(2), "dance"), None);
-        // pai-skills started again: its count began again.
-        briefs.keep(&at(2), "hello", &warm);
-        assert_eq!(briefs.kept(&Some(("b".to_owned(), 2)), "hello"), None);
     }
 }

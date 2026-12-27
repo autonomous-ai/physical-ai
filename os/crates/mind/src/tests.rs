@@ -47,14 +47,6 @@ impl Senses for Learned {
         };
         vec![note.to_owned()]
     }
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        vec![impulse(
-            "hello",
-            "welcome-back",
-            pai_msgs::ImpulseKind::Moment,
-            true,
-        )]
-    }
 }
 
 fn learned_desk(people: Vec<Value>) -> (Arc<Mind>, Arc<Scripted>) {
@@ -126,7 +118,6 @@ async fn learned_lists_for_a_remark_and_a_reply_have_different_addressees() {
     let (mind, model) = learned_desk(vec![
         json!({"track":"a", "person":ANA, "face":{"n":1,"ids":["a"]}}),
     ]);
-    mind.moment(moment_ask(&["hello"], 2_000), |_| {}).await;
     let mut talk: pai_msgs::MindTalk =
         serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
     let by = || std::time::Instant::now() + Duration::from_secs(3);
@@ -136,8 +127,8 @@ async fn learned_lists_for_a_remark_and_a_reply_have_different_addressees() {
     mind.talk_by(mind.talk_of(&talk), by(), |_| {}).await;
     hear(&mind, line("no-face", "Hi")).await;
     let asks = model.asked();
-    assert_eq!(asks.len(), 4);
-    for (ask, person) in asks.iter().zip([Some(ANA), Some(ANA), None, None]) {
+    assert_eq!(asks.len(), 3);
+    for (ask, person) in asks.iter().zip([Some(ANA), None, None]) {
         check_learned(&ask.system, person);
     }
 }
@@ -1601,34 +1592,22 @@ async fn only_a_call_that_can_list_reminders_is_told_to_list_them_first() {
         fn recall(&self, line: &str, words: &str) -> Vec<String> {
             self.0.recall(line, words)
         }
-        fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-            self.0.impulses()
-        }
         fn time(&self) -> Option<String> {
             Some(self.1.clone())
         }
     }
     let model = Scripted::new(vec![Turn::says(&["Welcome back."])]);
-    let desk = Desk(
-        vec![impulse(
-            "welcome-1",
-            "welcome-back",
-            pai_msgs::ImpulseKind::Moment,
-            true,
-        )],
-        None,
-    );
     let stage = Arc::new(Stage {
         settings: acts::settings(),
         ..Stage::default()
     });
     let mind = Mind::new(
         model.clone(),
-        Arc::new(TimedDesk(desk, told)),
+        Arc::new(TimedDesk(Desk(None), told)),
         Arc::new(Kept::default()),
         stage,
     );
-    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    own(&mind, "welcome-1", 2_000, |_| {}).await;
     let moment = &model.asked()[0];
     assert!(moment.tools.is_empty());
     assert!(
@@ -6035,8 +6014,8 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
     assert!(told_of(&model).iter().all(|told| told["why"] != "held"));
 }
 
-/// A desk with impulses standing, and what the person is doing.
-struct Desk(Vec<pai_msgs::Impulse>, Option<(String, f32)>);
+/// A desk, and what the person at it is doing.
+struct Desk(Option<(String, f32)>);
 
 impl Senses for Desk {
     fn world(&self) -> Option<Value> {
@@ -6045,55 +6024,45 @@ impl Senses for Desk {
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         Vec::new()
     }
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+    fn doing(&self) -> Option<(String, f32)> {
         self.0.clone()
     }
-    fn doing(&self) -> Option<(String, f32)> {
-        self.1.clone()
-    }
-    fn brief(&self, skill: &str) -> Option<String> {
-        (skill == "welcome-back").then(|| "a warm hello back, and nothing more".to_owned())
-    }
 }
 
-fn impulse(id: &str, skill: &str, kind: pai_msgs::ImpulseKind, words: bool) -> pai_msgs::Impulse {
-    pai_msgs::Impulse {
-        id: id.into(),
-        skill: skill.into(),
-        kind,
-        words,
-        plain: false,
-        person: None,
-        since_us: 1,
-        until_us: 2,
-        facts: [("away_min".to_owned(), pai_msgs::Fact::Number(45.0))].into(),
-    }
+/// The stream's `talk` by its id, a line of the lamp's own, its asker's deadline `within_ms` from now.
+async fn own(
+    mind: &Mind,
+    id: &str,
+    within_ms: u64,
+    answer: impl FnOnce(moment::Taken) + Send,
+) -> Decision {
+    let by = std::time::Instant::now() + Duration::from_millis(within_ms);
+    own_by(mind, id, by, answer).await
 }
 
-fn moment_ask(ids: &[&str], deadline_ms: u32) -> pai_msgs::MindMomentRequest {
-    serde_json::from_value(json!({
-        "impulses": ids, "opening": "arrived", "deadline_ms": deadline_ms,
-    }))
-    .unwrap()
+async fn own_by(
+    mind: &Mind,
+    id: &str,
+    by: std::time::Instant,
+    answer: impl FnOnce(moment::Taken) + Send,
+) -> Decision {
+    let talk = serde_json::from_value(json!({"id": id, "what": "welcome them back"})).unwrap();
+    mind.talk_by(mind.talk_of(&talk), by, answer).await
 }
 
 fn welcome_desk(
     turns: Vec<Turn>,
     stage: Stage,
 ) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>, Arc<Stage>) {
-    use pai_msgs::ImpulseKind::{Moment, Owed};
     let model = Scripted::new(turns);
     let kept = Arc::new(Kept::default());
     let stage = Arc::new(stage);
-    let desk = Desk(
-        vec![
-            impulse("welcome-1", "welcome-back", Moment, true),
-            impulse("reminder-1", "reminders", Owed, true),
-            impulse("glance-1", "glance", Moment, false),
-        ],
-        None,
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Desk(None)),
+        kept.clone(),
+        stage.clone(),
     );
-    let mind = Mind::new(model.clone(), Arc::new(desk), kept.clone(), stage.clone());
     (mind, model, kept, stage)
 }
 
@@ -6106,12 +6075,11 @@ async fn a_line_begun_after_all_the_words_were_said_does_not_make_them_cut() {
     let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
     mind.recording(record);
     let speaker = mind.clone();
-    let decision = mind
-        .moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
-            assert!(taken.said);
-            speaker.newest.fetch_add(1, Ordering::SeqCst);
-        })
-        .await;
+    let decision = own(&mind, "welcome-1", 2_000, move |taken| {
+        assert!(taken.said);
+        speaker.newest.fetch_add(1, Ordering::SeqCst);
+    })
+    .await;
     assert!(decision.said);
     assert_eq!(stage.said.lock().unwrap().len(), 1);
     let ended = rows.try_iter().find(|row| row.what == "ended").unwrap();
@@ -6128,98 +6096,11 @@ async fn a_remark_of_one_sentence_ends_whole() {
     );
     let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
     mind.recording(record);
-    let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let decision = own(&mind, "welcome-1", 2_000, |_| {}).await;
     assert!(decision.said);
     assert_eq!(stage.said.lock().unwrap().len(), 1);
     let ended = rows.try_iter().find(|row| row.what == "ended").unwrap();
     assert_eq!(ended.facts["ended"], "whole");
-}
-
-/// The choice's moment: the hello is worded in one call, said through the voice, and taken as soon
-/// as the voice has its words. An owed impulse (its words stay with its
-/// skill) and one without words are never taken.
-#[tokio::test]
-async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_words() {
-    let (mind, model, kept, stage) = welcome_desk(
-        vec![Turn::says(&[
-            "Welcome back, you were gone a while. ",
-            "Good to see you.",
-        ])],
-        Stage::default(),
-    );
-    let (tx, rx) = std::sync::mpsc::channel();
-    let decision = mind
-        .moment(
-            moment_ask(&["welcome-1", "reminder-1", "glance-1", "gone-1"], 2_000),
-            move |taken| {
-                tx.send(taken).unwrap();
-            },
-        )
-        .await;
-    let taken = rx.recv().unwrap();
-    let came = taken;
-    assert_eq!(
-        (came.taken, came.said),
-        (vec!["welcome-1".to_owned()], true)
-    );
-    let said = stage.said.lock().unwrap().clone();
-    assert_eq!(
-        said,
-        [(
-            format!("{}-s1", decision.id),
-            "Welcome back, you were gone a while. Good to see you.".to_owned()
-        )],
-        "whole, in one ask"
-    );
-    // An ask caused by the decision, so the voice's outcome for it names the decision.
-    assert_eq!(
-        *stage.said_causes.lock().unwrap(),
-        std::slice::from_ref(&decision.id)
-    );
-    let asked = model.asked();
-    assert_eq!(asked.len(), 1, "one model call");
-    assert!(asked[0].words.contains("welcome-back") && asked[0].words.contains("away_min"));
-    assert!(
-        !asked[0].words.contains("reminders"),
-        "an owed impulse isn't worded by the mind"
-    );
-    assert!(asked[0].tools.is_empty());
-    assert!(asked[0].system.starts_with(CHARACTER));
-    assert_eq!(
-        kept.all(),
-        [Decision {
-            id: decision.id.clone(),
-            cause: "moment".into(),
-            cause_id: "welcome-1".into(),
-            also: vec![],
-            acts: vec![],
-            models: vec![],
-            said: true,
-            says: vec![format!("{}-s1", decision.id)],
-            quiet: None,
-            withheld: None,
-            over: None,
-        }]
-    );
-    bus_door::contract(&decision).unwrap().check().unwrap();
-}
-
-#[tokio::test]
-async fn a_moment_with_nothing_the_mind_words_takes_nothing_at_once() {
-    let (mind, model, kept, stage) = welcome_desk(vec![], Stage::default());
-    let (tx, rx) = std::sync::mpsc::channel();
-    mind.moment(
-        moment_ask(&["reminder-1", "glance-1"], 2_000),
-        move |taken| tx.send(taken).unwrap(),
-    )
-    .await;
-    let came = rx.recv().unwrap();
-    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
-    assert!(model.asked().is_empty() && stage.said.lock().unwrap().is_empty());
-    assert_eq!(
-        kept.all()[0].quiet.as_deref(),
-        Some(moment::quiet::NOTHING_TAKEN)
-    );
 }
 
 /// Past the deadline nothing is said: the choice runs the skill itself, and the lamp never says one
@@ -6231,7 +6112,7 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
         Stage::default(),
     );
     let (tx, rx) = std::sync::mpsc::channel();
-    mind.moment(moment_ask(&["welcome-1"], 500), move |taken| {
+    own(&mind, "welcome-1", 500, move |taken| {
         tx.send(taken).unwrap()
     })
     .await;
@@ -6246,7 +6127,7 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
     };
     let (mind, _, kept, _) = welcome_desk(vec![Turn::says(&["Welcome back. ", "Hi."])], refusing);
     let (tx, rx) = std::sync::mpsc::channel();
-    mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+    own(&mind, "welcome-1", 2_000, move |taken| {
         tx.send(taken).unwrap()
     })
     .await;
@@ -6260,7 +6141,7 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
     };
     let (mind, _, kept, slow) = welcome_desk(vec![Turn::says(&["Welcome back. "])], slow);
     let (tx, rx) = std::sync::mpsc::channel();
-    mind.moment(moment_ask(&["welcome-1"], 600), move |taken| {
+    own(&mind, "welcome-1", 600, move |taken| {
         tx.send(taken).unwrap()
     })
     .await;
@@ -6305,7 +6186,7 @@ fn the_moment_takes_pai_act_and_its_own_user_only_where_no_unit_names_one() {
 /// `mind/moment` on the bus, as the choice asks it: the answer comes once the first words are taken.
 #[cfg(not(target_os = "linux"))]
 #[test]
-fn the_choice_asks_the_moment_on_the_bus() {
+fn a_talk_is_asked_on_the_bus() {
     use std::sync::atomic::AtomicBool;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -6347,7 +6228,8 @@ fn the_choice_asks_the_moment_on_the_bus() {
     let mut client =
         pai_bus::service::Client::new_private(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
             .unwrap();
-    let ask = json!({"impulses": ["welcome-1"], "opening": "arrived", "deadline_ms": 2_000});
+    let ask = json!({"talk": {"id": "welcome-1", "what": "welcome them back"},
+        "opening": "settled", "deadline_ms": 2_000});
     let started = std::time::Instant::now();
     let reply = loop {
         match client.call("m-1", &ask, Duration::from_secs(3)) {
@@ -6383,7 +6265,7 @@ fn the_choice_asks_the_moment_on_the_bus() {
 /// every hello and reminder of a scene went plain (tests-9674, 21 Dec).
 #[cfg(not(target_os = "linux"))]
 #[test]
-fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
+fn on_a_mac_the_door_pai_mind_binds_takes_a_talk() {
     use std::sync::atomic::AtomicBool;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -6411,7 +6293,8 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
     let mut client =
         pai_bus::service::Client::new_private(&bus, "mind/moment", "pai_msgs/MindMoment", "choice")
             .unwrap();
-    let ask = json!({"impulses": ["welcome-1"], "opening": "arrived", "deadline_ms": 2_000});
+    let ask = json!({"talk": {"id": "welcome-1", "what": "welcome them back"},
+        "opening": "settled", "deadline_ms": 2_000});
     let started = std::time::Instant::now();
     let reply = loop {
         match client.call("m-1", &ask, Duration::from_secs(3)) {
@@ -6470,14 +6353,14 @@ async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
 /// runs the skill only on this answer, so no second speaker can start (Core Loop's P1 on
 /// #11915). Scholes' P1 on #11867 stopped them, when the choice still went on its own clock.
 #[tokio::test]
-async fn words_the_voice_takes_by_the_choices_deadline_are_taken() {
+async fn words_the_voice_takes_by_the_deadline_are_taken() {
     let late = Stage {
         voice_takes: Duration::from_millis(500),
         ..Stage::default()
     };
     let (mind, _, kept, late) = welcome_desk(vec![Turn::says(&["Welcome back. "])], late);
     let (tx, rx) = std::sync::mpsc::channel();
-    mind.moment(moment_ask(&["welcome-1"], 600), move |taken| {
+    own(&mind, "welcome-1", 600, move |taken| {
         tx.send(taken).unwrap()
     })
     .await;
@@ -6492,7 +6375,7 @@ async fn words_the_voice_takes_by_the_choices_deadline_are_taken() {
 
 /// Words a voice took past the choice's deadline itself are stopped, and nothing is taken.
 #[tokio::test]
-async fn words_the_voice_takes_past_the_choices_deadline_are_stopped_and_nothing_is_taken() {
+async fn words_the_voice_takes_past_the_deadline_are_stopped_and_nothing_is_taken() {
     let late = Stage {
         voice_takes: Duration::from_millis(700),
         voice_late: true,
@@ -6500,11 +6383,10 @@ async fn words_the_voice_takes_past_the_choices_deadline_are_stopped_and_nothing
     };
     let (mind, _, kept, late) = welcome_desk(vec![Turn::says(&["Welcome back. "])], late);
     let (tx, rx) = std::sync::mpsc::channel();
-    let decision = mind
-        .moment(moment_ask(&["welcome-1"], 600), move |taken| {
-            tx.send(taken).unwrap()
-        })
-        .await;
+    let decision = own(&mind, "welcome-1", 600, move |taken| {
+        tx.send(taken).unwrap()
+    })
+    .await;
     let came = rx.recv().unwrap();
     assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert_eq!(
@@ -6517,7 +6399,7 @@ async fn words_the_voice_takes_past_the_choices_deadline_are_stopped_and_nothing
 /// The deadline is the choice's, from its ask's stamp: a moment read late has only what is left
 /// of it, never a window of its own (Core Loop's P1 on #11915).
 #[tokio::test]
-async fn a_moment_read_late_has_only_what_is_left_of_the_choices_deadline() {
+async fn a_moment_read_late_has_only_what_is_left_of_its_deadline() {
     // 2 s asked, and 1.9 s of it gone before the mind read it: the voice's 200 ms is past it.
     let stage = Stage {
         voice_takes: Duration::from_millis(200),
@@ -6526,10 +6408,7 @@ async fn a_moment_read_late_has_only_what_is_left_of_the_choices_deadline() {
     let (mind, _, kept, stage) = welcome_desk(vec![Turn::says(&["Welcome back. "])], stage);
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(100);
-    mind.moment_by(moment_ask(&["welcome-1"], 2_000), by, move |taken| {
-        tx.send(taken).unwrap()
-    })
-    .await;
+    own_by(&mind, "welcome-1", by, move |taken| tx.send(taken).unwrap()).await;
     let came = rx.recv().unwrap();
     assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert!(stage.said.lock().unwrap().is_empty());
@@ -6537,7 +6416,7 @@ async fn a_moment_read_late_has_only_what_is_left_of_the_choices_deadline() {
     // Read past it: nothing begun at all.
     let (tx, rx) = std::sync::mpsc::channel();
     let gone = std::time::Instant::now();
-    mind.moment_by(moment_ask(&["welcome-1"], 2_000), gone, move |taken| {
+    own_by(&mind, "welcome-1", gone, move |taken| {
         tx.send(taken).unwrap()
     })
     .await;
@@ -6556,7 +6435,7 @@ async fn no_clause_of_the_first_piece_is_lost() {
         ])],
         Stage::default(),
     );
-    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    own(&mind, "welcome-1", 2_000, |_| {}).await;
     let said: Vec<String> = stage
         .said
         .lock()
@@ -6583,7 +6462,7 @@ async fn a_rest_not_written_soon_follows_the_first_words() {
         ],
         Stage::default(),
     );
-    let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let decision = own(&mind, "welcome-1", 2_000, |_| {}).await;
     assert!(decision.said);
     assert_eq!(
         *stage.said.lock().unwrap(),
@@ -6614,7 +6493,7 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
     let moment = tokio::spawn({
         let mind = mind.clone();
         async move {
-            mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            own(&mind, "welcome-1", 2_000, move |taken| {
                 tx.send(taken).unwrap()
             })
             .await
@@ -6638,13 +6517,7 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
 /// prompt.
 #[tokio::test]
 async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
-    use pai_msgs::ImpulseKind::Moment;
-    let desk = |doing: Option<(&str, f32)>| {
-        Desk(
-            vec![impulse("welcome-1", "welcome-back", Moment, true)],
-            doing.map(|(kind, sure)| (kind.to_owned(), sure)),
-        )
-    };
+    let desk = |doing: Option<(&str, f32)>| Desk(doing.map(|(kind, sure)| (kind.to_owned(), sure)));
     for (doing, taken) in [
         (Some(("on_a_call", 0.8)), false),
         (Some(("on_a_call", 0.3)), true),
@@ -6661,7 +6534,7 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
             stage.clone(),
         );
         let (tx, rx) = std::sync::mpsc::channel();
-        mind.moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+        own(&mind, "welcome-1", 2_000, move |taken| {
             tx.send(taken).unwrap()
         })
         .await;
@@ -6687,48 +6560,6 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
     }
 }
 
-/// Each taken impulse is worded by its skill's own brief (`skills/brief`, contract 0.7), and a
-/// skill with none by the mind's one plain line; the moment's ask never lets advice or remarks on
-/// health, body or looks through.
-#[tokio::test]
-async fn a_moment_words_each_impulse_by_its_skills_brief() {
-    use pai_msgs::ImpulseKind::{Moment, Own};
-    let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
-    let desk = Desk(
-        vec![
-            impulse("welcome-1", "welcome-back", Moment, true),
-            impulse("seen-1", "seen-drink", Own, true),
-        ],
-        None,
-    );
-    let mind = Mind::new(
-        model.clone(),
-        Arc::new(desk),
-        Arc::new(Kept::default()),
-        Arc::new(Stage::default()),
-    );
-    mind.moment(moment_ask(&["welcome-1", "seen-1"], 2_000), |_| {})
-        .await;
-    let words = &model.asked()[0].words;
-    assert!(
-        words.contains(
-            "welcome-back (a moment that fits); how to word it: a warm hello back, and nothing more"
-        ),
-        "{words}"
-    );
-    assert!(
-        words.contains(&format!(
-            "seen-drink (something you want yourself); how to word it: {}",
-            moment::PLAIN_BRIEF
-        )),
-        "{words}"
-    );
-    assert!(
-        words.contains("Leave advice, and the person's health, body and looks, out of it."),
-        "{words}"
-    );
-}
-
 /// A desk whose memory answers, and the recalls it was asked: by what id, with what words.
 struct Remembering(Desk, Mutex<Vec<(String, String)>>);
 
@@ -6743,28 +6574,13 @@ impl Senses for Remembering {
             .push((line.to_owned(), words.to_owned()));
         vec!["earlier, heard: back from lunch; said: welcome back".to_owned()]
     }
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        self.0.impulses()
-    }
 }
 
-/// A moment asks memory once, as a line does, by its decision's id and with its taken skills and
-/// state facts as words, and what memory recalled reaches the model's call.
+/// A talk asks memory once, as a line does, by its decision's id and with what it is to say as the
+/// words, and what memory recalled reaches the model's call.
 #[tokio::test]
 async fn a_moment_asks_memory_and_the_model_hears_what_it_recalled() {
-    use pai_msgs::ImpulseKind::{Moment, Owed};
-    let mut hello = impulse("welcome-1", "welcome-back", Moment, true);
-    hello.facts.insert(
-        "from".to_owned(),
-        pai_msgs::Fact::State("lunch_break".to_owned()),
-    );
-    let senses = Arc::new(Remembering(
-        Desk(
-            vec![hello, impulse("reminder-1", "reminders", Owed, true)],
-            None,
-        ),
-        Mutex::new(Vec::new()),
-    ));
+    let senses = Arc::new(Remembering(Desk(None), Mutex::new(Vec::new())));
     let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
     let mind = Mind::new(
         model.clone(),
@@ -6772,13 +6588,11 @@ async fn a_moment_asks_memory_and_the_model_hears_what_it_recalled() {
         Arc::new(Kept::default()),
         Arc::new(Stage::default()),
     );
-    let decision = mind
-        .moment(moment_ask(&["welcome-1", "reminder-1"], 2_000), |_| {})
-        .await;
+    let decision = own(&mind, "welcome-1", 2_000, |_| {}).await;
     assert_eq!(
         *senses.1.lock().unwrap(),
-        [(decision.id.clone(), "welcome back lunch break".to_owned())],
-        "one recall, the owed impulse's skill not in it"
+        [(decision.id.clone(), "welcome them back".to_owned())],
+        "one recall"
     );
     let asked = model.asked();
     assert!(
@@ -6789,33 +6603,6 @@ async fn a_moment_asks_memory_and_the_model_hears_what_it_recalled() {
         asked[0].system
     );
     assert!(decision.said);
-}
-
-/// The words a moment recalls by: skills and states, never numbers or flags.
-#[test]
-fn a_moment_recalls_by_its_skills_and_states() {
-    use pai_msgs::ImpulseKind::Own;
-    let mut drink = impulse("seen-1", "seen_drink", Own, true);
-    drink
-        .facts
-        .insert("cup".to_owned(), pai_msgs::Fact::State("empty".to_owned()));
-    drink
-        .facts
-        .insert("late".to_owned(), pai_msgs::Fact::Flag(true));
-    assert_eq!(moment::recall_words(&[drink]), "seen drink empty");
-    assert_eq!(moment::recall_words(&[]), "");
-}
-
-#[test]
-fn a_brief_is_one_short_line_or_none() {
-    assert_eq!(
-        bus_door::brief_of(&json!({"brief": " say it softly "})).as_deref(),
-        Some("say it softly")
-    );
-    assert_eq!(bus_door::brief_of(&json!({"brief": null})), None);
-    assert_eq!(bus_door::brief_of(&json!({"brief": "two\nlines"})), None);
-    assert_eq!(bus_door::brief_of(&json!({"brief": "x".repeat(301)})), None);
-    assert_eq!(bus_door::brief_of(&json!({})), None);
 }
 
 /// A line with no words (a sound, a touch, an empty message) is answered by staying quiet: a whole
@@ -14395,11 +14182,11 @@ fn what_a_search_found_is_told_with_a_price_may_be_out_of_date() {
     assert!(search::TELLING.contains("autonomous.ai's own product page"));
 }
 
-/// One impulse, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): the
-/// choice asking again for a hello the mind already said gets it back as taken, so its skill never
-/// says it plain, and nothing more is said or asked of the model.
+/// One talk, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): asked
+/// again for one the mind already said, it gives it back as taken, and nothing more is said or
+/// asked of the model.
 #[tokio::test]
-async fn an_impulse_the_mind_said_is_never_said_again() {
+async fn a_talk_the_mind_said_is_never_said_again() {
     let (mind, model, kept, stage) = welcome_desk(
         vec![
             Turn::says(&["Welcome back. "]),
@@ -14407,14 +14194,13 @@ async fn an_impulse_the_mind_said_is_never_said_again() {
         ],
         Stage::default(),
     );
-    let first = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    let first = own(&mind, "welcome-1", 2_000, |_| {}).await;
     assert!(first.said);
     let (tx, rx) = std::sync::mpsc::channel();
-    let again = mind
-        .moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
-            tx.send(taken).unwrap();
-        })
-        .await;
+    let again = own(&mind, "welcome-1", 2_000, move |taken| {
+        tx.send(taken).unwrap();
+    })
+    .await;
     let came = rx.recv().unwrap();
     assert_eq!(
         (came.taken, came.said),
@@ -14427,142 +14213,52 @@ async fn an_impulse_the_mind_said_is_never_said_again() {
     assert_eq!(stage.said.lock().unwrap().len(), 1, "said once");
     assert_eq!(model.asked().len(), 1, "worded once");
     let said: Vec<_> = kept.all().into_iter().filter(|d| d.said).collect();
-    assert_eq!(said.len(), 1, "one said decision for the impulse");
+    assert_eq!(said.len(), 1, "one said decision for the talk");
     let reply = pai_msgs::MindMomentReply {
         taken: vec!["welcome-1".into()],
         said: false,
         ..Default::default()
     };
-    reply
-        .check_answers(&moment_ask(&["welcome-1"], 2_000))
-        .unwrap();
+    reply.check().unwrap();
 }
 
-/// A moment with one impulse said and one new: only the new one is worded, and both come back
-/// taken.
+/// A talk asked again while it is still being said is not said twice: it is reserved before it is
+/// said (Reviewer 4's P3 on #12205).
 #[tokio::test]
-async fn a_moment_words_only_the_impulses_not_said_yet() {
-    use pai_msgs::ImpulseKind::Moment;
-    let model = Scripted::new(vec![
-        Turn::says(&["Welcome back. "]),
-        Turn::says(&["Time for some water? "]),
-    ]);
-    let desk = Desk(
-        vec![
-            impulse("welcome-1", "welcome-back", Moment, true),
-            impulse("water-1", "water", Moment, true),
-        ],
-        None,
+async fn a_talk_asked_again_while_it_is_being_said_is_said_once() {
+    // The voice takes 400 ms to take words: the first is still saying when the second is asked.
+    let (mind, model, _, stage) = welcome_desk(
+        vec![Turn::says(&["Welcome back. "]), Turn::says(&["Hello. "])],
+        Stage {
+            voice_takes: Duration::from_millis(400),
+            ..Stage::default()
+        },
     );
-    let stage = Arc::new(Stage::default());
-    let mind = Mind::new(
-        model.clone(),
-        Arc::new(desk),
-        Arc::new(Kept::default()),
-        stage.clone(),
-    );
-    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
-    let (tx, rx) = std::sync::mpsc::channel();
-    let both = mind
-        .moment(moment_ask(&["welcome-1", "water-1"], 2_000), move |taken| {
-            tx.send(taken).unwrap();
-        })
-        .await;
-    let came = rx.recv().unwrap();
-    assert_eq!(
-        (came.taken, came.said),
-        (vec!["water-1".to_owned(), "welcome-1".to_owned()], true)
-    );
-    assert_eq!(both.cause_id, "water-1");
-    let words = &model.asked()[1].words;
-    assert!(
-        words.contains("water") && !words.contains("welcome-back"),
-        "{words}"
-    );
-}
-
-/// The mind speaks a line of its own only when the choice hands it over (`mind/moment`): impulses
-/// standing on `skills/impulses` are read only to word the ids a moment asks, so a line's answer
-/// never mentions them and nothing is said through the voice without a moment.
-#[tokio::test]
-async fn standing_impulses_are_never_said_without_a_moment() {
-    let (mind, model, kept, stage) =
-        welcome_desk(vec![Turn::says(&["Yes, I'm here."])], Stage::default());
-    let (decision, _) = hear(&mind, line("l-imp", "are you there?")).await;
-    assert_eq!(decision.cause, "line");
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(
-        stage.said.lock().unwrap().is_empty(),
-        "nothing said by voice/say"
-    );
-    assert!(kept.all().iter().all(|decision| decision.cause != "moment"));
-    let asked = model.asked();
-    assert_eq!(asked.len(), 1);
-    assert!(
-        !asked[0].system.contains("welcome-back") && !asked[0].words.contains("welcome-back"),
-        "{}",
-        asked[0].system
-    );
-}
-
-/// A moment that starts while another is still saying one of its impulses never says it again:
-/// the impulse is reserved before it is said, so the second words only the other and answers both
-/// taken (Reviewer 4's P3 on #12205).
-#[tokio::test]
-async fn a_moment_overlapping_one_still_saying_its_impulse_never_says_it_again() {
-    use pai_msgs::ImpulseKind::Moment;
-    let model = Scripted::new(vec![
-        Turn::says(&["Welcome back. "]),
-        Turn::says(&["Some water? "]),
-    ]);
-    let desk = Desk(
-        vec![
-            impulse("welcome-1", "welcome-back", Moment, true),
-            impulse("water-1", "water", Moment, true),
-        ],
-        None,
-    );
-    // The voice takes 400 ms to take words: the first moment is still saying when the second
-    // reaches its own.
-    let stage = Arc::new(Stage {
-        voice_takes: Duration::from_millis(400),
-        ..Stage::default()
-    });
-    let mind = Mind::new(
-        model.clone(),
-        Arc::new(desk),
-        Arc::new(Kept::default()),
-        stage.clone(),
-    );
-    let first = {
+    let first = tokio::spawn({
         let mind = mind.clone();
-        tokio::spawn(async move { mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await })
-    };
+        async move { own(&mind, "welcome-1", 2_000, |_| {}).await }
+    });
     tokio::time::sleep(Duration::from_millis(100)).await;
     let (tx, rx) = std::sync::mpsc::channel();
-    let second = mind
-        .moment(moment_ask(&["welcome-1", "water-1"], 2_000), move |taken| {
-            tx.send(taken).unwrap();
-        })
-        .await;
+    let second = own(&mind, "welcome-1", 2_000, move |taken| {
+        tx.send(taken).unwrap()
+    })
+    .await;
     let came = rx.recv().unwrap();
     assert_eq!(
         (came.taken, came.said),
-        (vec!["water-1".to_owned(), "welcome-1".to_owned()], true)
+        (vec!["welcome-1".to_owned()], false)
     );
-    assert_eq!(second.cause_id, "water-1");
+    assert_eq!(second.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert!(first.await.unwrap().said);
-    let words = &model.asked()[1].words;
-    assert!(
-        words.contains("water") && !words.contains("welcome-back"),
-        "{words}"
-    );
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    assert_eq!(model.asked().len(), 1);
 }
 
 /// The reservation itself: all or none, under one lock. A set with one already reserved reserves
 /// none and gives that one back; let go, they can be reserved again.
 #[test]
-fn impulses_are_reserved_all_or_none() {
+fn talks_are_reserved_all_or_none() {
     let (mind, _, _, _) = welcome_desk(vec![], Stage::default());
     let ids = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
     assert_eq!(mind.reserve(&ids(&["a", "b"])), Ok(()));
@@ -14576,10 +14272,10 @@ fn impulses_are_reserved_all_or_none() {
     assert_eq!(mind.reserve(&ids(&["b"])), Ok(()));
 }
 
-/// Words the voice doesn't take leave the impulse free: a later moment asks the voice again, and
+/// Words the voice doesn't take leave the talk free: a later moment asks the voice again, and
 /// is never told it was said already.
 #[tokio::test]
-async fn an_impulse_the_voice_refused_is_not_counted_as_said() {
+async fn a_talk_the_voice_refused_is_not_counted_as_said() {
     let (mind, _model, _kept, _stage) = welcome_desk(
         vec![
             Turn::says(&["Welcome back. "]),
@@ -14591,16 +14287,16 @@ async fn an_impulse_the_voice_refused_is_not_counted_as_said() {
         },
     );
     for _ in 0..2 {
-        let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+        let decision = own(&mind, "welcome-1", 2_000, |_| {}).await;
         assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::VOICE));
     }
 }
 
-/// No answer from the voice: whether it took the words isn't known, so the impulse stays reserved
+/// No answer from the voice: whether it took the words isn't known, so the talk stays reserved
 /// and a later moment never says it (at most a hello not said, never two; Reviewer 4's P3 on
 /// #12215).
 #[tokio::test]
-async fn an_impulse_the_voice_never_answered_for_is_not_said_again() {
+async fn a_talk_the_voice_never_answered_for_is_not_said_again() {
     let (mind, _model, _kept, stage) = welcome_desk(
         vec![
             Turn::says(&["Welcome back. "]),
@@ -14611,9 +14307,9 @@ async fn an_impulse_the_voice_never_answered_for_is_not_said_again() {
             ..Stage::default()
         },
     );
-    let first = mind.moment(moment_ask(&["welcome-1"], 500), |_| {}).await;
+    let first = own(&mind, "welcome-1", 500, |_| {}).await;
     assert_eq!(first.quiet.as_deref(), Some(moment::quiet::LATE));
-    let again = mind.moment(moment_ask(&["welcome-1"], 500), |_| {}).await;
+    let again = own(&mind, "welcome-1", 500, |_| {}).await;
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert!(stage.said.lock().unwrap().is_empty());
 }
@@ -19411,7 +19107,7 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
         vec![slow.every(Duration::from_millis(300))],
         Stage::default(),
     );
-    mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    own(&mind, "welcome-1", 2_000, |_| {}).await;
     let told = stage.said_marks.lock().unwrap().clone();
     assert_eq!(told.len(), 2, "{told:?}");
     for marks in &told {

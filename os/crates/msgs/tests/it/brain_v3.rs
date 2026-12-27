@@ -1626,30 +1626,17 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
 #[test]
 fn a_moment_takes_only_what_it_was_asked() {
     let ask: MindMomentRequest = contract(
-        json!({"impulses": ["imp-1", "imp-2"], "opening": "arrived", "deadline_ms": 2500}),
-        &["impulses", "opening", "deadline_ms"],
+        json!({"talk": {"id": "imp-1", "what": "greet him"}, "opening": "settled", "deadline_ms": 2500}),
+        &["talk", "opening", "deadline_ms"],
     );
     assert_eq!(ask.check(), Ok(()));
-    for opening in ["away", "busy", "settled", "arrived", "paused", "to_me"] {
-        serde_json::from_value::<MindMomentRequest>(
-            json!({"impulses": ["i"], "opening": opening, "deadline_ms": 1}),
-        )
-        .unwrap();
-    }
-    for bad in [
-        MindMomentRequest {
-            impulses: vec![],
-            ..ask.clone()
-        },
-        MindMomentRequest {
-            impulses: vec!["i".into(), "i".into()],
-            ..ask.clone()
-        },
-        MindMomentRequest {
-            deadline_ms: 0,
-            ..ask.clone()
-        },
-    ] {
+    let mut empty = ask.clone();
+    empty.talk.what.clear();
+    let late = MindMomentRequest {
+        deadline_ms: 0,
+        ..ask.clone()
+    };
+    for bad in [empty, late] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
     let answer: MindMomentReply = contract(

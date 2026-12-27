@@ -903,18 +903,9 @@ pub trait Senses: Send + Sync + 'static {
     fn private_room(&self) -> bool {
         false
     }
-    /// The impulses standing now (`skills/impulses`, kept): none by default.
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        Vec::new()
-    }
     /// What the person at the desk is doing (`world/doing`, kept, contract 0.5): its kind's code
     /// and how sure, when one is known. On the lamp only: it never goes into a prompt.
     fn doing(&self) -> Option<(String, f32)> {
-        None
-    }
-    /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
-    /// none when it has none, or `pai-skills` doesn't answer.
-    fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
     /// The skills the agent does by their page (contract 0.200) and those a person can turn off or
@@ -1236,8 +1227,8 @@ pub struct Mind {
     spoken: repair::Spoken,
     /// The last answer's words, for the line after a pause.
     held: held::Held,
-    /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
-    said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The talks a moment said, newest last ([`moment::SAID_KEPT`]): one is said once.
+    said_talks: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The lines written down for a face nobody knew, until the eyes know it ([`Unnamed`]).
     unnamed: Arc<std::sync::Mutex<Vec<Unnamed>>>,
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
@@ -1834,7 +1825,7 @@ impl Mind {
             in_care: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
-            said_impulses: std::sync::Mutex::default(),
+            said_talks: std::sync::Mutex::default(),
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             named: std::sync::Mutex::default(),

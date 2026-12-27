@@ -2890,7 +2890,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if let Some(forgot_us) = forgot_us {
                 talk["forgot_us"] = json!(forgot_us);
             }
-            let asked = json!({"impulses": [], "opening": "settled",
+            let asked = json!({"opening": "settled",
                 "deadline_ms": TALK_WITHIN_MS, "talk": talk});
             let limit = Duration::from_millis(TALK_WITHIN_MS + TALK_ANSWER_GRACE_MS);
             match held(clients.mind, || mind_client(bus))
