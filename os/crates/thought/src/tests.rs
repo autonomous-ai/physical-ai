@@ -644,6 +644,49 @@ fn worded(at_us: u64, words: &str) -> Fresh {
     }
 }
 
+/// What somebody asked says that it has been answered. Its answer is told apart, by when it was said: without that word the
+/// request stood open, and the next step wished to tell them again what they had just heard (5 talks of 6, 27 Dec).
+#[tokio::test]
+async fn a_line_that_was_answered_is_told_as_answered() {
+    use crate::stream::Became;
+    let asks = "tell me again how chocolate is made";
+    for (became, told) in [
+        (
+            Some(Became::Answered),
+            "they said to you, and your voice answered them",
+        ),
+        (Some(Became::Nothing), "they said to you"),
+        (None, "they said to you"),
+    ] {
+        let turns = (0..4).map(|_| Turn::says(&["actions: none\n"])).collect();
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut line = worded(1_000_000, asks);
+        line.heard[0].to_lamp = Some(true);
+        stream.poll(1_000_000, &awake(), line);
+        until_said(&mut stream, 1_000_001, &awake()).await;
+        let answered = Fresh {
+            answered: became
+                .map(|became| ("line-1000000".into(), became))
+                .into_iter()
+                .collect(),
+            ..Fresh::default()
+        };
+        stream.poll(4_000_000, &awake(), answered);
+        for at_us in [5_000_000, 9_000_000] {
+            until_said(&mut stream, at_us, &awake()).await;
+        }
+        let asked = model.asked();
+        let last = json!(asked.last().unwrap().messages);
+        let line = format!("{told}: \"{asks}\"");
+        assert!(
+            last.to_string()
+                .contains(&json!(line).to_string().trim_matches('"').to_owned()),
+            "{became:?}: {last}"
+        );
+    }
+}
+
 /// "Hey Helen" was "Hey Lamp", written down wrong: the mind says so with its verdict, and from then on the
 /// line has the lamp's name wherever the stream tells it. Said of no line, the words stay as they are, and so
 /// does a line that was written right.

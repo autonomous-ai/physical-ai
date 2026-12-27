@@ -2620,7 +2620,14 @@ impl Stream {
                                 "they said"
                             }),
                     };
-                    line(format!("{who}: \"{}\"", quoted(&heard.text)))
+                    // Its answer is told apart, by when it was said. With no word here that there was one, a request of
+                    // before stood open, and in 5 talks of 6 it wished to tell them "again" what they had just heard.
+                    let answered = (heard.line.clone(), Became::Answered);
+                    let became = match self.answered.contains(&answered) {
+                        true => format!(", and your voice {voice}"),
+                        false => String::new(),
+                    };
+                    line(format!("{who}{became}: \"{}\"", quoted(&heard.text)))
                 }
                 What::Said(said) => {
                     let after = self.past.iter().skip(n + 1);
