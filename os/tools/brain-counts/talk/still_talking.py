@@ -59,7 +59,7 @@ def ask(way, said, there, silent):
     told = "Said:\n" + "\n".join(lines)
     if way != "today":
         told += f"\nNow {there}."
-    body = {"max_tokens": 8, "temperature": 0, "stream": False, "reasoning_effort": "none",
+    body = {"max_tokens": 8, "temperature": 0, "stream": False, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "system", "content": system}, *BEFORE, {"role": "user", "content": told + "\n/no_think"}]}
     if os.environ.get("LOOK_READ_MODEL"):
         body["model"] = os.environ["LOOK_READ_MODEL"]
