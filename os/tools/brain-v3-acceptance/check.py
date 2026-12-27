@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import act_ends  # noqa: E402
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
-          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails", "task-long", "task-long-talk",
+          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails", "task-long", "task-long-talk", "task-long-cut", "task-long-company",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
@@ -1649,7 +1649,43 @@ def scene_task_long(messages, report, args, requests):
     work_told_once(messages, report)
 
 
-def scene_task_long_talk(messages, report, args, requests):
+def news_asked(requests):
+    """The requests that ask the model to tell what came of a job."""
+    return [r for r in requests or [] if any("there is news of a job" in t for t in texts(r, newest=True))]
+
+
+def scene_task_long_cut(messages, report, args, requests):
+    """A line in the middle of a long result is answered first; the rest is told after it, by a model that knows what was heard."""
+    asked = news_asked(requests)
+    report.check(len(asked) == 2, "asked-again-once", f"the model was asked {len(asked)} time(s) to tell it")
+    knows = len(asked) > 1 and any("here are the trains" in t for t in texts(asked[1]))
+    report.check(knows, "knows-what-was-heard", "the second time it was told how the first began" if knows else "it wasn't told what they had heard")
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    at = {name: next((m for m in lines if words in (m.payload.get("text") or "")), None)
+          for name, words in (("first", "Here are the trains"), ("time", "ten in the morning"), ("rest", "Where was I"))}
+    if not report.check(all(at.values()), "all-three-said", f"not said: {[name for name, m in at.items() if m is None]}" if not all(at.values())
+                        else "the beginning, the time and the rest were said"):
+        return
+    report.check(at["first"].at_us < at["time"].at_us < at["rest"].at_us, "answered-first", "the time came before the rest"
+                 if at["time"].at_us < at["rest"].at_us else "the rest came before the time")
+    whole = not at["rest"].payload.get("cut") and "That was the last of the trains" in at["rest"].payload["text"]
+    report.check(whole, "rest-to-its-end", "the rest was told to its end" if whole else "the rest was cut or has no end")
+    again = [m.n for m in lines if m.at_us > at["rest"].at_us and "Train " in (m.payload.get("text") or "")]
+    report.check(not again, "over-then", "nothing of it was said after that" if not again else f"said again: {again}")
+
+
+def scene_task_long_company(messages, report, args, requests):
+    """As `task-long-talk`, with somebody who comes in: worded anew at most once, and only after they came."""
+    scene_task_long_talk(messages, report, args, requests, most=2)
+    came = next((m for m in on(messages, "world/state") if (m.payload.get("people_in_view") or 0) > 1), None)
+    if not report.check(came is not None, "somebody-came", "two people in view" if came else "never two people in view"):
+        return
+    asked = news_asked(requests)
+    late = all(r["scene_us"] > came.at_us for r in asked[1:])
+    report.check(late, "anew-for-company-alone", f"asked {len(asked)} time(s); the second after they came" if late else "asked again before anybody came")
+
+
+def scene_task_long_talk(messages, report, args, requests, most=1):
     """A job ends while somebody talks on for two minutes: its 4,000 letters are told after them, once and to the end, in the
     words the model was asked for once."""
     ends = task_ends(messages)
@@ -1657,8 +1693,8 @@ def scene_task_long_talk(messages, report, args, requests):
     if not report.check(bool(sounds) and sounds[-1].at_us - ends[0][2].at_us > 60_000_000, "talks-on",
                         "a voice went on for more than a minute after the job had ended" if sounds else "nobody talked after the job ended"):
         return
-    asked = [r for r in requests or [] if any("there is news of a job" in t for t in texts(r, newest=True))]
-    report.check(len(asked) == 1, "asked-once", f"the model was asked {len(asked)} time(s) for its words")
+    asked = news_asked(requests)
+    report.check(1 <= len(asked) <= most, "asked-once" if most == 1 else "asked-twice-at-most", f"the model was asked {len(asked)} time(s) for its words")
     # A try in one of their breaths that they cut before a word of it came out told nothing.
     unheard = {m.payload.get("id") for m in on(messages, "act/progress") if m.payload.get("status") == "stopped" and m.payload.get("heard") == 0}
     lines = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.at_us > ends[0][2].at_us]

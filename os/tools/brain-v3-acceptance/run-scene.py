@@ -88,6 +88,8 @@ TASK_PLAN = os.path.join(SCENE_FILES, "task-plan.model.json")
 TASK_LONG = os.path.join(SCENE_FILES, "task-long.model.json")
 TASK_LONG_ANSWER = os.path.join(SCENE_FILES, "task-long.answer.txt")
 TASK_LONG_TALK = os.path.join(SCENE_FILES, "task-long-talk.model.json")
+TASK_LONG_CUT = os.path.join(SCENE_FILES, "task-long-cut.model.json")
+TASK_LONG_COMPANY = os.path.join(SCENE_FILES, "task-long-company.model.json")
 TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
@@ -250,6 +252,12 @@ SCENES = {
     "task-long-talk": dict(file="task-long-talk.scene", at="10:00", speed=1,
                            run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
                                 "--mind-script", TASK_LONG_TALK)),
+    "task-long-cut": dict(file="task-long-cut.scene", at="10:00", speed=1,
+                          run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                               "--mind-script", TASK_LONG_CUT)),
+    "task-long-company": dict(file="task-long-company.scene", at="10:00", speed=1,
+                              run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                                   "--mind-script", TASK_LONG_COMPANY)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),

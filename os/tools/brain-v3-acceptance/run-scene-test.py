@@ -284,7 +284,7 @@ class Runs(Bench):
         asks = re.search(r'const WORK_ASK: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
         waits = re.search(r'^TELLS_WORK = "([^"]*)"', slurp(os.path.join(here, "check.py")), re.M).group(1)
         self.assertIn(waits, asks.lower())
-        for name in ("task", "task-fails", "task-long", "task-long-talk", "task-plan", "task-two", "task-write", "slide-job"):
+        for name in ("task", "task-fails", "task-long", "task-long-talk", "task-long-cut", "task-long-company", "task-plan", "task-two", "task-write", "slide-job"):
             turns = json.loads(slurp(os.path.join(os_folder, "crates/sim/scenes", name + ".model.json")))["turns"]
             self.assertIn(waits, [turn.get("when") for turn in turns], name)
 
