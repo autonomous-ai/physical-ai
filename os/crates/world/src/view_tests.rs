@@ -4858,6 +4858,43 @@ fn no_word_played_leaves_only_the_cut_and_another_ask_is_untouched() {
 }
 
 #[test]
+fn a_failed_announcement_keeps_the_spoken_part_and_the_failure() {
+    // A kept timer phrase plays, then the voice cannot make the timer's name.
+    for heard in [16, 0] {
+        for end_first in [false, true] {
+            let mut run = Replay::new();
+            let mut end = told("voice", "a-1", None, "say", "failed", T0 + S);
+            end["why"] = json!("unavailable");
+            end["heard"] = json!(heard);
+            let mut line = announcement("a-1");
+            line["text"] = json!("Your timer is done. pasta");
+            if end_first {
+                run.ended("voice", T0 + S, end);
+                run.world.happened();
+                run.feed(Input::Line, "voice", T0, line);
+            } else {
+                run.feed(Input::Line, "voice", T0, line);
+                run.world.happened();
+                run.ended("voice", T0 + S, end);
+            }
+            let list = run.world.happened();
+            list.check().unwrap();
+            let failed = list.entries.iter().find_map(|e| e.went.as_ref()).unwrap();
+            assert_eq!(failed.outcome, pai_msgs::Went::Failed);
+            let said = list.entries.iter().find_map(|e| e.said.as_ref());
+            if heard == 0 {
+                assert!(said.is_none());
+            } else {
+                let said = said.unwrap();
+                assert_eq!(said.text, "Your timer is done.");
+                assert!(said.cut);
+                assert_eq!(said.ended.as_ref().unwrap().heard, Some(16));
+            }
+        }
+    }
+}
+
+#[test]
 fn a_cut_cannot_bring_an_announcement_back_across_a_forget() {
     let mut run = Replay::new();
     run.feed(Input::Line, "voice", T0, announcement("a-1"));

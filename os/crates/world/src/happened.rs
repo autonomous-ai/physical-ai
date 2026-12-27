@@ -347,7 +347,10 @@ impl List {
     /// A cut read with its words is one entry. After publication the end keeps its own
     /// number too, for readers already past the announcement (contract 0.234).
     pub(crate) fn finish_say(&mut self, outcome: &RobotOutcome) {
-        if !is_say(&outcome.what) || outcome.outcome != Went::Cut {
+        // The voice can play a kept phrase and fail to make the rest. Its count
+        // still tells us what was heard. The failure stays a separate outcome.
+        let measured_failure = outcome.outcome == Went::Failed && outcome.heard.is_some();
+        if !is_say(&outcome.what) || !(outcome.outcome == Went::Cut || measured_failure) {
             return;
         }
         let ended = HappenedCut::from(outcome);
