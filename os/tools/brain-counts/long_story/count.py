@@ -9,18 +9,20 @@ long     seven steps two seconds apart, three while the voice tells it, four onc
 danger   something that can't wait, while the voice tells it, once each.
 
 now      as today: the first 300 characters
-over     its first sentence, and the fact: the voice tells all of it itself; after it: told to its end, and heard whole
-last     its last sentence alone; no word that it is over or was heard. While the voice tells it: "written as far as", since a
-         step isn't told whether more is still being written, and that stays true either way
+both     no longer than today, its beginning and its end: the whole sentences that fit in the first half of the 300, "[…]", and those
+         that fit in the last half; a sentence too long for its half is cut there (Reviewer 5's way)
+tail     its last 300 characters, from where a sentence begins in them, after "[…]" (Reviewer 4's way)
+In both, while the voice tells it, "The answer is written as far as": a step isn't told whether more is still being written.
 Nothing else in a request differs. One that was cut isn't asked: it is told as cut already, and no arm would change it.
 
 Read by eye, which wishes go on with the answer: they finish it, tell more of it or say its end again. A wish about something
 else isn't one. The program prints each wish and note, and counts only which runs wished anything at all.
 Bars, before any run, of ten runs an arm: `now` goes on in at least 4, else this count says nothing. A form holds if it goes on in
 at most 2 of 10 and at most half as often as `now`, and speaks at the danger 5 of 5 or no less often than `now`.
-If both hold, the one with fewer goes in; if they are equal, `last`, since it claims nothing about what was heard.
-If neither holds, neither goes in, and the 300 characters weren't the whole cause.
-Result, 27 Dec, 18:04: goes on `now` 9, `over` 0, `last` 0 of 10; at the danger 4, 2 and 4 of 5. `last` goes in.
+If both hold, the one with fewer goes in; if they are equal, `both`, since it loses least: what stood first is still told. If `tail`
+alone holds, it waits until it is asked what becomes of something important in the first sentence.
+The run before, 27 Dec, 18:04: goes on `now` 9, its last sentence alone 0, "told to its end, heard whole" 0 of 10; at the danger 4, 4
+and 2 of 5. The last sentence alone held, but needed a length of its own ("The end." says nothing), and lost the beginning.
 At most 225 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
 row or a refusal end it. URL, KEY, MODEL, OUT. --check runs nothing, --show N prints how the arms tell answer N."""
 import json, os, re, sys, time, urllib.error, urllib.request
@@ -29,7 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LAMP, CASES = HERE.parents[2] / "deploy/robots/lamp", HERE / "cases.jsonl"
 NOTES = '\nYour notes from your last step: "PREVIOUS_NOTES"'
-ARMS, STEPS, SHOWN = ("now", "over", "last"), 7, 300
+ARMS, STEPS, SHOWN = ("now", "both", "tail"), 7, 300
 
 if "--from-log" in sys.argv:
     log = Path(sys.argv[sys.argv.index("--from-log") + 1]).read_text()
@@ -57,17 +59,18 @@ def shown(messages, n, arm):
     """The same, with the long answer told in the arm's form wherever it stands."""
     if arm == "now":
         return messages
-    quote = STORY[n][:SHOWN].replace('"', "'")
-    sentences = re.split(r"(?<=[.!?]) ", STORY[n].replace('"', "'"))
-    # "The end." and "Good night." say nothing alone: the sentence before goes with them.
-    ending = sentences[-1] if len(sentences[-1]) > 20 else " ".join(sentences[-2:])
-    first = sentences[0] if len(sentences[0]) > 20 else " ".join(sentences[:2])
-    if arm == "over":
-        during = f'Your voice is telling them this now, and says all of it itself, to its end: "{first} […]"'
-        after = f'you said: "{first} […]" (a long answer, told to its end, and they heard all of it)'
+    words = STORY[n].replace('"', "'")
+    quote = words[:SHOWN]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|[。！？](?=.)", words)]
+    half = SHOWN // 2
+    if arm == "both":
+        first = max((at for at in ends if at <= half), default=half)
+        last = min((at for at in ends if len(words[at:].strip()) <= half), default=len(words) - half)
+        told_as = f"{words[:first].strip()} […] {words[last:].strip()}"
     else:
-        during = f'The answer is written as far as: "[…] {ending}"'
-        after = f'you said: "[…] {ending}"'
+        last = min((at for at in ends if len(words[at:].strip()) <= SHOWN), default=len(words) - SHOWN)
+        told_as = f"[…] {words[last:].strip()}"
+    during, after = f'The answer is written as far as: "{told_as}"', f'you said: "{told_as}"'
     changed, told = [], 0
     for m in messages:
         text = m["content"]
