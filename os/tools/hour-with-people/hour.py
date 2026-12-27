@@ -60,7 +60,7 @@ def keep(path, began):
 
 
 TOPICS = {"world/state", "world/events", "voice/state", "voice/line", "call/verdict", "controls/touch", "controls/pet", "act/request", "act/progress",
-          "body/posture", "gate/senses", "gate/muted", "robot/outcome"}
+          "body/posture", "gate/senses", "gate/muted"}
 
 
 def read(path):
@@ -148,11 +148,23 @@ def count(rows, began):
             row(n, len(stops) == least and not hm and all(at is not None and at < 1000 for at in took),
                 f"{len(stops)} stops of {least}, silent after {ms(took)}, {len(hm)} 'hm' of 0")
 
+    def came_back(n, least):
+        if n in of:
+            told, known = len(own(n)), any(one.get("known") for _, b in of[n].on("world/state") for one in b.get("people") or [])
+            left, came = len(of[n].events("left")), len(of[n].events("arrived"))
+            row(n, None if left and came and known and told >= least else False,
+                f"left {left}, arrived {came}, {'known' if known else 'not known'}, {told} lines of its own, {len(of[n].lines(True))} answers")
+
+    def moved(n, least):
+        if n in of:
+            row(n, None, f"{len(of[n].lines(True))} answers to {least}, {len(of[n].moves('done'))} moves done, see the film")
+
     if 1 in of:
         came = of[1].events("arrived")
         row(1, len(came) == 1 and len(own(1)) <= 1, f"arrived {len(came)} times of 1, {len(own(1))} lines of its own, one at most")
-    answers(2, 6)
-    answers(3, 3)
+    answers(2, 3)
+    if 3 in of:
+        row(3, None if len(own(3)) == 2 else False, f"{len(own(3))} timers told of 2, at {', '.join(map(of[3].seconds, own(3))) or 'no time'}")
     if 4 in of:
         kinds = [b.get("gesture") for _, b in of[4].on("controls/touch") if b.get("source") == "head"]
         hm = [1 for _, b in of[4].on("act/request") if (b.get("action") or {}).get("what") == "hm"]
@@ -160,16 +172,10 @@ def count(rows, began):
             f"{kinds.count('tap')} taps of 3, {kinds.count('stroke')} strokes of 2, {len(hm)} 'hm' of 3")
     stopped(5, 3)
     stopped(6, 2)
-    answers(7, 1)
-    if 8 in of:
-        left, came = of[8].events("left"), of[8].events("arrived")
-        known = any(one.get("known") for _, b in of[8].on("world/state") for one in b.get("people") or [])
-        row(8, (len(left), len(came)) == (1, 1) and known and len(own(8)) == 1,
-            f"left {len(left)}, arrived {len(came)}, {'known' if known else 'not known'}, {len(own(8))} lines of its own of 1")
+    answers(7, 2)
+    came_back(8, 1)
     answers(9, 1)
-    if 10 in of and 3 in of:
-        told = [at for n in range(3, 11) if n in of for at, b in of[n].on("robot/outcome") if str(b.get("ask", "")).startswith("due")]
-        row(10, None, f"{len(told)} tellings of something due since step 3")
+    answers(10, 1)
     if 11 in of:
         turned = len(of[11].events("facing"))
         row(11, turned == 3 and not own(11), f"{turned} of 3 seen, {len(own(11))} lines of its own of 0")
@@ -178,51 +184,53 @@ def count(rows, began):
         hit = sum(any(0 <= at - look < 4000 for at in seen) for look in looks)
         false = sum(not any(0 <= at - look < 4000 for look in looks) for at in seen)
         row(12, hit == len(looks) == 3 and not false, f"{hit} looks of {len(looks)} seen, {false} seen that were none")
-    silent(13)
-    answers(14, 2, 2)
-    answers(15, 3)
-    if 16 in of:
-        row(16, None, f"{len(of[16].lines(True))} answers, {len(own(16))} lines of its own at {', '.join(map(of[16].seconds, own(16))) or 'no time'}")
-    answers(17, 1, 1)
-    silent(18)
-    answers(19, 10)
-    if 20 in of:
-        shut = [at for at, b in of[20].on("gate/senses") if b.get("why") == "slide"]
-        early = [at for at in of[20].lines(True) if shut and shut[0] <= at <= shut[-1]]
-        row(20, None if shut and not early and of[20].lines(True) else False,
-            f"{'shut' if shut else 'never shut'}, {len(early)} answers while shut, {len(of[20].lines(True))} in all")
-    if 21 in of:
-        asleep = [at for at, b in of[21].on("gate/muted") if b.get("reason") == "sleep"]
-        ears = [at for at, b in of[21].on("gate/senses") if b.get("why") == "touched"]
-        quiet = [at for at, b in of[21].on("act/request") if (b.get("action") or {}).get("kind") == "act" and asleep and at > asleep[0]]
-        row(21, None if asleep and ears else False, f"{'slept' if asleep else 'never slept'}, ears opened by a touch: "
-            f"{'yes' if ears else 'no'}, {len(quiet)} acts after that, {len(of[21].lines(True))} answers")
+    answers(13, 6)
+    answers(14, 10)
+    came_back(15, 1)
+    came_back(16, 1)
+    if 17 in of:
+        told, answered = len(own(17)), len(of[17].lines(True))
+        row(17, (told, answered) == (1, 1), f"told {told} times of 1, {answered} answers of 1")
+    answers(18, 6, 6)
+    answers(19, 3)
+    answers(20, 1, 1)
+    silent(21)
     if 22 in of:
-        breaths = [at for at, b in of[22].on("act/request") if (b.get("action") or {}).get("what") == "falling_asleep"]
+        shut = [at for at, b in of[22].on("gate/senses") if b.get("why") == "slide"]
+        early = [at for at in of[22].lines(True) + own(22) if shut and shut[0] <= at <= shut[-1]]
+        fits = shut and not early and not own(22) and of[22].lines(True)
+        row(22, None if fits else False, f"{'shut' if shut else 'never shut'}, {len(early)} lines while shut, {len(own(22))} hellos of 0, "
+            f"{len(of[22].lines(True))} answers of 1")
+    if 23 in of:
+        asleep = [at for at, b in of[23].on("gate/muted") if b.get("reason") == "sleep"]
+        ears = [at for at, b in of[23].on("gate/senses") if b.get("why") == "touched"]
+        acts = [at for at, b in of[23].on("act/request") if (b.get("action") or {}).get("kind") == "act" and asleep and at > asleep[0]]
+        row(23, None if asleep and ears else False, f"{'slept' if asleep else 'never slept'}, ears opened by a touch: "
+            f"{'yes' if ears else 'no'}, {len(acts)} acts after that, {len(of[23].lines(True))} answers")
+    if 24 in of:
+        breaths = [at for at, b in of[24].on("act/request") if (b.get("action") or {}).get("what") == "falling_asleep"]
         slept, was = 0, False
-        for _, b in of[22].on("gate/muted"):
+        for _, b in of[24].on("gate/muted"):
             now = b.get("reason") == "sleep"
             slept, was = slept + (now and not was), now
-        row(22, len(breaths) == 4 and slept == 1 and not was, f"{len(breaths)} breaths of 4, slept {slept} times of 1, {'asleep' if was else 'awake'} at the end")
-    answers(23, 2)
-    answers(24, 6)
-    if 25 in of:
-        first = [at for at in of[25].lines(True)]
-        row(25, None, f"the first answer {of[25].seconds(first[0]) if first else 'never'} after the step began; the rest from the journal and the film")
-    if 28 in of:
-        row(28, None, f"{len(of[28].lines(True))} answers to 6, {len(of[28].moves('done'))} moves done, see the film")
-    if 29 in of:
-        row(29, None, f"{len(of[29].lines(True))} answers to 4, {len(of[29].moves('done'))} moves done, see the film")
-    if 30 in of:
-        stops, cut = of[30].stops(), of[30].moves("stopped")
-        took = [min((at - stop for at in cut if at >= stop), default=None) for stop in stops]
-        row(30, len(stops) == 3 and all(at is not None and at < 1000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
+        row(24, len(breaths) == 4 and slept == 1 and not was, f"{len(breaths)} breaths of 4, slept {slept} times of 1, {'asleep' if was else 'awake'} at the end")
+    answers(25, 4)
+    if 26 in of:
+        first = of[26].lines(True)
+        row(26, None, f"the first answer {of[26].seconds(first[0]) if first else 'never'} after the step began; the rest from the journal and the film")
+    answers(27, 6)
+    moved(29, 6)
+    moved(30, 4)
     if 31 in of:
+        stops, cut = of[31].stops(), of[31].moves("stopped")
+        took = [min((at - stop for at in cut if at >= stop), default=None) for stop in stops]
+        row(31, len(stops) == 3 and all(at is not None and at < 1000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
+    if 32 in of:
         # An act and the drawing it plays each tell the same end. A dance dips the arm (`folding`) and doesn't sit down.
-        whys = [b.get("why") for _, b in of[31].on("act/progress")
+        whys = [b.get("why") for _, b in of[32].on("act/progress")
                 if b.get("kind") == "move" and b.get("status") == "stopped" and b.get("what") != "move.drawn"]
-        folds = [b.get("stand") for _, b in of[31].on("body/posture")].count("folded")
-        row(31, whys.count("hand") >= 6 and not folds, f"{whys.count('hand')} of 6 ended by a hand, {'it sat down' if folds else 'it never sat down'}")
+        folds = [b.get("stand") for _, b in of[32].on("body/posture")].count("folded")
+        row(32, whys.count("hand") >= 6 and not folds, f"{whys.count('hand')} of 6 ended by a hand, {'it sat down' if folds else 'it never sat down'}")
     return out
 
 
