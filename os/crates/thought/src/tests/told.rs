@@ -235,3 +235,68 @@ async fn only_a_reminder_that_sounded_to_its_end_has_been_told() {
         assert_eq!(model.asked()[0].words.contains(owed), !due, "{cut} {due}");
     }
 }
+
+/// It sounded to an empty room: nobody has been told. When they come back it may still say that the oven rang.
+#[tokio::test]
+async fn a_reminder_nobody_was_there_for_has_told_nobody() {
+    let model = Scripted::new(vec![Turn::says(&["thought: listen\nactions: none"])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let world = json!({"people_in_view": 0, "here": {"someone": false}, "signals": {}});
+    let view = crate::stream::view(Some(&world), Some(true));
+    let fresh = Fresh {
+        said: vec![Said {
+            at_us: S,
+            text: "Time to turn off the oven!".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: true,
+            due: true,
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(2 * S, &view, fresh);
+    until_said(&mut stream, 3 * S, &view).await;
+    let asked = &model.asked()[0].words;
+    assert!(asked.contains("the oven!"), "{asked}");
+    assert!(!asked.contains("they have been told now"), "{asked}");
+}
+
+/// A wake-up call has the mark of a reminder on the lamp (`speak/src/door.rs`: whatever rings). A sleeper hasn't had it.
+#[tokio::test]
+async fn a_wake_up_call_nobody_answered_has_told_nobody() {
+    let model = Scripted::new(vec![Turn::says(&["thought: listen\nactions: none"]); 9]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    // Once, and then once more.
+    for (n, words) in ["Seven o'clock. Time to get up!", "Hey, it's past seven!"]
+        .into_iter()
+        .enumerate()
+    {
+        let at_us = (1 + 60 * n as u64) * S;
+        let world = json!({"people_in_view": 1, "here": {"someone": true},
+            "signals": {"rang": {"at_us": at_us, "due_unix_ms": 1_798_354_800_000_i64}}});
+        let mut view = crate::stream::view(Some(&world), Some(true));
+        view.scheduled_call(&pai_local_time::LocalTime::Offset(0));
+        let fresh = Fresh {
+            said: vec![Said {
+                at_us,
+                text: words.into(),
+                cut: false,
+                heard: None,
+                ask: None,
+                own: true,
+                due: true,
+            }],
+            ..Fresh::default()
+        };
+        stream.poll(at_us + S, &view, fresh);
+        // The step under way ends, and the next one is told.
+        for later in 2..4 {
+            until_said(&mut stream, at_us + later * S, &view).await;
+        }
+        let asked = json!(model.asked().last().unwrap().messages[1..]).to_string();
+        assert!(asked.contains(words), "{asked}");
+        assert!(!asked.contains("they have been told now"), "{asked}");
+        assert!(asked.contains("nobody has answered yet"), "{asked}");
+    }
+}
