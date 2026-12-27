@@ -6200,6 +6200,14 @@ fn welcome_desk(
     (mind, model, kept, stage)
 }
 
+/// How often the model was asked for words: whether somebody may be hurt is asked beside them and is none.
+fn worded(model: &Scripted) -> usize {
+    let hurt = include_str!("may_be_hurt.md").trim_end();
+    (model.asked().iter())
+        .filter(|ask| ask.system != hurt)
+        .count()
+}
+
 /// A person who begins a line once the voice has all the lamp's words cuts nothing: the record says
 /// the remark ended whole, and what it asked still waits for their yes.
 #[tokio::test]
@@ -16135,7 +16143,7 @@ async fn a_talk_the_mind_said_is_never_said_again() {
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert_eq!(again.cause_id, "welcome-1");
     assert_eq!(stage.said.lock().unwrap().len(), 1, "said once");
-    assert_eq!(model.asked().len(), 1, "worded once");
+    assert_eq!(worded(&model), 1, "worded once");
     let said: Vec<_> = kept.all().into_iter().filter(|d| d.said).collect();
     assert_eq!(said.len(), 1, "one said decision for the talk");
     let reply = pai_msgs::MindMomentReply {
@@ -16176,7 +16184,7 @@ async fn a_talk_asked_again_while_it_is_being_said_is_said_once() {
     assert_eq!(second.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert!(first.await.unwrap().said);
     assert_eq!(stage.said.lock().unwrap().len(), 1);
-    assert_eq!(model.asked().len(), 1);
+    assert_eq!(worded(&model), 1);
 }
 
 /// The reservation itself: all or none, under one lock. A set with one already reserved reserves
@@ -16201,9 +16209,12 @@ fn talks_are_reserved_all_or_none() {
 #[tokio::test]
 async fn a_talk_the_voice_refused_is_not_counted_as_said() {
     let (mind, _model, _kept, _stage) = welcome_desk(
+        // Each time its words, and whether somebody may be hurt.
         vec![
             Turn::says(&["Welcome back. "]),
+            Turn::says(&["no"]),
             Turn::says(&["Welcome back. "]),
+            Turn::says(&["no"]),
         ],
         Stage {
             voice_refuses: Some("busy"),
