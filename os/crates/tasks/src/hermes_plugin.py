@@ -17,6 +17,11 @@ from concurrent.futures import TimeoutError as NotYet
 from tools.interrupt import is_interrupted
 
 SDK = "/usr/local/lib/pai/sdk-python"
+# To the agent, whose call may have been a mail.
+ENDED = (
+    "the robot's tools ended while this was under way, so it may have gone through. Don't do it again before you "
+    "have looked. A question to the person still stands: ask it again word for word."
+)
 
 
 class Robot:
@@ -61,19 +66,23 @@ class Robot:
         threading.Thread(target=self._read, args=(self._process, self._waiting), daemon=True).start()
 
     def _read(self, process, waiting):
-        for line in process.stdout:
-            said = json.loads(line)
-            with self._lock:
-                answer = waiting.pop(said.get("id"), None)
-            if answer is not None:
-                answer.set_result(said)
+        try:
+            for line in process.stdout:
+                said = json.loads(line)
+                with self._lock:
+                    answer = waiting.pop(said.get("id"), None)
+                if answer is not None:
+                    answer.set_result(said)
+        except ValueError:
+            # It died in the middle of a line, a picture's say.
+            process.kill()
         process.wait()
-        # Nobody is left waiting for an answer that can't come. The next call starts it again.
+        # Nobody is left waiting for an answer that can't come: no other limit ends a call. The next starts it again.
         with self._lock:
             left = list(waiting.values())
             waiting.clear()
         for answer in left:
-            answer.set_exception(ConnectionError("the robot's tools ended"))
+            answer.set_exception(ConnectionError(ENDED))
 
 
 def _tool(robot, name):
