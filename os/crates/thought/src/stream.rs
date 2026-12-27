@@ -3976,10 +3976,20 @@ impl Stream {
                 }
                 _ => {}
             }
-            if open == Some(false)
-                && let Some(word) = last["said_to"].as_str()
+            let to = (last["said_to"].as_str())
+                .filter(|_| open == Some(false))
+                .and_then(|word| serde_json::from_value(Value::from(word)).ok());
+            let known = self.said_to.iter().find(|(line, _)| line == id);
+            // Another word than the one known, or none any more as it was for the lamp.
+            if known.is_some_and(|(_, known)| {
+                to.map_or(open == Some(true) || last["to_the_lamp"] == true, |to| {
+                    to != *known
+                })
+            }) {
+                self.said_to.retain(|(line, _)| line != id);
+            }
+            if let Some(to) = to
                 && !self.said_to.iter().any(|(line, _)| line == id)
-                && let Ok(to) = serde_json::from_value(Value::from(word))
             {
                 self.said_to.push((id.to_owned(), to));
             }

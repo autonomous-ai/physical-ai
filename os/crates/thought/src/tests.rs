@@ -9148,6 +9148,45 @@ async fn a_correction_in_the_worlds_list_takes_a_stop_back() {
     }
 }
 
+/// Nor does whom it was for stand against the last word, a look later too.
+#[tokio::test]
+async fn a_correction_in_the_worlds_list_says_anew_for_whom_a_line_was() {
+    let one = json!({"n": 1, "kind": "heard", "ref": "l-1", "to_the_lamp": false, "said_to": "person",
+        "heard": {"called": {"open": false}, "words": "Turn it off."}});
+    let judged = |rest: serde_json::Value| {
+        let mut entry = json!({"n": 2, "kind": "judged", "ref": "l-1"});
+        (entry.as_object_mut().unwrap()).extend(rest.as_object().unwrap().clone());
+        entry
+    };
+    for (last, told) in [
+        (
+            json!({"to_the_lamp": false, "said_to": "radio", "judged": {"open": false}}),
+            "heard from a radio",
+        ),
+        (
+            json!({"to_the_lamp": true, "judged": {"open": true, "why": "for_me"}}),
+            "they said",
+        ),
+        (
+            json!({"to_the_lamp": true, "judged": {"open": false}}),
+            "said to you, to stop or to wait",
+        ),
+    ] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        view.world = json!({"happened": {"n": 1, "entries": [&one]}});
+        stream.poll(1_000_001, &view, heard_words("l-1", "Turn it off."));
+        asks_until(&mut stream, &model, 1).await;
+        view.world = json!({"happened": {"n": 2, "entries": [&one, judged(last)]}});
+        stream.poll(1_000_002, &view, heard_words("l-2", "Nice."));
+        let now = asks_until(&mut stream, &model, 2).await;
+        let line = format!("- {told}: \"Turn it off.\"");
+        assert!(now.contains(&line), "{line}\n{now}");
+    }
+}
+
 #[tokio::test]
 async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_world() {
     let full = pai_msgs::WorldHappened::ENTRIES_MOST;
