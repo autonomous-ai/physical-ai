@@ -557,11 +557,17 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     }
 }
 
-/// What became of a line said to the lamp.
+/// What became of a line said to the lamp. That its answer is decided, that they heard it to its end, and that it broke off
+/// are three things: told the first as the second, the thinking took for said what nobody had heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Became {
-    /// The voice said or did something to it.
+    /// Its answer is made, and its words aren't over yet.
+    Answering,
+    /// All of its words were heard, or it was seen to without any.
     Answered,
+    /// They heard its beginning and not its end, or nobody knows how far it came.
+    BrokenOff,
+    /// Nobody heard a word of any answer.
     Nothing,
     /// It was a stop or a "wait".
     Stop,
@@ -635,6 +641,20 @@ pub struct Fresh {
     pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+}
+
+impl Became {
+    /// What `decision` says of the lines it is for: it comes as the answer is made, and again as its words are over.
+    pub fn of(decision: &pai_msgs::MindDecision) -> Self {
+        use pai_msgs::AnswerOver;
+        match (decision.said, decision.over) {
+            (_, Some(AnswerOver::Whole)) => Self::Answered,
+            (_, Some(AnswerOver::Cut)) => Self::BrokenOff,
+            (true, None) => Self::Answering,
+            (false, None) if decision.acts.is_empty() => Self::Nothing,
+            (false, None) => Self::Answered,
+        }
+    }
 }
 
 impl Fresh {
@@ -2716,7 +2736,16 @@ impl Stream {
             (Some((_, Became::Nothing)), _) => {
                 "not said, and your voice said nothing to it".to_owned()
             }
-            (Some((_, Became::Answered)), _) => format!("not said, your voice {voice}"),
+            (Some((_, Became::BrokenOff)), _) => {
+                "not said: your voice had begun to answer them, and they haven't heard all of it"
+                    .to_owned()
+            }
+            (Some((_, Became::Answering)), _) if voice != ANSWERS_NOW => {
+                "not said, your voice was answering them then".to_owned()
+            }
+            (Some((_, Became::Answered | Became::Answering)), _) => {
+                format!("not said, your voice {voice}")
+            }
             (None, Some((_, called))) if called.open && voice == ANSWERS_NOW => {
                 format!("not said, your voice {voice}")
             }

@@ -1745,6 +1745,18 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
         ),
         (
             Some(true),
+            Some(Became::Answering),
+            "not said, your voice is answering them now",
+            "not said, your voice was answering them then",
+        ),
+        (
+            Some(true),
+            Some(Became::BrokenOff),
+            "not said, your voice is answering them now",
+            "not said: your voice had begun to answer them, and they haven't heard all of it",
+        ),
+        (
+            Some(true),
             Some(Became::Nothing),
             "not said, your voice is answering them now",
             "not said, and your voice said nothing to it",
@@ -1805,6 +1817,22 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
         let was = format!("your talk: tell him the time ({was})");
         assert_eq!(history.matches("tell him the time").count(), 1, "{history}");
         assert!(history.contains(&was), "{was}: {history}");
+    }
+    // Decided, broken off, heard to its end, nothing of it heard, and seen to without a word.
+    for (decision, became) in [
+        (json!({"said": true}), Became::Answering),
+        (json!({"said": true, "over": "cut"}), Became::BrokenOff),
+        (json!({"said": true, "over": "whole"}), Became::Answered),
+        (json!({"said": false, "quiet": "cut"}), Became::Nothing),
+        (
+            json!({"said": false, "acts": [{"actor": "light", "verb": "light"}]}),
+            Became::Answered,
+        ),
+    ] {
+        let mut whole = json!({"id": "d-1", "cause": "line", "cause_id": "line-3"});
+        (whole.as_object_mut().unwrap()).extend(decision.as_object().unwrap().clone());
+        let told: pai_msgs::MindDecision = serde_json::from_value(whole).unwrap();
+        assert_eq!(Became::of(&told), became, "{decision}");
     }
     // A stop is said to the lamp, though it opens nothing (`call/verdict`).
     let mut stopped = Fresh::default();
