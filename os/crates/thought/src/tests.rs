@@ -9214,3 +9214,68 @@ async fn an_act_done_for_half_an_hour_is_told_until_its_last() {
         "{words}"
     );
 }
+
+fn one(at_us: u64) -> Fresh {
+    let frame = Frame {
+        at_us,
+        jpeg: format!("p {at_us}").into_bytes(),
+        changed_pct: Some(0),
+        large: None,
+    };
+    Fresh {
+        frames: vec![frame],
+        ..Fresh::default()
+    }
+}
+
+const TYPES: &str = "seeing: somebody at the desk, typing\nlistening: nothing\nactions: none\n";
+
+/// A face the memory puts a name to between two steps is the same one, and so is one it has no name for just then.
+#[tokio::test]
+async fn whoever_is_recognised_is_nobody_else() {
+    let of = |person: Option<&str>| View {
+        world: json!({"people": [{"face": {"n": 4}, "person": person}]}),
+        ..awake()
+    };
+    for (first, then) in [(None, Some("ana")), (Some("ana"), None)] {
+        let model = Scripted::new((0..8).map(|_| Turn::says(&[TYPES])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        for (at, view) in [(10_000_000, of(first)), (20_000_000, of(then))] {
+            stream.poll(at, &view, one(at));
+            until_said(&mut stream, at + 1, &view).await;
+            until_said(&mut stream, at + 2, &view).await;
+        }
+        let asked = model.asked();
+        assert!(
+            asked.iter().any(|ask| ask.words.contains("Two pictures")),
+            "{first:?} {then:?}"
+        );
+    }
+}
+
+/// The camera has no picture any more, and a step that was shown one is still under way: what it says of it doesn't
+/// bring that picture back.
+#[tokio::test]
+async fn a_step_under_way_brings_no_picture_back() {
+    let model = Scripted::new((0..40).map(|_| Turn::says(&[TYPES])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(10_000_000, &awake(), one(10_000_000));
+    stream.no_picture();
+    until_said(&mut stream, 10_000_001, &awake()).await;
+    until_said(&mut stream, 10_000_002, &awake()).await;
+    let before = model.asked().len();
+    stream.poll(20_000_000, &awake(), one(20_000_000));
+    until_said(&mut stream, 20_000_001, &awake()).await;
+    until_said(&mut stream, 20_000_002, &awake()).await;
+    let asked = model.asked();
+    assert!(
+        asked[before..]
+            .iter()
+            .any(|ask| ask.words.contains("newest picture"))
+    );
+    assert!(
+        !asked[before..]
+            .iter()
+            .any(|ask| ask.words.contains("Two pictures"))
+    );
+}

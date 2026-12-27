@@ -1059,17 +1059,21 @@ struct Described {
     what: String,
     /// Small: large it was 185 KB more for each step to send.
     url: String,
-    who: Vec<Value>,
+    who: Vec<[Value; 2]>,
 }
 
 /// Who is in view, each by memory's id or else by the number of their face.
-fn in_view(world: &Value) -> Vec<Value> {
+fn in_view(world: &Value) -> Vec<[Value; 2]> {
     let people = world["people"].as_array().into_iter().flatten();
-    let who = people.map(|one| match &one["person"] {
-        Value::Null => one["face"]["n"].clone(),
-        person => person.clone(),
-    });
-    who.filter(|who| !who.is_null()).collect()
+    let who = people.map(|one| [one["face"]["n"].clone(), one["person"].clone()]);
+    who.filter(|who| who.iter().any(|by| !by.is_null()))
+        .collect()
+}
+
+fn the_same(one: &[Value; 2], other: &[Value; 2]) -> bool {
+    one.iter()
+        .zip(other)
+        .any(|(one, other)| !one.is_null() && one == other)
 }
 
 /// The bytes' size only: a picture is never printed.
@@ -1560,7 +1564,7 @@ struct Running {
     newest: Option<(u64, String)>,
     /// The same picture small, and who was in view: what is kept of it once it is described ([`Described`]).
     small: Option<(u64, String)>,
-    who: Vec<Value>,
+    who: Vec<[Value; 2]>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// The newest forget that all it was told from knows of.
@@ -2311,6 +2315,9 @@ impl Stream {
         // either (Reviewer 1's HOLD on #12676). None is kept with a step or in the history.
         self.recent.clear();
         self.described = None;
+        if let Some(running) = &mut self.running {
+            running.small = None;
+        }
         // The question of where a thing is carries one too.
         self.finding = None;
     }
@@ -3058,8 +3065,13 @@ impl Stream {
     fn keep_no_picture_of_who_has_gone(&mut self, view: &View) {
         let there = in_view(&view.world);
         self.described.take_if(|described| {
-            let gone = described.who.iter().any(|who| !there.contains(who));
-            let another = there.iter().any(|who| !described.who.contains(who));
+            let gone = described
+                .who
+                .iter()
+                .any(|who| !there.iter().any(|one| the_same(who, one)));
+            let another = there
+                .iter()
+                .any(|who| !described.who.iter().any(|one| the_same(who, one)));
             !described.who.is_empty() && (view.nobody_here || gone && another)
         });
     }
