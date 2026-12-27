@@ -302,6 +302,11 @@ pub struct WorldSelf {
     /// (`robot/online`). Absent from an older `pai-world`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<bool>,
+    /// When it was `ready` for the first time since its ears were last opened, on this boot's clock (contract 0.442). A
+    /// sign that stands still for a moment doesn't begin it anew. What the lamp said before then was said by one that
+    /// couldn't hear an answer. Absent until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_since_us: Option<u64>,
     /// What is true now during setup's first meeting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_start: Option<FirstStart>,
