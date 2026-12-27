@@ -1,0 +1,9 @@
+thinks: low
+| | right |
+|---|---:|
+| asked | 19 of 20 |
+| nobody asked | 18 of 20 |
+wrong, asked: Hey Lane, please keep your light on when I'm gone. (no)
+wrong, nobody asked: Not at all. Have to call me by name whenever you want something. (yes) · And can you make it darker at night? (yes)
+Took 0.44 s in the middle, nine in ten 1.02 s.
+Used: 40 calls, 11361 tokens in, 1455 out.
