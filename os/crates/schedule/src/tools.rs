@@ -927,9 +927,9 @@ impl Tools<'_> {
             told["runs_for"] = set["runs_for"].clone();
         }
         told[done] = json!(true);
-        // Set while the time of day isn't known.
+        // Set while the time of day isn't known. Beside `message`, which says why where the old one stays.
         if set["message"] == NO_CLOCK {
-            told["message"] = json!(NO_CLOCK);
+            told["note"] = json!(NO_CLOCK);
         }
         if let Err(why) = self.perform(Call::Cancel { id: old }, caller) {
             // The new one is set and the old one may still be: never told
