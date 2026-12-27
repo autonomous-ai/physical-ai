@@ -64,21 +64,21 @@ fn ask(wishes: &[Wish], words: &str) -> Ask {
     }
 }
 
-/// The places of `most` that the answer calls `what`: "1 stands", "2 over", a line each. Its number and the first word
-/// say it; a reason may stand behind them. Any other line says nothing.
-pub(crate) fn called(answer: &str, most: usize, what: &str) -> Vec<usize> {
+/// The places the answer calls over: "1 stands", "2 over", a line each. Its number and the first word say it; a
+/// reason may stand behind them. Any other line says nothing.
+fn over(answer: &str, wishes: usize) -> Vec<usize> {
     let one = |line: &str| {
         let mut words = line
             .split(|c: char| !c.is_ascii_alphanumeric())
             .filter(|word| !word.is_empty());
         let number: usize = words.next()?.parse().ok()?;
-        let is_it = words.next()?.eq_ignore_ascii_case(what);
-        (is_it && (1..=most).contains(&number)).then(|| number - 1)
+        let over = words.next()?.eq_ignore_ascii_case("over");
+        (over && (1..=wishes).contains(&number)).then(|| number - 1)
     };
-    let mut places: Vec<usize> = answer.lines().filter_map(one).collect();
-    places.sort_unstable();
-    places.dedup();
-    places
+    let mut over: Vec<usize> = answer.lines().filter_map(one).collect();
+    over.sort_unstable();
+    over.dedup();
+    over
 }
 
 /// All that `model` answers, if it does.
@@ -135,7 +135,7 @@ impl Mind {
         let (ask, most) = (ask(wishes, &words), wishes.len());
         Some(tokio::spawn(async move {
             let answer = answered(model.as_ref(), ask).await.unwrap_or_default();
-            called(&answer, most, "over")
+            over(&answer, most)
         }))
     }
 
@@ -226,7 +226,7 @@ mod tests {
             ("over", vec![]),
             ("", vec![]),
         ] {
-            assert_eq!(called(answer, 2, "over"), ends, "{answer}");
+            assert_eq!(over(answer, 2), ends, "{answer}");
         }
     }
 }

@@ -10642,7 +10642,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             Arc::new(Kept::default()),
             Arc::new(Stage::default()),
         );
-        let thinks = Scripted::new(vec![Turn::says(&["1 later"]), Turn::says(&["1 now"])]);
+        let thinks = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["yes"])]);
         mind.thinks_first_with(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         senses.0.keep(&judged_as("l-2", kind));
@@ -10691,12 +10691,12 @@ async fn the_rest_of_an_answer_comes_once_what_was_asked_is_done() {
     let setting = || Turn::says(&["Okay, quieter!"]).calling(acts::SET_SETTING, quieter_asked());
     let quiet = || Turn::says(&["[quiet]"]);
     for (talk, thinks, said) in [
-        (setting(), "1 now", "Okay, quieter! Then a ship came."),
-        (quiet(), "1 now", "Then a ship came."),
+        (setting(), "yes", "Okay, quieter! Then a ship came."),
+        (quiet(), "yes", "Then a ship came."),
         // Asked to go on, it isn't silent when the rest doesn't come.
-        (quiet(), "1 later", "Shall I go on?"),
+        (quiet(), "no", "Shall I go on?"),
         (quiet(), "", "Shall I go on?"),
-        (setting(), "1 later", "Okay, quieter!"),
+        (setting(), "no", "Okay, quieter!"),
         (setting(), "They want it quieter.", "Okay, quieter!"),
     ] {
         let (mind, _, _, _) = acting(
@@ -10742,7 +10742,7 @@ async fn a_next_line_does_not_wait_for_the_question_of_the_rest() {
     );
     mind.thinks_first_with(Scripted::new(vec![
         Turn::says(&[]).ending(End::Hang),
-        Turn::says(&["1 now"]),
+        Turn::says(&["yes"]),
     ]));
     hear(&mind, line("l-1", "tell me a story")).await;
     let cut = Some(CutHeard {
