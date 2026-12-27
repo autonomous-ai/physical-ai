@@ -32,6 +32,16 @@ pub struct EyesShut {
     pub since_us: Option<u64>,
 }
 
+/// A physical sign since a named alarm. The setter's own movement
+/// closes the call. Other and unidentified movements are evidence for Thought.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WakeMovement {
+    pub at_us: u64,
+    pub kind: crate::WorldEventKind,
+    /// True only for somebody known to be a different person.
+    pub other: bool,
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
@@ -132,6 +142,9 @@ pub struct WorldSignals {
     /// A reply whose speaker wasn't identified, by its line in `happened` (0.452).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang_reply: Option<String>,
+    /// The latest sign of movement while a named wake-up call remains open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang_movement: Option<WakeMovement>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
@@ -350,6 +363,11 @@ impl WorldSignals {
             .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
         {
             return invalid("signals.arm_seat start or hold is 0".into());
+        }
+        if let Some(sign) = self.rang_movement
+            && (self.rang.is_none_or(|call| sign.at_us < call.at_us) || !sign.kind.is_movement())
+        {
+            return invalid("rang_movement needs a physical sign since the call".into());
         }
         if let Some(line) = &self.rang_reply {
             if self.rang.is_none() {

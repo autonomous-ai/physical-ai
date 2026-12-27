@@ -441,6 +441,84 @@ fn only_the_right_speakers_settled_reply_answers_a_named_call() {
 }
 
 #[test]
+fn a_visitor_turning_does_not_answer_someone_elses_wake_call() {
+    let ana = "p-0123456789abcdef";
+    let bo = "p-0000000000000013";
+    for who in [Some(ana), Some(bo), None] {
+        let mut run = Replay::new();
+        let face = |facing| [face_json("f1", 0.3, facing, None)];
+        seen(&mut run, T0, &face(false));
+        if let Some(person) = who {
+            run.world.known_faces(vec![crate::known::KnownFace {
+                face: "f1".into(),
+                person: person.into(),
+            }]);
+        }
+        seen(&mut run, T0 + S, &face(false));
+        let rang = T0 + 2 * S;
+        let call = |run: &mut Replay, at| {
+            run.feed(
+                Input::Talk,
+                "mind",
+                at,
+                json!({"at_us":at,
+                "rang":{"at_us":rang, "due_unix_ms":1_798_354_800_000_i64}, "rang_for":ana}),
+            );
+        };
+        call(&mut run, rang);
+        seen(&mut run, rang, &face(false));
+        seen(&mut run, rang + MS, &face(true));
+        let at = rang + S;
+        call(&mut run, at);
+        run.feed(Input::Faces, "eyes", at, json!({"faces":face(true)}));
+        let view = run.world.view(at, false);
+        view.check().unwrap();
+        let signals = view.signals.unwrap();
+        assert_eq!(signals.rang.is_some(), who != Some(ana), "{who:?}");
+        let movement = signals.rang_movement;
+        assert_eq!(movement.is_some(), who != Some(ana));
+        if let Some(sign) = movement {
+            assert_eq!(sign.kind, WorldEventKind::Facing);
+            assert_eq!(sign.at_us, rang + MS);
+            assert_eq!(sign.other, who == Some(bo));
+        }
+    }
+}
+
+#[test]
+fn sleep_closes_the_camera_even_while_a_wake_call_is_unanswered() {
+    let mut run = Replay::new();
+    run.feed(Input::Camera, "gate", T0, json!({"open":true}));
+    run.world.view(T0, false);
+    let at = T0 + MS;
+    run.feed(
+        Input::Mute,
+        "voice",
+        at,
+        json!({"muted":true,"reason":"sleep"}),
+    );
+    run.feed(
+        Input::Camera,
+        "gate",
+        at,
+        json!({"open":false,"why":"put_to_sleep"}),
+    );
+    run.feed(
+        Input::Talk,
+        "mind",
+        at,
+        json!({"at_us":at,
+        "rang":{"at_us":at,"due_unix_ms":1_798_354_800_000_i64}}),
+    );
+    let view = run.world.view(at, false);
+    assert!(serde_json::to_value(&view).unwrap()["muted"] == true);
+    let signals = view.signals.unwrap();
+    assert!(signals.rang.is_some());
+    assert!(!signals.camera);
+    assert_eq!(signals.eyes_shut.map(|eyes| eyes.since_us), Some(Some(at)));
+}
+
+#[test]
 fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
     let rang = T0 + MS;
     for hand in [true, false] {

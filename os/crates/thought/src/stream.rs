@@ -446,6 +446,10 @@ pub struct View {
 }
 
 impl View {
+    fn wake_movement(&self) -> Option<pai_msgs::WakeMovement> {
+        serde_json::from_value(self.world["signals"]["rang_movement"].clone()).ok()
+    }
+
     /// A time of day, never a person's reminder text. The words actually said are
     /// already in the conversation, even after the schedule has dropped the item.
     pub fn scheduled_call(&mut self, zone: &pai_local_time::LocalTime) {
@@ -1491,6 +1495,8 @@ struct Running {
     rang_us: Option<u64>,
     /// Which unidentified reply this step had when it chose.
     rang_reply: Option<String>,
+    /// Whose movement the step knew about, if any.
+    rang_movement: Option<pai_msgs::WakeMovement>,
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
@@ -3726,10 +3732,18 @@ impl Stream {
             } else {
                 format!(" at {when}")
             };
-            let movement = if view.now.eyes_shut.is_some() {
-                "You can't see whether anyone has stirred."
+            let movement = if let Some(sign) = view.wake_movement() {
+                let event = sign.kind.in_words().unwrap_or("someone moved");
+                let who = if sign.other {
+                    "That was someone else."
+                } else {
+                    "You couldn't tell whether that was the person who set the alarm."
+                };
+                format!("{}, {event}. {who}", ago(now_us.saturating_sub(sign.at_us)))
+            } else if view.now.eyes_shut.is_some() {
+                "You can't see whether anyone has stirred.".to_owned()
             } else {
-                "In all that time you haven't seen anyone stir."
+                "In all that time you haven't seen anyone stir.".to_owned()
             };
             let response = match view.world["signals"]["rang_reply"].as_str() {
                 Some(id) => {
@@ -3786,6 +3800,7 @@ impl Stream {
         self.running = Some(Running {
             seen,
             rang_us,
+            rang_movement: view.wake_movement(),
             rang_reply: view.world["signals"]["rang_reply"]
                 .as_str()
                 .map(str::to_owned),
@@ -4134,6 +4149,7 @@ impl Stream {
                         // of the action or a receipt written by the model counts for nothing.
                         let mut still = running.rang_us.filter(|at| {
                             self.unanswered(view, now_us) == Some(*at)
+                                && running.rang_movement == view.wake_movement()
                                 && running.rang_reply.as_deref()
                                     == view.world["signals"]["rang_reply"].as_str()
                         });
