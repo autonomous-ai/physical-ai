@@ -4029,7 +4029,7 @@ Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 |---|---|---|---|
 | `person` | object, see [`Light`](#type-light) (may be absent) | — | The person's own light, as last asked for on `light/command`. |
 | `person_at_ms` | integer (may be absent) | ms | When they asked for it, as the bus stamped that `light/command` (wall clock): another time is the person asking again. |
-| `request` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | The request shown over the person's light, as it was asked: it is shown while its `claim` holds. |
+| `request` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | The request shown over the person's light while its `claim` holds. |
 | `taken_at_us` | integer (may be absent) | µs | When `request` was last taken, on its claim's clock: another time is a renewal. |
 
 Example values (made up from the type, not from a lamp):
@@ -9432,7 +9432,7 @@ Whose timers and reminders an ask hears and changes, and who one it sets is kept
 |---|---|---|---|
 | `asker` | object, see [`ScheduleAsker`](#type-scheduleasker) (may be absent) | — | — |
 | `setter` | string (may be absent) | — | The memory person id a keep in this line would be written for; none when nobody is sure. |
-| `everyone` | boolean (may be absent) | — | It sees and changes every item, and what it sets is everyone's: the owner's app, and the voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov). |
+| `everyone` | boolean (may be absent) | — | The owner's app and the voice in a private room (`PAI_PRIVATE_ROOM`) can see and change every item. |
 
 <a id="type-schedulenotice"></a>
 
