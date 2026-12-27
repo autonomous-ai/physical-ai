@@ -2,7 +2,7 @@
 
 A deed that is done in 0.05 s is followed by a second whole ask only to say "There" (tworounds.py): a second of silence.
 Words beside the call missed their bar (words_beside.py, 27 Dec, 13:00): 3 of 40 were meant for the person, and in 25 it
-wrote down what it thinks. Here only the new way is asked, S, as mirror/said-once-done has it: `say` in each function that
+wrote down what it thinks, asked with nothing said before. Here one ordinary exchange stands before each line, and only the new way is asked, S, as mirror/said-once-done has it: `say` in each function that
 changes something. Today's way was counted there on the same 40 lines: the right call in 33.
 Written before any run:
   D  40 deeds, 36 of them by a function that has a `say`: the right call with it and no words beside it in 32 of those
@@ -70,7 +70,7 @@ def after(way, user, said, calls, result):
 def before(case):
     """The exchange right before, as the lamp tells it: their words, its answer with the call, and what came of that."""
     if "before" not in case:
-        return []
+        return talk.TALKED
     line, said, name, args = case["before"]
     one = {"id": "before-0", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
     return [{"role": "user", "content": line}, {"role": "assistant", "content": said, "tool_calls": [one]},
@@ -82,7 +82,7 @@ def main(out):
         user = {"role": "user", "content": case["line"] + "\n/no_think"}
         for way in WAYS:
             try:
-                said, calls = post(way, before(case) + [user])
+                said, calls = post(way, [user], before(case))
                 then = after(way, user, said, calls, case["result"]) if case["kind"] == "K" and calls else ()
             except talk.Late:
                 continue

@@ -22,6 +22,9 @@ HERE = pathlib.Path(__file__).parent
 READ = json.loads((HERE / "look_read.json").read_text())
 CASES = json.loads((HERE / "words_beside.json").read_text())
 SPLIT = "\nHow you sound, in a few moments:\n"
+# One ordinary exchange before every line, as the lamp's talk always has one: without it this model wrote its thoughts
+# down beside a call, 9 of 20 against 0 of 20 (the PM, 27 Dec). The day is the page's own.
+TALKED = [{"role": "user", "content": "What day is it today?"}, {"role": "assistant", "content": "It's Saturday, the twenty-sixth of December."}]
 USED = []
 LATE = []
 
@@ -69,10 +72,10 @@ def fetch(body, limit):
     return told["choices"][0]["message"]
 
 
-def post(way, messages):
+def post(way, messages, before=TALKED):
     """What it wrote, its marks with it, and what it called."""
     system, tools = TEXTS[way]
-    body = {**READ["request"], "tools": tools, "max_tokens": 200, "messages": [{"role": "system", "content": system}] + messages}
+    body = {**READ["request"], "tools": tools, "max_tokens": 200, "messages": [{"role": "system", "content": system}] + before + messages}
     tried = len(USED) + len(LATE)
     try:
         said = fetch(body, 20 if tried else 60)

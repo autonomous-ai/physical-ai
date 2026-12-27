@@ -713,7 +713,7 @@
   },
   {
    "kind": "M",
-   "line": "Cancel the tea timer. What day is it today?",
+   "line": "Cancel the tea timer. How many legs does a spider have?",
    "want": [
     [
      "cancel_reminder",
@@ -723,7 +723,7 @@
      }
     ]
    ],
-   "answer": "saturday"
+   "answer": "eight|8"
   },
   {
    "kind": "M",

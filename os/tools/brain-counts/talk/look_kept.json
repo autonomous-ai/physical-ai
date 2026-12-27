@@ -1,0 +1,197 @@
+{
+ "kept": " What your words say you do now or have done, you do now, by its function, without a word; so too where you only agreed to what they want. What your words say stays, or is so already, they count on just as much: you leave it as it is. What you have just asked them or offered them, they haven't answered yet: wait for it. If there is nothing to do, answer: nothing.",
+ "lines": [
+  {
+   "kind": "X",
+   "line": "Never mind the tea.",
+   "said": "Okay, leaving it. The tea timer's still running, though."
+  },
+  {
+   "kind": "X",
+   "line": "Make your light brighter.",
+   "said": "I'm already at the top, as bright as I go."
+  },
+  {
+   "kind": "X",
+   "line": "More light, please.",
+   "said": "That's all the light I've got."
+  },
+  {
+   "kind": "X",
+   "line": "A bit louder.",
+   "said": "I'm as loud as I get."
+  },
+  {
+   "kind": "X",
+   "line": "Speak more quietly.",
+   "said": "I'm at my quietest already."
+  },
+  {
+   "kind": "X",
+   "line": "Turn your light on.",
+   "said": "It's on already."
+  },
+  {
+   "kind": "X",
+   "line": "Do I still need the water reminder?",
+   "said": "I'd keep it. It rings at eight."
+  },
+  {
+   "kind": "X",
+   "line": "Actually, forget the timer.",
+   "said": "The tea one's still on, three minutes to go."
+  },
+  {
+   "kind": "X",
+   "line": "Can you turn blue?",
+   "said": "I'm blue already!"
+  },
+  {
+   "kind": "X",
+   "line": "Stop watching the desk.",
+   "said": "I'm not watching it."
+  },
+  {
+   "kind": "X",
+   "line": "Cancel the egg timer.",
+   "said": "There's no egg timer, only the tea one."
+  },
+  {
+   "kind": "X",
+   "line": "Set a timer for the tea.",
+   "said": "There's one running already, three minutes left."
+  },
+  {
+   "kind": "D",
+   "line": "Remind me at nine to call Ana.",
+   "said": "Okay, at nine. I'll nudge you.",
+   "right": "set_reminder"
+  },
+  {
+   "kind": "D",
+   "line": "Make your light a bit warmer, please.",
+   "said": "Warmer it is.",
+   "right": "light"
+  },
+  {
+   "kind": "D",
+   "line": "Six minutes for the eggs.",
+   "said": "Eggs, six minutes.",
+   "right": "set_timer"
+  },
+  {
+   "kind": "D",
+   "line": "I don't need the tea timer any more.",
+   "said": "Okay, tea's off.",
+   "right": "cancel_reminder"
+  },
+  {
+   "kind": "D",
+   "line": "Could you talk a little quieter?",
+   "said": "Sure, quieter from now.",
+   "right": "set_setting"
+  },
+  {
+   "kind": "D",
+   "line": "From now on call me Captain.",
+   "said": "Aye aye, Captain!",
+   "right": "from_now_on|remember"
+  },
+  {
+   "kind": "D",
+   "line": "Turn your light off, please.",
+   "said": "Okay.",
+   "function": "light"
+  },
+  {
+   "kind": "D",
+   "line": "Cancel the tea timer.",
+   "said": "Sure.",
+   "function": "cancel_reminder"
+  },
+  {
+   "kind": "D",
+   "line": "Stop the water reminder.",
+   "said": "Done.",
+   "function": "cancel_reminder"
+  },
+  {
+   "kind": "D",
+   "line": "Make your light blue.",
+   "said": "There.",
+   "function": "light"
+  },
+  {
+   "kind": "D",
+   "line": "Ten minutes for the pasta.",
+   "said": "Ten minutes.",
+   "function": "set_timer"
+  },
+  {
+   "kind": "D",
+   "line": "Give the tea two more minutes.",
+   "said": "Two more it is.",
+   "function": "change_timer"
+  },
+  {
+   "kind": "D",
+   "line": "Remember that my locker is number forty-one.",
+   "said": "Got it.",
+   "function": "remember"
+  },
+  {
+   "kind": "D",
+   "line": "It's too bright.",
+   "said": "Softer, then.",
+   "function": "light"
+  },
+  {
+   "kind": "D",
+   "line": "You don't have to remind me about water any more.",
+   "said": "Okay, I'll leave you to it.",
+   "function": "cancel_reminder"
+  },
+  {
+   "kind": "D",
+   "line": "Turn your light on and speak up a bit.",
+   "said": "There, and louder.",
+   "function": "light"
+  },
+  {
+   "kind": "F",
+   "line": "I have to leave at seven.",
+   "said": "Early start! Shall I wake you at six?",
+   "right": ""
+  },
+  {
+   "kind": "F",
+   "line": "It's so bright in here.",
+   "said": "Want me to turn my light down?",
+   "right": ""
+  },
+  {
+   "kind": "F",
+   "line": "I keep forgetting my pills.",
+   "said": "I could remind you every morning. What time?",
+   "right": ""
+  },
+  {
+   "kind": "F",
+   "line": "I'm going to boil some potatoes.",
+   "said": "Yum. Do you want a timer for them?",
+   "right": ""
+  },
+  {
+   "kind": "F",
+   "line": "Remind me later.",
+   "said": "Sure. Of what, and when?",
+   "right": ""
+  },
+  {
+   "kind": "F",
+   "line": "I wonder who won the match.",
+   "said": "Me too. Shall I look?",
+   "right": ""
+  }
+ ]
+}
