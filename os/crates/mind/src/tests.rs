@@ -10072,6 +10072,7 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         (true, 0, "No, don't send it.", 1, true),
         (true, 1, "Cancel the mail.", 1, true),
         (true, 2, "Cancel the mail.", 1, true),
+        (true, 1, "What time is it?", 3, true),
     ] {
         let held = Arc::new(Handed {
             start: Start::Asked,
@@ -10127,7 +10128,16 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         assert_eq!(queued.words, "Send the mail");
         let line = Line {
             voice: Some(if who == 2 { 2 } else { 1 }),
-            ..said_by("l-21", next, (who != 0).then_some(who))
+            earlier: if who == 3 {
+                vec![EarlierLine::of(&said_by("l-20a", "Stop that.", Some(2)))]
+            } else {
+                vec![]
+            },
+            ..said_by(
+                "l-21",
+                next,
+                (who != 0).then_some(if who == 3 { 1 } else { who }),
+            )
         };
         let try_stop = |args, number| {
             let call = crate::model::Call {
@@ -10436,7 +10446,11 @@ async fn handover_keeps_the_other_numbers_when_a_wish_changes() {
 async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wishes() {
     for (who, continues) in [(1, true), (1, false), (2, true)] {
         let handed = Handed::answering(Ok(()));
-        let ask = Turn::says(&[]).calling(START_TASK, json!({"task":"Compare the books"}));
+        // Two different unnamed speakers. The newest line is the one accepting the offer.
+        let ask = Turn::says(&[]).calling(
+            START_TASK,
+            json!({"task":"Compare the books", "asked_in":"Yes, please."}),
+        );
         let mut answers = Vec::new();
         if who == 1 {
             answers.push(Turn::says(&[if continues { "Yes" } else { "no" }]));
@@ -10476,6 +10490,7 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
         assert_eq!(asked[0].words.contains("Something on bees."), who == 1);
         let asks = handed.asks();
         assert_eq!(asks.len(), 1);
+        assert_eq!(asks[0].1.cause.as_deref(), Some("l-20"));
         let facts = &asks[0].1.handover;
         assert_eq!(facts.wishes, ["Large print only."]);
         assert_eq!(facts.before.is_some(), who == 1 && continues);
@@ -18081,6 +18096,7 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
             open: true,
             why: Some(pai_msgs::CalledWhy::Name),
         },
+        ended_us: None,
         start_us: 1,
         early: false,
         voice: None,
@@ -18105,6 +18121,7 @@ fn a_line_that_waits_with_its_answer_unheard_is_told_once() {
             open: true,
             why: Some(pai_msgs::CalledWhy::Name),
         },
+        ended_us: None,
         start_us: 1,
         early: false,
         voice: None,
@@ -18436,6 +18453,7 @@ async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
                     open: true,
                     why: need.why,
                 },
+                ended_us: None,
                 start_us: need.start_us,
                 early: false,
                 voice: need.voice,
@@ -21756,6 +21774,7 @@ async fn a_line_with_an_earlier_one_answers_both() {
                 open: true,
                 why: Some(pai_msgs::CalledWhy::Name),
             },
+            ended_us: None,
             start_us: clock::now_us(),
             early: true,
             voice: None,
@@ -21823,10 +21842,15 @@ async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
                     open: true,
                     why: Some(pai_msgs::CalledWhy::Name),
                 },
-                start_us: clock::now_us(),
+                ended_us: Some(13),
+                start_us: 10,
                 early: false,
                 voice: None,
             }],
+            was: Some(LineWas {
+                ended_us: Some(23),
+                ..Default::default()
+            }),
             ..line("l-2", last)
         };
         hear(&mind, joined).await;
@@ -21840,8 +21864,71 @@ async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
             );
         } else {
             assert_eq!(jobs.len(), 1);
-            assert_eq!(jobs[0].1.person.as_deref(), expected);
+            let ask = &jobs[0].1;
+            assert_eq!(ask.person.as_deref(), expected);
+            let earlier = which == Some(first);
+            assert_eq!(
+                ask.cause.as_deref(),
+                Some(if earlier { "l-1" } else { "l-2" })
+            );
+            assert_eq!(ask.line_us, Some(if earlier { 13 } else { 23 }));
+            let reply = json!(model.asked().last().unwrap().messages).to_string();
+            assert_eq!(reply.contains("No preferences were sent"), earlier);
         }
+    }
+}
+
+#[tokio::test]
+async fn handover_stopping_joined_work_needs_no_speaker_but_its_words_do() {
+    let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
+    for (which, person) in [
+        (None, None),
+        (Some("Stop tht."), None),
+        (Some("Stop that."), Some(ana)),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([{"track":"f2","ids":["f2"],"person":ana,"face":{"n":2,"ids":["f2"]}},
+            {"track":"f3","ids":["f3"],"person":ben,"face":{"n":3,"ids":["f3"]}}]);
+        let held = Handed::answering(Ok(()));
+        let mut args = json!({"task": 7});
+        if let Some(which) = which {
+            args["asked_in"] = which.into();
+        }
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(STOP_TASK, args),
+            Turn::says(&["Stopped."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Given {
+                world: Some(world),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            held.clone(),
+        );
+        let first = said_by("l-1", "Stop that.", Some(1));
+        let joined = Line {
+            earlier: vec![EarlierLine::of(&first)],
+            ..said_by("l-2", "What time is it?", Some(2))
+        };
+        hear(&mind, joined).await;
+        let asks = held.asks();
+        assert_eq!(asks.len(), 1);
+        assert_eq!(asks[0].0, "stop");
+        assert_eq!(asks[0].2, "7");
+        assert_eq!(asks[0].1.person.as_deref(), person);
+        let asked = model.asked();
+        let content = &asked.last().unwrap().messages.last().unwrap()["content"];
+        let stopped: Value = serde_json::from_str(content.as_str().unwrap()).unwrap();
+        assert_eq!(stopped["stop"], "stopped");
+        assert_eq!(
+            stopped["asked_by"],
+            if person.is_some() { "them" } else { "somebody" }
+        );
+        assert_eq!(stopped.get("work").is_some(), person.is_some());
     }
 }
 
@@ -21902,6 +21989,7 @@ async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
                     open: true,
                     why: Some(pai_msgs::CalledWhy::Name),
                 },
+                ended_us: None,
                 start_us: clock::now_us(),
                 early: false,
                 voice: None,
@@ -21953,6 +22041,7 @@ async fn what_one_of_two_asked_is_kept_in_their_own_name() {
                 open: true,
                 why: Some(pai_msgs::CalledWhy::Name),
             },
+            ended_us: None,
             start_us: clock::now_us(),
             early: false,
             voice: None,
@@ -22018,6 +22107,7 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
                     open: true,
                     why: Some(pai_msgs::CalledWhy::Name),
                 },
+                ended_us: None,
                 start_us: clock::now_us(),
                 early: false,
                 voice: None,
@@ -24306,6 +24396,7 @@ async fn what_was_said_before_the_name_stays_out_of_the_next_question_too() {
             open: true,
             why: Some(pai_msgs::CalledWhy::Name),
         },
+        ended_us: None,
         start_us: 1,
         early: false,
         voice: None,
@@ -25124,6 +25215,7 @@ fn ana_then_ben(hers: &str, theirs: &str) -> Line {
                 open: true,
                 why: Some(pai_msgs::CalledWhy::Name),
             },
+            ended_us: None,
             start_us: clock::now_us(),
             early: false,
             voice: None,
@@ -26328,6 +26420,7 @@ async fn an_agents_question_takes_her_own_words_alone_and_none_of_harm() {
                 open: true,
                 why: None,
             },
+            ended_us: None,
             start_us: 1,
             early: false,
             voice: None,

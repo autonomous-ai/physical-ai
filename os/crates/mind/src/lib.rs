@@ -104,6 +104,8 @@ pub struct EarlierLine {
     pub face: Option<String>,
     pub called: pai_msgs::Called,
     pub start_us: u64,
+    /// End of this piece, independent of the line it is answered with.
+    pub ended_us: Option<u64>,
     /// As [`Line::early`].
     pub early: bool,
     /// As [`Line::voice`].
@@ -3942,7 +3944,8 @@ impl Mind {
             return Some(theirs.clone());
         }
         match answer.several.asked(call) {
-            Ok(Some((by, forgot_us))) => {
+            Ok(Some((one, forgot_us))) => {
+                let by = &one.by;
                 let known = forgot_us == self.senses.forgot_us();
                 match by.person.clone().filter(|_| known) {
                     Some(person) => Some(person),
@@ -4305,12 +4308,20 @@ impl Mind {
         // The newest line carries the answer's verdict. It need not be
         // the line that asked for this work.
         let named = answer.several.asked(call).ok().flatten();
+        let unnamed_stop =
+            call.name == tasks::STOP_TASK && answer.several.joined() && named.is_none();
         let person = if named.is_some() {
             self.who_said(answer, call).await
+        } else if unnamed_stop {
+            None
         } else {
             person_of(line, self.senses.world().as_ref())
         };
         let mut ask = self.task_ask(id, line, person.clone());
+        if let Some((one, _)) = named {
+            ask.cause = Some(one.line.clone());
+            ask.line_us = one.ended_us;
+        }
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
             let work = if call.name == tasks::MAKE_SKILL {
@@ -4438,12 +4449,20 @@ impl Mind {
                             told[key] = said.clone();
                         }
                     }
+                    if unnamed_stop {
+                        tasks::hide_work(&mut told);
+                    }
                     ("accepted".to_owned(), told)
                 }
                 Ok(Err(not)) => {
                     let why = tasks::short_code(&not.why);
                     let mut told = serde_json::json!({"ok": false, "why": why});
-                    if let Some(going) = not.going {
+                    if let Some(mut going) = not.going {
+                        if unnamed_stop {
+                            for work in going.as_array_mut().into_iter().flatten() {
+                                tasks::hide_work(work);
+                            }
+                        }
                         told["going"] = going.clone();
                         answer.which = Some(tasks::AskedWhich {
                             going,
@@ -4611,6 +4630,10 @@ impl Mind {
         };
         if !is_skill {
             work::job_reply(&mut told, &call.args);
+            if theirs.is_none() {
+                told["wishes"] =
+                    "No preferences were sent. Only the latest speaker's were checked.".into();
+            }
         }
         (Some(Act::new("tasks", "run", Some(setting))), told)
     }

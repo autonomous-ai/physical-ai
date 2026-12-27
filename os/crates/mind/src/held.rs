@@ -1415,6 +1415,7 @@ mod tests {
                 open: true,
                 why: None,
             },
+            ended_us: None,
             start_us: 1,
             early: false,
             voice: None,

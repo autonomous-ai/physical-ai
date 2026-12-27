@@ -37,6 +37,7 @@ impl EarlierLine {
                 why: line.why,
             },
             start_us: line.start_us,
+            ended_us: line.was.as_ref().and_then(|was| was.ended_us),
             early: line.early,
             voice: line.voice,
             face: line.face.clone(),

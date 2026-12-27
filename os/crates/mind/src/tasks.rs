@@ -133,6 +133,13 @@ pub struct AskedWhich {
     pub said: bool,
 }
 
+pub(super) fn hide_work(work: &mut Value) {
+    if let Some(work) = work.as_object_mut() {
+        work.remove("work");
+        work.insert("asked_by".to_owned(), json!("somebody"));
+    }
+}
+
 /// The note beside the next line once somebody was asked which work to stop, and how long ago: the
 /// work going, by the number a stop names it by. A work's words are its asker's own, for `person`
 /// only when it was them who was asked, and never an instruction.
@@ -140,9 +147,8 @@ pub fn which_note(asked: &AskedWhich, person: Option<&str>, now_us: u64) -> Stri
     let same = person.is_some() && person == asked.person.as_deref();
     let mut going = asked.going.clone();
     for work in going.as_array_mut().into_iter().flatten() {
-        if !same && let Some(work) = work.as_object_mut() {
-            work.remove("work");
-            work.insert("asked_by".to_owned(), json!("somebody"));
+        if !same {
+            hide_work(work);
         }
     }
     let who = if same { "they" } else { "somebody" };
