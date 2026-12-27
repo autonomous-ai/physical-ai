@@ -20,6 +20,10 @@ const SOMEONE: &str = "someone said";
 /// The same, once that face has gone out of view: not known to be the one speaking now, nor not to be.
 const SOMEONE_GONE: &str = "someone, whose face has gone out of view since, said";
 
+/// Behind a mute and a shut slide: what they are. "You were muted" alone left it to be guessed, and asked "Have you
+/// been listening the whole time?" the talk said that it hears everything, also while muted.
+const SHUT: &str = ", and from then on you heard and saw nothing";
+
 /// Told right behind the lamp's last words when they were a question, beside that exchange as messages of its own
 /// ([`Mind::as_talk`]). With the question in the list alone, a yes to what the lamp had offered was done in 10 of
 /// 36 answers, and most of the others said that it was; with both, in 35 of 36. Two answers in a row asked in 39 of
@@ -606,7 +610,9 @@ fn in_words(
     }
     let mut words = entry.kind.in_words()?.to_owned();
     let long = match entry.kind {
-        WorldEventKind::Unmuted => muted_for(entry, list),
+        WorldEventKind::Muted | WorldEventKind::SlideShut => Some(SHUT.to_owned()),
+        WorldEventKind::Unmuted => Some(shut_for(WorldEventKind::Muted, entry, list)),
+        WorldEventKind::SlideOpen => Some(shut_for(WorldEventKind::SlideShut, entry, list)),
         WorldEventKind::Known => away_for(entry),
         _ => None,
     };
@@ -642,12 +648,15 @@ pub(crate) fn said_to_it(
     called_by(entry, line, list).map(|called| called.open)
 }
 
-/// How long the mute was that ended with `entry`, when the list still has its beginning.
-fn muted_for(entry: &Happened, list: &WorldHappened) -> Option<String> {
-    let before = list.entries.iter().filter(|one| one.n < entry.n);
-    let began = before.rev().find(|one| one.kind == WorldEventKind::Muted)?;
+/// What the mute or the shut slide that ended with `entry` had been, and for how long when the list still has its
+/// beginning, a `shut`.
+fn shut_for(shut: WorldEventKind, entry: &Happened, list: &WorldHappened) -> String {
+    let mut before = list.entries.iter().filter(|one| one.n < entry.n);
+    let Some(began) = before.rfind(|one| one.kind == shut) else {
+        return ", and until then you heard and saw nothing".to_owned();
+    };
     let long = for_how_long(entry.at_us.saturating_sub(began.at_us));
-    Some(format!(" after {long}"))
+    format!(", after {long} in which you heard and saw nothing")
 }
 
 /// How long whoever it recognised had been out of view before this stay.
@@ -1305,13 +1314,33 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "- 15 min ago, you were muted",
-                "- 10 min ago, you were unmuted after 5 min",
+                "- 15 min ago, you were muted, and from then on you heard and saw nothing",
+                "- 10 min ago, you were unmuted, after 5 min in which you heard and saw nothing",
                 "- 8 min ago, someone, whose face has gone out of view since, said, not to you: \
                  \"Is nobody here?\"",
                 "- 8 min ago, a face went out of view",
                 "- 1 min ago, you recognised someone, back after 25 min away: the one speaking to you now",
                 "- 50 s ago, you recognised someone: not the one speaking to you now",
+            ]
+        );
+    }
+
+    /// The slide shuts what a mute does. One that began before the list does says so too, only not for how long.
+    #[test]
+    fn that_it_heard_and_saw_nothing_is_told_of_the_slide_and_without_a_beginning() {
+        let world = world(&[
+            json!({"kind": "unmuted", "at_us": 100 * S}),
+            json!({"kind": "slide_shut", "at_us": 400 * S}),
+            json!({"kind": "slide_open", "at_us": 700 * S}),
+        ]);
+        let told = told(&[], &world, &[], 0);
+        let lines: Vec<&str> = told.trim().lines().skip(1).collect();
+        assert_eq!(
+            lines,
+            [
+                "- 15 min ago, you were unmuted, and until then you heard and saw nothing",
+                "- 10 min ago, your slide was shut, and from then on you heard and saw nothing",
+                "- 5 min ago, your slide was opened, after 5 min in which you heard and saw nothing",
             ]
         );
     }
