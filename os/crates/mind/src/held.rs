@@ -448,6 +448,9 @@ const ASKED_KEPT: usize = 4;
 /// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
 const PICTURED_KEPT: usize = 128;
 
+/// Before a skill's name, as `pai-skills` writes whose a line is, and as it stands among what a line was said for.
+pub(crate) const A_SKILLS: &str = "skill:";
+
 /// One thing an answer set, changed or ended.
 #[derive(Clone, Debug)]
 pub(crate) struct Deed {
@@ -473,6 +476,8 @@ pub(crate) struct Deed {
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
+    /// The talks and the decisions on them that are a skill's line, whose, and since when.
+    skills: Mutex<VecDeque<(String, String, u64)>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
     /// How many calls the answers made that are kept so ([`Self::did`]), of all lines.
@@ -748,6 +753,42 @@ impl Held {
         }
     }
 
+    /// The talk `id` is what `skill` has the lamp say.
+    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, now_us: u64) {
+        if let Ok(mut skills) = self.skills.lock() {
+            skills.push_back((id.to_owned(), skill.to_owned(), now_us));
+            while skills.len() > crate::LINES_KEPT {
+                skills.pop_front();
+            }
+        }
+    }
+
+    /// The decision `id` words the talk `talk`: its lines are the skill's whose that is.
+    pub(crate) fn words_for(&self, id: &str, talk: &str) {
+        let of = self.skills.lock().ok().and_then(|skills| {
+            let (_, skill, at_us) = skills.iter().rfind(|(of, ..)| of == talk)?;
+            Some((skill.clone(), *at_us))
+        });
+        if let Some((skill, at_us)) = of {
+            self.is_a_skills(id, &skill, at_us);
+        }
+    }
+
+    /// The skill that had the lamp say the line `of` these: worded here, or in its own fixed words
+    /// ([`crate::bus_door`] keeps whose beside the line).
+    pub(crate) fn skill_of(&self, of: &[String]) -> Option<String> {
+        if let Some(skill) = of.iter().find_map(|one| one.strip_prefix(A_SKILLS)) {
+            return Some(skill.to_owned());
+        }
+        let skills = self.skills.lock().ok()?;
+        let said_for = |id: &str| {
+            let mut asks = of.iter().filter_map(|ask| ask.strip_prefix(id));
+            asks.any(|rest| rest.starts_with("-s"))
+        };
+        let (_, skill, _) = skills.iter().rfind(|(id, ..)| said_for(id))?;
+        Some(skill.clone())
+    }
+
     /// Whether words of the lamp's for one of the lines `of` were said from a picture.
     pub fn from_a_picture(&self, of: &[String]) -> bool {
         self.pictured
@@ -861,6 +902,9 @@ impl Held {
         }
         if let Ok(mut pictured) = self.pictured.lock() {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);
+        }
+        if let Ok(mut skills) = self.skills.lock() {
+            skills.retain(|(.., at_us)| *at_us > forgot_us);
         }
         if let Ok(mut asked) = self.asked.lock() {
             asked.retain(|asked| asked.at_us > forgot_us);
