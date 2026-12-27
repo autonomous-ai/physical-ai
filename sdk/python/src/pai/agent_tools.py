@@ -143,7 +143,11 @@ class AgentTools(Server):
         if came.get("ok") is not True:
             # What was done before it ended is part of the answer: two moves of three, say.
             done = f" (so far: {json.dumps(came['result'], ensure_ascii=False)})" if came.get("result") else ""
-            return f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}"
+            why = came.get("why") or "the robot gave no reason"
+            # ServicesLinkedReply.NOT_THE_OWNER leaves the link state unknown.
+            if why == "not_the_owner":
+                why = "I couldn't verify that you're the account owner. I don't know whether the account is connected."
+            return f"{name} wasn't done: {why}{done}"
         return WithPictures(came.get("result"), came["pictures"]) if came.get("pictures") else came.get("result")
 
     def _reach(self) -> Door:

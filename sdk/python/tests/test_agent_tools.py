@@ -60,6 +60,39 @@ def test_a_refusal_is_told_with_its_reason():
     assert "move wasn't done: stopped" in answer["result"]["content"][0]["text"]
 
 
+@pytest.mark.parametrize(("name", "inputs"), [
+    ("status", {"of": "accounts"}),
+    ("account", {"service": "google_calendar", "what": "events", "with": {"day": "today"}}),
+    ("account_change", {"service": "gmail", "what": "save_draft", "with": {"subject": "Friday", "text": "Lunch?"}}),
+])
+def test_an_unverified_owner_tells_nothing_about_the_connection(name, inputs):
+    went = []
+
+    def door(task, tool, args):
+        went.append((task, tool))
+        return {"ok": False, "why": "not_the_owner"}
+
+    [answer] = ask(door, ("tools/call", {"name": name, "arguments": {**inputs, "_task": 7}}))
+    assert went == [(7, name)]
+    assert not answer["result"]["isError"]
+    assert json.loads(answer["result"]["content"][0]["text"]) == (
+        f"{name} wasn't done: I couldn't verify that you're the account owner. "
+        "I don't know whether the account is connected."
+    )
+
+
+@pytest.mark.parametrize("why", [
+    "Google Calendar isn't linked to this lamp yet. It can be linked in the app: "
+    "open this lamp, then Settings, then Linked accounts.",
+    "not_in_skill",
+    "away",
+])
+def test_other_account_failures_keep_the_services_reason(why):
+    args = {"_task": 7, "service": "google_calendar", "what": "events", "with": {"day": "today"}}
+    [answer] = ask(lambda *_: {"ok": False, "why": why}, ("tools/call", {"name": "account", "arguments": args}))
+    assert json.loads(answer["result"]["content"][0]["text"]) == f"account wasn't done: {why}"
+
+
 def test_an_answer_without_ok_is_no_success():
     [answer] = ask(lambda task, name, args: {}, ("tools/call", {"name": "see", "arguments": {"_task": 7}}))
     assert "see wasn't done" in answer["result"]["content"][0]["text"]
