@@ -15,14 +15,17 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
 use pai_msgs::{
-    GateSenses, HearingTurn, Light, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout,
-    VoiceState,
+    GateSenses, HearingTurn, Light, Online, SignMoves, SignWhat, SpeakerPlayed, Voice, VoiceNow,
+    VoicePlayout, VoiceState,
 };
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
 use pai_ring_loop::ring_face::Lit;
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
-use pai_ring_loop::{ring_asleep, ring_light};
+use pai_ring_loop::{
+    ring_asleep, ring_light,
+    ring_sign::{Sign, Signs},
+};
 use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MAX_INPUT_LEASE_US,
     MAX_OUTPUT_LEASE_US, MonoTime, OutputKind, Permission, Snapshot, TurnOwner,
@@ -204,6 +207,28 @@ impl Told {
             let kept = Path::new(ring_light::KEEP_PATH);
             let off = ring_asleep::persons_light_off(Some(bus), kept);
             (off, ring_asleep::persons_light(bus))
+        })
+    }
+
+    /// The sign of a lamp that `hears` no more, with the person's light as it `was` and the asleep `face` drawn or not. None
+    /// where nothing says why it doesn't hear.
+    fn dim_sign(&self, hears: Hears, (off, lit): Theirs, face: bool) -> Option<Sign> {
+        let why = self
+            .may_hear
+            .as_ref()
+            .and_then(|(senses, _)| senses.why.as_deref());
+        let what = match (hears, why) {
+            (Hears::Asleep, _) => SignWhat::Asleep,
+            (Hears::No, Some("muted")) => SignWhat::Muted,
+            _ => return None,
+        };
+        Some(if !face {
+            Sign::of(what, None, SignMoves::Dark)
+        } else if what == SignWhat::Asleep && !off && lit.is_some() {
+            // Their light stays on.
+            Sign::of(what, None, SignMoves::Still)
+        } else {
+            Sign::of(what, Some("warm"), SignMoves::Breathes)
         })
     }
 
@@ -410,6 +435,16 @@ pub use on_the_lamp::start;
 #[cfg(test)]
 mod tests;
 
+/// The slide's sign, in the look its owner chose.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn slide_sign(look: PrivacyLook) -> Sign {
+    let (colour, moves) = match look {
+        PrivacyLook::Red | PrivacyLook::Dim => (Some("red"), SignMoves::Breathes),
+        PrivacyLook::Off => (None, SignMoves::Dark),
+    };
+    Sign::of(SignWhat::Slide, colour, moves)
+}
+
 /// The slide is closed: it can neither hear nor see, and the ring says so.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 struct Shut {
@@ -477,6 +512,8 @@ fn dim(
     told.look();
     let mut was = told.theirs(bus);
     let face = face(was);
+    let sign = told.dim_sign(hears, was, face.is_some());
+    let mut signs = Signs::on_bus(bus).ok();
     while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
         let now = told.theirs(bus);
         if now != was {
@@ -488,6 +525,9 @@ fn dim(
         }
         if let Some(light) = &mut light {
             light.tick(monotonic_us());
+        }
+        if let Some(signs) = &mut signs {
+            signs.drew(monotonic_us(), sign.clone());
         }
         std::thread::sleep(LOOK);
         told.look();
@@ -598,6 +638,7 @@ mod on_the_lamp {
     fn slide(bus: &Bus, told: &mut Told, boot: BootId, stop: &AtomicBool) -> io::Result<()> {
         let mut light = taken(bus);
         let mut shut = Shut::new(boot);
+        let mut signs = Signs::on_bus(bus).ok();
         let (mut ring, _) = pai_ring::linux::open_privacy(boot)?;
         let chosen = pai_msgs::privacy_light::on_in_environment();
         while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == Hears::Slide {
@@ -609,6 +650,9 @@ mod on_the_lamp {
                 _ => pai_ring::PrivacyLook::Red,
             };
             shut.show(&mut ring, look)?;
+            if let Some(signs) = &mut signs {
+                signs.drew(monotonic_us(), Some(slide_sign(look)));
+            }
             if let Some(light) = &mut light {
                 light.tick(monotonic_us());
             }

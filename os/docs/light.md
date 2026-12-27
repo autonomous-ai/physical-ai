@@ -149,6 +149,11 @@ a cold feeling, as at rest. It stays as it is where a person, their computer, a 
 that once), and where it is out or moves by itself. A light marked in an answer's words stays too: nobody
 knows of it whether the person asked. The ring dims the lamp's words by the level that was chosen.
 
+**What the ring shows over the light** is on `light/sign` ([contract](contract/light-sign.md)), from the thread that draws and after the ring
+took the frame: `what` (a call, the thinking point, its voice, no internet, the slide, asleep, an update, a hand, a held button),
+`since_us`, `looks` and the ask it came `of`. The reason comes from the place that chose the frame (`ring_worker.rs`'s
+`held_sign` and `face_sign`, `ring_sign.rs`, `RingLight::sign`, `ring.rs`'s `slide_sign` and `dim_sign`), never from a colour.
+
 ## How an ask ends
 
 A `light/request` with an `id` ends with exactly one end on `act/progress`

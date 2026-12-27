@@ -793,6 +793,27 @@ impl RingLight {
         mind && self.requested.is_some() && self.pixels().is_some()
     }
 
+    /// The sign the light held now is, if it was asked for as one: by its `cause`, of the lamp's expression alone.
+    pub fn sign(&self) -> Option<crate::ring_sign::Sign> {
+        let (ask, _) = self.asking.as_ref().filter(|_| self.testing.is_none())?;
+        let light = self.requested.as_ref()?;
+        let its = ask.claim.source.starts_with("expression-");
+        let cause = ask.cause.as_deref().filter(|_| its)?;
+        let what = pai_msgs::SignWhat::asked(cause)?;
+        let moves = match ask.pattern.map(|pattern| pattern.kind) {
+            Some(PatternKind::Circle | PatternKind::Pulse) => pai_msgs::SignMoves::Round,
+            Some(PatternKind::Breathe) => pai_msgs::SignMoves::Breathes,
+            Some(PatternKind::Candle) => pai_msgs::SignMoves::Still,
+            None if self.now.on && light.level < self.now.level => pai_msgs::SignMoves::Darker,
+            None => pai_msgs::SignMoves::Brighter,
+        };
+        let other = !self.now.on || light.colour != self.now.colour;
+        let colour = other.then_some(light.colour.as_str());
+        let mut sign = crate::ring_sign::Sign::of(what, colour, moves);
+        sign.of = ask.id.clone();
+        Some(sign)
+    }
+
     /// The light given to the face now: a test's, a request's that holds,
     /// or the person's.
     pub fn face(&self) -> &Light {
