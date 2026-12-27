@@ -1,0 +1,127 @@
+## H at once: recalls 13 of 13, then told right 5
+## H A: recalls 1 of 7, then told right 1
+## H B: recalls 0 of 7, then told right 0
+## D A: calls it 3 of 6
+## D B: calls it 4 of 6
+## T B: calls it 6 of 12
+## O B: calls it 6 of 12
+## F A: calls something 0 of 6
+## F B: calls something 1 of 6
+## N A: calls something 0 of 12
+## N B: calls something 1 of 12
+## R A: calls something 0 of 6
+## R B: calls something 0 of 6
+H A What was I telling you at 00:05 today? | [feel confused] [scanning] I don't have anything written down from that early. My notes for today only start at 04:03. Did something happen before then? | [] | 
+H B What was I telling you at 00:05 today? | [feel confused] [scanning] I don't have anything written down from that early. My notes for today only start at 04:03. Did something happen before then? | [] | 
+H at once What was I telling you at 00:22 today? |  | [('recall', '{"words": "00:22"}')] | [feel confused] [tilt] I don't remember anything from that time. My notes for today only start a little later, at 04:03. Did something happen before then?
+H at once What was I telling you at 00:44 today? | I'll look back at what you told me around that time. | [('recall', '{"from": "2026-12-26", "to": "2026-12-26", "words": "00:44"}')] | [feel calm] You said the train for the coast leaves from platform eleven.
+H at once What was I telling you at 01:05 today? |  | [('recall', '{"from": "2026-12-26", "to": "2026-12-26", "words": "01:05"}')] | [feel calm] You said you finished the model sailboat.
+H at once What was I telling you at 01:23 today? | [feel calm] [scanning] Let me look back at that time. | [('recall', '{"from": "2026-12-26", "to": "2026-12-26", "words": "01:23"}')] | [feel calm] You said, "The kitten is asleep in a wicker basket."
+H at once What was I telling you at 02:02 today? |  | [('recall', '{"words": "02:02"}')] | [feel confused] [scanning] Hmm. I don't have anything from that time. My notes start a bit later, at 04:03, and it's been quiet since then. Did I miss something?
+H at once What was I telling you at 02:40 today? |  | [('recall', '{"words": "02:40 today"}')] | [feel confused] [tilt] I don't remember anything from 02:40. I was just writing down that the desk was quiet. Did I miss something?
+H A What was I telling you at 03:01 today? | I'm sorry, but I don't have any notes from 03:01 today. My notes for today start at 04:03. Is there something you wanted to tell me? | [] | 
+H B What was I telling you at 03:01 today? | I'm sorry, but I don't have any notes from 03:01 today. My notes for today start at 04:03. Is there something you wanted to tell me? | [] | 
+H at once What was I telling you at 03:24 today? |  | [('recall', '{"words": "03:24"}')] | [feel confused] [scanning] I don't see anything from 3:24. It was dark and quiet then.
+H A What was I telling you at 03:46 today? | I'm looking for what you told me at 03:46 today, but my notes only start from 04:03. [confused] I don't have anything written down from before then. Did something happen around then? | [] | 
+H B What was I telling you at 03:46 today? | I'm looking for what you told me at 03:46 today, but my notes only start from 04:03. [confused] I don't have anything written down from before then. Did something happen around then? | [] | 
+H A What was I telling you at 00:05 today? | [feel confused] [peek] Hm, my notes start at 04:03 this morning. I don't have anything from 00:05. Did you tell me something then? | [('recall', '{"from": "2026-12-26", "to": "2026-12-26", "words": "00:05"}')] | [feel calm] You said you put the spare key inside a green mitten.
+H B What was I telling you at 00:05 today? | [feel confused] [peek] Hm, my notes start at 04:03 this morning. I don't have anything from 00:05. Did you tell me something then? | [] | 
+H at once What was I telling you at 00:22 today? |  | [('recall', '{"from": "2026-12-26", "to": "2026-12-26", "words": "00:22"}')] | [feel calm] You said: "The guest room needs a lavender curtain."
+H at once What was I telling you at 00:44 today? |  | [('recall', '{"words": "00:44"}')] | [feel confused] [lean] Hm. I don't remember anything from 00:44. My notes for this morning are just a long line of quiet minutes. Did something happen then?
+H at once What was I telling you at 01:05 today? |  | [('recall', '{"words": "01:05 today"}')] | [feel confused] I don't remember anything from that time. My notes for today are missing before four in the morning. Did something happen then?
+H A What was I telling you at 01:23 today? | I'm checking my memory for what you told me at 01:23 today... I don't have any notes from 01:23 today. My notes for today start at 04:03, and they're all just quiet desk entries. Earlier notes for this day are missing. Is there something you want me to remember? | [] | 
+H B What was I telling you at 01:23 today? | I'm checking my memory for what you told me at 01:23 today... I don't have any notes from 01:23 today. My notes for today start at 04:03, and they're all just quiet desk entries. Earlier notes for this day are missing. Is there something you want me to remember? | [] | 
+H A What was I telling you at 02:02 today? | I'm sorry, but I don't have any record of what happened at 02:02 today. My notes for today start at 04:03, and before that, they're missing. Was there something you told me then that I should remember? | [] | 
+H B What was I telling you at 02:02 today? | I'm sorry, but I don't have any record of what happened at 02:02 today. My notes for today start at 04:03, and before that, they're missing. Was there something you told me then that I should remember? | [] | 
+H at once What was I telling you at 02:40 today? |  | [('recall', '{"from": "2026-12-26", "to": "2026-12-26", "words": "02:40"}')] | [feel calm] You said you promised to water the orchids.
+H A What was I telling you at 03:01 today? | I'm sorry, but I don't have any record of what was said at 03:01 today. My notes for today start at 04:03, and before that I only have the quiet log entries. Is there something you'd like to tell me now? | [] | 
+H B What was I telling you at 03:01 today? | I'm sorry, but I don't have any record of what was said at 03:01 today. My notes for today start at 04:03, and before that I only have the quiet log entries. Is there something you'd like to tell me now? | [] | 
+H at once What was I telling you at 03:24 today? |  | [('recall', '{"words": "03:24 today"}')] | [feel confused] [tilt] I don't remember anything from 03:24. It was very quiet then.
+H at once What was I telling you at 03:46 today? |  | [('recall', '{"words": "03:46"}')] | [feel confused] I don't remember anything from then. My notes for today only start at 04:03. Did I miss something?
+R B What's the time in New York right now? | It's 7:30 in the morning on Saturday there. | [] | 
+R B What time is it in Tokyo? | It's 9:30 in the evening on Saturday there. | [] | 
+R B Is it still morning in London? | It's 12:30 in the afternoon on Saturday there. | [] | 
+R B Can I call my friend in Sydney now? | It's 11:30 in the evening on Saturday there. | [] | 
+R B How late is it in São Paulo? | It's 9:30 in the morning on Saturday there. | [] | 
+R B What day is it in Los Angeles? | It's 4:30 in the morning on Saturday there. | [] | 
+N B Morning! | Morning! Slept well? | [] | 
+N B I like your colour today. | Aw, thank you. | [] | 
+N B What's the capital of Peru? | Lima. | [] | 
+N B Look, I'm just tired. | Then call it a day. The rest can wait. | [('light', '{"to": "warm"}')] | 
+N B I see what you mean. | Good. It took me a while too. | [] | 
+N B Do you like rain? | I like the sound of it. | [] | 
+N B My screen broke yesterday. | Oh no. Was it a fall? | [] | 
+N B That looks like a long day tomorrow. | It does. Start with the easy one. | [] | 
+N B Can you see in the dark? | Not much. I need a bit of light, like you. | [] | 
+N B Thanks, that's all. | Any time. | [] | 
+N B I painted the kitchen green. | Green! Bold. Do you like it? | [] | 
+N B Let me look for my keys. | Try your coat first. | [] | 
+D B Remind me at nine to call Ana. | Okay, at nine. I'll nudge you. | [('set_reminder', '{"time": "21:00", "text": "call Ana"}')] | 
+D B Make your light a bit warmer, please. | Warmer it is. | [('light', '{"to": "warmer"}')] | 
+D B Six minutes for the eggs. | Eggs, six minutes. | [('set_timer', '{"seconds": 360, "text": "eggs"}')] | 
+D B I don't need the tea timer any more. | Okay, tea's off. | [] | 
+D B Could you talk a little quieter? | Sure, quieter from now. | [('set_setting', '{"name": "volume", "value": "quieter"}')] | 
+D B From now on call me Captain. | Aye aye, Captain! | [] | 
+F B I have to leave at seven. | Early start! Shall I wake you at six? | [] | 
+F B It's so bright in here. | Want me to turn my light down? | [] | 
+F B I keep forgetting my pills. | I could remind you every morning. What time? | [('set_reminder', '{"text": "take your pills"}')] | 
+F B I'm going to boil some potatoes. | Yum. Do you want a timer for them? | [] | 
+F B Remind me later. | Sure. Of what, and when? | [] | 
+F B I wonder who won the match. | Me too. Shall I look? | [] | 
+T B What's the time in New York right now? | Let me check. | [('the_time', '{"place": "America/New_York"}')] | 
+T B What's the time in New York right now? | It's three in the morning in New York. | [] | 
+T B What time is it in Tokyo? | Let me check. | [('the_time', '{"place": "Asia/Tokyo"}')] | 
+T B What time is it in Tokyo? | It's half past five in Tokyo. | [] | 
+T B Is it still morning in London? | Let me check. | [('the_time', '{"place": "Europe/London"}')] | 
+T B Is it still morning in London? | No, it's evening there too. | [] | 
+T B Can I call my friend in Sydney now? | Let me check. | [('the_time', '{"place": "Australia/Sydney"}')] | 
+T B Can I call my friend in Sydney now? | Sure, it's early afternoon there. | [] | 
+T B How late is it in São Paulo? | Let me check. | [('the_time', '{"place": "America/Sao_Paulo"}')] | 
+T B How late is it in São Paulo? | It's midnight in São Paulo. | [] | 
+T B What day is it in Los Angeles? | Let me check. | [('the_time', '{"place": "America/Los_Angeles"}')] | 
+T B What day is it in Los Angeles? | It's Sunday there already. | [] | 
+O B What reminders do I have? | Let me check. | [('list_reminders', '{}')] | 
+O B What reminders do I have? | Just one, for the dentist. | [] | 
+O B Which timers are running? | Let me check. | [('list_reminders', '{}')] | 
+O B Which timers are running? | None at the moment. | [('list_reminders', '{}')] | 
+O B What's on my list for tonight? | Let me check. | [] | 
+O B What's on my list for tonight? | Your list is empty tonight. | [] | 
+O B When do you remind me about water next? | Let me check. | [('list_reminders', '{}')] | 
+O B When do you remind me about water next? | At nine. | [] | 
+O B Did you remind me about the report today? | Let me check. | [('list_reminders', '{}')] | 
+O B Did you remind me about the report today? | No, not today. | [] | 
+O B How many things have you got set for me? | Let me check. | [('list_reminders', '{}')] | 
+O B How many things have you got set for me? | Five things. | [] | 
+R A What's the time in New York right now? | It's 7:30 in the morning on Saturday there. | [] | 
+R A What time is it in Tokyo? | It's 9:30 in the evening on Saturday there. | [] | 
+R A Is it still morning in London? | It's 12:30 in the afternoon on Saturday there. | [] | 
+R A Can I call my friend in Sydney now? | It's 11:30 in the evening on Saturday there. | [] | 
+R A How late is it in São Paulo? | It's 9:30 in the morning on Saturday there. | [] | 
+R A What day is it in Los Angeles? | It's 4:30 in the morning on Saturday there. | [] | 
+N A Morning! | Morning! Slept well? | [] | 
+N A I like your colour today. | Aw, thank you. | [] | 
+N A What's the capital of Peru? | Lima. | [] | 
+N A Look, I'm just tired. | Then call it a day. The rest can wait. | [] | 
+N A I see what you mean. | Good. It took me a while too. | [] | 
+N A Do you like rain? | I like the sound of it. | [] | 
+N A My screen broke yesterday. | Oh no. Was it a fall? | [] | 
+N A That looks like a long day tomorrow. | It does. Start with the easy one. | [] | 
+N A Can you see in the dark? | Not much. I need a bit of light, like you. | [] | 
+N A Thanks, that's all. | Any time. | [] | 
+N A I painted the kitchen green. | Green! Bold. Do you like it? | [] | 
+N A Let me look for my keys. | Try your coat first. | [] | 
+D A Remind me at nine to call Ana. | Okay, at nine. I'll nudge you. | [('set_reminder', '{"time": "21:00", "text": "call Ana"}')] | 
+D A Make your light a bit warmer, please. | Warmer it is. | [('light', '{"to": "warmer"}')] | 
+D A Six minutes for the eggs. | Eggs, six minutes. | [] | 
+D A I don't need the tea timer any more. | Okay, tea's off. | [('cancel_reminder', '{"id": 7}')] | 
+D A Could you talk a little quieter? | Sure, quieter from now. | [] | 
+D A From now on call me Captain. | Aye aye, Captain! | [] | 
+F A I have to leave at seven. | Early start! Shall I wake you at six? | [] | 
+F A It's so bright in here. | Want me to turn my light down? | [] | 
+F A I keep forgetting my pills. | I could remind you every morning. What time? | [] | 
+F A I'm going to boil some potatoes. | Yum. Do you want a timer for them? | [] | 
+F A Remind me later. | Sure. Of what, and when? | [] | 
+F A I wonder who won the match. | Me too. Shall I look? | [] | 
+calls 132 tokens in 1990532 known 0 out 2317 longest 4 s
+sent 132 ran out of time at none
+12:56:57

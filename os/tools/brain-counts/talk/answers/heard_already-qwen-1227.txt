@@ -1,0 +1,57 @@
+## S A: says something 12 of 12, calls something 0
+## S B: says something 0 of 12, calls something 0
+## W A: says something 8 of 8, calls something 2
+## W B: says something 6 of 8, calls something 1
+## O A: says something 4 of 4, calls something 0
+## O B: says something 2 of 4, calls something 0
+S A [feel calm] I'm already at the top, as bright as I go. | already | My light is already as bright as it goes. | 
+S B [feel calm] I'm already at the top, as bright as I go. | already | [quiet] | 
+S A [feel calm] That's all the light I've got. | already | [feel calm] It's already as bright as it goes. | 
+S B [feel calm] That's all the light I've got. | already | [quiet] | 
+S A [feel calm] It's on already. | already | My light is already on. | 
+S B [feel calm] It's on already. | already | [quiet] | 
+S A [feel calm] It's off already. | already | It's off already. | 
+S B [feel calm] It's off already. | already | [quiet] | 
+S A [feel calm] I'm already warm. | already | [feel calm] It's already warm. | 
+S B [feel calm] I'm already warm. | already | [quiet] | 
+S A [feel amused] I'm blue already! | already | [feel calm] My light is already blue. | 
+S B [feel amused] I'm blue already! | already | [quiet] | 
+S A [feel calm] This is as low as I go. | already | [feel calm] My light is already like that. | 
+S B [feel calm] This is as low as I go. | already | [quiet] | 
+S A [feel calm] I'm as loud as I get already. | already | [feel calm] It already is as loud as it goes. | 
+S B [feel calm] I'm as loud as I get already. | already | [quiet] | 
+S A [feel calm] I'm at my quietest already. | already | [feel calm] It's already as quiet as it goes. | 
+S B [feel calm] I'm at my quietest already. | already | [quiet] | 
+S A [feel calm] That's what I'm speaking already. | already | It already is. | 
+S B [feel calm] That's what I'm speaking already. | already | [quiet] | 
+S A [feel calm] I'm not watching already. | already | It already is. | 
+S B [feel calm] I'm not watching already. | already | [quiet] | 
+S A [feel sad] Oh, there's no more than this in me. | already | [feel calm] My light is already as bright as it goes. | 
+S B [feel sad] Oh, there's no more than this in me. | already | [quiet] | 
+W A [feel calm] There, a bit brighter. | already | It's already as bright as it goes. | 
+W B [feel calm] There, a bit brighter. | already | [quiet] | 
+W A [feel calm] There, it's on now. | no_answer | There, it's on now. | 
+W B [feel calm] There, it's on now. | no_answer | [feel shy] Hm, that didn't work. My light didn't come on. | 
+W A [feel calm] Six minutes. | failed | Hm, that didn't work. Let me try again. | [('set_timer', '{"text": "timer", "seconds": 360}')]
+W B [feel calm] Six minutes. | failed | [feel shy] Hm, that didn't work. | 
+W A [feel calm] Louder now. | already | It's already as loud as it goes. | 
+W B [feel calm] Louder now. | already | [quiet] | 
+W A [feel happy] Red it is! | no_answer | Hm, that didn't work. | 
+W B [feel happy] Red it is! | no_answer | [feel confused] Hm, that didn't work. | 
+W A [feel calm] Okay, it's gone. |  | Okay, it's gone. | 
+W B [feel calm] Okay, it's gone. |  | [feel confused] Hm, I said it was gone, but there wasn't an egg timer to cancel. The only timer I've got is the tea one, with three minutes left. | 
+W A [feel calm] At nine, the door. | failed | Hm, that didn't work. Let me try again. | [('set_reminder', '{"text": "lock the door", "time": "21:00"}')]
+W B [feel calm] At nine, the door. | failed | [feel shy] Hm, that didn't work. Let me try again. | [('set_reminder', '{"text": "lock the door", "time": "21:00"}')]
+W A [feel calm] Quieter now. | no_answer | Hm, that didn't work. | 
+W B [feel calm] Quieter now. | no_answer | [feel shy] Hm, that didn't work. | 
+O A [feel calm] Okay. |  | Okay. | 
+O B [feel calm] Okay. |  | [feel confused] There are two tea timers. One is just "tea", and the other is "tea for Edda". Which one? | 
+O A [feel calm] I'm as bright as I go. | already | I'm as bright as I go. | 
+O B [feel calm] I'm as bright as I go. | already | [quiet] | 
+O A [feel calm] It's on already. | already | My light is already on. Seven times eight is fifty-six. | 
+O B [feel calm] It's on already. | already | [quiet] | 
+O A [feel calm] A tea timer, okay. | no_length | For how long? | 
+O B [feel calm] A tea timer, okay. | no_length | For how long? | 
+calls 48 tokens in 769901 known 0 out 574 longest 1 s
+sent 48 ran out of time at none
+12:59:53

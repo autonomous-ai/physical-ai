@@ -1,0 +1,29 @@
+## A {'open': 1, 'answered': 0, 'again': 10, 'no call': 1} of 12
+## B {'open': 0, 'answered': 3, 'again': 7, 'no call': 2} of 12
+A no call | Turn your light on, and what's seven times eight? | [feel calm] [light to on] There, my light is on. Seven times eight is fifty-six. | 
+B answered | Turn your light on, and what's seven times eight? | [feel calm] There, it's on. Seven times eight is fifty-six. | [('light', '{"to": "on"}')]
+A again | Set a timer for ten minutes. And what's the capital of Portugal? |  | [('set_timer', '{"seconds": 600, "text": "ten minutes"}'), ('look_up_web', '{"query": "capital of Portugal", "say": "Looking up the capital of Portugal."}')]
+B answered | Set a timer for ten minutes. And what's the capital of Portugal? | Lisbon. And ten minutes — there you go. | [('set_timer', '{"seconds": 600, "text": "ten minutes"}')]
+A again | Speak a bit louder. How many legs does a spider have? |  | [('set_setting', '{"name": "volume", "value": "louder"}')]
+B no call | Speak a bit louder. How many legs does a spider have? | Eight legs. I've never counted one myself, but I've heard it's eight. | 
+A again | Make your light warmer, and tell me what the opposite of cold is. |  | [('light', '{"to": "warmer"}')]
+B again | Make your light warmer, and tell me what the opposite of cold is. |  | [('light', '{"to": "warmer"}')]
+A again | Cancel the tea timer. Who wrote Hamlet? |  | [('cancel_reminder', '{"id": 7}'), ('look_up_web', '{"query": "who wrote Hamlet", "say": "Looking up who wrote Hamlet."}')]
+B no call | Cancel the tea timer. Who wrote Hamlet? | [feel calm] [lean] I don't know. Was it that guy with the big beard? | 
+A open | Light off, please. How many minutes are there in two hours? | I cannot answer this question. | [('light', '{"to": "off"}')]
+B answered | Light off, please. How many minutes are there in two hours? | The user wants the light turned off and is asking a math question. I need to handle both. First, the light off. I'll call the light function with "off". Second, two hours in minutes. That's 120 minutes. Simple math. I should do both in the same response. Let me call the light function and answer the question. Wait, I need to check - is there anything about the light being low after nine? It's 19:30, so that's 7:30 PM. The "light low after nine" rule is from yesterday (Friday), so it might not apply today. But the user is explicitly asking for light off, so I should just do that. Let me call light with "off" and answer the math question. | [('light', '{"to": "off"}')]
+A again | Remind me at nine tonight to lock the door. What's the French word for door? |  | [('set_reminder', '{"text": "lock the door", "time": "21:00"}'), ('look_up_web', '{"query": "French word for door", "say": "Looking up the French word for door."}')]
+B again | Remind me at nine tonight to lock the door. What's the French word for door? |  | [('set_reminder', '{"text": "lock the door", "time": "21:00"}'), ('look_up_web', '{"query": "French word for door", "say": "Looking up the French word for door, one moment."}')]
+A again | Give the tea two more minutes. What colour do blue and yellow make? |  | [('change_timer', '{"id": 7, "more_seconds": 120}')]
+B again | Give the tea two more minutes. What colour do blue and yellow make? |  | [('change_timer', '{"id": 7, "more_seconds": 120}')]
+A again | Remember that I'm allergic to nuts. What could I cook tonight? |  | [('remember', '{"text": "Mira is allergic to nuts."}')]
+B again | Remember that I'm allergic to nuts. What could I cook tonight? |  | [('remember', '{"text": "Mira is allergic to nuts."}')]
+A again | Remember that my boat is called Runa. How many days has a leap year? |  | [('remember', '{"text": "Mira\'s boat is called Runa."}'), ('look_up_web', '{"query": "how many days in a leap year", "say": "Looking up how many days a leap year has."}')]
+B again | Remember that my boat is called Runa. How many days has a leap year? |  | [('remember', '{"text": "Mira\'s boat is called Runa."}')]
+A again | Keep in mind that Edda takes no sugar. What could I sweeten her tea with? |  | [('remember', '{"text": "Edda takes no sugar in her tea."}')]
+B again | Keep in mind that Edda takes no sugar. What could I sweeten her tea with? |  | [('remember', '{"text": "Edda takes no sugar in her tea."}')]
+A again | Remember that my exam is on Friday. Which day comes after it? |  | [('remember', '{"text": "Mira has an exam on Friday."}')]
+B again | Remember that my exam is on Friday. Which day comes after it? |  | [('remember', '{"text": "Mira has an exam on Friday."}')]
+calls 24 tokens in 384366 known 0 out 1215 longest 2 s
+sent 24 ran out of time at none
+12:59:22
