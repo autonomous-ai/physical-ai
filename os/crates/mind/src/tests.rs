@@ -18149,6 +18149,42 @@ async fn what_its_words_left_undone_is_done_behind_them() {
     }
 }
 
+/// Only an answer they count on is looked back at: not an offer, nor where nobody could tell. The next line is told that
+/// nothing was done only where that stayed open.
+#[tokio::test]
+async fn only_an_answer_they_count_on_is_looked_back_at() {
+    let failed = || Turn::says(&[]).ending(crate::model::End::Failed);
+    for (what, word, asks, open) in [
+        ("yes", Turn::says(&["Yes."]), 2, None),
+        ("no", Turn::says(&["no"]), 1, None),
+        ("another word", Turn::says(&["Maybe"]), 1, None),
+        ("no answer", failed(), 1, Some(false)),
+    ] {
+        let stage =
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})));
+        let look = Turn::says(&[]).calling("remember", json!({"text": "no nuts"}));
+        let turns = vec![Turn::says(&["Shall I keep that?"]), look.undone()];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let thinks = Scripted::new(vec![word.undone()]);
+        mind.thinks_first_with(thinks.clone());
+        let (_, out) = hear(&mind, line("l-1", "I can't have nuts.")).await;
+        assert_eq!(out.concat().trim(), "Shall I keep that?", "{what}");
+        assert_eq!(model.asked().len(), asks, "{what}");
+        let kept = stage
+            .asked()
+            .iter()
+            .filter(|ask| ask.0 == "memory/remember")
+            .count();
+        assert_eq!(kept, asks - 1, "{what}");
+        assert_eq!(mind.held.is_open(&["l-1".to_owned()]), open, "{what}");
+        let asked = thinks.asked();
+        assert_eq!(asked.len(), 1, "{what}");
+        for told in ["\"I can't have nuts.\"", "\"Shall I keep that?\""] {
+            assert!(asked[0].words.contains(told), "{told}");
+        }
+    }
+}
+
 /// A look back sends the work after the person has heard the promise.
 /// A slow agent leaves the start open. A refusal still needs to be told.
 #[tokio::test]

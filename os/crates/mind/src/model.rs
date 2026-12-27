@@ -1355,7 +1355,7 @@ impl Turn {
             undone: false,
         }
     }
-    /// For the ask that shows it what its words left undone.
+    /// For the ask that shows it what its words left undone, or the one before it, whether they are counted on.
     pub fn undone(mut self) -> Self {
         self.undone = true;
         self
@@ -1417,11 +1417,16 @@ impl Scripted {
 impl Model for Scripted {
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         // Whether its words left anything undone ([`crate::undone`]): nothing, unless the script's next turn is for that.
+        // And whether they count on its words: they do.
         let undone = crate::undone::is_shown(&ask);
+        let counted = crate::undone::is_counts_on(&ask);
         let next_is =
             (self.turns.lock()).is_ok_and(|turns| turns.front().is_some_and(|t| t.undone));
-        if undone && !next_is {
-            let (tx, rx) = mpsc::channel(1);
+        if (undone || counted) && !next_is {
+            let (tx, rx) = mpsc::channel(2);
+            if counted {
+                let _ = tx.try_send(Piece::Text("yes".into()));
+            }
             let _ = tx.try_send(Piece::Done);
             return rx;
         }

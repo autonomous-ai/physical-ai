@@ -2540,6 +2540,8 @@ impl Mind {
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
         let mut correction_of = None;
+        // Whether somebody was asked if the answer is counted on, once for all its looks.
+        let mut counted = false;
         // Its words are out, and nobody waits: the next ask is a look back at what they left undone ([`undone`]). One
         // follows another until it calls nothing; what one of them couldn't do is told, and that ends the answer.
         let (mut looks, mut looked) = (false, false);
@@ -2557,6 +2559,18 @@ impl Mind {
             }
             answer.marks.offered(&ask.tools);
             let calls = if looks {
+                if !std::mem::replace(&mut counted, true) {
+                    // From here on: the next answer may be made before this ends.
+                    (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
+                    match self.is_counted_on(turn, line, answer).await {
+                        Some(true) => {}
+                        Some(false) => {
+                            self.held.looked_back(&line.line);
+                            return ended::WHOLE;
+                        }
+                        None => return ended::WHOLE,
+                    }
+                }
                 match self
                     .left_undone(turn, line, &ask, own.as_deref(), answer)
                     .await
@@ -2913,6 +2927,38 @@ impl Mind {
         }
     }
 
+    /// Whether whoever said `line` counts on it, by its words alone, that the lamp did or does something
+    /// ([`undone::counts_on`]): what a look back at them is for. None when nobody can tell: no answer in time, or the talk
+    /// has gone on, as in [`Self::left_undone`]. An answer without a word, and a mind with nobody to ask, look back as ever.
+    async fn is_counted_on(&self, turn: u64, line: &Line, answer: &mut Answer) -> Option<bool> {
+        let said = answer.text.trim();
+        let Some(model) = self.thinks_first.get().filter(|_| !said.is_empty()) else {
+            return Some(true);
+        };
+        let turned = self.turned.notified();
+        if self.newest.load(Ordering::SeqCst) != turn {
+            return None;
+        }
+        let ask = undone::counts_on(&line.all_words(), said);
+        let word = tokio::time::timeout(PROMISED_WITHIN, for_me::one_word(&**model, ask));
+        let word = tokio::select! {
+            biased;
+            () = answer.out.closed() => return None,
+            () = turned => return None,
+            word = word => word,
+        };
+        let why = match word {
+            Ok(Ok(word)) => return Some(word.eq_ignore_ascii_case("yes")),
+            Ok(Err(why)) => why.0,
+            Err(_) => "not in time".to_owned(),
+        };
+        eprintln!(
+            "pai-mind: line {}: whether they count on the answer isn't known: {why}",
+            line.line
+        );
+        None
+    }
+
     /// What its words left undone: the calls that a second look at them brings, once it is shown what it has done
     /// ([`undone::shown`]) and what it said last without a call, `own`. They are out by then, so nobody waits for it,
     /// and what it writes now is never said. None when no answer comes in time, or when a newer line comes or the voice lets
@@ -2926,7 +2972,7 @@ impl Mind {
         own: Option<&str>,
         answer: &mut Answer,
     ) -> Option<Vec<Call>> {
-        // From its beginning on: the next answer may be made before this ends.
+        // Again at each look, with what it has called by now.
         (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
         let talk = ask.messages.len();
         let mut ask = ask.clone();
