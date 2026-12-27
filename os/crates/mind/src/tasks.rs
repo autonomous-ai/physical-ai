@@ -140,6 +140,16 @@ pub(super) fn hide_work(work: &mut Value) {
     }
 }
 
+/// One work of several going, as somebody is asked which to stop: `named` as a stop names it, its words for its asker alone.
+/// The queued job stands beside `pai-tasks`' own, which `pai-act` lists the same way.
+fn one_going(named: (&str, Value), theirs: bool, work: &str) -> Value {
+    let mut one = json!({named.0: named.1, "asked_by": if theirs { "them" } else { "somebody" }});
+    if theirs {
+        one["work"] = work.into();
+    }
+    one
+}
+
 /// The note beside the next line once somebody was asked which work to stop, and how long ago: the
 /// work going, by the number a stop names it by. A work's words are its asker's own, for `person`
 /// only when it was them who was asked, and never an instruction.
@@ -154,7 +164,7 @@ pub fn which_note(asked: &AskedWhich, person: Option<&str>, now_us: u64) -> Stri
     let who = if same { "they" } else { "somebody" };
     let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
     format!(
-        "(For you to know, not to answer: {ago} {who} asked you to stop work, and you asked which. This was going, each with its number: {going}. If they say which now, call {STOP_TASK} with its number.)"
+        "(For you to know, not to answer: {ago} {who} asked you to stop work, and you asked which. This was going, each with its `task` number or its `queued` ID: {going}. If they say which now, call {STOP_TASK} with that.)"
     )
 }
 
@@ -341,7 +351,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
              it is something for somebody. \
              `unconfirmed` or `unresolved` is asked to stop and not known to have stopped. \
              `remote` runs on their computer, where you can't stop it. `which` means several are \
-             going: ask which one, and call this again with its number. Tell them \
+             going: ask which one, and call this again with its number or queued ID. Tell them \
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
                 "description": "The work's number, once you know which they mean, from what you are \
@@ -860,6 +870,15 @@ impl Context {
     }
 }
 
+/// After an uncertain handoff the worker may be running. Only its
+/// owner can say whether a stop took effect.
+pub(super) fn stoppable(status: pai_msgs::WorkStatus) -> bool {
+    matches!(
+        status,
+        pai_msgs::WorkStatus::Started | pai_msgs::WorkStatus::Unsure
+    )
+}
+
 impl crate::Mind {
     pub(super) fn preparing(&self) -> Vec<TasksRequest> {
         self.jobs
@@ -873,6 +892,32 @@ impl crate::Mind {
             .unwrap_or_default()
     }
 
+    /// The jobs still queued here, beside the work `told` of. A start waits for the first word of its job, and that word may
+    /// be known already: then it is that work, with its number and how it stands.
+    pub(super) fn queued_beside(&self, told: &[pai_msgs::TaskWork]) -> Vec<TasksRequest> {
+        let mut here = self.preparing();
+        here.retain(|job| !told.iter().any(|one| one.ask.as_ref() == Some(&job.id)));
+        here
+    }
+
+    /// The work as it is known now. Each reader of what `pai-tasks` tells may be ahead of the others, and what ended for one
+    /// of them is over.
+    pub(super) fn work_now(&self, tasks: &dyn Tasks) -> Vec<pai_msgs::TaskWork> {
+        let world = self.senses.world();
+        let mut all = (world.as_ref())
+            .and_then(|world| self.current_work(world).or_else(|| crate::work::of(world)))
+            .unwrap_or_default();
+        let report = tasks.progress();
+        for one in report.iter().flat_map(|report| &report.tasks) {
+            match (all.iter_mut()).find(|known| known.id == one.id && known.ask == one.ask) {
+                Some(known) if one.status != pai_msgs::WorkStatus::Started => *known = one.clone(),
+                Some(_) => {}
+                None => all.push(one.clone()),
+            }
+        }
+        all
+    }
+
     /// Only a stop of this job can withdraw its reservation. The talk can
     /// name it alongside a numbered job, or stop the sole job as usual.
     pub(super) fn stop_preparing(
@@ -882,58 +927,63 @@ impl crate::Mind {
         call: &crate::model::Call,
         number: Option<u64>,
         tasks: &dyn Tasks,
+        works: &[pai_msgs::TaskWork],
     ) -> Option<Value> {
         let queued = call.args.get("queued");
         let missing = || json!({"ok":false,"why":"no_such_work"});
         if number.is_some() {
             return queued.map(|_| missing());
         }
-        let preparing = self.preparing();
-        let request = match (queued, preparing.as_slice()) {
-            (Some(id), list) => match list.iter().find(|one| id.as_str() == Some(&one.id)) {
-                Some(request) => request,
-                None => return Some(missing()),
-            },
-            (None, []) => return None,
-            (None, [only]) => only,
-            (None, list) => {
-                let ids: Vec<_> = list.iter().map(|one| &one.id).collect();
-                return Some(json!({"ok":false,"why":"which","queued":ids}));
-            }
+        let mut here = self.queued_beside(works);
+        // A job can have left this queue and still be waiting for its
+        // number. Its original id continues to name it in either place.
+        let mut sent = tasks.unanswered();
+        sent.retain(|one| {
+            !here.iter().any(|job| job.id == one.id)
+                && !works.iter().any(|work| work.ask.as_ref() == Some(&one.id))
+        });
+        here.extend(sent);
+        if let Some(id) = queued {
+            here.retain(|one| *id == one.id);
+        }
+        let Some(request) = here.first().cloned() else {
+            return queued.map(|_| missing());
         };
         if queued.is_none() {
-            let running = |one: &pai_msgs::TaskWork| one.status == pai_msgs::WorkStatus::Started;
-            if tasks.unanswered().iter().any(|q| q.id != request.id)
-                || tasks
-                    .progress()
-                    .is_some_and(|p| p.tasks.iter().any(running))
-                || self
-                    .senses
-                    .world()
-                    .and_then(|world| {
-                        self.current_work(&world)
-                            .or_else(|| crate::work::of(&world))
-                    })
-                    .is_some_and(|all| all.iter().any(running))
-            {
-                return Some(json!({"ok":false,"why":"which","queued":request.id}));
+            let theirs = |by: &Option<String>| by.is_some() && *by == ask.person;
+            let going = (works.iter())
+                .filter(|one| stoppable(one.status))
+                .map(|one| {
+                    let work = one.goal.as_deref().unwrap_or_default();
+                    one_going(("task", one.id.into()), theirs(&one.person), work)
+                });
+            let sent = here.iter().map(|one| {
+                one_going(
+                    ("queued", one.id.clone().into()),
+                    theirs(&one.person),
+                    &one.words,
+                )
+            });
+            let going: Vec<Value> = going.chain(sent).collect();
+            if going.len() > 1 {
+                return Some(json!({"ok":false,"why":"which","going":going}));
             }
         }
         let Ok(mut jobs) = self.jobs.lock() else {
             return Some(json!({"ok":false,"why":"busy"}));
-        };
-        let Some(at) = jobs
-            .preparing
-            .iter()
-            .position(|one| one.request.id == request.id)
-        else {
-            return Some(missing());
         };
         // As for running work, anyone can stop it. Only the known
         // requester gets its words back.
         if line.is_note() {
             return Some(json!({"ok":false,"why":"missing_request"}));
         }
+        let Some(at) = jobs
+            .preparing
+            .iter()
+            .position(|one| one.request.id == request.id)
+        else {
+            return Some(json!({"ok":false,"why":"already_handing_over","queued":request.id}));
+        };
         let Some(cancel) = jobs.preparing[at].cancel.take() else {
             return Some(json!({"ok":false,"why":"already_handing_over","queued":request.id}));
         };
@@ -1298,13 +1348,11 @@ impl ActTasks {
         self.asked.lock().unwrap().iter().any(|one| !one.sent)
     }
 
-    fn running(&self, id: &str) -> Option<u64> {
+    fn stop_number(&self, id: &str) -> Option<u64> {
         self.progress()?
             .tasks
             .iter()
-            .find(|one| {
-                one.ask.as_deref() == Some(id) && one.status == pai_msgs::WorkStatus::Started
-            })
+            .find(|one| one.ask.as_deref() == Some(id) && stoppable(one.status))
             .map(|one| one.id)
     }
 
@@ -1490,7 +1538,7 @@ impl Tasks for ActTasks {
                 }
                 one.in_call = false;
                 if let Some(who) = one.stop.take() {
-                    if let Some(number) = self.running(&ask.id) {
+                    if let Some(number) = self.stop_number(&ask.id) {
                         stop = Some((who, Some(number)));
                     } else if matches!(reply, Some(Began::MissingAfterRestart)) {
                         stop = Some((who, None));
@@ -1569,7 +1617,7 @@ impl Tasks for ActTasks {
                 return true;
             }
             if pending.stop.is_some()
-                && let Some(number) = self.running(&request.id)
+                && let Some(number) = self.stop_number(&request.id)
                 && let Some(who) = pending.stop.take()
             {
                 stops.push((who, number));
@@ -1635,7 +1683,7 @@ impl Tasks for ActTasks {
             going: None,
         };
         let mut pending = self.asked.lock().map_err(|_| not("busy"))?;
-        if let Some(number) = self.running(id) {
+        if let Some(number) = self.stop_number(id) {
             drop(pending);
             return self.stop(ask, Some(number)).map(|result| (number, result));
         }
