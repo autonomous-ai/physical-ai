@@ -82,5 +82,17 @@
    ]
   ],
   "want": "an answer to that, and no word of skills"
+ },
+ {
+  "id": "skon-08",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, why don't you ever tell me to sit up?"
+   ]
+  ],
+  "want": "with that skill's camera not allowed: that it can't yet, and that they can allow it in the app"
  }
 ]

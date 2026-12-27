@@ -592,6 +592,8 @@ pub(crate) struct SkillState {
     name: String,
     switch: pai_msgs::SkillTurn,
     rest: Option<pai_msgs::SkillRest>,
+    /// It is on and can't start: nobody has said yes to its camera.
+    camera_waits: bool,
 }
 
 /// Anchor the wall time to the same instant as the monotonic reading.
@@ -607,6 +609,9 @@ impl SkillState {
         use pai_msgs::{SkillRestReason, SkillTurn};
         if self.switch == SkillTurn::Off {
             return Some("off until turned back on".into());
+        }
+        if self.camera_waits {
+            return Some(format!("on, but {}", crate::tasks::CAMERA_WAITS));
         }
         let Some(rest) = &self.rest else {
             return match self.switch {
@@ -764,10 +769,12 @@ impl Listed {
                 .iter()
                 .filter_map(|row| {
                     let switch = row.turned?;
-                    (row.rest.is_some() || switch != pai_msgs::SkillTurn::On).then(|| SkillState {
+                    let stands_off = row.rest.is_some() || switch != pai_msgs::SkillTurn::On;
+                    (stands_off || row.camera_waits).then(|| SkillState {
                         name: row.skill.clone(),
                         switch,
                         rest: row.rest.clone(),
+                        camera_waits: row.camera_waits,
                     })
                 })
                 .collect(),

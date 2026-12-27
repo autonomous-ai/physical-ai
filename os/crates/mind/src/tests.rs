@@ -29007,7 +29007,8 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
          "rest":{"until_us":30*minute,"reason":{"done":"just_drank"}}},
         {"skill":"sit-back","does":"Offers a rest.","turned":"off_until_tomorrow"},
         {"skill":"stretch","does":"Offers a stretch.","turned":"off"},
-        {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch."}
+        {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch."},
+        {"skill":"sit-up","does":"Sees them slouch.","turned":"on","camera_waits":true}
     ]}));
     let now = acts::PauseClock {
         zone: pai_local_time::LocalTime::Offset(420),
@@ -29027,6 +29028,13 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
     assert!(first.contains("sit-back: paused, exact end unknown"));
     assert!(first.contains("stretch: off until turned back on"));
     assert!(!first.contains("tea:"));
+    // Switched on, and it can't start: that is none of those that do it when their moment comes (Reviewer 5, 27 Dec).
+    assert!(first.contains("sit-up: on, but it can't start yet") && first.contains("in your app"));
+    let waits = acts::skill_note(&listed.states[3..], &listed.turnable[4..], 0, None);
+    assert!(
+        waits.contains("sit-up") && !waits.contains("is on."),
+        "{waits}"
+    );
     assert!(first.contains("somebody said they already did it"));
     let active = acts::Listed::of(&json!({"skills":[
         {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch."}
