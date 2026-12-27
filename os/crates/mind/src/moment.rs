@@ -316,7 +316,9 @@ words and ask if you should."
 /// remark: that didn't do it already ([`DID_IT`]), but a remark may no longer fit after it. Told the lamp's words
 /// alone, it began a story behind "Thanks, that's enough for now" (the main test lamp, 27 Dec).
 /// `spoken`: the language of a remark of its own ([`spoken_in`]). `found`: what the look-up it tells of
-/// came to, told as the talk's own finds are and not by the thought's words for it.
+/// came to, told as the talk's own finds are and not by the thought's words for it. `waits`: what the talk waits for
+/// from them ([`crate::asked_first::Waits::told`]), for a remark of its own: the thinking knew it, and spoke of
+/// something new behind "For how long?" all the same, 14 times on five lists (core-loop-m2 on #13006, 27 Dec).
 pub fn talk_ask(
     talk: &Talk,
     found: Option<&Value>,
@@ -324,6 +326,7 @@ pub fn talk_ask(
     saying: bool,
     since: Option<&Since>,
     spoken: Option<&str>,
+    waits: Option<&str>,
 ) -> String {
     let since = since.filter(|_| talk.answers.is_none() && !saying);
     let mut text = match found {
@@ -346,6 +349,9 @@ pub fn talk_ask(
     }
     if let Some(spoken) = spoken.filter(|_| talk.answers.is_none()) {
         text.push_str(&format!("\n{spoken}"));
+    }
+    if let Some(waits) = waits.filter(|_| talk.answers.is_none()) {
+        text.push_str(&format!("\n{waits}"));
     }
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
@@ -1310,6 +1316,7 @@ impl Mind {
                         !saying.is_empty(),
                         since.as_ref(),
                         Some(&spoken),
+                        self.waits_for.told().as_deref(),
                     );
                     if own_words && self.somebody_in_need() {
                         ask.push_str(ONLY_A_WARNING);

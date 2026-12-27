@@ -647,7 +647,7 @@ const OVER: &str = include_str!("waits_over.md");
 const NEW: &str = include_str!("waits_new.md");
 /// The same with something open, which hasn't ended.
 const STILL: &str = include_str!("waits_still.md");
-/// How what it waits for goes on, as the model is asked for it and the thinking is told it.
+/// How what it waits for goes on, as the model is asked for it, and the thinking and a remark of its own are told it.
 const WAITING: &str = "You are waiting for";
 
 /// What the talk waits for from somebody. After each answer said whole the model is asked, beside
@@ -703,6 +703,14 @@ impl Waits {
         let open = self.open.lock().ok()?;
         let told = open.now.as_ref().filter(|_| !open.without_them);
         told.map(|wait| wait.told.clone())
+    }
+
+    /// The same in words, with for how long: beside a remark of the lamp's own.
+    pub fn told(&self) -> Option<String> {
+        let wait = self.now()?;
+        let us = clock::now_us().saturating_sub(wait.since_us);
+        let long = crate::remembered::for_how_long(us);
+        Some(format!("{WAITING} {}, for {long} now.", wait.what))
     }
 
     /// Who is here now. While nobody is, or somebody else is known to be here without the one it waits for, it isn't
@@ -910,6 +918,11 @@ mod tests {
         said("Think of an animal.", "Got one!").await;
         let first = now().unwrap();
         assert_eq!(first.what, "their first guess");
+        let told = waits.told().unwrap();
+        assert!(
+            told.starts_with("You are waiting for their first guess, for "),
+            "{told}"
+        );
         said("What time is it?", "Ten past four.").await;
         assert_eq!(now(), Some(first), "since then, not since the time");
         let asked = model.asked();
@@ -921,7 +934,7 @@ mod tests {
                 .starts_with("It began so:\nThey said: \"Think of an animal.\"\nLamp said: \"Got one!\"\n\nNow:\nSo it was")
         );
         said("A penguin?", "Yes! You got it!").await;
-        assert_eq!(now(), None);
+        assert_eq!((now(), waits.told()), (None, None));
         // Both answers were given before the forget, and neither question was asked yet.
         let (one, two) = (said("Another!", "Okay!"), said("Come on!", "Got one!"));
         waits.let_go();

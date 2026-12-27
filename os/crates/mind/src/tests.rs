@@ -4596,6 +4596,49 @@ async fn a_line_is_open_until_what_makes_up_for_its_answer_is_heard() {
     }
 }
 
+/// "For how long?" is still open, and the thinking has thought of a pigeon: whoever finds the words knows that the lamp
+/// waits. Not told of an answer to a line, nor once nothing is open any more.
+#[tokio::test]
+async fn a_remark_of_its_own_is_worded_knowing_what_the_talk_waits_for() {
+    for (answers, open, told) in [
+        (None, true, true),
+        (Some("world-line-2"), true, false),
+        (None, false, false),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["how long the timer should be"]),
+            Turn::says(&["Look, a pigeon!"]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Hearing::default()),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let (they, lamp) = ("Set a timer.".into(), "For how long?".into());
+        (mind.waits_for.clone())
+            .answered(model.clone(), Sayer::default(), they, lamp)
+            .await;
+        if !open {
+            mind.waits_for.let_go();
+        }
+        let talk = json!({"id": "s-2-1", "what": "tell them of the pigeon", "answers": answers});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(talk, by, |_| {}).await;
+        let asked = model.asked();
+        let ask = (asked.iter())
+            .find(|ask| ask.words.starts_with(moment::TALK_ASK))
+            .expect("worded");
+        assert_eq!(
+            (ask.words).contains("\nYou are waiting for how long the timer should be, for "),
+            told,
+            "{answers:?} {open}: {}",
+            ask.words
+        );
+    }
+}
+
 /// The stream asks one question again before it has heard the lamp ask it. What the lamp said since
 /// the step that chose it began is held against it first, in a question of its own: done already, it
 /// is taken and never worded; if not, or if nobody knows, it is worded, knowing what was said.
@@ -20224,7 +20267,8 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
             false,
             false,
             None,
-            Some("Say it in Danish.")
+            Some("Say it in Danish."),
+            Some("You are waiting for their guess, for 9 s now.")
         )
         .ends_with("It answers what the person just said to you.")
     );
@@ -20264,7 +20308,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             answers: Some(id.into()),
             args: Default::default(),
         });
-        moment::talk_ask(&talk, None, false, false, None, None)
+        moment::talk_ask(&talk, None, false, false, None, None, None)
     };
     assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
     assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
