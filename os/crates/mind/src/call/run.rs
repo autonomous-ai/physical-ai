@@ -389,6 +389,23 @@ fn as_said(word: &HearingWord) -> HearingLine {
     }
 }
 
+/// The line `id`, begun at `start_us`, whose last message was lost: over, and nobody can say with which words. As one that
+/// speech to text couldn't read.
+fn never_read(id: String, start_us: u64) -> HearingLine {
+    let nothing = HearingWord {
+        word_us: start_us,
+        from_us: start_us,
+        until_us: start_us,
+        words: None,
+        words_unknown: true,
+    };
+    HearingLine {
+        line: id,
+        words_unknown: true,
+        ..as_said(&nothing)
+    }
+}
+
 /// When `line` was said, as far as it is told by `now_us`: from its start to its last speech.
 pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
     let until_us = (line.until_us)
@@ -844,6 +861,8 @@ pub fn serve(
     let mut voice_until: Option<Instant> = None;
     // `pai-hear` was there at the last look.
     let mut listens = false;
+    // When the oldest line began that it hasn't told whole, and up to when it has listened, as it said last.
+    let mut heard_to: Option<(Option<u64>, u64)> = None;
     let mut trouble_said = 0;
     eprintln!("pai-call: started, call/verdict said once for each line");
     while !stop.load(Ordering::Relaxed) {
@@ -1203,13 +1222,22 @@ pub fn serve(
                         call.turn(&line.id, TurnState::Speaking, line.start_us);
                     }
                     call.listened(heard.until_us);
+                    heard_to = Some((heard.line.map(|line| line.start_us), heard.until_us));
                     listens = true;
                     true
                 }
                 _ => false,
             }
         });
+        for (id, start_us) in heard_to.map_or_else(Vec::new, |(line, at)| call.never_told(line, at))
+        {
+            eprintln!("pai-call: line {id}: its end was never told: nobody can say its words");
+            let line = never_read(id, start_us);
+            call.words_in(&line, now_us, |_| None);
+            over.push(line);
+        }
         if heard.source_gone() {
+            heard_to = None;
             call.nobody_listens(None, now_us);
             if std::mem::take(&mut listens) {
                 call.lines_lost(None, now_us);
