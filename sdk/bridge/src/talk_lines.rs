@@ -91,7 +91,7 @@ const NOT_TOLD: [(&str, &str); 16] = [
     (MindDecision::TOPIC, "models"),
 ];
 /// A remark the lamp kept back is told as any line that waited past its time (contract 0.394), and in the mind's own
-/// answer as one that is held.
+/// answer and decision as one that is held.
 const OTHERS_TALK: &str = "others_are_talking";
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
@@ -692,6 +692,9 @@ impl Marks {
         fields.remove("withheld");
         for (_, field) in NOT_TOLD.iter().filter(|(of, _)| *of == MindDecision::TOPIC) {
             remove(fields, field);
+        }
+        if fields.get("quiet").is_some_and(|why| why == OTHERS_TALK) {
+            fields.insert("quiet".to_owned(), "held".into());
         }
         message.payload = serde_json::to_vec(&body).ok()?;
         Some(message)
@@ -1404,9 +1407,18 @@ mod tests {
             assert_eq!(told(topic, sent), told(topic, other.clone()), "{topic}");
             assert_eq!(told(topic, other.clone()), other, "{topic}");
         }
+        let decision = |why: &str| json!({"id": "d5-1", "cause": "moment", "cause_id": "m5", "said": false, "quiet": why});
+        assert_eq!(
+            told(MindDecision::TOPIC, decision(OTHERS_TALK)),
+            decision("held")
+        );
         // Any other reason goes on as it was said.
-        let stopped = end("user_interrupted");
-        assert_eq!(told("act/progress", stopped.clone()), stopped);
+        for (topic, other) in [
+            ("act/progress", end("user_interrupted")),
+            (MindDecision::TOPIC, decision("superseded")),
+        ] {
+            assert_eq!(told(topic, other.clone()), other, "{topic}");
+        }
     }
 
     /// The word is the lamp's own: renamed there, it has to be renamed here.
