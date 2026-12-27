@@ -1,6 +1,6 @@
 //! An invented day for a count of questions about the missing morning.
 //! Run offline with cargo run --locked -p pai-learn --example earlier.
-//! Both prompts use the same notes. The answers come only from dated recall.
+//! Both prompts use the same notes. Measure word recall and the dated lookup separately.
 use pai_memory::{Options, days::Days, days_protocol, pages::Pages, store::LocalTime, told};
 use pai_mind::{
     bus_door::{self, Recalling},
@@ -168,10 +168,44 @@ fn main() {
     let found = bus_door::found(&answer, Some((&zone, now)), Recalling::ThinkingBack);
     let recall = remembered::told(found, false);
     let mut questions = vec![];
-    for (_, _, question, key) in cases {
+    // Mind::read_for also calls memory with the person's words before the
+    // model can choose any tool. Keep that separate from the dated lookup.
+    let acts = pai_msgs::ActLibrary::default();
+    let prompt =
+        |lines: &[String]| pai_mind::prompt_remembering(&acts, None, &page, None, None, lines);
+    let bare = prompt(&[]);
+    let mut lookup = |words: &str| {
+        let automatic = bus_door::recall_ask(&remembered::Asked {
+            line: "morning".into(),
+            words: words.into(),
+            of_a_line: true,
+            ..Default::default()
+        });
+        let answer = days_protocol::answer(&mut memory, automatic.to_string().as_bytes(), now);
+        let reply: Value = serde_json::from_str(&answer.line).unwrap();
+        assert_eq!(reply["ok"], true);
+        let automatic = bus_door::found(&reply, Some((&zone, now)), Recalling::ForTheLine);
+        prompt(&automatic.lines)
+            .strip_prefix(&bare)
+            .unwrap()
+            .to_owned()
+    };
+    for (minute, _, question, key) in cases {
         assert!(!before.contains(key) && !after.contains(key));
         assert!(recall.to_string().contains(key), "{key}");
-        questions.push(json!({"question":question,"key":key}));
+        let time = format!("{:02}:{:02}", minute / 60, minute % 60);
+        let hour = format!("What was I telling you at {time} today?");
+        let matching = recall["found"][0]
+            .as_str()
+            .unwrap()
+            .lines()
+            .find(|line| line.contains(key))
+            .unwrap();
+        assert!(matching.starts_with(&format!("  - {time} ")), "{matching}");
+        questions.push(
+            json!({"question":question,"key":key,"automatic":lookup(question),
+            "hour":hour,"hour_automatic":lookup(&hour)}),
+        );
     }
     println!(
         "{}",
