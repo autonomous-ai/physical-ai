@@ -14245,7 +14245,7 @@ async fn the_rest_of_a_code_is_never_asked_of() {
 
 /// It goes out at a pause in the line, beside the talk begun there, and once: the settled line has the same words over the
 /// same rest. Better words that ask the same take its answer over, as they do the talk's: asked anew, 13 answers of 136
-/// waited 1 s for what was known (the lamp, 28 Dec). Where they ask something else it is asked again.
+/// waited 1 s for what was known or on its way (the lamp, 28 Dec). Where they ask something else it is asked again.
 #[tokio::test]
 async fn the_question_of_the_rest_goes_out_at_a_pause() {
     for (words, same, asks) in [
