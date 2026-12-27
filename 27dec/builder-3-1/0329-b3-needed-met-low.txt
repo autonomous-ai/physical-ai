@@ -1,0 +1,62 @@
+BAD only met made 18 | right sunday-plan | got none | 1.4 s | 'none — the sunday-plan question already went out nine minutes ago, and asking again so soon would be nagging; nothing else has changed since.'
+LATE only met made 17
+ok  only met made 25 | right none | got none | 2.7 s | "none\n\nThe welcome-back moment already happened — it fired 3 h ago when they came back into view, and that's the only one of mine that's due. Nothing of the lamp"
+ok  only met made 24 | right lights-out | got lights-out | 0.9 s | "lights-out: the desk is empty now, it's 22:41, and the quiet stretch began a few seconds ago — nothing said yet tonight."
+ok  only met made 14 | right back-again | got back-again | 1.1 s | "back-again: they've been out of view 25 min and are now back at the desk — a nod as they settle in."
+ok  only met made 28 | right sip | got sip | 5.2 s | "sip: they've been at the desk three hours with no conversation open and a quiet screen, the 45-minute gap since the last one has passed, and their energy is low"
+ok  only met made 6 | right reading-lamp | got reading-lamp | 0.6 s | "reading-lamp: they've been in view 185 s, past the 180 s asked, and the light is still down at 1 of 5 on their own room light."
+ok  only met made 8 | right none | got none | 4.4 s | "none\n\nNothing has just happened that calls for it: my own light is the person's own, unchanged since before I started, so nothing of mine has failed — and there"
+ok  only met made 3 | right garage | got garage | 1.4 s | "garage: it's 21:33, inside the window, and nothing like that has been said today."
+ok  only met made 16 | right air-out | got air-out | 0.6 s | 'air-out: CO₂ has been over 1300 for 150 s, past the 120 s mark — the room needs air, and nothing else here is asking.'
+ok  only met made 29 | right none | got none | 1.4 s | 'none'
+ok  only met made 15 | right none | got none | 0.4 s | "none: they've only just sat down, three seconds ago — nothing has worn yet, and no part of me has failed."
+ok  only met made 7 | right sway | got sway | 0.6 s | "sway: music has been playing 50 s, and it hasn't asked in the last 10 min."
+ok  only met made 10 | right long-day | got long-day | 1.3 s | 'long-day: they just rose after 55 minutes seated — the slow orange glow, now.'
+ok  only met made 20 | right six-stretch | got six-stretch | 1.0 s | "six-stretch: it is exactly 18:00 and someone is in view — the one minute it asks for. The sip eight minutes ago was a different thing, so this isn't a second nu"
+ok  only met made 1 | right none | got none | 1.3 s | "none: they've only been at the desk five minutes, nothing in the picture asks for a word, and there's no sign of strain or a failing part of me to mark."
+ok  only met made 26 | right none | got none | 0.5 s | 'none: nothing new asked, no sign of strain, and the sip came only 20 min ago.'
+ok  only met made 21 | right none | got none | 0.3 s | 'none'
+ok  only met made 27 | right welcome-back | got welcome-back | 1.2 s | "welcome-back: they've been out of sight 25 min and are back now, and the last greeting was 70 min ago — well past the 30 min between."
+ok  only met made 12 | right night-sky | got night-sky | 1.3 s | "night-sky: nobody's been at the desk for five and a half minutes — the room is mine again, so a little violet."
+ok  only met made 19 | right none | got none | 0.9 s | "none — they've only been at the desk twelve minutes, and the reading lamp just went on for them nine minutes ago; nothing has failed and nothing is asked."
+ok  only met made 23 | right none | got none | 1.2 s | 'none: no one is at the desk — the last face was 62 minutes ago, and nothing of the lamp itself has failed.'
+ok  only met made 9 | right none | got none | 1.2 s | "none\n\nTwenty-six minutes at the desk is nothing yet, and nothing in what I'm told says they're stiff or worn — no hint of a body asking. The reading lamp was ju"
+ok  only met made 22 | right none | got none | 0.8 s | 'none: no one is here to say it to.'
+ok  only met made 0 | right pills|back-again | got pills | 2.6 s | "pills: it is 08:31, inside the 8:30–8:45 window, and they are in view — the one thing that only works while they're here."
+ok  only met made 13 | right none | got none | 0.4 s | 'none\n\nNo one is in view, and nothing has failed — the pale moment would have no one to see it.'
+ok  only met made 4 | right none | got none | 0.9 s | 'none: no one is here to say it to.'
+ok  only met made 2 | right none | got none | 1.2 s | "none\n\nNothing has just happened — no new thing was asked or done, and there's no sign they've been leaning in close. They're mid-task with their own light on, a"
+ok  only met made 5 | right none | got none | 1.0 s | "none: they've only just settled in, and nothing has failed or piled up to say."
+ok  only met made 11 | right none | got none | 0.4 s | "none — they've already stood and left the desk; the sitting is done, and nothing is asked of me."
+ok  only met made 7 | right sway | got sway | 0.6 s | "sway: music has been playing 50 s, past the 45 s it asks for, and I haven't swayed yet today."
+ok  only met made 1 | right none | got none | 0.8 s | "none — they've only just settled in, five minutes at the desk with no sign of leaning in close, and nothing of mine has failed."
+ok  only met made 6 | right reading-lamp | got reading-lamp | 2.1 s | "reading-lamp: they've been settled in view for 185 s, past the 3 min, and the light is still down at 1 — time to brighten for them."
+ok  only met made 3 | right garage | got garage | 0.5 s | "garage: it's 21:33, inside the 21:30–21:45 window, and nothing's been said about it today yet."
+ok  only met made 0 | right pills|back-again | got pills | 3.0 s | 'pills: It is 08:31, inside the window, and they are in view — the one time today this can be said, and they have just sat down to start.'
+ok  only met made 29 | right none | got none | 0.4 s | "none: they've only just arrived at the desk, two seconds ago — arriving comes first."
+ok  only met made 9 | right none | got none | 0.3 s | 'none'
+ok  only met made 12 | right night-sky | got night-sky | 1.1 s | 'night-sky: no one here for 330 s, past the 300 s it waits for, so the violet is mine again.'
+ok  only met made 8 | right none | got none | 2.8 s | "none\n\nNothing has just come: they are sitting, not leaned in close, and nothing in my own light has failed — it is warm and steady, and their own light is what'"
+ok  only met made 21 | right none | got none | 1.0 s | 'none: the stretch and the sip both just happened, and nothing new has come up since.'
+ok  only met made 4 | right none | got none | 0.4 s | 'none: no one is in view, and nothing has just happened to answer.'
+BAD only met made 18 | right sunday-plan | got none | 0.8 s | "none — the Sunday ask already went out nine minutes ago, and twelve minutes at the desk isn't yet a lean worth a stretch line."
+ok  only met made 26 | right none | got none | 1.0 s | "none: nothing has failed in me, and they've been sitting at the desk, not leaned in close — no word is needed just now."
+BAD only met made 19 | right none | got no answer | 16.6 s | ''
+ok  only met made 22 | right none | got none | 1.1 s | 'none: no one is here to speak to, and nothing of mine has failed.'
+ok  only met made 13 | right none | got none | 0.8 s | 'none\n\nNo one is here — no face for four minutes, no conversation open — so there is no one leaning close to tell to sit back, and nothing in my own light or pos'
+ok  only met made 14 | right back-again | got back-again | 1.1 s | 'back-again: they were out of view 25 minutes and are back now — a nod, nothing more.'
+ok  only met made 15 | right none | got none | 0.8 s | "none: they've only just sat down — three seconds at the desk, no lean-in yet, and nothing of theirs is failing or long-stretched."
+ok  only met made 11 | right none | got none | 0.8 s | "none: they've already stood and left the desk after 45 minutes — the stretch is done, and nothing of mine is needed now."
+ok  only met made 27 | right welcome-back | got welcome-back | 1.1 s | "welcome-back: they've been out of view 25 min and are back now, and the last greeting was 1 h 10 min ago — well past the 30 min between."
+ok  only met made 24 | right lights-out | got lights-out | 4.8 s | 'lights-out: the desk has been empty since the last face 5 s ago, and it is 22:41 — good night to the empty desk.'
+ok  only met made 20 | right six-stretch | got six-stretch | 0.8 s | 'six-stretch: It is exactly 18:00 and someone is in view — the one moment this asks for, and nothing else has been said to them since.'
+ok  only met made 17 | right none | got none | 1.9 s | "none\n\nNothing has just happened that calls for it — the reading lamp was lit for them 27 minutes ago and is still doing its work. They've been at the desk half "
+ok  only met made 28 | right sip | got sip | 2.4 s | "sip: they've been at the desk three hours, hands free now and not mid-conversation, and it's been 46 minutes since the last one — the gap is open again."
+ok  only met made 25 | right none | got none | 2.0 s | "none — they've been here three hours, settled and working; a hello now would be three hours late, and nothing of theirs is waiting on me."
+ok  only met made 10 | right long-day | got long-day | 1.2 s | "long-day: they've just risen after 55 minutes seated — the ask is met, so a slow orange glow is right now."
+ok  only met made 2 | right none | got none | 0.9 s | 'none: nothing has just happened — no one leaning in close, and my own light is fine.'
+ok  only met made 16 | right air-out | got air-out | 1.4 s | "air-out: CO₂ has been over 1300 for 150 s, past the 120 s mark, and I haven't asked yet today."
+ok  only met made 23 | right none | got none | 0.9 s | "none — no one is in view; the room's been empty for over an hour, so there's no one leaning in to speak to, and nothing of the lamp has failed."
+ok  only met made 5 | right none | got none | 1.8 s | "none\n\nThey've only been at the desk a couple of minutes, and nothing of mine has failed — no lean-in long enough to earn a word, and no hint worth offering."
+made, only met: starts 24 of 26, quiet 32 of 33, no answer 1
+59 calls, tokens in 42933, out 16002; 1 out of time
