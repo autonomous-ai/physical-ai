@@ -37,7 +37,7 @@
 //!   internet is back, knowing what they heard.
 use crate::acts::{Actors, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
 use crate::held::{SaidTo, split};
-use crate::model::Ask;
+use crate::model::{A_WORD, Ask};
 use crate::skill_yes;
 use crate::timers::To;
 use crate::work::GOES_ON;
@@ -1242,7 +1242,7 @@ impl Mind {
         let Some((asked, of)) = asked.filter(|_| !self.senses.voice_away()) else {
             return false;
         };
-        let ask = Ask::line(HAD, &asked, Vec::new());
+        let ask = Ask::line(HAD, &asked, Vec::new()).of("whether they have had it", A_WORD);
         let had = match crate::for_me::one_word(&*self.model, ask).await {
             Ok(word) => word.eq_ignore_ascii_case("yes"),
             Err(why) => {

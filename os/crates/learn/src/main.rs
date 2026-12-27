@@ -196,7 +196,8 @@ async fn whole_answer(
     use pai_mind::model::{Ask, Model, Piece};
     let mut pieces = chat.ask(Ask {
         messages,
-        tools: Vec::new(),
+        what: "a list to learn from",
+        ..Ask::default()
     });
     let mut text = String::new();
     let whole = tokio::time::timeout(LIST_WITHIN, async {

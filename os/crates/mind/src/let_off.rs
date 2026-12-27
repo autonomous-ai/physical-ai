@@ -86,8 +86,9 @@ fn ask(wishes: &[Wish], words: &str) -> Ask {
     let text = fill(before, "{wishes}", &each) + &quoted(words) + after.trim_end();
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
-        tools: Vec::new(),
+        ..Ask::default()
     }
+    .of("which let-offs stand", 50 * wishes.len() as u32)
 }
 
 /// The places the answer calls over: "1 stands", "2 over", a line each. Its number and the first word say it; a
