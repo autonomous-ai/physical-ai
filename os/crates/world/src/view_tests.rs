@@ -4141,6 +4141,27 @@ fn the_lamps_own_sound_is_no_music_and_does_not_end_the_rooms() {
     assert!(playing(&mut run, heard + 60 * S).is_some());
     music(&mut run, heard + 61 * S, heard + 61 * S, 0.9, Unknown);
     assert_eq!(playing(&mut run, heard + 61 * S), None);
+    // Nor to have stopped, until its own words are over and the room is heard without it.
+    assert_eq!(stopped(&mut run, heard + 61 * S), None);
+    let over = heard + 62 * S;
+    music(&mut run, over, over + 4 * S, 0.1, Clear);
+    assert_eq!(stopped(&mut run, over + 4 * S), None);
+    music(&mut run, over + 5 * S, over + 5 * S, 0.1, Clear);
+    assert_eq!(playing(&mut run, over + 5 * S), None);
+    assert_eq!(stopped(&mut run, over + 5 * S), Some(67_000));
+}
+
+/// Music heard again after over a minute of the lamp's own words is told from there, and hasn't stopped.
+#[test]
+fn music_heard_again_after_the_lamps_long_words_has_not_stopped() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present};
+    let mut run = Replay::new();
+    music(&mut run, T0, T0 + 20 * S, 0.9, Clear);
+    music(&mut run, T0 + 21 * S, T0 + 90 * S, 0.1, Present);
+    let again = T0 + 91 * S;
+    music(&mut run, again, again + 12 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, again + 12 * S), Some(12));
+    assert_eq!(stopped(&mut run, again + 12 * S), None);
 }
 
 /// The music's likeliest styles come with it, as the ears order them: only
