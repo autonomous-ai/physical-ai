@@ -953,12 +953,12 @@ def unnamed(draw):
         if how in ("goes on", "to another, in its window"):   # a talk is open: it has just answered
             question, first = next(asks)
             events.append((now, f"say Hey Lamp, {question}?"))
-            turns.append({"when": question, "whole": True, "first_ms": 400, "say": first})
+            turns.append({"when": question, "again": True, "first_ms": 400, "say": first})
             now += draw.choice((6, 7))
         events.append((now, f"say {words}  # {'for the lamp' if answer else 'not for the lamp'}"))
         if answer:
-            # Asked again once the verdict is there, an answer it let go of isn't spent (`whole`).
-            turns.append({"when": words, "whole": True, "first_ms": 400, "say": answer})
+            # The talk may ask twice for one line, where what it knew has changed before the verdict: the same answer then.
+            turns.append({"when": words, "again": True, "first_ms": 400, "say": answer})
         asked.append({"ends": f'said: "{words}"', "again": True, "first_ms": draw.choice((200, 700, 1400)), "every_ms": 10, "say": said_to})
         cases.append({"how": how, "words": words, "answer": answer})
         now += draw.choice((17, 19))
