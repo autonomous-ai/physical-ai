@@ -227,6 +227,8 @@ pub(crate) struct Grown {
     /// The ear for its name is at work, by the last `robot/health`: it says its first word once its model is loaded, and is
     /// the last to be up after a start.
     knows_its_name: bool,
+    /// When it first heard, understood and spoke, all of it, since then.
+    ready_since: Option<u64>,
     heard_through: Option<(u64, bool)>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
@@ -248,11 +250,9 @@ pub(crate) struct Grown {
     air: Option<(u64, AirState)>,
     /// Only an explicit report from the air sensor can say it is absent.
     air_not_fitted_at: Option<u64>,
-    /// The newest reading that knew how it feels, and when.
-    air_felt: Option<(u64, AirFeel)>,
-    /// Since when it has felt so, once it was heard to turn.
-    air_since: Option<u64>,
-    /// Since when it has been stuffy at all, once that was heard to begin.
+    /// The last reading that knew how it feels: when, how, and since when, once it was heard to turn.
+    air_felt: Option<(u64, AirFeel, Option<u64>)>,
+    /// Since when it has been stuffy at all, by that same reading, once that was heard to begin.
     stuffy_since: Option<u64>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
@@ -1253,29 +1253,28 @@ impl World {
         }
     }
 
-    /// `air/state`.
+    /// `air/state`. Not knowing isn't a way the air feels: nothing turns to it, nor from it. So since when is told by the last
+    /// reading that knew.
     pub fn air(&mut self, air: &AirState, at_us: u64) {
-        // A reading that doesn't know is no way the air feels, so it can't turn from that: right after a start in stuffy
-        // air it was "stuffy since just now" (Quiet 2, 27 Dec).
-        if air.feel != AirFeel::Unknown {
-            let stuffy = |feel: AirFeel| matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
-            let was = (self.grown.air_felt)
-                .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= AIR_US)
-                .map(|(_, was)| was);
-            self.grown.air_since = match was {
-                Some(was) if was == air.feel => self.grown.air_since,
-                Some(_) => Some(at_us),
-                None => None,
-            };
-            self.grown.stuffy_since = match was {
-                _ if !stuffy(air.feel) => None,
-                Some(was) if stuffy(was) => self.grown.stuffy_since,
-                Some(_) => Some(at_us),
-                None => None,
-            };
-            self.grown.air_felt = Some((at_us, air.feel));
-        }
         self.grown.air = Some((at_us, *air));
+        if air.feel == AirFeel::Unknown {
+            return;
+        }
+        let stuffy = |feel: AirFeel| matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
+        let knew = (self.grown.air_felt).filter(|(at, ..)| at_us.saturating_sub(*at) <= AIR_US);
+        let since = match knew {
+            Some((_, feel, since)) if feel == air.feel => since,
+            Some(_) => Some(at_us),
+            None => None,
+        };
+        // Worse is no new beginning, nor is better while it is stuffy still.
+        self.grown.stuffy_since = match knew {
+            _ if !stuffy(air.feel) => None,
+            Some((_, feel, _)) if stuffy(feel) => self.grown.stuffy_since,
+            Some(_) => Some(at_us),
+            None => None,
+        };
+        self.grown.air_felt = Some((at_us, air.feel, since));
     }
 
     /// What the lamp feels, as `expression/state` has it. One out of its bounds
@@ -1763,7 +1762,7 @@ impl World {
     /// The camera is open, or shut: the ids of the faces it saw are nobody's once it opens again.
     pub fn camera(&mut self, senses: &pai_msgs::GateSenses, at_us: u64) {
         if !self.signals.gate_open(at_us) || !senses.open || senses.check().is_err() {
-            self.grown.gate_since = None;
+            (self.grown.gate_since, self.grown.ready_since) = (None, None);
             self.hearing_stopped();
         }
         if senses.open && senses.check().is_ok() {
@@ -2029,7 +2028,8 @@ impl World {
                 pm2_5_times_dust_mark: air.pm2_5_times_dust_mark,
                 inside_warm_lamp_base_celsius: air.temperature,
                 inside_warm_lamp_base_humidity_percent: air.humidity,
-                since_us: grown.air_since.filter(|_| air.feel != AirFeel::Unknown),
+                since_us: (grown.air_felt.filter(|(_, feel, _)| *feel == air.feel))
+                    .and_then(|(.., since)| since),
                 stuffy_since_us: grown.stuffy_since.filter(|_| air.feel != AirFeel::Unknown),
             });
         let turn = grown
@@ -2162,6 +2162,7 @@ impl World {
         let speaks = (self.voice).is_some_and(|(at, _)| fresh(at, crate::VOICE_STATE_US));
         let knows_its_name = health.is_some() && grown.knows_its_name;
         let ready = hears && knows_its_name && speaks && self.signals.talk_is_there(now_us);
+        let ready_us = grown.ready_since.or(ready.then_some(now_us));
         let meeting = grown.meeting.filter(pai_msgs::SetupMeeting::open);
         let mut view = WorldView {
             state,
@@ -2185,6 +2186,7 @@ impl World {
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
                 ready: Some(ready),
+                ready_us,
                 meeting,
                 first_start: meeting.map(|met| {
                     use pai_msgs::{EyesShutBy, FirstHearing};
@@ -2244,6 +2246,7 @@ impl World {
             self.grown.event_since(kind, now_us, about, since, face);
         }
         // Last: a change seen in this look is news in it, and has happened.
+        self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);
         view.happened = Some(self.grown.happened.told());
         view
@@ -2314,6 +2317,10 @@ impl World {
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
                     photo: self.photo_of(&face.id),
+                    visit: kept.map(|kept| pai_msgs::WorldVisit {
+                        id: format!("visit-{since}-{}", kept.track),
+                        spoken: self.grown.happened.said_since(since),
+                    }),
                 }
             })
             .collect()

@@ -55,7 +55,7 @@ impl Tellings {
             .collect();
         let chosen_us = (request.action.args.get(MindTalk::CHOSEN_US))
             .and_then(|at| at.as_u64())
-            .filter(|_| request.from == ActFrom::Thought && names.is_empty());
+            .filter(|_| request.from == ActFrom::Thought);
         if names.is_empty() && chosen_us.is_none() {
             return;
         }
@@ -257,5 +257,33 @@ mod tests {
             ("did", None, 30),
         );
         assert!(rest.is_empty(), "{rest:?}");
+    }
+
+    /// Two that may each have been the hello of one visit, neither knowing of the other.
+    #[test]
+    fn two_first_words_in_one_visit_are_written_down() {
+        let visit = |id: &str| json!({"may_tell": [id], "chosen_us": 5});
+        let mut told = Tellings::default();
+        let job = json!({"tells": [TEA], "may_tell": ["visit-1-f1"]});
+        assert!(notes(&mut told, ("due-1", "due-1"), job, ("did", None, 20)).is_empty());
+        let other = notes(
+            &mut told,
+            ("step-1-0", "step-1"),
+            visit("visit-9-f2"),
+            ("dropped", Some(0), 25),
+        );
+        assert!(other.is_empty(), "{other:?}");
+        let hello = notes(
+            &mut told,
+            ("step-2-0", "step-2"),
+            visit("visit-1-f1"),
+            ("did", None, 30),
+        );
+        assert!(
+            hello
+                .iter()
+                .any(|note| note.starts_with("told again? visit-1-f1: step-2-0, after due-1")),
+            "{hello:?}"
+        );
     }
 }

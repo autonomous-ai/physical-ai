@@ -1527,6 +1527,8 @@ struct Running {
     newest: Option<(u64, String)>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
+    /// The visits in which the lamp had said nothing as it began: its first words may be a hello.
+    visits: Vec<String>,
     /// The newest forget that all it was told from knows of.
     forgot_us: u64,
     /// Its rows in the day's record, if one is kept.
@@ -3772,6 +3774,7 @@ impl Stream {
             seen_at_us,
             newest: seen_at_us.zip(urls.pop()),
             withheld: self.withheld,
+            visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
             about,
             call: Call::start(&self.model, ask, STEP_WITHIN),
@@ -4216,6 +4219,10 @@ impl Stream {
                                 };
                                 self.keep_act(now_us, dropped);
                             }
+                            let mut actions = record.actions;
+                            for action in &mut actions {
+                                may_tell(action, &running.visits);
+                            }
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
@@ -4239,7 +4246,7 @@ impl Stream {
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,
-                                actions: record.actions,
+                                actions,
                             };
                             self.last_whole_us = Some(now_us);
                             let notice = |at_us: u64, what: &str| pai_msgs::MindNotice {
@@ -4570,6 +4577,18 @@ fn ask(
         said_us: None,
         caller: None,
         task: None,
+    }
+}
+
+/// Talk names the `visits` it may be a hello for. Left out where it already carries all an action may.
+fn may_tell(action: &mut record::Action, visits: &[String]) {
+    if action.kind != ActionKind::Talk || visits.is_empty() {
+        return;
+    }
+    let arg = pai_msgs::ActRequest::MAY_TELL;
+    action.args.insert(arg.to_owned(), json!(visits));
+    if action.check().is_err() {
+        action.args.remove(arg);
     }
 }
 
@@ -4974,7 +4993,7 @@ pub fn picture(world: &Value) -> String {
     // a line to its person; how long they had been away is told in words ([`crate::who`]).
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
-            for field in ["ids", "face", "person", "away_s", "photo"] {
+            for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
             }
         }
