@@ -14,9 +14,9 @@ use crate::model::{Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
-    care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
-    sign_in, status, tasks, timed, timers, who_note, work,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, after_all_note, all_said, app_tools,
+    aware_note, care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules,
+    set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -979,6 +979,9 @@ impl Mind {
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));
         system.push_str(early_note(line));
+        if self.was_given_back(&line.line) {
+            system.push_str(&after_all_note(line, clock::now_us()));
+        }
         if let Some(call) = line.call_within() {
             system.push_str(&format!(
                 "\n\nIn the last line “{call}” came after other words. \

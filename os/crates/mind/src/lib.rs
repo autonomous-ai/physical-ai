@@ -579,6 +579,22 @@ fn early_note(line: &Line) -> &'static str {
     }
 }
 
+/// What the model is told of a line that was let go and turned out to be the lamp's (contract 0.446). Whoever gets no
+/// answer says it again, and that one is answered while the thinking still looks at the first: told as any other, it
+/// would be a new wish, and done twice (Reviewer 4 on #12992).
+fn after_all_note(line: &Line, now_us: u64) -> String {
+    let ended = line.was.as_ref().and_then(|was| was.ended_us);
+    let ago = ago(Duration::from_micros(
+        now_us.saturating_sub(ended.unwrap_or(line.start_us)),
+    ));
+    format!(
+        "\n\nTheir last line isn't new: they said it {ago}. You took it for somebody else's then, and come back \
+         to it only now. What was said and done since stands above. Where they have said it again and had their \
+         answer, or it is done, or its moment has passed, call nothing and write only [quiet]. Otherwise do it \
+         and answer it now."
+    )
+}
+
 /// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
 /// a repeated call id from what it kept, so an id made again after a restart would be answered
 /// with the old act's reply and never done. The wall clock's milliseconds and the pid, in hex.
@@ -1233,6 +1249,8 @@ pub struct Mind {
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// Lines the thinking says were for the lamp, let go as somebody else's: the judge takes them.
     for_it: std::sync::Mutex<Vec<String>>,
+    /// Those the judge took, the newest [`LINES_KEPT`]: such a line is answered late ([`after_all_note`]).
+    given_back: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The lines that came to nothing and were answered after all, each with the say that did it.
     made_good: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
     /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
@@ -1806,6 +1824,7 @@ impl Mind {
             named: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             for_it: std::sync::Mutex::default(),
+            given_back: std::sync::Mutex::default(),
             made_good: std::sync::Mutex::default(),
             said_to: std::sync::Mutex::default(),
             for_others: std::sync::Mutex::default(),

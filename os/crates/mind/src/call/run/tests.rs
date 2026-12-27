@@ -2089,6 +2089,11 @@ async fn a_line_let_go_that_was_for_the_lamp_after_all_is_answered() {
     let asked = talker.asked();
     assert_eq!(asked.len(), begun + 1);
     assert!(asked[begun].words.contains("cancel all the timers"));
+    // It is told that this one is late, and may be over.
+    let late =
+        |ask: &crate::model::Asked| ask.system.contains("You took it for somebody else's then");
+    assert_eq!(asked.iter().filter(|ask| late(ask)).count(), 1);
+    assert!(late(&asked[begun]));
     // It is the lamp's now.
     mind.was_for_it(Some("l-1"));
     tokio::time::sleep(Duration::from_millis(100)).await;

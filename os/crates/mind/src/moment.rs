@@ -1814,6 +1814,20 @@ impl Mind {
         (self.for_it.lock()).map_or_else(|_| Vec::new(), |mut lines| std::mem::take(&mut *lines))
     }
 
+    /// The judge has settled `line` anew as said to the lamp.
+    pub(crate) fn given_back(&self, line: &str) {
+        if let Ok(mut lines) = self.given_back.lock() {
+            lines.push_back(line.to_owned());
+            while lines.len() > crate::LINES_KEPT {
+                lines.pop_front();
+            }
+        }
+    }
+
+    pub(crate) fn was_given_back(&self, line: &str) -> bool {
+        (self.given_back.lock()).is_ok_and(|lines| lines.iter().any(|one| one == line))
+    }
+
     /// Whether an earlier moment said this impulse, or is saying it now.
     fn said_before(&self, impulse: &str) -> bool {
         self.said_impulses

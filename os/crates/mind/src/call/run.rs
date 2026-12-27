@@ -1316,10 +1316,16 @@ pub fn serve(
         for had in settled.had.drain(..) {
             let _ = out.publish_json(now_us, &had);
         }
-        let said = (asking.and_then(|asking| asking.talk.as_ref())).map(|mind| mind.lines_for_it());
-        let after_all: Vec<CallVerdict> = (said.unwrap_or_default().iter())
-            .filter_map(|line| settled.for_it_after_all(line, now_us))
-            .collect();
+        let mut after_all = Vec::new();
+        if let Some(mind) = asking.and_then(|asking| asking.talk.as_ref()) {
+            for line in mind.lines_for_it() {
+                if let Some(verdict) = settled.for_it_after_all(&line, now_us) {
+                    // Before the verdict, which begins its answer.
+                    mind.given_back(&line);
+                    after_all.push(verdict);
+                }
+            }
+        }
         for verdict in verdicts.into_iter().chain(after_all) {
             if verdict.check().is_err() {
                 continue;
