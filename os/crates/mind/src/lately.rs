@@ -963,7 +963,22 @@ fn deed_in_words(
     // A job that was handed over, or whose report came first, is answered by its state alone, with no `ok`.
     let refused = result["ok"] != true && (!result["ok"].is_null() || state.is_none());
     let ended = match end.map(|end| (end.outcome, end.why.as_deref())) {
-        _ if refused => format!("not done{}", why(result["why"].as_str())),
+        _ if refused => match result["why"].as_str() {
+            // By its code alone it reads as if this were being done.
+            Some(crate::tasks::UNDER_WAY) => {
+                "nothing new was begun, as what they had asked for before was the same work"
+                    .to_owned()
+            }
+            Some(crate::tasks::UNCONFIRMED) => {
+                "nothing new was begun, as they had asked for the same work before, and that isn't \
+                 known to have begun"
+                    .to_owned()
+            }
+            Some(crate::tasks::NOT_COMPARED) => {
+                "not begun, as you couldn't tell whether it was the work going already".to_owned()
+            }
+            code => format!("not done{}", why(code)),
+        },
         _ if stands.is_some() => stands.unwrap_or_default().to_owned(),
         Some((Went::Cut, code)) => format!("cut short{}", why(code)),
         Some((Went::Failed, code)) => format!("it didn't work{}", why(code)),
@@ -1178,6 +1193,15 @@ mod tests {
                 "done, and nothing changed: it was so already",
             ),
             (json!({"ok": false, "why": "held"}), "not done (held)"),
+            // The code of it alone was told as "it is being done" (the test lamp, 27 Dec).
+            (
+                json!({"ok": false, "why": crate::tasks::UNDER_WAY}),
+                "nothing new was begun, as what they had asked for before was the same work",
+            ),
+            (
+                json!({"ok": false, "why": crate::tasks::NOT_COMPARED}),
+                "not begun, as you couldn't tell whether it was the work going already",
+            ),
             (
                 json!({"ok": true, "state": "started", "now": "It goes on."}),
                 "started",

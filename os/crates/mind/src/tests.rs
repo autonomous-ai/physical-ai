@@ -10425,6 +10425,7 @@ async fn unconfirmed_work_is_visible_without_a_second_start() {
     let tasks = tasks::ActTasks::new(bus, Arc::new(crate::outcomes::Kept::default()));
     let mut script = handing("my private list").to_vec();
     script.extend(handing("my private list"));
+    script.insert(3, Turn::says(&["yes"]));
     let model = Scripted::new(script);
     let mut world = standing();
     world["self"]["tasks"] = json!([]);
@@ -11028,7 +11029,7 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
             asks: Mutex::default(),
             show_pending: true,
         });
-        let talk = Scripted::new(vec![
+        let mut turns = vec![
             Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
             Turn::says(&["I've queued it."]),
             if calls_stop {
@@ -11039,7 +11040,12 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
                 Turn::says(&["It's on the table."])
             },
             Turn::says(&["Okay."]),
-        ]);
+        ];
+        if !calls_stop && who == 1 {
+            // Whether it is the mail that is on its way already.
+            turns.insert(3, Turn::says(&["yes"]));
+        }
+        let talk = Scripted::new(turns);
         let mind = Mind::with_tasks(
             talk.clone(),
             Arc::new(KnownOffer),
@@ -11274,9 +11280,11 @@ async fn which_work_to_stop_is_kept_with_the_queued_job_among_it() {
     for since in ["queued", "started", "done"] {
         let (way, go) = OnItsWay::with(json!([poem()]));
         let (sent, mut questions) = mpsc::unbounded_channel();
-        let start = json!({"task": "Compare the books", "beside": true});
+        let start = json!({"task": "Compare the books"});
         let talk = Scripted::new(vec![
             Turn::says(&[]).calling(START_TASK, start),
+            // Not the poem that is going.
+            Turn::says(&["no"]),
             Turn::says(&["I've queued it."]),
             Turn::says(&[]).calling(STOP_TASK, json!({})),
             Turn::says(&["The poem or the books?"]),
@@ -12842,11 +12850,11 @@ async fn a_stop_without_confirmation_leaves_the_next_line_free_to_start_other_wo
     assert_eq!(asks[1].2, "Look up the trains");
 }
 
-/// "Start it again" while it is going: nothing is started, and the model is told what is going, its
-/// number and since when. It starts a second one only by saying that it goes beside the first. Work
-/// this very answer has stopped, another skill's and another person's hold nothing up.
+/// "Start it again" while it is going: the model is asked by itself whether that is what is going. If it is, nothing is
+/// started, and the talk is told what is going, its number and since when; other work begins, with no second call. Work
+/// this very answer has stopped, another skill's and another person's are asked about by nobody.
 #[tokio::test]
-async fn work_like_what_is_going_is_started_only_beside_it() {
+async fn work_begins_beside_what_is_going_unless_it_is_that_very_work() {
     const BEN: &str = "p-00000000000000bb";
     let work = "Mail the club that I'm coming";
     let ask = |beside: Value| {
@@ -12862,7 +12870,14 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
     };
     let stop = Turn::says(&[]).calling(STOP_TASK, json!({"task": 7}));
     let answer = || Turn::says(&["Okay."]);
-    let held = |more: Value| (going(more), vec![ask(Value::Null), answer()], false);
+    let word = |word| Turn::says(&[word]);
+    let held = |more: Value| {
+        (
+            going(more),
+            vec![ask(Value::Null), word("Yes."), answer()],
+            false,
+        )
+    };
     let begun = |more: Value| (going(more), vec![ask(Value::Null), answer()], true);
     for (one, turns, starts) in [
         held(json!({})),
@@ -12874,13 +12889,32 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
         begun(json!({"status": "done"})),
         begun(json!({"skill": "find"})),
         held(json!({"cause": "l-2"})),
-        (going(json!({})), vec![ask(json!(true)), answer()], true),
+        (
+            going(json!({})),
+            vec![ask(Value::Null), word("no"), answer()],
+            true,
+        ),
+        // Nobody could say: it isn't begun, and they are told just that.
+        (
+            going(json!({})),
+            vec![ask(Value::Null), word("Perhaps."), answer()],
+            false,
+        ),
+        // The argument of before says nothing any more.
+        (
+            going(json!({})),
+            vec![ask(json!(true)), word("yes"), answer()],
+            false,
+        ),
         (
             going(json!({})),
             vec![stop, ask(Value::Null), answer()],
             true,
         ),
     ] {
+        let unknown = turns
+            .iter()
+            .any(|turn| format!("{turn:?}").contains("Perhaps"));
         let model = Scripted::new(turns);
         let mut world = standing();
         world["self"]["tasks"] = json!([one]);
@@ -12901,13 +12935,19 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
         let started = handed.asks().iter().any(|(verb, ..)| *verb == "start");
         assert_eq!(started, starts, "{one}");
         if !starts {
-            let reason = if one["waits_for"] == "turn" {
+            let reason = if unknown {
+                tasks::NOT_COMPARED
+            } else if one["waits_for"] == "turn" {
                 tasks::UNCONFIRMED
             } else {
                 tasks::UNDER_WAY
             };
             assert_eq!(said.acts, [task("run", reason)]);
-            let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
+            let question = model.asked()[1].messages.last().unwrap()["content"].to_string();
+            for words in [work, "Start it again"] {
+                assert!(question.contains(words), "{question}");
+            }
+            let told = model.asked()[2].messages.last().unwrap()["content"].to_string();
             assert!(told.contains("(number 7), asked for"), "{told}");
             assert!(
                 !told.contains("club"),
@@ -12922,6 +12962,140 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
     };
     assert_eq!((of(Some(BEN)), of(None)), (1, 1));
     assert_eq!(of(Some("p-00000000000000aa")), 0);
+}
+
+/// The old search and the new one can be identical except for the computer.
+#[tokio::test]
+async fn comparing_jobs_names_both_computers_even_before_the_worker_answers() {
+    struct Desk(Value);
+    impl Senses for Desk {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn places(&self) -> Vec<String> {
+            vec!["Mac".into(), "Studio".into()]
+        }
+    }
+    let task = "find the boarding pass";
+    for pending in [false, true] {
+        for old in ["Studio", "Mac"] {
+            let mut world = standing();
+            let mut handed = Handed::answering(Ok(()));
+            if pending {
+                Arc::get_mut(&mut handed).unwrap().show_pending = true;
+            } else {
+                world["self"]["tasks"] = json!([{"id":7,"status":"started","line_us":1,"cause":"l-1","goal":task,"on":old}]);
+            }
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(START_TASK, json!({"task":task,"on":"Mac"})),
+                Turn::says(&[if old == "Mac" { "yes" } else { "no" }]),
+                Turn::says(&["Okay."]),
+            ]);
+            let mind = Mind::with_tasks(
+                model.clone(),
+                Arc::new(Desk(world)),
+                Arc::new(Kept::default()),
+                Stage::none(),
+                handed.clone(),
+            );
+            if pending {
+                let mut prior = mind.task_ask("prior".into(), &said_by("l-1", task, Some(1)), None);
+                prior.on = Some(old.into());
+                handed
+                    .asks
+                    .lock()
+                    .unwrap()
+                    .push(("pending", prior, task.into()));
+            }
+            hear(
+                &mind,
+                said_by("l-2", "Find the boarding pass on my Mac", Some(1)),
+            )
+            .await;
+            let asked = model.asked();
+            let question = asked[1].messages.last().unwrap()["content"]
+                .as_str()
+                .unwrap();
+            let (before, after) = question.split_once("They said:").unwrap();
+            assert!(before.contains(old) && before.contains(task), "{question}");
+            assert_eq!(before.contains(r#""queued":true"#), pending);
+            assert!(
+                after
+                    .split_once("What that comes to:")
+                    .unwrap()
+                    .1
+                    .contains("Mac"),
+                "{question}"
+            );
+            let asks = handed.asks();
+            let starts: Vec<_> = asks
+                .iter()
+                .filter(|(verb, ..)| *verb == "start")
+                .map(|(_, ask, _)| ask.on.as_deref())
+                .collect();
+            assert_eq!(
+                starts,
+                if old == "Mac" {
+                    vec![]
+                } else {
+                    vec![Some("Mac")]
+                }
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn comparing_jobs_respects_a_withdrawal_before_start() {
+    let work = "Mail the club that I'm coming";
+    for (select, withdraw) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (way, _go) = OnItsWay::with(json!([one_work(7, "d-1", "started", "Look up a club")]));
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":work})),
+            Turn::says(&["no"]).every(Duration::from_millis(100)),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(SeesWork(way)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let choices = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        if select {
+            mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
+        }
+        let cancel = async {
+            if withdraw {
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    while model.asked().len() < 2 {
+                        tokio::task::yield_now().await;
+                    }
+                })
+                .await
+                .expect("comparison");
+                assert!(
+                    model.asked()[1].messages.last().unwrap()["content"]
+                        .to_string()
+                        .contains("Going already:")
+                );
+                hear(&mind, said_by("l-3", "No, don't send that.", Some(2))).await;
+            }
+        };
+        let ((decision, _), ()) = tokio::join!(hear(&mind, said_by("l-2", work, Some(2))), cancel);
+        sent_after_selection(&mind).await;
+        assert_eq!(!choices.asked().is_empty(), select && !withdraw);
+        assert_eq!(handed.asks().len(), usize::from(!withdraw));
+        if withdraw {
+            assert!(decision.acts.is_empty());
+            assert!(mind.queued_beside(&[]).is_empty());
+        }
+    }
 }
 
 /// A start with no work in it asks nothing of pai-tasks; the model is told `no_task`.
@@ -24903,6 +25077,7 @@ async fn handover_an_unheard_answer_already_started_the_job() {
                 START_TASK,
                 json!({"task":"Find a children's book on bees","asked_in":named}),
             ),
+            Turn::says(&["yes"]),
             Turn::says(&["There is already a search going."]),
         ]);
         let mind = Mind::with_tasks(
