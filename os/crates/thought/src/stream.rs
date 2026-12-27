@@ -3857,8 +3857,6 @@ impl Stream {
                                 return true;
                             }
                             action.args.remove(pai_msgs::MindTalk::RANG_US);
-                            // What was asked of it to do once is another question's ([`Self::once`]).
-                            action.args.remove(pai_msgs::MindTalk::ASKED);
                             // By its words the model names a look-up, by its id the voice finds it. One
                             // that found nothing, or that nobody made, has no pages to tell.
                             let looked_up = pai_msgs::MindTalk::LOOKED_UP;
