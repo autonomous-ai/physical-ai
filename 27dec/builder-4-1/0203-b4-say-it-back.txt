@@ -1,0 +1,7 @@
+| | right |
+|---|---:|
+| they say it back | 8 of 10 |
+wrong, they say it back: Ten? · 380,000 kilometers?
+
+Took 0.37 s in the middle, nine in ten 0.94 s, the longest 0.9 s.
+Used: 10 calls, 1366 tokens in, 20 out.
