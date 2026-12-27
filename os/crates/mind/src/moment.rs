@@ -805,8 +805,9 @@ impl Mind {
                 person.clone(),
                 self.recall(&id, &words, person.clone(), false)
             ),
-            self.learned(person)
+            self.learned(person.clone())
         );
+        let names = self.names_of(world.as_ref(), person.as_deref()).await;
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false, knows_us);
         let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
@@ -823,7 +824,7 @@ impl Mind {
         system.push_str(&self.lately(
             &own,
             &crate::Sayer::alone(world.as_ref()),
-            world.as_ref(),
+            (world.as_ref(), &names),
             &[],
             false,
         ));
@@ -1127,7 +1128,13 @@ impl Mind {
             };
             let alone = Sayer::alone(world.as_ref());
             let since = self.said_since(&own, talk.chosen_us, &alone, world.as_ref());
-            let lately = self.lately(&own, &here, world.as_ref(), &[], false);
+            let lately = self.lately(
+                &own,
+                &here,
+                (world.as_ref(), &crate::stays::Names::new()),
+                &[],
+                false,
+            );
             // Never give the account of a sign-in to another question.
             let before = if known {
                 let (remarks, together) = self.remarks().await;

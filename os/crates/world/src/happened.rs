@@ -59,6 +59,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         since_us: since_us.min(at_us),
         r#ref: reference,
         face: None,
+        person: None,
         heard: None,
         said_to: None,
         judged: None,
@@ -143,10 +144,11 @@ impl List {
         at_us: u64,
         reference: Option<String>,
         since_us: u64,
-        face: Option<HappenedFace>,
+        (face, person): (Option<HappenedFace>, Option<String>),
     ) {
         self.new.push(Happened {
             face,
+            person,
             ..entry(kind, at_us, since_us, reference)
         });
     }
@@ -447,6 +449,9 @@ impl List {
     pub(crate) fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
         self.task_faces.clear();
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            told.person = None;
+        }
     }
 
     /// The forget told at `told_us` is one of those let go for.

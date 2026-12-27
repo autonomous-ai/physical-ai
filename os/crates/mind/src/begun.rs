@@ -34,6 +34,8 @@ struct Read {
     time: Option<String>,
     recalled: Found,
     remembered: Remembered,
+    /// Of who was here lately ([`crate::stays`]).
+    names: crate::stays::Names,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
@@ -704,8 +706,9 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
+        let (time, names, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
+            self.names_of(world.0.as_ref(), person.as_deref()),
             self.remembered_and(
                 person.clone(),
                 timed(self.recall(&line.line, &words, person.clone(), true))
@@ -739,6 +742,7 @@ impl Mind {
             time: time.0,
             recalled: recalled.0,
             remembered,
+            names,
             skills: acts::skills_for(&catalog, &settings, owner),
             settings,
             running,
@@ -1177,7 +1181,8 @@ impl Mind {
         };
         // What their words may be to a question that something waits for is told below.
         let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
-        let (lately, deeds) = self.lately_and_deeds(&own, &now, world, &answering, spoke);
+        let (lately, deeds) =
+            self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
         system.push_str(&lately);
         let as_talk = match spoke {
             true => self.as_talk(&own, &now, world),

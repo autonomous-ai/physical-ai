@@ -3771,6 +3771,128 @@ fn desk(run: &mut Replay, at: u64, yes: bool) {
     run.feed(Input::Consent, "voice", at, consents(yes));
 }
 
+#[test]
+fn first_start_needs_fresh_hearing_after_the_gate_opens() {
+    use pai_msgs::FirstHearing::{Listening, Muted, Slide, Starting};
+    let mut run = Replay::new();
+    let start = |run: &mut Replay, t| {
+        run.world
+            .view(t, false)
+            .lamp
+            .unwrap()
+            .first_start
+            .unwrap()
+            .hearing
+    };
+    let open = json!({"open":true});
+    let heard = |t| json!({"until_us":t});
+    assert!(
+        run.world
+            .view(T0, false)
+            .lamp
+            .unwrap()
+            .first_start
+            .is_none()
+    );
+    run.feed(Input::Meeting, "setup", T0, json!({}));
+    assert_eq!(start(&mut run, T0), Starting);
+    run.feed(Input::Camera, "gate", T0, open.clone());
+    run.feed(Input::HearingHeard, "hear", T0 + MS, heard(T0 + MS));
+    run.feed(Input::HearingHeard, "hear", T0 + 2 * MS, heard(T0 + MS));
+    assert_eq!(start(&mut run, T0 + 2 * MS), Starting);
+    run.feed(Input::HearingHeard, "hear", T0 + 3 * MS, heard(T0 + 3 * MS));
+    assert_eq!(start(&mut run, T0 + 3 * MS), Listening);
+    // It goes back while an earlier word is still being read: what was heard stays heard.
+    run.feed(Input::HearingHeard, "hear", T0 + 4 * MS, heard(T0 + 2 * MS));
+    assert_eq!(start(&mut run, T0 + 4 * MS), Listening);
+    // Even with a fresh heartbeat, progress that stopped cannot keep the phone green.
+    let later = T0 + us(pai_msgs::HearingHeard::LASTS) + 4 * MS;
+    run.feed(Input::Camera, "gate", later, open.clone());
+    run.feed(Input::HearingHeard, "hear", later, heard(T0 + 3 * MS));
+    assert_eq!(start(&mut run, later), Starting);
+    for (i, (why, expected)) in [("slide", Slide), ("muted", Muted)].into_iter().enumerate() {
+        let at = later + (i as u64 + 1) * 10 * MS;
+        run.feed(Input::Camera, "gate", at, json!({"open":false,"why":why}));
+        run.feed(Input::HearingHeard, "hear", at + MS, heard(at + MS));
+        assert_eq!(start(&mut run, at + MS), expected);
+        run.feed(Input::Camera, "gate", at + 2 * MS, open.clone());
+        assert_eq!(start(&mut run, at + 2 * MS), Starting);
+        for offset in [3, 4] {
+            run.feed(
+                Input::HearingHeard,
+                "hear",
+                at + offset * MS,
+                heard(at + offset * MS),
+            );
+        }
+        assert_eq!(start(&mut run, at + 4 * MS), Listening);
+    }
+    crate::read::gone(&mut run.world, Input::HearingHeard, later + 25 * MS);
+    assert_eq!(start(&mut run, later + 25 * MS), Starting);
+    // Somebody speaks: that it is told shows that it is heard, though the stamp waits for the words.
+    let at = later + 26 * MS;
+    let turn = json!({"line": "l-1", "state": "speaking", "since_us": at});
+    run.feed(Input::HearingTurn, "hear", at, turn);
+    assert_eq!(start(&mut run, at), Listening);
+}
+
+#[test]
+fn first_start_uses_the_updaters_round_and_expires_it() {
+    use pai_msgs::FirstUpdatePhase::*;
+    let mut run = Replay::new();
+    let phase = |run: &mut Replay, t| {
+        run.world
+            .view(t, false)
+            .lamp
+            .unwrap()
+            .first_start
+            .unwrap()
+            .update
+    };
+    run.feed(Input::Meeting, "setup", T0, json!({"updating":true}));
+    assert_eq!(phase(&mut run, T0), None);
+    for (now, expected) in [
+        ("idle", None),
+        ("checking", Some(Checking)),
+        ("fetching", Some(Fetching)),
+        ("switching", Some(Switching)),
+        ("watching", Some(Watching)),
+        ("restoring", Some(Restoring)),
+    ] {
+        run.feed(
+            Input::UpdateStatus,
+            "update",
+            T0,
+            json!({"now":now,"round":{"started_at_unix_ms":1,"step_started_at_unix_ms":1}}),
+        );
+        assert_eq!(phase(&mut run, T0), expected);
+    }
+    assert_eq!(
+        phase(&mut run, T0 + us(pai_msgs::UpdateStatus::LASTING)),
+        None
+    );
+    run.feed(
+        Input::UpdateStatus,
+        "update",
+        T0 + 200 * S,
+        json!({"now":"idle"}),
+    );
+    assert_eq!(phase(&mut run, T0 + 200 * S), None);
+    run.feed(
+        Input::Meeting,
+        "setup",
+        T0 + 201 * S,
+        json!({"updating":false}),
+    );
+    run.feed(
+        Input::UpdateStatus,
+        "update",
+        T0 + 202 * S,
+        json!({"now":"fetching","round":{"started_at_unix_ms":2,"step_started_at_unix_ms":2}}),
+    );
+    assert_eq!(phase(&mut run, T0 + 202 * S), None);
+}
+
 /// What a new lamp has not met yet stands in the view until all of it has happened, and on a lamp
 /// that was never told of it there is nothing.
 #[test]
@@ -7919,6 +8041,201 @@ fn a_stay_nobody_looked_at_is_not_told_as_seen() {
             let view = run.world.view(T0 + (from + 239) * S, false);
             let entries = serde_json::to_value(view.happened).unwrap()["entries"].clone();
             assert_eq!(entries[0]["kind"], "left", "{case}");
+        }
+    }
+}
+
+/// Whose face an event is about is written with it, as nobody can ask once they have gone: by memory's id, never for one
+/// the eyes don't know, and gone with a forget.
+#[test]
+fn what_is_told_of_a_face_says_whose_it_was() {
+    let bo = "p-0000000000000013";
+    let mut run = Replay::new();
+    for s in 0..40 {
+        let faces: &[Value] = match s {
+            5..15 => &[face_json("f1", 0.3, true, None)],
+            _ => &[],
+        };
+        let known = (s >= 6 && !faces.is_empty()).then(|| crate::known::KnownFace {
+            face: "f1".into(),
+            person: bo.into(),
+        });
+        run.world.known_faces(known.into_iter().collect());
+        seen(&mut run, T0 + s * S, faces);
+    }
+    let of = |run: &mut Replay| {
+        let list = run.world.happened();
+        list.check().unwrap();
+        let of = |kind| {
+            let one = list.entries.iter().find(|one| one.kind == kind).unwrap();
+            (one.face.is_some(), one.person.clone())
+        };
+        [
+            WorldEventKind::FaceCame,
+            WorldEventKind::Known,
+            WorldEventKind::FaceGone,
+        ]
+        .map(of)
+    };
+    let bos = (true, Some(bo.to_owned()));
+    assert_eq!(of(&mut run), [bos.clone(), bos.clone(), bos]);
+    run.world.grown.happened.forget(T0 + 41 * S);
+    assert!(
+        of(&mut run)
+            .iter()
+            .all(|(face, person)| *face && person.is_none())
+    );
+}
+
+/// Whoever sits up is seen to stir. A radio in the room talks and laughs, and nobody has stirred for it.
+#[test]
+fn a_radio_stirs_nobody_and_who_turns_to_it_does() {
+    let mut run = Replay::new();
+    let stirred = |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().stirred_us;
+    for (n, kind) in [
+        WorldEventKind::Talking,
+        WorldEventKind::Laughed,
+        WorldEventKind::Called,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        run.world.grown.event(kind, T0 + n as u64 * S, None);
+    }
+    assert_eq!(stirred(&mut run, T0 + 5 * S), None);
+    run.world
+        .grown
+        .event(WorldEventKind::Facing, T0 + 6 * S, None);
+    run.world
+        .grown
+        .event(WorldEventKind::Talking, T0 + 7 * S, None);
+    assert_eq!(stirred(&mut run, T0 + 8 * S), Some(T0 + 6 * S));
+    let faces = [face_json("f1", 0.3, false, None)];
+    for s in 20..24 {
+        seen(&mut run, T0 + s * S, &faces);
+    }
+    let before = stirred(&mut run, T0 + 24 * S);
+    let faces = [face_json("f1", 0.3, true, None)];
+    for s in 25..30 {
+        seen(&mut run, T0 + s * S, &faces);
+    }
+    assert!(stirred(&mut run, T0 + 30 * S) > before.max(Some(T0 + 24 * S)));
+}
+
+/// `robot/health` with the ear for its name as it is: at work, or never heard of.
+fn its_name(at_work: bool) -> Value {
+    let items = at_work.then(|| json!({"name": "name", "level": "ok", "message": "", "age_ms": 0}));
+    let missing: &[&str] = if at_work { &[] } else { &["name"] };
+    json!({
+        "level": if at_work { "ok" } else { "stale" }, "message": "",
+        "items": Vec::from_iter(items), "missing": missing,
+    })
+}
+
+/// Ready is that it hears, its name too, understands and speaks, all by a sign of their own, from its start on and not only
+/// while it is new. A microphone that stands still, a mind that isn't there yet, an ear for its name that never came, a voice
+/// that went: not ready.
+#[test]
+fn it_is_ready_once_it_hears_understands_and_speaks() {
+    let voice = json!({"state": "resting"});
+    let play = |missing: &str| {
+        let mut run = Replay::new();
+        let mut told = Vec::new();
+        for tenth in 0..200u64 {
+            let at = T0 + tenth * 100 * MS;
+            // The gate, the ears, the mind and the voice come one after another.
+            if tenth >= 10 && tenth % 10 == 0 {
+                run.feed(Input::Camera, "gate", at, json!({"open": true}));
+            }
+            if tenth >= 30 {
+                let until = if missing == "sound" {
+                    T0 + 30 * 100 * MS
+                } else {
+                    at
+                };
+                run.feed(Input::HearingHeard, "hear", at, json!({"until_us": until}));
+            }
+            if tenth >= 80 && tenth % 10 == 0 && missing != "mind" {
+                run.feed(Input::Talk, "mind", at, json!({"at_us": at}));
+            }
+            // The ear for its name is the last, as on the lamp: its model takes a second longer.
+            if tenth % 50 == 0 || tenth == 90 {
+                let at_work = tenth >= 90 && missing != "name";
+                run.feed(Input::Health, "health", at, its_name(at_work));
+            }
+            if tenth >= 50 && tenth % 10 == 0 && !(missing == "voice" && tenth > 120) {
+                run.feed(Input::VoiceState, "speak", at, voice.clone());
+            }
+            told.push(run.world.view(at, false).lamp.unwrap().ready == Some(true));
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        told
+    };
+    let all = play("");
+    assert_eq!(
+        all.iter().position(|ready| *ready),
+        Some(90),
+        "with the last of them"
+    );
+    assert!(all[90..].iter().all(|ready| *ready), "and from then on");
+    for missing in ["sound", "mind", "name"] {
+        assert!(play(missing).iter().all(|ready| !ready), "{missing}");
+    }
+    let went = play("voice");
+    assert!(went[90..=150].iter().all(|ready| *ready));
+    assert!(went[151..].iter().all(|ready| !ready), "the voice is gone");
+}
+
+/// The slide shut in the middle of a line, or a mute, and open again before anybody said that the line is over: the
+/// microphone has heard nothing since, so it isn't ready (Arena's order of it).
+#[test]
+fn a_line_from_before_the_gate_opened_is_no_hearing() {
+    for why in ["slide", "muted"] {
+        for reopened in [150, 300, 700] {
+            let mut run = Replay::new();
+            let told = |run: &mut Replay, ms: u64| {
+                let lamp = run.world.view(T0 + ms * MS, false).lamp.unwrap();
+                let hearing = lamp.first_start.unwrap().hearing;
+                (
+                    lamp.ready == Some(true),
+                    hearing == pai_msgs::FirstHearing::Listening,
+                )
+            };
+            run.feed(Input::Meeting, "setup", T0, json!({}));
+            run.feed(Input::Camera, "gate", T0, json!({"open": true}));
+            run.feed(Input::Health, "health", T0, its_name(true));
+            run.feed(Input::Talk, "mind", T0, json!({"at_us": T0}));
+            run.feed(Input::VoiceState, "speak", T0, json!({"state": "resting"}));
+            let line = json!({"line": "l-1", "state": "speaking", "since_us": T0 + 100 * MS});
+            run.feed(Input::HearingTurn, "hear", T0 + 100 * MS, line);
+            assert_eq!(told(&mut run, 100), (true, true), "somebody speaks to it");
+            run.feed(
+                Input::Camera,
+                "gate",
+                T0 + 120 * MS,
+                json!({"open": false, "why": why}),
+            );
+            assert_eq!(told(&mut run, 120), (false, false));
+            run.feed(
+                Input::Camera,
+                "gate",
+                T0 + reopened * MS,
+                json!({"open": true}),
+            );
+            assert_eq!(
+                told(&mut run, reopened),
+                (false, false),
+                "{why}, {reopened}"
+            );
+            for later in [10, 20] {
+                let at = T0 + (reopened + later) * MS;
+                run.feed(Input::HearingHeard, "hear", at, json!({"until_us": at}));
+            }
+            assert_eq!(
+                told(&mut run, reopened + 20),
+                (true, true),
+                "{why}, {reopened}"
+            );
         }
     }
 }

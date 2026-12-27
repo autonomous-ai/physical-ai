@@ -170,7 +170,7 @@ selftest/speaker/request: id occasion
 services/linked/reply: linked
 services/linked/request: line
 setup/language: language
-setup/meeting: began_ms ended_ms seen_ms face_ms petted_ms called_ms updating
+setup/meeting: began_ms ended_ms greeted_ms seen_ms face_ms petted_ms called_ms updating
 setup/voice: speed voice own
 setup/zone: zone
 skills/changed: run n at_us
