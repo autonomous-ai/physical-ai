@@ -446,6 +446,10 @@ impl Judged {
 const LISTENING: &[u8] = br#"{"mood":"listening","level":3}"#;
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux names a datagram's sender"
+)]
 fn a_user_the_body_does_not_serve_is_dropped_and_counted_never_let_through() {
     let test = Judged::new(None);
     let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
@@ -477,6 +481,10 @@ fn the_developers_own_user_is_let_in_when_the_body_was_told_to() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux names a datagram's sender"
+)]
 fn a_request_on_the_topic_is_judged_by_its_senders_credentials() {
     for (own, served) in [(None, false), (Some(ourselves()), true)] {
         let test = Judged::new(own);
@@ -509,6 +517,10 @@ fn a_request_on_the_topic_is_judged_by_its_senders_credentials() {
 
 /// A value the topic kept (a file) names no sender: dropped, never let in.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux names a datagram's sender"
+)]
 fn a_request_that_comes_with_no_sender_named_is_dropped() {
     let test = Judged::new(Some(ourselves()));
     let mut publisher = test
@@ -538,6 +550,10 @@ fn a_request_that_comes_with_no_sender_named_is_dropped() {
 /// lamp, a let-go) waits for at most that many judged requests, and the rest
 /// of the flood is left for later steps.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Mac's sockets don't hold the flood"
+)]
 fn a_flood_on_the_topic_and_the_socket_is_bounded_per_step() {
     let test = Judged::new(Some(ourselves()));
     let mut requests = Requests::on(&test.bus).unwrap();
@@ -611,7 +627,7 @@ fn a_claim_above_the_senders_unit_is_lowered_on_the_way_in() {
     for (unit, priority, replace) in [
         ("pai-control.service", Priority::Conversation, true),
         ("pai-bridge.service", Priority::Conversation, true),
-        ("pai-voice.service", Priority::Conversation, false),
+        ("pai-act.service", Priority::Conversation, false),
     ] {
         let named = Caller {
             pid: 4242,
@@ -640,7 +656,7 @@ fn only_pai_control_may_name_its_asks_pai_controls() {
     let asked = br#"{"gesture":"nod","replace":true,"source":"control:c_9","priority":"skill"}"#;
     for (unit, kept) in [
         ("pai-control.service", true),
-        ("pai-voice.service", false),
+        ("pai-act.service", false),
         ("pai-bridge.service", false),
     ] {
         let named = Caller {
@@ -718,9 +734,9 @@ fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
         ("pai-bridge.service", Some("tutorial"), true),
         ("pai-control.service", Some("control:c_1"), true),
         ("pai-control.service", None, true),
-        ("pai-voice.service", Some("control:c_1"), false),
-        ("pai-voice.service", Some("skill:dance"), false),
-        ("pai-voice.service", Some("pai-control/control:c_1"), false),
+        ("pai-act.service", Some("control:c_1"), false),
+        ("pai-act.service", Some("skill:dance"), false),
+        ("pai-act.service", Some("pai-control/control:c_1"), false),
     ] {
         let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill"});
         if let Some(source) = source {

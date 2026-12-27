@@ -521,9 +521,6 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         };
         text.push_str(&format!("You have not yet {list}.\n"));
     }
-    if met.updating {
-        text.push_str("You are being updated, and will start again when it is done.\n");
-    }
     text
 }
 
