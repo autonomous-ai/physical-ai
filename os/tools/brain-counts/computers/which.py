@@ -57,8 +57,9 @@ def ready(words, function):
     """The talk's whole question for `words`, with `function` for its start_agent_task."""
     body = asked(words, True)
     # As on the lamp, where an exchange always stands before a line. Without one Qwen writes its thoughts down.
+    # The day is the recorded request's own.
     body["messages"][-1:-1] = [{"role": "user", "content": "What day is it today?"},
-                               {"role": "assistant", "content": "It's Sunday, the twenty-seventh of December."}]
+                               {"role": "assistant", "content": "It's Saturday, the twenty-sixth of December."}]
     body["tools"] = [tool for tool in body["tools"] if tool["function"]["name"] != "start_agent_task"]
     body["tools"].append({"type": "function", "function": function})
     body["max_tokens"] = 400

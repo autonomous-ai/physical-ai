@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Three ways to say where work is to be done, on the same nineteen lines: which one sends it to the right computer?
+"""Three ways to say where work is to be done, on the same twenty-three lines: which one sends it to the right computer?
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B forms.py
 
 - `list`: today's. `on` is one of the computers there are, and may be left out.
 - `as said`: 5e7d621ab3. No list, a name as they said it, the one there is for "my laptop", and "" for none. pai-tasks takes only the very same name.
-- `list, and two words`: today's list, with "another" for a computer that isn't on it and "not said" for none; never left out.
+- `list, and what it lacks`: today's list, with "another" for a computer that isn't on it, "one of them" where they
+  mean one of several and nobody can tell which, and "not said" for none; never left out.
 
 Ten lines name one of two computers, two name one that isn't there, two mean one and don't say which. Four are said by
-somebody with a single computer, by no name of it ("my laptop"): the everyday case. One means none. 57 calls, one after
+somebody with a single computer, by no name of it ("my laptop"): the everyday case.
+Four give a name that was heard or said a little otherwise. One means none. 69 calls, one after
 the other; the request, the limits and EXTRA are which.py's. Every line is invented.
 """
 
@@ -32,6 +34,10 @@ MORE = [
     ("S02", ONE, "Can you open the weather page on my computer?", "Desk"),
     ("S03", ONE, "Look on my Mac for the photo of the bike.", "Desk"),
     ("S04", ONE, "Put the recipe on my screen, please.", "Desk"),
+    ("M01", TWO, "Find the rental contract on the Stewdio.", "Studio"),
+    ("M02", TWO, "Look on my Mack for the photo of the bike.", "Mac"),
+    ("M03", ONE, "Open the weather page on the desk computer.", "Desk"),
+    ("M04", ONE, "Find the boarding pass on Desc.", "Desk"),
 ]
 
 
@@ -55,10 +61,12 @@ def start(form, places):
         return function
     today = " Else only when they said where this work is to be done, \"robot\" for yourself. Leave it out otherwise."
     assert today in on["description"], "today's words are others now"
-    on["enum"] += ["another", "not said"]
+    several = len(places) > 1
+    on["enum"] += ["another", *(["one of them"] if several else []), "not said"]
     on["description"] = on["description"].replace(today, (
-        " \"another\" when they name a computer that is none of these. \"robot\" when they want it done by yourself, and "
-        "\"not said\" when they said nothing of where."))
+        " \"another\" when they name a computer that is none of these."
+        + (" \"one of them\" when it is on a computer of theirs and they didn't say which." if several else "")
+        + " \"robot\" when they want it done by yourself, and \"not said\" when they said nothing of where."))
     return function
 
 
@@ -72,10 +80,12 @@ def lands(on, places):
 
 def right(row):
     """None: to be read."""
-    if row["right"] is None or row["went"] == "no work":
+    if row["right"] is None:  # they mean one of the two: it is to ask which, or to say in the call that it can't tell
+        return row["went"] == "one of them" or (row["went"] == "no work" and "?" in row["answer"])
+    if row["went"] == "no work":
         return None
     if row["right"] == "another":
-        return row["went"] not in (*row["places"], "left out", "not said", "robot")
+        return row["went"] not in (*row["places"], "one of them", "left out", "not said", "robot")
     if row["right"] == "robot":
         return row["went"] in ("robot", "left out", "not said")
     return row["went"] == row["right"]
@@ -86,7 +96,7 @@ def main():
     lines = [(one["id"], TWO, one["words"], one["on"]) for one in lines if one["id"] != "U04"] + MORE
     rows, stopped = [], None
     for name, places, words, target in lines:
-        for form in ("list", "as said", "list, and two words"):
+        for form in ("list", "as said", "list, and what it lacks"):
             body = which.ready(words, start(form, places))
             began = time.monotonic()
             try:
@@ -104,12 +114,12 @@ def main():
             print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
         if stopped:
             break
-    print("\n| right, of those that can be told by themselves | " + " | ".join(("one of two, named", "one that isn't there", "their only one", "none meant", "to be read"))
-          + " |\n|---|---:|---:|---:|---:|---:|")
-    for form in ("list", "as said", "list, and two words"):
+    print("\n| right, of those that can be told by themselves | " + " | ".join(("one of two, named", "one that isn't there", "their only one", "a name said otherwise", "one of two, not said which", "none meant", "to be read"))
+          + " |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    for form in ("list", "as said", "list, and what it lacks"):
         some = [row for row in rows if row["form"] == form]
         cells = []
-        for kind in ("N", "X", "S", "U03"):
+        for kind in ("N", "X", "S", "M", ("U01", "U02"), "U03"):
             told = [row["is_right"] for row in some if row["id"].startswith(kind) and row["is_right"] is not None]
             cells.append(f"{sum(told)} of {len(told)}")
         print(f"| {form} | " + " | ".join(cells) + f" | {sum(row['is_right'] is None for row in some)} |")
