@@ -276,8 +276,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   `pai-act` ranks it with the head's turn to who called, so it goes to the ring at `conversation` as
   `expression-called`.
 - **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
-  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
-  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
+  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked with
+  `cause: "thinks"` and in the place of the answer to the call. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
   some seconds after its answer the voice says so of every line: one that follows a line to somebody else
   shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
   still owed, goes on whatever they say to each other.

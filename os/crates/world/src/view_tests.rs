@@ -528,11 +528,13 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
     let aware = |at: u64, what: &str| {
         json!({"at_us": at, "thinking": true, "since_us": T0, "aware": {"at_us": at, "what": what},
                "people": {"at_us": at, "what": "him, close to tears"},
+               "chose": [{"step": "r1-4", "at_us": at, "what": "He is low; I lean in"}],
                "withheld": {"at_us": at, "why": "care"}})
     };
     let mind = |run: &mut Replay, at: u64| {
         let mind = run.world.view(at, false).signals.unwrap().mind.unwrap();
         assert_eq!(mind.people.is_some(), mind.aware.is_some());
+        assert_eq!(mind.chose.is_empty(), mind.aware.is_none());
         (mind.aware.map(|aware| aware.what), mind.withheld.is_some())
     };
     let sad = aware(T0 + 3 * s, "He is low.");
@@ -557,6 +559,7 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
         on["aware"] =
             json!({"at_us": T0 + 4 * s + 5 * MS, "what": "He is low.", "forgot_us": knows});
         on["people"] = on["aware"].clone();
+        on["chose"][0]["forgot_us"] = json!(knows);
         run.feed(Input::Mind, "thought", T0 + 4 * s + 20 * MS, on);
         assert_eq!(mind(&mut run, T0 + 4 * s + 20 * MS).0.as_deref(), kept);
     }

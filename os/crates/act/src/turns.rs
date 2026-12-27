@@ -3246,6 +3246,10 @@ mod tests {
         };
         let called = ActRequest::CALLED;
         assert_eq!(light("expression", called), Priority::Conversation);
+        assert_eq!(
+            light("expression", ActRequest::THINKS),
+            Priority::Conversation
+        );
         assert_eq!(light("expression", "notice"), Priority::Idle);
         assert_eq!(light("thought", called), Priority::Skill);
         assert_eq!(turns.held[&Device::Head].act.id, "s1-0");

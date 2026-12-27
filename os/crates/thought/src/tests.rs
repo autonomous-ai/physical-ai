@@ -5205,6 +5205,10 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
         (4_000_000, "one, the owner")
     );
     assert!(noticed.aware.is_some());
+    // And why it asked for its acts, by the step they name as their cause.
+    let why = noticed.chose.last().expect("it asked for acts");
+    assert_eq!(why.notice.what, "let him work; a small glance, no words");
+    assert!(noticed.chose.len() <= pai_msgs::WorldSelf::LAST_MOST);
     stream.afresh("opening".into());
     stream.forget_said();
     assert_eq!(stream.noticed(), crate::back::Noticed::default());

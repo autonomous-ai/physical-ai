@@ -594,6 +594,7 @@ impl Signals {
             mind.aware.take_if(|aware| !self.knows(aware.forgot_us));
             mind.saw.take_if(|saw| !self.knows(saw.forgot_us));
             (mind.people).take_if(|people| !self.knows(people.forgot_us));
+            (mind.chose).retain(|why| self.knows(why.notice.forgot_us));
             mind.withheld.take_if(|told| !after(told.at_us));
         }
         now.talk = self.talk_at(now_us);
