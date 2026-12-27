@@ -648,8 +648,7 @@ impl Mind {
             // Begun as if that one had ended.
             self.drop_begun(&id, "went_on");
         } else if newer() {
-            // Asked beside that answer, it was said to change it, or nobody could tell.
-            self.supersede(beside.is_some());
+            self.supersede();
         }
         // Only now: what waits for the word finds the answer ended, or left to go on.
         drop(beside);

@@ -188,9 +188,6 @@ impl Mind {
         if self.newest.load(Ordering::SeqCst) == turn {
             return Some(false);
         }
-        if self.said_no.load(Ordering::SeqCst) > turn {
-            return Some(true);
-        }
         let Some(model) = self.more_said.get() else {
             return Some(false);
         };

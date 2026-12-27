@@ -1213,9 +1213,6 @@ pub struct Mind {
     turned: tokio::sync::Notify,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
-    /// The newest turn of a line that was known, as it ended the answer before it, to change what that one is for
-    /// ([`more_said`]): that answer asks none of the acts its words promised.
-    said_no: AtomicU64,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
     /// The newest turn with words of harm in it: from then on no older answer asks a program.
@@ -1820,7 +1817,6 @@ impl Mind {
             to_sleep: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
-            said_no: AtomicU64::new(0),
             let_off_open: std::sync::Mutex::default(),
             in_care: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
@@ -2104,16 +2100,13 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
-        let turn = self.supersede(false);
+        let turn = self.supersede();
         self.hear_as(turn, new_id("d"), line, out, None, None).await
     }
 
-    /// The answer before is over, and with `takes_back` nothing it promised is done any more.
-    fn supersede(&self, takes_back: bool) -> u64 {
+    /// The answer before is over: what it still has to do is done only if nobody took it back ([`Self::is_taken_back`]).
+    fn supersede(&self) -> u64 {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        if takes_back {
-            self.said_no.fetch_max(turn, Ordering::SeqCst);
-        }
         self.turned.notify_waiters();
         turn
     }
