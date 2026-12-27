@@ -9876,6 +9876,7 @@ impl Senses for Offered {
             text: text.into(),
             secret,
             until_unix_ms: None,
+            when: None,
         };
         crate::remembered::Remembered {
             today: Some(pai_msgs::memory_told::MemoryToday {

@@ -654,6 +654,7 @@ fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
         text: text.into(),
         secret: false,
         until_unix_ms: None,
+        once: false,
     };
     let print = wish(7, "Large print.");
     let binding = wish(9, "Hardcovers.");
