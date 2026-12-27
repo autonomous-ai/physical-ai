@@ -906,7 +906,10 @@ def work(bus, case):
     if len(whole) > 1 and len(decided) > 1:
         steps[-1] = (WRONG, "told twice")
     steps.append(by_whom(whole[:1], "end speech") if whole else (WRONG, "cut" if ends else "no end told"))
-    steps.append((WRONG, "it stays owed") if last.get("untold") else (RIGHT, ""))
+    # The mind gives its receipt at the tasks' next word after the speech, and the one after that says that it was told. A recording that
+    # ends before them shows neither (`skill-dance`, 27 Dec: the scene was over as the work was).
+    since = [m for m in bus.of["tasks/progress"] if whole and m.at_us > whole[0].at_us]
+    steps.append((RIGHT, "") if not last.get("untold") else (WRONG, "it stays owed") if len(since) > 1 or not whole else (UNSEEN, "it ends before the tasks speak again"))
     # The contract ends a longer one in `…`.
     notes = [row["note"] for _, row in owed if row.get("note")]
     steps.append((NOTHING, "it came back without a word") if not notes else (WRONG, "cut short") if notes[-1].rstrip().endswith("…") else by_whom([owed[-1][0]], "tasks/progress"))

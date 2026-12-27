@@ -238,6 +238,7 @@ fn run(args: Args) -> Result<(), String> {
         }
     }
     let tasks = pai_mind::tasks::ActTasks::new(asks.clone(), Arc::clone(&outcomes));
+    let talks_model = model.clone();
     let mind = Mind::with_tasks(
         model,
         Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
@@ -245,6 +246,7 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
     );
+    mind.asks_what_more_does(talks_model);
     mind.waits_for.begin();
     if let Some(before) = before {
         mind.take_up(&before);
@@ -273,7 +275,9 @@ fn run(args: Args) -> Result<(), String> {
     let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
     match thinks_first(&args) {
         Ok(model) => mind.thinks_first_with(model),
-        Err(why) => eprintln!("pai-mind: nobody to ask what a line lets the lamp off: {why}"),
+        Err(why) => eprintln!(
+            "pai-mind: nobody to ask what a line lets the lamp off or whether an answer is counted on: {why}"
+        ),
     }
     let asking = match stream {
         Ok(model) => Some(Asking {

@@ -66,7 +66,7 @@ impl NewVoice {
     /// `voice/state`, by the name it was said under.
     pub fn state(&mut self, now_us: u64, by: &str, said: &VoiceState) {
         let until_us = now_us + VoiceState::LASTS.as_micros() as u64;
-        self.said = (by == SPEAKS).then_some((said.state, until_us));
+        self.said = (by == SPEAKS).then_some((said.on_its_face(), until_us));
     }
 
     /// `voice/now`: whether the answer it gives stands still.

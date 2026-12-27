@@ -5,6 +5,8 @@ thought/lookup.rs PAGES	plumbing	how much of a look-up stands in the thinking's 
 thought/lookup.rs PAGE_CHARS	plumbing	the same, of each page; as before
 thought/lookup.rs SERVE_WAIT	plumbing	the answering thread's longest wait for one ask; an ask wakes it at once
 thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
+thought/main.rs TAKEN_BACK_WAIT	plumbing	how long memory has to tell its new list before it is asked again; nobody waits for it
+thought/once.rs You don't see them now.	plumbing	a fact of the moment, not an order: whoever asked is not in view
 thought/record.rs OWN	plumbing	the body's five words that are no act of the library: how it stands (stand, fold, shift) and its head's two small turns (glance, turn away). They go to the body, every other name to pai-act, which says whether the lamp has it
 thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk that waits until somebody turns to the lamp, and its short form: the form of the model's own answer, nothing a person says
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters

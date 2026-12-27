@@ -242,6 +242,10 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
+    /// The eyes had stopped looking for longer than a stay is held, and have shown nobody since.
+    unlooked: bool,
+    /// Since when the eyes have told whom they see, without a stop.
+    looks_since: Option<u64>,
     /// While `here` says nobody, after somebody left: the last sign of anyone.
     left_us: Option<u64>,
     /// When the stay before this one ended: a face from before it is no lost one.
@@ -290,6 +294,8 @@ pub(crate) struct Grown {
     spoke_at: Option<u64>,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
+    /// A settled reply stays an answer when the line leaves the recent history.
+    answered_call: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -374,9 +380,6 @@ impl Grown {
                 | Event::FacingAway
                 | Event::Arrived
                 | Event::Left
-                | Event::Talking
-                | Event::Called
-                | Event::Laughed
         ) {
             self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
         }
@@ -495,8 +498,22 @@ impl Grown {
     }
 
     /// The eyes had stopped looking: somebody may have been here since the last one left.
-    pub(crate) fn not_looked(&mut self) {
+    pub(crate) fn not_looked(&mut self, for_us: u64) {
         self.left_us = None;
+        self.looks_since = None;
+        if for_us >= STAY_US
+            && let Some(here) = self.here.as_mut().filter(|here| here.someone)
+        {
+            here.unwatched = true;
+            self.unlooked = true;
+            // Out of view as they stopped looking is not out of view all the while.
+            self.unseen_since = None;
+        }
+    }
+
+    /// They look at `at_us`.
+    pub(crate) fn looks(&mut self, at_us: u64) {
+        self.looks_since.get_or_insert(at_us);
     }
 
     /// Whether someone is at the lamp, as presence says it now: a change
@@ -508,6 +525,7 @@ impl Grown {
         let was = self.here.map(|here| here.someone);
         if someone {
             self.unseen_since = None;
+            self.unlooked = false;
         } else if was == Some(true) {
             let since = *self.unseen_since.get_or_insert(at_us);
             if at_us.saturating_sub(since) < STAY_US {
@@ -523,6 +541,7 @@ impl Grown {
             someone,
             since_us: self.unseen_since.take().unwrap_or(at_us),
             nobody_since_us: self.left_us.take(),
+            unwatched: false,
             heard_us: None,
             felt_us: None,
             unseen_since_us: None,
@@ -531,6 +550,8 @@ impl Grown {
         });
         match was {
             Some(false) => self.arrived(at_us),
+            // Gone while nobody looked: when, nobody knows, and it isn't news of now.
+            Some(true) if std::mem::take(&mut self.unlooked) => {}
             Some(true) => {
                 let since = last_sign_us.max(self.shown_at).unwrap_or(at_us);
                 self.left_us = Some(since);
@@ -1530,6 +1551,7 @@ impl World {
     pub fn hearing_gone(&mut self) {
         let pending = &self.pending;
         (self.open_lines).hearing_gone(|line| pending.iter().any(|whole| whole == line));
+        self.signals.hearing_gone();
     }
 
     /// Which start of the hearing says the turns.
@@ -1543,7 +1565,8 @@ impl World {
     /// never says them, and says nothing at all before somebody speaks.
     pub fn owed_by_hearing(&self) -> Option<&str> {
         let whole = |line: &str| self.pending.iter().any(|pending| pending == line);
-        (self.open_lines.owes_words(whole)).then_some(self.hearing_boot.as_str())
+        let owes = self.open_lines.owes_words(whole) || self.signals.owes_words();
+        owes.then_some(self.hearing_boot.as_str())
     }
 
     /// The mind is gone, or began again: it judges each line once, so nobody will say whom one that
@@ -1625,14 +1648,34 @@ impl World {
     }
 
     /// The moment for the programs that act, its open line with who the eyes see saying it.
-    fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
+    fn signals_at(&mut self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
-        let last = self.grown.stirred_at.max(self.grown.spoke_at);
+        let last = self
+            .grown
+            .stirred_at
+            .max(self.grown.answered_call)
+            .max(signals.stop.as_ref().map(|stop| stop.said_us));
         signals.rang = signals
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
+        if let Some(rang) = signals.rang {
+            use crate::happened::WakeReply;
+            let since = self.signals.rang_since_us().unwrap_or(rang.at_us);
+            match self
+                .grown
+                .happened
+                .wake_reply(since, self.signals.rang_for())
+            {
+                Some(WakeReply::Setter) => {
+                    self.grown.answered_call = Some(rang.at_us);
+                    signals.rang = None;
+                }
+                Some(WakeReply::Unidentified(id)) => signals.rang_reply = Some(id.to_owned()),
+                None => {}
+            }
+        }
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {
@@ -1819,6 +1862,7 @@ impl World {
     pub fn view(&mut self, now_us: u64, quiet_hours: bool) -> WorldView {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
+        let signals = self.signals_at(now_us, begun_at);
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let grown = &self.grown;
         let posture = grown
@@ -2072,9 +2116,12 @@ impl World {
             heard,
             seen,
             news: None,
-            watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
+            // Not from when this program began, nor while the eyes say nothing: nobody watches then.
+            watching_s: (self.grown.looks_since)
+                .filter(|_| (self.seen_here).is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US)))
+                .map(|since| now_us.saturating_sub(since) / 1_000_000),
             zone: self.grown.zone.clone(),
-            signals: Some(self.signals_at(now_us, begun_at)),
+            signals: Some(signals),
             happened: None,
         };
         let called = self

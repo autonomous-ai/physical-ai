@@ -1528,9 +1528,12 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   health says `seated: the elbow sat down hot twice in an hour; it stands
   again by itself once it reads under 50 for 5 min, or when its head is
   held a second` (`Glimpse::seat_rests`).
-- **A seat says no line of its own.** That it sits, why, and what brings it up again is on its health, and the mind is
-  told it in those words (`world/state`'s `self.unwell`, contract 0.321). Until 26 December it asked the voice for one of
-  two fixed lines.
+- **Explaining a protective seat.** On `body/now`, `arm_seat` names the joint and the reason for
+  the seat. The body reports whether cooling will let it stand by itself and how long a deliberate
+  touch of a head pad takes. The start stays the same through heartbeats and changes of act.
+  A release clears the field. The ordinary seated posture and a single retreat leave it absent.
+  World passes it on to the thinking. The talker words the explanation. The separate health
+  report remains available for diagnostics.
 - **Each sit-down says why** (#7281). The journal says `sat down: {why}`
   (e.g. `elbow_pitch at 69 degrees`) as it happens, not only in the exit
   report, and the fold line says `it sat down hot` when one was for heat.
@@ -3125,7 +3128,12 @@ and stays there, however long: `upright`, `back`, `bent` or `low`, each the
 shoulder and the elbow a little down their own way to the fold (at most 0.27 of
 it), with the breath going on under it. A feeling, a move of the arm or an
 app's hold takes it out in 2 s; when that is over it settles into another one,
-never the one it left, in 4 s. Asked for another height, or to fold, it goes
+never the one it left, in 4 s. A move is drawn on a standing lamp: where it takes a joint the
+way the posture has taken it already, it goes from the stand and not from the seat, so the
+joint is as far down as the further of the two asks and never at their sum
+(`rest::taken_over`). `laugh` begun in a low seat threw the lamp 22 mm back where it is drawn to
+16 (a lamp, 27 Dec). The guard judges the same goals. An app's own move plays from the height it
+began at, as before. Asked for another height, or to fold, it goes
 there straight from where it sits: the posture and the breath go with the way
 to that height, so a lamp asked lower never rises first, and never quicker than
 in their own 2 s, so one asked only a little lower comes up out of a low posture
@@ -5295,7 +5303,8 @@ and beginning and ending at nothing. One that is quicker than the servos is slow
 refused. So each of the lamp's own recordings can be sent to it (`acts/recordings`). The mood socket keeps
 its narrower check (`moves::check`) for what still comes that way. A
 name the body plays itself is refused. A drawn move
-the body can't play is answered `unplayable`, and the journal says why. Every
+the body can't play is answered `unplayable`, and the journal says why. One asked before the motor loop has
+begun, as while the lamp still folds after a start, is answered `not_ready` and nothing is kept of it. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's. There is no number of names; each side
@@ -5333,6 +5342,9 @@ came another way (the voice's nod, an app's or a computer's, by the mood socket 
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
 `sits_since_us` (contract 0.148) is since when it has sat at rest the way it sits: absent while it is folded, on its
 way into another posture or held, and kept through a talk or a nod.
+`stand_motion` says whether the stand controller itself is raising the lamp, lowering it or
+holding its height. A tall gesture can move the arm in either direction while the controller
+is still. Posture measures the height and movement from the joints throughout.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (the stop's `at_us`) is dropped as `stop`, though it reached the body after

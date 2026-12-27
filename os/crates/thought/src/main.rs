@@ -182,6 +182,8 @@ fn with_character(opening: &str, told: Option<&str>) -> String {
     format!("{who}{told}\n{rest}")
 }
 
+/// How long memory has to tell the list without what was taken back, before it is asked again.
+const TAKEN_BACK_WAIT: Duration = Duration::from_secs(1);
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
 const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
@@ -427,6 +429,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         }
         quiet::ON_A_CALL => Some("not said: they are on the phone"),
         // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
+        quiet::NOT_NOW => {
+            Some("not said: it was taken back meanwhile, or somebody else had come in")
+        }
         "others_are_talking" => Some("not said: they are talking with each other"),
         quiet::ASKED_BEFORE => {
             Some("not said: you have brought this up before, and they left it open")
@@ -440,6 +445,8 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
 /// other nothing is said: a talk of its own that was said ends under the voice's id.
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
+    let told = pai_mind::looked::was_told(outcome);
+    fresh.ended.push((outcome.ask.clone(), told));
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -1096,6 +1103,8 @@ fn run(args: Args) -> Result<(), String> {
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
         let mut moments = Moments::new(Arc::clone(&model));
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
+        // What was asked for once and somebody heard, taken back off this loop.
+        let mut taking: Option<tokio::task::JoinHandle<()>> = None;
         let (came_in, came) = std::sync::mpsc::channel();
         // The rule's wakes: a fresh conversation on each.
         let mut alive_us: Option<u64> = None;
@@ -1199,6 +1208,8 @@ fn run(args: Args) -> Result<(), String> {
                     secret_told(decision, &mut secrets);
                 }
             }
+            let never_sent = not_sent.iter().map(|did| (did.ask.clone(), false));
+            fresh.ended.extend(never_sent);
             fresh.did.append(&mut not_sent);
             if let Some(Out::Cut(id)) =
                 pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
@@ -1481,6 +1492,20 @@ fn run(args: Args) -> Result<(), String> {
             let wall = view.wall_ms;
             let asked = newest_day.asked_beside(&view.world);
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
+            let once = newest_day.once();
+            view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
+            if taking.as_ref().is_none_or(|task| task.is_finished())
+                && let Some(back) = stream.heard_once(&view)
+            {
+                let on = asks.clone();
+                taking = Some(tokio::task::spawn_blocking(move || {
+                    if let Err(why) = pai_thought::once::take_back(&on, &back) {
+                        eprintln!("pai-thought: what was asked for once isn't taken back yet: {why}");
+                    }
+                    // Memory tells the new list meanwhile. While it is on it, it is asked again.
+                    std::thread::sleep(TAKEN_BACK_WAIT);
+                }));
+            }
             view.kept = moments.told(now);
             view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())
@@ -1589,6 +1614,7 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         alive_us = Some(now);
                     }
+                    Out::Once(act) => not_sent.extend(ask_act(&mut acts, now, &act)),
                     Out::Say(act) => {
                         if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
                             acts.publish_json(now, &*act).map_err(|e| e.to_string())
@@ -2199,6 +2225,10 @@ mod tests {
                 "they spoke first, so it wasn't said, and they haven't heard it",
             ),
             (
+                "not_now",
+                "not said: it was taken back meanwhile, or somebody else had come in",
+            ),
+            (
                 "others_are_talking",
                 "not said: they are talking with each other",
             ),
@@ -2212,6 +2242,22 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
+            // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
+            let over = why == "already_said";
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
+        }
+        // Nor is one cut before its end, unless a person stopped it. Words are told by themselves, so it is no act.
+        for (why, heard, over) in [
+            ("user_interrupted", 0, false),
+            ("user_interrupted", 12, false),
+            ("spoken_stop", 12, true),
+        ] {
+            let mut talk = ended("run-5-3", "voice", "talk", "cut", Some(why));
+            talk.heard = Some(heard);
+            let acts = fresh.did.len();
+            outcome_told(&talk, "run", 9, &mut fresh);
+            assert_eq!(fresh.did.len(), acts);
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
         for (ask, how, why, told) in [

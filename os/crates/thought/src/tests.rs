@@ -545,6 +545,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         someone: true,
         since_us: 1,
         nobody_since_us: Some(2),
+        unwatched: false,
         heard_us: Some(3),
         felt_us: Some(6),
         unseen_since_us: Some(4),
@@ -3474,6 +3475,40 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
+/// While somebody speaks, and while the lamp's own glow lies over their light, nothing has changed for a skill.
+/// Their light is a change once they set it.
+#[tokio::test]
+async fn a_line_under_way_and_the_lamps_glow_never_ask_whether_a_skill_fits() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let theirs = |level: u8| json!({"on": true, "colour": "warm", "level": level, "whose": "person", "drawn": true});
+    let glow = json!({"on": true, "colour": "blue", "level": 2, "whose": "mood", "drawn": true});
+    let view = |state: &str, light: serde_json::Value| {
+        let world =
+            json!({"turn": {"state": state, "since_us": 119_000_000}, "self": {"light": light}});
+        let now = pai_mind::now::Now::of(&world);
+        assert!(now.light.is_some() && now.turn.is_some());
+        View {
+            now,
+            world,
+            ..awake()
+        }
+    };
+    let steps = [
+        (view("ended", theirs(3)), 1),
+        (view("speaking", theirs(3)), 1),
+        (view("pausing", glow.clone()), 1),
+        (view("resumed", glow), 1),
+        (view("ended", theirs(3)), 1),
+        (view("ended", theirs(1)), 2),
+    ];
+    for (n, (view, asks)) in steps.into_iter().enumerate() {
+        let at_us = 120_000_000 + n as u64 * 1_000_000;
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+}
+
 /// With nobody there each minute counts while its light burns, so that it can let it go out. Out by a
 /// skill, time alone asks nothing more, until somebody is there.
 #[tokio::test]
@@ -3993,6 +4028,191 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     );
 }
 
+/// "Remind me when I'm back": whether they are is a question of its own, asked only while something waits and once the
+/// facts have changed. What is due is said once, by the talk that names it, and again only if nobody heard it.
+#[tokio::test]
+async fn what_waits_for_something_is_said_once_it_has_happened() {
+    use pai_msgs::memory_asked::TakeBack;
+    struct Sees(Mutex<Vec<String>>);
+    impl Model for Sees {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let waits = told.contains("This is what you wait for");
+            let answer = if waits {
+                self.0.lock().unwrap().push(told.to_owned());
+                match told.contains("and see them again.") {
+                    true => "1: them being back, they came in just now: yes",
+                    false => "1: them being back, nobody came: not yet",
+                }
+            } else {
+                RECORD
+            };
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            tokio::spawn(async move {
+                if waits {
+                    tokio::time::sleep(Duration::from_millis(40)).await;
+                }
+                let _ = tx.send(Piece::Text(answer.to_owned())).await;
+                let _ = tx.send(Piece::Done).await;
+            });
+            rx
+        }
+    }
+    let model = std::sync::Arc::new(Sees(Mutex::default()));
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let once = |since: &str| crate::once::Once {
+        back: TakeBack::of(Some("p-ana"), 7),
+        what: "what they asked you to do once, and now is when: \"When I'm back: call\"".into(),
+        waits: format!("\"When I'm back\". Asked by them, 45 min ago. {since}"),
+    };
+    async fn said(
+        stream: &mut Stream,
+        now_us: u64,
+        view: &View,
+        ended: Vec<(String, bool)>,
+    ) -> Vec<pai_msgs::ActRequest> {
+        let mut fresh = Some(Fresh {
+            ended,
+            ..Fresh::default()
+        });
+        let mut said = Vec::new();
+        for _ in 0..20 {
+            for out in stream.poll(now_us, view, fresh.take().unwrap_or_default()) {
+                if let Out::Once(act) = out {
+                    said.push(*act);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        said
+    }
+    // Nothing waits: nothing is asked.
+    assert!(
+        said(&mut stream, 60_000_000, &awake(), Vec::new())
+            .await
+            .is_empty()
+    );
+    assert!(model.0.lock().unwrap().is_empty());
+    let away = View {
+        once: vec![once("You don't see them now.")],
+        world: json!({"people": []}),
+        ..awake()
+    };
+    for now_us in [70_000_000, 71_000_000] {
+        assert!(
+            said(&mut stream, now_us, &away, Vec::new())
+                .await
+                .is_empty()
+        );
+    }
+    assert_eq!(model.0.lock().unwrap().len(), 1, "nothing changed");
+    let back = |track: &str| View {
+        once: vec![once(
+            "Since then you had not seen them for 42 min, and see them again.",
+        )],
+        world: json!({"people": [{"track": track, "person": "p-ana"}]}),
+        ..awake()
+    };
+    let acts = said(&mut stream, 80_000_000, &back("f1"), Vec::new()).await;
+    assert_eq!(acts.len(), 1, "{acts:?}");
+    acts[0].check().unwrap();
+    assert_eq!(acts[0].action.kind, Kind::Talk);
+    assert!(acts[0].action.what.contains("When I'm back: call"));
+    // It names what it does, so that the voice can look once more before the first word.
+    let named = acts[0].action.args[pai_msgs::MindTalk::ASKED].clone();
+    assert_eq!(named, json!(TakeBack::of(Some("p-ana"), 7)));
+    assert_eq!(
+        stream.heard_once(&back("f1")),
+        None,
+        "nobody has heard it yet"
+    );
+    // On its way, it isn't said again, whatever changes; nor once somebody heard it.
+    let ended = |heard| vec![(acts[0].id.clone(), heard)];
+    assert!(
+        said(&mut stream, 90_000_000, &back("f2"), Vec::new())
+            .await
+            .is_empty()
+    );
+    assert!(
+        said(&mut stream, 230_000_000, &back("f3"), ended(true))
+            .await
+            .is_empty()
+    );
+    // However late its end came, it is to be taken back for as long as memory has it.
+    let heard = Some(TakeBack::of(Some("p-ana"), 7));
+    assert_eq!(stream.heard_once(&back("f3")), heard);
+    assert_eq!(stream.heard_once(&awake()), None, "it is off the list");
+    // Nobody heard a word of it: it is due still.
+    let lost = said(&mut stream, 231_000_000, &back("f4"), ended(false)).await;
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    assert_ne!(lost[0].id, acts[0].id);
+    assert_eq!(stream.heard_once(&back("f4")), None);
+    // A bell while the question is out begins a step and is over with it: the next question hears of it all the same.
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    model.0.lock().unwrap().clear();
+    let _ = stream.poll(60_000_000, &away, Fresh::default());
+    let bell = Fresh {
+        events: vec!["the doorbell rang".into()],
+        ..Fresh::default()
+    };
+    let _ = stream.poll(61_000_000, &away, bell);
+    for _ in 0..2 {
+        said(&mut stream, 62_000_000, &away, Vec::new()).await;
+    }
+    let asked = model.0.lock().unwrap().clone();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[1].contains("the doorbell rang"), "{asked:?}");
+    // The question gets no answer: it is asked again once a step has one, though nothing else has changed.
+    struct Fails(std::sync::atomic::AtomicUsize);
+    impl Model for Fails {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let waits = told.contains("This is what you wait for");
+            let first = waits && self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+            let answer = if waits {
+                "1: them being back, they are here: yes"
+            } else {
+                RECORD
+            };
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            tokio::spawn(async move {
+                let piece = match first {
+                    true => Piece::Failed("busy".into()),
+                    false => Piece::Text(answer.to_owned()),
+                };
+                let _ = tx.send(piece).await;
+                let _ = tx.send(Piece::Done).await;
+            });
+            rx
+        }
+    }
+    let fails = std::sync::Arc::new(Fails(Default::default()));
+    let mut stream = Stream::new(fails.clone(), "opening".into());
+    let mut acts = Vec::new();
+    for now_us in [60_000_000, 60_500_000, 61_000_000, 90_000_000, 90_500_000] {
+        acts.extend(said(&mut stream, now_us, &back("f1"), Vec::new()).await);
+    }
+    assert_eq!(acts.len(), 1, "{acts:?}");
+    assert_eq!(fails.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+    // Taken back while the question is out, it isn't said.
+    let mut stream = Stream::new(model, "opening".into());
+    assert!(
+        stream
+            .poll(60_000_000, &back("f1"), Fresh::default())
+            .iter()
+            .all(|out| !matches!(out, Out::Once(_)))
+    );
+    let gone = View {
+        once: Vec::new(),
+        ..back("f1")
+    };
+    assert!(
+        said(&mut stream, 60_100_000, &gone, Vec::new())
+            .await
+            .is_empty()
+    );
+}
+
 /// Somebody speaks while the question is out ("stop", "no more of that"): its answer, given without
 /// their words, starts nothing, and it is asked anew with them. A pick says when it was asked, so that a
 /// stop by a hand, which has no words, holds it too.
@@ -4031,6 +4251,13 @@ async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
         ..Fresh::default()
     };
     let _ = stream.poll(60_000_000, &awake(), pat);
+    // The question goes out in a task of its own, so it may not have reached the model yet.
+    for _ in 0..200 {
+        if !model.asked().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let asked = model.asked();
     assert!(
         asked.len() == 1 && !asked[0].contains("petted"),
@@ -8444,4 +8671,121 @@ async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_worl
             "after {looks} looks: {told}"
         );
     }
+}
+
+/// A skill is asked for as somebody pauses, and picked as they speak on: "no music tonight" isn't whole yet.
+#[tokio::test]
+async fn no_skill_begins_in_the_middle_of_what_somebody_says() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let view = |state: &str| {
+        let world = json!({"turn": {"state": state, "since_us": 119_000_000}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let out = stream.poll(120_000_000, &view("pausing"), Fresh::default());
+    assert!(!out.iter().any(|out| matches!(out, Out::Fits(_))));
+    // The question is out, and no answer of it was read yet.
+    for _ in 0..50 {
+        if !model.asked().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(model.asked().len(), 1, "asked as they paused");
+    let mid = picked(&mut stream, 120_500_000, &view("resumed"), Fresh::default()).await;
+    assert!(mid.is_empty(), "begun while they speak");
+    let after = picked(&mut stream, 121_000_000, &view("ended"), Fresh::default()).await;
+    assert_eq!(after.len(), 1, "it isn't lost");
+    assert_eq!(model.asked().len(), 1, "nor asked anew");
+}
+
+/// The same, asked and answered while one line goes on.
+#[tokio::test]
+async fn no_skill_begins_when_asked_for_in_the_middle_of_a_line() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (_, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let world = json!({"turn": {"state": "speaking", "since_us": 119_000_000}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let mid = picked(&mut stream, 120_000_000, &view, Fresh::default()).await;
+    assert!(mid.is_empty(), "begun while they speak");
+}
+
+/// `pai-hear` tells the end of a line first, and what was said only once it is read. A skill that was ready
+/// while they spoke waits for that too: their words may say no to it. A line with none leaves it standing.
+#[tokio::test]
+async fn no_skill_begins_between_the_end_of_a_line_and_its_words() {
+    for (asked_in, words) in [("pausing", true), ("speaking", true), ("pausing", false)] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (_, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
+        // As `pai-world` tells it: `turn` is gone once the line is over, and `signals.turn` stays.
+        let view = |state: &str, words: Option<bool>| {
+            let mut turn = json!({"line": "line-3", "state": state, "since_us": 119_000_000});
+            if let Some(words) = words {
+                turn["words"] = json!(words);
+            }
+            let mut world = json!({"signals": {"turn": turn}});
+            if state != "ended" {
+                world["turn"] = json!({"state": state, "since_us": 119_000_000});
+            }
+            View {
+                now: pai_mind::now::Now::of(&world),
+                world,
+                ..awake()
+            }
+        };
+        let quiet = Fresh::default;
+        for (at_us, view, what) in [
+            (120_000_000, view(asked_in, None), "as it is asked for"),
+            (120_500_000, view("resumed", None), "as they go on"),
+            (121_000_000, view("ended", None), "over, and not read yet"),
+        ] {
+            let begun = picked(&mut stream, at_us, &view, quiet()).await;
+            assert!(begun.is_empty(), "{what} ({asked_in})");
+        }
+        let read = view("ended", Some(words));
+        if words {
+            let line = Fresh {
+                heard: vec![crate::stream::Heard {
+                    at_us: 120_900_000,
+                    line: "line-3".to_owned(),
+                    text: "No, not now.".to_owned(),
+                    read: "No, not now.".to_owned(),
+                    to_lamp: Some(true),
+                }],
+                ..heard("No, not now.")
+            };
+            let begun = picked(&mut stream, 121_300_000, &read, line).await;
+            assert!(begun.is_empty(), "they said no ({asked_in})");
+        } else {
+            let begun = picked(&mut stream, 121_300_000, &read, quiet()).await;
+            assert_eq!(begun.len(), 1, "nothing was said, so it stands");
+        }
+    }
+}
+
+/// Which skill, then which of its steps: only the pick waits for the end of the line, not the next question.
+#[tokio::test]
+async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
+    let stretch = skill("stretch", "For a stiff back.", &["neck", "back"], false);
+    let (model, mut stream) = Picks::stream(&["stretch", "back"], &[stretch]);
+    let view = |turn: serde_json::Value| View {
+        world: json!({"signals": {"turn": turn}}),
+        ..awake()
+    };
+    let speaks = view(json!({"line": "line-3", "state": "speaking", "since_us": 119_000_000}));
+    let begun = picked(&mut stream, 120_000_000, &speaks, Fresh::default()).await;
+    assert!(begun.is_empty());
+    assert_eq!(model.asked().len(), 2, "both were asked meanwhile");
+    let over = json!({"line": "line-3", "state": "ended", "since_us": 121_000_000, "words": false});
+    let begun = picked(&mut stream, 121_000_000, &view(over), Fresh::default()).await;
+    assert_eq!(begun[0].step.as_deref(), Some("back"));
+    assert_eq!(model.asked().len(), 2);
 }

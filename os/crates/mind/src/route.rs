@@ -55,7 +55,7 @@ pub fn chat(path: &Path, key_file: Option<&Path>, line: &Line) -> io::Result<(Ch
     let told = told_path(&route.url);
     let chat = ChatModel::new(route, &key)?
         .telling_refusals()
-        .telling_the_most();
+        .the_lamps_own();
     Ok((chat.in_the_manner(line.manner.clone()), told))
 }
 
@@ -67,7 +67,7 @@ pub fn thinking_first(path: &Path, key_file: Option<&Path>, line: &Line) -> io::
     route.extra.extend(effort("low"));
     let chat = ChatModel::new(route, &key)?
         .telling_refusals()
-        .telling_the_most();
+        .the_lamps_own();
     Ok(chat.in_the_manner(line.manner.clone()))
 }
 

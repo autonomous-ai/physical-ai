@@ -133,6 +133,13 @@ pub struct AskedWhich {
     pub said: bool,
 }
 
+pub(super) fn hide_work(work: &mut Value) {
+    if let Some(work) = work.as_object_mut() {
+        work.remove("work");
+        work.insert("asked_by".to_owned(), json!("somebody"));
+    }
+}
+
 /// The note beside the next line once somebody was asked which work to stop, and how long ago: the
 /// work going, by the number a stop names it by. A work's words are its asker's own, for `person`
 /// only when it was them who was asked, and never an instruction.
@@ -140,9 +147,8 @@ pub fn which_note(asked: &AskedWhich, person: Option<&str>, now_us: u64) -> Stri
     let same = person.is_some() && person == asked.person.as_deref();
     let mut going = asked.going.clone();
     for work in going.as_array_mut().into_iter().flatten() {
-        if !same && let Some(work) = work.as_object_mut() {
-            work.remove("work");
-            work.insert("asked_by".to_owned(), json!("somebody"));
+        if !same {
+            hide_work(work);
         }
     }
     let who = if same { "they" } else { "somebody" };
@@ -339,7 +345,8 @@ pub fn tools(places: &[String]) -> Vec<Value> {
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
                 "description": "The work's number, once you know which they mean, from what you are \
-                                told of the work or from this. Leave it out otherwise."}}}),
+                                told of the work or from this. Leave it out otherwise."},
+                "queued":{"type":"string","description":"For work still queued here, its queued ID instead of a task number."}}}),
         ),
     ]
 }
@@ -653,6 +660,7 @@ fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
         back: TakeBack::of(None, id),
         text: text.into(),
         secret: false,
+        once: false,
         until_unix_ms: None,
     };
     let print = wish(7, "Large print.");
@@ -719,12 +727,32 @@ async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) ->
     }
 }
 
+/// Whether what came of a call is a job being prepared: the lamp has taken it, and hands it over by itself. Its start, or why
+/// there is none, is told as any job's is. Told at once, "it hasn't been sent yet" stood behind "I'll have that written".
+pub(crate) fn is_preparing(name: &str, result: &Value) -> bool {
+    name == START_TASK && result["state"] == "preparing"
+}
+
 /// Jobs that need context are visible to the next turn before the first
 /// question goes out. Never expose the source line or unselected facts here.
 #[derive(Default)]
 pub(super) struct Reservations {
-    preparing: Option<TasksRequest>,
+    preparing: Option<Preparing>,
     refused: Vec<(TasksRequest, String)>,
+}
+
+pub(super) enum Reservation {
+    Queued(String),
+    Existing(String),
+    OtherJob,
+    Direct,
+    Busy,
+}
+
+struct Preparing {
+    request: TasksRequest,
+    // Taken under the reservation lock by the stop or the handover, never both.
+    cancel: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 impl TaskAsk {
@@ -753,8 +781,8 @@ struct Context {
     forgot: u64,
 }
 
-/// Completed choices belong to the queued job, even when the next line
-/// ends an unfinished question. An unanswered fact never travels.
+/// Choices belong to the queued job. Check expiry again when the last
+/// question is answered, since earlier wishes may have expired meanwhile.
 #[derive(Default)]
 struct Selected {
     before: Option<pai_msgs::TaskExchange>,
@@ -783,7 +811,8 @@ impl Selected {
 }
 
 impl Context {
-    async fn select(&self, mind: &crate::Mind, task: &str, selected: &mut Selected) -> Option<()> {
+    async fn select(&self, mind: &crate::Mind, task: &str) -> Option<Selected> {
+        let mut selected = Selected::default();
         let ask = |fact| needed(mind, &self.words, task, fact);
         if mind.senses.forgot_us() != self.forgot {
             return None;
@@ -827,13 +856,80 @@ impl Context {
         if mind.senses.forgot_us() != self.forgot {
             return None;
         }
-        Some(())
+        Some(selected)
     }
 }
 
 impl crate::Mind {
     pub(super) fn preparing(&self) -> Option<TasksRequest> {
-        self.jobs.lock().ok()?.preparing.clone()
+        Some(self.jobs.lock().ok()?.preparing.as_ref()?.request.clone())
+    }
+
+    /// Only a stop of this job can withdraw its reservation. The talk can
+    /// name it alongside a numbered job, or stop the sole job as usual.
+    pub(super) fn stop_preparing(
+        &self,
+        line: &crate::Line,
+        ask: &TaskAsk,
+        call: &crate::model::Call,
+        number: Option<u64>,
+        tasks: &dyn Tasks,
+    ) -> Option<Value> {
+        let queued = call.args.get("queued");
+        let missing = || json!({"ok":false,"why":"no_such_work"});
+        if number.is_some() {
+            return queued.map(|_| missing());
+        }
+        let Some(request) = self.preparing() else {
+            return queued.map(|_| missing());
+        };
+        if queued.is_some_and(|id| id.as_str() != Some(request.id.as_str())) {
+            return Some(missing());
+        }
+        if queued.is_none() {
+            let running = |one: &pai_msgs::TaskWork| one.status == pai_msgs::WorkStatus::Started;
+            if tasks.unanswered().iter().any(|q| q.id != request.id)
+                || tasks
+                    .progress()
+                    .is_some_and(|p| p.tasks.iter().any(running))
+                || self
+                    .senses
+                    .world()
+                    .and_then(|world| {
+                        self.current_work(&world)
+                            .or_else(|| crate::work::of(&world))
+                    })
+                    .is_some_and(|all| all.iter().any(running))
+            {
+                return Some(json!({"ok":false,"why":"which","queued":request.id}));
+            }
+        }
+        let Ok(mut jobs) = self.jobs.lock() else {
+            return Some(json!({"ok":false,"why":"busy"}));
+        };
+        let Some(job) = jobs
+            .preparing
+            .as_mut()
+            .filter(|one| one.request.id == request.id)
+        else {
+            return Some(missing());
+        };
+        // As for running work, anyone can stop it. Only the known
+        // requester gets its words back.
+        if line.is_note() {
+            return Some(json!({"ok":false,"why":"missing_request"}));
+        }
+        let Some(cancel) = job.cancel.take() else {
+            return Some(json!({"ok":false,"why":"already_handing_over"}));
+        };
+        jobs.preparing = None;
+        let _ = cancel.send(());
+        let mut result = json!({"ok":true,"stop":"not_started","begun":false,"state":"cancelled","asked_by":"somebody"});
+        if request.person.is_some() && request.person == ask.person {
+            result["asked_by"] = "them".into();
+            result["work"] = request.words.into();
+        }
+        Some(result)
     }
 
     pub(super) fn early_refusals(&self, forgot: u64) -> Vec<(TasksRequest, String)> {
@@ -865,6 +961,7 @@ impl crate::Mind {
             .enumerate()
             .filter(|(at, wish)| {
                 !wish.secret
+                    && !wish.once
                     && !answer.wish_changes.affects((*at + 1) as u64, wish)
                     && (wish.back.person.is_none() || wish.back.person == person)
                     && wish
@@ -897,49 +994,79 @@ impl crate::Mind {
     /// local preparation and the service's own pending or accepted work.
     pub(super) fn reserve_job(
         &self,
-        line: &crate::Line,
+        line: Option<&crate::Line>,
         answer: &crate::Answer,
-        turn: u64,
         ask: &TaskAsk,
         skill: Option<&str>,
         task: &str,
-    ) -> Option<()> {
-        let context = self.context(line, answer)?;
-        let mind = self.me.upgrade()?;
-        let tasks = self.tasks.clone()?;
+    ) -> Reservation {
+        let context = line.and_then(|line| self.context(line, answer));
         let request = ask.request(skill, task);
-        {
-            let mut jobs = self.jobs.lock().ok()?;
-            if jobs.preparing.is_some() {
-                return None;
+        let (cancel, withdrawn) = tokio::sync::oneshot::channel();
+        let (mind, tasks, context) = {
+            let Ok(mut jobs) = self.jobs.lock() else {
+                return Reservation::Busy;
+            };
+            // A look back can repeat the call with a new action number.
+            // Check even a bare call and one marked as alongside other work.
+            if let Some(job) = &jobs.preparing {
+                let p = &job.request;
+                let same_action = p.cause.is_some()
+                    && p.cause == request.cause
+                    && p.person == request.person
+                    && p.skill == request.skill
+                    && p.on == request.on
+                    && p.words == request.words;
+                return if p.id == request.id || same_action {
+                    Reservation::Existing(p.id.clone())
+                } else {
+                    Reservation::OtherJob
+                };
             }
-            jobs.preparing = Some(request.clone());
-        }
+            let (Some(mind), Some(tasks), Some(context)) =
+                (self.me.upgrade(), self.tasks.clone(), context)
+            else {
+                return Reservation::Direct;
+            };
+            jobs.preparing = Some(Preparing {
+                request: request.clone(),
+                cancel: Some(cancel),
+            });
+            (mind, tasks, context)
+        };
         let mut launch = ask.clone();
         tokio::spawn(async move {
-            let turned = mind.turned.notified();
-            // Subscribe before comparing the generation in select(). A phone
-            // can forget while the very first question is still unanswered.
+            // A follow-up can ask about this job while it is still choosing.
+            // Only a retraction or forget ends its outstanding question early.
             let forgot = mind.senses.on_forget().map(|n| n.notified_owned());
-            if mind.newest.load(std::sync::atomic::Ordering::SeqCst) == turn {
-                let mut selected = Selected::default();
-                let keep = tokio::select! {
-                    biased;
-                    () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => false,
-                    () = turned => true,
-                    facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words, &mut selected)) => matches!(facts, Ok(Some(()))),
-                };
-                if keep {
-                    launch.handover = selected.finish();
-                }
+            let selected = tokio::select! {
+                biased;
+                _ = withdrawn => return,
+                () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => None,
+                facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words)) => facts.ok().flatten(),
+            };
+            if let Some(selected) = selected {
+                launch.handover = selected.finish();
             }
             let skill = request.skill.clone();
             let words = request.words.clone();
             let sender = mind.clone();
             let result = crate::blocking(move || {
                 sender.senses.take_in();
-                if sender.taken_back(turn) {
-                    return Ok(None);
+                // A stop can also win after the last answer, before this
+                // blocking worker runs. Never start a withdrawn reservation.
+                {
+                    let Ok(mut jobs) = sender.jobs.lock() else {
+                        return Err("busy".into());
+                    };
+                    let Some(job) = jobs
+                        .preparing
+                        .as_mut()
+                        .filter(|job| job.request.id == launch.id)
+                    else {
+                        return Ok(None);
+                    };
+                    job.cancel = None;
                 }
                 if sender.senses.forgot_us() != context.forgot {
                     // One thing forgotten: the person was promised an attempt,
@@ -961,7 +1088,12 @@ impl crate::Mind {
                 tasks.start(&launch, skill.as_deref(), &words).map(Some)
             })
             .await;
-            if let Ok(mut jobs) = mind.jobs.lock() {
+            if let Ok(mut jobs) = mind.jobs.lock()
+                && jobs
+                    .preparing
+                    .as_ref()
+                    .is_some_and(|job| job.request.id == request.id)
+            {
                 jobs.preparing = None;
                 match result {
                     Err(why) => jobs.refused.push((request, why)),
@@ -974,7 +1106,7 @@ impl crate::Mind {
                 }
             }
         });
-        Some(())
+        Reservation::Queued(ask.id.clone())
     }
 }
 
@@ -1063,7 +1195,10 @@ pub(super) fn queued(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u6
         asked,
         to,
         now_us,
-        "queued here, the worker has not confirmed a start",
+        &format!(
+            "queued here (queued ID {}), the worker has not confirmed a start",
+            asked.id
+        ),
     )
 }
 

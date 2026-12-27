@@ -239,9 +239,11 @@ impl World {
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         // The eyes say nothing while they don't look: who came and went meanwhile isn't known.
-        if (self.seen_here).is_some_and(|(at, _)| at_us.saturating_sub(at) > PRESENCE_US) {
-            self.grown.not_looked();
+        let still_us = (self.seen_here).map_or(0, |(at, _)| at_us.saturating_sub(at));
+        if still_us > PRESENCE_US {
+            self.grown.not_looked(still_us);
         }
+        self.grown.looks(at_us);
         self.seen_here = Some((at_us, nobody_since));
         self.who_is_here(at_us);
     }
@@ -304,21 +306,21 @@ impl World {
             && verdict.called.why == Some(CalledWhy::Name);
         if by_name && self.called_line.as_ref() != Some(&verdict.line) {
             self.called_line = Some(verdict.line.clone());
-            self.name_heard(at_us);
+            self.name_heard(&verdict.line, at_us);
         }
     }
 
-    fn name_heard(&mut self, at_us: u64) {
+    fn name_heard(&mut self, line: &str, at_us: u64) {
         self.called_at = Some(at_us);
-        self.open_lines.called(at_us);
+        self.open_lines.called(line);
         self.grown.called(at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
         self.grown.under_way.voice_state(state, at_us);
-        let was = self.voice.replace((at_us, state.state));
-        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
-        {
+        let now = state.with_somebody();
+        let was = self.voice.replace((at_us, now));
+        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && now != Voice::Speaking {
             self.words_end(at_us, None);
         }
     }

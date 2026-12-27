@@ -140,6 +140,55 @@ fn what_is_asked_is_settled_and_a_killed_one_goes_on_with_the_persons_light() {
     assert_eq!(show.request, None);
 }
 
+/// An ask that comes after its own time, from somebody whose newer light shows: it ends by itself, and the newer light
+/// stays for all of its own time. Whoever really gives their light back names it, or no ask at all.
+#[test]
+fn a_late_ask_leaves_the_newer_light_of_its_asker() {
+    let root = tempfile::Builder::new()
+        .prefix("ll-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut asks = bus
+        .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+        .unwrap();
+    let mut ends = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+    let _program = Program::start(root.path());
+    shown(&bus, |_| true);
+    let asked = |id: &str, colour: &str, for_us: u64| LightRequest {
+        id: Some(id.into()),
+        ..request("skill:tea", Priority::Skill, colour, for_us)
+    };
+    let late = asked("old", "red", 0);
+    let newer = asked("new", "green", 4_000_000);
+    asks.publish_json(1, &newer).unwrap();
+    shown(&bus, |show| colour(show) == Some("green"));
+    asks.publish_json(2, &late).unwrap();
+    let mut end = || {
+        let end = ends.recv(Duration::from_secs(5)).unwrap().expect("no end");
+        let end: RobotOutcome = end.parse().unwrap();
+        (end.ask, end.outcome, end.why)
+    };
+    let (ask, went, why) = end();
+    assert_eq!(
+        (ask.as_str(), went, why.as_deref()),
+        ("old", Went::Dropped, Some("expired"))
+    );
+    let still = bus.latest(LightShow::TOPIC).unwrap().unwrap();
+    assert_eq!(colour(&still.parse().unwrap()), Some("green"));
+    assert_eq!(end().0, "new");
+    let lasted = monotonic_us().saturating_sub(newer.claim.until_us);
+    assert!(monotonic_us() >= newer.claim.until_us, "it ended early");
+    assert!(lasted < 1_000_000, "{lasted}");
+
+    // Given back by its own name, it goes at once.
+    asks.publish_json(3, &asked("next", "blue", 20_000_000))
+        .unwrap();
+    shown(&bus, |show| colour(show) == Some("blue"));
+    asks.publish_json(4, &asked("next", "blue", 0)).unwrap();
+    shown(&bus, |show| show.request.is_none());
+}
+
 /// An ask with an `id` ends with one end on `act/progress`: done once its light
 /// was drawn and lapsed, on time and unasked, and told as the program stops.
 #[test]

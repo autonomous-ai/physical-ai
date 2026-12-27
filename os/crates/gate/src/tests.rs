@@ -991,6 +991,22 @@ fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {
         gate.touched(&hand(70 * S, 70 * S + 60_000, true), 70 * S + 70_000)
             .is_some()
     );
+    // It lets somebody talk, and has more to say: a hand is for that.
+    let mut lets_talk = speaking(Voice::Listening, 80 * S);
+    let while_held = hand(80 * S, 80 * S + 60_000, true);
+    assert_eq!(lets_talk.touched(&while_held, 80 * S + 70_000), None);
+    lets_talk.voice(
+        VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Listening)
+        },
+        80 * S,
+    );
+    assert!(
+        lets_talk
+            .touched(&while_held, 80 * S + 80_000)
+            .is_some_and(|stop| stop.by == StopBy::Touch)
+    );
     // In the quiet, with a voice that says nothing any more, with touch off, read late or asleep and silent: no stop.
     let of = |gate: &mut Gate, enabled, late| {
         gate.touched(

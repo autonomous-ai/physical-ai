@@ -165,6 +165,12 @@ pub struct One {
     /// has it without its words.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub secret: bool,
+    /// What has to happen first, for one that is to be done once, then ([`crate::memory_asked::Keep::when`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// Memory's number for such a one, which the talk that does it names; none for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
 }
 
 impl One {
@@ -307,6 +313,8 @@ mod tests {
             at_unix_ms: 1,
             until_unix_ms: Some(2),
             secret: false,
+            when: None,
+            id: None,
         };
         let mut asked = Answer {
             text: one.line(),

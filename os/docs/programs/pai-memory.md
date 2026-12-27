@@ -42,7 +42,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | It answers | Asked by |
 |---|---|
-| `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind` |
+| `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought` |
 | `memory/night` | `pai-learn` |
 | `memory/note` | `pai-act` |
 | `memory/page` | `pai-thought` |
@@ -61,7 +61,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-memory`
-- **Scenes that check a topic it writes:** `asked-from-then-on`, `forget-everything`, `seam-forget`
+- **Scenes that check a topic it writes:** `asked-from-then-on`, `come-back-told`, `forget-everything`, `seam-forget`
 
 <!-- /facts -->
 

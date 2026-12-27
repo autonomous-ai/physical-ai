@@ -125,6 +125,22 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
         fields,
     );
     assert_eq!((sits.check(), sits.sits_since_us), (Ok(()), Some(7)));
+    assert_eq!(nothing.arm_seat, None);
+    let mut seated: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": false, "since_us": 9,
+            "arm_seat":{"joint":"shoulder","reason":"hot_until_cool","head_hold_us":1_000_000,"since_us":10}}),
+        fields,
+    );
+    assert_eq!(seated.check(), Ok(()));
+    seated.arm_seat.as_mut().unwrap().since_us = 0;
+    assert!(seated.check().is_err());
+    assert_eq!(nothing.stand_motion, None);
+    let still: BodyNow = contract(
+        json!({"ask": "step-7-1", "reflex": null, "other": false, "since_us": 9, "stand_motion": "still"}),
+        fields,
+    );
+    assert_eq!(still.stand_motion, Some(pai_msgs::StandMotion::Still));
+    assert_eq!(still.check(), Ok(()));
     for bad in [
         BodyNow {
             sits_since_us: Some(0),
@@ -824,6 +840,14 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
             .is_err()
         );
     }
+    // Others spoke on after whoever called: the line isn't over there (contract 0.450).
+    let mut follow =
+        json!({"line": "l-7", "until_us": 9, "finished": "no", "others_follow": true, "at_us": 12});
+    let read: CallPause = contract(follow.clone(), &["line", "until_us", "finished", "at_us"]);
+    assert_eq!((read.others_follow, read.check()), (true, Ok(())));
+    follow["finished"] = json!("yes");
+    let over: CallPause = serde_json::from_value(follow).unwrap();
+    assert!(over.check().is_err());
     declared("call/pause", CallPause::declaration());
 }
 
@@ -3556,6 +3580,33 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
         said["signals"]["mind"],
         serde_json::to_value(&read).unwrap()
     );
+}
+
+#[test]
+fn the_wake_setter_belongs_only_to_the_private_call() {
+    let mut state: pai_msgs::TalkState = serde_json::from_value(json!({
+        "at_us":15, "rang":{"at_us":10, "due_unix_ms":1000},
+        "rang_for":"p-0123456789abcdef"
+    }))
+    .unwrap();
+    state.check().unwrap();
+    assert_eq!(
+        serde_json::to_value(state.rang).unwrap(),
+        json!({"at_us":10, "due_unix_ms":1000})
+    );
+    let mut invalid = state.clone();
+    invalid.rang_since_us = Some(11);
+    assert!(invalid.check().is_err());
+    state.rang_since_us = Some(5);
+    state.check().unwrap();
+    invalid = state.clone();
+    invalid.rang_for = Some("Ana".into());
+    assert!(invalid.check().is_err());
+    invalid = state.clone();
+    invalid.rang = None;
+    assert!(invalid.check().is_err());
+    state.forget();
+    assert!(state.rang_for.is_none() && state.rang.is_none() && state.rang_since_us.is_none());
 }
 
 /// What the talk says back to the world, and what the world makes of it (0.162).

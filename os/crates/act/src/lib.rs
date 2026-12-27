@@ -465,6 +465,8 @@ pub struct Act {
     no_library: Option<String>,
     acts_told: pai_bus::Publisher,
     playing: Option<playing::Playing>,
+    /// How many acts this program has begun.
+    acts_begun: u64,
 }
 
 impl Act {
@@ -655,6 +657,7 @@ impl Act {
                 BUS_NAME,
             )?,
             playing: None,
+            acts_begun: 0,
         })
     }
 
@@ -1974,13 +1977,19 @@ impl Act {
         self.record.stop(stop, now_us);
         // Work for an agent goes on after a "wait", only what it had on the robot ends.
         let waits = stop.by == pai_msgs::StopBy::Wait;
+        self.turns.line_stops(&stop.id, stop.said());
         let mut dropped = if waits {
             self.turns.wait(stop.said(), stop.at_us)
         } else {
             self.turns.stop(stop.said(), stop.at_us)
         };
         let turns = &self.turns;
-        self.pieces.stop(|ask| turns.has(ask));
+        // The voice counts an ask from when it got it, and may keep one that is over here. It would wait for the rest
+        // of its words, which nobody takes any more, and say that it speaks for as long.
+        for of in self.pieces.stop(|ask| turns.has(ask)) {
+            let id = format!("{of}-{}", stop.id);
+            self.parts.send(turns::Ask::Hush { id, of });
+        }
         dropped.extend(self.phrases.let_go(|request| turns.ended_by_stop(request)));
         (self.note)(format!(
             "stop {}: every turn asked before it ends, {} waiting passed over",

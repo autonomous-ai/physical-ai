@@ -54,6 +54,9 @@ pub struct WorldSignals {
     /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
+    /// A line begun now is for the lamp without its name (`call/open`, contract 0.435). Absent while it isn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<crate::EarOpen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopAsked>,
     /// The lamp was told to wait, and nobody has spoken to it or touched it since (`gate/hold`,
@@ -96,6 +99,9 @@ pub struct WorldSignals {
     /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sits_since_us: Option<u64>,
+    /// Why the strain guard seated the arm and how it can rise again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm_seat: Option<crate::ArmSeat>,
     /// What the person at the lamp's face shows, against how they sat down (`room/activity`):
     /// leaning in, say. Absent once the eyes no longer say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,9 +126,12 @@ pub struct WorldSignals {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
     /// The last complete scheduled call, on this boot's clock. No words or identity.
-    /// World leaves it out after a person stirs or speaks.
+    /// World leaves it out after movement or a reply to the lamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
+    /// A reply whose speaker wasn't identified, by its line in `happened` (0.452).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang_reply: Option<String>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
@@ -241,6 +250,11 @@ pub struct AtDesk {
     /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sat_until_us: Option<u64>,
+    /// With somebody sitting there: the eyes stopped looking for a while since `sat_until_us`, or today when
+    /// nobody was seen there (contract 0.454). The slide was shut, the lamp muted or asleep. Then nobody knows
+    /// that the chair was empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwatched: bool,
     /// With the chair empty: the side of the picture they left by, when the eyes saw them stand up and
     /// go (`room/stood_up`). None when it wasn't seen, or was near the middle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -331,6 +345,18 @@ pub struct PatNow {
 
 impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
+        if self
+            .arm_seat
+            .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
+        {
+            return invalid("signals.arm_seat start or hold is 0".into());
+        }
+        if let Some(line) = &self.rang_reply {
+            if self.rang.is_none() {
+                return invalid("rang_reply needs a call".into());
+            }
+            check_id("signals.rang_reply", line)?;
+        }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
         }

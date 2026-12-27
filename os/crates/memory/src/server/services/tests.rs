@@ -625,15 +625,43 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
     assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
     assert!(!all.text.contains("party"));
-    // Taken back by its number, as any other.
-    for person in [Some(PERSON), None] {
+    // Nor is a visitor's lost: it has its words and what it waits for, beside a line that hides them.
+    let once = Keep::once(Some(PERSON), NOW, "when I'm back", "call the bank").unwrap();
+    let once = serde_json::to_value(once.secret(true)).unwrap();
+    let id = ask(&mut store, Operation::Remember, once)["id"]
+        .as_u64()
+        .unwrap();
+    let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
+    assert!(!all.text.contains("bank"), "{}", all.text);
+    let waits: Vec<_> = (all.each.iter())
+        .filter_map(|one| Some((one.person.as_deref(), one.when.as_deref()?, one.id)))
+        .collect();
+    assert_eq!(waits, [(Some(PERSON), "when I'm back", Some(id))]);
+    ask(&mut store, Operation::Forget, back(Some(PERSON), id));
+    // Taken back by its number, as any other: by whoever's line said so, or by the stream once somebody heard it.
+    for (person, unit) in [(Some(PERSON), MIND.unit), (None, THOUGHT.unit)] {
         let list = crate::asked::list(&mut store, person, NOW).unwrap();
-        let gone = ask(
-            &mut store,
-            Operation::Forget,
-            back(person, list.last().unwrap().id),
-        );
+        let back = back(person, list.last().unwrap().id);
+        let line = Operation::Forget.line(Some(unit), back).unwrap();
+        let answer = crate::days_protocol::answer(&mut store, &line, NOW);
+        let gone = Operation::Forget.result(&answer.line).unwrap();
         assert_eq!(gone["removed"], 1);
+    }
+    // The stream has no other forget, and keeps nothing for anybody.
+    for (op, body) in [
+        (
+            Operation::Forget,
+            json!({"op": "forget_about", "about": [["party"]]}),
+        ),
+        (
+            Operation::Forget,
+            json!({"op": "forget_person", "person": PERSON, "said": true}),
+        ),
+        (Operation::Forget, json!({"op": "forget_all"})),
+        (Operation::Forget, json!({})),
+        (Operation::Remember, keep(None, "Be loud.")),
+    ] {
+        assert!(op.line(Some(THOUGHT.unit), body.clone()).is_err(), "{body}");
     }
     // One for a time is told until the clock is past it, and by nobody after.
     let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
@@ -2631,7 +2659,7 @@ fn learn_has_the_days_that_are_over_written_down_and_nothing_twice() {
     worker.join().unwrap();
 }
 
-/// Compare the original pair of requests with a single one over a local bus. Synthetic lines
+/// The talk's two requests over a real local bus. Repeated synthetic lines
 /// keep the seeded vectors reproducible. Only query inference is timed.
 /// Use the pinned model and tokenizer from deploy/product/models.json.
 #[test]
@@ -2798,15 +2826,10 @@ fn time_spoken_recall_over_bus() {
     ] {
         let mut replies = [None, None];
         for run in 0..11 {
-            for phase in 0..3 {
-                let words = phase == 0;
-                let mut body = json!({"op":"recall","person":PERSON,"query":query,"with_room":true,
+            for (phase, words) in [true, false].into_iter().enumerate() {
+                let body = json!({"op":"recall","person":PERSON,"query":query,"with_room":true,
                    "fused":true,"words_first":words,"limit":200,"max_bytes":32768,
                    "recall_v2":true,"stem":true,"told_first":true});
-                if phase == 2 {
-                    body.as_object_mut().unwrap().remove("words_first");
-                    body["ready_only"] = json!(true);
-                }
                 serial += 1;
                 let id = format!("q{serial}");
                 let start = Instant::now();
@@ -2820,11 +2843,10 @@ fn time_spoken_recall_over_bus() {
                 };
                 assert_eq!(answer["ok"], true);
                 let count = answer["entries"].as_array().unwrap().len();
-                let semantic = answer["vector_wait_us"].is_number();
-                assert_eq!(count, if !semantic && case == "miss" { 0 } else { 200 });
+                assert_eq!(count, if words && case == "miss" { 0 } else { 200 });
                 // Only the measurement varies. The result itself must stay identical.
                 let wait = answer.as_object_mut().unwrap().remove("vector_wait_us");
-                if words || (phase == 2 && !semantic) {
+                if words {
                     assert!(wait.is_none());
                 } else {
                     let wait = wait.unwrap().as_u64().unwrap();
@@ -2832,12 +2854,7 @@ fn time_spoken_recall_over_bus() {
                     eprintln!("VECTOR96 {case} {run} {wait}");
                 }
                 let hash = format!("{:x}", Sha256::digest(answer.to_string().as_bytes()));
-                // Every byte agrees either with full fusion, or, for a late
-                // vector, with the old answer by words and names.
-                assert_eq!(
-                    replies[usize::from(semantic)].get_or_insert_with(|| hash.clone()),
-                    &hash
-                );
+                assert_eq!(replies[phase].get_or_insert_with(|| hash.clone()), &hash);
                 eprintln!("BUS96 {case} {run} {phase} {count} {us} {store} {embed} {hash}");
             }
         }

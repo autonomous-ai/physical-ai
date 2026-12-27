@@ -374,7 +374,7 @@ export declare const topics: {
   readonly voice_set_request: Topic<"voice/set/request", VoiceSetRequest>;
   /** Optional committed playout interval belonging to one matching audio generation */
   readonly voice_sound: Topic<"voice/sound", VoiceSound>;
-  /** Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody */
+  /** Resting, listening, thinking or speaking, `remark` while the words that sound answer nobody, and `holds` while something it has begun to say isn't over and doesn't sound: it is never resting then */
   readonly voice_state: Topic<"voice/state", VoiceState>;
   /** A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… */
   readonly voice_stt: Topic<"voice/stt", SttUse>;
@@ -615,6 +615,11 @@ export type AppsTools = { app: string; title: string; since_ms: number; tools: A
 
 export type AppsTriggers = { app: string; triggers: Array<string> };
 
+export type ArmJoint = "shoulder" | "elbow";
+
+/** A protective seat after repeated retreats. */
+export type ArmSeat = { since_us: number; joint: ArmJoint; reason: SeatReason; head_hold_us: number };
+
 /** The stand a person asked of the body (`body/stand_asked`, kept by the bus) as `body/posture` tells it: the share, 1 to 100 of the stand as made, and when the ask was said, in Unix milliseconds. */
 export type AskedStand = { share: number; at_unix_ms: number };
 
@@ -655,7 +660,7 @@ export type BodyMoveReply = { accepted: boolean; why?: string | null };
 export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null };
 
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
-export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };
+export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null; stand_motion?: StandMotion | null; arm_seat?: ArmSeat | null };
 
 /** Offsets in radians, not servo counts or absolute readback positions. */
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
@@ -1211,6 +1216,9 @@ export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: numbe
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
 
+/** The guard reports the way back up along with the cause. */
+export type SeatReason = "hot_until_cool" | "hot_until_hold" | "strained_until_hold";
+
 /** What showed someone at the lamp. */
 export type SeenBy = "face" | "voice";
 
@@ -1342,6 +1350,9 @@ export type Stand = "folded" | "rising" | "standing" | "folding";
 
 /** The stand last asked for (`body/stand_asked`, #4135), by voice or an app: a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
 export type StandAsked = { share: number; person?: number | null };
+
+/** Direction of the body's stand controller, apart from any gesture laid over it. */
+export type StandMotion = "still" | "rising" | "folding";
 
 /** How a thing is: a number where it has one, or words. */
 export type State = "Number" | "Words";
@@ -1486,7 +1497,7 @@ export type VoiceSetRequest = { line: string; name: string; value: string };
 export type VoiceSound = { audio_generation: number } & VoicePlayout;
 
 /** What the voice is doing now (`voice/state`). */
-export type VoiceState = { state: _Voice; remark?: boolean };
+export type VoiceState = { state: _Voice; remark?: boolean; holds?: boolean };
 
 export type VoiceTiming = { stamp: ClockStamp; session_id: string; turn: number; request: number; state: _Voice; accepting_input: boolean; event: VoiceEvent; first_audio_us?: number | null };
 

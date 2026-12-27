@@ -20,7 +20,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::BodyMotors>(&mut failed, "topics.md body/motors", r#"{"motors": [{"name": "example", "temperature_c": 1, "load": 0.5}], "folds_at_c": 1}"#);
     check::<pai_msgs::BodyMoveReply>(&mut failed, "topics.md body/move/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::BodyMoveRequest>(&mut failed, "topics.md body/move/request", r#"{"id": "example", "cause": "example", "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1}, "renews": "example", "move": "example", "drawn": {"step_ms": 1, "frames": [[1, 1, 1, 1, 1]], "hand_over_at_ms": 1, "path": "smooth", "as_it_is": true}, "asked_at_us": 1, "said_us": 1, "instead": "example", "level": 1, "from": "thought"}"#);
-    check::<pai_msgs::BodyNow>(&mut failed, "topics.md body/now", r#"{"ask": "example", "reflex": "example", "other": true, "since_us": 1, "sits_since_us": 1}"#);
+    check::<pai_msgs::BodyNow>(&mut failed, "topics.md body/now", r#"{"ask": "example", "reflex": "example", "other": true, "since_us": 1, "sits_since_us": 1, "stand_motion": "still", "arm_seat": {"since_us": 1, "joint": "shoulder", "reason": "hot_until_cool", "head_hold_us": 1}}"#);
     check::<pai_msgs::BodyPosture>(&mut failed, "topics.md body/posture", r#"{"stand": "folded", "share": 1, "aim": {"yaw_rad": 0.5, "pitch_rad": 0.5}, "moving": true, "at_us": 1, "since_us": 1, "asked": {"share": 1, "at_unix_ms": 1}, "by_hand": true, "waits_for_hand": true}"#);
     check::<pai_msgs::StandAsked>(&mut failed, "topics.md body/stand_asked", r#"{"share": 1, "person": 1}"#);
     check::<pai_msgs::Energy>(&mut failed, "topics.md character/energy", r#"{"level": 1, "chosen": true}"#);
@@ -90,7 +90,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::VoiceSetReply>(&mut failed, "topics.md voice/set/reply", r#"{"value": "example", "was": "example", "changed": true, "note": "example"}"#);
     check::<pai_msgs::VoiceSetRequest>(&mut failed, "topics.md voice/set/request", r#"{"line": "example", "name": "example", "value": "example"}"#);
     check::<pai_msgs::VoiceSound>(&mut failed, "topics.md voice/sound", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5, "audio_generation": 1}"#);
-    check::<pai_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting", "remark": true}"#);
+    check::<pai_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting", "remark": true, "holds": true}"#);
     check::<pai_msgs::SttUse>(&mut failed, "topics.md voice/stt", r#"{"model": "nova", "open": true, "why": "line", "request": 1, "from_us": 1, "took_ms": 1, "used": true}"#);
     check::<pai_msgs::VoiceTiming>(&mut failed, "topics.md voice/timing", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "state": "resting", "accepting_input": true, "event": "state", "first_audio_us": 1}"#);
     check::<pai_msgs::VoiceTone>(&mut failed, "topics.md voice/tone", r#"{"request": 1, "arousal": 0.5, "sure": 0.5, "valence": 0.5}"#);

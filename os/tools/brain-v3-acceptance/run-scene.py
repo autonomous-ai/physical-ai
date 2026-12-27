@@ -154,6 +154,8 @@ THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
              "--thought-script", os.path.join(SCENE_FILES, "come-back.thought.json"))
+COME_BACK_TOLD = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back-told.model.json"),
+                         "--thought-script", os.path.join(SCENE_FILES, "come-back-told.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
                   "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
@@ -278,6 +280,7 @@ SCENES = {
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
+    "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
     "skill-yes": dict(file="skill-yes.scene", at="10:00", speed=1, owner="Lan", skill="photo-booth", run=SKILL_YES),
@@ -815,6 +818,7 @@ def run(arguments):
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
         time.sleep(arguments.settle_after)
+        write_drops(os.path.join(release_dir, "pai-bus"), folder, environment)
         pids.stop("beside")
         pids.stop("recorder")
         pids.stop("lamp")
@@ -860,6 +864,8 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     said_asked = os.path.join(folder, "brain", "asked.asked.jsonl")
     if os.path.isfile(said_asked):
         command += ["--said-asked", said_asked]
+    if os.path.isfile(os.path.join(folder, "drops.txt")):
+        command += ["--drops", os.path.join(folder, "drops.txt")]
     if SCENES[scene].get("made"):
         command += ["--cases", os.path.join(folder, "cases.json")]
     if SCENES[scene].get("pages"):
@@ -901,6 +907,17 @@ def follow_chains(folder, scene, recording):
     for line in done.stdout.splitlines():
         if line.startswith("flow ") and "none in here" not in line:
             say(f"chain, {line}")
+
+
+def write_drops(bus_tool, folder, environment):
+    """What the bus could not give its readers, while its publishers still run: theirs is the count. Of those that ended before, the lines
+    each wrote of it in the lamp's log."""
+    told = subprocess.run([bus_tool, "--root", os.path.join(folder, "bus"), "drops"], env=environment, capture_output=True, text=True, timeout=60)
+    if told.returncode != 0:
+        raise Failed("the bus did not say what it dropped: " + told.stderr.strip()[-200:])
+    logged = [line for name in ("sim.log", "rec.log") for line in read(folder, name).splitlines(True) if "pai-bus: drops topic=" in line]
+    with open(os.path.join(folder, "drops.txt"), "w") as out:
+        out.write(told.stdout + "".join(line[line.index("pai-bus: drops topic="):] for line in logged))
 
 
 def write_topics(recording, path):

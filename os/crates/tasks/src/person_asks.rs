@@ -8,7 +8,11 @@ use pai_msgs::{TaskWork, TasksProgress, WaitsFor};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod scripts;
+pub(crate) use scripts::{bind, revoke};
+
 struct Asked {
+    script: Option<scripts::Pending>,
     /// When it was asked, on the bus's clock: its number, as [`TaskWork::untold`] tells it.
     word: u64,
     question: String,
@@ -54,6 +58,7 @@ impl Asks {
         }
         let word = now_us.max(1);
         let asked = Asked {
+            script: None,
             word,
             question: question.to_owned(),
             say: say.to_vec(),
@@ -77,7 +82,10 @@ impl Asks {
     /// What the person said to question `word`, in a line that ended at `line_us`: their words, and
     /// whether those were a yes. A line from before the question answers none.
     pub fn answer(&mut self, (id, word): (u64, u64), said: (&str, bool), line_us: u64) -> Said {
-        let asked = self.0.get_mut(&id).filter(|asked| asked.word == word);
+        let asked = self
+            .0
+            .get_mut(&id)
+            .filter(|asked| asked.word == word && asked.live());
         let asked = asked.ok_or("not_asked")?;
         if asked.answer.is_some() {
             return Err("answered_already");
@@ -97,7 +105,10 @@ impl Asks {
 
     /// They heard question `word`: whether there is such a one.
     pub fn told(&mut self, id: u64, word: u64) -> bool {
-        let asked = self.0.get_mut(&id).filter(|asked| asked.word == word);
+        let asked = self
+            .0
+            .get_mut(&id)
+            .filter(|asked| asked.word == word && asked.live());
         asked.map(|asked| asked.told = true).is_some()
     }
 
@@ -108,7 +119,9 @@ impl Asks {
     }
 
     fn one(&self, id: u64, word: u64) -> Option<&Asked> {
-        self.0.get(&id).filter(|asked| asked.word == word)
+        self.0
+            .get(&id)
+            .filter(|asked| asked.word == word && asked.live())
     }
 
     /// A stopped, ended or forgotten job has no question left to answer.
@@ -118,7 +131,11 @@ impl Asks {
             tasks.any(|work| work.id == *id && work.may_act() && work.goal.is_some())
         };
         self.0.retain(|id, question| {
-            let keep = going(id);
+            let keep = if question.script.is_some() {
+                question.live()
+            } else {
+                going(id)
+            };
             if !keep && question.answer.is_none() {
                 crate::direct::waiting_for_person(*id, false);
             }
@@ -129,6 +146,7 @@ impl Asks {
     /// Tell the questions still waiting, each under its original number.
     pub fn tell(&mut self, now: &mut TasksProgress) {
         self.follow(now);
+        self.add_runs(now);
         for work in &mut now.tasks {
             if let Some(asked) = self.0.get(&work.id).filter(|asked| asked.answer.is_none()) {
                 *work = TaskWork {

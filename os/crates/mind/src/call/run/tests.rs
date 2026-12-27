@@ -7,10 +7,10 @@ use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActProgress, ActRequest, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold,
-    GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay, OverWhat,
-    SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying, VoiceState,
-    WorldState,
+    ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
+    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
+    OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying,
+    VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -674,6 +674,16 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
     let mut gate = (lamp.bus)
         .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
         .unwrap();
+    let mut opens = (lamp.bus)
+        .subscribe_typed(CallOpen::TOPIC, "test", CallOpen::TYPE)
+        .unwrap();
+    // Whether any said since the last look has the ear open, and why.
+    let mut told = move || {
+        let said = std::iter::from_fn(|| opens.recv(Duration::ZERO).unwrap());
+        said.filter_map(|said| said.parse::<CallOpen>().unwrap().open)
+            .last()
+            .map(|ear| ear.why)
+    };
     let mut taps = |contact: u64, stopped: bool| {
         let now = monotonic_us();
         let began_us = now - 100_000;
@@ -702,9 +712,11 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
     lamp.says("l-1", "What time is it?");
     let stopped = lamp.settled("l-1").await;
     assert_ne!(stopped.called.why, Some(CalledWhy::Touch));
+    assert_eq!(told(), None, "a tap that stopped it opens nothing");
     lamp.room();
     taps(2, false);
     tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(told(), Some(CalledWhy::Touch), "before a word is said");
     lamp.says("l-2", "What time is it?");
     let stopped_nothing = lamp.settled("l-2").await;
     assert_eq!(stopped_nothing.called.why, Some(CalledWhy::Touch));
@@ -1214,13 +1226,37 @@ async fn a_question_nobody_waits_for_is_closed() {
     let mut lamp = Lamp::new("closed", Some(model.clone()));
     pauses_there(&mut lamp, "l-1");
     model.has(2, 2).await;
-    for pauses in 2..=4 {
-        pause_from(&mut lamp, "l-1", None);
+    for (pauses, words) in [
+        (2, "what time is it in"),
+        (3, "what time is it in London"),
+        (4, "what time is it in London or"),
+    ] {
+        pause_with(&mut lamp, "l-1", None, words);
         model.has(2 * pauses, 2).await;
     }
-    lamp.says("l-1", "what time is it in London?");
+    lamp.says("l-1", "what time is it in London or Paris?");
     // Whom the whole line was said to.
     model.has(9, 1).await;
+}
+
+/// Faint sounds that come faster than the model answers: what it says of the words at the first pause ends the line at the
+/// one it is in, though that one was asked about for itself (Reviewer 1 on #13006, 27 Dec).
+#[tokio::test]
+async fn a_sound_without_a_word_closes_no_question_about_the_words() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["done"]).every(Duration::from_millis(600)),
+            Turn::says(&["done"]).every(Duration::from_secs(60)),
+        ]),
+    });
+    let mut lamp = Lamp::new("sound-between", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    pauses_there(&mut lamp, "l-1");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let until_us = pause_from(&mut lamp, "l-1", None);
+    let (_, said) = wait_for_pause(&mut pauses, until_us).await;
+    assert_eq!((said.until_us, said.finished), (until_us, Finished::Yes));
 }
 
 /// The name in an open line's words, as `pai-hear` tells them, is said on the bus as a call while the line
@@ -1277,10 +1313,14 @@ fn pauses_there(lamp: &mut Lamp, line: &str) -> u64 {
 }
 
 fn pause_from(lamp: &mut Lamp, line: &str, voice: Option<u64>) -> u64 {
+    pause_with(lamp, line, voice, "what time is it?")
+}
+
+fn pause_with(lamp: &mut Lamp, line: &str, voice: Option<u64>, words: &str) -> u64 {
     let until_us = monotonic_us();
     let sound = voice.map(|voice| json!({"for_ms":900, "voice":voice}));
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
-        "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
+        "who": null, "start_us": until_us - 900_000, "words": words,
         "until_us": until_us, "sound": sound});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
     until_us
@@ -1583,6 +1623,30 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
     );
     let questions: Vec<&str> = asked.iter().map(|ask| ask.system.as_str()).collect();
     assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
+}
+
+/// The radio has spoken on after them. The hearing is told so with the `no`, and has their words cut out.
+#[tokio::test]
+async fn at_a_pause_the_voice_is_told_that_others_spoke_on() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![Turn::says(&["another"]), Turn::says(&["done"])]),
+    });
+    let mut lamp = Lamp::new("pause-others-follow", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!((said.finished, said.others_follow), (Finished::No, true));
+    let over = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Some(said) = answer(&mut pauses) {
+                break said;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    });
+    // Everybody is quiet now: it is over all the same.
+    let over = over.await.unwrap();
+    assert_eq!((over.finished, over.others_follow), (Finished::Yes, false));
 }
 
 /// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,

@@ -65,10 +65,10 @@ pub(crate) struct Asking {
 }
 
 impl Asking {
-    pub(crate) fn new(answer: impl Future<Output = Vec<usize>> + Send + 'static) -> Self {
+    pub(crate) fn new(answer: impl Future<Output = Option<Vec<usize>>> + Send + 'static) -> Self {
         let (send, receive) = watch::channel(None);
         let producer = tokio::spawn(async move {
-            let _ = send.send(Some(answer.await));
+            let _ = send.send(answer.await);
         });
         Self {
             answer: receive,
@@ -96,7 +96,8 @@ fn quoted(words: &str) -> String {
 
 /// The question of `words`, with what stands.
 fn ask(wishes: &[Wish], words: &str) -> Ask {
-    let each = wishes.iter().enumerate();
+    // What is to be done once, when something happens, is nothing the lamp keeps to now: "I'm back!" ends no such one.
+    let each = wishes.iter().enumerate().filter(|(_, wish)| !wish.once);
     let each = each.map(|(at, wish)| format!("{}. {}", at + 1, quoted(&wish.text)));
     let each = each.collect::<Vec<_>>().join("\n");
     // Each place is filled once: words that look like one stay words.
@@ -154,7 +155,7 @@ impl Mind {
         wishes: &[Wish],
         forgot_us: u64,
     ) -> Option<Asking> {
-        if wishes.is_empty() || line.is_note() || line.care {
+        if wishes.iter().all(|wish| wish.once) || line.is_note() || line.care {
             return None;
         }
         let model = Arc::clone(self.thinks_first.get()?);
@@ -181,8 +182,9 @@ impl Mind {
         let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
         let asking = Asking::new(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
-            let answer = answer.await.ok().flatten().unwrap_or_default();
-            over(&answer, most)
+            // Losing the model stream is no more an answer than cancelling it.
+            let answer = answer.await.ok().flatten()?;
+            (!answer.trim().is_empty()).then(|| over(&answer, most))
         });
         open.push(Open {
             turn,
