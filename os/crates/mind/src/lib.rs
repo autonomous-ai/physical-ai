@@ -4431,18 +4431,40 @@ impl Mind {
             };
             // A job still choosing its facts has no service number yet.
             // A numbered stop must always go to the service.
-            if let Some(told) = self.stop_preparing(line, &ask, call, task, tasks.as_ref()) {
+            let local = self.stop_preparing(line, &ask, call, task, tasks.as_ref());
+            let published = local
+                .as_ref()
+                .and_then(|told| {
+                    if task.is_some() || line.is_note() {
+                        return None;
+                    }
+                    match told["why"].as_str()? {
+                        "already_handing_over" => told["queued"].as_str(),
+                        "no_such_work" => call.args["queued"].as_str(),
+                        _ => None,
+                    }
+                })
+                .map(str::to_owned);
+            if published.is_none()
+                && let Some(told) = local
+            {
                 let setting = told["why"].as_str().unwrap_or("accepted");
                 return (
                     Some(Act::new("tasks", "stop", Some(setting.to_owned()))),
                     told,
                 );
             }
-            let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
+            let stopped = tokio::task::spawn_blocking(move || match published {
+                Some(id) => tasks
+                    .stop_published(&ask, &id)
+                    .map(|(number, result)| (Some(number), result)),
+                None => tasks.stop(&ask, task).map(|result| (task, result)),
+            })
+            .await;
             let (setting, told) = match stopped {
-                Ok(Ok(result)) => {
+                Ok(Ok((stopped_task, result))) => {
                     if result["stop"] == "stopped" {
-                        answer.work_stopped.push(task);
+                        answer.work_stopped.push(stopped_task);
                     }
                     let mut told = serde_json::json!({"ok": true});
                     for key in ["stop", "asked_by", "work"] {

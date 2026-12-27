@@ -10034,6 +10034,174 @@ async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
     }
 }
 
+#[test]
+fn handover_the_stop_follows_only_the_published_request_to_its_number() {
+    use pai_bus::service::{Server, Writer};
+    use pai_msgs::{TasksProgress, TasksRequest};
+    for after_wait in [false, true] {
+        let root = bus_root();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let mut act = Server::bind_private_for_test(
+            &bus,
+            pai_msgs::ActAskReply::SERVICE,
+            pai_msgs::ActAskReply::STEM,
+            "act",
+            &[Writer::new("pai-mind.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-mind.service".into()),
+            },
+        )
+        .unwrap();
+        let mut requests = bus
+            .subscribe_typed(
+                TasksRequest::TOPIC,
+                TasksRequest::READER,
+                TasksRequest::TYPE,
+            )
+            .unwrap();
+        let kept = Arc::new(crate::outcomes::Kept::default());
+        let worker = Arc::new(tasks::ActTasks::new(bus.clone(), kept.clone()));
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![]),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            worker.clone(),
+        );
+        let ask = mind.task_ask("d-1-a1".into(), &line("l-20", "Send the mail."), None);
+        let stop = mind.task_ask("d-2-a1".into(), &line("l-21", "Don't send it."), None);
+        let begin = {
+            let sender = worker.clone();
+            std::thread::spawn(move || sender.start(&ask, None, "Send the mail"))
+        };
+        let sent = requests
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .unwrap()
+            .parse::<TasksRequest>()
+            .unwrap();
+        let mut writer = bus
+            .publisher_declared(TasksProgress::TOPIC, &TasksProgress::declaration(), "tasks")
+            .unwrap();
+        writer.alive().unwrap();
+        let mut work: TasksProgress = serde_json::from_value(json!({
+        "store_id":"a".repeat(32), "since_us":1,
+        "tasks":[{"id":3,"ask":"d-0-a1","line_us":1,"status":"started"}]}))
+        .unwrap();
+        kept.works_from(work.clone(), Some(writer.boot().to_owned()));
+        let pending = worker.stop_published(&stop, &sent.id).unwrap_err();
+        assert_eq!(pending.why, "stop_requested");
+        assert!(act.recv(Duration::ZERO).unwrap().is_none());
+        work.tasks.push(
+            serde_json::from_value(json!({"id":7,"ask":sent.id,"line_us":7,"status":"started"}))
+                .unwrap(),
+        );
+        work.check().unwrap();
+        let following = std::thread::spawn(move || {
+            if after_wait {
+                assert_eq!(begin.join().unwrap(), Ok(Start::Asked));
+                kept.works_from(work, Some(writer.boot().to_owned()));
+                worker.refused_since(0);
+            } else {
+                kept.works_from(work, Some(writer.boot().to_owned()));
+                assert!(matches!(begin.join().unwrap(), Ok(Start::Begun(_))));
+            }
+            worker.refused_since(0);
+        });
+        let call = act
+            .recv(Duration::from_secs(7))
+            .unwrap()
+            .expect("the worker got the stop");
+        assert_eq!(call.body["action"]["args"][pai_msgs::ActRequest::STOP], 7);
+        act.reply(
+            call,
+            Ok(json!({"turn":"given","result":{"stop":"stopped"}})),
+        )
+        .unwrap();
+        following.join().unwrap();
+        assert!(act.recv(Duration::ZERO).unwrap().is_none());
+    }
+}
+
+#[tokio::test]
+async fn handover_a_stop_before_publication_keeps_the_mail_off_the_bus() {
+    for named in [true, false] {
+        use pai_msgs::TasksRequest;
+        let root = bus_root();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let mut reader = bus
+            .subscribe_typed(
+                TasksRequest::TOPIC,
+                TasksRequest::READER,
+                TasksRequest::TYPE,
+            )
+            .unwrap();
+        let act = Arc::new(tasks::ActTasks::new(
+            bus,
+            Arc::new(crate::outcomes::Kept::default()),
+        ));
+        let talk = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            talk,
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            act.clone(),
+        );
+        let (sent, mut questions) = mpsc::unbounded_channel();
+        mind.thinks_first_with(Arc::new(PausedJob(sent)));
+        hear(&mind, said_by("l-20", "Send the mail.", Some(1))).await;
+        let id = mind.preparing().pop().unwrap().id;
+        let (ready, waiting) = tokio::sync::oneshot::channel();
+        let stop = {
+            let mind = mind.clone();
+            tokio::task::spawn_blocking(move || {
+                let mut result = None;
+                act.hold_publisher(|| {
+                    ready.send(()).unwrap();
+                    let until = std::time::Instant::now() + Duration::from_secs(5);
+                    while !act.publishing() {
+                        assert!(std::time::Instant::now() < until);
+                        std::thread::yield_now();
+                    }
+                    let line = said_by("l-21", "Don't send that mail.", Some(1));
+                    let ask = mind.task_ask("stop-mail".into(), &line, None);
+                    let call = crate::model::Call {
+                        id: "stop".into(),
+                        name: STOP_TASK.into(),
+                        args: if named {
+                            json!({"queued":id})
+                        } else {
+                            json!({})
+                        },
+                    };
+                    result = mind.stop_preparing(&line, &ask, &call, None, act.as_ref());
+                });
+                result.unwrap()
+            })
+        };
+        waiting.await.unwrap();
+        for _ in 0..3 {
+            let stream = questions.recv().await.unwrap();
+            stream
+                .send(crate::model::Piece::Text("yes".into()))
+                .await
+                .unwrap();
+            stream.send(crate::model::Piece::Done).await.unwrap();
+        }
+        let result = stop.await.unwrap();
+        sent_after_selection(&mind).await;
+        let sent = reader.recv(Duration::from_millis(100)).unwrap().is_some();
+        assert!(!sent, "mail went out after {result}");
+        assert_eq!(result["stop"], "not_started");
+    }
+}
+
 #[tokio::test]
 async fn handover_stopping_one_queued_job_leaves_the_other_choosing() {
     let held = Handed::answering(Ok(()));

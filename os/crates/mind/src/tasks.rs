@@ -929,7 +929,7 @@ impl crate::Mind {
             return Some(json!({"ok":false,"why":"missing_request"}));
         }
         let Some(cancel) = jobs.preparing[at].cancel.take() else {
-            return Some(json!({"ok":false,"why":"already_handing_over"}));
+            return Some(json!({"ok":false,"why":"already_handing_over","queued":request.id}));
         };
         jobs.preparing.remove(at);
         let _ = cancel.send(());
@@ -1054,21 +1054,6 @@ impl crate::Mind {
             let sender = mind.clone();
             let result = crate::blocking(move || {
                 sender.senses.take_in();
-                // A stop can also win after the last answer, before this
-                // blocking worker runs. Never start a withdrawn reservation.
-                {
-                    let Ok(mut jobs) = sender.jobs.lock() else {
-                        return Err("busy".into());
-                    };
-                    let Some(job) = jobs
-                        .preparing
-                        .iter_mut()
-                        .find(|job| job.request.id == launch.id)
-                    else {
-                        return Ok(None);
-                    };
-                    job.cancel = None;
-                }
                 if sender.senses.forgot_us() != context.forgot {
                     // One thing forgotten: the person was promised an attempt,
                     // so report that it never began, without the old words.
@@ -1086,7 +1071,25 @@ impl crate::Mind {
                     }
                     return Ok(None);
                 }
-                tasks.start(&launch, skill.as_deref(), &words).map(Some)
+                // Claim the request at publication. A withdrawal while the
+                // transport is getting ready still keeps it off the bus.
+                let publish = || {
+                    let Ok(mut jobs) = sender.jobs.lock() else {
+                        return false;
+                    };
+                    let Some(job) = jobs
+                        .preparing
+                        .iter_mut()
+                        .find(|job| job.request.id == launch.id)
+                    else {
+                        return false;
+                    };
+                    job.cancel = None;
+                    true
+                };
+                tasks
+                    .start_if(&launch, skill.as_deref(), &words, &publish)
+                    .map(Some)
             })
             .await;
             if let Ok(mut jobs) = mind.jobs.lock()
@@ -1140,6 +1143,26 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: a
     /// `skill`, or with none any other.
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String>;
+    /// A queued job can be withdrawn right up to the sender's handoff.
+    fn start_if(
+        &self,
+        ask: &TaskAsk,
+        skill: Option<&str>,
+        task: &str,
+        publish: &dyn Fn() -> bool,
+    ) -> Result<Start, String> {
+        if !publish() {
+            return Err("withdrawn".into());
+        }
+        self.start(ask, skill, task)
+    }
+    /// A queued request has crossed to the worker. Only its own number will do.
+    fn stop_published(&self, _ask: &TaskAsk, _id: &str) -> Result<(u64, Value), NotStopped> {
+        Err(NotStopped {
+            why: "no_such_work".into(),
+            going: None,
+        })
+    }
     /// The last report from the reader that answers starts.
     fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
         None
@@ -1240,6 +1263,11 @@ struct Pending {
     request: TasksRequest,
     /// The caller owns a refusal until it hands the ask to the later reader.
     in_call: bool,
+    /// The sender may still be acquiring its publisher. Until then the job
+    /// is visible in the local queue alone, where it can be withdrawn.
+    sent: bool,
+    /// A stop while the request still has no worker number.
+    stop: Option<TaskAsk>,
 }
 
 impl ActTasks {
@@ -1252,8 +1280,29 @@ impl ActTasks {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn hold_publisher(&self, while_held: impl FnOnce()) {
+        let _publisher = self.starts.lock().unwrap();
+        while_held();
+    }
+
+    #[cfg(test)]
+    pub(super) fn publishing(&self) -> bool {
+        self.asked.lock().unwrap().iter().any(|one| !one.sent)
+    }
+
+    fn running(&self, id: &str) -> Option<u64> {
+        self.progress()?
+            .tasks
+            .iter()
+            .find(|one| {
+                one.ask.as_deref() == Some(id) && one.status == pai_msgs::WorkStatus::Started
+            })
+            .map(|one| one.id)
+    }
+
     /// Asks for work: whether anybody was there to take it.
-    fn send(&self, request: &TasksRequest) -> std::io::Result<bool> {
+    fn send(&self, request: &TasksRequest, publish: &dyn Fn() -> bool) -> std::io::Result<bool> {
         request.check().map_err(std::io::Error::other)?;
         let mut held = self
             .starts
@@ -1276,6 +1325,9 @@ impl ActTasks {
         // As in pai-thought, only a delivery to the worker counts. A recorder can
         // receive every request even while pai-tasks is down.
         let before = publisher.subscribers();
+        if !publish() {
+            return Ok(false);
+        }
         publisher.publish_json(pai_bus::monotonic_us(), request)?;
         Ok(publisher.subscribers().iter().any(|now| {
             let was = before.iter().find(|was| was.socket == now.socket);
@@ -1377,40 +1429,81 @@ impl Tasks for ActTasks {
     }
 
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+        self.start_if(ask, skill, task, &|| true)
+    }
+
+    fn start_if(
+        &self,
+        ask: &TaskAsk,
+        skill: Option<&str>,
+        task: &str,
+        publish: &dyn Fn() -> bool,
+    ) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
         let mut request = ask.request(skill, task);
         loop {
             request.at_us = crate::clock::now_us().max(1);
-            // A second line can arrive while the first waits. Publish and
-            // register under the same lock, then let the next line read it.
-            let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
-            match self.send(&request) {
-                Ok(true) => pending.push(Pending {
+            // Register before sending, without blocking a stop that needs
+            // to check whether this is the only job.
+            self.asked
+                .lock()
+                .map_err(|_| "busy".to_owned())?
+                .push(Pending {
                     request: request.clone(),
                     in_call: true,
-                }),
-                Ok(false) => return Err("not_there".to_owned()),
-                Err(error) => {
-                    eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
-                    return Err("bad_request".to_owned());
+                    sent: false,
+                    stop: None,
+                });
+            let delivery = self.send(&request, publish);
+            {
+                let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
+                if let Some(one) = pending.iter_mut().find(|one| one.request.id == ask.id) {
+                    if matches!(delivery, Ok(true)) {
+                        one.sent = true;
+                    } else {
+                        pending.retain(|one| one.request.id != ask.id);
+                        return Err(match delivery {
+                            Err(error) => {
+                                eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
+                                "bad_request".into()
+                            }
+                            _ => "not_there".into(),
+                        });
+                    }
                 }
             }
-            drop(pending);
             let reply = self
                 .outcomes
                 .reply_to(&ask.id, request.at_us, until, &self.bus);
             let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
+            let mut stop = None;
             pending.retain_mut(|one| {
                 if one.request.id != ask.id {
                     return true;
                 }
                 one.in_call = false;
+                if let Some(who) = one.stop.take() {
+                    if let Some(number) = self.running(&ask.id) {
+                        stop = Some((who, Some(number)));
+                    } else if matches!(reply, Some(Began::MissingAfterRestart)) {
+                        stop = Some((who, None));
+                    } else {
+                        one.stop = Some(who);
+                    }
+                }
                 matches!(
                     reply,
                     None | Some(Began::Blocked(_) | Began::AwaitingFailure)
                 )
             });
             drop(pending);
+            match stop {
+                Some((who, Some(number))) => {
+                    let _ = self.stop(&who, Some(number));
+                }
+                Some((_, None)) => return Err("withdrawn".into()),
+                None => {}
+            }
             match reply {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
@@ -1449,7 +1542,7 @@ impl Tasks for ActTasks {
         };
         asked
             .iter()
-            .filter(|one| !self.outcomes.has(&one.request.id))
+            .filter(|one| one.sent && !self.outcomes.has(&one.request.id))
             .map(|one| one.request.clone())
             .collect()
     }
@@ -1459,6 +1552,7 @@ impl Tasks for ActTasks {
         let Ok(mut asked) = self.asked.lock() else {
             return refused;
         };
+        let mut stops = Vec::new();
         asked.retain_mut(|pending| {
             let request = &mut pending.request;
             if request.at_us <= forgot_us {
@@ -1466,6 +1560,12 @@ impl Tasks for ActTasks {
             }
             if pending.in_call {
                 return true;
+            }
+            if pending.stop.is_some()
+                && let Some(number) = self.running(&request.id)
+                && let Some(who) = pending.stop.take()
+            {
+                stops.push((who, number));
             }
             match self
                 .outcomes
@@ -1476,6 +1576,7 @@ impl Tasks for ActTasks {
                     refused.push((request.clone(), why));
                     return false;
                 }
+                Some(Began::MissingAfterRestart) if pending.stop.is_some() => return false,
                 Some(Began::MissingAfterRestart) => {
                     let at_us = crate::clock::now_us().max(1);
                     let again = TasksRequest {
@@ -1483,7 +1584,7 @@ impl Tasks for ActTasks {
                         ..request.clone()
                     };
                     // If nobody takes it, try the same request at the next look.
-                    if self.send(&again).unwrap_or_default() {
+                    if self.send(&again, &|| true).unwrap_or_default() {
                         *request = again;
                     }
                 }
@@ -1491,6 +1592,10 @@ impl Tasks for ActTasks {
             }
             true
         });
+        drop(asked);
+        for (who, number) in stops {
+            let _ = self.stop(&who, Some(number));
+        }
         refused
     }
 
@@ -1515,6 +1620,24 @@ impl Tasks for ActTasks {
             "given" => Ok(()),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
+    }
+
+    fn stop_published(&self, ask: &TaskAsk, id: &str) -> Result<(u64, Value), NotStopped> {
+        let not = |why: &str| NotStopped {
+            why: why.into(),
+            going: None,
+        };
+        let mut pending = self.asked.lock().map_err(|_| not("busy"))?;
+        if let Some(number) = self.running(id) {
+            drop(pending);
+            return self.stop(ask, Some(number)).map(|result| (number, result));
+        }
+        let one = pending
+            .iter_mut()
+            .find(|one| one.request.id == id)
+            .ok_or_else(|| not("no_such_work"))?;
+        one.stop.get_or_insert_with(|| ask.clone());
+        Err(not("stop_requested"))
     }
 
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
