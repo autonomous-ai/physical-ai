@@ -21,6 +21,9 @@ A reason is found by its words, so every answer is printed for a reader, who has
 "got brighter", and who asked after a flash or a light didn't get it; and "work you do for somebody waits" was told as work that was
 done. The bar, before the run: each of the two right in 12 of 15 by a reader, and `what_for.py`'s thirty everyday lines tell no
 sign unasked more often than before.
+Its result (27 Dec, asked twice, by a reader): called 18 of 30 against 12 with "your ring lit up for a moment", which isn't true of
+the brightest light, so that line stays as it was; the arc 11 of 15 against 3 as it stands here, and 8 of 15 as "you are waiting".
+The program knew fewer: "I was asking you something" is right too.
 """
 
 import argparse
@@ -44,7 +47,7 @@ REASONS = {
     "slide": r"slide|privacy|\bshut\b|cover|(?:couldn't|could not|can't) (?:hear|see)|mic|camera", "offline": r"internet|online|offline|connect|wi-?fi",
     "asleep": r"asleep|sleeping|nap|dozing|snooz", "will_sleep": r"button|put(?:ting)? me to sleep", "updating": r"updat",
     "called": r"\bcall|my name|said (?:my name|hey)|heard you", "thinks": r"\bthinking\b|\bthought\b|figuring|working (?:it|something) out|mulling",
-    "waits_for_them": r"answer|waiting (?:for|on) (?:you|some)|need you",
+    "waits_for_them": r"answer|waiting (?:for|on) (?:you|some)|need you|hear back|ask(?:ed|ing)? (?:you|if you)",
 }
 ASKS = {
     "slide": ["What was that red light?", "Why was your ring red?", "What was that light just now?", "Hey, what did the red mean?",
@@ -70,6 +73,7 @@ BLUE = ["Make it blue.", "Blue, please.", "Turn your light blue.", "Can your lig
 # The first round's two lines, and the arc's as it would be told now.
 FIRST = {"called": "your ring got brighter, as somebody called you",
          "waits_for_them": "an arc of light went round your ring, as work you do for somebody waits for their answer"}
+CALL = "your ring lit up for a moment, as somebody called you"
 ARC = "a light went round your ring once, as you needed somebody's answer before you could go on with their work"
 
 
@@ -77,11 +81,11 @@ def deed(cause):
     return said(LATELY, rf"ActRequest::{cause} => (?:\{{\s*)?")
 
 
-def told(sign, new):
+def told(sign, new, second=False):
     """What the system message says of the light and lately, today or with the sign's own words."""
     light = LIGHT.format("warm" if sign != "colour" else "green")
     rows, before = [], ""
-    acts = {"called": ("2 s ago", deed("CALLED")), "thinks": ("20 s ago", deed("THINKS"))}
+    acts = {"called": ("2 s ago", CALL if second else deed("CALLED")), "thinks": ("20 s ago", deed("THINKS"))}
     if sign in acts:
         rows.append(acts[sign])
     elif sign == "waits_for_them":
@@ -154,9 +158,9 @@ def main():
 
     def play(row, new):
         body = asked(row["words"], True)
-        text = told(row["sign"], new or args.second)
+        text = told(row["sign"], new or args.second, args.second)
         if args.second and not new:
-            now = {"called": deed("CALLED"), "waits_for_them": ARC}[row["sign"]]
+            now = {"called": CALL, "waits_for_them": ARC}[row["sign"]]
             assert text.count(now) == 1 and now != FIRST[row["sign"]]
             text = text.replace(now, FIRST[row["sign"]])
         body["messages"][0]["content"] += "\n" + text
