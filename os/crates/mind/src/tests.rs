@@ -9642,6 +9642,59 @@ fn a_light_cut_after_it_started_has_one_end_in_both_accounts() {
     assert!(list.contains("cut short (user_interrupted)"), "{list}");
 }
 
+/// A follow-up gets both tools and the measured changes in order. The ring
+/// lighting up at the call is no change the person asked for.
+#[tokio::test]
+async fn softer_and_put_it_back_see_what_last_changed_for_them() {
+    let settings = acts::settings();
+    let text = settings
+        .iter()
+        .find(|tool| tool["name"] == "set_setting")
+        .unwrap()["description"]
+        .as_str()
+        .unwrap();
+    assert!(text.contains("quieter speech or dimmer light"));
+    assert!(text.contains("restore the value just before"));
+    let volume = json!({"who":"voice","what":"set_setting.volume","asked_by":"l-1",
+        "outcome":"did","effect":"changed","changes":[{"thing":"your volume","was":35,"now":60}]});
+    let light = json!({"who":"light","what":"light.4","asked_by":"l-2",
+        "outcome":"did","effect":"changed","changes":[{"thing":"your light","was":"warm at level 2 of 5","now":"warm at level 4 of 5"}]});
+    for volume_last in [true, false] {
+        let (first, last) = if volume_last {
+            (&light, &volume)
+        } else {
+            (&volume, &light)
+        };
+        let now = clock::now_us();
+        let mut world = standing();
+        world["happened"] = json!({"n":3,"entries":[
+            {"n":1,"kind":"outcome","at_us":now-4_000_000,"since_us":now-4_000_000,"went":first},
+            {"n":2,"kind":"outcome","at_us":now-2_000_000,"since_us":now-2_000_000,"went":last},
+            {"n":3,"kind":"outcome","at_us":now,"since_us":now,
+             "went":{"who":"light","what":"light.warm","cause":pai_msgs::ActRequest::CALLED,"outcome":"did"}}
+        ]});
+        for words in ["A little softer.", "Put it back."] {
+            let stage = Stage {
+                settings: settings.clone(),
+                ..Stage::default()
+            };
+            let (mind, model, _, _) = acting_in(world.clone(), vec![Turn::says(&["Okay."])], stage);
+            hear(&mind, line("l-3", words)).await;
+            let ask = &model.asked()[0];
+            for tool in ["set_setting", "light"] {
+                assert!(ask.tools.iter().any(|name| name == tool));
+            }
+            let told = &ask.system;
+            let speaker = told.find("your volume: 35 -> 60").expect("volume change");
+            let ring = told
+                .find("your light: warm at level 2 of 5 -> warm at level 4 of 5")
+                .expect("light change");
+            assert_eq!(speaker > ring, volume_last);
+            assert!(told[speaker.max(ring)..].contains("as somebody called you"));
+        }
+    }
+}
+
 #[test]
 fn the_last_exchange_keeps_only_the_public_measurements_for_an_unnamed_speaker() {
     let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
