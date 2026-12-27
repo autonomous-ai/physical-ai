@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -375,6 +376,20 @@ struct Nearer {
     chat: Option<(String, ChatModel)>,
 }
 
+/// Whether a service refuses to be asked at all ([`ChatModel::is_out`]).
+#[derive(Default)]
+struct Out {
+    now: AtomicBool,
+    /// Somebody is finding out whether it still does.
+    asked: AtomicBool,
+}
+
+/// Whether `status` is the service's word on being asked, by this lamp or now, and not on what was asked: the next question
+/// would have the same answer.
+fn is_shut(status: u16) -> bool {
+    matches!(status, 402 | 429) || near::fails(status)
+}
+
 /// An answer's head, or why there is none.
 type Head = Result<reqwest::Response, &'static str>;
 
@@ -394,6 +409,10 @@ pub struct ChatModel {
     nearer: Arc<Mutex<Nearer>>,
     /// Another model behind this one ([`Self::then`]).
     next: Option<Arc<ChatModel>>,
+    /// Another model is asked where this one gives no answer, by [`Self::then`] or by whoever has it [`Self::alone`].
+    not_the_last: bool,
+    /// Every clone's own, at any temperature.
+    out: Arc<Out>,
     /// What is different with it ([`Self::in_the_manner`]).
     manner: Arc<Manner>,
 }
@@ -470,6 +489,8 @@ impl ChatModel {
             head_within: FIRST_WITHIN,
             nearer: Arc::default(),
             next: None,
+            not_the_last: false,
+            out: Arc::default(),
             manner: Arc::default(),
         })
     }
@@ -525,6 +546,7 @@ impl ChatModel {
     pub fn then(mut self, next: Self) -> Self {
         let same = next.route.url == self.route.url && next.route.model == self.route.model;
         self.next = (!same).then(|| Arc::new(next));
+        self.not_the_last = !same;
         self
     }
 
@@ -535,7 +557,7 @@ impl ChatModel {
     }
 
     /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
-    /// place. With none there, `why` is told. Nothing is kept of it: the next question is asked of this one first.
+    /// place. With none there, `why` is told. The next question is asked of this one first, unless it [`Self::is_out`].
     async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
         let Some(next) = &self.next else {
             let _ = tx.send(Piece::Failed(why)).await;
@@ -557,6 +579,43 @@ impl ChatModel {
                 return;
             }
         }
+    }
+
+    /// It refused the last question it was asked, whatever was asked ([`is_shut`]), and somebody else is there to answer. So
+    /// the next one isn't kept waiting for the same word: it goes past it at once. Silence is no refusal.
+    fn is_out(&self) -> bool {
+        self.not_the_last && self.out.now.load(Ordering::SeqCst)
+    }
+
+    /// Its word on being asked, in an answer's head.
+    fn said(&self, status: u16) {
+        let out = is_shut(status);
+        if (out || (200..300).contains(&status))
+            && self.out.now.swap(out, Ordering::SeqCst) != out
+            && self.not_the_last
+        {
+            let now = if out {
+                "refuses to be asked: the next questions go past it until it takes one again"
+            } else {
+                "takes questions again"
+            };
+            eprintln!("pai-mind: {} {now} (status {status})", self.told());
+        }
+    }
+
+    /// While it is out, a question that goes past it is asked of it all the same, beside the answer, one at a time. Nobody
+    /// reads what it says but the head.
+    fn asks_whether_it_is_back(&self, body: String) {
+        if self.out.asked.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let own = self.clone();
+        tokio::spawn(async move {
+            if let Some((_, Ok(head), _)) = own.answers(&body, || false).await {
+                own.said(head.status().as_u16());
+            }
+            own.out.asked.store(false, Ordering::SeqCst);
+        });
     }
 
     /// A refusal's reason is the status and the service's reason ([`refusal`]), for a program
@@ -1073,6 +1132,9 @@ impl Calls {
 
 impl Model for ChatModel {
     fn name(&self) -> String {
+        if let (true, Some(next)) = (self.is_out(), &self.next) {
+            return next.name();
+        }
         self.route.model.clone()
     }
 
@@ -1092,11 +1154,18 @@ impl Model for ChatModel {
         let own = self.clone();
         tokio::spawn(async move {
             let body = own.body(&ask).to_string();
+            if own.is_out() {
+                own.asks_whether_it_is_back(body);
+                return own.gives_way(ask, "refused before".into(), taken, tx).await;
+            }
             let sizes = sized(&ask);
             let asked_at = std::time::Instant::now();
             let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
                 return;
             };
+            if let Ok(response) = &head {
+                own.said(response.status().as_u16());
+            }
             let response = match head {
                 Ok(response) if response.status().is_success() => {
                     model.used();

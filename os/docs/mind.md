@@ -475,7 +475,12 @@ asked at its own address (`near::is_the_talks`). The check at the start goes whe
 [door](../deploy/robots/lamp/models), stands behind the lamp's own. A question the lamp's own gives no answer to is asked of
 the next at once, the same messages and functions, with the next one's own name and fields: refused with any status, no
 connection, no head in 8 s (`FIRST_WITHIN`), or broken off before a word of it was handed on. An answer already begun is
-never asked again. Nothing is counted or kept: the next question goes to the lamp's own first. One refusal stays as it is,
+never asked again. After silence the next question goes to the lamp's own first. **A refusal is kept**: one that says that the
+lamp may not ask at all or not now (402, 429, 401, 403, 404, 5xx), and not what was wrong with this question. The questions after
+it go past that model at once, the talk's and the judge's, and beside them it is asked the same, one at a time, until it takes
+one; then the next question is its own again. On the lamp it had been asked 352 times in twelve minutes of an outage, about
+0.3 s each and three to four of them an answer (27 Dec 2026). There is no clock in it and no count. With no other model there it
+is asked each time. One refusal stays as it is,
 the usage limit (`usage_limit`), which the person is told. The judge asked on the talk's model (`--judge talk`) is asked
 alone: when that gives no answer the judge's own model is asked at once, in the words counted for that one
 ([call.md](call.md)). What is different with a model stands in its line of the door (`door::Manner`), and no
