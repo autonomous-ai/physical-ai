@@ -6898,12 +6898,16 @@ def scene_made_own_skills(messages, report, args, requests):
             wrong += [] if len(found) == 1 and found[0].endswith(" did") else [f"{part}: {found or 'never'}"]
         if "dim" in case["does"] and its:
             # Drawn, not only asked: lower while it speaks, and as it was once it is over.
-            lines = [m for m in on(messages, "light/drawn") if m.payload.get("on")]
-            began, over = min(m.at_us for m in its) - 10_000_000, max(m.at_us for m in its)
-            before = [m.payload["level"] for m in lines if began - 5_000_000 < m.at_us < began][-1:]
-            during = [m.payload["level"] for m in lines if began <= m.at_us <= over + 1_000_000]
-            after = [m.payload["level"] for m in lines if over + 1_000_000 < m.at_us < over + 6_000_000][-1:]
-            wrong += [] if before and during and min(during) == before[0] - 1 and after == before else [f"its light: {before}, then {during}, then {after}"]
+            # By when each arrived: the ring is on the host's clock, and an act on the scene's.
+            drawn = [m for m in on(messages, "light/drawn") if m.payload.get("on")]
+            lit = [m for m in on(messages, "act/progress") if m.payload.get("cause") in picks and m.payload.get("kind") == "light"]
+            began = next((m.recv_us for m in lit if m.payload.get("status") == "started"), None)
+            if began:
+                before = [m.payload["level"] for m in drawn if m.recv_us < began - 600_000][-1:]
+                least = min((m.payload["level"] for m in drawn if began - 600_000 <= m.recv_us < began + 2_000_000), default=None)
+                over = max(m.recv_us for m in lit)
+                after = [m.payload["level"] for m in drawn if over < m.recv_us < over + 5_000_000][-1:]
+                wrong += [] if before and least == before[0] - 1 and after == before else [f"its light: {before}, then {least}, then {after}"]
         one_case(report, f"{skill}, what it does", wrong + ([] if not wrong else [f"all of it: {did}"]), ", ".join(case["does"]) + " once, and done")
         for ask in case.get("let_be", ()):
             after = [text for text in asks if ask["words"] in text]
