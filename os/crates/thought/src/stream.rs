@@ -4962,6 +4962,7 @@ pub fn picture(world: &Value) -> String {
     // is dark before its eyes are told in words ([`Now`]): a monotonic time means nothing to the model.
     if let Some(Value::Object(air)) = picture.get_mut("air") {
         air.remove("since_us");
+        air.remove("stuffy_since_us");
     }
     if let Some(Value::Object(here)) = picture.get_mut("here") {
         here.retain(|field, _| field == "someone");

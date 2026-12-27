@@ -1484,7 +1484,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 34] = [
+const NOT_TOLD: [&str; 35] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1500,6 +1500,7 @@ const NOT_TOLD: [&str; 34] = [
     "/self/tasks",
     // Told in words ([`now::air`]).
     "/air/since_us",
+    "/air/stuffy_since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
     "/self/first_start",

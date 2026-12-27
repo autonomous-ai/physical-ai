@@ -29743,16 +29743,37 @@ fn air_in_the_talk_separates_the_warm_base_from_the_room() {
 fn since_when_it_is_stuffy_reaches_the_talk() {
     let minute = 60_000_000_u64;
     let told = |air: Value| now_note(&json!({"at_ms": 90 * 60_000, "air": air}));
-    let turned = told(json!({"feel": "stuffy", "co2_ppm": 1400, "since_us": 50 * minute}));
+    let turned = told(
+        json!({"feel": "stuffy", "co2_ppm": 1400, "since_us": 50 * minute,
+        "stuffy_since_us": 50 * minute}),
+    );
     assert!(
         turned.contains("Stuffiness from CO₂: stuffy for 40 min."),
         "{turned}"
     );
     let already = told(json!({"feel": "stuffy", "co2_ppm": 1400}));
     assert!(
-        already.contains("stuffy. It was so already when you began to read the air"),
+        already.contains("stuffy. It was stuffy already when you began to read the air"),
         "{already}"
     );
+    // Worse for two minutes, and stuffy long before: "for 2 min" alone would be wrong (Quiet 2).
+    let worse = |stuffy: Option<u64>| {
+        told(json!({"feel": "very_stuffy", "since_us": 88 * minute, "stuffy_since_us": stuffy}))
+    };
+    let heard = worse(Some(48 * minute));
+    assert!(
+        heard.contains("very stuffy for 2 min, and stuffy for 42 min."),
+        "{heard}"
+    );
+    let unheard = worse(None);
+    assert!(
+        unheard.contains("very stuffy for 2 min. It was stuffy already"),
+        "{unheard}"
+    );
+    // Better, and still stuffy.
+    let better =
+        told(json!({"feel": "stuffy", "since_us": 88 * minute, "stuffy_since_us": 48 * minute}));
+    assert!(better.contains("stuffy for 42 min."), "{better}");
     // It turned back: since then, and nothing of before.
     let aired = told(json!({"feel": "fresh", "co2_ppm": 600, "since_us": 88 * minute}));
     assert!(aired.contains("not stuffy for 2 min."), "{aired}");

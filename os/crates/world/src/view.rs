@@ -16,10 +16,11 @@ use crate::speaker::{Mouth, SaidBy};
 use crate::under_way::UnderWay;
 use crate::{World, same};
 use pai_msgs::{
-    AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces, HappenedFace,
-    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
-    LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState, SuddenSound,
-    TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
+    HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
+    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState,
+    SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals,
+    WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -247,8 +248,12 @@ pub(crate) struct Grown {
     air: Option<(u64, AirState)>,
     /// Only an explicit report from the air sensor can say it is absent.
     air_not_fitted_at: Option<u64>,
+    /// The newest reading that knew how it feels, and when.
+    air_felt: Option<(u64, AirFeel)>,
     /// Since when it has felt so, once it was heard to turn.
     air_since: Option<u64>,
+    /// Since when it has been stuffy at all, once that was heard to begin.
+    stuffy_since: Option<u64>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
@@ -1250,12 +1255,26 @@ impl World {
 
     /// `air/state`.
     pub fn air(&mut self, air: &AirState, at_us: u64) {
-        let was = (self.grown.air).filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= AIR_US);
-        self.grown.air_since = match was {
-            Some((_, was)) if was.feel == air.feel => self.grown.air_since,
-            Some(_) => Some(at_us),
-            None => None,
-        };
+        // A reading that doesn't know is no way the air feels, so it can't turn from that: right after a start in stuffy
+        // air it was "stuffy since just now" (Quiet 2, 27 Dec).
+        if air.feel != AirFeel::Unknown {
+            let stuffy = |feel: AirFeel| matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
+            let was = (self.grown.air_felt)
+                .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= AIR_US)
+                .map(|(_, was)| was);
+            self.grown.air_since = match was {
+                Some(was) if was == air.feel => self.grown.air_since,
+                Some(_) => Some(at_us),
+                None => None,
+            };
+            self.grown.stuffy_since = match was {
+                _ if !stuffy(air.feel) => None,
+                Some(was) if stuffy(was) => self.grown.stuffy_since,
+                Some(_) => Some(at_us),
+                None => None,
+            };
+            self.grown.air_felt = Some((at_us, air.feel));
+        }
         self.grown.air = Some((at_us, *air));
     }
 
@@ -2010,7 +2029,8 @@ impl World {
                 pm2_5_times_dust_mark: air.pm2_5_times_dust_mark,
                 inside_warm_lamp_base_celsius: air.temperature,
                 inside_warm_lamp_base_humidity_percent: air.humidity,
-                since_us: grown.air_since,
+                since_us: grown.air_since.filter(|_| air.feel != AirFeel::Unknown),
+                stuffy_since_us: grown.stuffy_since.filter(|_| air.feel != AirFeel::Unknown),
             });
         let turn = grown
             .turn
