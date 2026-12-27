@@ -529,7 +529,7 @@ pub fn stopped(stop: &Stop) -> Diagnostic {
         } => (
             Level::Error,
             format!(
-                "stopped with its torque off: {} was overloaded (load {load}); {detail}",
+                "stopped after an overload on {} (load {load}). {detail}",
                 joint_word(*joint)
             ),
         ),
@@ -1779,6 +1779,14 @@ mod tests {
                     why: "head pitch is at 2095".into(),
                 },
                 "would not start: head pitch is at 2095",
+            ),
+            (
+                Stop::Overload {
+                    joint: 3,
+                    load: 840,
+                    detail: "The shoulder may still be powered.".into(),
+                },
+                "stopped after an overload on elbow (load 840). The shoulder may still be powered.",
             ),
             (
                 Stop::Load { joint: 9, load: 1 },

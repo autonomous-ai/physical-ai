@@ -4426,8 +4426,9 @@ elbow keep holding the lamp up. The body still monitors them for overload.
   bus go on showing positions, status and warmth, and tells systemd it is
   alive. Moods, gestures and what the eyes see are taken and dropped. No
   goal is written: a goal written to one of these servos turns its torque
-  back on (lamp-52e6). Asked to stop (SIGINT, SIGTERM), it ends there with
-  torque left off; so does a wire that fails for half a second.
+  back on (lamp-52e6). Asked to stop (SIGINT, SIGTERM), it ends there.
+  The same applies when the wire fails for half a second. The shoulder
+  may still be powered if the elbow was never seen down.
 - **Taking the lamp up again.** Every joint is taken hold of exactly as
   `--torque on` does at start: its goal written as where it is, then
   torque on, each acknowledged; one that then moves more than 12 counts
@@ -4473,8 +4474,8 @@ elbow keep holding the lamp up. The body still monitors them for overload.
   that is on the way between folded and stood up; if not, the lamp runs
   folded and says why (`standing_refused`), as at start.
 - **A second time within ten minutes** of the first, it lets go as before
-  and the run ends there, torque off (`overload` in the report): a joint
-  that keeps fighting should be looked at, not tried again.
+  and the run ends there (`overload` in the report). The shoulder may
+  still be powered. See the [draft trial checklist](arm-trial.md).
 
 **Not shown:** that any of it is right on a lamp. No hand has tried it;
 whether a slumping lamp falls somewhere it should not (on V1 an arm let

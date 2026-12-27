@@ -351,7 +351,7 @@ const FOLD_PAUSE: f32 = 0.3;
 
 /// While a hand has left the head and base limp, the arm still holds the lamp up.
 /// A held arm joint at the trip load for 1.5 s releases all five for `OVERLOAD_REST`.
-/// A second trip within `OVERLOAD_AGAIN` ends the run with torque left off.
+/// A second trip within `OVERLOAD_AGAIN` ends the run without taking hold again.
 ///
 /// A joint held to a force limit (`--force-limit`) cannot read much more
 /// than that limit, so 800 would never trip on it: V1 says so of itself
@@ -12369,7 +12369,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 break Stop::Overload {
                     joint: joint.id(),
                     load,
-                    detail: "second overload within ten minutes. No automatic recovery. The shoulder may still be powered.".into(),
+                    detail: "Second overload within ten minutes. No automatic recovery. The shoulder may still be powered.".into(),
                 };
             }
             // Taken up again: every joint let go held where it is, as

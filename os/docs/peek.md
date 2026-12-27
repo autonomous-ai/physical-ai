@@ -749,8 +749,8 @@ to pai-control alone (`crates/eyes/src/tap.rs`).
   `?` for its running build. Its release still shows.
 - **The turn's owner.** It lives inside the voice, not on the bus.
 - **Torque on or off.** The body doesn't say it on the bus. Its state says
-  `stopping` as it stops, and its sentence then says why, "stopped with
-  its torque off" for an overload. `effort` is how hard each joint works.
+  `stopping` as it stops. An overload message names the joint and load.
+  The shoulder may still be powered. `effort` is how hard each joint works.
 - **Seated.** The body says `standing`, from 0 folded to 1 standing; the
   seated measure (#2163) isn't on the bus.
 - **A Live turn's steps.** Gemini Live sends no `answer_stages`, so a Live
