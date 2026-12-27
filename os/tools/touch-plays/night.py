@@ -32,6 +32,7 @@ def play(lamp, part):
             lamp.sim("push", lamp.folder)
             time.sleep(1.5)
             lamp.case("a hand that turns it", 9, at=at, off=lamp.pads())
+            time.sleep(4)  # the body lies limp for some seconds after a push, and feels no second one
         for _ in range(2):
             at, off = lamp.tap()
             time.sleep(1.5)
