@@ -2,7 +2,7 @@
 
 `python -m pai.sim_worker --brain-demo` plays one story of `LENGTH` seconds, again and again. Its shapes are the contract's
 (os/docs/brain-v3-contract.md): `world/state` with `self`, `here` and `turn` (0.35), `skills/impulses`, `policy/decisions`,
-`mind/decision`, `robot/outcome`. No words and no names are on any of them. Times are microseconds on one monotonic
+`mind/decision`, `act/progress` (an act's end). No words and no names are on any of them. Times are microseconds on one monotonic
 clock (`_us`); an id is an opaque string that the cause carries to its outcome.
 
 The story is data and two pure functions (`events`, `world`), so a test can check every shape without a bridge. `Feed` plays it
@@ -24,7 +24,7 @@ TOPICS = {
     "skills/impulses": "latest",
     "policy/decisions": "event",
     "mind/decision": "event",
-    "robot/outcome": "event",
+    "act/progress": "event",
 }
 
 # Whether someone is here, from this second on (`world/state.here`): a fact, and never whether it is a good moment.
@@ -71,6 +71,15 @@ def _decision(impulse: str, verdict: str, why: str, to: str | None, opening: str
     return message
 
 
+# An act's end as `act/progress` says it, in the words of `world/state.self.last` (`pai_msgs::ActProgress::end`).
+OUTCOMES = {"done": "did", "failed": "failed", "stopped": "cut"}
+
+
+def _end(ask: str, cause: str | None, kind: str, what: str, status: str, took_ms: int, **more: str) -> dict:
+    """One `act/progress` message of an act that began and is over. What isn't known is left out."""
+    return {"id": ask, "status": status, "kind": kind, "what": what, **({"cause": cause} if cause else {}), **more, "took_ms": took_ms}
+
+
 def _plan() -> list[tuple[float, str, dict]]:
     """Every event of the story: (second, topic, message), the ids without the loop's prefix. Times in the
     messages are seconds here; `events` turns them into microseconds."""
@@ -81,19 +90,14 @@ def _plan() -> list[tuple[float, str, dict]]:
                                  "acts": [{"actor": "light", "verb": "glow", "setting": "warm"},
                                           {"actor": "voice", "verb": "say", "setting": "reminder"},
                                           {"actor": "body", "verb": "nod", "setting": "small"}]}),
-        (18.3, "robot/outcome", {"ask": "ask-1", "cause": "mind-1", "who": "light", "what": "glow", "outcome": "did",
-                                 "why": None, "by": None, "took_ms": 120}),
-        (19.9, "robot/outcome", {"ask": "ask-2", "cause": "mind-1", "who": "voice", "what": "say", "outcome": "did",
-                                 "why": None, "by": None, "took_ms": 1500}),
-        (20.4, "robot/outcome", {"ask": "ask-3", "cause": "mind-1", "who": "body", "what": "nod", "outcome": "cut",
-                                 "why": "person_touch", "by": "person", "took_ms": 600}),
+        (18.3, "act/progress", _end("ask-1", "mind-1", "light", "glow", "done", 120)),
+        (19.9, "act/progress", _end("ask-2", "mind-1", "speech", "say", "done", 1500)),
+        (20.4, "act/progress", _end("ask-3", "mind-1", "move", "nod", "stopped", 600, why="person_touch", by="person")),
         (32.0, "mind/decision", {"id": "mind-2", "cause": "line", "cause_id": "line-1", "said": True, "quiet": None,
                                  "acts": [{"actor": "voice", "verb": "say", "setting": "answer"}]}),
-        (34.0, "robot/outcome", {"ask": "ask-4", "cause": "mind-2", "who": "voice", "what": "say", "outcome": "did",
-                                 "why": None, "by": None, "took_ms": 2000}),
+        (34.0, "act/progress", _end("ask-4", "mind-2", "speech", "say", "done", 2000)),
         (36.0, "policy/decisions", _decision("imp-2", "dropped", "expired", None, "to_me")),
-        (44.0, "robot/outcome", {"ask": "ask-5", "cause": None, "who": "body", "what": "stretch", "outcome": "failed",
-                                 "why": "reach_limit", "by": None, "took_ms": 900}),
+        (44.0, "act/progress", _end("ask-5", None, "move", "stretch", "failed", 900, why="reach_limit")),
     ]
 
 
@@ -113,7 +117,7 @@ def events(n: int, base_us: int) -> list[tuple[float, str, dict]]:
     found = []
     for second, topic, message in _plan():
         message = {key: named(value) for key, value in message.items()}
-        if topic == "robot/outcome":
+        if topic == "act/progress":
             message["at_us"] = at(second)
         if topic == "policy/decisions":
             message["impulse"] = named(message["impulse"])
@@ -155,9 +159,9 @@ def world(n: int, t: float, base_us: int) -> dict:
     company, rest, curiosity = _until(NEEDS, t)[1:]
     last = []
     for second, topic, message in events(n, base_us):
-        if topic == "robot/outcome" and second <= t:
-            last.append({"ask": message["ask"], "cause": message["cause"], "act": message["what"],
-                         "outcome": message["outcome"], "why": message["why"]})
+        if topic == "act/progress" and second <= t:
+            last.append({"ask": message["id"], "cause": message.get("cause"), "act": message["what"],
+                         "outcome": OUTCOMES[message["status"]], "why": message.get("why")})
     held = impulses(n, t, base_us)
     waiting = [{"kind": f"{each['kind']}:{each['skill']}", "since_us": each["since_us"]} for each in held["impulses"]] if held else []
     since, someone = _until(HERE, t)

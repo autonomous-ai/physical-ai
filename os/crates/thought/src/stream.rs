@@ -557,9 +557,9 @@ pub struct Fresh {
     /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
     /// Of each talk that was cut short, its ask and how many of its characters were heard, spaces left
-    /// out (`robot/outcome`).
+    /// out (`act/progress`).
     pub cut: Vec<(String, u32)>,
-    /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
+    /// The lamp's acts and what came of each (`act/progress`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
     /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
@@ -680,7 +680,7 @@ impl Said {
     }
 }
 
-/// One act of the lamp and what came of it, as `robot/outcome` gives it: no words.
+/// One act of the lamp and what came of it, as `act/progress` gives it: no words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
@@ -939,7 +939,7 @@ fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
     text
 }
 
-/// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
+/// The minute a time is in, for comparison only.
 fn whole_minute(at_us: u64) -> u64 {
     const MINUTE: u64 = 60_000_000;
     at_us - at_us % MINUTE
@@ -1573,8 +1573,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
-    /// When it last asked to start each skill an agent does by its page: `pai-skills` knows the others' (`did_ms`).
-    asked_skill: std::collections::HashMap<String, u64>,
+    /// Last request for each page, separate from what the agent actually did.
+    asked_skill: std::collections::HashMap<String, crate::fits::Request>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
@@ -1928,6 +1928,7 @@ impl Stream {
             _ => true,
         });
         self.asked.clear();
+        self.asked_skill.clear();
         self.taken.forget();
         self.starting.clear();
         self.saying.clear();
@@ -2006,6 +2007,7 @@ impl Stream {
         self.past.clear();
         self.spoke_us = None;
         self.asked.clear();
+        self.asked_skill.clear();
         self.taken.forget();
         self.saying.clear();
         // Its own notes may hold what was forgotten too.
@@ -2188,6 +2190,12 @@ impl Stream {
                 // A refused dispatch never began. Its reason comes on act/progress.
                 Some(work) if work.status == pai_msgs::WorkStatus::Failed && work.why.is_some() => {
                     return false;
+                }
+                Some(work) if work.status == pai_msgs::WorkStatus::Unsure => {
+                    format!("start unconfirmed, {}, your ask", start.skill)
+                }
+                Some(work) if work.status == pai_msgs::WorkStatus::Stopped => {
+                    format!("stopped, {}, your ask", start.skill)
                 }
                 Some(_) => format!("began, {}, your ask", start.skill),
                 None if works.since_us > Some(start.at_us) => {
@@ -2477,6 +2485,16 @@ impl Stream {
         self.past.retain(|past| past.came_us > until_us);
     }
 
+    /// The newest line it had been told by `at_us`, by its `hearing/line` id: the one a step means that
+    /// answers somebody in a moment with no new line.
+    fn heard_last(&self, at_us: u64) -> Option<&str> {
+        let before = |past: &&Happening| past.came_us <= at_us;
+        (self.past.iter().rev().filter(before)).find_map(|past| match &past.what {
+            What::Heard(heard) => Some(heard.line.as_str()),
+            _ => None,
+        })
+    }
+
     /// The stream must have the words. After a restart a time alone doesn't
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
@@ -2514,29 +2532,7 @@ impl Stream {
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
         }
-        let owes: Vec<Owed> = (view.owes.iter().cloned())
-            .chain(Owed::of_the_agent(view))
-            .collect();
-        for owed in &owes {
-            text.push_str(&owed.told(now_us));
-        }
-        if !owes.is_empty() {
-            text.push_str(THE_REST);
-        }
-        if let Some(wait) = &view.waits_for {
-            let long = for_how_long(now_us.saturating_sub(wait.since_us));
-            text.push_str(&format!(
-                "You are waiting for {}, for {long} now.\n",
-                wait.what
-            ));
-        }
-        text.push_str(&view.timers);
-        if view.now.eyes_shut.is_none()
-            && let Some(eyes) = self.eyes(now_us)
-        {
-            text.push_str(&eyes);
-            text.push('\n');
-        }
+        self.attention(&mut text, view, now_us, true);
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events, now_us));
@@ -2730,6 +2726,8 @@ impl Stream {
     pub fn may_pick(&mut self, skills: &[crate::fits::Skill], page: Option<&str>) {
         let page = page.unwrap_or_default().trim();
         if self.skills.0 != skills {
+            self.asked_skill
+                .retain(|name, _| skills.iter().any(|s| s.page && s.name == *name));
             self.skills.0 = skills.to_vec();
         }
         if self.skills.1 != page {
@@ -2737,10 +2735,37 @@ impl Stream {
         }
     }
 
-    /// The facts a skill may fit, in whole minutes: how long somebody has sat, what the air is like,
-    /// who is there, what is under way. No picture: what is seen comes as what happened.
+    /// Use the same pending replies, timers and attention in both questions.
+    /// Only a step can speak about something else while the voice is busy.
+    fn attention(&self, text: &mut String, view: &View, now_us: u64, step: bool) {
+        let owes: Vec<Owed> = (view.owes.iter().cloned())
+            .chain(Owed::of_the_agent(view))
+            .collect();
+        for owed in &owes {
+            text.push_str(&owed.told(now_us));
+        }
+        if step && !owes.is_empty() {
+            text.push_str(THE_REST);
+        }
+        if let Some(wait) = &view.waits_for {
+            let long = for_how_long(now_us.saturating_sub(wait.since_us));
+            text.push_str(&format!(
+                "You are waiting for {}, for {long} now.\n",
+                wait.what
+            ));
+        }
+        text.push_str(&view.timers);
+        if view.now.eyes_shut.is_none()
+            && let Some(eyes) = self.eyes(now_us)
+        {
+            text.push_str(&eyes);
+            text.push('\n');
+        }
+    }
+
+    /// The facts at the instant we ask. Only the comparison in `changed`
+    /// uses whole minutes. The room description is the step's filtered text.
     fn facts(&self, view: &View, now_us: u64) -> String {
-        let now_us = whole_minute(now_us);
         let mut text = String::new();
         for routine in &view.due {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
@@ -2748,6 +2773,18 @@ impl Stream {
         for one in view.who.iter().chain(&view.asked) {
             text.push_str(one);
             text.push('\n');
+        }
+        if view.now.eyes_shut.is_none() {
+            if !view.picture.is_empty() {
+                text.push_str(&format!("The picture: {}\n", view.picture));
+            }
+            if let Some(seeing) = &self.last_seeing {
+                text.push_str(&format!(
+                    "What you saw before, {}: \"{}\"\n",
+                    ago(now_us.saturating_sub(seeing.at_us)),
+                    quoted(&seeing.what)
+                ));
+            }
         }
         text.push_str(&what_a_skill_needs(view));
         text.push_str(&view.now.words_with_gate(now_us, !view.closed));
@@ -2758,6 +2795,7 @@ impl Stream {
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
         }
+        self.attention(&mut text, view, now_us, false);
         text
     }
 
@@ -2899,13 +2937,18 @@ impl Stream {
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let since_us = |skill: &crate::fits::Skill| {
-            let here =
-                (self.asked_skill.get(&skill.name)).map(|at_us| now_us.saturating_sub(*at_us));
-            let kept = (skill.did_ms.zip(view.wall_ms))
-                .and_then(|(at_ms, now_ms)| now_ms.checked_sub(at_ms));
-            here.or(kept.map(|ms| ms * 1_000))
+            let (at_ms, now_ms) = skill.did_ms.zip(view.wall_ms)?;
+            now_ms.checked_sub(at_ms)?.checked_mul(1_000)
         };
         let told = crate::fits::opening(skills, |skill| since_us(skill).map(ago), page);
+        for skill in skills.iter().filter(|skill| skill.page) {
+            text.push_str(&crate::fits::page_history(
+                &skill.name,
+                self.asked_skill.get(&skill.name),
+                view.works.as_ref(),
+                now_us,
+            ));
+        }
         if let Some(desk) = &view.now.desk
             && let Some(sat_us) = desk.sitting_since_us
         {
@@ -2921,6 +2964,7 @@ impl Stream {
         }
         // With each skill's own time alone it had to work out which came last, and thought for long.
         let last = (skills.iter())
+            .filter(|skill| !skill.page)
             .filter_map(|skill| Some((since_us(skill)?, &skill.name)))
             .min();
         if let Some((us, name)) = last {
@@ -3024,7 +3068,10 @@ impl Stream {
         let words = format!("skill {}{step}", fit.skill.name);
         self.asked.push_back((fit.ask(), words.clone()));
         if fit.skill.page {
-            self.asked_skill.insert(fit.skill.name.clone(), now_us);
+            self.asked_skill.insert(
+                fit.skill.name.clone(),
+                crate::fits::Request::new(fit.ask(), now_us),
+            );
             self.starting.push(Starting {
                 ask: fit.ask(),
                 skill: fit.skill.name.clone(),
@@ -3248,6 +3295,9 @@ impl Stream {
         for began in self.begun(view, now_us) {
             self.keep_act(now_us, began);
         }
+        for request in self.asked_skill.values_mut() {
+            request.observe(view.works.as_ref(), &fresh.did, now_us);
+        }
         for did in std::mem::take(&mut fresh.did) {
             self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
@@ -3411,7 +3461,14 @@ impl Stream {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
                         };
-                        let (record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        let (mut record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        // Still about a line that an earlier moment told: the talk knows what became of it.
+                        if matches!(said, Some(Listened::ForMe(_)))
+                            && running.line_ids.is_empty()
+                            && let Some(line) = self.heard_last(running.at_us)
+                        {
+                            name_the_line(&mut record, line);
+                        }
                         // Taken out with nothing said of it, it was wished again in 27 of 30 steps;
                         // told why, in none, nor a step later once its history has it too
                         // (core-loop-m2, 25 Dec, on #12964).
@@ -3610,6 +3667,12 @@ impl Stream {
                                 if let Some(skill) = skill_of(action)
                                     && step.check().is_ok()
                                 {
+                                    if self.skills.0.iter().any(|s| s.page && s.name == skill) {
+                                        self.asked_skill.insert(
+                                            skill.to_owned(),
+                                            crate::fits::Request::new(ask.clone(), now_us),
+                                        );
+                                    }
                                     self.starting.push(Starting {
                                         ask: ask.clone(),
                                         skill: skill.to_owned(),
@@ -4021,6 +4084,16 @@ fn its_own(
     // Its places are the old ones, and what they marked has been settled here.
     record.asked.clear();
     (record, theirs, talks)
+}
+
+/// `line` in each thing `record` would say that names none yet ([`pai_msgs::MindTalk::HEARD`]).
+fn name_the_line(record: &mut record::Record, line: &str) {
+    for action in &mut record.actions {
+        if action.kind == record::Kind::Talk {
+            let heard = action.args.entry(pai_msgs::MindTalk::HEARD.to_owned());
+            heard.or_insert_with(|| Value::from(line));
+        }
+    }
 }
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.

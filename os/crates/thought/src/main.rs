@@ -451,6 +451,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if let Some(effect) = outcome.effect.and_then(pai_msgs::Effect::in_words) {
         went.push_str(&format!(", {effect}"));
     }
+    if let Some(changes) = pai_msgs::Change::in_words(&outcome.changes) {
+        went.push_str(&format!(" ({changes})"));
+    }
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
     }
@@ -556,7 +559,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         fields.insert("who".to_owned(), who.into());
     }
     // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
-    // the mind, which judges whom the line was for: its verdict is what is told here.
+    // the mind, as is the position of the name. Its verdict is what is told here.
     for not_told in [
         "start_us",
         "end_us",
@@ -565,6 +568,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         "face",
         "again",
         "person_sure",
+        "words_before_name",
     ] {
         fields.remove(not_told);
     }
@@ -778,7 +782,7 @@ fn door_line(args: &Args) -> Result<(door::Line, String), String> {
         (None, Some(model)) => (
             door::Line {
                 model: model.clone(),
-                base: None,
+                ..Default::default()
             },
             "--model".to_owned(),
         ),
@@ -1066,7 +1070,7 @@ fn run(args: Args) -> Result<(), String> {
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
                     if event.kind == WorldEventKind::Outcome {
-                        // Told below from `robot/outcome` itself, which says what and why.
+                        // Told below from `act/progress` itself, which says what and why.
                         continue;
                     }
                     fresh.turned |= event.kind == WorldEventKind::Facing;
@@ -1662,6 +1666,7 @@ mod tests {
         says.publish_json(1, &line).unwrap();
         line["again"] = "coming".into();
         line["person_sure"] = 5.into();
+        line["words_before_name"] = true.into();
         says.publish_json(2, &line).unwrap();
         let mut told = || {
             let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();

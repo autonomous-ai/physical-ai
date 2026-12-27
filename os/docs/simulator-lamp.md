@@ -110,7 +110,7 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
   every 10 ms saying the lamp is not private. It serves `voice/say` on the bus as well (`voice/say_action.rs`), as the
   real voice does, to this computer's user: a line asked there is said in its turn with the say socket's, and an ask
   with a `cause` or a `claim` (the mind's words at a moment) is checked as the real voice checks one and ended with one
-  `robot/outcome`, on the scene's clock on a scene. Its asks are taken on the host's clock, as every ask is (contract
+  `act/progress`, on the scene's clock on a scene. Its asks are taken on the host's clock, as every ask is (contract
   0.12): only what is said follows the scene's. Taken on the scene's clock, an ask stamped on the host's was judged by
   the two wall clocks, which a scene sets apart (`--at`, or played fast), and dropped unseen.
 - A MuJoCo body (`pai-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
@@ -360,7 +360,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`), with the container's switches and its marker `LAMPOS_CONTAINER=1` (`VIRTUAL_LAMP`), so on a native Linux desktop too it takes `skills/run` and `consent/state` from this user, as in the container | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
 | `pai-memory` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself, when a memory folder is mounted (`:334`). `pai-policy` is gone (#11999) |
 | `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
-| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`). It answers pai-control, and Brain v3's two minds as pai-tasks does: work and a skill asked for on `tasks/request`, each ended with one `robot/outcome` (`tasks/run.rs`) | never |
+| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`). It answers pai-control, and Brain v3's two minds as pai-tasks does: work and a skill asked for on `tasks/request`, each ended with one end on `act/progress` (`tasks/run.rs`) | never |
 | `pai-bridge`, the kit's door | with `--kit` (`kit.rs`) | itself, with the kit on (`:375`) |
 | `pai-phonon` | with `--kit`, unless the run is silent (`phonon_run.rs`) | itself, with no relay key and no silent run (`:125`) |
 | Stand-ins: think fast, `eyes/who` | in pai-sim with `--kit` (`kit_stand_ins.rs`) | `think-standin.mjs` and `pai-sim kit-who` (`:325`, `:360`) |

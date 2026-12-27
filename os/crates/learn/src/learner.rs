@@ -5,9 +5,6 @@ use pai_msgs::memory_page;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
 
-/// Nobody has spoken for this long, by any line heard: the list is made only then, so it never
-/// holds up a reply.
-pub const QUIET_US: u64 = 60_000_000;
 /// The least time between two lists.
 pub const EVERY_US: u64 = 300_000_000;
 /// Exchanges asked of memory at once (`said_after`'s most).
@@ -32,16 +29,10 @@ pub const STUCK_ROUNDS: u32 = 2;
 /// and each costs its whole wait.
 pub const MOST_PASSED: usize = 3;
 
-/// Whether to make the list now: quiet for [`QUIET_US`] since the last line heard (or none heard
-/// since the start), and [`EVERY_US`] since the last try (or none yet).
-pub fn due(now_us: u64, last_line_us: Option<u64>, last_try_us: Option<u64>) -> bool {
-    quiet(now_us, last_line_us)
-        && last_try_us.is_none_or(|at| now_us.saturating_sub(at) >= EVERY_US)
-}
-
-/// Whether nobody has been heard for [`QUIET_US`], or at all since the start.
-pub fn quiet(now_us: u64, last_line_us: Option<u64>) -> bool {
-    last_line_us.is_none_or(|at| now_us.saturating_sub(at) >= QUIET_US)
+/// Start between conversations, once at the first opportunity and then at most
+/// every [`EVERY_US`]. The room can still be full of speech.
+pub fn due(now_us: u64, between: &crate::BetweenTalks, last_try_us: Option<u64>) -> bool {
+    between.now(now_us) && last_try_us.is_none_or(|at| now_us.saturating_sub(at) >= EVERY_US)
 }
 
 /// The list on the `learned` page as memory wrote it: each `- ` line's text.
@@ -584,19 +575,6 @@ mod tests {
             assert_eq!(desk.through[BEN], 204);
             assert_eq!(Learner::default().round(&mut desk), Ok(None));
         }
-    }
-
-    #[test]
-    fn it_learns_only_in_a_quiet_and_not_too_often() {
-        let minute = 60_000_000;
-        assert!(due(10 * minute, None, None), "the first, at once");
-        assert!(
-            !due(10 * minute, Some(10 * minute - 1), None),
-            "someone just spoke"
-        );
-        assert!(due(10 * minute, Some(9 * minute), None));
-        assert!(!due(10 * minute, None, Some(6 * minute)), "tried 4 min ago");
-        assert!(due(10 * minute, Some(9 * minute), Some(5 * minute)));
     }
 
     #[test]

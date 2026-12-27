@@ -73,7 +73,7 @@ gì thay đổi.
 khi ghi, và việc đó kết thúc cả lần chạy, buông cánh tay ra. Chuyện này đã xảy ra với một đèn thật ngày 24 tháng 12:
 động tác đòi đầu nghiêng quá cửa sổ 4 đơn vị. Động tác được gửi tới có khung hình nào, tính từ chỗ đầu đang ở lúc
 bắt đầu, nghiêng đầu quá cửa sổ về một trong hai phía hoặc cúi quá cửa sổ thì bị bỏ cả động tác và được báo
-(`dropped: past this lamp's reach, its head servo's own window`; `reach` trên `robot/outcome`). Khớp được thấy nằm
+(`dropped: past this lamp's reach, its head servo's own window`; `reach` trên `act/progress`). Khớp được thấy nằm
 ngoài cửa sổ vẫn được quay về phía cửa sổ, còn khớp bị tay ấn quá đầu dải của servo thì được giữ ở đầu dải đó (`hold_at`), dù đèn đang đứng, đang thức dậy hay đang nghỉ. Mọi mục
 tiêu của đầu được ghi khi mô-men đang bật đều được giữ trong cửa sổ ở một chỗ (`bound_head`), và được báo một lần mỗi khi bắt
 đầu. Sau khi đèn sụp xuống, một khớp chỉ được giữ lại ở đầu dải nếu nó vượt không quá 12 đơn vị; xa hơn thì bị từ chối như trước.
@@ -117,7 +117,7 @@ Các tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
 cái nghiêng nhẹ về phía người: vai và khuỷu tay vào đúng tư thế đèn nghiêng khi
 nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một giây rồi trở
 về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Cái nghiêng và cái
-nhìn sau nó chồng lên nhau: `robot/outcome` của `lean` báo `did` sau 35 bước
+nhìn sau nó chồng lên nhau: `act/progress` của `lean` báo `did` sau 35 bước
 (0,7 giây, `clips::LEAN_IN_STEPS`), khi đã nghiêng hết, và không báo lại lúc
 kết thúc; nhờ vậy động tác kế tiếp của bước (`pai-act`, "nghiêng rồi nhìn")
 đi sau một nhịp, ngay trên đường trở về của cái nghiêng, thay vì chờ trọn 2,9
@@ -176,11 +176,11 @@ Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử gi
 **Các động tác ghi sẵn của v1, theo tên của v1** (hợp đồng 0.65, piece Q; `crate::v1_moves`):
 - **Các tên:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` và `stretching`, đúng như v1 đặt tên các bản ghi (`hal/recordings/NAME.csv`).
 - **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).
-- **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
+- **`act/progress`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
 - **`goodbye` và `playful`** (hợp đồng 0.69) được cắt từ bản ghi bằng cùng bộ sinh clip nhưng nằm ngoài `clips::ALL` (`clips::V1_ONLY`), nên danh sách cử chỉ của socket và các tên mà động tác của ứng dụng không được dùng vẫn như của rc12. Các mức năng lượng chỉnh cỡ chúng như các động tác khác.
 - **`nod` và `headshake`** không có `level` cũng chạy như bản ghi (chủ sản phẩm, 26/12); trước đó chạy nhỏ, ở mức 1.
-- **`idle`** (hợp đồng 0.86, động tác của cảm xúc bình yên) được yêu cầu theo tên như các động tác khác, không có `level` thì chạy như bản ghi. Động tác lúc nghỉ của chính Body cắt từ cùng bản ghi và mang cùng tên. Cái được yêu cầu được nhận ra bằng chính clip của nó (`v1_moves::is_asked_idle`), nên có `robot/outcome` riêng và chỉ nhường chỗ như một động tác được yêu cầu.
+- **`idle`** (hợp đồng 0.86, động tác của cảm xúc bình yên) được yêu cầu theo tên như các động tác khác, không có `level` thì chạy như bản ghi. Động tác lúc nghỉ của chính Body cắt từ cùng bản ghi và mang cùng tên. Cái được yêu cầu được nhận ra bằng chính clip của nó (`v1_moves::is_asked_idle`), nên có `act/progress` riêng và chỉ nhường chỗ như một động tác được yêu cầu.
 - **Tám điệu nhảy của v1** (hợp đồng 0.107) chạy theo tên bản ghi của nó: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` và `music_waltz`.
   - Năm điệu là clip của socket (`music_chill` là `dance_chill`, v.v.). `classical`, `hiphop` và `rock` được cắt riêng cho các tên này (`clips::V1_ONLY`).
   - `classical` được cắt ở 0,36 và `hiphop` ở 0,50 kích thước bản ghi. Nếu lấy hết tầm với, `hiphop` làm đèn lệch 18,9 mm khỏi trục đế, quá mức 18,7 mm của một clip, còn `classical` vung khuỷu 503 số đếm.
@@ -244,7 +244,7 @@ thì bị từ chối nguyên khối ngay khi bắt đầu (Reviewer 4 trên #12
   - đầu trong giới hạn của nó, cánh tay trong cửa sổ của nó;
   - không khớp nào đi xa hơn mức một cử chỉ được phép.
 - **Cách chạy:** vào êm, giữ 3 s, rồi về êm. Mỗi tư thế và dải chỉ tạo một lần rồi giữ lại.
-- **Xong ngay khi tới nơi** (`Glimpse::gesture_there`): đường vào đã hết, tư thế không còn gì của động tác trước, của dáng nghỉ hay của cái nghiêng người (trong `lease::THERE_WITHIN`), đèn được đọc là đã đi, và các động cơ cũng đã tới (`aim_run::Arrival`). Góc ngẩng của đầu và đế được coi là tới theo đúng cách đo của lease: trong `THERE_WITHIN` so với đích và đứng yên đủ `THERE_STEPS`, hoặc dừng trong `REST_SLACK` đủ `REST_STOPPED_STEPS`. Cánh tay được coi là tới khi ở trong `THERE_WITHIN` so với đích và đã dừng đủ `THERE_STEPS`, hoặc dừng ở bất kỳ đâu đủ `REST_STOPPED_STEPS`, vì khi giữ trọng lượng nó thường nghỉ xa đích hơn thế. Hướng nhìn mà động cơ không tới nơi thì được báo lúc nó kết thúc. Lúc đó `robot/outcome` báo `did`, nên khung hình đầu tiên sau đó là khung hình được yêu cầu. Phần giữ vẫn chạy tiếp và `body/now` vẫn nêu yêu cầu của nó. Kết thúc của nó không được báo lần nữa.
+- **Xong ngay khi tới nơi** (`Glimpse::gesture_there`): đường vào đã hết, tư thế không còn gì của động tác trước, của dáng nghỉ hay của cái nghiêng người (trong `lease::THERE_WITHIN`), đèn được đọc là đã đi, và các động cơ cũng đã tới (`aim_run::Arrival`). Góc ngẩng của đầu và đế được coi là tới theo đúng cách đo của lease: trong `THERE_WITHIN` so với đích và đứng yên đủ `THERE_STEPS`, hoặc dừng trong `REST_SLACK` đủ `REST_STOPPED_STEPS`. Cánh tay được coi là tới khi ở trong `THERE_WITHIN` so với đích và đã dừng đủ `THERE_STEPS`, hoặc dừng ở bất kỳ đâu đủ `REST_STOPPED_STEPS`, vì khi giữ trọng lượng nó thường nghỉ xa đích hơn thế. Hướng nhìn mà động cơ không tới nơi thì được báo lúc nó kết thúc. Lúc đó `act/progress` báo `did`, nên khung hình đầu tiên sau đó là khung hình được yêu cầu. Phần giữ vẫn chạy tiếp và `body/now` vẫn nêu yêu cầu của nó. Kết thúc của nó không được báo lần nữa.
 - **Động tác kế tiếp không phải chờ phần giữ:** từ lúc đó một động tác mới hơn có thể thay chỗ (`blend::register`). Một hướng nhìn cả cánh tay khác đi thẳng từ chỗ hướng nhìn đầu đang giữ đèn, trong một lần chuyển êm, khi bản quét coi mọi tư thế trên đường đó là an toàn. Nếu có một tư thế không an toàn, hoặc có bàn tay hay lệnh tạm dừng xen vào, hướng nhìn đầu lui ra êm và hướng nhìn sau được tạo từ tư thế, như trước.
 - **Tạo từ đích riêng của cánh tay,** không phải từ số vừa ghi. Số vừa ghi có thể vẫn còn cái nghiêng người khi nói, phần bù của động tác trước hoặc dáng nghỉ, và tất cả đều mất đi khi hướng nhìn chạy. Hướng nhìn khi đó kết thúc lệch đúng chừng ấy (Peter-actor trên #12831: 33 và 44 số đếm), hoặc `aim_desk` bị từ chối từ dáng nghỉ vì sẽ lật (Builder #2, 27,7 mm). Một hướng nhìn đưa đèn ra khỏi dáng nghỉ và hơi thở ngay cả khi cánh tay không phải đi đâu (`has_the_arm`).
 - **Lưới của phép ngắm** được tạo ngoài vòng motor khi cửa khởi động (`aim_run::warm`). Trên M2, lần ngắm đầu mất 15 ms, mỗi lần sau dưới 1 ms.
@@ -361,7 +361,7 @@ quá 30 giây kể từ lúc gọi. Body đọc tám hạn mỗi bước. Gia h�
 ban đầu kể cả khi cả tám chỗ đã đầy, không chạy lại và không thêm kết quả.
 
 Phản hồi chấp nhận nghĩa là yêu cầu đã vào hàng đợi. Một luồng riêng nhận
-yêu cầu và gửi `pai_msgs/RobotOutcome` trên `robot/outcome`. Tối đa tám yêu
+yêu cầu và gửi `pai_msgs/RobotOutcome` trên `act/progress`. Tối đa tám yêu
 cầu đã nhận có chỗ dành riêng cho kết quả. Mỗi yêu cầu kết thúc với mã và
 nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn kết quả
 `did`, `dropped`, `failed`, `cut`. Khi bị ngắt bởi yêu cầu ưu tiên hơn,
@@ -429,7 +429,7 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   yêu cầu nó không sớm hơn lệnh dừng (`said_us` của nó so với của lệnh dừng, hợp đồng 0.122;
   `claims::ended_by_stop`). `body/move` mang thông tin đó; điều một cử chỉ hay động tác trên mood
   socket hoặc `body/request` nói về nó thì không được tin khi đến từ một chương trình. Vì thế nó kết thúc động tác của skill, của chính đèn, của cuộc
-  trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
+  trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `act/progress` của nó là
   `cut`, lý do `stop`, do `person` (`body::STOPPED`).
 - **Cái đang chờ bị bỏ,** theo cùng quy tắc, và cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
   `person` (`body::STOP_DROPPED`).
@@ -452,7 +452,7 @@ và lệnh giữ của nó theo đồng hồ ấy.
 
 Khi `pai-act` đã tắt hoặc bị treo, không ai khác kết thúc được việc nó đã bắt đầu. Vì vậy khi `act/now`
 quá 3 s (`act_in.rs`, `ActIn::left`), cái đang chạy dừng như khi có lệnh dừng, và cái đang chờ bị bỏ:
-`robot/outcome` là `cut` hoặc `dropped`, lý do `act_gone`, không do ai (`body::ACT_GONE`). Động tác an
+`act/progress` là `cut` hoặc `dropped`, lý do `act_gone`, không do ai (`body::ACT_GONE`). Động tác an
 toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lần, và không xảy ra khi nó chưa từng có mặt.
 Đèn vẫn sống, đứng lên hay gập xuống theo đồng hồ của chính nó.
 
@@ -472,7 +472,7 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
   tác kết thúc là `cut`, lý do `not_standing`. Nếu đèn ngồi xuống vì một khớp tay bị quá tải, lệch hay nóng thì là
   `failed`, lý do `servo`. Trước đây cả hai đều được báo là `interrupted`.
 - **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`at_us` của lệnh dừng) bị bỏ, lý do `stop`. Yêu cầu cho biết lúc một người đòi nó (`said_us`) thì theo thời điểm ấy, so với `said_us` của lệnh dừng.
-- **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
+- **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một kết thúc trên `act/progress`, `dropped`, cùng lý do.
 - **Những điều một yêu cầu trên `body/move` có thể nói thêm:** `from` (contract 0.194), chỉ nhận từ `pai-act`, có tác dụng như trên mood socket và `body/request`: động tác của một máy tính hay một agent vẫn chạy tiếp khi đèn mới chỉ ngờ là nghe thấy lệnh dừng, và chiều cao đợi động tác của máy tính kết thúc.
 - **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Khi
   `pai-act` còn chạy, không đồng hồ nào của thân đèn tự gập đèn, dù điều gì đã làm đèn đứng dậy. Đèn giữ nguyên như vậy cho đến khi có `stand` hoặc
@@ -517,7 +517,7 @@ Theo phát hiện của PM trên #11876 (20/12): khi Voice đang nghĩ hoặc đ
 chỉ lấp chỗ của chính đèn: `acknowledge`, `curious`, cái gật đầu sôi nổi (`lively`) và cái quay
 nhìn khi được gọi mà Voice yêu cầu qua socket mood như của chính nó (`conversation`, không nêu bên
 yêu cầu; của skill, yêu cầu có quyền của người hay của máy tính ghép đôi thì không bao giờ bị giữ ở
-đây) đều bị bỏ ngay khi được yêu cầu, báo `held: it answers` (`robot/outcome` là
+đây) đều bị bỏ ngay khi được yêu cầu, báo `held: it answers` (`act/progress` là
 `dropped`, lý do `held`). Trên đèn thử chính, một `curious` gặp lực cản đúng giây mà Voice tự cắt
 câu trả lời của mình, vì tưởng tiếng động cơ là có người đang nói. Một cái gật đầu thường (cái gật
 nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và cử chỉ do skill hay người yêu cầu vẫn

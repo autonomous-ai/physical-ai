@@ -41,14 +41,14 @@ def story(n=0, base=1_000_000):
     return sim_brain.events(n, base)
 
 
-def test_an_outcome_has_the_contracts_fields():
-    found = [m for _, topic, m in story() if topic == "robot/outcome"]
+def test_an_acts_end_has_the_contracts_fields():
+    found = [m for _, topic, m in story() if topic == "act/progress"]
     assert found
     for m in found:
-        assert set(m) == {"ask", "cause", "who", "what", "outcome", "why", "by", "at_us", "took_ms"}
-        assert m["who"] in ACTORS and m["outcome"] in OUTCOMES
-        assert isinstance(m["at_us"], int) and isinstance(m["took_ms"], int)
-        assert (m["outcome"] in ("cut", "dropped")) == (m["by"] is not None) or m["outcome"] == "failed"
+        assert set(m) - {"cause", "why", "by"} == {"id", "status", "kind", "what", "at_us", "took_ms"}
+        assert m["kind"] in ("speech", "move", "light") and m["status"] in ("done", "failed", "stopped")
+        assert isinstance(m["at_us"], int) and isinstance(m["took_ms"], int) and None not in m.values()
+        assert (m["status"] == "stopped") == ("by" in m)
 
 
 def test_a_policy_decision_has_the_contracts_fields():
@@ -101,7 +101,7 @@ def test_the_world_views_self_and_facts_have_the_contracts_fields():
         assert len(me["last"]) <= 8
         assert me["posture"]["stand"] in ("folded", "rising", "standing", "folding") and 0 <= me["posture"]["share"] <= 100
         assert all(set(each) == {"ask", "cause", "act", "outcome", "why"} and each["outcome"] in OUTCOMES for each in me["last"])
-        whats = {m["what"] for _, topic, m in story() if topic == "robot/outcome"}
+        whats = {m["what"] for _, topic, m in story() if topic == "act/progress"}
         assert all(each["act"] in whats and NAME.fullmatch(each["act"]) for each in me["last"])  # the outcome's `what`
         assert set(me["mood"]) == {"awake", "energy", "warmth"}  # `felt` stays on the lamp
         assert all(isinstance(v, float) and 0 <= v <= 1 for v in me["mood"].values()) and set(me["needs"]) == {"company", "rest", "curiosity"}
@@ -115,7 +115,7 @@ def test_the_story_has_no_words_and_every_outcome_follows_a_cause():
     for _, topic, m in story():
         assert WORDS.isdisjoint(m), topic
         no_sentences(m, topic)
-        if topic == "robot/outcome" and m["cause"]:
+        if topic == "act/progress" and m.get("cause"):
             assert m["cause"] in seen
 
 
@@ -162,7 +162,7 @@ def test_a_feed_plays_the_story_on_a_bridge():
             clock.now = float(second)
             feed.step()
         topics = [topic for topic, _ in said]
-        assert topics.count("robot/outcome") == 5 and topics.count("policy/decisions") == 3
+        assert topics.count("act/progress") == 5 and topics.count("policy/decisions") == 3
         assert topics.count("mind/decision") == 2
         assert topics.count("world/state") >= 55  # each second, and when the story changes it
         assert "open" not in bridge.kept["world/state"] and "turn" not in bridge.kept["world/state"]
@@ -198,7 +198,7 @@ def test_the_mirror_fake_bridge_plays_the_same_story():
         steps["world"](0)  # its own fields
         steps["brain"](0)  # the story
     topics = [topic for topic, _ in said]
-    assert topics.count("robot/outcome") == 5 and topics.count("policy/decisions") == 3 and topics.count("mind/decision") == 2
+    assert topics.count("act/progress") == 5 and topics.count("policy/decisions") == 3 and topics.count("mind/decision") == 2
     world = [m for topic, m in said if topic == "world/state"]
     assert world and all("self" in m and "here" in m and "open" not in m and "person" in m for m in world)
     assert {m["turn"]["state"] for m in world if "turn" in m} == {"speaking", "pausing"}

@@ -219,7 +219,7 @@ pub struct Glow {
     glows: Glows,
     source: String,
     /// The id of the light it asks for, the same through every step and
-    /// renewal of the run: `pai-light` then ends it with one `robot/outcome`
+    /// renewal of the run: `pai-light` then ends it with one end on `act/progress`
     /// (contract 0.115). It names no skill, as a run may hide its own.
     id: String,
     /// The run's own ask, which the light's outcome names as its cause.

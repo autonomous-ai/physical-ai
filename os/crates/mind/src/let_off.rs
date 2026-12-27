@@ -198,7 +198,8 @@ impl Mind {
                     }
                 );
                 if taken {
-                    mind.held.did(&line, said_us, vec![(shown, result)]);
+                    mind.held
+                        .did(&line, said_us, vec![(shown.id.clone(), shown, result)]);
                 }
             }
         });

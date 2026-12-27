@@ -510,6 +510,13 @@ class Chain(unittest.TestCase):
         self.assertEqual(judged(rows + [(12.9, *back[1:]), begun]), ["closed: no line is answered"])
         self.assertEqual(judged([r for r in rows if r[0] < 20] + [senses(20), muted(20.1, True), muted(21, True)]), ["opened: awake within a second, but for a person's own mute"])
         self.assertEqual(judged(rows + [muted(12), muted(12.1, True)]), ["asleep and awake once each, not to and fro"])
+        # Shaken, it is open for less than a second: awake in it or not yet, and never still awake in the next one.
+        shaken = [senses(20.4, "slide"), muted(20.5, True), senses(25), muted(25.1)]
+        self.assertEqual(judged([r for r in rows if r[0] != 21] + shaken), [])
+        self.assertEqual(judged([r for r in rows if r[0] not in (20.1, 21)] + shaken), [])
+        self.assertEqual(judged([r for r in rows if r[0] != 21] + [r for r in shaken if r[0] != 25.1]), ["opened: awake within a second, but for a person's own mute"])
+        # For a moment nobody can tell where it stands: no opening.
+        self.assertEqual(judged(rows + [senses(14, "unknown"), senses(14.02, "slide")]), [])
         own = [muted(1, chosen=True), muted(9, chosen=True)]
         self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or 9 < r[0] < 20] + [muted(20.1, chosen=True)]), [])
         self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or r[0] > 9]), ["opened: awake within a second, but for a person's own mute"])
@@ -580,6 +587,10 @@ class Chain(unittest.TestCase):
     def test_a_stop_as_it_was_said(self):
         said = (9.7, 10, "Stop.", True)
         self.assertEqual(self.broken(self.judged(STOP, said), 1), [])
+        # A scene plays the sound, and the word 1.4 s later: one stop, asked for by its word.
+        late = [(m[0] + 1.4, *m[1:]) if 10.45 < m[0] < 11 else m for m in STOP] + [(10.45, "gate/hold", "gate", {"scopes": []})]
+        table = self.judged(late, (10, 10, "stop", True), (11.4, 11.4, "stop", False))
+        self.assertEqual((len(table[1]), self.broken(table, 1)), (1, []))
         # Nobody said it, and it cut its words.
         table = self.judged(STOP, (2, 3, "Nice weather today.", False))
         self.assertEqual((table[1], self.broken(table, 22)), ([], ["no stop is asked for it", "the lamp is let go again", "its words go on, to their end"]))
@@ -752,6 +763,10 @@ class Chain(unittest.TestCase):
                     "its mood answers through the shared action, within a second")
         self.breaks(2, follow(rows[:-1]), "one end for every ask")
         self.assertEqual(len(chain.cases_of(bus(rows + [world(30)]), None, 0)[2]), 1)
+        # A second pat right after the one that stopped it: it keeps still, as it was told to. Held for less, it still answers.
+        held = lambda *scopes: follow([(9.4, "gate/hold", "gate", {"scopes": list(scopes), "why": "stop"})] + rows[:2] + [(at + 9, *more) for at, *more in rows[2:]])
+        self.assertEqual({how for how, _ in held("all")[2:]}, {chain.NOTHING})
+        self.assertEqual({how for how, _ in held()[2:]}, {chain.WRONG})
 
     def test_work_for_the_agent(self):
         def told(at, status, **more):
@@ -806,6 +821,8 @@ class Chain(unittest.TestCase):
                    (3, "mind/decision", "mind", {"id": "d0", "cause": "line", "cause_id": "l0", "said": True, "says": ["d0-s1"]}), end(8.9, "speak", "d0-s1")]
         messages = bus(earlier + asked)
         self.assertEqual(chain.follow(8, messages, chain.cases_of(messages, None, 0)[8][1])[2][0], chain.NOTHING)
+        # Nor is this one's own keeping, cut in the instant it was told.
+        self.assertEqual(follow([done(10, "remember") if m[0] == 9.5 else m for m in asked])[2][0], chain.NOTHING)
         # A long story is kept as its last word is out.
         story = [(*m[:3], {**m[3], "says": ["d1-s1"]}) if m[1] == "mind/decision" else (55, *m[1:]) if m[0] == 14 else m for m in rows if m[1] != "world/state"]
         self.breaks(8, follow(story + [end(54, "speak", "d1-s1"), world(80)]))

@@ -102,7 +102,7 @@ pub struct LightRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<DrawnLight>,
     /// This ask's own id (Brain v3's contract 0.23): the ring then ends it
-    /// with exactly one `robot/outcome` whose `ask` is this. Without one it
+    /// with exactly one end on `act/progress` whose `ask` is this. Without one it
     /// is told as before, on `light/reached` and `light/outranked`. A
     /// renewal keeps the id of the ask it renews.
     #[serde(default, skip_serializing_if = "Option::is_none")]

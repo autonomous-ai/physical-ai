@@ -2,7 +2,7 @@
 
 ## What it owns
 
-When the room is quiet, it updates each known person's list from that person's own lines. `pai-memory` keeps the lists. Both `pai-mind` and `pai-thought` read them by speaker id.
+Between conversations with the lamp, it updates each known person's list from that person's own lines. `pai-memory` keeps the lists. Both `pai-mind` and `pai-thought` read them by speaker id.
 
 It also has each day that is over written down, and each week: `pai-memory` gives the text, the model answers, and `pai-memory` checks and keeps it.
 
@@ -51,7 +51,7 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| The list is made after 60 s of quiet, at most every 5 min (`QUIET_US`, `EVERY_US`) | It runs at its own low rank, and new talk starts it |
+| The list runs at most every 5 min (`EVERY_US`) | It runs at its own low rank, and new talk starts it |
 | At most 40 entries of 200 characters (`MOST_ENTRIES`, `MOST_ENTRY_CHARS`) | Every fact is kept, and `pai-memory` ranks by meaning which ones matter now |
 
 ## Run it alone
@@ -66,7 +66,7 @@ pai-learn list --second-config FILE < new.json
 
 ## Start reading here
 
-- `os/crates/learn/src/lib.rs`: what it takes from the bus: that somebody was heard.
+- `os/crates/learn/src/lib.rs` reads whether a conversation with the lamp is open.
 - `os/crates/learn/src/learner.rs`: the list: when to make it, and what is new since the last.
 - `os/crates/learn/src/list-prompt.md` and `os/crates/learn/src/list.rs`: what the model is told, and how its answer is read.
 - `os/crates/learn/src/night.rs`, `by_night.rs` and `night/prompt.rs`: the night, its place on the lamp, and what the model is told.
