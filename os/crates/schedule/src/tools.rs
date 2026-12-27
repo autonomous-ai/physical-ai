@@ -180,7 +180,7 @@ pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name) || ADDED.contains(&name)
 }
 
-/// `on` only (#8182), read by pai-voice alone (this catalog always asks): a
+/// `on` only (#8182), read by the legacy pai-voice alone: a
 /// timer or a reminder whose length or time the person's words did not give
 /// is never guessed. Off unless set.
 pub const ASKS_HOW_LONG_SWITCH: &str = "PAI_TIMER_ASKS_HOW_LONG";
@@ -193,11 +193,11 @@ pub fn asks_how_long_from_environment() -> bool {
 /// The existing provider's small Schema vocabulary. Runtime validation below
 /// is stricter than a model schema; byte limits and unknown fields are checked.
 pub fn catalog() -> Vec<Function> {
-    with_move(asking_how_long(catalog_with(true), true))
+    with_move(catalog_with(true))
 }
 
-/// `catalog` with [`ASKS_HOW_LONG_SWITCH`] on (`on`): `set_timer` and
-/// `set_reminder` say to ask for a length or time not given.
+/// The legacy pai-voice recognizes its own questions by their exact words.
+/// Keep those prompts out of the catalog shared by the current minds.
 pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
     if on {
         for function in &mut catalog {
@@ -231,8 +231,8 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     // none ("Set a tea timer." set 3 minutes or 4, "Remind me to call my mum." ten o'clock). Without
     // it [`Failure::NoLength`] and [`Failure::NoTime`] answer.
     let wake = json!({"type":"boolean","description":"True only when they ask you to wake them from sleep. Leave it out for ordinary timers and reminders."});
-    let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long."});
-    let their_time = json!({"type":"string","description":"The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time."});
+    let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The duration the person gave, in whole seconds. Without it the call returns no_length and sets nothing."});
+    let their_time = json!({"type":"string","description":"The local time the person gave, HH:MM from 00:00 through 23:59. Without it the call returns no_time and sets nothing."});
     let time =
         json!({"type":"string","description":"Local time in exact HH:MM, 00:00 through 23:59."});
     let zone = json!({"type":"string","description":"An IANA time-zone name, only if specified; otherwise use the lamp's configured zone."});
@@ -1306,9 +1306,9 @@ fn set_in(work: &str, request_id: Option<&str>) -> bool {
 #[derive(Clone, Copy, Debug)]
 enum Failure {
     BadArguments,
-    /// A timer whose asker gave no length.
+    /// A timer call without a duration.
     NoLength,
-    /// A reminder whose asker gave no time.
+    /// A reminder call without a local time.
     NoTime,
     Unavailable,
     Uncertain,
@@ -1332,13 +1332,10 @@ fn failure(why: Failure) -> Value {
             "bad_arguments",
             "I need a valid reminder label, time and exact arguments before I can do that.",
         ),
-        Failure::NoLength => (
-            "no_length",
-            "They gave no length, so no timer is set. Ask them for how long, in a few words.",
-        ),
+        Failure::NoLength => ("no_length", "The call has no duration. No timer was set."),
         Failure::NoTime => (
             "no_time",
-            "They gave no time, so no reminder is set. Ask them what time, in a few words.",
+            "The call has no local time. No reminder was set.",
         ),
         Failure::Unavailable => (
             "unavailable",

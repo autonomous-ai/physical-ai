@@ -1067,7 +1067,8 @@ fn is_volume_tool(name: &str) -> bool {
 
 /// The timers' and reminders' functions, from Schedule's own catalog.
 fn schedule_tools() -> Vec<Tool> {
-    pai_schedule::tools::catalog()
+    // The old voice recognizes the wording of its own follow-up questions.
+    pai_schedule::tools::asking_how_long(pai_schedule::tools::catalog(), true)
         .into_iter()
         .map(|function| Tool {
             name: function.name.to_owned(),
@@ -4070,9 +4071,8 @@ mod tests {
         // The label questions below are the ones the catalog fixes with the
         // switch on (the Reviewer-lead's P2 on #8274), so the lamp asks them
         // in these words.
-        let on =
-            pai_schedule::tools::asking_how_long(pai_schedule::tools::catalog_with(false), true);
-        let said = |name: &str| on.iter().find(|f| f.name == name).unwrap().description;
+        let on = schedule_tools();
+        let said = |name: &str| &on.iter().find(|f| f.name == name).unwrap().description;
         assert!(
             said("set_reminder").contains(label),
             "{}",

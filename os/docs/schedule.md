@@ -1156,7 +1156,7 @@ build that saves the store drops the skips.
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
-| `set_timer` | `text` | `seconds`: the length they said. Without it nothing is set, the code is `no_length`, and the words say to ask them for how long: a length the call had to have was made up | `Set` with `After` |
+| `set_timer` | `text` | `seconds`: the duration the person gave. Without it the call returns `no_length` and sets nothing | `Set` with `After` |
 | `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
@@ -1589,12 +1589,19 @@ Nov the gates' timer asks said `calls=none`): its own name set off by a stop
 the lamp, its name heard as another word ("Hey, Lynn, remind me …"). A line
 said to a person ("Hey, Anna, remind me …") is read as said.
 
-### A length or time not heard is asked (`PAI_TIMER_ASKS_HOW_LONG`)
+### Missing duration or local time
+
+The current tool catalog leaves the question to the model. A call without a
+duration or local time reports which value is missing and that nothing was
+set. The call alone cannot tell whether the person gave a time. A later call
+with the missing value can set the timer or reminder.
+
+### Legacy pai-voice (`PAI_TIMER_ASKS_HOW_LONG`)
 
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
-ring. pai-schedule's descriptions always ask. The voice's refusal is behind `PAI_TIMER_ASKS_HOW_LONG=on` (`pai_schedule::tools::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's pai-voice unit):
+ring. Only the legacy voice requests the fixed questions. Its refusal is behind `PAI_TIMER_ASKS_HOW_LONG=on` (`pai_schedule::tools::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's pai-voice unit):
 
 - **The descriptions say so.** `set_timer` says that when the person's words
   give no length it sets nothing and asks only "For how long?", then sets it

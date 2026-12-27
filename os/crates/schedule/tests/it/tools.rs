@@ -898,24 +898,50 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     assert_eq!(texts(&list), ["Go home", "Go home"], "both stay: {list}");
 }
 
-/// "Set a tea timer.", "Remind me to call my mum.": the call may come without a length or a time, so
-/// none is made up, and what comes back says to ask for it.
 #[test]
-fn a_timer_without_a_length_or_a_reminder_without_a_time_is_not_set_and_asks_for_it() {
+fn a_missing_time_is_reported_without_scripting_the_question_or_touching_the_store() {
     let script = Script::new(vec![]);
     let actions = script.actions();
-    for (name, code, ask) in [
-        ("set_timer", "no_length", "for how long"),
-        ("set_reminder", "no_time", "what time"),
+    for (name, field, code, missing) in [
+        ("set_timer", "seconds", "no_length", "duration"),
+        ("set_reminder", "time", "no_time", "local time"),
     ] {
+        let tool = catalog().into_iter().find(|f| f.name == name).unwrap();
+        let schema = tool.parameters.unwrap();
+        assert_eq!(schema["required"], json!(["text"]));
+        let description = schema["properties"][field]["description"].as_str().unwrap();
+        assert!(description.contains(code));
+        assert!(!tool.description.contains('?') && !description.contains('?'));
         let reply = actions.call(name, json!({"text": "tea"}));
         assert_eq!(
             (&reply["ok"], &reply["code"]),
             (&json!(false), &json!(code))
         );
         let told = reply["error"].as_str().unwrap();
-        assert!(told.contains("is set") && told.contains(ask), "{told}");
+        assert!(
+            told.contains(missing) && told.contains("was set") && !told.contains("Ask"),
+            "{told}"
+        );
     }
+    script.finish();
+}
+
+#[test]
+fn only_the_completed_timer_request_reaches_the_store() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let incomplete = actions.call("set_timer", json!({"text":"Tea"}));
+    assert_eq!(incomplete["code"], "no_length");
+    assert_eq!(
+        actions.call("list_reminders", json!({}))["result"]["items"],
+        json!([])
+    );
+    let set = actions.call("set_timer", json!({"text":"Tea", "seconds":120}));
+    assert_eq!(set["result"]["status"], "committed");
+    let list = actions.call("list_reminders", json!({}));
+    let items = list["result"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["id"], set["result"]["id"]);
 }
 
 #[test]
