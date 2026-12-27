@@ -95,6 +95,9 @@ impl Spoken {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Several {
     lines: Vec<Spoken>,
+    /// No identity and no evidence of a second speaker. A short continuation
+    /// can lack both a face and a voice number.
+    uncertain: bool,
     /// The newest forget as they were read.
     forgot_us: u64,
 }
@@ -135,6 +138,17 @@ impl Several {
         if one || line.is_note() {
             return Self::default();
         }
+        let uncertain = lines.iter().all(|one| one.by.person.is_none())
+            && !same
+                .iter()
+                .any(|by| matches!(by, Same::Seen(false) | Same::Heard(false)));
+        if uncertain {
+            return Self {
+                lines,
+                uncertain,
+                forgot_us,
+            };
+        }
         // Two people may say the same words: each is then told with who said it, as before the line in the talk.
         let who = (same.iter().map(|same| same.told())).chain(["the one speaking to you now"]);
         let told = lines.iter().zip(who).map(|(one, who)| {
@@ -148,7 +162,11 @@ impl Several {
             told
         });
         let lines = told.collect();
-        Self { lines, forgot_us }
+        Self {
+            lines,
+            uncertain,
+            forgot_us,
+        }
     }
 
     /// A private read cannot serve a reply to several different people.
@@ -195,8 +213,13 @@ impl Several {
                 "The line that asks for this, word for word as it was said to you. The lines that wait \
                  aren't all one person's, and this is done for whoever said it. One of these: "
                 .to_owned() + &json!(lines).to_string()});
-            // Anyone can stop work. Only saying whose work it was needs a clear speaker.
-            if stop {
+            // An optional reference can identify the line without requiring
+            // a second speaker where the senses found none.
+            if self.uncertain || stop {
+                parameters["properties"][ASKED_IN]["description"] = json!(format!(
+                    "If known, the exact line asking for this, from {}.",
+                    json!(lines)
+                ));
                 continue;
             }
             match parameters["required"].as_array_mut() {
@@ -209,6 +232,7 @@ impl Several {
     /// Whether `call` is for whoever said the newest line, whose list of wishes the model was told.
     pub(crate) fn is_the_newest(&self, call: &Call) -> bool {
         match self.asked(call) {
+            Ok(Some(_)) if self.uncertain => true,
             Ok(Some((one, _))) => self
                 .lines
                 .last()
@@ -231,7 +255,7 @@ impl Several {
             Some(one) if found.all(|other| other.same_speaker(one)) => {
                 Ok(Some((one, self.forgot_us)))
             }
-            _ if call.name == tasks::STOP_TASK => Ok(None),
+            _ if self.uncertain || call.name == tasks::STOP_TASK => Ok(None),
             _ => Err(json!({"ok": false, "why": "whose", "next":
                 "Not done: the lines that wait aren't all one person's. Call it again and give, as \
                  asked_in, the line that asks for it, word for word."})),

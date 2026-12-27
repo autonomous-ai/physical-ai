@@ -4320,7 +4320,7 @@ impl Mind {
         let mut ask = self.task_ask(id, line, person.clone());
         if let Some((one, _)) = named {
             ask.cause = Some(one.line.clone());
-            ask.line_us = one.ended_us;
+            ask.line_us = one.ended_us.or(ask.line_us);
         }
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
@@ -4663,7 +4663,15 @@ impl Mind {
                 .iter()
                 .any(|id| id.is_none_or(|id| id == one.id))
         });
-        let going = work::under_way(&works, skill, ask.cause.as_deref(), person);
+        // A second job requested in this answer may have a different
+        // speaker's line. The answer still knows every line it covers.
+        let separate = |cause: Option<&str>| {
+            cause.is_none_or(|id| {
+                id != answer.cause_id && !answer.also.iter().any(|line| line == id)
+            })
+        };
+        let going = work::under_way(&works, skill, ask.cause.as_deref(), person)
+            .filter(|one| separate(one.cause.as_deref()));
         let now_us = clock::now_us();
         // Keep the same guard against a second start without claiming the first began.
         let mut why = tasks::UNCONFIRMED;
@@ -4683,6 +4691,7 @@ impl Mind {
         let unanswered = unanswered.iter().cloned().chain(pending).filter(|one| {
             one.skill.as_deref() == skill
                 && one.cause != ask.cause
+                && separate(one.cause.as_deref())
                 && !work::another_person(one.person.as_deref(), person)
         });
         going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));

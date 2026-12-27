@@ -21872,6 +21872,94 @@ async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
 }
 
 #[tokio::test]
+async fn handover_an_unseen_speakers_short_addition_keeps_their_preferences() {
+    let first = "Find a book on bees.";
+    for named in [Some(first), None, Some("Find a book on bees")] {
+        let handed = Handed::answering(Ok(()));
+        let mut args = json!({"task":"Find a children's book about bees"});
+        if let Some(named) = named {
+            args["asked_in"] = named.into();
+        }
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let choices = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        mind.thinks_first_with(Arc::new(JobChoices(choices)));
+        let earlier = Line {
+            was: Some(LineWas {
+                ended_us: Some(13),
+                ..Default::default()
+            }),
+            ..line("l-1", first)
+        };
+        let joined = Line {
+            earlier: vec![EarlierLine::of(&earlier)],
+            was: Some(LineWas {
+                ended_us: Some(23),
+                ..Default::default()
+            }),
+            ..line("l-2", "For the children.")
+        };
+        hear(&mind, joined).await;
+        sent_after_selection(&mind).await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1);
+        let ask = &asks[0].1;
+        let named_first = named == Some(first);
+        assert_eq!(
+            ask.cause.as_deref(),
+            Some(if named_first { "l-1" } else { "l-2" })
+        );
+        assert_eq!(ask.line_us, Some(if named_first { 13 } else { 23 }));
+        assert_eq!(ask.handover.wishes, ["Large print only.", "Hardcovers."]);
+        let messages = json!(model.asked().last().unwrap().messages).to_string();
+        assert!(!messages.contains("No preferences were sent"));
+    }
+}
+
+#[tokio::test]
+async fn handover_work_on_the_other_line_of_this_answer_is_not_an_older_job() {
+    for (cause, starts) in [("l-1", true), ("l-0", false)] {
+        let mut world = standing();
+        world["self"]["tasks"] = json!([{"id":7,"status":"started","line_us":1,
+            "cause":cause,"goal":"Find the trains"}]);
+        let asked = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(
+                START_TASK,
+                json!({"task":"Plan the weekend","asked_in":"Plan the weekend."}),
+            ),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model,
+            Arc::new(Given {
+                world: Some(world),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            asked.clone(),
+        );
+        let joined = Line {
+            earlier: vec![EarlierLine::of(&line("l-1", "Find the trains."))],
+            ..line("l-2", "Plan the weekend.")
+        };
+        hear(&mind, joined).await;
+        assert_eq!(asked.asks().len(), usize::from(starts), "{cause}");
+    }
+}
+
+#[tokio::test]
 async fn handover_stopping_joined_work_needs_no_speaker_but_its_words_do() {
     let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
     for (which, person) in [
