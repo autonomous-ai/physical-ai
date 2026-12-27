@@ -214,6 +214,52 @@ impl BodyLease {
     }
 }
 
+/// Direction of the body's stand controller, apart from any gesture laid over it.
+/// Still says nothing about the joints being stationary or safe to unplug.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StandMotion {
+    Still,
+    Rising,
+    Folding,
+}
+
+/// A protective seat after repeated retreats. Independent of the normal sitting posture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArmSeat {
+    pub since_us: u64,
+    pub joint: ArmJoint,
+    pub reason: SeatReason,
+    /// Deliberate touch of a head pad that releases the seat.
+    pub head_hold_us: u64,
+}
+
+impl ArmSeat {
+    /// Each turn for this seat shares a prefix, even after a restart.
+    pub const NOTICE: &str = "arm-seat-";
+
+    pub fn notice_prefix(&self) -> String {
+        format!("{}{}-", Self::NOTICE, self.since_us)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArmJoint {
+    Shoulder,
+    Elbow,
+}
+
+/// The guard reports the way back up along with the cause. Heat alone
+/// doesn't say whether the lamp can rise again by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatReason {
+    HotUntilCool,
+    HotUntilHold,
+    StrainedUntilHold,
+}
+
 /// What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body`
 /// alone: on change, and once a second. While `reflex` plays the head isn't
 /// free, so `pai-act` keeps what a person asked in its queue until it is null again. Both null: nothing asked by `body/move` plays, and no
@@ -235,6 +281,12 @@ pub struct BodyNow {
     /// on its way into another posture, or held by something. A talk leaves it as it sits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sits_since_us: Option<u64>,
+    /// Absent from an older body or while the stand controller isn't running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stand_motion: Option<StandMotion>,
+    /// The arm is seated by its strain guard. Absent once released.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm_seat: Option<ArmSeat>,
 }
 
 impl BodyNow {
@@ -273,6 +325,12 @@ impl BodyNow {
         }
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
+        }
+        if self
+            .arm_seat
+            .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
+        {
+            return invalid("arm_seat start or hold is 0".into());
         }
         if self.sits_since_us == Some(0) {
             return invalid("sits_since_us is 0".into());

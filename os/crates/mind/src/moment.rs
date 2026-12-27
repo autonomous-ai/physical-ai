@@ -460,6 +460,15 @@ impl Mind {
     }
 }
 
+/// A queued explanation belongs to one protective seat. A person may
+/// already have helped, or the arm may have cooled while the model wrote.
+fn seat_current(id: &str, world: Option<&Value>) -> bool {
+    let Some(world) = world else { return false };
+    crate::owed::seat_listener(world)
+        && serde_json::from_value::<pai_msgs::ArmSeat>(world["signals"]["arm_seat"].clone())
+            .is_ok_and(|seat| id.starts_with(&seat.notice_prefix()))
+}
+
 /// Whether they are on a call, read sure enough. Blocking.
 pub(crate) fn on_a_call(senses: &dyn crate::Senses) -> bool {
     (senses.doing()).is_some_and(|doing| doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH)
@@ -911,7 +920,7 @@ impl Mind {
                 Owed::Absent
             };
             (Some(call), None)
-        } else if self.tells_owed(&talk.id) {
+        } else if self.tells_owed(&talk.id) || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE) {
             self.owed_as_it_is().await;
             let recent = self.last_lines(&[]).await;
             let owed = self.owed_wording(&talk.id, &recent).await;
@@ -1046,6 +1055,12 @@ impl Mind {
             }
         };
         let (world, told) = tokio::join!(self.world(), told);
+        if talk.id.starts_with(pai_msgs::ArmSeat::NOTICE) && !seat_current(&talk.id, world.as_ref())
+        {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
+        }
         let face = told.as_ref().and_then(|told| told.face.as_deref());
         // One it heard itself goes by the face as the line came, which may be long over.
         let sayer = (talk.answers.as_ref())
@@ -1540,7 +1555,17 @@ impl Mind {
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
-        if (wake_us.is_some() && !self.still_unanswered(wake_us, true).await) || !current() {
+        let seat_over = if let [ask] = ids.as_slice()
+            && ask.starts_with(pai_msgs::ArmSeat::NOTICE)
+        {
+            !seat_current(ask, self.world().await.as_ref())
+        } else {
+            false
+        };
+        if seat_over
+            || (wake_us.is_some() && !self.still_unanswered(wake_us, true).await)
+            || !current()
+        {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return self.quiet(reply, nothing, decision).await;
         }

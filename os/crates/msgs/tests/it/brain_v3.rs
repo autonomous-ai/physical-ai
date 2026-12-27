@@ -125,6 +125,22 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
         fields,
     );
     assert_eq!((sits.check(), sits.sits_since_us), (Ok(()), Some(7)));
+    assert_eq!(nothing.arm_seat, None);
+    let mut seated: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": false, "since_us": 9,
+            "arm_seat":{"joint":"shoulder","reason":"hot_until_cool","head_hold_us":1_000_000,"since_us":10}}),
+        fields,
+    );
+    assert_eq!(seated.check(), Ok(()));
+    seated.arm_seat.as_mut().unwrap().since_us = 0;
+    assert!(seated.check().is_err());
+    assert_eq!(nothing.stand_motion, None);
+    let still: BodyNow = contract(
+        json!({"ask": "step-7-1", "reflex": null, "other": false, "since_us": 9, "stand_motion": "still"}),
+        fields,
+    );
+    assert_eq!(still.stand_motion, Some(pai_msgs::StandMotion::Still));
+    assert_eq!(still.check(), Ok(()));
     for bad in [
         BodyNow {
             sits_since_us: Some(0),

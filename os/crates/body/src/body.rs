@@ -2162,6 +2162,9 @@ pub struct Glimpse {
     /// body last wrote them, or else as found.
     pub stands: bool,
     pub stand: f32,
+    /// Motion of the stand alone, before the pose and the gesture.
+    #[serde(skip)]
+    pub stand_motion: Option<pai_msgs::StandMotion>,
     /// It has settled into one of its postures at rest (`crate::rest`) and
     /// still sits in it.
     pub sits: bool,
@@ -13322,6 +13325,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stands: standing.is_some(),
             stand_ask: report.stand_ask,
             stand,
+            stand_motion: standing.map(|_| {
+                use pai_msgs::StandMotion;
+                if stand_velocity > 0.0 {
+                    StandMotion::Rising
+                } else if stand_velocity < 0.0 {
+                    StandMotion::Folding
+                } else {
+                    StandMotion::Still
+                }
+            }),
             sits: rest.posture().is_some(),
             arm_goals: arm_written,
             arm_led,

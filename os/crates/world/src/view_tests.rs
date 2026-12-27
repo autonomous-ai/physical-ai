@@ -5261,7 +5261,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             Input::BodyNow,
             "body",
             T0,
-            json!({"ask": null, "reflex": null, "other": false, "since_us": 3, "sits_since_us": 7}),
+            json!({"ask": null, "reflex": null, "other": false, "since_us": 3, "sits_since_us": 7,
+                "arm_seat":{"since_us":T0,"joint":"elbow","reason":"strained_until_hold","head_hold_us":1_000_000}}),
         )
         .feed(
             Input::OwnLight,
@@ -5295,6 +5296,15 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert!(signals.camera && signals.own_light.unwrap().on);
 
     assert_eq!(signals.sits_since_us, Some(7));
+    assert_eq!(
+        signals.arm_seat,
+        Some(pai_msgs::ArmSeat {
+            since_us: T0,
+            joint: pai_msgs::ArmJoint::Elbow,
+            head_hold_us: 1_000_000,
+            reason: pai_msgs::SeatReason::StrainedUntilHold
+        })
+    );
 
     let given = |payload: &[u8]| serde_json::from_slice::<Value>(payload).unwrap();
     assert!(given(&wire).get("signals").is_some() && given(&wire).get("happened").is_some());
@@ -5337,6 +5347,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert_eq!((name.began_us, name.at_us), (T0 - 40 * MS, T0 + 90 * MS));
     assert!(!later.camera, "a yes runs out");
     assert_eq!(later.sits_since_us, None, "so does the body's word");
+    assert_eq!(later.arm_seat, None);
     assert!(later.body.is_none(), "so do a body's points");
 }
 
