@@ -5,7 +5,8 @@
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B heard_job.py
 
 Use a full chat/completions URL and EXTRA as the lamp’s JSON llm_extra (including thinking).
-The lamp budgets 4,000 thinking tokens and 100 for one word (model::A_WORD). Stop at the first failed request. Report wrong verdicts
+The lamp budgets 4,000 thinking tokens and 100 for one word (model::A_WORD). Allow 60 s for the first call and 20 s thereafter. A timeout is counted apart.
+After a minute try one small probe. Stop on a failed probe, two successive timed-out cases or any refusal. Report wrong verdicts
 separately. The first thirty are Reviewer 5's gate. Ten cut controls are reported apart.
 The system and user wording match mind/src/owed.rs HAD and had_of at cee5f2e5a8.
 """
@@ -17,6 +18,7 @@ import re
 import signal
 import sys
 import time
+import urllib.error
 import urllib.request
 
 SYSTEM = "A small lamp on a desk was asked to tell a person something when it is due. You are given what is due, what else is due with it, if anything, and the lamp's words that they heard: maybe cut short, and maybe about other things too. Would someone who heard only those words know that this one is due? Words that tell only of another one, however like it, don't tell this one. The end of the sentence may be missing; what counts is whether the thing itself came across. Answer with one word: yes or no."
@@ -119,7 +121,7 @@ def verdict(url, model, key, prompt, seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--timeout", type=int, choices=range(1, 61), default=15, metavar="SECONDS")
+    parser.add_argument("--timeout", type=int, choices=range(1, 21), default=20, metavar="SECONDS")
     args = parser.parse_args()
     url = os.getenv("LAMP_SENSOR_RELAY_BASE") or os.getenv("CHAT_URL")
     key = os.getenv("LAMP_SENSOR_RELAY_KEY") if os.getenv("LAMP_SENSOR_RELAY_BASE") else os.getenv("CHAT_KEY")
@@ -127,7 +129,8 @@ def main():
     if not args.dry_run and not (model and url):
         parser.error("Set TALK and LAMP_SENSOR_RELAY_BASE or pass --dry-run")
     signal.signal(signal.SIGALRM, expired)
-    right, total = Counter(), Counter()
+    right, total, late = Counter(), Counter(), Counter()
+    last_late = 0
     for i, (group, task, result, heard, cut, want) in enumerate(cases(), 1):
         prompt = question(task, result, heard, cut)
         total[group] += 1
@@ -136,7 +139,21 @@ def main():
             continue
         started = time.monotonic()
         try:
-            got = verdict(url, model, key, prompt, args.timeout)
+            try:
+                got = verdict(url, model, key, prompt, 60 if i == 1 else args.timeout)
+            except (TimeoutError, urllib.error.URLError) as error:
+                if not isinstance(getattr(error, "reason", error), TimeoutError):
+                    raise
+                late[group] += 1
+                print(i, group, "timed out", dict(late), flush=True)
+                if last_late == i - 1 and last_late:
+                    print("two consecutive timeouts, stopped", flush=True)
+                    return 2
+                last_late = i
+                if i < 40:
+                    time.sleep(60)
+                    verdict(url, model, key, question("Count", "One.", "One.", False), args.timeout)
+                continue
         except Exception as error:
             print(i, group, type(error).__name__, "stopped after", i-1, "of 40", flush=True)
             return 2
@@ -148,6 +165,9 @@ def main():
     good = right["short"] + right["long"]
     print("good", good, "/20, long", right["long"], "/10, empty", right["empty"],
           "/10, cut", right["cut"], "/10")
+    if late:
+        print("Incomplete count. Timeouts:", dict(late))
+        return 2
     return int(good < 19 or right["empty"] < 10)
 
 
