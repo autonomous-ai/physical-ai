@@ -1678,7 +1678,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
-                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: let go"),
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left out: no such move or light, or a time that is none"
                     ),

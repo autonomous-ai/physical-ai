@@ -457,18 +457,17 @@ picture to the model through the relay**: what the eyes see of the person and wh
 doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
 words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
 hours and the gate's holds don't stop it either: each closes the lamp's ears or eyes, or holds
-its own speech, as it already does. A gap is no new day:
-offline, or `pai-world` restarting, pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
-world's events of the last 2 s before it can think again (`WAKE_KEEPS`; never a line or a frame) are told in
-the first step and start it.
+its own speech, as it already does. **A gap is no sleep and no new day:**
+offline, or with `pai-world` gone, it begins no step, and nothing is forgotten by that. The step under way ends, and what it wished goes out: whoever carries it out asks for the facts of then. What people said, what they
+did after, what it looked up and what it keeps to say stay, and what comes meanwhile waits for the first step after. That one is told the gap as a gap, once: `for 40 s you couldn't tell who or what was around you`, or `for 40 s you
+couldn't think, as your connection was gone`. Until 27 December one look without a world cleared all that, as for a night (#13006). What it keeps to say until somebody turns to it is for
+whoever was in view as it chose it: if only somebody else is there and turns, it is let go (`let go, somebody else is there`).
 
-What arrives while it can't think is dropped, never told later, and so is
-what was waiting for the next moment. "Hey Lamp" and a tap stay
-`pai-mind`'s, so the lamp still answers them. **A step in flight is never cut by a new
+"Hey Lamp" and a tap stay `pai-mind`'s, so the lamp answers them meanwhile where it can. **A step in flight is never cut by a new
 moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
 1 to 3 s, and every step was cut before it ended). What comes meanwhile waits for the next step,
 which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
-Only going offline, a world gone quiet or a forget lets a running step go. **A stuck step is let go after 10 s**
+Only a forget, a person's stop or the camera closing lets a running step go. **A stuck step is let go after 10 s**
 (`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
@@ -519,7 +518,7 @@ its model can't be reached: why` at start. Then it gives one line per step:
 - `refused: why` when the answer was no record;
 - `failed: why` when the call failed, a refusal with the service's reason (`failed: status 400:
   type=... message=...`);
-- `cut by going offline` (or with no fresh world) or `cut by a forget` when one let it go.
+- `let go`, with why, or `cut by a forget` when one let it go.
 
 A cut, refused or failed step adds nothing to the history, so no request ever carries a half or
 empty turn. A step the service refuses (a 4xx but 408 and 429) lets its moment go, as a whole step
