@@ -48,6 +48,12 @@ pub struct Ask {
 }
 
 impl Ask {
+    /// Which remark of the lamp's own it is a part of, by its cause: nobody waits for that, and it neither warns nor rings.
+    fn remark(&self) -> Option<&String> {
+        let remark = self.own && !self.warns && !self.rings;
+        remark.then(|| self.cause.as_ref().unwrap_or(&self.id))
+    }
+
     /// Whether its words are the mind's, to somebody.
     fn answers(&self) -> bool {
         self.line.as_ref().is_some_and(of_a_talk)
@@ -111,6 +117,16 @@ struct Owed {
     ended_us: Option<u64>,
 }
 
+/// A remark of the lamp's own that was begun. It may come in more asks than one, all with the same cause.
+#[derive(Debug)]
+struct Remark {
+    cause: String,
+    /// The lines that somebody began since.
+    over_it: Vec<String>,
+    /// Its moment is over: nothing more of it is said.
+    over: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct Desk {
     /// The first sounds, or begins to; the others wait.
@@ -137,6 +153,11 @@ pub struct Desk {
     nobody_judges: bool,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
     owed: Option<Owed>,
+    /// The last remark of its own that was heard.
+    remark: Option<Remark>,
+    /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
+    /// line was parted: `owed` keeps the newest alone.
+    called: Vec<String>,
     tell: Vec<Tell>,
 }
 
@@ -213,6 +234,11 @@ impl Desk {
         // would have the voice's turn, for which that answer waits.
         if ask.answers_nobody && self.owed.as_ref().is_some_and(|owed| owed.settled) {
             return Err(VoiceNow::ANSWER_FIRST);
+        }
+        // The rest of a remark whose moment went by while it was written.
+        let over = |remark: &Remark| remark.over && ask.remark() == Some(&remark.cause);
+        if self.remark.as_ref().is_some_and(over) {
+            return Err(Refused::Over.code());
         }
         let goes_before =
             |one: &Saying| one.stands_behind(ask) || one.ask.gives_way && !ask.gives_way;
@@ -322,6 +348,7 @@ impl Desk {
 
     fn no_longer_owed(&mut self, answered: impl Fn(&str) -> bool) {
         self.owed.take_if(|owed| answered(&owed.line));
+        self.called.retain(|line| !answered(line));
     }
 
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
@@ -337,6 +364,7 @@ impl Desk {
     /// The mind that owed an answer is gone, and the answer with it.
     pub fn mind_gone(&mut self) {
         self.owed = None;
+        self.called.clear();
     }
 
     /// Whether what it says answers nobody: a remark of the lamp's own, or a line somebody else had it say. One that
@@ -351,6 +379,7 @@ impl Desk {
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
         let words = turn.as_ref().is_some_and(|turn| turn.words == Some(true));
+        let line = turn.as_ref().map(|turn| turn.line.clone());
         let stood = self.stands_still();
         self.turns(turn);
         if words
@@ -358,18 +387,27 @@ impl Desk {
             && let Some(first) = self.asks.first_mut()
         {
             first.spoken_over = true;
-            // Nobody waits for the rest of the lamp's own remark, and its moment is over. An answer, news somebody waits for,
-            // a warning and what rings go on.
-            if first.ask.own && !first.ask.rings && !first.ask.warns && first.begun.is_some() {
-                first.end("user_interrupted", Some(PERSON.to_owned()));
-                // Its second half is an ask of its own, for the same cause, and would come alone once it is quiet.
-                let cause = first.ask.cause.clone().filter(|_| first.ask.own);
-                let rest = self.asks.iter_mut().skip(1);
-                for half in rest.filter(|one| one.ask.own && one.begun.is_none()) {
-                    if cause.is_some() && half.ask.cause == cause {
-                        half.end("user_interrupted", Some(PERSON.to_owned()));
-                    }
-                }
+            if first.ask.remark().is_some() && first.begun.is_some() {
+                self.remark_over("user_interrupted", Some(PERSON.to_owned()));
+                return;
+            }
+        }
+        let since = |remark: &Remark| remark.over_it.iter().any(|one| Some(one) == line.as_ref());
+        if words && self.remark.as_ref().is_some_and(since) {
+            self.remark_over("user_interrupted", Some(PERSON.to_owned()));
+        }
+    }
+
+    /// Nobody waits for the rest of the lamp's own remark, and its moment is over: with the part that sounds goes what of it
+    /// waits, and what is still to come. An answer, news somebody waits for, a warning and what rings go on.
+    fn remark_over(&mut self, why: &'static str, by: Option<String>) {
+        let Some(remark) = &mut self.remark else {
+            return;
+        };
+        remark.over = true;
+        for saying in &mut self.asks {
+            if saying.ask.remark() == Some(&remark.cause) {
+                saying.end(why, by.clone());
             }
         }
     }
@@ -387,6 +425,7 @@ impl Desk {
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
+            self.called.clear();
             return;
         };
         let new = turn.state != TurnState::Ended && self.newest.as_ref() != Some(&turn.line);
@@ -395,6 +434,9 @@ impl Desk {
         let somebody = new && turn.state != TurnState::GoesOn;
         for saying in self.asks.iter_mut().filter(|_| somebody).filter(begun) {
             saying.over_it.push(turn.line.clone());
+        }
+        if let Some(remark) = self.remark.as_mut().filter(|_| somebody) {
+            remark.over_it.push(turn.line.clone());
         }
         match turn.words {
             Some(false) => self.wordless = Some(turn.line.clone()),
@@ -458,6 +500,9 @@ impl Desk {
             let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
             if verdict.called.open && !quiet && !verdict.line.is_empty() {
                 self.owes(verdict);
+                if !verdict.settled && !self.called.contains(&verdict.line) {
+                    self.called.push(verdict.line.clone());
+                }
             } else {
                 self.no_longer_owed(|line| line == verdict.line);
             }
@@ -466,6 +511,7 @@ impl Desk {
         if !verdict.settled {
             return;
         }
+        self.called.retain(|line| *line != verdict.line);
         self.settled(&verdict.line, verdict.called.open);
     }
 
@@ -539,6 +585,11 @@ impl Desk {
     fn quiet(&self, saying: &Saying) -> bool {
         if saying.ended_by.is_some() || saying.ask.gives_way {
             return false;
+        }
+        // Somebody called in a line, and it isn't known yet whether it was for the lamp. That may be an older line than the
+        // newest, or one in a voice that was there already: a long line is parted where they called (contract 0.331).
+        if self.called.iter().any(|line| !saying.answers(line)) {
+            return true;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
         // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too.
@@ -622,9 +673,9 @@ impl Desk {
             story.words.way.through = Some(end);
             return;
         }
-        if story.ask.own && !story.ask.warns {
+        if story.ask.remark().is_some() {
             let source = rest[at].ask.source.clone();
-            story.end("outranked", source);
+            self.remark_over("outranked", source);
             return;
         }
         rest[at].words.way.before = Some(story.ask.id.clone());
@@ -682,6 +733,16 @@ impl Desk {
         let phrases = saying.words.played(played);
         if saying.begun.is_none() && saying.words.way.heard() > 0 {
             saying.begun = Some(played.start_us);
+            let new = |cause: &&String| {
+                (self.remark.as_ref()).is_none_or(|remark| remark.cause != **cause)
+            };
+            if let Some(cause) = saying.ask.remark().filter(new) {
+                self.remark = Some(Remark {
+                    cause: cause.clone(),
+                    over_it: Vec::new(),
+                    over: false,
+                });
+            }
             self.tell.push(Tell::Begun {
                 ask: Box::new(saying.ask.clone()),
                 at_us: played.start_us,

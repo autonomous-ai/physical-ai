@@ -729,6 +729,104 @@ fn the_second_half_of_a_remark_ends_with_the_first() {
     }
 }
 
+/// A remark may come in two asks, its first clause and the rest. Talked into, the rest isn't said either, whether it waits
+/// already, comes only afterwards, or the first part was just over. The next remark is another one. After a noise it is said.
+#[test]
+fn the_rest_of_a_remark_is_over_with_it() {
+    let part = |id: &str, cause: &str| Ask {
+        own: true,
+        cause: Some(cause.to_owned()),
+        ..minds(id)
+    };
+    let speaks = |room: &mut Room, words| {
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Pausing, Some(words)));
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(words)));
+        room.desk.judged(&verdict("l-2", false));
+    };
+    for (waits_already, first_is_over, words) in [
+        (true, false, true),
+        (false, false, true),
+        (true, true, true),
+        (false, true, true),
+        (true, false, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(part("s1", "d-7"), line("t-1")).unwrap();
+        let rest = Ask {
+            waits: true,
+            by_us: 600 * S,
+            ..part("s2", "d-7")
+        };
+        room.steps(if first_is_over { 200 } else { 4 });
+        if waits_already {
+            // Asked while the first part sounds, or as it has just ended.
+            room.desk.ask(rest.clone(), line("t-2")).unwrap();
+        }
+        speaks(&mut room, words);
+        if !waits_already {
+            assert_eq!(room.desk.ask(rest, line("t-2")), Err("cut"));
+        }
+        let told = room.steps(300).to_vec();
+        let what = format!("{waits_already} {first_is_over} {words}: {told:?}");
+        assert_eq!(told.contains(&"s2: begun".to_owned()), !words, "{what}");
+        room.desk.ask(part("n1", "d-8"), line("t-3")).unwrap();
+        let next = room.steps(300).to_vec();
+        assert!(next.contains(&"n1: Did - - 8".to_owned()), "{next:?}");
+    }
+}
+
+/// Somebody calls by name in the middle of a long line. As it is parted, what came along is the newest line, in a voice that
+/// was there already. The old answer doesn't go on over a call nobody has judged yet (the lamp, 27 Dec, 17:19:47).
+#[test]
+fn an_answer_stands_still_until_a_call_in_a_parted_line_is_judged() {
+    let early = |line: &str, open| CallVerdict {
+        settled: false,
+        ..verdict(line, open)
+    };
+    for for_it in [true, false] {
+        let mut room = Room::new();
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        let still = |room: &mut Room, what: &str| {
+            room.steps(20);
+            assert_eq!(room.heard(), heard, "{what}");
+        };
+        room.desk.judged(&early("l-2", true));
+        still(&mut room, "the name was heard");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        for one in ["l-3", "l-4"] {
+            room.desk.talks(of_line(one, TurnState::GoesOn, Some(true)));
+        }
+        still(&mut room, "parted");
+        // Its first part stands as called for 36 ms, and isn't any more.
+        room.desk.judged(&early("l-3", true));
+        room.desk.judged(&early("l-3", false));
+        still(&mut room, "the first part wasn't it");
+        room.desk.judged(&early("l-4", true));
+        still(&mut room, "the part with the call");
+        room.desk.judged(&verdict("l-2", false));
+        still(&mut room, "the part before the call was for another");
+        room.desk.judged(&verdict("l-3", false));
+        still(&mut room, "and so was the first part");
+        room.desk.judged(&verdict("l-4", for_it));
+        let told = room.steps(200).last().unwrap().clone();
+        if for_it {
+            assert_eq!(told, "a: Cut user_interrupted person 2");
+            assert_eq!(room.heard(), heard);
+        } else {
+            assert_eq!(told, "a: Did - - 8");
+        }
+    }
+}
+
 /// Three sentences through the real speaker, and somebody speaks for a while from `at` on, where so many samples have been
 /// heard. Gives what was heard, where the words were told to lie, and how many characters were heard as they paused, as the
 /// sentence had begun again, and in the end.
