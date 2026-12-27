@@ -1166,6 +1166,11 @@ fn touched_asleep() -> Gate {
     assert_eq!(shut_why(&gate, 9 * S).as_deref(), Some("put_to_sleep"));
     gate.ear(&ear(Some(18 * S)), 9 * S);
     assert!(!gate.senses(9 * S).open, "nobody has touched it");
+    // Read before the touch it is for.
+    gate.touched(&touch(9 * S, 9 * S + 60_000, true), 9 * S + 70_000);
+    assert!(gate.senses(9 * S + 70_000).open);
+    gate.ear(&ear(None), 9 * S + 80_000);
+    assert!(!gate.senses(9 * S + 80_000).open);
     gate.controls(&pressed(1, true), 10 * S);
     gate.touched(&touch(10 * S, 10 * S + 60_000, true), 10 * S + 70_000);
     assert!(
@@ -1197,6 +1202,15 @@ fn a_short_touch_opens_the_ears_of_a_sleeping_lamp_and_it_sleeps_on() {
     let mut gate = touched_asleep();
     gate.controls(&pressed(1, true), 14 * S);
     assert!(!gate.senses(14 * S).open, "the mind is silent");
+    // Before anybody speaks nobody tells of a line. One that is told of no more is over.
+    let mut gate = touched_asleep();
+    gate.deaf();
+    assert!(gate.senses(10 * S + 90_000).open, "a line may still begin");
+    gate.turn(&turn("l-1", "speaking", None), 10 * S + 90_000);
+    gate.ear(&ear(None), 11 * S);
+    gate.deaf();
+    gate.controls(&pressed(1, true), 11 * S);
+    assert!(!gate.senses(11 * S).open, "the ear for it is gone");
     // A cough is a line without words, and somebody else's line isn't for the lamp.
     for ends in [true, false] {
         let mut gate = touched_asleep();

@@ -118,6 +118,8 @@ pub struct Gate {
     word_us: Option<u64>,
     /// What a person last let the lamp say, and since when that is less than before.
     wanted: Option<(MaySay, Option<u64>)>,
+    /// Until when `pai-mind`'s word holds that a line may begin now, as somebody touched the lamp (`call/open`).
+    ear_until_us: u64,
     /// The hand that touched the lamp in its sleep, while it may be followed by a word.
     ajar: Option<Ajar>,
     /// Somebody spoke to the sleeping lamp after such a touch: it is to be woken.
@@ -128,8 +130,6 @@ pub struct Gate {
 /// stands, and unless they speak to it, it sleeps on.
 #[derive(Clone, Debug, Default)]
 struct Ajar {
-    /// Until when `pai-mind`'s word holds that a line may begin now (`call/open`).
-    ear_until_us: u64,
     /// The line begun since, until whom it is for is known.
     line: Option<String>,
 }
@@ -343,19 +343,17 @@ impl Gate {
         self.ajar = None;
     }
 
-    /// `call/open` read at `now_us`: whether the ear of the lamp is open to whoever touched it.
+    /// `call/open` read at `now_us`: whether the ear of the lamp is open to whoever touched it. It may be read before the
+    /// touch it is for.
     pub fn ear(&mut self, said: &CallOpen, now_us: u64) {
-        let Some(ajar) = &mut self.ajar else {
-            return;
-        };
         let touched = said.open.filter(|open| open.why == CalledWhy::Touch);
-        let was = ajar.ear_until_us > 0;
-        ajar.ear_until_us = touched.map_or(0, |open| {
+        let until_us = touched.map_or(0, |open| {
             open.until_us
                 .min(now_us + CallOpen::LASTS.as_micros() as u64)
         });
-        if was && ajar.ear_until_us == 0 && ajar.line.is_none() {
-            self.ajar = None;
+        let closes = std::mem::replace(&mut self.ear_until_us, until_us) > 0 && until_us == 0;
+        if closes {
+            self.ajar.take_if(|ajar| ajar.line.is_none());
         }
     }
 
@@ -364,7 +362,7 @@ impl Gate {
         let Some(ajar) = &mut self.ajar else {
             return;
         };
-        if turn.may_ask() && ajar.ear_until_us > now_us {
+        if turn.may_ask() && self.ear_until_us > now_us {
             ajar.line = Some(turn.line.clone());
         } else if turn.words == Some(false) {
             ajar.line.take_if(|line| *line == turn.line);
@@ -373,13 +371,15 @@ impl Gate {
 
     /// Whether the ears of a lamp put to sleep are open at `now_us`.
     fn listens_asleep(&self, now_us: u64) -> bool {
-        let open = |ajar: &Ajar| ajar.line.is_some() || ajar.ear_until_us > now_us;
+        let open = |ajar: &Ajar| ajar.line.is_some() || self.ear_until_us > now_us;
         self.ajar.as_ref().is_some_and(open)
     }
 
-    /// Nobody hears any more, or nobody judges: a line begun is known to nobody.
+    /// Nobody hears now: a line begun will not be told as over. One that hasn't begun may still begin.
     pub fn deaf(&mut self) {
-        self.ajar = None;
+        if let Some(ajar) = &mut self.ajar {
+            ajar.line = None;
+        }
     }
 
     /// Whether somebody has spoken to the sleeping lamp since this was last asked: the sleep is over.

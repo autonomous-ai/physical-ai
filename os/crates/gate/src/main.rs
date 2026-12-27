@@ -323,7 +323,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
-        // After the hands, and a line before the ear closes behind it.
+        // A line before the ear closes behind it.
         any |= take(&mut turns, &mut counts, |message| {
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {
@@ -342,7 +342,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
-        if turns.source_gone() || ears.source_gone() {
+        if turns.source_gone() {
             gate.deaf();
         }
         // Before the verdicts: a stop is said before its word is settled, so it is read in the same pass, and
