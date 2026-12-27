@@ -647,7 +647,12 @@ impl Mind {
     }
 
     /// The model's one word to a small question, or none by `until`.
-    async fn small_word(&self, question: &str, asked: String, until: Instant) -> Option<String> {
+    pub(crate) async fn small_word(
+        &self,
+        question: &str,
+        asked: String,
+        until: Instant,
+    ) -> Option<String> {
         first(&self.small_answer(question, asked, until).await?)
     }
 
@@ -669,7 +674,7 @@ impl Mind {
         };
         let word = tokio::time::timeout_at(until.into(), whole).await.ok();
         if word.as_ref().is_none_or(Option::is_none) {
-            eprintln!("pai-mind: whether it brought this up before isn't known");
+            eprintln!("pai-mind: a small question before its own words has no answer");
         }
         word.flatten()
     }

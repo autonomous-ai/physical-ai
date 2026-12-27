@@ -1565,6 +1565,19 @@ impl Model for Scripted {
             let _ = tx.try_send(Piece::Done);
             return rx;
         }
+        // Whether they have gone is asked beside the words, so which comes first is chance: the script's "gone" is for
+        // that question wherever it stands, and without one they are here.
+        if crate::looked::asks_whether_they_went(&ask) {
+            let gone = self.turns.lock().is_ok_and(|mut turns| {
+                let at = turns.iter().position(|turn| turn.pieces == ["gone"]);
+                at.is_some_and(|at| turns.remove(at).is_some())
+            });
+            let (tx, rx) = mpsc::channel(2);
+            let word = if gone { "gone" } else { "here" };
+            let _ = tx.try_send(Piece::Text(word.into()));
+            let _ = tx.try_send(Piece::Done);
+            return rx;
+        }
         let text = |role: &str, last: bool| {
             let mut found = ask.messages.iter().filter(|m| m["role"] == role);
             let message = if last {

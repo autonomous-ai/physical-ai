@@ -487,8 +487,10 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   và cho biết đó là mấy giờ ở đây. Lời kể khi đó được viết lại một lần, với câu trả lời của đồng hồ bên cạnh các trang.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó, hoặc không có ai: người đi
   lấy cà phê được kể khi họ trở lại trong tầm nhìn, hoặc nói một câu được nhận ra là của họ, bằng lời được viết lúc đó.
-  Trong phòng riêng thì kể cho người đang có mặt. Người vừa đứng dậy còn được tính là có mặt trong 20 giây (`here.someone`):
-  trong lúc đó điều tìm được vẫn được kể. Các câu khác được cho biết có điều đang chờ một người đã rời đi, không cho biết là điều gì.
+  Trong phòng riêng thì kể cho người đang có mặt. Người vừa đứng dậy còn được tính là có mặt trong 20 giây (`here.someone`),
+  và không ai thấy được họ đã đi hay chỉ ngả ra sau: đó là một câu hỏi nhỏ riêng, được hỏi song song với lời kể
+  (`they_went.md`), dựa vào câu của họ, điều họ nói từ lúc đó và đã bao lâu lamp không thấy ai. Nếu họ đã đi, điều tìm được
+  được giữ lại. Các câu khác được cho biết có điều đang chờ một người đã rời đi, không cho biết là điều gì.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
   hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
 - **Hai câu hỏi trong một câu nói là hai lượt tra,** mỗi lượt được kể trong một lượt nói riêng. Lượt đang kể biết còn tra gì khác

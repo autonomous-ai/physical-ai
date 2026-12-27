@@ -739,7 +739,9 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   (`at`) and says when that is here. The find then has its words made once more, with the clock's answer beside the pages.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there, or nobody is: who
   fetches a coffee is told as they are back in view, or say a line that is known as theirs, in words made then. In a private
-  room it is told to whoever is there. Who just got up is still counted as there for 20 s (`here.someone`): in that time it is still told. Other lines are told that something waits for somebody who has gone, never what, and not that it comes soon.
+  room it is told to whoever is there. Who just got up is still counted as there for 20 s (`here.someone`), and nobody can see
+  whether they have gone or lean back: that is a small question of its own, asked beside the words (`they_went.md`), by their
+  line, what they said since and for how long the lamp has seen nobody. Gone, the find is kept. Other lines are told that something waits for somebody who has gone, never what, and not that it comes soon.
 - **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
 - **Two questions in one line are two looks,** each told in a turn of its own. The one that is told says what else is looked up

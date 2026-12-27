@@ -664,6 +664,8 @@ struct Wording<'a> {
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
     again: Option<crate::looked::AskedFor>,
+    /// Whether they have gone since they asked, judged while this is worded ([`Mind::have_gone`]).
+    they_went: Option<tokio::task::JoinHandle<bool>>,
     /// Only written now, and kept for the turn that tells it ([`Mind::word_ahead`]).
     ahead: bool,
     /// The feeling the lamp holds as it is asked.
@@ -843,6 +845,7 @@ impl Mind {
             left_open: None,
             telling,
             again: None,
+            they_went: None,
             ahead: false,
             held: crate::holds(world.as_ref()),
             wake_us: None,
@@ -928,9 +931,22 @@ impl Mind {
         let knows_us = self.senses.knows_us();
         let line_turn = self.newest.load(Ordering::SeqCst);
         let mine = self.moments.fetch_add(u64::from(!ahead), Ordering::SeqCst) + 1;
+        let mut they_went = None;
         let found = if self.tells_found(&talk.id) {
             let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-            self.found_wording(&talk.id, &world.unwrap_or_default(), &own)
+            let world = world.unwrap_or_default();
+            let found = self.found_wording(&talk.id, &world, &own);
+            // Asked beside the words, so nobody waits for it.
+            if found.is_some()
+                && !ahead
+                && let Some(facts) = self.may_have_gone(&talk.id, &world, &own)
+                && let Some(mind) = self.me.upgrade()
+            {
+                let until = by.checked_sub(MARGIN).unwrap_or(by);
+                let asked = tokio::spawn(async move { mind.have_gone(facts, until).await });
+                they_went = Some(asked);
+            }
+            found
         } else {
             None
         };
@@ -1344,6 +1360,7 @@ impl Mind {
             left_open: Some(left_open),
             telling,
             again,
+            they_went,
             ahead,
             held: crate::holds(world.as_ref()),
             wake_us: talk.rang_us.filter(|_| wake),
@@ -1466,6 +1483,7 @@ impl Mind {
             left_open,
             mut telling,
             again,
+            they_went,
             ahead,
             mut held,
             wake_us,
@@ -1682,6 +1700,13 @@ impl Mind {
             && !self.still_waits(asked).await
         {
             let decision = decide(false, Some(quiet::NOT_NOW));
+            return self.quiet(reply, nothing, decision).await;
+        }
+        if let Some(went) = they_went
+            && went.await.unwrap_or(false)
+        {
+            self.keep_for_them(&ids);
+            let decision = decide(false, Some(quiet::SUPERSEDED));
             return self.quiet(reply, nothing, decision).await;
         }
         // Whatever becomes of this turn, what is due has its words for the next.
