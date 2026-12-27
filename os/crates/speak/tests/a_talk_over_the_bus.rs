@@ -826,8 +826,10 @@ fn taken_back(lamp: &mut Lamp, n: u64, mut said: impl FnMut(u64)) -> Option<Robo
     thread::sleep(Duration::from_millis(20 + n));
     let from = Instant::now();
     said(monotonic_us());
-    // Refused where the words have ended by then: there is nothing left to take back.
-    let _ = (lamp.client).cancel(&format!("{id}-back"), &goal, Duration::from_secs(3));
+    // Its goal is unknown where the words have ended by then: there is nothing left to take back.
+    if let Err(error) = (lamp.client).cancel(&format!("{id}-back"), &goal, Duration::from_secs(3)) {
+        assert_eq!(error.to_string(), pai_bus::action::UNKNOWN_GOAL);
+    }
     let end = lamp.outcome();
     assert_eq!(end.ask, id);
     println!(

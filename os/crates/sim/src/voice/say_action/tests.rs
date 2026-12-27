@@ -884,7 +884,7 @@ fn an_acts_sound_is_said_now_or_not_at_all() {
 /// `no_text`, no hand ever heard its "hm" on the virtual lamp. It is no speech, and it can be cut.
 #[test]
 fn its_own_sound_is_made_and_is_no_speech() {
-    let (dir, bus, mut act) = door("own");
+    let (dir, bus, mut act, voice) = door_and_voice("own");
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
@@ -901,6 +901,11 @@ fn its_own_sound_is_made_and_is_no_speech() {
     first_goal(&mut act, "h1", &sound("hm")).unwrap();
     assert_eq!(end(), ("h1".into(), Went::Did));
     let breath = first_goal(&mut act, "h2", &sound("breath")).unwrap();
+    let asked = Instant::now();
+    while locked(&voice).saying.is_empty() {
+        assert!(asked.elapsed() < Duration::from_secs(1), "never begun");
+        thread::sleep(Duration::from_millis(2));
+    }
     act.cancel("stop", &breath, Duration::from_secs(3)).unwrap();
     assert_eq!(end(), ("h2".into(), Went::Cut));
     let other = first_goal(&mut act, "h3", &sound("moo"));
