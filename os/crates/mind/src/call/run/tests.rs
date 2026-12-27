@@ -15,7 +15,7 @@ use pai_msgs::{
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 struct Lamp {
@@ -1151,6 +1151,62 @@ impl Model for AtAPause {
         };
         model.ask(ask)
     }
+}
+
+/// A model whose service has every question and answers none: how many it was asked, and how many somebody still waits for.
+#[derive(Default)]
+struct NeverAnswers {
+    asked: Arc<AtomicUsize>,
+    open: Arc<AtomicUsize>,
+}
+
+impl NeverAnswers {
+    /// So many were asked in all, and so many are open now.
+    async fn has(&self, asked: usize, open: usize) {
+        let by = Instant::now() + Duration::from_secs(10);
+        loop {
+            let now = (
+                self.asked.load(Ordering::SeqCst),
+                self.open.load(Ordering::SeqCst),
+            );
+            if now == (asked, open) {
+                return;
+            }
+            assert!(Instant::now() < by, "{now:?}, not {:?}", (asked, open));
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+}
+
+impl Model for NeverAnswers {
+    fn ask(&self, _ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        self.open.fetch_add(1, Ordering::SeqCst);
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let open = Arc::clone(&self.open);
+        tokio::spawn(async move {
+            tx.closed().await;
+            open.fetch_sub(1, Ordering::SeqCst);
+        });
+        rx
+    }
+}
+
+/// They speak on after a pause, and the line is over at last: what was asked of the pause before is closed at the model too,
+/// so no more questions stand there than somebody waits for.
+#[tokio::test]
+async fn a_question_nobody_waits_for_is_closed() {
+    let model = Arc::new(NeverAnswers::default());
+    let mut lamp = Lamp::new("closed", Some(model.clone()));
+    pauses_there(&mut lamp, "l-1");
+    model.has(2, 2).await;
+    for pauses in 2..=4 {
+        pause_from(&mut lamp, "l-1", None);
+        model.has(2 * pauses, 2).await;
+    }
+    lamp.says("l-1", "what time is it in London?");
+    // Whom the whole line was said to.
+    model.has(9, 1).await;
 }
 
 /// The name in an open line's words, as `pai-hear` tells them, is said on the bus as a call while the line

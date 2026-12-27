@@ -291,6 +291,12 @@ talk's model gives no answer to either question, the judge's own, the one the li
 for that one; but not for the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
+Each question belongs to what it is about, and is closed with it, at the model too: the two of a pause as soon as the line pauses
+again or is over with other words, whether they have finished once the line is over, what its words so far seem once it is judged. So
+no question that nobody waits for keeps a model busy beside the ones somebody does. Two run on to their end: whom a line that is over
+was said to, which the talk remembers, and whether they have finished where the model has not taken the question or gave no answer
+the last time, as only that tells whether it is in reach. The journal says "is asked no longer".
+
 ## While they still speak
 
 A line nothing has called yet is asked about as its words come (`hearing/line` with words and no `until_us`): one question at

@@ -216,6 +216,22 @@ pub struct AtAPause {
     pub finished: bool,
 }
 
+/// What the model is asked about a line. Each question belongs to what it is about, and is closed with it
+/// ([`Call::still_asks`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Question {
+    /// Whom the line, which is over, was said to.
+    Whom,
+    /// The same of its words at the pause that began then.
+    WhomAtAPause(u64),
+    /// The same once more, as nobody had answered it.
+    WhomAfterAll,
+    /// Whether they have finished at that pause.
+    Finished(u64),
+    /// Whether its words so far are for the lamp, as they speak on.
+    SoFar,
+}
+
 /// Whether anybody answers a line that the model took for somebody else's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Answered {
@@ -464,6 +480,26 @@ impl Call {
     /// Whether `line` is one of those remembered.
     pub fn knows(&self, line: &str) -> bool {
         self.lines.iter().any(|known| known.id == line)
+    }
+
+    /// Whether an answer to `question` about `line` would still say anything: not of a pause they have spoken on after, nor
+    /// whether they have finished with a line that is over.
+    /// Whom a line that is over was said to is told to the talk's memory too, whether it is one of those remembered here or not.
+    pub fn still_asks(&self, line: &str, question: Question) -> bool {
+        let Some(line) = self.lines.iter().find(|known| known.id == line) else {
+            return question == Question::Whom;
+        };
+        let at_pause = |at: u64| (line.pause.as_ref()).is_some_and(|pause| pause.until_us == at);
+        match question {
+            Question::Whom => true,
+            // Of a stop word it says enough also where the line has gone on since.
+            Question::WhomAtAPause(at) => {
+                at_pause(at) || line.word_asks.iter().any(|(of, _)| *of == at)
+            }
+            Question::WhomAfterAll => line.others == Answered::Asked,
+            Question::Finished(at) => at_pause(at) && !line.heard && line.ended_us.is_none(),
+            Question::SoFar => !line.judged && line.asked.is_none(),
+        }
     }
 
     /// Lines whose words are in and need an addressee or a spelling confirmed.
