@@ -2051,9 +2051,13 @@ fn item(value: &Value) -> Result<Item, Failure> {
     }
     Ok(item)
 }
+/// What an empty list can say, even when a skill has its own routine.
+const LIST_SCOPE: &str = "This list covers timers and reminders people set. Reminders a skill gives on its own are separate.";
+
 /// Room kept in a probe for what is added after the page: the count of what
 /// is not yet due (#1595), and of what is someone's own ([`HIDDEN`]).
 fn reserve(probe: &mut Value, pending_only: bool, hidden: bool) {
+    probe["scope"] = json!(LIST_SCOPE);
     if pending_only {
         probe["not_yet_due"] = json!(u64::MAX);
         probe["next"] = json!(NOT_YET_DUE);
@@ -2154,7 +2158,7 @@ fn page(
     } else {
         server_next
     };
-    let mut listed = json!({"items":items,"next_after_id":next,"pending_only":pending_only,"complete":next.is_none()});
+    let mut listed = json!({"scope":LIST_SCOPE,"items":items,"next_after_id":next,"pending_only":pending_only,"complete":next.is_none()});
     if let Some(said) = reply.get("said") {
         said_recently(&mut listed, said, pending_only, hidden, work)?;
     }

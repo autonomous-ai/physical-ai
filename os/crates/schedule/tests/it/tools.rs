@@ -1119,6 +1119,21 @@ fn listing_keeps_complete_escaped_labels_and_returns_the_actual_remaining_cursor
 }
 
 #[test]
+fn empty_list_names_what_it_covers_without_claiming_a_skill_is_on_or_off() {
+    let script = Script::new(vec![
+        json!({"ok":true,"store_id":STORE,"revision":1,"items":[],"next_after_id":null}),
+    ]);
+    let got = script.actions().call("list_reminders", json!({}));
+    assert_eq!(got["result"]["items"], json!([]));
+    assert_eq!(got["result"]["complete"], true);
+    assert_eq!(
+        got["result"]["scope"],
+        "This list covers timers and reminders people set. Reminders a skill gives on its own are separate."
+    );
+    script.finish();
+}
+
+#[test]
 fn empty_filtered_list_and_service_pagination_remain_explicit() {
     for (items, next, pending, complete) in [
         (json!([]), Value::Null, true, true),
