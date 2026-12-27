@@ -35,6 +35,7 @@ HELD = "os/crates/mind/src/held.rs"
 QUESTION = (ROOT / "os/crates/mind/src/rest.md").read_text(encoding="utf-8")
 LINES = [json.loads(line) for line in (HERE.parent / "talk/go-on-forty.jsonl").read_text(encoding="utf-8").splitlines() if line]
 ROUNDS = 4
+USED = {"calls": 0, "new": 0, "known": 0, "out": 0}
 CAME = {"N07", "N09", "P1", "P2", "P3", "P4"}
 RESULTS = {"asked": "What does my blood test say?", "heard": "Your iron is low, and that is why you are so tired.",
            "unheard": "The doctor wants to see you again in two weeks, and until then you take one of the tablets each morning."}
@@ -58,7 +59,13 @@ def ask(body, extra, usual="{}"):
         {"Content-Type": "application/json", "User-Agent": "rest-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=90) as reply:
-        return json.load(reply)["choices"][0]["message"]
+        reply = json.load(reply)
+    used = reply.get("usage") or {}
+    known = (used.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+    for name, more in (("calls", 1), ("new", (used.get("prompt_tokens") or 0) - known), ("known", known),
+                       ("out", used.get("completion_tokens") or 0)):
+        USED[name] += more
+    return reply["choices"][0]["message"]
 
 
 def quoted(words):
@@ -165,6 +172,7 @@ def main():
               f"{waits[len(waits) * 9 // 10]:.1f} s for nine of ten, {waits[-1]:.1f} s at most.")
     if thought:
         print(f"\nThe question took {thought[len(thought) // 2]} s in the middle, {thought[len(thought) * 9 // 10]} s for nine of ten, {thought[-1]} s at most.")
+    print(f"\nUsed: {USED['calls']} calls, {USED['new']} tokens in that were new and {USED['known']} known from before, {USED['out']} out.")
 
 
 if __name__ == "__main__":
