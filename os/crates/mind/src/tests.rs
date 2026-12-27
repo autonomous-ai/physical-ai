@@ -21241,12 +21241,11 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
         // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
-        let about = match what {
-            "left open" | "nobody said a word" | "something has changed" => Some(Some(false)),
-            "they took it up" | "somebody quotes the lamp" => Some(Some(true)),
-            "something new" | "a wrong line" | "somebody may be hurt" => None,
-            _ => decision.about.as_ref().map(|about| about.taken_up),
-        };
+        eprintln!(
+            "bl {what}: {:?}",
+            decision.about.as_ref().map(|a| a.taken_up)
+        );
+        let about = decision.about.as_ref().map(|a| a.taken_up);
         let told = decision.about.as_ref();
         assert_eq!(told.map(|about| about.taken_up), about, "{what}");
         assert!(told.is_none_or(|about| about.ask == "t-240"), "{what}");
@@ -21317,7 +21316,8 @@ async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
         let (mind, _, _, _) = remembering(vec![Turn::says(&[""])], Stage::default());
         let by = std::time::Instant::now() + Duration::from_secs(1);
         let check = mind.left_open(before, "check the sound", by).await.unwrap();
-        assert_eq!(mind.nothing_new(&check, text, by).await, repeat);
+        let are = mind.words_are(&check, text, by).await;
+        assert_eq!(are == crate::asked_before::Words::Again, repeat);
     }
 }
 

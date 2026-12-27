@@ -20,6 +20,7 @@
 //!   it). The choice runs the skill itself only on this answer, so the lamp never says one thing
 //!   twice. A person's line coming in the meantime stops the rest.
 use crate::acts::SaidFor;
+use crate::asked_before::Words;
 use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
@@ -1583,10 +1584,14 @@ impl Mind {
                 // Give the check the whole ask, independent of the earlier wording cutoff.
                 // The voice still accepts nothing past the caller's deadline.
                 Ok(Some(open)) => {
-                    if let Some(earlier) = open.about.clone() {
+                    let are = self.words_are(&open, &own_words, by).await;
+                    // Judged of the wish: words about something else aren't about that earlier one.
+                    if are != Words::Another
+                        && let Some(earlier) = open.about
+                    {
                         let _ = about.set(earlier);
                     }
-                    self.nothing_new(&open, &own_words, by).await
+                    are == Words::Again
                 }
                 _ => false,
             }

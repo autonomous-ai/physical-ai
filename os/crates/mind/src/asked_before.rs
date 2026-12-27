@@ -221,6 +221,17 @@ pub struct About {
     pub taken_up: Option<bool>,
 }
 
+/// What the final words of a remark are, beside the earlier one its wish was about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Words {
+    /// The same once more: they stay unsaid.
+    Again,
+    /// To be said: something has changed, that one wasn't left open, or nobody could tell.
+    New,
+    /// To be said, and about something else than the wish was.
+    Another,
+}
+
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
     /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
@@ -441,12 +452,12 @@ impl Mind {
     /// A verbatim repeat needs no further question. For different words, only
     /// check a subject already judged left open. A new subject or change lets
     /// the remark through even when the other answer never comes.
-    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> bool {
+    pub(crate) async fn words_are(&self, open: &Open, words: &str, by: Instant) -> Words {
         if open.exact.as_deref() == Some(words) {
-            return true;
+            return Words::Again;
         }
         let Some((line, its)) = &open.subject else {
-            return false;
+            return Words::New;
         };
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {}",
@@ -462,18 +473,29 @@ impl Mind {
         let news = async { self.small_word(CHANGED, changed, by).await.as_deref() == Some("yes") };
         // Either answer can establish news even if its companion never comes.
         tokio::pin!(new_subject, news);
-        let fresh = tokio::select! {
+        let another = |new: bool| new.then_some(Words::Another);
+        let news_or = |change: bool| if change { Words::New } else { Words::Again };
+        let are = tokio::select! {
             biased;
-            new = &mut new_subject => new || news.await,
-            change = &mut news => change || new_subject.await,
+            new = &mut new_subject => match another(new) {
+                Some(another) => another,
+                None => news_or(news.await),
+            },
+            change = &mut news => match change {
+                true => Words::New,
+                false => another(new_subject.await).unwrap_or(Words::Again),
+            },
         };
-        let again = !fresh;
         eprintln!(
             "pai-mind: it has brought this up before, {}: its words are {}",
             ago(line.ago),
-            if again { "left unsaid" } else { "said" }
+            match are {
+                Words::Again => "left unsaid",
+                Words::New => "said",
+                Words::Another => "about something else, and said",
+            }
         );
-        again
+        are
     }
 
     /// The model's one word to a small question, or none by `until`.
