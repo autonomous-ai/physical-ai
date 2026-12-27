@@ -1795,7 +1795,7 @@ impl Senses for BusSenses {
         self.find(&asked, &|_| ()).lines
     }
 
-    fn find(&self, asked: &Asked, so_far: &dyn Fn(Found)) -> Found {
+    fn find(&self, asked: &Asked, _so_far: &dyn Fn(Found)) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
         // What memory recalled when this line opened, taken at once: no search on the answer's
         // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
@@ -1812,15 +1812,13 @@ impl Senses for BusSenses {
             false => Recalling::ForAMoment,
         };
         // Refused, away or late: answered without it.
-        let mut found = self
-            .found_for(asked, why, RECALL_LIMIT, so_far)
-            .unwrap_or_default();
+        let mut found = self.found_for(asked, why, RECALL_LIMIT).unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| ())
+        self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN)
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1846,12 +1844,27 @@ impl Senses for BusSenses {
     }
 }
 
-/// Only a duration from the second reply belongs in the journal. An older memory,
+/// Only a duration from the recall belongs in the journal. An older memory,
 /// an untimed backend or a missing reply tells us nothing about the wait.
 fn vector_wait_us(reply: Option<&Value>) -> String {
     reply
         .and_then(|value| value["vector_wait_us"].as_u64())
         .map_or_else(|| "unavailable".to_owned(), |us| us.to_string())
+}
+
+/// Automatic recall takes an available vector without waiting (0.449).
+/// Count a failed request separately from a good answer by words alone.
+fn recall_mode(automatic: bool, reply: Option<&Value>) -> &'static str {
+    let Some(reply) = reply.filter(|v| v["ok"] == true) else {
+        return "failed";
+    };
+    if !automatic {
+        "deliberate"
+    } else if reply["vector_wait_us"].as_u64() == Some(0) {
+        "ready"
+    } else {
+        "words"
+    }
 }
 
 impl BusSenses {
@@ -1869,58 +1882,35 @@ impl BusSenses {
         }
     }
 
-    /// What the words find is handed to `so_far`, before the line's meaning is asked for.
+    /// One search beside a line or moment. A deliberate look back can
+    /// wait for meaning. The first answer needs the words without that wait.
     fn found_for(
         &self,
         asked: &Asked,
         recalling: Recalling,
         within: Duration,
-        so_far: &dyn Fn(Found),
     ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
         let mut ask = recall_ask(asked);
-        let told = |ask: &Value, within| self.memory_told(&crate::new_id("recall"), ask, within);
-        // What words find is there at once, and begins the question's meaning; the second ask
-        // brings that. Late or refused, the words' answer stands.
-        let by_words = if asked.words.is_empty() {
-            None
-        } else {
-            ask["words_first"] = true.into();
-            let reply = told(&ask, within)?;
-            ask["words_first"] = false.into();
-            Some(reply)
-        };
-        // Each recalled line says the day it was said, in the lamp's zone.
-        let zone_now = crate::time::zone_now();
-        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
-        if let Some(by_words) = &by_words {
-            so_far(found(by_words, now, recalling));
+        let automatic = recalling != Recalling::ThinkingBack;
+        if !asked.words.is_empty() && automatic {
+            ask["ready_only"] = true.into();
         }
-        let words_took = began.elapsed();
-        let whole = told(&ask, within.saturating_sub(words_took));
-        // Past its time the answer goes on with what the words find, and nothing said so: a third of
-        // the questions of 26 December waited that long. Times only, never the words.
-        if by_words.is_some() {
-            let second = match &whole {
-                Ok(reply) if reply["ok"] != false => "there",
-                Ok(_) => "refused",
-                Err(_) => "not there",
-            };
+        let answer = self.memory_told(&crate::new_id("recall"), &ask, within);
+        if !asked.words.is_empty() {
+            let reply = answer.as_ref().ok();
             eprintln!(
-                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms, vector_wait_us={}",
+                "pai-mind: memory for {}: one request after {} ms, vector_wait_us={} recall={}",
                 asked.line,
-                words_took.as_millis(),
                 began.elapsed().as_millis(),
-                vector_wait_us(whole.as_ref().ok())
+                vector_wait_us(reply),
+                recall_mode(automatic, reply)
             );
         }
-        let reply = match (whole, by_words) {
-            (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
-            (Ok(reply), _) => reply,
-            (Err(_), Some(by_words)) => by_words,
-            (Err(why), None) => return Err(why),
-        };
+        let reply = answer?;
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         if reply["ok"] == false {
             return Err(match reply["error"].as_str() {
                 Some("bad_day") => why::DAYS,
@@ -2071,6 +2061,16 @@ impl Decisions for BusDecisions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_journal_distinguishes_ready_words_failure_and_thinking_back() {
+        let ready = json!({"ok":true,"vector_wait_us":0});
+        assert_eq!(recall_mode(true, Some(&ready)), "ready");
+        assert_eq!(recall_mode(false, Some(&ready)), "deliberate");
+        assert_eq!(recall_mode(true, Some(&json!({"ok":true}))), "words");
+        assert_eq!(recall_mode(true, Some(&json!({"ok":false}))), "failed");
+        assert_eq!(recall_mode(true, None), "failed");
+    }
 
     #[test]
     fn vector_wait_is_a_duration_or_unavailable() {

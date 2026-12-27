@@ -2631,7 +2631,7 @@ fn learn_has_the_days_that_are_over_written_down_and_nothing_twice() {
     worker.join().unwrap();
 }
 
-/// The talk's two requests over a real local bus. Repeated synthetic lines
+/// Compare the original pair of requests with a single one over a local bus. Synthetic lines
 /// keep the seeded vectors reproducible. Only query inference is timed.
 /// Use the pinned model and tokenizer from deploy/product/models.json.
 #[test]
@@ -2798,10 +2798,15 @@ fn time_spoken_recall_over_bus() {
     ] {
         let mut replies = [None, None];
         for run in 0..11 {
-            for (phase, words) in [true, false].into_iter().enumerate() {
-                let body = json!({"op":"recall","person":PERSON,"query":query,"with_room":true,
+            for phase in 0..3 {
+                let words = phase == 0;
+                let mut body = json!({"op":"recall","person":PERSON,"query":query,"with_room":true,
                    "fused":true,"words_first":words,"limit":200,"max_bytes":32768,
                    "recall_v2":true,"stem":true,"told_first":true});
+                if phase == 2 {
+                    body.as_object_mut().unwrap().remove("words_first");
+                    body["ready_only"] = json!(true);
+                }
                 serial += 1;
                 let id = format!("q{serial}");
                 let start = Instant::now();
@@ -2815,10 +2820,11 @@ fn time_spoken_recall_over_bus() {
                 };
                 assert_eq!(answer["ok"], true);
                 let count = answer["entries"].as_array().unwrap().len();
-                assert_eq!(count, if words && case == "miss" { 0 } else { 200 });
+                let semantic = answer["vector_wait_us"].is_number();
+                assert_eq!(count, if !semantic && case == "miss" { 0 } else { 200 });
                 // Only the measurement varies. The result itself must stay identical.
                 let wait = answer.as_object_mut().unwrap().remove("vector_wait_us");
-                if words {
+                if words || (phase == 2 && !semantic) {
                     assert!(wait.is_none());
                 } else {
                     let wait = wait.unwrap().as_u64().unwrap();
@@ -2826,7 +2832,12 @@ fn time_spoken_recall_over_bus() {
                     eprintln!("VECTOR96 {case} {run} {wait}");
                 }
                 let hash = format!("{:x}", Sha256::digest(answer.to_string().as_bytes()));
-                assert_eq!(replies[phase].get_or_insert_with(|| hash.clone()), &hash);
+                // Every byte agrees either with full fusion, or, for a late
+                // vector, with the old answer by words and names.
+                assert_eq!(
+                    replies[usize::from(semantic)].get_or_insert_with(|| hash.clone()),
+                    &hash
+                );
                 eprintln!("BUS96 {case} {run} {phase} {count} {us} {store} {embed} {hash}");
             }
         }
