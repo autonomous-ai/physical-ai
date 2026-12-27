@@ -25165,7 +25165,7 @@ async fn a_warning_may_first_appear_in_the_draft() {
     let at = crate::clock::now_us();
     *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
         "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
-        "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+        "to_the_lamp": false, "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
     }]}}));
     let talk = serde_json::from_value(json!({"id":"s-7-1","what":"mention the pan"})).unwrap();
     let by = std::time::Instant::now() + Duration::from_secs(1);
