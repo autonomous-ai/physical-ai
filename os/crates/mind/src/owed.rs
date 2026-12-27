@@ -387,7 +387,7 @@ const WAITS: &str = "waits for your answer";
 /// Who does it: a skill or other work.
 fn by(skill: bool) -> &'static str {
     match skill {
-        true => "your skill",
+        true => "you yourself, by your skill",
         false => "your agent",
     }
 }
@@ -4280,8 +4280,8 @@ mod tests {
             skill: Some("act-it-out".into()),
             ..of(None)
         };
-        let own = work_item(&skill, true).to_string();
-        assert!(own.contains("your skill") && !own.contains("agent"));
+        assert_eq!(work_item(&skill, true)["by"], "you yourself, by your skill");
+        assert_eq!(work_item(&of(None), true)["by"], "your agent");
         let never = TaskWork {
             status: WorkStatus::Failed,
             note: None,
