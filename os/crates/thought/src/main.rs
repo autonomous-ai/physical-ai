@@ -440,6 +440,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        "their_turn" => {
+            Some("not said: you had asked them something, and it was still theirs to answer")
+        }
         quiet::ASKED_BEFORE => {
             Some("not said: you have brought this up before, and they left it open")
         }
@@ -1618,6 +1621,7 @@ fn run(args: Args) -> Result<(), String> {
                 clock = Some((wall, zone));
                 if let Some((minute, weekday, day)) = pai_thought::stream::clock(wall, zone) {
                     today = Some(day);
+                    view.clock = Some((minute, weekday));
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
@@ -1747,7 +1751,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
-                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: let go"),
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left out: no such move or light, or a time that is none"
                     ),
@@ -2353,6 +2357,10 @@ mod tests {
             (
                 "others_are_talking",
                 "not said: they are talking with each other",
+            ),
+            (
+                "their_turn",
+                "not said: you had asked them something, and it was still theirs to answer",
             ),
             (
                 "asked_before",

@@ -849,6 +849,16 @@ pub struct SkillListed {
     /// word or at its set time, and a small act of the robot's own is its thinking's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the
+    /// skill itself, its set time or another program (contract 0.513). One line of at most
+    /// [`SkillListed::WHEN_MOST`] bytes. Absent for one that waits to be asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_itself: Option<String>,
+    /// The same triggers as numbers (contract 0.489), one for each way it starts: whoever picks its moment
+    /// tells what is so now beside what is asked. Empty for one whose author says `when` in words, and
+    /// for what no number says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub starts: Vec<SkillStart>,
     /// A person can request it through its own function. The moment
     /// picker uses `when` independently. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -883,6 +893,56 @@ pub struct SkillListed {
     /// here; none for a skill that takes nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<SkillTakes>,
+}
+
+/// One way a skill starts, as far as its file says it in numbers (contract 0.489).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillStart {
+    /// All of these at once, what sets it off first.
+    pub needs: Vec<SkillNeed>,
+    /// It asks for something more that no number says, a pat or the lamp's name: that stands in `when` alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_words: bool,
+    /// It starts as the first of `needs` comes to be so, with the others so already, and not again while that
+    /// goes on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once: bool,
+    /// With `once`, for how long it may still start when something else it asks for held it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_s: Option<u32>,
+    /// At most once in this many seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub between_s: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once_a_day: bool,
+}
+
+/// One thing a [`SkillStart`] asks for. Each length is in seconds, 0 for no while at all.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SkillNeed {
+    /// Somebody is there, for this long, and came after nobody was for `away_s`.
+    Here { for_s: u32, away_s: u32 },
+    /// Nobody is there.
+    Gone { for_s: u32 },
+    /// Nobody is in view, who may be there all the same.
+    OutOfView { for_s: u32 },
+    /// Somebody has just stood up, after sitting this long.
+    StoodUp { sat_s: u32 },
+    /// Music plays.
+    Music { for_s: u32 },
+    /// CO₂ in ppm.
+    Co2 { over: u32, for_s: u32 },
+    /// PM2.5 in µg/m³.
+    Dust { over: u32, for_s: u32 },
+    /// Local minutes of the day, `to` left out, on these days (0 is Monday; none named is every day).
+    /// The hours after midnight belong to the day it opened.
+    Clock {
+        from: u16,
+        to: u16,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        days: Vec<u8>,
+    },
 }
 
 /// One thing a skill takes in `args`, from its manifest's `[choice]` or
@@ -936,6 +996,13 @@ impl SkillListed {
         if (self.when.as_deref()).is_some_and(|when| !one_line(when, Self::WHEN_MOST)) {
             return invalid(format!(
                 "{}: when a skill is for is 1 to {} bytes, one line",
+                self.skill,
+                Self::WHEN_MOST
+            ));
+        }
+        if (self.by_itself.as_deref()).is_some_and(|does| !one_line(does, Self::WHEN_MOST)) {
+            return invalid(format!(
+                "{}: what a skill does by itself is 1 to {} bytes, one line",
                 self.skill,
                 Self::WHEN_MOST
             ));

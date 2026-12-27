@@ -833,6 +833,7 @@ impl Call {
             theirs: None,
             to_others: None,
             others_follow: false,
+            leaves: None,
             line: line.id.clone(),
             until_us,
             finished,
@@ -868,6 +869,7 @@ impl Call {
             theirs: None,
             to_others: None,
             others_follow: false,
+            leaves: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
@@ -910,6 +912,7 @@ impl Call {
             theirs: None,
             to_others: Some(others),
             others_follow: false,
+            leaves: None,
             at_us: now_us,
         };
         self.is_to_others(index, others, now_us);
@@ -963,6 +966,7 @@ impl Call {
                 theirs: None,
                 to_others: None,
                 others_follow: false,
+                leaves: None,
                 line: line.id.clone(),
                 until_us: pause.until_us,
                 finished: Finished::Asked,
@@ -982,6 +986,7 @@ impl Call {
             theirs: None,
             to_others: None,
             others_follow: false,
+            leaves: None,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
@@ -1138,6 +1143,7 @@ impl Call {
                 theirs: None,
                 to_others: Some(true),
                 others_follow: false,
+                leaves: None,
                 at_us: now_us,
             });
         }

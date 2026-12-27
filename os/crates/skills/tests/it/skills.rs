@@ -13988,7 +13988,7 @@ fn unplug_with_turn_off(
     let first = hear();
     if scene == FoldScene::Off {
         assert_eq!(first["text"], pai_skills::lines::UNPLUG_FAILED);
-        assert_eq!(ended()["why"], "body_unavailable");
+        assert_eq!(ended()["why"], "body_unavailable_warned");
         assert!(bus.latest(Request::TOPIC).unwrap().is_none());
         assert!(helper.accept().is_err());
         return (vec![], vec![first], false);
@@ -14043,7 +14043,7 @@ fn unplug_with_turn_off(
         }
         let warning = hear();
         assert_eq!(warning["text"], pai_skills::lines::UNPLUG_FAILED);
-        assert_eq!(ended()["why"], "not_confirmed");
+        assert_eq!(ended()["why"], "not_confirmed_warned");
         assert!(
             pai_body::unplug::in_force(&bus, Some("skills"))
                 .unwrap()

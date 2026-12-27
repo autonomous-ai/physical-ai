@@ -3073,7 +3073,10 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
-        let when = pai_skills::moment::told(skill).and_then(|when| match when {
+        let told = pai_skills::moment::told(skill);
+        // Its author's `when` is for whoever picks its moment. What it does, a person would say as `does` has it.
+        let by_does = matches!(told, None | Some(pai_skills::moment::Told::Authors(_)));
+        let when = told.and_then(|when| match when {
             pai_skills::moment::Told::Authors(when) => one_line(&when),
             // What its author says it does stands first and whole: cut off behind the triggers' words,
             // nothing said what it was for.
@@ -3086,6 +3089,10 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 Some(format!("{does}{end} {}", one_line(&when)?))
             }
         });
+        let by_itself = skill.starts_unasked().then(|| match &when {
+            Some(when) if !by_does => when.clone(),
+            _ => does.clone(),
+        });
         // One trigger, one run: there is nothing to choose.
         let on = match skill.triggers.len() {
             1 => Vec::new(),
@@ -3095,6 +3102,8 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             skill: skill.name.clone(),
             does,
             when,
+            by_itself,
+            starts: pai_skills::moment::starts(skill),
             asked: skill.tool.is_some(),
             page: skill.page,
             rest: engine.skill_rest(skill, now_us),
@@ -5500,11 +5509,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     if !answering && !unplug::body_here(bus) {
         // A missing body can neither accept nor release a kept request. Never
         // clear an older one here: a real arm might already be half folded.
-        let said = say_unplug_failure(skill, sockets);
-        return (
-            format!("unplug: no live body; {said}"),
-            RunWent::over(Went::Failed, "body_unavailable", None),
-        );
+        return unplug_failure(skill, sockets, "no live body", "body_unavailable");
     }
     let fold = if answering {
         unplug::pending(bus, &sockets.may.permissions)
@@ -5537,11 +5542,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             Ok(Fold::Proven) => {}
             Ok(Fold::TakenBack) => return taken_back(&request),
             Err(why) if started => {
-                let said = say_unplug_failure(skill, sockets);
-                return (
-                    format!("unplug preparation failed: {why}; {said}"),
-                    RunWent::over(Went::Failed, "not_confirmed", None),
-                );
+                return unplug_failure(skill, sockets, &why, "not_confirmed");
             }
             Err(why) => return unconfirmed(&why),
         }
@@ -5600,11 +5601,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     };
     // The latch is deliberately not undone by a failure or a cancelled say.
     // Resuming automatically could raise the arm after the person heard a reply.
-    let outcome = say_unplug_failure(skill, sockets);
-    (
-        format!("unplug preparation failed: {failure}; {outcome}"),
-        RunWent::over(Went::Failed, "not_confirmed", None),
-    )
+    unplug_failure(skill, sockets, &failure, "not_confirmed")
 }
 
 /// The original fold owns the one spoken warning.
@@ -5943,11 +5940,25 @@ fn exact(line: &str, priority: u8) -> serde_json::Value {
     json!({"text": line, "exact": true, "priority": priority})
 }
 
-fn say_unplug_folding(skill: &str, sockets: &Sockets) -> String {
+fn say_unplug_folding(skill: &str, sockets: &Sockets) -> Step {
     say_unplug_line(skill, sockets, "folding", |lines| &lines.folding)
 }
 
-fn say_unplug_failure(skill: &str, sockets: &Sockets) -> String {
+/// Only a completed say tells the talk that the warning has already been given.
+fn unplug_failure(skill: &str, sockets: &Sockets, failure: &str, why: &str) -> (String, RunWent) {
+    let warning = say_unplug_failure(skill, sockets);
+    let reason = if warning.undone.is_none() {
+        format!("{why}_warned")
+    } else {
+        why.to_owned()
+    };
+    (
+        format!("unplug preparation failed: {failure}; {}", warning.words),
+        RunWent::over(Went::Failed, &reason, None),
+    )
+}
+
+fn say_unplug_failure(skill: &str, sockets: &Sockets) -> Step {
     say_unplug_line(skill, sockets, "unplug preparation failed", |lines| {
         &lines.failed
     })
@@ -5958,20 +5969,22 @@ fn say_unplug_line(
     sockets: &Sockets,
     what: &str,
     line: fn(&pai_skills::UnplugLines) -> &str,
-) -> String {
+) -> Step {
+    let refused = |why: String| Step::undone(why, "say".into(), Went::Dropped, "refused");
     if let Some(why) = sockets.may.refuses(&Call::Say(String::new())) {
-        return why;
+        return refused(why);
     }
     let Some(lines) = &sockets.may.unplug else {
-        return "nothing said: the skill says no [unplug] words".into();
+        return refused("nothing said: the skill says no [unplug] words".into());
     };
-    say(
+    say_with(
         &sockets.mouth(),
         what,
         skill,
         exact(line(lines), 5),
         &[],
         || {},
+        None,
     )
 }
 
@@ -11310,7 +11323,9 @@ mod tests {
             let error = say_unplug_ready("prepare-unplug", &sockets, &bus, "r", 1).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
             if !permission.speak {
-                assert!(say_unplug_failure("prepare-unplug", &sockets).contains("refused"));
+                let warning = say_unplug_failure("prepare-unplug", &sockets);
+                assert!(warning.words.contains("refused"));
+                assert!(warning.undone.is_some());
             }
             assert_eq!(
                 listener.accept().unwrap_err().kind(),
@@ -15160,6 +15175,53 @@ mod tests {
         // thinking's own small act.
         assert!(of("posture").when.is_some());
         assert_eq!(of("company-lean").when, None);
+        // What each does by itself is said in the words of `does`, or with its triggers for a file that says its
+        // moment nowhere else.
+        assert_eq!(
+            of("morning-mail").by_itself.as_ref(),
+            Some(&of("morning-mail").does)
+        );
+        assert_eq!(of("back-at-desk").by_itself, of("back-at-desk").when);
+        assert!(of("company-lean").by_itself.is_some());
+    }
+
+    /// Whatever the lamp does unasked says so, whoever starts it; what waits for a person's word doesn't.
+    #[test]
+    fn the_list_says_what_each_skill_does_by_itself() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let own = [
+            "light-out",
+            "bedtime-morning",
+            "startle",
+            "smoky-air",
+            "wind-down",
+        ];
+        let asked = ["pose", "mail", "look-for-things", "faq", "prepare-unplug"];
+        // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
+        // same one with a moment beside them.
+        let made = |name: &str, when: Option<&str>| {
+            let mut skill = load("light-out");
+            skill.name = name.into();
+            skill.when = when.map(str::to_owned);
+            skill.asks = vec!["send my test note".into()];
+            skill
+        };
+        let skills = (own.iter().chain(&asked).map(|name| load(name)))
+            .chain([
+                made("test-note", None),
+                made("test-note-at-lunch", Some("At lunch.")),
+            ])
+            .collect();
+        let list = listed(&Engine::new(skills));
+        let by_itself = |name: &str| {
+            let one = list.iter().find(|one| one.skill == name).unwrap();
+            one.by_itself.is_some()
+        };
+        assert!(!by_itself("test-note") && by_itself("test-note-at-lunch"));
+        for name in own.iter().chain(&asked) {
+            assert_eq!(by_itself(name), own.contains(name), "{name}");
+        }
     }
 
     /// Every skill that ships and may be put on by itself says when it is for in one sentence, so none

@@ -579,6 +579,7 @@ fn so_far(line: &str, to_others: Option<bool>) -> CallPause {
         theirs: None,
         to_others,
         others_follow: false,
+        leaves: None,
         at_us: S,
     }
 }
@@ -1245,6 +1246,7 @@ fn an_answer_goes_on_beside_a_line_that_is_over_and_waits_for_others() {
         theirs: None,
         to_others: Some(true),
         others_follow: false,
+        leaves: None,
         at_us: S,
     });
     room.steps(20);
@@ -1262,6 +1264,7 @@ fn a_call_in_words_that_were_for_others_silences_it() {
         theirs: None,
         to_others: Some(true),
         others_follow: false,
+        leaves: None,
         at_us: S,
     };
     let mut room = Room::new();
@@ -2334,5 +2337,44 @@ fn what_is_due_waits_for_the_end_of_the_sentence_and_no_clock_gives_it_up() {
         assert!(told.contains(&"timer: begun"), "{begins}: {told:?}");
         let over = told.iter().any(|told| told.starts_with("story: Did"));
         assert_eq!(over, begins == "behind it", "{told:?}");
+    }
+}
+
+/// "Can you hear me?", and behind it lines of other voices, each for the lamp by its words (27 Dec, #13006): with no more
+/// said of them they took the answer along three times. Left alone by them it begins once the first of them is over, before
+/// that is judged, stands still for the next, which is known to be another's, and is said to its end.
+#[test]
+fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
+    let leaves = |line: &str, stays: &str| CallPause {
+        leaves: Some(stays.to_owned()),
+        ..so_far(line, None)
+    };
+    for (stays, said) in [(Some("l-1"), true), (Some("l-0"), false), (None, false)] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        if let Some(stays) = stays {
+            room.desk.so_far(&leaves("l-2", stays));
+        }
+        room.steps(4);
+        assert_eq!(room.heard() > 0, said, "{stays:?}: before it is judged");
+        if said {
+            room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+            room.steps(20);
+            let heard = room.heard();
+            room.steps(20);
+            assert_eq!(room.heard(), heard, "somebody speaks");
+            room.desk
+                .talks(of_line("l-3", TurnState::Ended, Some(true)));
+            room.desk.so_far(&leaves("l-3", "l-1"));
+            room.desk.judged(&verdict("l-3", true));
+        }
+        room.desk.judged(&verdict("l-2", true));
+        let told = room.steps(400).join(", ");
+        assert_eq!(told.contains("a: Did"), said, "{stays:?}: {told}");
+        assert_eq!(told.contains("user_interrupted"), !said, "{told}");
     }
 }

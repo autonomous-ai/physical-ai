@@ -7969,12 +7969,20 @@ def scene_unplug_asks(messages, report, args, requests):
     report.check(len(asked) == 1, "one-request", f"{len(asked)} distinct fold requests")
     runs = [m.payload for m in on(messages, "robot/outcome")
             if m.payload.get("who") == "skills" and m.payload.get("what") == "run"]
-    report.check([(r.get("outcome"), r.get("why")) for r in runs] == [("failed", "not_confirmed")],
+    report.check([(r.get("outcome"), r.get("why")) for r in runs] == [("failed", "not_confirmed_warned")],
                  "no-shutdown", f"the skill reported {runs}")
-    words = [m.payload["text"].lower() for m in on(messages, "voice/line") if m.payload.get("app") == "prepare-unplug"]
+    skill = [m for m in on(messages, "voice/line") if m.payload.get("app") == "prepare-unplug"]
+    words = [m.payload["text"].lower() for m in skill]
+    yes = next((m for m in heard if "yes, please" in m.payload["text"].lower()), None)
+    if skill and yes:
+        repeats = [m.n for m in lines_of_its_own(messages) if skill[-1].n < m.n < yes.n]
+        report.check(skill[-1].n < yes.n and not repeats, "one-warning", f"extra lines after the warning at {repeats}")
     report.check(len(words) == 2 and "leave me plugged in" in words[0] and "if you have to unplug me, hold my head" in words[1],
                  "wait-and-warn", f"the skill said {words}")
     said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
+    requests = requests or []
+    told = any("skill already said" in t for r in requests for t in texts(r, newest=True))
+    report.check(told, "warning-reported", "the talk knows the skill warned them")
     judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
     report.check(not said and not judged, "no-question", f"{len(said)} asked, {len(judged)} replies judged")
     for request in requests:
