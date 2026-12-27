@@ -14,9 +14,9 @@ pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
         "description": "Say your last words to them once more, exactly as they were, all of them. For when they didn't hear \
-            you, or want to hear it again. What you write yourself is always new words, so this is the only way to repeat. \
-            It says them for you: write nothing beside it. One word they didn't catch, or a shorter, simpler or other \
-            telling, you say yourself.",
+            you, or want to hear it again: what you write yourself comes out in other words. It says them for you, with \
+            nothing beside it from you. One word they didn't catch, or a shorter, simpler or other telling, you say \
+            yourself.",
         "parameters": {"type": "object", "properties": {}},
     }})
 }
