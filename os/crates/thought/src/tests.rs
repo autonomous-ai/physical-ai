@@ -4208,6 +4208,13 @@ async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
         ..Fresh::default()
     };
     let _ = stream.poll(60_000_000, &awake(), pat);
+    // The question goes out in a task of its own, so it may not have reached the model yet.
+    for _ in 0..200 {
+        if !model.asked().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let asked = model.asked();
     assert!(
         asked.len() == 1 && !asked[0].contains("petted"),
