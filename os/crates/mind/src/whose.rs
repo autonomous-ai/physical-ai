@@ -111,6 +111,11 @@ impl Several {
         Self { lines, forgot_us }
     }
 
+    /// A private read cannot serve a reply to several different people.
+    pub(crate) fn mixed(&self) -> bool {
+        !self.lines.is_empty()
+    }
+
     /// Has each of `tools` that does something for one person say which line asks for it.
     pub(crate) fn declared(&self, tools: &mut [Value]) {
         if self.lines.is_empty() {

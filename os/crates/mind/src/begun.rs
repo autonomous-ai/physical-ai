@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
 struct Read {
+    speech: String,
     world: Option<Value>,
     /// Memory's id of who said the line, as the world had them when it came.
     person: Option<String>,
@@ -145,6 +146,7 @@ struct InView {
 /// what was begun outlives them.
 #[derive(Debug, PartialEq, Eq)]
 struct Room {
+    speech: String,
     /// Without when it came to be so, and of which ask.
     light: Option<pai_msgs::WorldLight>,
     timers: Option<pai_msgs::ScheduleNext>,
@@ -164,7 +166,7 @@ struct Room {
 }
 
 impl Room {
-    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>) -> Self {
+    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>, speech: String) -> Self {
         let light = world.and_then(crate::light_of);
         let faces = world.and_then(|world| world["people"].as_array());
         let mut faces: Vec<_> = (faces.into_iter().flatten())
@@ -191,6 +193,7 @@ impl Room {
             work: world.and_then(work::of),
             sign_in: world.and_then(sign_in::of),
             set,
+            speech,
             people: (
                 world.and_then(|world| world["people_in_view"].as_u64()),
                 faces,
@@ -213,6 +216,7 @@ impl Room {
             work,
             sign_in,
             set,
+            speech,
             people,
             up,
             asked,
@@ -224,7 +228,7 @@ impl Room {
             ("a_timer", *timers != now.timers),
             ("the_work", *work != now.work),
             ("a_sign_in", *sign_in != now.sign_in),
-            ("a_setting", *set != now.set),
+            ("a_setting", *set != now.set || *speech != now.speech),
             ("who_is_in_view", *people != now.people),
             ("how_it_stands", *up != now.up),
             ("what_was_asked_of_it", *asked != now.asked),
@@ -353,7 +357,11 @@ impl Mind {
             .extend(stands.as_ref().and_then(|stands| stands.said.clone()));
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
-        let room = Room::of(read.world.as_ref(), self.senses.set_now());
+        let room = Room::of(
+            read.world.as_ref(),
+            self.senses.set_now(),
+            read.speech.clone(),
+        );
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -491,7 +499,11 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            let now = Room::of(world.as_ref(), self.senses.set_now());
+            let now = Room::of(
+                world.as_ref(),
+                self.senses.set_now(),
+                self.senses.speech_settings(),
+            );
             begun.room.told_otherwise(&now)
         };
         if let Some(why) = changed {
@@ -598,6 +610,7 @@ impl Mind {
         let settings = rules::settings(&offered);
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
+            speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
@@ -651,7 +664,7 @@ impl Mind {
         if (held.is_some() || !open.is_empty())
             && let Some(secret) = self.untold(last.iter().flatten())
         {
-            self.may_say_a_sign_in(secret, answer);
+            self.private_answer(secret, answer);
         }
         let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
         let act = self.held.act_for_the_next(judged.as_ref(), act);
@@ -973,6 +986,10 @@ impl Mind {
             if !read.skill_states.is_empty() {
                 let here = read.pause_clock.as_ref().filter(|_| clock_set);
                 system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
+            }
+            if !read.speech.is_empty() {
+                system.push('\n');
+                system.push_str(&read.speech);
             }
         }
         let open = world.and_then(sign_in::of);

@@ -867,6 +867,12 @@ fn deed_in_words(
                 .and_then(|end| end.effect)
                 .or_else(|| Effect::of_reply(result))
                 .or_else(|| Effect::of_reply(&result["result"]));
+            if effect.is_none()
+                && (result["effect"] == crate::outcomes::UNMEASURED
+                    || end.is_some_and(|act| crate::outcomes::volume(&act.what)))
+            {
+                return format!("{told}, done, {}", crate::outcomes::UNMEASURED);
+            }
             match effect.and_then(Effect::in_words) {
                 Some(effect) => format!("done, {effect}"),
                 None => "done".to_owned(),

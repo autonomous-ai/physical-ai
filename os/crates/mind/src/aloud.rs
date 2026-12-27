@@ -1366,9 +1366,9 @@ impl Mind {
                 ended: last.then_some(ended),
                 why: limit.map(|_| TalkPiece::USAGE_LIMIT.to_owned()),
                 back_at: limit.flatten(),
-                // Known before any of those words are written ([`Self::may_say_a_sign_in`]).
+                // Known before any of those words are written ([`Self::private_answer`]).
                 withheld: (self.untold([&talk.answers.to_owned()]))
-                    .map(|_| pai_msgs::memory_record::Withheld::SignIn),
+                    .map(crate::sign_in::Secret::withheld),
                 // Said in place of an answer that never began.
                 own: instead.map(own_line),
             };

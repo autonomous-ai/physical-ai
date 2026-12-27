@@ -3274,6 +3274,13 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
+        fn speech_settings(&self) -> String {
+            if self.0.is_empty() {
+                String::new()
+            } else {
+                "Your speaking volume now: 60 of 100.".into()
+            }
+        }
         fn set_now(&self) -> Vec<(&'static str, bool)> {
             self.0.clone()
         }
@@ -3296,6 +3303,10 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         hear(&mind, heard).await;
         let system = model.asked()[0].system.clone();
         assert_eq!(system.contains(told), there, "{system}");
+        assert_eq!(
+            system.contains("Your speaking volume now: 60 of 100."),
+            there
+        );
         assert_eq!(system.contains("Your settings now"), there, "{system}");
     }
 }
@@ -3328,6 +3339,60 @@ async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
     let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
     hear(&mind, line("l-1", "is my mouse black or white?")).await;
     assert_eq!(*senses.0.lock().unwrap(), [true]);
+}
+
+#[test]
+fn the_volume_and_pace_come_from_their_owners() {
+    use pai_msgs::{SetupVoice, SpeakerVolume};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert!(senses.speech_settings().is_empty());
+    let mut volume = bus
+        .publisher_declared(
+            SpeakerVolume::TOPIC,
+            &SpeakerVolume::declaration(),
+            SpeakerVolume::SOURCE,
+        )
+        .unwrap();
+    let mut voice = bus
+        .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
+        .unwrap();
+    for (v, low, speed, expected) in [
+        (
+            20,
+            true,
+            "slow",
+            "Your speaking volume now: 20 of 100, as quiet as the 'quieter' step goes. Your speaking pace now: slow, as slow as it goes.",
+        ),
+        (
+            100,
+            false,
+            "fast",
+            "Your speaking volume now: 100 of 100, as loud as it goes. Your speaking pace now: fast, as fast as it goes.",
+        ),
+        (
+            0,
+            false,
+            "normal",
+            "Your speaking volume now: 0 of 100, muted. Your speaking pace now: normal.",
+        ),
+        (101, false, "unknown", ""),
+    ] {
+        volume
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &json!({"volume":v,"at_floor":low,"muted":v==0}),
+            )
+            .unwrap();
+        voice
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &json!({"voice":"Brian","speed":speed}),
+            )
+            .unwrap();
+        assert_eq!(senses.speech_settings(), expected);
+    }
 }
 
 /// Each setting is told as its own program says it, and none that no program says.
@@ -5677,6 +5742,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         held: None,
         feels: 0,
         out,
+        private_words: false,
         said: false,
         acts: Vec::new(),
         spaced: true,
@@ -13640,6 +13706,100 @@ async fn a_day_is_asked_of_the_calendar_and_worded_in_the_same_answer() {
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
+/// The question carries no identifier. The only request is to the eyes for the speaker of this line.
+#[tokio::test]
+async fn visit_sharing_is_read_for_the_one_speaker_and_never_changed() {
+    let person = json!({"track":"7","person":ANA,"face":{"n":1,"ids":["7"]}});
+    for (people, face, args, reply, expected) in [
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":true,"name":"hidden"}),
+            Some(true),
+        ),
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":false}),
+            Some(false),
+        ),
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"error":"not_known"}),
+            None,
+        ),
+        (
+            json!([person]),
+            "8",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":true}),
+            None,
+        ),
+        (
+            json!([person,{"track":"8"}]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":true}),
+            None,
+        ),
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing","person":ANA}),
+            json!({"visits":true}),
+            None,
+        ),
+    ] {
+        let mut world = standing();
+        world["people"] = people;
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(status::NAME, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let missing = reply["error"].is_string();
+        let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, Ok(reply)));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Given {
+                world: Some(world),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let (decision, _) = hear(&mind, from(face, "Do you tell others I came by?")).await;
+        assert!(decision.acts.is_empty());
+        let asks = stage.asked();
+        if expected.is_some() || missing {
+            assert_eq!(asks.len(), 1, "{asks:?}");
+            assert_eq!(asks[0].0, acts::EYES_WHO.name);
+            assert_eq!(asks[0].2, json!({"visit_sharing":ANA}));
+        } else {
+            assert!(asks.is_empty(), "{asks:?}");
+        }
+        let told = told_of_acts(&model);
+        if let Some(yes) = expected {
+            assert_eq!(decision.withheld, Some(Withheld::BetweenUs));
+            assert_eq!(
+                mind.untold([&decision.cause_id]),
+                Some(sign_in::Secret::Visits)
+            );
+            assert_eq!(
+                told,
+                [json!({"ok":true,"may_tell_others_you_were_here":yes})]
+            );
+        } else {
+            assert_eq!(told[0]["ok"], false);
+            assert!(told[0]["may_tell_others_you_were_here"].is_null());
+        }
+    }
+}
+
 /// "How loud are you?" is read in the same answer: `status` is asked of the senses, what they say
 /// goes back to the model, and no act joins the decision. One of nothing it knows asks nobody.
 #[tokio::test]
@@ -13838,6 +13998,7 @@ fn what_is_set_up_is_read_from_the_bus() {
         )
         .unwrap();
     let set = SpeakerVolume {
+        at_floor: false,
         volume: 40,
         muted: false,
     };
@@ -13852,6 +14013,7 @@ fn what_is_set_up_is_read_from_the_bus() {
         .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
         .unwrap();
     let ngan = SetupVoice {
+        speed: Some("fast".into()),
         voice: Some("Ngan".into()),
         own: None,
     };
@@ -13887,7 +14049,7 @@ fn what_is_set_up_is_read_from_the_bus() {
     };
     assert_eq!(
         settings,
-        json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "camera": "shut",
+        json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "speech_speed":"fast", "camera": "shut",
             "may_notice_what_people_do": true, "may_read_faces": false})
     );
     assert_eq!(

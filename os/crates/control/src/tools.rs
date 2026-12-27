@@ -1729,6 +1729,7 @@ pub(crate) mod tests {
             .publisher_declared(SpeakerVolume::TOPIC, &SpeakerVolume::declaration(), "test")
             .unwrap();
         let forty = SpeakerVolume {
+            at_floor: false,
             volume: 40,
             muted: false,
         };
