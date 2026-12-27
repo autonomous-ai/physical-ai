@@ -3463,6 +3463,51 @@ async fn an_answer_counts_only_for_a_skill_that_was_offered() {
     }
 }
 
+/// A skill asked for once a day, or that and with a while between, isn't asked about again in the same evening, also past
+/// midnight in its window (Arena, 28 Dec: asked for twice).
+#[tokio::test]
+async fn a_skill_done_this_evening_is_not_asked_about_again() {
+    const S: u64 = 1_000_000;
+    let world =
+        json!({"here": {"someone": true, "since_us": 9_990 * S, "nobody_since_us": 8_000 * S}});
+    let wall_ms = 1_800_000_000_000;
+    for (between_s, minute, did_s, asks) in [
+        (Some(1_800), 1_320, 3_600, 0),
+        (None, 30, 3_600, 0),
+        (Some(1_800), 1_320, 25 * 3_600, 1),
+    ] {
+        let mut lights = skill("evening-lights", "As they come home.", &[], false);
+        let night = pai_msgs::SkillNeed::Clock {
+            from: 1_200,
+            to: 180,
+            days: Vec::new(),
+        };
+        let here = pai_msgs::SkillNeed::Here {
+            for_s: 0,
+            away_s: 0,
+        };
+        lights.starts = vec![pai_msgs::SkillStart {
+            needs: vec![here, night],
+            once: true,
+            between_s,
+            once_a_day: true,
+            ..Default::default()
+        }];
+        lights.did_ms = Some(wall_ms - did_s * 1_000);
+        let (model, mut stream) = Picks::stream(&["evening-lights: now."], &[lights]);
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world: world.clone(),
+            clock: Some((minute, 1)),
+            wall_ms: Some(wall_ms),
+            ..awake()
+        };
+        let fits = picked(&mut stream, 10_000 * S, &view, Fresh::default()).await;
+        let told = model.asked();
+        assert_eq!((fits.len(), told.len()), (asks, asks), "{told:?}");
+    }
+}
+
 /// A skill's own while that is full is asked about then, with nobody there too, where time alone changes
 /// nothing. Before that, and once the lamp has done it, nothing is asked: its maker said when.
 #[tokio::test]
