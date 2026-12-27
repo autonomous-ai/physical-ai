@@ -1651,7 +1651,6 @@ mod drawn_tests {
                 drawn: None,
                 id: None,
                 cause: None,
-                gone: None,
             };
             let show = pai_msgs::LightShow {
                 person: None,
@@ -1781,7 +1780,6 @@ mod drawn_tests {
                     drawn: None,
                     id: None,
                     cause: None,
-                    gone: None,
                 },
             )
             .unwrap();
