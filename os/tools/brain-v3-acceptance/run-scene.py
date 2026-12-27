@@ -437,7 +437,7 @@ SCENES = {
     "new-lamp-restarted": dict(file="new-lamp-restarted.scene", at="10:00", speed=1,
                                run=("--brain", "--new", "--met", os.path.join(SCENE_FILES, "new-lamp-restarted.met.json"))),
     "yours-later": dict(file="yours-later.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", YOURS_LATER)),
-    "due-no-model": dict(file="due-no-model.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", DUE_NO_MODEL)),
+    "due-no-model": dict(file="due-no-model.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", DUE_NO_MODEL, "--asked-script", os.path.join(SCENE_FILES, "due-no-model.asked.json"))),
     "settings": dict(file="settings.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SETTINGS)),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
