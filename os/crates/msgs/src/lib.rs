@@ -1162,6 +1162,7 @@ pub enum Voice {
     Resting,
     Listening,
     Thinking,
+    /// Its words sound: from the first of their sound to the last, and in no silence between.
     Speaking,
 }
 
@@ -1178,17 +1179,44 @@ pub struct VoiceState {
     /// With `speaking` (contract 0.286): the words that sound answer nobody. It is a remark of the
     /// lamp's own, or a line a program had it say. The speaker says it, as only the ask tells: an
     /// answer to somebody may begin from rest too. Nobody talks with the lamp then, so nothing that
-    /// comes with a talk follows. Absent for an answer, and from a writer that doesn't say.
+    /// comes with a talk follows. With `holds` too, beside whatever state that is. Absent for an
+    /// answer, and from a writer that doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub remark: bool,
+    /// With `listening` or `thinking`: it has begun to say something that isn't over, and none of it
+    /// sounds now. It lets somebody talk, or the next words aren't there yet. Never with `resting`, in
+    /// which nothing is begun. Absent while they sound, once they are over, and from a writer that
+    /// doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl VoiceState {
-    /// `state`, and no remark.
+    /// `state`, with no remark and nothing it holds.
     pub const fn of(state: Voice) -> Self {
         Self {
             state,
             remark: false,
+            holds: false,
+        }
+    }
+
+    /// The state for whoever asks whether it is in the middle of something, as a stop does: speaking
+    /// also while it holds the rest. Whoever asks whether its voice sounds reads `state`.
+    pub const fn with_what_it_holds(&self) -> Voice {
+        if self.holds {
+            Voice::Speaking
+        } else {
+            self.state
+        }
+    }
+
+    /// The state for whoever takes `listening` and `thinking` for a talk with somebody: a remark that
+    /// doesn't sound now is none.
+    pub const fn with_somebody(&self) -> Voice {
+        match self.state {
+            Voice::Listening | Voice::Thinking if self.remark => Voice::Resting,
+            state => state,
         }
     }
 
@@ -4516,6 +4544,28 @@ mod tests {
             ..VoiceState::of(Voice::Speaking)
         };
         round_trip(&remark, "{\"state\":\"speaking\",\"remark\":true}");
+        let holds = VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Listening)
+        };
+        round_trip(&holds, "{\"state\":\"listening\",\"holds\":true}");
+        assert_eq!(holds.with_what_it_holds(), Voice::Speaking);
+        assert_eq!(
+            VoiceState::of(Voice::Listening).with_what_it_holds(),
+            Voice::Listening
+        );
+        for (state, talk) in [
+            (Voice::Listening, Voice::Resting),
+            (Voice::Thinking, Voice::Resting),
+            (Voice::Speaking, Voice::Speaking),
+        ] {
+            let remark = VoiceState {
+                remark: true,
+                ..VoiceState::of(state)
+            };
+            assert_eq!(remark.with_somebody(), talk);
+            assert_eq!(VoiceState::of(state).with_somebody(), state);
+        }
         needs::<VoiceState>("{\"state\":\"resting\"}", "state");
         // A state this version does not know is not guessed at.
         assert!(serde_json::from_str::<VoiceState>("{\"state\":\"dreaming\"}").is_err());

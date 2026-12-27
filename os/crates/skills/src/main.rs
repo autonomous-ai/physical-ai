@@ -6878,7 +6878,8 @@ fn body_stopped(bus: &Bus) -> Option<Stopped> {
 
 /// Whether the voice is listening to someone now: a person speaks.
 fn voice_listening(bus: &Bus) -> bool {
-    said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.state) == Some(Voice::Listening)
+    said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds())
+        == Some(Voice::Listening)
 }
 
 /// Waits for the end of the move `sent`, for the run's next. Why the next is not asked: that one
@@ -6917,7 +6918,8 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
     // Only its words are read here ([`SearchStop::words`]).
     let mut heard = SearchStop::new(bus, Stops::for_run("", said_us));
-    let state = || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.state);
+    let state =
+        || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds());
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
     loop {

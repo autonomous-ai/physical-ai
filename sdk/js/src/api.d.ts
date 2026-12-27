@@ -374,7 +374,7 @@ export declare const topics: {
   readonly voice_set_request: Topic<"voice/set/request", VoiceSetRequest>;
   /** Optional committed playout interval belonging to one matching audio generation */
   readonly voice_sound: Topic<"voice/sound", VoiceSound>;
-  /** Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody */
+  /** Resting, listening, thinking or speaking, `remark` while the words that sound answer nobody, and `holds` while something it has begun to say isn't over and doesn't sound: it is never resting then */
   readonly voice_state: Topic<"voice/state", VoiceState>;
   /** A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… */
   readonly voice_stt: Topic<"voice/stt", SttUse>;
@@ -1497,7 +1497,7 @@ export type VoiceSetRequest = { line: string; name: string; value: string };
 export type VoiceSound = { audio_generation: number } & VoicePlayout;
 
 /** What the voice is doing now (`voice/state`). */
-export type VoiceState = { state: _Voice; remark?: boolean };
+export type VoiceState = { state: _Voice; remark?: boolean; holds?: boolean };
 
 export type VoiceTiming = { stamp: ClockStamp; session_id: string; turn: number; request: number; state: _Voice; accepting_input: boolean; event: VoiceEvent; first_audio_us?: number | null };
 

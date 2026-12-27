@@ -316,9 +316,9 @@ impl World {
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
         self.grown.under_way.voice_state(state, at_us);
-        let was = self.voice.replace((at_us, state.state));
-        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
-        {
+        let now = state.with_somebody();
+        let was = self.voice.replace((at_us, now));
+        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && now != Voice::Speaking {
             self.words_end(at_us, None);
         }
     }

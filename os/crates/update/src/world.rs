@@ -1000,7 +1000,7 @@ impl Ears for BusEars {
                         if age <= crate::quiet::STATE_LASTS.as_millis() as u64
                             && let Ok(said) = message.parse::<VoiceState>()
                         {
-                            heard.push(Heard::State(said.state));
+                            heard.push(Heard::State(said.with_what_it_holds()));
                         }
                     }
                 }

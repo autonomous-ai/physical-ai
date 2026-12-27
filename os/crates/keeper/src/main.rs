@@ -421,7 +421,8 @@ impl Turns {
             && let Ok(said) = message.parse::<VoiceState>()
         {
             self.said_ms = message.header.at_unix_ms;
-            self.quiet.hear(Heard::State(said.state), now_ms);
+            self.quiet
+                .hear(Heard::State(said.with_what_it_holds()), now_ms);
         }
         !self.quiet.seen(now_ms) || self.quiet.for_at_least(BETWEEN_TURNS, now_ms).is_ok()
     }

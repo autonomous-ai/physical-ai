@@ -10380,7 +10380,7 @@ impl Engine {
             *at <= now_us
                 && now_us - *at < ROUTINE_VOICE_FRESH_US
                 && serde_json::from_value::<VoiceState>(value.clone())
-                    .is_ok_and(|voice| voice.state == Voice::Resting)
+                    .is_ok_and(|voice| voice.with_what_it_holds() == Voice::Resting)
         })
     }
 
@@ -10590,6 +10590,8 @@ impl Engine {
             && let Some(state) = value["state"].as_str()
         {
             match state {
+                // What it says of its own accord stands still, and nobody is in a talk with it for that.
+                "listening" | "thinking" if value["remark"] == true => {}
                 "listening" | "thinking" => {
                     self.talk_open = true;
                     self.talked_us = Some(now_us);
@@ -14972,6 +14974,38 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
             Some("Ask them to sit back a little.")
         );
         assert_eq!(engine.brief("pat-ish"), None);
+    }
+
+    /// The guide's own page waits for `resting` by that word alone, as other people's do. The lamp has begun to say
+    /// something and lets somebody talk: the skill doesn't begin in the middle of that.
+    #[test]
+    fn the_guides_skill_does_not_begin_while_the_lamp_holds_its_words() {
+        let guide =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/guide/tutorials/skills");
+        let page = load_with(&guide.join("back-at-desk"), false).unwrap();
+        let holds = |state| VoiceState {
+            remark: true,
+            holds: true,
+            ..VoiceState::of(state)
+        };
+        for (voice, begins) in [
+            (VoiceState::of(Voice::Resting), true),
+            (holds(Voice::Listening), false),
+            (holds(Voice::Thinking), false),
+        ] {
+            let mut engine = Engine::new(vec![page.clone()]);
+            let mut ran = 0;
+            let voice = serde_json::to_vec(&voice).unwrap();
+            for (second, topic, said) in [
+                (0, "room/presence", &br#"{"someone":false}"#[..]),
+                (400, VoiceState::TOPIC, &voice[..]),
+                (401, "room/presence", &br#"{"someone":true}"#[..]),
+            ] {
+                ran += engine.observe(topic, second * 1_000_000, said, None).len();
+            }
+            assert_eq!(ran > 0, begins, "{}", String::from_utf8_lossy(&voice));
+            assert!(!engine.talk_open);
+        }
     }
 
     #[test]
