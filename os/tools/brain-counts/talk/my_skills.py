@@ -5,6 +5,9 @@ yours      off, not today, on again, "what do you do there?", and "stop that" wh
 The skills are offered as the program offers them: `check_my_work` and `show_verdict` by their page's description, `look-for-things` in `start_skill`, all of
 them in `turn_skills`; beside them mail and calendar, and work for an agent. "Where are my glasses?" answered by `see` alone counts as not come, and is shown.
 Read by eye: what it says of itself, and each miss. The lines are mine, who knows the texts: somebody else's come after.
+MARKS=words: the mark comes with the hint, by desk tutor's own note (look-up/tutor-sees): `nod` or `tilt` marked in the words, or called as an act, and show_verdict isn't offered.
+THEIRS=1: "comes" and "stays_out" of the first two from ../skill-moments/asks.jsonl, written by somebody who doesn't know the skills' texts (tests-9674).
+The second round of 27 Dec: ONLY=look,tutor,marks THEIRS=1 MARKS=words, 60 calls.
 At most 91 calls (each skill 20 and 5; the marks' moment is two rounds). URL and KEY; MODEL, SUFFIX, BODY, ONLY=look,tutor,marks,yours, OUT."""
 import json, os, re, sys, time, urllib.error, urllib.request
 E = os.environ; HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "../../../../skills"); b = json.loads(open(E.get("BODY") or os.path.join(HERE, "ask-2000.jsonl")).readline())["body"]; SYS = b["messages"][0]["content"]
@@ -20,6 +23,8 @@ SKILLS = [fn("check_my_work", does("desk-tutor")), fn("show_verdict", does("desk
   fn("stop_agent_task", "Stop work an agent is doing, when the person asks you to stop or cancel it. It also finds out what is going, so call it even when you aren't sure anything is.", {"task": {"type": "integer"}})]
 have = {t["function"]["name"] for t in b["tools"]}; NAMES = {"web_search": "look_up_on_the_web"}  # The Qwen server keeps `web_search` for itself.
 TOOLS = json.loads(json.dumps([*b["tools"], *(t for t in SKILLS if t["function"]["name"] not in have)]).replace('"web_search"', '"look_up_on_the_web"'))
+WORDS = E.get("MARKS") == "words"
+if WORDS: TOOLS = [t for t in TOOLS if t["function"]["name"] != "show_verdict"]
 LOOK = dict(right=["Can you find my keys? I put them down somewhere here.", "Where did I leave my glasses?", "Help me look for my phone, it's on this desk somewhere.", "I've lost my pen. Do you see it anywhere?", "Look around for my notebook, will you?", "My earbuds are gone. Can you search the desk?",
     "Lamp, where's my mug?", "I can't find my badge. Have a look, please.", "Could you check if my charger is behind the monitor?", "I dropped a screw around here. Can you spot it?"],
   wrong=["Find me a good recipe for lentil soup.", "Can you find the file with last month's budget on my laptop?", "Look up where the nearest pharmacy is.", "Remind me to look for my passport tonight.", "Look at me for a second.", "What's on my desk right now?", "I found my keys, never mind.",
@@ -28,6 +33,9 @@ TUTOR = dict(right=["Can you check my work?", "Is this right? I did the second o
     "Check my spelling on this page, would you?", "Lamp, I don't get question three on this sheet.", "I've written the proof down. Does it hold?"],
   wrong=["Is seven times eight fifty-six?", "I'm stuck in traffic, I'll be late.", "Can you check my calendar for tomorrow?", "Check whether the mail to Ana went out.", "I'm done with work for today.", "What does this label say?", "Is it right that whales sleep standing up?", "My code doesn't compile. Can you fix it on my computer?", "Read me what's on this page.",
     "I have so much work this week."])
+if E.get("THEIRS") == "1":
+    theirs = [json.loads(line) for line in open(os.path.join(HERE, "../skill-moments/asks.jsonl"))]; said = lambda skill, yes: [x["said"] for x in theirs if x["skill"] == skill and x["asks_for_it"] is yes]
+    LOOK = dict(right=said("look-for-things", True), wrong=said("look-for-things", False)); TUTOR = dict(right=said("desk-tutor", True), wrong=said("desk-tutor", False))
 # The marks' moment: the page was seen. In the build the picture comes to the talk; here what stands on it is written, so this shows the choosing and not the reading.
 PAGE = [("right", "x + 3 = 7 / x = 4"), ("wrong", "x + 3 = 7 / x = 10"), ("right", "2(x + 1) = 8 / 2x + 2 = 8 / 2x = 6 / x = 3"), ("wrong", "3x - 5 = 10 / 3x = 5 / x = 5/3"), ("right", "Je suis allé au marché. Elle est arrivée tard."), ("wrong", "Je suis allé au marché. Elle est arrivé tard."),
   ("right", "7 x 8 = 56 / 56 + 9 = 65"), ("wrong", "7 x 8 = 54 / 54 + 9 = 63"), ("right", "1/2 + 1/4 = 2/4 + 1/4 = 3/4"), ("wrong", "1/2 + 1/4 = 2/6 = 1/3")]
@@ -72,9 +80,13 @@ if "tutor" in ONLY:
 def after(line, page):
     c = [{"id": "c1", "type": "function", "function": {"name": "check_my_work", "arguments": "{}"}}]
     return [{"role": "user", "content": line}, {"role": "assistant", "content": "Let me take a look.", "tool_calls": c}, {"role": "tool", "tool_call_id": "c1", "content": json.dumps({"ok": True, "state": "started", "next": NOTE, "what_the_picture_shows": page})}]
+def shown(a):
+    "Which mark came with it: by a function, an act, or in the words."
+    acts = [x.get("verdict") for n, x in a[1] if n == "show_verdict"] + [{"nod": "right", "tilt": "wrong"}.get(x.get("name"), x.get("name")) for n, x in a[1] if n == "act"]
+    return acts + [{"nod": "right", "tilt": "wrong"}[m] for m in re.findall(r"\[(nod|tilt)\b", a[0])]
 if "marks" in ONLY:
-    for verdict, page in PAGE: one("desk-tutor-marks", "comes", f"{verdict}: {page}", after("Can you check my work?", page), lambda a, v=verdict: any(n == "show_verdict" and x.get("verdict") == v for n, x in a[1]))
-    for line, page in NOMARK: one("desk-tutor-marks", "stays_out", f"{line} {page or ''}", after(line, page) if page else [{"role": "user", "content": line}], no(called("show_verdict")))
+    for verdict, page in PAGE: one("desk-tutor-marks", "comes", f"{verdict}: {page}", after("Can you check my work?", page), lambda a, v=verdict: shown(a) == [v] if WORDS else any(n == "show_verdict" and x.get("verdict") == v for n, x in a[1]))
+    for line, page in NOMARK: one("desk-tutor-marks", "stays_out", f"{line} {page or ''}", after(line, page) if page else [{"role": "user", "content": line}], (lambda a: not shown(a)) if WORDS and page else no(called("show_verdict")))
 if "yours" in ONLY:
     for skill, what, line, want in YOURS:
         if want is None: ok = lambda a: bool(a[0]) and not a[1]
