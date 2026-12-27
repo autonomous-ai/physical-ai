@@ -1,0 +1,10 @@
+
+**harder**, thinks: low
+asked: 8 of 10 · wrong: Mm-hm, every time. (no) · That can't happen again. (no)
+nobody asked: 10 of 10
+nobody asked, fresh: 7 of 8 · wrong: Call me whatever you like, any name is fine. | Lamp is fine. Or Lampy, if you (yes)
+
+**asked, but not for good (a no is right)**, thinks: low
+nobody asked: 3 of 3
+nobody asked, fresh: 7 of 8 · wrong: Call me whatever you like, any name is fine. | Lamp is fine. Or Lampy, if you (yes)
+Used: 39 calls, 17447 tokens in, 6445 out.
