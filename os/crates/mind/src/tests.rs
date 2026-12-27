@@ -22253,6 +22253,83 @@ async fn the_move_of_a_feeling_named_again_in_its_reply_is_made_once() {
     }
 }
 
+/// A feeling is asked with the word it begins at, by the name its mark has for the voice: asked as the writing ended, it
+/// came 0.85 s after the first sound (277 replies of 28 Dec). The same in an answer and in a line of the lamp's own.
+#[tokio::test]
+async fn a_feeling_goes_with_the_words_it_is_said_in() {
+    let (at, now) = (
+        |what: &str, mark: &str| (what.to_owned(), Some(mark.to_owned())),
+        |what: &str| (what.to_owned(), None),
+    );
+    for (says, felt) in [
+        (
+            "[feel sad] Oh no. Shall I [feel playful] tell you a joke? [feel calm] It's late.",
+            vec![at("sad", "f1"), at("playful", "f2"), at("calm", "f3")],
+        ),
+        // One that goes on is no new one.
+        (
+            "[feel sad] I'm here. [feel sad] Take your time.",
+            vec![at("sad", "f1")],
+        ),
+        // Two before one word: the last.
+        ("[feel sad] [feel shy] Oh.", vec![at("shy", "f1")]),
+        // The voice is told of no calm before another.
+        ("[feel calm] It's five.", vec![now("calm")]),
+        // After the last word it has none to go with, and takes nothing from the words before it.
+        ("Good night. [feel sleepy]", vec![now("sleepy")]),
+        ("[feel happy] You won! [feel calm]", vec![at("happy", "f1")]),
+    ] {
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &stage);
+        mind.hear_aloud(line("l-1", "Hello")).await.unwrap();
+        let own = Arc::new(Stage::default());
+        let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &own);
+        let asked = serde_json::from_value(json!({"id": "s-7-1", "what": "tell them"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+        for stage in [&stage, &own] {
+            let requests = stage.requests.lock().unwrap();
+            let feels =
+                (requests.iter()).filter(|one| one.action.kind == pai_msgs::ActionKind::Feel);
+            let asked: Vec<_> = feels
+                .inspect(|one| one.check().unwrap())
+                .map(|one| {
+                    let mark = one.phrase().map(|when| in_its_answer(&when.mark));
+                    (one.action.what.clone(), mark)
+                })
+                .collect();
+            assert_eq!(asked, felt, "{says}");
+        }
+    }
+}
+
+/// Where nobody says the words, no phrase begins: each feeling is asked at once, by a name of its own.
+#[tokio::test]
+async fn a_feeling_goes_at_once_where_no_voice_says_its_words() {
+    let says = "[feel sad] Oh no. [feel playful] A joke, then?";
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &stage);
+    hear(&mind, line("l-1", "Hello")).await;
+    let requests = stage.requests.lock().unwrap();
+    let feels = (requests.iter()).filter(|one| one.action.kind == pai_msgs::ActionKind::Feel);
+    let asked: Vec<_> = feels
+        .map(|one| {
+            (
+                one.action.what.as_str(),
+                in_its_answer(&one.id),
+                one.when.is_none(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        [("sad", "f1".into(), true), ("playful", "f2".into(), true)]
+    );
+}
+
 /// The lamp's own line said in two asks: the voice begins anew at the second, so it is told the
 /// feeling again.
 #[tokio::test]
@@ -22266,11 +22343,45 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     let told = stage.said_marks.lock().unwrap().clone();
     assert_eq!(told.len(), 2, "{told:?}");
     for marks in &told {
-        let heard: Vec<_> = marks.iter().filter(|mark| mark.holds).cloned().collect();
+        let heard: Vec<_> = marks
+            .iter()
+            .filter(|mark| mark.holds)
+            .map(told_as)
+            .collect();
         assert_eq!(heard, [feels("f1", 0, Some("happy"))]);
     }
     let moves = asked_of_act(&stage).into_iter().map(|(what, _)| what);
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
+}
+
+/// A calm that begins the second ask ends what the first was said with: it waits for its words too, or it would take the
+/// feeling off the ring while the first are still said (Arena, 28 Dec).
+#[tokio::test]
+async fn a_calm_in_the_rest_of_its_own_line_waits_for_its_words() {
+    let slow = Turn::says(&[
+        "[feel happy] Welcome back! ",
+        "[feel calm] It's been ",
+        "a while.",
+    ]);
+    let (mind, _, _, stage) = welcome_desk(
+        vec![slow.every(Duration::from_millis(300))],
+        Stage::default(),
+    );
+    own(&mind, "welcome-1", 2_000, |_| {}).await;
+    let told = stage.said_marks.lock().unwrap().clone();
+    assert_eq!(told.len(), 2, "{told:?}");
+    let calm: Vec<_> = (told[1].iter())
+        .filter(|mark| mark.holds)
+        .map(told_as)
+        .collect();
+    assert_eq!(calm, [feels("f1", 0, None)]);
+    let requests = stage.requests.lock().unwrap();
+    let asked = (requests.iter()).find(|asked| asked.action.what == "calm");
+    let when = asked.unwrap().phrase().expect("its phrase");
+    assert_eq!(
+        Some(&when.mark),
+        told[1].iter().find(|mark| mark.holds).map(|mark| &mark.id)
+    );
 }
 
 /// Once an app has answered, even a written call gets another round for the answer alone.
@@ -23274,26 +23385,26 @@ async fn two_pieces_of_good_news_each_get_their_gesture_on_the_word() {
     assert_eq!(
         asked_of_act(&stage),
         [
+            ("happy".into(), at_phrase("l-1", "f1")),
             ("delight".into(), at_phrase("l-1", "m1")),
-            ("happy".into(), None),
-            ("delight".into(), at_phrase("l-2", "m1")),
-            ("happy".into(), None)
+            ("happy".into(), at_phrase("l-2", "f1")),
+            ("delight".into(), at_phrase("l-2", "m1"))
         ]
     );
     let requests = stage.requests.lock().unwrap();
     for pair in requests.chunks_exact(2) {
         pair[0].check().unwrap();
         pair[1].check().unwrap();
-        assert_eq!(pair[1].action.kind, pai_msgs::ActionKind::Feel);
+        assert_eq!(pair[0].action.kind, pai_msgs::ActionKind::Feel);
         assert_eq!(
-            pair[1].action.strength().unwrap(),
+            pair[0].action.strength().unwrap(),
             pai_msgs::FeltStrength::Small
         );
     }
 }
 
 #[tokio::test]
-async fn a_self_started_line_moves_on_the_marked_word_and_holds_just_the_last_feeling() {
+async fn a_self_started_line_moves_and_feels_on_the_marked_word() {
     let model = Scripted::new(vec![Turn::says(&["Oh [feel sad] no! [feel calm]"])]);
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
@@ -23305,7 +23416,7 @@ async fn a_self_started_line_moves_on_the_marked_word_and_holds_just_the_last_fe
         asked_of_act(&stage),
         [
             ("droop".into(), at_phrase(&s1, "m1")),
-            ("calm".into(), None)
+            ("sad".into(), at_phrase(&s1, "f1"))
         ]
     );
     assert_eq!(decision.acts.len(), 1);
@@ -23369,7 +23480,10 @@ async fn a_feeling_in_the_lamps_own_line_survives_the_clause_split() {
     );
     assert_eq!(
         asked_of_act(&stage),
-        [("nod".into(), at_phrase(&s1, "m2")), ("happy".into(), None)]
+        [
+            ("nod".into(), at_phrase(&s1, "m2")),
+            ("happy".into(), at_phrase(&s1, "f1"))
+        ]
     );
     let requests = stage.requests.lock().unwrap();
     requests[1].check().unwrap();

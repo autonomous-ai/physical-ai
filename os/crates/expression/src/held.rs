@@ -36,12 +36,10 @@ const FELT_ALREADY: &str = "felt_already";
 /// What goes on around a feeling, by which it ends.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Around<'a> {
-    /// The lamp thinks of an answer or says it (`voice/state`, on its face).
+    /// The lamp thinks of an answer or says it (`voice/state`).
     pub talks: bool,
-    /// It says something, also between two of its phrases.
+    /// It has begun to say something that isn't over: also between two phrases, and while it stands still for somebody.
     pub says: bool,
-    /// It has begun to say something that isn't over, and stands still as somebody speaks (`voice/state`'s `holds`).
-    pub stands: bool,
     /// The head makes an act that has a beat, and brings no light of its own (`act/now`): the ring goes with it.
     pub acts: bool,
     /// The newest line said to the lamp, by its id, and since when it is as it is: being said, or over (`hearing/turn`).
@@ -54,6 +52,8 @@ pub struct Around<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     felt: Option<Felt>,
+    /// The line that the talk's last words with this feeling answer ([`FeelAsk::id`]). None: a thought's own.
+    of: Option<String>,
     /// The newest ask that came before the feeling had stayed [`FELT_STAYS_US`]: taken once it has. A step names a
     /// change once and says `still` after it, so one let go here never came (Reviewer 4, 26 Dec).
     waits: Option<FeelAsk>,
@@ -61,13 +61,10 @@ pub struct Held {
     gone: Option<(FeltKind, FeltStrength)>,
     /// The words the lamp says now are said calmly: that is its feeling until they are over. Until when, as a feeling's.
     calm_words: Option<u64>,
-    /// What the lamp says something with, while it stands still for somebody who speaks: it listens to them, and has it again
-    /// as the same words go on.
-    aside: Option<Felt>,
     /// While an act keeps it: when its own breath is over.
     after_act_us: Option<u64>,
-    /// Somebody began to speak while the lamp said something: if that ends now, its feeling ends with it.
-    spoken_into: bool,
+    /// When somebody began a line over the lamp's own words: it listens once they are over.
+    begun_us: Option<u64>,
     /// The last line somebody said to the lamp, and whether somebody was there.
     line: Option<String>,
     someone: Option<bool>,
@@ -78,12 +75,12 @@ impl Held {
     pub fn new(now_us: u64) -> Self {
         Self {
             felt: None,
+            of: None,
             waits: None,
             gone: None,
             calm_words: None,
-            aside: None,
-            spoken_into: false,
             after_act_us: None,
+            begun_us: None,
             line: None,
             someone: None,
             breath: MoodBreath {
@@ -127,9 +124,6 @@ impl Held {
                         now_us.saturating_add(crate::glow::breath_us(Dials::new(0.5, 0.0, 0.0))),
                     );
                 }
-                if talk || ask.id.is_none() {
-                    (self.aside, self.spoken_into) = (None, false);
-                }
                 if ask.id.is_some()
                     && !talk
                     && let Some(felt) = &self.felt
@@ -166,13 +160,10 @@ impl Held {
             .clone()
             .unwrap_or_else(|| format!("{}{now_us}", FeelAsk::STEP));
         let own = !talk && ask.id.is_some();
-        if own && (self.calm_words.is_some() || self.aside.is_some()) {
+        if own && self.calm_words.is_some() {
             return Err(TOO_SOON);
         }
         self.calm_words = None;
-        if !own {
-            (self.aside, self.spoken_into) = (None, false);
-        }
         if own
             && (self.gone).is_some_and(|(gone, strength)| gone == kind && ask.strength <= strength)
         {
@@ -183,6 +174,9 @@ impl Held {
             if same && (talk || felt.by_talk || ask.strength <= felt.strength) {
                 // Said with these words now, it stays as long as they do.
                 felt.by_talk |= talk;
+                if talk {
+                    self.of.clone_from(&ask.id);
+                }
                 return Ok(felt.step.clone().unwrap_or(step));
             }
             if own && felt.by_talk {
@@ -195,6 +189,7 @@ impl Held {
         // A thought's has no words: it is one breath, and its move's time at the least.
         let breath_us = crate::glow::breath_us(dials).max(FELT_STAYS_US);
         self.gone = None;
+        self.of = ask.id.clone().filter(|_| talk);
         self.felt = Some(Felt {
             by_talk: talk,
             kind,
@@ -208,12 +203,9 @@ impl Held {
     }
 
     /// What goes on `around` it, before [`Self::tick`]. While the lamp's words go on it stays, whoever named it, and then
-    /// for one breath of its own, in which it goes. Somebody who begins to speak to the lamp ends whatever it felt: it listens.
+    /// for one breath of its own, in which it goes. Somebody who begins to speak to the lamp ends whatever it felt: it listens,
+    /// and where its own words go on over theirs, it does so once those are over.
     /// That, and somebody who comes, is news, after which a feeling it had before is a new one.
-    ///
-    /// Whoever speaks into what the lamp says may mean somebody else, and then the same words go on. So while they aren't over
-    /// its feeling is only set aside as it stands still, and is there again with the next sound. Did they end meanwhile,
-    /// by a line for the lamp or a stop, it is gone.
     pub fn lives(&mut self, around: Around, now_us: u64) {
         let came = around.someone == Some(true) && self.someone == Some(false);
         self.someone = around.someone.or(self.someone);
@@ -222,45 +214,26 @@ impl Held {
             .filter(|(line, _)| Some(*line) != self.line.as_deref());
         if let Some((line, began_us)) = line {
             self.line = Some(line.to_owned());
-            // The world may tell a line once the answer to it is felt already: it was over before, and that feeling is about it.
-            let about_it = (self.felt.as_ref())
-                .and_then(|felt| felt.since_us)
-                .zip(began_us)
-                .is_some_and(|(felt, line)| line < felt);
+            // The world may tell a line once what it made the lamp feel is felt already.
+            if !self.about(line, began_us) {
+                self.begun_us = Some(now_us);
+            }
+        }
+        if !around.says
+            && let Some(begun_us) = self.begun_us.take()
+        {
+            let about_it =
+                (self.line.as_deref()).is_some_and(|line| self.about(line, Some(begun_us)));
             if !about_it {
-                self.waits = None;
-                self.spoken_into = around.says || around.stands;
-                if !self.spoken_into {
-                    self.felt = None;
-                    self.pace(now_us);
-                }
+                (self.felt, self.waits) = (None, None);
+                self.pace(now_us);
             }
         }
         if line.is_some() || came {
             self.gone = None;
         }
-        if around.stands {
-            if let Some(felt) = self.felt.take() {
-                self.aside = Some(felt);
-                self.pace(now_us);
-            }
-        } else if around.says {
-            if let Some(felt) = self.aside.take() {
-                self.felt = Some(felt);
-                self.spoken_into = false;
-                self.pace(now_us);
-            }
-        } else {
-            // The words are over. Somebody's line was what ended them, and nothing of them is left.
-            self.aside = None;
-            if std::mem::take(&mut self.spoken_into) {
-                self.felt = None;
-                self.pace(now_us);
-            }
-        }
-        let goes_on = around.talks || around.stands;
         self.calm_words = self.calm_words.and_then(|until_us| match until_us {
-            _ if goes_on => Some(NOT_YET_US),
+            _ if around.talks => Some(NOT_YET_US),
             NOT_YET_US => None,
             until_us => (now_us < until_us).then_some(until_us),
         });
@@ -268,7 +241,7 @@ impl Held {
             return;
         };
         let breath_us = now_us.saturating_add(crate::glow::breath_us(felt.dials()));
-        if goes_on {
+        if around.talks {
             (felt.until_us, self.after_act_us) = (NOT_YET_US, None);
         } else if around.acts {
             // Its breath runs on under the act, and it goes with the act where that is the longer.
@@ -278,6 +251,15 @@ impl Held {
         } else if felt.until_us == NOT_YET_US {
             felt.until_us = self.after_act_us.take().unwrap_or(breath_us).max(now_us);
         }
+    }
+
+    /// Whether what it feels is about `line`: said with the words that answer it, or a thought's that came after it began.
+    /// The rest of an answer to somebody else is not, however late its words come.
+    fn about(&self, line: &str, began_us: Option<u64>) -> bool {
+        (self.felt.as_ref()).is_some_and(|felt| match &self.of {
+            Some(of) => of == line,
+            None => (felt.since_us.zip(began_us)).is_some_and(|(felt, began)| began < felt),
+        })
     }
 
     /// Time passes: one whose end has come goes, and what waited for its place is taken.
@@ -297,11 +279,6 @@ impl Held {
 
     pub fn felt(&self) -> Option<&Felt> {
         self.felt.as_ref()
-    }
-
-    /// What the words that stand still are said with: it is there again as they go on.
-    pub fn aside(&self) -> Option<&Felt> {
-        self.aside.as_ref()
     }
 
     /// `energy` and `warmth`, which say the feeling as numbers.
@@ -431,13 +408,17 @@ mod tests {
 
     /// The talk's own.
     fn spoken(kind: &str) -> FeelAsk {
-        ask(json!({"id": "line", "from": "talk", "kind": kind}))
+        said_to("line", kind)
+    }
+
+    /// The talk's own, in its answer to `line`.
+    fn said_to(line: &str, kind: &str) -> FeelAsk {
+        ask(json!({"id": line, "from": "talk", "kind": kind}))
     }
 
     const TALKS: Around = Around {
         talks: true,
         says: true,
-        stands: false,
         acts: false,
         line: None,
         someone: None,
@@ -508,6 +489,37 @@ mod tests {
         assert_eq!(kind(&held), None);
     }
 
+    /// Somebody begins to speak to it: it lets go and listens, whoever named the feeling. The same line going on, or
+    /// over, does nothing to the answer to it.
+    #[test]
+    fn a_line_begun_ends_what_it_felt() {
+        for talk in [true, false] {
+            let mut held = Held::new(S);
+            if talk {
+                held.asked(&spoken("happy"), S).unwrap();
+            } else {
+                assert!(mind(&mut held, "happy", "small", "t-1", S));
+                assert!(!mind(&mut held, "sad", "small", "t-2", 2 * S));
+            }
+            let line = Around {
+                line: Some(("l-2", Some(3 * S))),
+                ..Around::default()
+            };
+            goes_on(&mut held, (3 * S, 4 * S), line);
+            assert_eq!(kind(&held), None);
+            held.asked(&spoken("curious"), 4 * S).unwrap();
+            goes_on(
+                &mut held,
+                (4 * S, 9 * S),
+                Around {
+                    talks: true,
+                    ..line
+                },
+            );
+            assert_eq!(kind(&held), Some(FeltKind::Curious));
+        }
+    }
+
     /// A calm remark is named before its first word too, and what the thinking feels waits for its last.
     #[test]
     fn a_calm_remark_is_calm_from_its_first_word() {
@@ -526,97 +538,6 @@ mod tests {
         assert!(!mind(&mut held, "playful", "small", "t-1", 2 * S));
         goes_on(&mut held, (2 * S, 12 * S), Around::default());
         assert!(held.calm_words.is_none());
-    }
-
-    /// While somebody speaks into its words they stand still.
-    const STANDS: Around = Around {
-        talks: false,
-        says: false,
-        stands: true,
-        ..TALKS
-    };
-
-    /// Somebody speaks into what it says: it listens to them, and what it says goes on with the feeling it had, whoever
-    /// named that, and as often as they do it. A calm answer goes on calm. A cough has no line.
-    #[test]
-    fn what_is_said_goes_on_with_its_feeling_after_somebody_spoke_into_it() {
-        for (named, line) in [
-            ("happy", true),
-            ("happy", false),
-            ("calm", true),
-            ("calm", false),
-        ] {
-            let mut held = Held::new(S);
-            held.asked(&spoken(named), S).unwrap();
-            let feels = held.felt().cloned();
-            goes_on(&mut held, (S, 5 * S), TALKS);
-            for (at, id) in [(5, "l-2"), (9, "l-3"), (13, "l-4")] {
-                let line = line.then_some((id, Some(at * S)));
-                // The line may be told a moment before its voice stands still.
-                goes_on(
-                    &mut held,
-                    (at * S, at * S + S / 10),
-                    Around { line, ..TALKS },
-                );
-                goes_on(
-                    &mut held,
-                    (at * S + S / 10, at * S + 2 * S),
-                    Around { line, ..STANDS },
-                );
-                assert_eq!(kind(&held), None, "it listens");
-                assert!(!mind(&mut held, "sad", "small", "t-1", at * S + 2 * S));
-                assert_eq!(kind(&held), None, "the thinking's waits");
-                // With its first sound.
-                held.lives(Around { line, ..TALKS }, at * S + 2 * S);
-                held.tick(at * S + 2 * S);
-                assert_eq!(
-                    held.felt().map(|felt| felt.kind),
-                    feels.as_ref().map(|felt| felt.kind)
-                );
-                assert_eq!(
-                    held.felt().and_then(|felt| felt.since_us),
-                    feels.as_ref().and_then(|felt| felt.since_us)
-                );
-                goes_on(
-                    &mut held,
-                    (at * S + 2 * S, at * S + 4 * S),
-                    Around { line, ..TALKS },
-                );
-            }
-        }
-    }
-
-    /// The line was for the lamp, or they stopped it: what it said is over, and its feeling with it. Also where it was
-    /// ended before it stood still.
-    #[test]
-    fn a_feeling_set_aside_goes_with_the_words_that_end() {
-        let line = Some(("l-2", Some(5 * S)));
-        let thinks = Around {
-            talks: true,
-            ..Around::default()
-        };
-        for stood in [true, false] {
-            for after in [Around::default(), thinks] {
-                let mut held = Held::new(S);
-                held.asked(&spoken("happy"), S).unwrap();
-                goes_on(&mut held, (S, 5 * S), TALKS);
-                goes_on(&mut held, (5 * S, 5 * S + S / 10), Around { line, ..TALKS });
-                if stood {
-                    goes_on(
-                        &mut held,
-                        (5 * S + S / 10, 7 * S),
-                        Around { line, ..STANDS },
-                    );
-                }
-                goes_on(&mut held, (7 * S, 8 * S), Around { line, ..after });
-                assert_eq!(kind(&held), None, "{stood} {after:?}");
-                goes_on(&mut held, (8 * S, 9 * S), Around { line, ..TALKS });
-                assert_eq!(kind(&held), None, "the next words have their own");
-                held.asked(&spoken("sad"), 9 * S).unwrap();
-                goes_on(&mut held, (9 * S, 12 * S), Around { line, ..TALKS });
-                assert_eq!(kind(&held), Some(FeltKind::Sad));
-            }
-        }
     }
 
     /// An act with a beat goes on after the words: the feeling stays with it, and goes with its end, or a breath after the words
@@ -645,45 +566,75 @@ mod tests {
         }
     }
 
-    /// Somebody begins to speak to it: it lets go and listens, whoever named the feeling. The same line going on, or
-    /// over, does nothing to the answer to it.
+    /// Somebody begins a line while the lamp speaks, and it says on: the words keep the feeling they are said with, and the
+    /// thinking's own doesn't come between (55 of 75 times that one went in the middle of a reply, 28 Dec). With the last
+    /// word it listens.
     #[test]
-    fn a_line_begun_ends_what_it_felt() {
-        for talk in [true, false] {
+    fn a_line_begun_over_its_words_ends_the_feeling_with_them() {
+        let mut held = Held::new(S);
+        held.asked(&spoken("happy"), S).unwrap();
+        let line = |id, says| Around {
+            talks: says,
+            says,
+            line: Some((id, Some(3 * S))),
+            ..Around::default()
+        };
+        goes_on(&mut held, (S, 3 * S), TALKS);
+        goes_on(&mut held, (3 * S, 9 * S), line("l-2", true));
+        assert!(!mind(&mut held, "playful", "small", "t-1", 9 * S));
+        goes_on(&mut held, (9 * S, 12 * S), line("l-2", true));
+        assert_eq!(kind(&held), Some(FeltKind::Happy));
+        goes_on(&mut held, (12 * S, 12 * S + 20_000), line("l-2", false));
+        assert_eq!(kind(&held), None);
+        // What it feels about that line is a new one, and stays.
+        held.asked(&spoken("sad"), 14 * S).unwrap();
+        goes_on(&mut held, (14 * S, 20 * S), line("l-2", true));
+        assert_eq!(kind(&held), Some(FeltKind::Sad));
+        // Named while its words still go on, it is no older one.
+        goes_on(&mut held, (20 * S, 21 * S), line("l-3", true));
+        held.asked(&said_to("l-3", "curious"), 21 * S).unwrap();
+        goes_on(&mut held, (21 * S, 22 * S), line("l-3", false));
+        assert_eq!(kind(&held), Some(FeltKind::Curious));
+    }
+
+    /// Two answers share the lamp's words: what it feels is of the one that named it last, also where both name the same
+    /// (Rooms A, 28 Dec). The rest of the old answer goes with the words, however late it came; the new one's stays.
+    #[test]
+    fn of_two_answers_only_the_new_ones_feeling_outlives_the_words() {
+        for (line, name, stays) in [
+            ("l-1", "happy", false),
+            ("l-1", "sad", false),
+            ("l-2", "sad", true),
+            ("l-2", "happy", true),
+        ] {
             let mut held = Held::new(S);
-            if talk {
-                held.asked(&spoken("happy"), S).unwrap();
-            } else {
-                assert!(mind(&mut held, "happy", "small", "t-1", S));
-                assert!(!mind(&mut held, "sad", "small", "t-2", 2 * S));
-            }
-            let line = Around {
+            held.asked(&said_to("l-1", "happy"), S).unwrap();
+            let over = |says| Around {
+                talks: says,
+                says,
                 line: Some(("l-2", Some(3 * S))),
                 ..Around::default()
             };
-            goes_on(&mut held, (3 * S, 4 * S), line);
-            assert_eq!(kind(&held), None);
-            held.asked(&spoken("curious"), 4 * S).unwrap();
-            goes_on(
-                &mut held,
-                (4 * S, 9 * S),
-                Around {
-                    line: line.line,
-                    ..TALKS
-                },
-            );
-            assert_eq!(kind(&held), Some(FeltKind::Curious));
+            goes_on(&mut held, (S, 3 * S), TALKS);
+            goes_on(&mut held, (3 * S, 4 * S), over(true));
+            held.asked(&said_to(line, name), 4 * S).unwrap();
+            // The same one goes on as it began: its move doesn't begin again.
+            let since = if name == "happy" { S } else { 4 * S };
+            assert_eq!(held.felt().unwrap().since_us, Some(since));
+            goes_on(&mut held, (4 * S, 5 * S), over(true));
+            goes_on(&mut held, (5 * S, 6 * S), over(false));
+            assert_eq!(kind(&held).is_some(), stays, "{line} {name}");
         }
     }
 
-    /// The world tells a line late, once the answer to it is felt: it began before, so the answer keeps its feeling. The next
-    /// one, begun after, ends it.
+    /// The world tells a line late, once the answer to it is felt: the answer keeps its feeling. The next line ends it.
     #[test]
     fn a_line_told_late_does_not_end_the_feeling_of_its_own_answer() {
         let mut held = Held::new(S);
-        held.asked(&spoken("happy"), 5 * S).unwrap();
+        held.asked(&said_to("l-2", "happy"), 5 * S).unwrap();
         let line = |id, began| Around {
             talks: true,
+            says: false,
             line: Some((id, Some(began))),
             ..Around::default()
         };

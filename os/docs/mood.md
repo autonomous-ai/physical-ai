@@ -39,11 +39,8 @@ head, the ring and the arm breathe as one with nothing said for each breath.
   time of its move. Before those 5 s neither another nor `calm` takes its place.
 - **While the head makes an act that goes there and back** (`act/now`'s `beat`), it stays to the end of that act, and its
   light beats with it ([ring-choreography.md](ring-choreography.md)). Its own breath runs on meanwhile.
-- **Somebody who speaks into what the lamp says may mean somebody else.** It listens, and what it feels is set aside for
-  as long as its words stand still (`voice/state`'s `holds`). With the first sound after that it is there again, also a
-  calm one, and no second move or lift is made for it. The thinking's own waits meanwhile. When the words end instead, by
-  a line for the lamp or a stop, it is gone.
-- **Somebody who begins to speak to the lamp ends it.** The lamp listens. One the world tells
+- **Somebody who begins to speak to the lamp ends it.** The lamp listens. Over the lamp's own words
+  it does so once they are over, and they aren't while its voice stands still for that line (`voice/state`, `holds`): they keep the feeling they are said with ([0.517](contract/0.517.md)). One the world tells
   late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.
 - **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
   after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.

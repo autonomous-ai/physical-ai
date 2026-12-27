@@ -892,8 +892,8 @@ pub struct ActRequest {
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
-    /// When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker
-    /// marks in its words, or at a moment, for an act. None, at once.
+    /// When it goes: as the voice begins a phrase (`voice/phrase`), for a move, a light or a feeling the
+    /// talker marks in its words, or at a moment, for an act. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
     /// The step that asks it was told of words the record may not have (0.124, 0.162), so the act may
@@ -1466,9 +1466,16 @@ impl ActRequest {
         if let Some(when) = self.phrase() {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
-            let kinds = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
+            let kinds = [
+                ActionKind::Act,
+                ActionKind::Body,
+                ActionKind::Light,
+                ActionKind::Feel,
+            ];
             if !kinds.contains(&self.action.kind) {
-                return invalid("only an act, a move or a light goes with a phrase".into());
+                return invalid(
+                    "only an act, a move, a light or a feeling goes with a phrase".into(),
+                );
             }
         }
         if let Some(drawn) = &self.drawn {

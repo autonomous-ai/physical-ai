@@ -777,10 +777,10 @@ impl Service {
                     Duration::from_micros(began.saturating_sub(*at)) <= WorldState::LASTS
                 })
                 .map(|(_, view)| view);
+            let says = self.engine.is_saying(began);
             let around = crate::held::Around {
-                talks: self.engine.talks(began),
-                says: self.engine.speaks(began),
-                stands: self.engine.stands_still(began),
+                talks: says || self.engine.talks(began),
+                says,
                 acts: self
                     .head
                     .as_ref()
@@ -966,10 +966,6 @@ impl Service {
         let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
-        // While its words stand still for somebody who speaks: not shown, and no new one as they go on.
-        let aside = (self.mood.as_ref())
-            .and_then(|(_, held)| held.aside())
-            .map(|felt| felt.dials());
         self.engine.set_felt(felt.clone());
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
@@ -1035,7 +1031,7 @@ impl Service {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
             let latched = self.unplug.as_ref().is_some_and(|unplug| unplug.latched);
-            let may = if paused || latched || aside.is_some() {
+            let may = if paused || latched {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -1043,7 +1039,7 @@ impl Service {
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
-                felt.map(|felt| felt.dials()).or(aside),
+                felt.map(|felt| felt.dials()),
                 may,
                 self.engine.person_light(),
                 self.head.as_ref().and_then(|head| head.beat(at_us)),
