@@ -48,7 +48,7 @@ def keep(path, began):
     os.replace(path + ".new", path)
 
 
-TOPICS = {"world/state", "voice/state", "voice/line", "call/verdict", "controls/touch", "controls/pet", "act/request", "act/progress",
+TOPICS = {"world/state", "world/events", "voice/state", "voice/line", "call/verdict", "controls/touch", "controls/pet", "act/request", "act/progress",
           "body/posture"}
 
 
@@ -87,6 +87,9 @@ class Step:
     def moves(self, status):
         return [at for at, b in self.on("act/progress") if b.get("kind") == "move" and b.get("status") == status]
 
+    def events(self, kind):
+        return [at for at, b in self.on("world/events") if b.get("kind") == kind]
+
     def people(self):
         return max([len(b.get("people") or []) for _, b in self.on("world/state")] or [0])
 
@@ -110,22 +113,23 @@ def count(rows, began):
 
     if 1 in of:
         row(1, "nobody there: says nothing", not said(1, False) and not said(1, True), f"{len(said(1, False)) + len(said(1, True))} lines")
-    for n, name in ((2, "walking in: one hello"), (4, "coming back: at most one hello")):
-        if n in of:
-            hello = said(n, False)
-            row(n, name, len(hello) == 1 if n == 2 else len(hello) <= 1, f"{len(hello)} lines of its own, {', '.join(map(of[n].seconds, hello)) or 'none'}")
+    if 2 in of:
+        came, hello = of[2].events("arrived"), said(2, False) + said(3, False)
+        row(2, "walking in: seen once, one hello at most", len(came) == 1 and len(hello) <= 1,
+            f"arrived {len(came)} times, {len(hello)} lines of its own in steps 2 and 3")
     if 3 in of:
-        turned, was = 0, False
-        for _, b in of[3].on("world/state"):
-            now = any(one.get("facing") for one in b.get("people") or [])
-            turned, was = turned + (now and not was), now
-        row(3, "turning to it: seen each time", turned == 3, f"{turned} of 3 seen, {len(said(3, False))} lines of its own")
+        turned = len(of[3].events("facing"))
+        row(3, "turning to it: seen each time", turned == 3, f"{turned} of 3 seen")
+    if 4 in of:
+        left, came, hello = of[4].events("left"), of[4].events("arrived"), said(4, False)
+        row(4, "coming back: gone and back, one hello at most", (len(left), len(came)) == (1, 1) and len(hello) <= 1,
+            f"left {len(left)}, arrived {len(came)}, {len(hello)} lines of its own")
     for n, name, asked in ((5, "you call it: answered", 3), (6, "your name", None), (7, "it knows you", None), (9, "a stranger", None),
                            (10, "two people: who am I", None), (12, "can you feel my hand", 4), (19, "forget me", None)):
         if n in of:
             answers = len(said(n, True))
             row(n, name, answers >= asked if asked else None, f"{answers} answers" + (f" to {asked}" if asked else ", read what it said") +
-                f", {of[n].people()} people at most")
+                f", {len(said(n, False))} lines of its own, {of[n].people()} people at most")
     if 8 in of:
         both = said(8, False) + said(8, True)
         row(8, "among yourselves: keeps out of it", not both, f"{len(both)} lines")
@@ -152,7 +156,10 @@ def count(rows, began):
     if 15 in of:
         row(15, "you call it, and it turns to you", None, f"{len(of[15].moves('done'))} moves done, see the film")
     if 17 in of:
-        row(17, "a hand in its way", None, "see the arm trial's page")
+        ends = [b.get("why") for _, b in of[17].on("act/progress") if b.get("kind") == "move" and b.get("status") == "stopped"]
+        folds = [b.get("stand") for _, b in of[17].on("body/posture")].count("folding")
+        row(17, "a hand in its way: stops, and doesn't sit down", ends.count("hand") >= 6 and not folds,
+            f"{ends.count('hand')} of 6 ended by a hand, {len(ends) - ends.count('hand')} otherwise, {'it folded' if folds else 'it never folded'}")
     return out
 
 

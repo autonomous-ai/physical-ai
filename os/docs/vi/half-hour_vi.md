@@ -9,16 +9,17 @@ Có mười điều chỉ người thật trước một chiếc đèn thật m�
 ## Quy tắc để bạn và đèn đều an toàn
 
 - **Không bao giờ đẩy, xoay hay giữ đèn, và không bẻ tay đèn.** Chỉ chạm lên đỉnh đầu đèn, bằng bàn tay mở, như chạm vào một con mèo.
-- **Từ bước 14 tay đèn chuyển động. Không ai để tay, mặt, cốc hay dây trong vòng một mét,** kể cả khi trông nó đứng yên.
+- **Từ bước 14 đến bước 18 tay đèn chuyển động. Không ai để tay, mặt, cốc hay dây trong vòng một mét,** kể cả khi trông nó đứng yên.
 - **Nếu đèn chùng xuống hoặc đổ, cứ để nó.** Không đỡ. Lùi lại.
 - **Nói "Stop" là kết thúc bất cứ lúc nào,** và người điều khiển kết thúc buổi thử.
 
 ## Trước khi bắt đầu (người điều khiển, 10 phút)
 
 1. Đèn đứng trên bàn, ánh sáng ban ngày, quanh đèn trống một mét, đèn gập lại. Nắp trượt mở. Một máy quay thứ hai thấy cả đèn và ghế.
-2. Thân đèn tắt. Chỉ bật ở bước 14, theo trang thử tay đèn chậm (`arm-trial.md`, một bản nháp riêng), và chỉ khi trang đó đã được duyệt. Nếu chưa, dừng sau bước 13: hai mươi phút đó tự nó đã có giá trị.
+2. Thân đèn tắt. Chỉ bật ở bước 14, theo trang thử tay đèn chậm (`arm-trial.md`, một bản nháp riêng), ban ngày, và luôn có người đứng cạnh phích cắm. Nếu không được như vậy, dừng sau bước 13: mười chín phút đó tự nó đã có giá trị.
 3. Bắt đầu ghi. **Lệnh: còn để ngỏ, đã hỏi Pipeline.**
-4. Bên cạnh đó, chạy các bước: `python3 -B -I os/tools/half-hour/half-hour.py steps.json`. Nó hiện từng bước một. **Nhấn Enter khi bước bắt đầu.** Đó là tất cả những gì phải ghi lại.
+4. Buộc sẵn một miếng bọt biển khô vào đầu cán chổi, cho bước 17. Không bao giờ dùng tay người.
+5. Bên cạnh đó, chạy các bước: `python3 -B -I os/tools/half-hour/half-hour.py steps.json`. Nó hiện từng bước một. **Nhấn Enter khi bước bắt đầu.** Đó là tất cả những gì phải ghi lại.
 
 ## Các bước
 
