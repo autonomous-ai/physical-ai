@@ -323,6 +323,7 @@ def task_two_scene(first="did", second="cut", told=("tidy my notes", "write a pa
     lines = "".join(f'\n- "{words}" (number {n + 1}), asked for 20 seconds ago: under way' for n, words in enumerate(told))
     r.files = {"asked.jsonl": json.dumps({"scene_us": 40 * S, "body": {"messages": [
         {"role": "system", "content": "What you are working on:" + lines},
+        {"role": "tool", "content": '{"going":["- \\"tidy my notes\\" (number 1), asked for 20 seconds ago: under way"]}'},
         {"role": "user", "content": "Hey Lamp, what are you working on?"}]}})}
     return r
 

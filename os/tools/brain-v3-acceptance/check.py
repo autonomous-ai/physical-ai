@@ -1568,9 +1568,9 @@ def task_ends(messages):
 
 def work_told(requests, words):
     """The work as the talk was told it when it was first asked with `words` in the newest line: one line for each,
-    None when it was never asked."""
+    None when it was never asked. What a call before it answered of the same work (`going`) is no such line."""
     ask = next((r for r in requests or [] if any(words in t for t in texts(r, newest=True))), None)
-    return ask and [line for t in texts(ask) for line in t.splitlines() if re.search(r"\(number \d+\), asked for", line)]
+    return ask and [line for t in texts(ask) for line in t.splitlines() if re.match(r"- .*\(number \d+\), asked for", line)]
 
 
 def scene_task_two(messages, report, args, requests):
