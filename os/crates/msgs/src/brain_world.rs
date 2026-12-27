@@ -296,10 +296,13 @@ pub enum LightOwner {
 
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
-    /// (`ActRequest::CALLED`): a sign over a light, for as long as a line is said and answered.
+    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`): a sign over a light, for as
+    /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
-        source.strip_prefix("expression-") == Some(crate::ActRequest::CALLED)
+        use crate::ActRequest;
+        let of = source.strip_prefix("expression-");
+        of.is_some_and(|cause| [ActRequest::CALLED, ActRequest::NOTICED].contains(&cause))
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads
@@ -938,8 +941,8 @@ impl WorldEventKind {
             Self::TaskEnded => "a task ended",
             Self::Muted => "you were muted",
             Self::Unmuted => "you were unmuted",
-            Self::SlideShut => "your microphone was shut",
-            Self::SlideOpen => "your microphone was opened",
+            Self::SlideShut => "your slide was shut",
+            Self::SlideOpen => "your slide was opened",
             Self::QuietHours => "quiet hours began",
             Self::QuietHoursOver => "quiet hours ended",
             Self::Outcome

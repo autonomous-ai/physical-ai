@@ -2486,17 +2486,39 @@ async fn the_owner_takes_the_lamp_back_and_the_computers_stay_paired() {
     );
 }
 
-/// ten's 75c9 case (9 Nov, stable 10824): a computer paired with `hear`,
-/// subscribed to `phrase.heard` alone with one phrase, hears it when the
-/// voice publishes `voice/heard` as it does on a lamp: a declared
-/// `pai_msgs/Speech`, finished, with its `request`, through the real bus
-/// and `watch_bus`, not handed to `deliver` directly.
+fn hearing(bus: &pai_bus::Bus) -> impl FnMut(u64, &str) {
+    let mut heard = bus
+        .publisher_declared(
+            "hearing/line",
+            &pai_msgs::HearingLine::declaration(),
+            "hear",
+        )
+        .unwrap();
+    let mut calls = bus
+        .publisher_declared(
+            "call/verdict",
+            &pai_msgs::CallVerdict::declaration(),
+            "call",
+        )
+        .unwrap();
+    move |at, text| {
+        let id = format!("l-{at}");
+        heard
+            .publish_json(
+                at,
+                &json!({"line":id,"final":true,"called":{"open":false},"start_us":at,"words":text}),
+            )
+            .unwrap();
+        calls.publish_json(at,&json!({"line":id,"called":{"open":true,"why":"name"},"at_us":at,"waited_ms":0,"settled":true})).unwrap();
+    }
+}
+
 #[tokio::test]
 async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     let lamp = lamp("phrase-bus").await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), true).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 43).await;
     let subscribed = send(
         &mut socket,
@@ -2504,16 +2526,8 @@ async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     )
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
-    let mut heard = bus
-        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
-        .unwrap();
-    let line = pai_msgs::Speech {
-        text: "Lamp. Good night lamp.".into(),
-        finished: true,
-        locale: None,
-        request: Some(148),
-    };
-    heard.publish_json(1, &line).unwrap();
+    let mut heard = hearing(&bus);
+    heard(1, "Lamp. Good night lamp.");
     let told = next(&mut socket).await;
     assert_eq!(
         (&told["ev"], &told["phrase"]),
@@ -2529,7 +2543,7 @@ async fn a_phrase_beside_words_of_harm_is_told_to_nobody() {
     let lamp = lamp("phrase-harm").await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), true).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 43).await;
     let subscribed = send(
         &mut socket,
@@ -2537,20 +2551,12 @@ async fn a_phrase_beside_words_of_harm_is_told_to_nobody() {
     )
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
-    let mut heard = bus
-        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
-        .unwrap();
+    let mut heard = hearing(&bus);
     for (at, text) in [
         (1, "Good night lamp. I don't want to live any more."),
         (2, "Lights please."),
     ] {
-        let line = pai_msgs::Speech {
-            text: text.into(),
-            finished: true,
-            locale: None,
-            request: Some(at),
-        };
-        heard.publish_json(at, &line).unwrap();
+        heard(at, text);
     }
     let told = next(&mut socket).await;
     assert_eq!(told["phrase"], "lights please", "{told}");
@@ -2566,7 +2572,7 @@ async fn a_computers_sixteen_phrases_are_each_heard_on_the_bus() {
     let lamp = lamp("phrase-sixteen").await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), true).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 44).await;
     let mut phrases: Vec<String> = [
         "start workout",
@@ -2597,17 +2603,9 @@ async fn a_computers_sixteen_phrases_are_each_heard_on_the_bus() {
     )
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
-    let mut heard = bus
-        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
-        .unwrap();
+    let mut heard = hearing(&bus);
     for (n, phrase) in phrases.iter().enumerate() {
-        let line = pai_msgs::Speech {
-            text: format!("Lamp. {phrase}."),
-            finished: true,
-            locale: None,
-            request: Some(200 + n as u64),
-        };
-        heard.publish_json(1 + n as u64, &line).unwrap();
+        heard(1 + n as u64, &format!("Lamp. {phrase}."));
         let told = next(&mut socket).await;
         assert_eq!(
             (&told["ev"], &told["phrase"]),

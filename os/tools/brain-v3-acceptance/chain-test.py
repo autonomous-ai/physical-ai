@@ -309,6 +309,18 @@ class Chain(unittest.TestCase):
         world = lambda change: [change(m) if m[1] == "world/state" else m for m in rows]
         put = lambda m, **new: (*m[:3], {**m[3], **new})
         self.breaks(13, follow(world(lambda m: put(m, signals={"faces": face("f1")}))), "the faces in them are in the world, and those gone aren't")
+        # It folds for 1.4 s, and the world tells both at once and nothing in between: it was told, and over before the next word.
+        fold = [(20, "folding"), (21, "folding"), (21.4, "standing")]
+        folds = [m for m in rows if m[1] != "body/posture" and not (m[1] == "world/state" and 20 <= m[0] < 22)] + [(n, "body/posture", "posture", {"stand": "standing"}) for n in range(62) if not 20 <= n < 22]
+        folds += [(at, "body/posture", "posture", {"stand": stand}) for at, stand in fold]
+        both = [told(at + .01, stand=stand) for at, stand in fold[::2]]
+        self.breaks(13, follow(sorted(folds + both, key=lambda m: m[0])))
+        self.breaks(13, follow(sorted(folds + both[1:], key=lambda m: m[0])), "how it stands is in the world")
+        # Told, and taken back while it is still so: within its second as it folds for 1.4 s, or as it stays folded.
+        back = told(20.5, stand="standing")
+        self.breaks(13, follow(sorted(folds + both + [back], key=lambda m: m[0])), "how it stands is in the world")
+        stays = [m for m in rows if m[1] != "body/posture" and not (m[1] == "world/state" and 20 <= m[0] < 21)] + [(n, "body/posture", "posture", {"stand": "standing" if n < 20 else "folded"}) for n in range(62)]
+        self.breaks(13, follow(sorted(stays + [told(20.01, stand="folded")], key=lambda m: m[0])), "how it stands is in the world")
         self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
         whole = "all of the air a person could ask for: dust, damp, warmth"
         self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world", whole)
@@ -702,6 +714,20 @@ class Chain(unittest.TestCase):
         self.assertEqual([case["line"] for case in chain.talked(its, said(10), 0)[2]], ["l3"])
         # Another one that nobody heard is still missed.
         self.assertEqual([case["line"] for case in chain.talked(its, said(10, 20), 0)[2]], ["l3", None])
+
+    def test_what_is_said_while_a_person_has_shut_its_ears_is_no_case(self):
+        """A call behind the closed slide isn't missed: it mustn't hear it. One it misses with its ears shut for another reason is."""
+        def missed(*senses, to=20):
+            its = bus([(t, "gate/senses", "gate", {"open": why == "open", "why": why}) for t, why in senses] + [world(60)])
+            return len(chain.talked(its, [chain.Said(20 * S, int(to * S), "Hey Lamp, what time is it?", sounded=False)], 0)[0])
+        self.assertEqual(missed((1, "open"), (15, "slide")), 0)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (18, "unknown")), 0)
+        self.assertEqual(missed((1, "open"), (15, "muted"), (30, "open")), 0)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (19, "open")), 1)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (21, "open"), to=22), 1)
+        self.assertEqual(missed((1, "open"), (21, "slide"), to=22), 1)
+        self.assertEqual(missed((1, "open"), (15, "controls_gone")), 1)
+        self.assertEqual(missed(), 1)
 
     def test_a_tool(self):
         rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "set a timer"}),

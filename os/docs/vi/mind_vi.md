@@ -165,6 +165,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 ## Một câu, từng bước
 
+Khi kết luận một câu không dành cho đèn, bộ xét gửi người nghe qua `call/verdict.said_to` ([0.425](../contract/0.425.md)). Kết luận tại chỗ ngắt chỉ được dùng khi vẫn đúng với câu cuối cùng. Câu gọi đèn, bảo dừng hoặc bảo chờ không có trường này.
+
 1. Câu đến từ một trong hai cửa. Câu mới hơn từ cửa nào cũng dừng câu trả lời cũ ở mảnh kế tiếp.
    Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
    (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Nó không nói
@@ -182,7 +184,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
    dừng sau 8 lượt (`MOST_ROUNDS`). Khi có điều người ta đã dặn đèn từ đó về sau, một câu hỏi nhỏ đi bên cạnh câu trả lời:
    câu này có thôi dặn điều đó không (`let_off.rs`, hợp đồng 0.419)? Điều đã thôi được rút lại sau khi câu trả lời đã nói xong,
    bằng yêu cầu của `not_any_more`; "chỉ lần này" không đổi gì. Câu kế của cùng người đó, nói khi chưa có kết quả, được hỏi
-   chung với câu trước, và chỉ kết quả ấy được tính ("Khoan, chưa đâu."). Mỗi hành động của một câu trả lời có id riêng, đếm qua các lượt. Từ khi một app trả lời,
+   chung với câu trước, và chỉ kết quả ấy được tính ("Khoan, chưa đâu."). "Để sau" thì chưa thôi gì cả, và lời nói trước lúc gọi tên đèn không được tính, vì có thể là nói với người khác. Mỗi hành động của một câu trả lời có id riêng, đếm qua các lượt. Từ khi một app trả lời,
    không lượt nào có hàm nữa: lời của app không bao giờ gọi được hàm. Sau một tấm ảnh hay một lần `recall`, không giao việc và
    không đăng nhập máy nào (`tasks::hands_over`): đèn hỏi trước. Một lần gọi hàm viết ra thành chữ (`<｜DSML｜…`)
    không phải lời nói và không bao giờ được đọc lên: câu trả lời coi như hỏng ở đó (`model::Words`).

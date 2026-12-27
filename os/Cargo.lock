@@ -3701,6 +3701,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "tempfile",
 ]
@@ -4015,6 +4016,7 @@ dependencies = [
  "pai-checked-replace",
  "pai-env",
  "pai-ipc",
+ "pai-local-time",
  "pai-msgs",
  "pai-robot-file",
  "pai-schedule",

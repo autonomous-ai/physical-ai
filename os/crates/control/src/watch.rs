@@ -133,7 +133,6 @@ fn said_line(payload: &Value) -> Option<Out> {
     let (by, source) = (payload["by"].as_str()?, payload["source"].as_str()?);
     let to = match (by, source) {
         ("lamp", "cached") => SaidTo::Everyone,
-        ("lamp", "reply") if payload["scope"] == "owner" => SaidTo::Everyone,
         ("computer", "exact") => SaidTo::Client(payload["app"].as_str()?.to_owned()),
         _ => return None,
     };
@@ -227,6 +226,7 @@ impl Hand {
 /// The newest of everything the door reads.
 #[derive(Debug, Default)]
 pub struct Watch {
+    phrases: crate::phrases::Phrases,
     count: usize,
     /// When the newest `humans/faces/tracked` came; none before the first.
     faces_us: Option<u64>,
@@ -448,22 +448,23 @@ impl Watch {
                     _ => json!({}),
                 },
             )],
-            "voice/heard" => match (payload["text"].as_str(), payload["finished"].as_bool()) {
-                // Words of harm are the lamp's to answer: no program hears its phrase in them.
-                (Some(text), Some(true))
-                    if !text.trim().is_empty() && !pai_care::said_harm(text) =>
-                {
-                    vec![Out::Heard(text.to_owned())]
-                }
-                _ => Vec::new(),
-            },
+            "hearing/line" => self
+                .phrases
+                .line(payload)
+                .map(Out::Heard)
+                .into_iter()
+                .collect(),
+            "call/verdict" => self
+                .phrases
+                .verdict(payload)
+                .map(Out::Heard)
+                .into_iter()
+                .collect(),
             // What the lamp said, gated before it goes anywhere (privacy read
             // of the `speech` design, Thirteen's P2-2): a fixed phrase to
             // every computer; a computer's own exact line back to that
-            // computer alone; a reply only when the voice says it was said
-            // in the owner's own scope. A reply with no scope, another
-            // person's, and a skill's line are not sent: unknown is not
-            // sent.
+            // computer alone. A reply needs the independent evidence in
+            // replies.rs, even if a publisher marked it as the owner's.
             "voice/line" => said_line(payload).into_iter().collect(),
             "ears/classes" => self.sounds(payload),
             "controls/gesture" => {
@@ -1277,7 +1278,8 @@ mod tests {
         for topic in [
             "humans/faces/tracked",
             "humans/hands/tracked",
-            "voice/heard",
+            "hearing/line",
+            "call/verdict",
             "ears/classes",
             "body/hand",
             "controls/gesture",
@@ -1669,15 +1671,10 @@ mod tests {
                 to: SaidTo::Everyone
             }]
         );
-        // A reply in the owner's own scope, cut: told as cut.
-        assert_eq!(
-            said(
-                json!({"text": "It is", "by": "lamp", "source": "reply", "scope": "owner", "cut": true, "request": 4})
-            ),
-            [Out::Said {
-                fields: json!({"text": "It is", "by": "lamp", "source": "reply", "cut": true}),
-                to: SaidTo::Everyone
-            }]
+        // The legacy mark alone proves neither the question nor the audience.
+        assert!(
+            said(json!({"text":"It is", "by":"lamp", "source":"reply", "scope":"owner"}))
+                .is_empty()
         );
         // A reply with no scope, or any other scope, is not sent.
         assert!(said(json!({"text": "Four.", "by": "lamp", "source": "reply"})).is_empty());
@@ -1714,23 +1711,11 @@ mod tests {
     #[test]
     fn words_never_leave_only_phrases_match_and_sounds_rise_past_the_bar() {
         let mut watch = Watch::new();
-        assert_eq!(
-            watch.take(
-                "voice/heard",
-                &json!({"text": "Lights please!", "finished": true}),
-                S
-            ),
-            [Out::Heard("Lights please!".into())]
-        );
-        assert!(
-            watch
-                .take(
-                    "voice/heard",
-                    &json!({"text": "Lights", "finished": false}),
-                    S
-                )
-                .is_empty()
-        );
+        let mut line = json!({"line":"l-1","words":"Lights please!", "final":false,"start_us":1,"called":{"open":false}});
+        assert!(watch.take("hearing/line", &line, S).is_empty());
+        line["final"] = json!(true);
+        assert!(watch.take("hearing/line", &line, S).is_empty());
+        assert_eq!(watch.take("call/verdict",&json!({"line":"l-1","settled":true,"called":{"open":true,"why":"name"},"at_us":1,"waited_ms":0}),S),[Out::Heard("Lights please!".into())]);
         let phrases = vec!["lights please".to_owned(), "good night lamp".to_owned()];
         assert_eq!(phrases_in("Lights please!", &phrases), ["lights please"]);
         assert_eq!(

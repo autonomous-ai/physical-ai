@@ -138,6 +138,17 @@ pub(crate) fn within(text: &str, heard_name: bool) -> Option<String> {
         .then(|| pair.join(" "))
 }
 
+/// `text` from `call` on, as [`within`] found it there: what was said to the lamp for certain. All of it, where
+/// nothing comes behind the call ("You can talk to me again, hey Lamp.").
+pub(crate) fn from_the_call<'a>(text: &'a str, call: &str) -> &'a str {
+    let mut begins = std::iter::once(0).chain(text.match_indices(' ').map(|(at, _)| at + 1));
+    let from = begins.find(|at| {
+        let words = plain(&text[*at..]);
+        words.len() > 2 && words[..2].join(" ") == call
+    });
+    from.map_or(text, |at| &text[at..])
+}
+
 /// Only a word explicitly identified by the judge stands for the name.
 /// Keep the greeting, marks and the rest of the line verbatim.
 pub fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
@@ -179,6 +190,24 @@ pub fn opens_with(text: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_said_to_it_for_certain_begins_with_the_call() {
+        for (text, from) in [
+            (
+                "No need to whisper, love. Hey, Lamp! What time is it?",
+                "Hey, Lamp! What time is it?",
+            ),
+            (
+                "You can talk again, hey Lamp.",
+                "You can talk again, hey Lamp.",
+            ),
+            ("Ça va, Zoë ? Hey Lamp, louder.", "Hey Lamp, louder."),
+        ] {
+            let call = within(text, true).unwrap();
+            assert_eq!(from_the_call(text, &call), from);
+        }
+    }
 
     #[test]
     fn only_the_opening_address_changes() {

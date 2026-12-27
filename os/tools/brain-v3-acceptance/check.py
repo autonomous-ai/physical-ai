@@ -64,7 +64,7 @@ SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-moments")
-SCENES += ("thought-gave-way", "thought-waited")
+SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -3950,7 +3950,8 @@ def scene_thought_reply_over(messages, report, args, requests):
     scene_thought_reply(messages, report, args, requests, over=True)
 
 
-GAVE_WAY = "burning"   # a word of the remark in thought-gave-way
+GAVE_WAY = "burning"            # a word of the remark in thought-gave-way
+GAVE_WAY_TO = "ten past ten"    # his answer there, as the scene's mind is scripted
 
 
 def scene_thought_gave_way(messages, report, args, requests):
@@ -3969,9 +3970,9 @@ def scene_thought_gave_way(messages, report, args, requests):
         return
     lines = [m for m in on(messages, "voice/line") if m.payload.get("text") and (m.n or 0) > asked[0].n]
     remark = [m for m in lines if GAVE_WAY in m.payload["text"].lower()]
-    answers = [m for m in lines if GAVE_WAY not in m.payload["text"].lower()]
+    answers = [m for m in lines if GAVE_WAY_TO in m.payload["text"].lower()]
     first = bool(answers) and (not remark or answers[0].n < remark[0].n)
-    report.check(first, "answer-first", "his answer came first" if first else "no answer before the remark")
+    report.check(first, "answer-first", "his answer came first" if first else "the time he asked for wasn't said before the remark")
     told = [r for r in (args.thought_requests or []) if "they spoke first, so it wasn't said, and they haven't heard it" in request_text(r)]
     report.check(bool(told), "told-why", f"{len(told)} of the thinking's ask(s) say that he spoke first" if told
                  else "the thinking was never told why its words weren't said")
@@ -4732,12 +4733,24 @@ def scene_go_on_after_wait(messages, report, args, requests):
     asks = [m for m in on(messages, "act/request") if act_kind(m) == "act" and act_what(m) == "music_hype"]
     again = [m for m in asks if m.n > goes[1].n]
     report.check(len(asks) == 2 and len(again) == 1, "dances-again", f"asked {len(asks)} time(s), {len(again)} after the second \"go on\"")
-    ends = [m for m in on(messages, "robot/outcome") if asks and m.payload.get("ask") == asks[0].payload.get("id")]
+
+    def dance_ends(ask):
+        ident = ask.payload.get("id")
+        return [m for m in on(messages, "robot/outcome") if ident and m.payload.get("ask") == ident]
+
+    ends = dance_ends(asks[0]) if asks else []
     gate = [m.payload.get("id") for m in on(messages, STOPS) if m.payload.get("by") == "wait"]
     if need(report, ends, "act-ended", "the end of the first dance"):
-        names = ends[0].payload.get("by_ask")
-        right = bool(gate) and names == gate[-1]
-        report.check(right, "end-names-the-wait", "the dance's end names the gate's ask" if right else f"it names {'another ask' if names else 'none'}")
+        end = ends[0].payload
+        names = end.get("by_ask")
+        right = len(gate) == 2 and bool(names) and names == gate[1] and end.get("outcome") == "cut"
+        report.check(right, "end-names-the-wait", "the second wait cut the dance" if right else
+                     f"{len(gate)} wait(s), dance ended {end.get('outcome')} by {names or 'no ask'}")
+    # Asking a second time is not enough: the body may have refused or been interrupted again.
+    if len(again) == 1:
+        outcomes = [m.payload.get("outcome") for m in dance_ends(again[0])]
+        report.check(outcomes == ["did"], "dance-finished", "the resumed dance completed once" if outcomes == ["did"] else
+                     f"the resumed dance ended {outcomes or 'without a result'}")
 
 
 LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has
@@ -5148,6 +5161,34 @@ def scene_seam_answer_waits(messages, report, args, requests):
     report.check(late_ms is not None and late_ms <= ANSWER_MS, "answer-spoken",
                  "nothing was spoken after the remark: he got no answer" if late_ms is None
                  else f"the answer began {late_ms:.0f} ms after the remark ended")
+
+
+def scene_seam_tap_stop(messages, report, args, requests):
+    """A tap calls the next line exactly when the gate asked no stop for that hand. Three of the hands stop nothing, one does; what
+    each did is read off the recording, not taken from the scene."""
+    taps = [m for m in on(messages, "controls/touch") if m.payload.get("gesture") == "tap"]
+    stops = [m.payload.get("said_us") for m in on(messages, STOPS) if m.payload.get("by") == "touch"]
+    lines = [m for m in heard_lines(messages) if "for lunch" in m.payload["text"].lower()]
+    voice = on(messages, "voice/state")
+    speaks = lambda at_us: ([m.payload.get("state") for m in voice if m.at_us <= at_us] or [None])[-1] == "speaking"
+    kinds = []
+    for tap in taps:
+        began, gone = tap.payload["began_us"], tap.payload["released_us"]
+        stopped = any(began <= (said or 0) <= gone for said in stops)
+        kinds.append("stopped" if stopped else "last word" if speaks(began) else "begins" if speaks(gone) else "quiet")
+        line = next((m for m in lines if m.at_us > gone), None)
+        if not need(report, [line] if line else [], "line-after", "a line after the tap"):
+            return
+        ids = {m.payload.get("line") for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 1_000_000}
+        touched = any((m.payload.get("called") or {}).get("why") == "touch" for m in on(messages, "call/verdict") if m.payload.get("line") in ids)
+        at = (tap.at_us - taps[0].at_us) / 1e6
+        report.check(touched != stopped, "calls" if not stopped else "stops-alone", f"the tap {at:.0f} s after the first " +
+                     (("stopped its words and called nothing" if not touched else "stopped its words and called the next line too") if stopped
+                      else "stopped nothing and called the next line" if touched else "stopped nothing, and the next line wasn't called by it"))
+    report.check("stopped" in kinds, "case-stop", f"the hands, one after another: {', '.join(kinds)}")
+    # Its words end some 50 ms earlier or later from play to play: a play with no such hand says so, and is no fault of the lamp.
+    if "last word" not in kinds:
+        report.say("WARN", "case-last-word", "no hand came on its last word in this play")
 
 
 def scene_seam_stop_waits(messages, report, args, requests):

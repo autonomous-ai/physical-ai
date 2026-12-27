@@ -9,6 +9,7 @@ pub mod engine;
 pub mod follow;
 pub mod forgets;
 pub mod gateway;
+pub mod handover;
 pub mod harness;
 pub mod hermes_config;
 pub mod hold;

@@ -66,7 +66,6 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 **Look at these too**, which came with the tools from `pai-actions` and which no audit has read:
 
 - `SNOOZE_DEFAULT_SECONDS`, 300: how long a snooze is when the person gives no time.
-- `SAME_SET_WITHIN_MS`, 2 min: the same timer asked for again this soon is taken as one timer, not two.
 
 ## Run it alone
 
