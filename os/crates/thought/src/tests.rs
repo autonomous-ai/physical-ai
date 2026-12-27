@@ -9053,3 +9053,30 @@ async fn an_act_done_for_half_an_hour_is_told_until_its_last() {
         "{words}"
     );
 }
+
+/// What it chose to say as somebody came names their visit, kept until they turn or not: it may be their hello. Not once the
+/// lamp has said something to them.
+#[tokio::test]
+async fn first_words_name_the_visit_they_may_greet_in() {
+    for spoken in [false, true] {
+        let visit = json!({"id": "visit-7-f1", "spoken": spoken});
+        let view = View {
+            world: json!({"people": [{"visit": visit}]}),
+            ..awake()
+        };
+        let (_model, mut stream, _) = keeping(&view).await;
+        let turned = Fresh {
+            turned: true,
+            ..Fresh::default()
+        };
+        let mut out = stream.poll(2_500_000, &view, turned);
+        out.extend(until_said(&mut stream, 2_600_000, &view).await);
+        let acts = said(&out);
+        let [act] = acts.as_slice() else {
+            panic!("{out:?}");
+        };
+        act.check().unwrap();
+        let named = act.names(pai_msgs::ActRequest::MAY_TELL);
+        assert_eq!(named, if spoken { vec![] } else { vec!["visit-7-f1"] });
+    }
+}

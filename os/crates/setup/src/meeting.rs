@@ -171,7 +171,7 @@ impl Meeting {
             .filter(|(here, began)| *began >= here.since_us);
         if let (Some((here, _)), Some(happened)) = (since, &world.happened) {
             // Nor words from before it could hear an answer: a hello that was cut short behind them told nobody.
-            let ready = world.lamp.as_ref().and_then(|lamp| lamp.ready_since_us);
+            let ready = world.lamp.as_ref().and_then(|lamp| lamp.ready_us);
             let since = here.since_us.max(ready.unwrap_or(0));
             let said = happened.entries.iter().filter(|one| one.at_us >= since);
             let mut said = said.filter_map(|one| Some((one.at_us, one.said.as_ref()?)));
@@ -402,7 +402,7 @@ mod tests {
                 world(
                     false,
                     json!({"self": {"meeting": {"updating": false}, "doing": doing, "ready": true,
-                            "ready_since_us": 4 * second},
+                            "ready_us": 4 * second},
                         "here": {"someone": true, "since_us": second},
                         "happened": {"n": 9, "entries": [said(2 * second, false), said(5 * second, cut)]}}),
                 )
