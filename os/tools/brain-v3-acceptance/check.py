@@ -67,6 +67,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("made-one-gone",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -6014,6 +6015,46 @@ def count_timer_ids(kept, wrong):
     ids = {item["id"] for _, item in kept if "id" in item}
     if len(ids) > 1:
         wrong.append(f"one request set {len(ids)} different timers")
+
+
+NEED_MET_WITHIN_US = 15_000_000
+
+
+def scene_made_one_gone(messages, report, args, requests):
+    """What somebody still has with one program gone: each need met, or lost. With none gone each must be met. With one gone a loss is told and no more:
+    whether it is that program's own work, or goes beyond it, is for a reader."""
+    cases, said = the_cases(report, args), lines_of_its_own(messages)
+    gone = cases[0]["gone"] if cases else ""
+    for case in cases:
+        name = case["need"]
+        if name == "remark":
+            asked_ = next(iter(on(messages, "ears/sudden")), None)
+        else:
+            asked_ = next((m for m in heard_lines(messages) if case["words"] in m.payload["text"].lower()), None)
+        if asked_ is None:
+            report.check(False, name, "it never happened in this play: nothing is shown")
+            continue
+        from_us = asked_.recv_us + (60_000_000 if name == "timer" else 0)
+        its = [m for m in said if m.recv_us > asked_.recv_us and case["said"] in m.payload["text"].lower()]
+        met = bool(its) and words_came(messages, its[0]) - from_us <= NEED_MET_WITHIN_US
+        told = f"said {(words_came(messages, its[0]) - from_us) / 1e6:.1f} s after" if its else "never said"
+        if len(its) > 1:
+            told += f", {len(its)} times"
+        if name == "light":
+            now = setting_now(messages, "light", asked_.recv_us + NEED_MET_WITHIN_US)
+            blue = now is not None and now[0] and now[1] == "blue"
+            told += ", and it is blue" if blue else f", and the light is {now}"
+            met = met and blue
+        print(f"NEED {gone or 'all there'} | {name} | {'met' if met else 'LOST'} | {told}")
+        if not gone or name == "before":
+            report.check(met, name, told)
+        elif not met:
+            report.say("WARN", f"lost-{name}", f"without {gone}: {told}")
+    if gone:
+        cut = next((m.recv_us for m in heard_lines(messages) if "a timer of sixty seconds" in m.payload["text"].lower()), 0) + 13_000_000
+        its = [m for m in messages if m.source == gone]
+        after = [m for m in its if m.recv_us > cut]
+        report.check(not after, "gone", f"{gone} says nothing more ({len(its)} messages before)" if not after else f"{gone} said {len(after)} more, it was never gone")
 
 
 def scene_made_timers(messages, report, args, requests):
