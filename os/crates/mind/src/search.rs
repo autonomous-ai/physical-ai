@@ -73,6 +73,13 @@ with no other place named.";
 pub const SAYS: &str = " The few words that go with this call are its `say`, which they hear while it \
 looks, so you write none beside it: words that you are looking, with no call, look nothing up.";
 
+/// Which days a search is about. The search takes each word as it stands: "earthquake this week" went out as "this week
+/// December 2026", and pages of 3 December were told as this week's on the 27th. Of 16 such lines the days stood in the
+/// query of 8, and with this field in 14 (Qwen, 27 Dec). Only for an answer that changes from day to day: in a search for a
+/// recipe the date finds worse pages.
+pub const DAYS: &str = "Only when the answer changes from day to day: the day or days it is about, written out, 25 \
+December 2026, or 21 to 27 December 2026 for this week. Empty when the answer would be the same on another day.";
+
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
@@ -92,7 +99,8 @@ pub fn tool(placed: bool, says: bool) -> Value {
         "True when they mean the area where you stand and haven't named a place."
     };
     properties["here"] = json!({"type": "boolean", "description": here});
-    let mut required = vec!["query", "here"];
+    properties["days"] = json!({"type": "string", "description": DAYS});
+    let mut required = vec!["query", "here", "days"];
     if says {
         description.push_str(SAYS);
         properties["say"] = json!({"type": "string",
@@ -137,11 +145,17 @@ pub fn say_of(calls: &[Call]) -> Option<&str> {
     (!say.is_empty()).then_some(say)
 }
 
-/// The call's query, trimmed and cut to [`MOST_QUERY_CHARS`]; none if empty.
+/// The call's query with its days ([`DAYS`]) behind it, unless they stand in it, trimmed and cut to
+/// [`MOST_QUERY_CHARS`]; none if empty.
 pub fn query_of(args: &Value) -> Option<Query> {
     let words = args["query"].as_str()?.trim();
+    let days = args["days"].as_str().map(str::trim).unwrap_or_default();
+    let searched = match words.contains(days) {
+        true => words.to_owned(),
+        false => format!("{words} {days}"),
+    };
     (!words.is_empty()).then(|| Query {
-        words: words.chars().take(MOST_QUERY_CHARS).collect(),
+        words: searched.chars().take(MOST_QUERY_CHARS).collect(),
         here: args["here"] == true,
     })
 }
@@ -217,5 +231,16 @@ mod tests {
         let long = long.searched(area, None).unwrap();
         assert!(long.starts_with("Ba Dinh, Hanoi: x") && long.chars().count() == MOST_QUERY_CHARS);
         assert!(query_of(&json!({"query": " ", "here": true})).is_none());
+        // The days stand behind it once, and none where the answer hangs on no day.
+        let days = "21 to 27 December 2026";
+        for query in ["earthquake", "earthquake 21 to 27 December 2026"] {
+            let asked = asked(json!({"query": query, "days": days}));
+            assert_eq!(asked.words, "earthquake 21 to 27 December 2026");
+        }
+        assert_eq!(
+            asked(json!({"query": "pho broth", "days": " "})).words,
+            "pho broth"
+        );
+        assert!(query_of(&json!({"query": "", "days": days})).is_none());
     }
 }

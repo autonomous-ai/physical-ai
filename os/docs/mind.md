@@ -718,7 +718,9 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   came reads them, so the lamp can say where it looked. With none set there is no `here`; asked all the
   same, nothing is searched (`no_place`) and it asks them which place ([owner-place.md](owner-place.md)).
 - **The day is in the query:** the search doesn't know what day it is, and the model is told so. Asked for
-  "right now" with no date, it gave pages of October and November.
+  "right now" with no date, it gave pages of October and November. The days it is about have a field of their own, `days`, which `pai-mind` puts
+  behind the query: "this week" as it stands finds pages of any week. It stays empty when the answer would be the same on
+  another day.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there. In a
   private room it is told to whoever is there.
 - **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only

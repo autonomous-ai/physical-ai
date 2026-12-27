@@ -1329,7 +1329,10 @@ mod tests {
                 |says| search::tool(placed, says)["function"]["parameters"]["required"].clone();
             assert_eq!(
                 (needs(true), needs(false)),
-                (json!(["query", "here", "say"]), json!(["query", "here"]))
+                (
+                    json!(["query", "here", "days", "say"]),
+                    json!(["query", "here", "days"])
+                )
             );
         }
     }

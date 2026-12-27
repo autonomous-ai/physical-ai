@@ -479,7 +479,9 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   được nó đã tra ở đâu. Khi chưa đặt thì không có `here`; nếu vẫn được gọi thì không tra gì
   (`no_place`) và nó hỏi họ đó là nơi nào ([owner-place.md](../owner-place.md)).
 - **Ngày nằm trong câu tra:** công cụ tìm kiếm không biết hôm nay là ngày nào, và mô hình được cho biết
-  điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11.
+  điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11. Những ngày được hỏi có một trường riêng,
+  `days`, được `pai-mind` đặt sau câu tra: "tuần này" để nguyên thì tìm ra trang của bất kỳ tuần nào. Trường này để trống
+  khi câu trả lời vào ngày khác vẫn như vậy.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó. Trong phòng riêng
   thì kể cho người đang có mặt.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
