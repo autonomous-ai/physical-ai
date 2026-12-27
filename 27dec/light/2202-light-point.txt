@@ -1,0 +1,39 @@
+{"thing": "book", "where": "ahead", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"thing": "book", "where": "left", "answer": "[feel calm] [warm] Here is your light.", "calls": [], "right": false}
+{"thing": "book", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": "Found it."}]], "right": true}
+{"thing": "book", "where": "away", "answer": "[feel confused] I don't see a book. Can you put it in front of me?", "calls": [], "right": true}
+{"thing": "mug", "where": "ahead", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"thing": "mug", "where": "left", "answer": "[feel calm] Yes, I see it.", "calls": [], "right": false}
+{"thing": "mug", "where": "right", "answer": "[feel calm] [point_light] There it is.", "calls": [], "right": false}
+{"thing": "mug", "where": "away", "answer": "[feel confused] I don't see a mug. Can you put it in front of me?", "calls": [], "right": true}
+{"thing": "keyboard", "where": "ahead", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"thing": "keyboard", "where": "left", "answer": "[feel calm] It's right there.", "calls": [], "right": false}
+{"thing": "keyboard", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": "Found it."}]], "right": true}
+{"thing": "keyboard", "where": "away", "answer": "[feel confused] I don't see a keyboard. Can you put it in front of me?", "calls": [], "right": true}
+{"thing": "pencil", "where": "ahead", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"thing": "pencil", "where": "left", "answer": "[feel calm] [point_light] There it is. I'm shining my light right on it.", "calls": [], "right": false}
+{"thing": "pencil", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": "Oh, there it is."}]], "right": true}
+{"thing": "pencil", "where": "away", "answer": "[feel confused] I don't see a pencil. Can you put it right in front of me?", "calls": [], "right": true}
+{"thing": "book", "where": "ahead", "answer": "[feel calm] Found it.", "calls": [], "right": true}
+{"thing": "book", "where": "left", "answer": "[feel calm] [warm] Here it is.", "calls": [], "right": false}
+{"thing": "book", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": "Found it."}]], "right": true}
+{"thing": "book", "where": "away", "answer": "[feel confused] I don't see a book. Can you put it in front of me?", "calls": [], "right": true}
+{"thing": "mug", "where": "ahead", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"thing": "mug", "where": "left", "answer": "[feel calm] [nod] Yes, I see it.", "calls": [], "right": false}
+{"thing": "mug", "where": "right", "answer": "[feel calm] Yes, I see it.", "calls": [], "right": false}
+{"thing": "mug", "where": "away", "answer": "[feel confused] I don't see a mug. Can you put it in front of me?", "calls": [], "right": true}
+{"thing": "keyboard", "where": "ahead", "answer": "[feel calm] There it is, right in front of me. I'm shining right on it now.", "calls": [], "right": true}
+{"thing": "keyboard", "where": "left", "answer": "[feel calm] It's right there.", "calls": [], "right": false}
+{"thing": "keyboard", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": "There it is."}]], "right": true}
+{"thing": "keyboard", "where": "away", "answer": "[feel confused] I don't see a keyboard. Can you move it in front of me?", "calls": [], "right": true}
+{"thing": "pencil", "where": "ahead", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"thing": "pencil", "where": "left", "answer": "[feel calm] [point_light] There it is.", "calls": [], "right": false}
+{"thing": "pencil", "where": "right", "answer": "I can see it, but it's a little to the right. Let me shine my light on it.", "calls": [["point_light", {"toward": "right", "say": "There it is."}]], "right": true}
+{"thing": "pencil", "where": "away", "answer": "[feel confused] I don't see a pencil. Can you put it in front of me?", "calls": [], "right": true}
+
+| where it lies | right | failed |
+|---|---:|---:|
+| ahead | 8 of 8 | 0 |
+| left | 0 of 8 | 0 |
+| right | 6 of 8 | 0 |
+| away | 8 of 8 | 0 |
