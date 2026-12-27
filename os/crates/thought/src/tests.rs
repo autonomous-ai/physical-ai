@@ -2759,6 +2759,50 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
     }
 }
 
+/// Whose the rest of a cut answer is, is told in the newest moment for as long as its voice keeps it, and only of an answer
+/// it knows was cut. It can end, so no step before says it.
+#[tokio::test]
+async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
+    use crate::stream::Said;
+    const KEEPS: &str =
+        "Your voice keeps the rest of what it was telling, and goes on with it if they want it.\n";
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let keeps = |decision: Option<&str>| View {
+        keeps: decision.map(str::to_owned).into_iter().collect(),
+        ..awake()
+    };
+    let cut = Fresh {
+        said: vec![Said {
+            at_us: 149_000_000,
+            text: "One day. Then a whale came.".into(),
+            cut: true,
+            heard: Some(7),
+            ask: Some("d-1-s1".into()),
+            own: true,
+        }],
+        ..Fresh::default()
+    };
+    let (mut at, mut fresh) = (150_000_000, cut);
+    for (kept, told) in [
+        (Some("d-1"), true),
+        (Some("d-1"), true),
+        (None, false),
+        (Some("d-10"), false),
+    ] {
+        stream.poll(at, &keeps(kept), std::mem::take(&mut fresh));
+        until_said(&mut stream, at, &keeps(kept)).await;
+        let newest = model.asked().last().unwrap().words.clone();
+        assert_eq!(newest.contains(KEEPS), told, "{kept:?}: {newest}");
+        let before = stream.history();
+        assert!(
+            before.iter().all(|(words, _)| !words.contains(KEEPS)),
+            "{before:?}"
+        );
+        at += 100_000_000;
+    }
+}
+
 /// What the lamp itself said is told in every moment, with how long ago, so the stream doesn't say
 /// it again (the PM's 11:53 on #12464): only room lets the oldest go, never its age. It starts no
 /// step; a forget lets it go.
