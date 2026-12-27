@@ -8,7 +8,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
 - **What is too late:** an old timer or reminder is dropped, not said.
 - **A [page’s own time](../skill-format.md#a-pages-own-time)** comes from the enabled skills list. When due, `pai-tasks` starts it without a model choosing. If the lamp was off, the schedule skips that start. It keeps the name and time for `pai-mind` to tell someone when the room has company, even if the next run has already happened.
-- **The tools for them:** setting, listing, moving, putting off and cancelling, with the words the model reads and what it is told after each. A change comes from `pai-act` and ends with one `robot/outcome`; the list is answered at once.
+- **The tools for them:** setting, listing, moving, putting off and cancelling, with the words the model reads and what it is told after each. A change comes from `pai-act` and ends with one end on `act/progress`; the list is answered at once.
 - **One change, once:** each change names the store, its revision and a request id, so the same ask sent twice is done once.
 
 ## What it never does
@@ -23,7 +23,6 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 | `skills/changed` | kept | `pai-skills` |
 
 ## What it writes
@@ -51,7 +50,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`, `yours-later`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`, `thought-gave-way`, `yours-later`
 
 <!-- /facts -->
 

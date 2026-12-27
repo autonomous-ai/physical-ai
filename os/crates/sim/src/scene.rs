@@ -122,9 +122,9 @@ use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, DeskWork,
     Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest, HeadPet,
     HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy, NameHeard,
-    OwnVoiceEvidence, RobotOutcome, RoomActivity, RoomPresence, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
-    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState, Went,
+    OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking,
+    SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState,
+    UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -998,9 +998,8 @@ struct Telling {
     id: String,
     /// Whether `pai-act` refused it.
     refused: std::sync::mpsc::Receiver<bool>,
-    /// `act/progress` and `robot/outcome`, listened to since before it was asked.
+    /// `act/progress`, listened to since before it was asked.
     goes: Subscriber,
-    ends: Subscriber,
     /// When the voice last did anything but rest (`voice/state`), and whether it does so now.
     voice: Subscriber,
     busy_us: Option<u64>,
@@ -1017,23 +1016,16 @@ impl Telling {
         while let Ok(Some(message)) = self.goes.recv(Duration::ZERO) {
             if let Ok(act) = message.parse::<ActProgress>()
                 && act.id == self.id
-                && act.status == ActStatus::Started
+                && act.status != ActStatus::Waits
             {
-                self.status = Some(act.status);
-                // The silence before its words isn't the one after them.
-                self.busy_us = Some(now_us);
-            }
-        }
-        while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
-            if let Ok(end) = message.parse::<RobotOutcome>()
-                && end.ask == self.id
-            {
-                let did = end.outcome == Went::Did;
-                self.status = Some(if did {
-                    ActStatus::Done
-                } else {
-                    ActStatus::Failed
+                self.status = Some(match act.status {
+                    ActStatus::Stopped => ActStatus::Failed,
+                    status => status,
                 });
+                if act.status == ActStatus::Started {
+                    // The silence before its words isn't the one after them.
+                    self.busy_us = Some(now_us);
+                }
             }
         }
         if self.refused.try_recv() == Ok(true) {
@@ -1838,11 +1830,6 @@ pub fn play_with(
                                 "scene",
                                 ActProgress::TYPE,
                             )?;
-                            let ends = bus.subscribe_typed(
-                                RobotOutcome::TOPIC,
-                                "scene",
-                                RobotOutcome::TYPE,
-                            )?;
                             let voice =
                                 bus.subscribe_typed(VoiceState::TOPIC, "scene", VoiceState::TYPE)?;
                             let id = format!("update-{round}-1");
@@ -1850,7 +1837,6 @@ pub fn play_with(
                                 refused: ask_act(bus, id.clone(), None),
                                 id,
                                 goes,
-                                ends,
                                 voice,
                                 busy_us: None,
                                 busy: false,
@@ -2640,9 +2626,6 @@ mod tests {
         let mut goes = bus
             .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
             .unwrap();
-        let mut ends = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "speak")
-            .unwrap();
         let (mut asked, mut over_at, mut told_at) = (Vec::new(), None, None);
         play_with(&events, &clock, &bus, &Options::default(), |at| {
             let wait = if at >= Duration::from_secs(1) && asked.is_empty() {
@@ -2659,9 +2642,9 @@ mod tests {
             }
             if told_at.is_none() && at >= Duration::from_secs(4) {
                 told_at = Some(at);
-                let end = json!({"ask": asked[0].id, "cause": null, "who": "voice", "what": "say",
-                    "outcome": "did", "why": null, "at_us": 1, "took_ms": 1});
-                ends.publish_json(1, &end).unwrap();
+                let end = json!({"id": asked[0].id, "status": "done", "kind": "speech", "what": "say",
+                    "at_us": 1, "took_ms": 1});
+                goes.publish_json(1, &end).unwrap();
             }
             while let Some(said) = says.recv(Duration::ZERO).unwrap() {
                 if said.parse::<UpdateStatus>().unwrap().round.is_none() {

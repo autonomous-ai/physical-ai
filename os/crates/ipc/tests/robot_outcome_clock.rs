@@ -21,7 +21,7 @@ fn on_the_bus_clock_every_outcome_is_the_scenes_time_and_boot() {
         .unwrap()
         .clocks(move || 1_700_000_000_000 + scene_us() / 1_000, scene_us)
         .boot_id(Some("scene-test"));
-    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "check").unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "check").unwrap();
     pai_ipc::robot_outcome::start_on_bus_clock(&bus, Actor::Skills, "skills").unwrap();
     assert!(pai_ipc::robot_outcome::now_us() < SCENE_START_US + 60_000_000);
 

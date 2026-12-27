@@ -35,7 +35,7 @@ impl Voice {
     fn client(&mut self, bus: &Bus) -> io::Result<&mut Client> {
         let client = match self.client.take() {
             Some(client) => client,
-            // How a talk went comes on `robot/outcome`: what the goals say of it isn't listened to.
+            // How a talk went comes on `act/progress`: what the goals say of it isn't listened to.
             None => {
                 Client::asking_private(bus, pai_msgs::SAY_ACTION, pai_msgs::SAY_TYPE, BUS_NAME)?
             }

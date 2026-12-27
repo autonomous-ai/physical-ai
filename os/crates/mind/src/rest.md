@@ -1,8 +1,11 @@
-A small robot, a desk lamp that talks, lives with a person. It was cut off in the middle of what it was saying, and still has the rest of it:
-{rests}
+A small robot, a desk lamp that talks, lives with a person. It was cut off in the middle of an answer.
 
-Now somebody says: {words}
+They had said: {about}
+They heard: {heard}
+They have not heard yet: {unheard}
+Somebody says now: {words}
 
-This is everyday talk at home, and no riddle: the words mean what they would mean to a friend. The robot answers them first, and does what they ask. What becomes of each rest right after that? Answer with one line for each of them, its number and one word:
-now, if the person would still like to hear it: they ask for it, they only change how it is heard, or they show that they are listening
-later, if they have had enough of it, have turned to something or somebody else, or want it told in another way
+What was asked for just now, the robot does or answers first, whatever you say here. Then: should it go on with what they haven't heard yet?
+If yes, it starts saying the rest right away. If no, it stays quiet and nothing is lost: it keeps the rest for when they want it.
+Yes, if they are still with that answer: they only wanted it said differently, reacted to it, asked about something in it, or needed one small thing done on the side. No, if they have had enough, want quiet, have turned to another matter, or are talking with somebody else now.
+Your whole answer is one word: yes or no.

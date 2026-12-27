@@ -530,8 +530,8 @@ pub(crate) struct Written {
 pub(crate) struct Told {
     /// Its last words were written.
     pub written: oneshot::Sender<Written>,
-    /// How it went, once its last part is over: none when nobody heard any of it.
-    pub over: oneshot::Receiver<Option<AnswerOver>>,
+    /// The voice's receipt, including how much it played if interrupted.
+    pub over: oneshot::Receiver<Said>,
 }
 
 /// What was said in an answer's stead, or at its end, as the model failed.
@@ -556,7 +556,7 @@ fn own_line(line: &str) -> OwnLine {
 
 /// How a talk went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Said {
+pub(crate) enum Said {
     /// It had no words.
     Nothing,
     /// The voice refused its words, or never began them.
@@ -564,6 +564,26 @@ enum Said {
     Whole,
     /// Ended by the person, or not known to its end: the characters heard, where the voice said.
     Cut(Option<u32>),
+}
+
+impl Said {
+    pub(crate) fn over(self) -> Option<AnswerOver> {
+        match self {
+            Self::Whole => Some(AnswerOver::Whole),
+            Self::Cut(_) => Some(AnswerOver::Cut),
+            Self::Nothing | Self::Unheard => None,
+        }
+    }
+
+    /// Until the voice publishes its line, only these words are evidence.
+    pub(crate) fn heard(self, words: &str) -> Option<&str> {
+        let heard = match self {
+            Self::Whole => words.trim(),
+            Self::Cut(Some(n)) => crate::held::split(words, n).0,
+            Self::Nothing | Self::Unheard | Self::Cut(None) => return None,
+        };
+        (!heard.is_empty()).then_some(heard)
+    }
 }
 
 impl Mind {
@@ -871,6 +891,7 @@ impl Mind {
             cause_id: line.to_owned(),
             also: Vec::new(),
             acts: Vec::new(),
+            models: Vec::new(),
             said: false,
             says: Vec::new(),
             quiet: Some(why.to_owned()),
@@ -997,11 +1018,7 @@ impl Mind {
                     way.take_if(|way| way.line == answers);
                 }
                 self.keep_said(&answers, said_us, said);
-                let _ = over_tx.send(match said {
-                    Said::Whole => Some(AnswerOver::Whole),
-                    Said::Cut(_) => Some(AnswerOver::Cut),
-                    Said::Nothing | Said::Unheard => None,
-                });
+                let _ = over_tx.send(said);
                 let whole = matches!(said, Said::Whole | Said::Nothing);
                 let whole = whole && newest() && !ended();
                 self.sleep_after(&answers, whole, newest).await;
@@ -1640,6 +1657,7 @@ impl Mind {
             cause_id: line.to_owned(),
             also: Vec::new(),
             acts: Vec::new(),
+            models: Vec::new(),
             said,
             says: Vec::new(),
             quiet: (!said).then(|| quiet::NO_WORDS.to_owned()),
@@ -1768,7 +1786,7 @@ impl Mind {
     }
 
     /// How the words asked as `ask` went, and how many of its characters were heard, if it is told
-    /// by `by`: by the voice (`robot/outcome`), an event that may be lost, or else by the lamp's last
+    /// by `by`: by the voice (`act/progress`), an event that may be lost, or else by the lamp's last
     /// acts in the world view, which are kept.
     async fn how_it_went(&self, ask: &str, by: Instant) -> Option<(Went, Option<u32>)> {
         let (actors, senses, ask) = (self.actors.clone(), self.senses.clone(), ask.to_owned());

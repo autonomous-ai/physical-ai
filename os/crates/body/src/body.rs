@@ -1409,15 +1409,15 @@ impl Asked {
 pub const QUIET_HELD: &str = "held";
 
 /// What a gesture ended by a person's stop ([`Asked::stopped`]) is said:
-/// `robot/outcome` `cut`, why `stop`, by `person`.
+/// `act/progress` `cut`, why `stop`, by `person`.
 pub const STOPPED: &str = "ended: a person's stop";
 
 /// What a gesture still waiting, or asked, as a person's stop comes is
-/// said: `robot/outcome` `dropped`, why `stop`, by `person`.
+/// said: `act/progress` `dropped`, why `stop`, by `person`.
 pub const STOP_DROPPED: &str = "dropped: a person's stop";
 
 /// What a gesture ended because `pai-act` went ([`Asked::act_left`]) is said:
-/// `robot/outcome` `cut`, why `act_gone`, by nobody.
+/// `act/progress` `cut`, why `act_gone`, by nobody.
 pub const ACT_GONE: &str = "ended: pai-act is gone";
 
 /// The same for one still waiting, or asked: `dropped`, why `act_gone`.
@@ -1438,7 +1438,7 @@ fn held_by_gate(asked: &Asked, by: Priority, program: bool) -> bool {
 }
 
 /// What a gesture asked while the gate holds the motors
-/// ([`Asked::held_still`]) is said: `robot/outcome` `dropped`, why `held`.
+/// ([`Asked::held_still`]) is said: `act/progress` `dropped`, why `held`.
 pub const HELD_STILL: &str = "dropped: its moves are held";
 
 /// What a fill of the lamp's own dropped while it answers is said

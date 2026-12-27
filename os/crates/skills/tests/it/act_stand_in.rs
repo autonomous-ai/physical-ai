@@ -316,6 +316,7 @@ fn tell_of(
         what,
         outcome,
         effect: None,
+        changes: Vec::new(),
         why: why.map(str::to_owned),
         by: None,
         by_ask: None,

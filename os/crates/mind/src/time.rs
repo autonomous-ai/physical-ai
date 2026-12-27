@@ -3,7 +3,7 @@
 //! says it in, read as the line is asked. The model answers "what time is it?" from it, with no
 //! round for a tool. The zone is the lamp's own (`pai_local_time`, the system's, followed as it
 //! changes); a clock the kernel says is not set gives no time, and the model is told so.
-use pai_local_time::{LocalTime, civil};
+use pai_local_time::{LocalTime, civil, day_of};
 use serde_json::{Value, json};
 
 /// What the model is told when the lamp's clock has not been set: the voice's own words.
@@ -74,6 +74,76 @@ pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
                 "from_here": from_here(far)})
         }
         _ => json!({"ok": false, "why": "no_such_time_zone"}),
+    }
+}
+
+/// A day of the calendar: which day of the week it is and how far from today. A read, as [`THERE`] is.
+/// With nothing to ask, our Qwen counted for itself and was wrong ("Zero. It's Christmas!" on 27
+/// December), or sent "days until New Year's Eve" to the web (core-loop-m2's count, 27 Dec, #12992).
+pub const CALENDAR: &str = "the_calendar";
+
+/// [`CALENDAR`] as the model is given it.
+pub fn calendar_tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": CALENDAR,
+        "description": "Your own calendar, read at once: which day of the week a date is, how far it \
+    is from today, and how many of each weekday lie between. For \"how many days until Easter\", \
+    \"what day is the third of May\", \"how many Sundays are left this month\". A sum of days done in \
+    your head comes out wrong.",
+        "parameters": {"type": "object", "properties": {"date": {
+            "type": "string",
+            "description": "The date asked about, as YYYY-MM-DD: the last day of the month or the \
+    year when they ask what is left of it."
+        }}, "required": ["date"]}
+    }})
+}
+
+/// What a call of [`CALENDAR`] is told, counted from today in the lamp's own zone ([`zone_now`]).
+pub fn day(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
+    let Some((home, now_ms)) = here else {
+        return json!({"ok": false, "why": "clock_not_set"});
+    };
+    let asked = args["date"].as_str().map(str::trim).unwrap_or_default();
+    let Some(then) = day_of(asked) else {
+        return json!({"ok": false, "why": "no_such_date"});
+    };
+    let today = home.day(*now_ms);
+    let (year, month, date) = civil(then);
+    let next_month = (28..=31).find(|more| civil(then - date + more + 1).1 != month);
+    let (first, last) = (today.min(then), today.max(then));
+    // How many of the weekday that `of` days after 1970-01-01 was lie from the first to the last.
+    let count = |of: i64| (last - of).div_euclid(7) - (first - 1 - of).div_euclid(7);
+    let days: serde_json::Map<String, Value> = (DAYS.iter().zip(0..))
+        .map(|(name, of)| ((*name).to_owned(), json!(count(of))))
+        .collect();
+    let working: i64 = [0, 1, 4, 5, 6].into_iter().map(count).sum();
+    json!({"ok": true,
+        "date": format!("{} {date} {} {year}", DAYS[then.rem_euclid(7) as usize], MONTHS[month - 1]),
+        "from_today": from_today(then - today),
+        "days_in_its_month": next_month,
+        "from_today_to_then_both_counted": {"each": days, "monday_to_friday": working}})
+}
+
+/// How far a day is from today, in days and as weeks.
+fn from_today(days: i64) -> String {
+    let some = |count: i64, one: &str| match count {
+        1 => format!("1 {one}"),
+        more => format!("{more} {one}s"),
+    };
+    let far = days.abs();
+    let weeks = match (far / 7, far % 7) {
+        (0, _) => String::new(),
+        (weeks, 0) => format!(", which is {}", some(weeks, "week")),
+        (weeks, rest) => format!(
+            ", which is {} and {}",
+            some(weeks, "week"),
+            some(rest, "day")
+        ),
+    };
+    match days {
+        0 => "today".to_owned(),
+        1.. => format!("in {}{weeks}", some(far, "day")),
+        _ => format!("{} ago{weeks}", some(far, "day")),
     }
 }
 
@@ -395,6 +465,67 @@ fn minute_words(minute: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sunday 27 December 2026, 14:20 in Vietnam.
+    #[test]
+    fn a_day_is_told_with_its_weekday_and_how_far_it_is() {
+        let here = (
+            LocalTime::zone("Asia/Ho_Chi_Minh").unwrap(),
+            1_798_356_000_000,
+        );
+        let asked = |date: &str| day(&json!({"date": date}), Some(&here));
+        for (date, told, far, month) in [
+            ("2026-12-27", "Sunday 27 December 2026", "today", 31),
+            (
+                "2027-03-28",
+                "Sunday 28 March 2027",
+                "in 91 days, which is 13 weeks",
+                31,
+            ),
+            (
+                "2027-02-06",
+                "Saturday 6 February 2027",
+                "in 41 days, which is 5 weeks and 6 days",
+                28,
+            ),
+            ("2026-12-26", "Saturday 26 December 2026", "1 day ago", 31),
+            (
+                "2026-01-01",
+                "Thursday 1 January 2026",
+                "360 days ago, which is 51 weeks and 3 days",
+                31,
+            ),
+            (
+                "2028-02-29",
+                "Tuesday 29 February 2028",
+                "in 429 days, which is 61 weeks and 2 days",
+                29,
+            ),
+        ] {
+            let answer = asked(date);
+            assert_eq!(answer["date"], told);
+            assert_eq!(answer["from_today"], far);
+            assert_eq!(answer["days_in_its_month"], month, "{answer}");
+        }
+        // Until the month's end: no Friday, four days of work, and today is one of the Sundays.
+        let left = &asked("2026-12-31")["from_today_to_then_both_counted"];
+        assert_eq!(left["monday_to_friday"], 4);
+        let each = |name: &str| left["each"][name].as_i64().unwrap();
+        assert_eq!(
+            (each("Friday"), each("Sunday"), each("Thursday")),
+            (0, 1, 1)
+        );
+        assert_eq!(DAYS.map(each).iter().sum::<i64>(), 5);
+        // The other way round it is counted the same.
+        let since = &asked("2026-12-05")["from_today_to_then_both_counted"];
+        assert_eq!(since["each"]["Sunday"], 4);
+        assert_eq!(since["monday_to_friday"], 15);
+        for none in ["2027-02-29", "Easter", ""] {
+            assert_eq!(asked(none)["why"], "no_such_date", "{none}");
+        }
+        let unset = day(&json!({"date": "2026-12-31"}), None);
+        assert_eq!(unset["why"], "clock_not_set");
+    }
 
     /// In the nights the clocks change, why two hours from half past one is half past two.
     #[test]

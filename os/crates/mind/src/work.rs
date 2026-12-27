@@ -14,6 +14,7 @@ use crate::{Mind, clock};
 use pai_msgs::{TaskWords, TaskWork, WaitsFor, WorkStatus};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -290,6 +291,31 @@ pub fn under_way<'a>(
     })
 }
 
+/// How `work` stands, one question of an agent's just `answered`: no word of theirs and none of the work's own.
+pub fn stands(work: &TaskWork, answered: Option<&Answered>) -> Cow<'static, str> {
+    let known = match (work.status, work.waits_for) {
+        _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
+        (WorkStatus::Started, Some(WaitsFor::Person)) => {
+            "waits for an answer, which it hasn't got yet"
+        }
+        (WorkStatus::Started, Some(WaitsFor::Turn)) => {
+            if let Some(id) = work
+                .blocked_by
+                .filter(|id| answered.is_none_or(|a| a.id != *id))
+            {
+                return format!("not begun yet, waiting for an answer on work number {id}").into();
+            }
+            "taken, waiting for the agent to confirm a start"
+        }
+        (WorkStatus::Started, None) => "under way",
+        (WorkStatus::Done, _) => "done",
+        (WorkStatus::Failed, _) => "failed",
+        (WorkStatus::Unsure, _) => UNSURE,
+        (WorkStatus::Stopped, _) => STOPPED,
+    };
+    known.into()
+}
+
 fn line(
     work: &TaskWork,
     theirs: bool,
@@ -310,34 +336,12 @@ fn line(
         (true, None) => "work".to_owned(),
         (false, _) => "work somebody asked for, whose words are theirs alone".to_owned(),
     };
-    let blocked;
-    let stands = match (work.status, work.waits_for) {
-        _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
-        (WorkStatus::Started, Some(WaitsFor::Person)) => {
-            "waits for an answer, which it hasn't got yet"
-        }
-        (WorkStatus::Started, Some(WaitsFor::Turn)) => {
-            if let Some(id) = work
-                .blocked_by
-                .filter(|id| answered.is_none_or(|a| a.id != *id))
-            {
-                blocked = format!("not begun yet, waiting for an answer on work number {id}");
-                &blocked
-            } else {
-                "taken, waiting for the agent to confirm a start"
-            }
-        }
-        (WorkStatus::Started, None) => "under way",
-        (WorkStatus::Done, _) => "done",
-        (WorkStatus::Failed, _) => "failed",
-        (WorkStatus::Unsure, _) => UNSURE,
-        (WorkStatus::Stopped, _) => STOPPED,
-    };
+    let stands = stands(work, answered);
     let why = work.why.clone().filter(|why| why != TaskWork::NOT_STOPPED);
     // The question is answered: what they said of it is how it stands.
     let (stands, note) = match answered.filter(|a| a.id == work.id) {
         Some(answered) => (answered.told.as_str(), None),
-        None => (stands, note.or_else(|| quoted(&why))),
+        None => (&*stands, note.or_else(|| quoted(&why))),
     };
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
     let more = match (theirs && work.goes_on(), can_read) {

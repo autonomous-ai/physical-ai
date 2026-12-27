@@ -61,7 +61,7 @@ pub struct Case {
     pub needs: Vec<String>,
 }
 
-/// What one act answers: `robot/outcome`'s `outcome`, its `why`, and what it
+/// What one act answers: `act/progress`'s `outcome`, its `why`, and what it
 /// carried (an end time, a duration).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

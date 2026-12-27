@@ -30,6 +30,8 @@ pub enum SettingOwner {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Setting {
     pub name: &'static str,
+    /// What it is about, as a model is told what it was and is ([`crate::Change`]).
+    pub thing: &'static str,
     pub owner: SettingOwner,
     /// The words it takes.
     pub words: &'static [&'static str],
@@ -93,6 +95,7 @@ pub const SPEECH_SPEEDS: [&str; 3] = ["slow", "normal", "fast"];
 pub const SETTINGS: [Setting; 8] = [
     Setting {
         name: VOLUME,
+        thing: "your volume",
         owner: SettingOwner::Volume,
         words: &["louder", "quieter", "mute", "unmute"],
         in_app: &[],
@@ -102,6 +105,7 @@ pub const SETTINGS: [Setting; 8] = [
     },
     Setting {
         name: REPORTS,
+        thing: "your health and crash reports to Autonomous",
         owner: SettingOwner::Cloud,
         words: &["off"],
         in_app: &["on"],
@@ -112,6 +116,7 @@ pub const SETTINGS: [Setting; 8] = [
     },
     Setting {
         name: WATCHING_DESK,
+        thing: "your looking at the people here",
         owner: SettingOwner::Voice,
         words: &["on", "off"],
         in_app: &[],
@@ -122,6 +127,7 @@ pub const SETTINGS: [Setting; 8] = [
     },
     Setting {
         name: LANGUAGE,
+        thing: "the language you speak",
         owner: SettingOwner::Voice,
         words: &CODES,
         in_app: &[],
@@ -131,6 +137,7 @@ pub const SETTINGS: [Setting; 8] = [
     },
     Setting {
         name: SPEECH_SPEED,
+        thing: "how fast you speak",
         owner: SettingOwner::Voice,
         words: &SPEECH_SPEEDS,
         in_app: &[],
@@ -139,6 +146,7 @@ pub const SETTINGS: [Setting; 8] = [
     },
     Setting {
         name: VOICE,
+        thing: "the voice you speak in",
         owner: SettingOwner::Voice,
         words: &VOICES,
         in_app: &[],
@@ -148,6 +156,7 @@ pub const SETTINGS: [Setting; 8] = [
     },
     Setting {
         name: WORK_GOES_TO,
+        thing: "who does the work they hand over",
         owner: SettingOwner::Tasks,
         words: &[ROBOT],
         in_app: &[],
@@ -157,6 +166,7 @@ pub const SETTINGS: [Setting; 8] = [
     },
     Setting {
         name: TELL_OTHERS,
+        thing: "whether you may tell others that they came by",
         owner: SettingOwner::Eyes,
         words: &["yes", "no"],
         in_app: &[],
@@ -168,6 +178,12 @@ pub const SETTINGS: [Setting; 8] = [
 ];
 
 impl Setting {
+    /// What the setting `name` was and is, in the words it takes.
+    pub fn change(name: &str, was: &str, now: &str) -> Option<crate::Change> {
+        let setting = SETTINGS.iter().find(|setting| setting.name == name)?;
+        Some(crate::Change::of(setting.thing, was, now))
+    }
+
     /// The setting that `args` (`{name, value}`) name, and the value as a word. None for one that
     /// isn't there, a value it doesn't take, or anything more.
     pub fn asked(args: &Value) -> Option<(&'static Self, String)> {
@@ -300,6 +316,9 @@ impl VoiceSetRequest {
 pub struct VoiceSetReply {
     /// What it is now.
     pub value: String,
+    /// What it was, where its keeper knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<String>,
     /// False when it was so already.
     pub changed: bool,
     /// What more the person will notice, in fixed words for the model.
@@ -308,6 +327,11 @@ pub struct VoiceSetReply {
 }
 
 impl VoiceSetReply {
+    /// Facts for answering questions about desk watching and pictures.
+    pub const DESK_NOTE: &str = "You glance over now and then to notice meals, drinks, \
+        how they sit and their expression. With extra noticing on you can also notice \
+        breaks, yawns, stretches, celebrations and what they work on. You keep none of the pictures.";
+
     pub const TYPE: &str = "pai_msgs/VoiceSetReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/set/reply";

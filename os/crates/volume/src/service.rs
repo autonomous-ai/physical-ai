@@ -1,7 +1,7 @@
 //! `volume/call`, served: one call at a time, since two changes to one control must not cross.
 //!
 //! A change comes from `pai-act` alone, which gave it its turn and weighed what holds the lamp, and
-//! ends with one `robot/outcome` under its ask's id. The level read and the night's limits
+//! ends with one end on `act/progress` under its ask's id. The level read and the night's limits
 //! ([`crate::caps_service`]) are no acts and have none.
 use crate::{
     caps_service, changes,
@@ -316,7 +316,7 @@ impl<M: Mixer> Speaker<M> {
         let _ = health.publish_json(pai_ipc::monotonic_us(), &said);
     }
 
-    /// One call: done, told on `robot/outcome` when it was an act, and answered.
+    /// One call: done, told on `act/progress` when it was an act, and answered.
     fn answer(&mut self, server: &mut Server, request: Request, now: &dyn Fn() -> Instant) {
         let began_us = pai_ipc::robot_outcome::now_us();
         let started = Instant::now();
@@ -334,6 +334,11 @@ impl<M: Mixer> Speaker<M> {
         let told_as = crate::told_as(name, &request.body["args"]);
         let (id, why) = (ask.as_deref(), cause.as_deref());
         let late = act && !pai_ipc::robot_outcome::holds(&told_as, id, why, request.deadline);
+        let heard = |sound: &Option<Volume<M>>| {
+            let level = sound.as_ref().and_then(Volume::heard);
+            level.map(|level| level.volume)
+        };
+        let was = heard(&self.sound);
         let reply = if late {
             // Its asker takes the act for nobody's by now.
             json!({"ok": false, "code": "bad_request", "error": "this comes too late"})
@@ -363,8 +368,17 @@ impl<M: Mixer> Speaker<M> {
             // A change's reply says when it was so already; whatever else it did is one.
             let effect =
                 pai_msgs::Effect::of_reply(&reply["result"]).unwrap_or(pai_msgs::Effect::Changed);
+            // What it was, by its reply where that says it, else as it was last read.
+            let mut changes = pai_msgs::Change::of_reply(&reply["result"]);
+            if let (Some(was), Some(now)) = (was, heard(&self.sound))
+                && changes.is_empty()
+                && went == Went::Did
+            {
+                changes.push(crate::change(was, now));
+            }
             pai_ipc::robot_outcome::begin_at(&told_as, ask.as_deref(), cause.as_deref(), began_us)
                 .with_effect(Some(effect))
+                .with_changes(changes)
                 .end(went, why, None);
             eprintln!(
                 "pai-volume: {name}: {} in {} ms",

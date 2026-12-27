@@ -1138,11 +1138,18 @@ impl Turns {
             }
             // A move marked in the lamp's words waits out the one marked before it, while they are
             // still being said ([`Self::next_mark`]).
+            let same_step = request.cause.is_some()
+                && request.cause == turn.act.cause
+                && request.source() == turn.source.as_deref();
+            // A work's acts name no cause, but the work. Its agent may ask for the next one before the end of the last is
+            // read here: it hears that end on the bus as this does, and nobody promises who is first. What a person asked
+            // for waits its turn anyway.
+            let same_work = request.task.is_some()
+                && !by_a_person(request)
+                && self.task_of(&turn.act.id) == request.task;
             let same_plan = device == Device::Head
                 && request.phrase().is_none()
-                && request.cause.is_some()
-                && request.cause == turn.act.cause
-                && request.source() == turn.source.as_deref()
+                && (same_step || same_work)
                 && rank_of(request) == turn.rank;
             // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
             // the last one, already on its way home.
@@ -1710,7 +1717,7 @@ impl Turns {
         }
     }
 
-    /// An act ended (`robot/outcome` names its id, and how it went), at
+    /// An act ended (`act/progress` names its id, and how it went), at
     /// `now_us`: its device is free. A move that didn't end done (cut,
     /// dropped, failed) ends its step's plan, so what waited after it is
     /// passed over; one that did lets the next go. Returns the next move to
@@ -3724,6 +3731,45 @@ mod tests {
             serde_json::from_value(json!({"store_id": store, "tasks": tasks})).unwrap();
         said.check().unwrap();
         said
+    }
+
+    /// The agent of a work the lamp began by itself hears the end of its act before it is read here, and asks for the next:
+    /// that follows. Another work's is not of the same plan, and one that a stop ended leaves nothing to follow.
+    #[test]
+    fn a_works_next_act_follows_the_one_whose_end_isnt_read_yet() {
+        let step = |id: &str, task: u64, kind: &str, what: &str| {
+            let mut act = req(id, "run-1", "thought", kind, what);
+            (act.from, act.cause, act.task) = (ActFrom::Agent, None, Some(task));
+            act
+        };
+        let dances = || {
+            let mut turns = Turns::new();
+            turns.knows(["bob".to_owned(), "tilt".to_owned()].into_iter());
+            let work = |id: u64| json!({"id": id, "status": "started", "skill": "act-it-out", "line_us": 100});
+            turns.works_are(works('a', json!([work(7), work(8)])));
+            given(&turns.request(&step("m1", 7, "act", "bob"), &open(), &judged, 200));
+            let taken = turns.request(&step("m2", 7, "act", "tilt"), &open(), &judged, 210);
+            assert_eq!(taken, Taken::Follows);
+            turns
+        };
+        let mut turns = dances();
+        let other = turns.request(&step("o1", 8, "act", "tilt"), &open(), &judged, 220);
+        assert_eq!(other, Taken::Passed("busy"));
+        assert!(turns.poll(&open(), &judged, 225).is_empty());
+        let next = turns.outcome("m1", &Went::Did, &open(), 230);
+        assert_eq!(next.map(|ask| ask.id().to_owned()).as_deref(), Some("m2"));
+        assert_eq!(turns.now().head.now.unwrap().id, "m2");
+        let mut turns = dances();
+        turns.outcome("m1", &Went::Failed, &open(), 230);
+        let over: Vec<_> = turns
+            .passed_over()
+            .into_iter()
+            .map(|(act, why)| (act.id, why))
+            .collect();
+        assert_eq!(over, [("m2".to_owned(), "before_ended")]);
+        let mut turns = dances();
+        let held: Vec<_> = turns.stop(500, 500).into_iter().map(|act| act.id).collect();
+        assert_eq!(held, ["m2"]);
     }
 
     /// Work ends once, whatever is said of it again, and what its own door took back stays so. A

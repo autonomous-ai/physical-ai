@@ -339,7 +339,7 @@ fn keep<T: Send + Sync + 'static>(
 /// told, its words, and whether it was cut.
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
-    /// How each talk ended (`robot/outcome`), and of the newest [`crate::LINES_KEPT`] cut short, the
+    /// How each talk ended (`act/progress`), and of the newest [`crate::LINES_KEPT`] cut short, the
     /// ask and how much of it was heard, none when the voice doesn't say (`pai-voice`, of a line in
     /// fixed words): told before the talk's line or after it.
     ends: Option<pai_bus::Subscriber>,
@@ -1907,6 +1907,11 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         cause_id: decision.cause_id.clone(),
         also: decision.also.clone(),
         acts,
+        // A name the contract has no letters for is left out, and the decision isn't lost with it.
+        models: (decision.models.iter())
+            .filter(|model| pai_msgs::own_model::fits_model(model))
+            .cloned()
+            .collect(),
         said: decision.said,
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),

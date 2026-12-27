@@ -191,6 +191,16 @@ impl Line {
         self
     }
 
+    /// Locate the greeting in this reading only after the line is for the lamp.
+    /// The judge can know whom it was for without a sound from the name detector.
+    fn call_within(&self) -> Option<String> {
+        use pai_msgs::CalledWhy::{ForMe, Name};
+        if self.is_note() || !matches!(self.why, Some(Name | ForMe)) {
+            return None;
+        }
+        call::within(&self.words, self.why == Some(Name))
+    }
+
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
@@ -624,6 +634,9 @@ pub struct Decision {
     pub also: Vec<String>,
     /// Every act asked, in order.
     pub acts: Vec<Act>,
+    /// The models that answered, by name, each once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
     /// At least one clause went out.
     pub said: bool,
     /// The voice's asks that carry a moment's words, in order (contract 0.115).
@@ -2218,6 +2231,7 @@ impl Mind {
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
+            view_us: 0,
             telling: self.telling(
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
@@ -2282,25 +2296,10 @@ impl Mind {
         {
             *which = Some(asked);
         }
-        // What waits for their yes: so too.
-        if let Some(mut asked) = answer.asks_first.take()
-            && ended == ended::WHOLE
-            && asked.said
-            && let Ok(mut open) = self.asked_first.lock()
-        {
-            asked.question.clone_from(&answer.text);
-            // Asked once more, it is the same question, and what they were told of it before counts.
-            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
-            let before = open.iter().position(same);
-            if let Some(at) = before {
-                asked.first_us = open.remove(at).first_us;
-            }
-            open.push(asked);
-        }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
         let to_be_said = aloud.is_some();
-        let over = match aloud {
+        let played = match aloud {
             Some(told) => {
                 let _ = told.written.send(aloud::Written {
                     end: end_of(ended),
@@ -2308,10 +2307,37 @@ impl Mind {
                 });
                 // No more words: who says them waits for that.
                 answer.out = mpsc::channel(1).0;
-                told.over.await.ok().flatten()
+                told.over.await.ok()
             }
             None => None,
         };
+        // Only a delivered question can be answered. At the chat door the text
+        // is the answer. Aloud, wait for the receipt for this very turn, even
+        // if the next line is already being considered beside it.
+        if let Some(mut asked) = answer.asks_first.take()
+            && ended == ended::WHOLE
+            && asked.said
+            && let Ok(mut open) = self.asked_first.lock()
+        {
+            // A repeat replaces the previous occurrence even if the repeat
+            // was cut. A later yes must not fall back to the older question.
+            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
+            let before = open.iter().position(same);
+            if let Some(at) = before {
+                asked.first_us = open.remove(at).first_us;
+            }
+            let receipt = if to_be_said {
+                played
+            } else {
+                Some(aloud::Said::Whole)
+            };
+            if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
+                asked.partial = heard != answer.text.trim();
+                asked.question = heard.to_owned();
+                open.push(asked);
+            }
+        }
+        let over = played.and_then(aloud::Said::over);
         let unheard = to_be_said && over.is_none();
         let unsaid = unheard && answer.said;
         if unsaid {
@@ -2393,6 +2419,7 @@ impl Mind {
             cause: "line".to_owned(),
             also: line.also(),
             cause_id: line.line,
+            models: answer.telling.by().models(),
             acts: answer.acts,
             said: answer.said,
             says: Vec::new(),
@@ -2447,9 +2474,9 @@ impl Mind {
         // that it is dropped: what it is for is done first, and the talk goes on from what came of it.
         let (mut begun, mut with_yes) = (asking.pieces.take(), None);
         if answer.was_asked.is_some() {
-            let pieces = begun
-                .take()
-                .unwrap_or_else(|| self.model.ask(asking.first.ask.clone()));
+            let pieces = begun.take().unwrap_or_else(|| {
+                (self.model).ask_telling(asking.first.ask.clone(), asking.by.taken())
+            });
             let judging = asking.judging.take();
             let world = asking.first.world.as_ref();
             match self.their_answer(turn, line, judging, world, answer).await {
@@ -2459,6 +2486,9 @@ impl Mind {
                 }
                 None => begun = Some(pieces),
             }
+        }
+        if begun.is_some() {
+            answer.telling.begun_by(asking.by);
         }
         let first = asking.first;
         answer.reads = Some(first.took);
@@ -2507,10 +2537,14 @@ impl Mind {
                 return stopped;
             }
             let written = std::mem::take(&mut answer.written);
-            let looks = calls.is_empty() && written.is_empty() && looks_back(line, &ask, answer);
+            let by = answer.telling.by().last().unwrap_or_default();
+            let looks = calls.is_empty()
+                && written.is_empty()
+                && looks_back(line, &ask, answer)
+                && self.model.looks_back(&by);
             if looks {
                 self.whole_so_far(answer, told).await;
-                calls = self.left_undone(turn, ask.clone(), told, answer).await;
+                calls = (self.left_undone(turn, line, ask.clone(), told, answer)).await;
                 // A skill's own function by its name there, "run_skill".
                 calls.retain(|call| undone::lasts(&acts::as_run(call.clone(), &skills).name));
             }
@@ -2560,16 +2594,15 @@ impl Mind {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
             }
-            // As the model asked them: so they go along with this exchange at the next line.
-            let lasting = (calls.iter().zip(asked.iter().zip(&results)))
-                .enumerate()
+            // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
+            let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
                 .filter(|(_, (call, _))| undone::lasts(&call.name))
                 .map(|(at, (call, (asked, result)))| {
                     let mut kept = acts::kept_for_later(result.clone());
                     if call.name == tasks::START_TASK && result["state"].is_string() {
                         kept["ask"] = answer.ask_id(at).into();
                     }
-                    (asked.clone(), kept)
+                    (answer.ask_id(at), asked.clone(), kept)
                 });
             (self.held).did(&line.line, line.said_us(), lasting.collect());
             answer.called += calls.len();
@@ -2678,7 +2711,8 @@ impl Mind {
             .tools
             .iter()
             .any(|tool| tool["function"]["name"] == acts::STOP);
-        let pieces = begun.unwrap_or_else(|| self.model.ask(ask.clone()));
+        let pieces = begun
+            .unwrap_or_else(|| (self.model).ask_telling(ask.clone(), answer.telling.by().taken()));
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         answer.chose_quiet = false;
         answer.rounds.push(Round {
@@ -2794,12 +2828,19 @@ impl Mind {
     async fn left_undone(
         &self,
         turn: u64,
+        line: &Line,
         mut ask: Ask,
         told: usize,
         answer: &mut Answer,
     ) -> Vec<Call> {
+        // What it did for the lines before may have ended since it was asked.
+        let world = self.world().await;
+        let now = Sayer::seen(line.face.as_deref(), world.as_ref());
+        if let Some(system) = ask.messages.first_mut() {
+            lately::renew(system, &self.deeds(&now, world.as_ref()));
+        }
         ask.messages.extend(undone::shown(&answer.text[told..]));
-        let pieces = self.model.ask(ask.clone());
+        let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
         let mut calls = Vec::new();
@@ -3164,27 +3205,35 @@ impl Mind {
                 continue;
             }
             // "What's on your left?" asks a turn and a picture at once: the picture is of where the
-            // head went, so the turn's end comes first. An answer let go meanwhile waits for nothing.
+            // head went, so the turn's end comes first, and the light's in "light it up and read it to me". An answer
+            // let go meanwhile waits for nothing.
             let mut there = None;
             if call.name == see::NAME && answer.stopped.is_none() {
-                let (mut turns, rest): (Vec<_>, _) = std::mem::take(&mut awaited)
+                let (mut before, rest): (Vec<_>, _) = std::mem::take(&mut awaited)
                     .into_iter()
-                    .partition(|turn: &(usize, String, Duration)| {
-                        acts::turns_the_head(&calls[turn.0].name)
+                    .partition(|act: &(usize, String, Duration)| {
+                        acts::changes_the_view(&calls[act.0].name)
                     });
                 awaited = rest;
-                if !turns.is_empty() {
-                    turns.iter_mut().for_each(|turn| turn.2 = see::ARRIVED);
-                    let asked: Vec<usize> = turns.iter().map(|turn| turn.0).collect();
+                if !before.is_empty() {
+                    let turns = |act: &&mut (usize, String, Duration)| {
+                        acts::turns_the_head(&calls[act.0].name)
+                    };
+                    let turned = before.iter_mut().filter(turns).map(|turn| {
+                        turn.2 = see::ARRIVED;
+                        turn.0
+                    });
+                    let turned: Vec<usize> = turned.collect();
                     tokio::select! {
-                        () = self.came_to(turns, &mut results) => {}
+                        () = self.came_to(before, &mut results) => {}
                         () = answer.out.closed() => {}
                     }
                     let ended = |at: &usize| {
                         let state = &results[*at]["state"];
                         state != "started" && state != outcomes::NOT_BEGUN
                     };
-                    there = Some((asked.iter().all(ended), pai_bus::monotonic_us()));
+                    there = (!turned.is_empty()).then(|| turned.iter().all(ended));
+                    answer.view_us = pai_bus::monotonic_us();
                 }
             }
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
@@ -3279,9 +3328,14 @@ impl Mind {
                 results.push(self.see(line, call, there, answer).await);
                 continue;
             }
-            if call.name == time::THERE {
+            let clock: Option<fn(&Value, Option<&_>) -> Value> = match call.name.as_str() {
+                time::THERE => Some(time::there),
+                time::CALENDAR => Some(time::day),
+                _ => None,
+            };
+            if let Some(clock) = clock {
                 let args = call.args.clone();
-                let read = move || time::there(&args, time::zone_now().as_ref());
+                let read = move || clock(&args, time::zone_now().as_ref());
                 let read = tokio::task::spawn_blocking(read).await;
                 results.push(
                     read.unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
@@ -3484,7 +3538,11 @@ impl Mind {
         if answer.stopped.is_some() {
             return results;
         }
+        let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
         self.came_to(awaited, &mut results).await;
+        if changed {
+            answer.view_us = pai_bus::monotonic_us();
+        }
         for (at, whether) in ask_them {
             // What didn't begin leaves nothing to ask.
             if results[at]["ok"] == true {
@@ -3719,6 +3777,7 @@ impl Mind {
             at_us: now_us,
             first_us: now_us,
             said: false,
+            partial: false,
             question: String::new(),
         });
         match too_soon {
@@ -3755,7 +3814,7 @@ impl Mind {
         }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
-        if reply == Reply::Yes && !judging.missing.is_empty() {
+        if reply == Reply::Yes && (judging.partial || !judging.missing.is_empty()) {
             reply = Reply::TooSoon;
         } else if reply == Reply::Yes && !will.is_empty() {
             let ask = asked_first::all_told(&will, &told);
@@ -4554,24 +4613,23 @@ impl Mind {
 
     /// A `see` the model called: what it is told beside the picture, or why there is none. A read, as
     /// a search is. The picture is kept in `answer` for the model's next message alone, so no record
-    /// of the results has it. It is one taken since they had asked, or since the turn asked before it (`there`: whether
-    /// that has ended, and when).
+    /// of the results has it. It is one taken since they had asked, and since this answer's own acts changed what it shows.
+    /// `there`: whether the turn asked before it has ended.
     async fn see(
         &self,
         line: &Line,
         call: &Call,
-        there: Option<(bool, u64)>,
+        there: Option<bool>,
         answer: &mut Answer,
     ) -> Value {
         let senses = self.senses.clone();
         // The eyes give their newest, which may be from before the question: what they held up then wasn't there yet.
-        let since_us = there.map_or(line.said_us(), |(_, since_us)| since_us);
+        let since_us = line.said_us().max(answer.view_us);
         let they_asked = !line.is_note() && !self.at_its_time(&line.line);
         let seen = tokio::task::spawn_blocking(move || senses.see(since_us, they_asked)).await;
         let (told, bytes) = match seen {
             Ok(Ok(seen)) => {
                 let world = self.world().await;
-                let there = there.map(|(there, _)| there);
                 let told = see::told(&seen.glimpse, line.said_us(), there, world.as_ref());
                 let bytes = seen.jpeg.len();
                 answer.pictures.insert(call.id.clone(), seen.jpeg);
@@ -4788,6 +4846,8 @@ struct Answer {
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.
     pictures: std::collections::HashMap<String, Vec<u8>>,
+    /// When its own acts last changed what a picture shows ([`acts::changes_the_view`]): 0, not yet.
+    view_us: u64,
     /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
     /// has just called.
@@ -4892,7 +4952,7 @@ struct Round {
     done: Option<Duration>,
 }
 
-/// Whether a function's act ends with a `robot/outcome`: one that only reads has none.
+/// Whether a function's act ends with a `act/progress`: one that only reads has none.
 fn has_outcome(name: &str) -> bool {
     !pai_schedule::tools::is_tool(name) || pai_schedule::tools::changes(name)
 }
@@ -5012,6 +5072,7 @@ impl Answer {
             cause_id: self.cause_id.clone(),
             also: self.also.clone(),
             acts: self.acts.clone(),
+            models: self.telling.by().models(),
             said: true,
             says: Vec::new(),
             quiet: None,

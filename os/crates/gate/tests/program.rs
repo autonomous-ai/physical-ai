@@ -666,6 +666,16 @@ fn a_gate_begun_again_ends_nothing_that_is_said() {
             }
         };
         assert_eq!(before.ends_before_us.is_some(), kept.is_some());
+        // The bus sends a word before it keeps it, and one killed in between leaves the word before it.
+        let end = Instant::now() + Duration::from_secs(20);
+        while bus
+            .latest(GateMaySay::TOPIC)
+            .unwrap()
+            .is_none_or(|last| last.parse::<GateMaySay>().unwrap() != before)
+        {
+            assert!(Instant::now() < end, "the word isn't kept");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         drop(gate);
         // The controls' last word is good a moment longer, and a gate begun within it knows the slide at once.
         while bus

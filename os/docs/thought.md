@@ -22,13 +22,14 @@ pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME]
   loopback).
 
 **The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
-line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
+line a program, `PROGRAM MODEL [BASE] [WHAT=HOW …]`. `#` starts a comment. The robot's own lines are
 `deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
-qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1`, the relay's Qwen route,
+qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1 call:web_search=look_up_web behind=/no_think`, the relay's Qwen route,
 where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
 robot's line by line when it is there, so one line swaps the stream's model. A line with no base
 asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
-stream: which base a model takes is its line's. A line that isn't `PROGRAM MODEL [BASE]`, a
+stream: which base a model takes is its line's, and so is what else is different with it (`door::Manner`,
+[mind.md](mind.md), "The next model"). A line that isn't `PROGRAM MODEL [BASE] [WHAT=HOW …]`, a
 program named twice, or a base that isn't https (or plain http on loopback) stops the start with
 the line's number. The start's journal line names where the stream's line came from: `(the
 robot's door)`, the owner's file, or `--model`/`--model-base` over it. The key is never in the
@@ -449,7 +450,7 @@ published step, `pai-thought` sends one `act/request` for each action, in the re
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, an `intention` stays in the
 stream, a `talk` that waits for them to turn goes later (above), and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
-by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
+by its fixed rank and carries the act out, and its end on `act/progress` names the act's `id`.
 
 **What it asks to know** (contract 0.180, `lookup.rs`): `- web_search: words` looks something up on the web
 (`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one
@@ -610,7 +611,9 @@ an `answers`:
 
 A line may be judged the lamp's only after the step that heard it. What that step would say goes out with
 the line (`args.heard`, contract 0.233), and `pai-mind` doesn't say it once the line was said to the lamp:
-the talk answers that. The next moment tells why.
+the talk answers that. The next moment tells why. So too one step later, in a moment that tells no new line: where the
+step says "for me", the newest line it had been told goes along (`name_the_line`). One the talk came to nothing with
+is still to be answered: that is said, and the line has its answer with it, so the step after says nothing to it.
 
 `tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
 synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It

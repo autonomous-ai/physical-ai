@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 pub enum Job {
     /// Answered with nothing to change.
     Over(Outcome),
-    /// This light is to be asked for; once the ring shows it, `then`.
-    Ask { light: Light, then: Outcome },
+    /// This light is to be asked for; once the ring shows it, `said`.
+    Ask { light: Light, said: String },
 }
 
 const UNREAD: &str = "I could not tell what my light is showing.";
@@ -64,14 +64,8 @@ fn failed(said: &str) -> Job {
 }
 
 fn ask(light: Light, said: impl Into<String>) -> Job {
-    let then = Outcome::Done(said.into());
-    Job::Ask { light, then }
-}
-
-/// The light as it was, shown again over what covers it: it goes no further the way they asked.
-fn ask_again(light: Light, said: impl Into<String>) -> Job {
-    let then = Outcome::Already(said.into());
-    Job::Ask { light, then }
+    let said = said.into();
+    Job::Ask { light, said }
 }
 
 /// What `light` was asked for.
@@ -81,18 +75,25 @@ pub struct Asked {
     pub to: String,
     /// The light whole, colour and level at once, as the app sets it.
     pub whole: Option<Light>,
-    /// For how long, and then as it was. None: it stays, as the person's own light.
+    /// For how long, and then as it was. None, and no `until` either: it stays, as the person's own light.
     pub seconds: Option<u64>,
     /// How it moves, for a light that ends by itself.
     pub pattern: Option<PatternKind>,
-    /// A light that ends by itself ends sooner, by who is there.
+    /// It ends by who is there: sooner than its `seconds`, or by this alone.
     pub until: Option<Until>,
 }
 
-/// The argument for a light that ends sooner, by who is there: one of [`Until`].
+impl Asked {
+    /// Whether it goes back by itself to the light the person has.
+    pub fn ends(&self) -> bool {
+        self.seconds.is_some() || self.until.is_some()
+    }
+}
+
+/// The argument for a light that ends by who is there: one of [`Until`].
 pub const UNTIL: &str = "until";
 
-/// Who has to be there, or gone, for a light to end before its time.
+/// Who has to be there, or gone, for a light to end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Until {
     /// It is for while nobody is there: whoever comes has their own light at once.
@@ -105,8 +106,8 @@ pub enum Until {
 pub const MOST_SECONDS: u64 = 24 * 60 * 60;
 const PATTERNS: [&str; 3] = ["breathe", "candle", "pulse"];
 
-/// What `args` ask for: `to`, the one word it is to be, `seconds` for a light that ends by itself,
-/// and with it a `pattern`; or `light` alone, a light whole that stays ([`whole`]). None for anything
+/// What `args` ask for: `to`, the one word it is to be, `seconds` or `until` for a light that ends by itself,
+/// and with either a `pattern`; or `light` alone, a light whole that stays ([`whole`]). None for anything
 /// else, or anything more.
 pub fn asked(args: &Value) -> Option<Asked> {
     let args = args.as_object()?;
@@ -133,16 +134,14 @@ pub fn asked(args: &Value) -> Option<Asked> {
             _ => return None,
         }),
     };
-    if (pattern.is_some() || until.is_some()) && seconds.is_none() {
-        return None;
-    }
-    Some(Asked {
+    let asked = Asked {
         to: to(args)?,
         whole: None,
         seconds,
         pattern,
         until,
-    })
+    };
+    (asked.pattern.is_none() || asked.ends()).then_some(asked)
 }
 
 /// The argument for a light whole. The app's alone ([`crate::Calls`]), and no model is told of it.
@@ -194,18 +193,17 @@ pub fn pattern(kind: PatternKind, light: Light) -> Option<(LightPattern, Light)>
     light.on.then_some((pattern, Light { level, ..light }))
 }
 
-/// What a light that ends by itself is answered with.
-pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
-    let time = match seconds {
-        1 => "1 second".to_owned(),
-        s if s % 3600 == 0 => format!("{} hours", s / 3600),
-        s if s % 60 == 0 => format!("{} minutes", s / 60),
-        s => format!("{s} seconds"),
-    };
-    let time = match seconds {
-        60 => "1 minute".to_owned(),
-        3600 => "1 hour".to_owned(),
-        _ => time,
+/// What a light that ends by itself is answered with: `seconds` from now, or as `until` has it.
+pub fn for_a_while_line(light: &Light, seconds: Option<u64>, until: Option<Until>) -> String {
+    let time = match (seconds, until) {
+        (Some(1), _) => "for 1 second".to_owned(),
+        (Some(60), _) => "for 1 minute".to_owned(),
+        (Some(3600), _) => "for 1 hour".to_owned(),
+        (Some(s), _) if s % 3600 == 0 => format!("for {} hours", s / 3600),
+        (Some(s), _) if s % 60 == 0 => format!("for {} minutes", s / 60),
+        (Some(s), _) => format!("for {s} seconds"),
+        (None, Some(Until::Nobody)) => "until nobody is there".to_owned(),
+        (None, _) => "until somebody comes".to_owned(),
     };
     let is = if light.on {
         format!(
@@ -217,21 +215,19 @@ pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
     } else {
         "off".to_owned()
     };
-    format!("My light will be {is}, for {time}, and then as it was.")
+    format!("My light will be {is}, {time}, and then as it was.")
 }
 
 /// The job `args` ask for, from `shown`, the light the ring says it shows,
 /// and whether something is drawn over it (`covered`). What the light can't do
 /// is refused before anything is read.
 pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
-    let Some(Asked {
-        to, whole, seconds, ..
-    }) = asked(args)
-    else {
+    let Some(asked) = asked(args) else {
         return failed(NO_SUCH);
     };
     // For a while, it is asked for even when it is so already: it may be changed meanwhile.
-    let covered = covered || seconds.is_some();
+    let covered = covered || asked.ends();
+    let Asked { to, whole, .. } = asked;
     let Some(now) = shown else {
         return failed(UNREAD);
     };
@@ -319,7 +315,7 @@ fn brighter(now: Light, covered: bool) -> Job {
     }
     if now.level >= most {
         return if covered {
-            ask_again(now, "My light is at its brightest.")
+            ask(now, "My light is at its brightest.")
         } else {
             already("My light is already at its brightest.")
         };
@@ -341,7 +337,7 @@ fn dimmer(now: Light, covered: bool) -> Job {
     }
     if now.level <= 1 {
         return if covered {
-            ask_again(now, "My light is at its dimmest.")
+            ask(now, "My light is at its dimmest.")
         } else {
             already("My light is already at its dimmest. I can switch it off if you like.")
         };
@@ -372,12 +368,7 @@ fn warmth(now: Light, covered: bool, warmer: bool) -> Job {
             ));
         }
         let said = format!("My light is on, as {end} as it goes, {}.", now.colour);
-        // One that was off comes on, which is a change.
-        return if now.on {
-            ask_again(now, said)
-        } else {
-            ask(Light { on: true, ..now }, said)
-        };
+        return ask(Light { on: true, ..now }, said);
     };
     let said = if at.is_some() {
         format!(

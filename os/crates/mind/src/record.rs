@@ -1,7 +1,7 @@
 //! The talker's side of the day's record (contract 0.124): what the model was asked for a line or for
 //! the lamp's own words, everything it answered, and what came of it, a row at a time, to
 //! `pai-memory` ([`pai_ipc::day_record`]). It is written as it goes, and it decides nothing.
-use crate::model::{Ask, Call, Model, Piece};
+use crate::model::{Ask, By, Call, Model, Piece};
 use crate::{Decision, OWN_KEEPS, Own, PERSONA, clock};
 use pai_ipc::day_record::{About, DayRecord, part};
 use pai_msgs::memory_record::{Part, Withheld};
@@ -21,6 +21,8 @@ pub(crate) struct Telling {
     messages: usize,
     /// What it is told that no record may have ([`Self::leave_out`]).
     unwritten: String,
+    /// Which models took its asks.
+    by: By,
 }
 
 impl Telling {
@@ -32,6 +34,16 @@ impl Telling {
             cause,
             ..Self::default()
         }
+    }
+
+    /// Which models take its asks.
+    pub fn by(&self) -> &By {
+        &self.by
+    }
+
+    /// Its first ask was with a model already, taken as `by` says.
+    pub fn begun_by(&mut self, by: By) {
+        self.by = by;
     }
 
     /// No words of it are kept from here on.
@@ -114,7 +126,7 @@ impl Telling {
 
     /// Asks `model`, and writes down what it was given and all it answers, also what is never said.
     pub fn ask(&mut self, model: &dyn Model, ask: Ask) -> mpsc::Receiver<Piece> {
-        let pieces = model.ask(ask.clone());
+        let pieces = model.ask_telling(ask.clone(), self.by.taken());
         self.asked(model, &ask, pieces)
     }
 
@@ -191,7 +203,7 @@ impl Telling {
                         first_ms: Option<u64>| {
                 telling.row(
                     "answered",
-                    json!({"round": round, "ended": ended, "why": why, "first_ms": first_ms,
+                    json!({"round": round, "model": telling.by.last(), "ended": ended, "why": why, "first_ms": first_ms,
                         "took_ms": began.elapsed().as_millis() as u64}),
                     json!({"text": text, "calls": calls}),
                     Vec::new(),
