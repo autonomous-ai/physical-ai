@@ -27333,6 +27333,8 @@ struct Remembers {
     ends: Mutex<Option<u64>>,
     /// After so many reads what the person asked is gone from the list.
     gone_after: Mutex<Option<usize>>,
+    /// The room asked the same as the person, in the same words.
+    room_too: std::sync::atomic::AtomicBool,
     /// The work there is, as `tasks/progress` and the view tell it.
     works: Mutex<Option<pai_msgs::TasksProgress>>,
 }
@@ -27415,7 +27417,10 @@ impl Senses for Remembers {
             }),
             today: Some(pai_msgs::memory_told::MemoryToday {
                 text: "- 08:00 good morning".into(),
-                asked: asked(pai_msgs::memory_asked::TO_ITSELF),
+                asked: asked(match self.room_too.load(Ordering::SeqCst) {
+                    true => "Speak only when asked.",
+                    false => pai_msgs::memory_asked::TO_ITSELF,
+                }),
                 ..Default::default()
             }),
             ..Default::default()
@@ -27872,6 +27877,300 @@ async fn what_they_ask_from_now_on_is_kept_as_theirs() {
         assert_eq!(decision.said, says);
         assert_eq!(decision.quiet.as_deref(), (!says).then_some(quiet::ACTED));
     }
+}
+
+/// "I mostly stay quiet", as another lamp answered what this one was asked (28 Dec): nobody asked that of it. The answer
+/// waits for no question: the wish is kept, and taken back once the question says no, or brings no word. Then they are owed
+/// "did you mean me?". With a yes, or where nobody could mishear, it stays.
+#[tokio::test]
+async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
+    let told = "Just now, while you yourself were saying \"I look around, and\", your microphone heard: \"Mostly stay quiet.\"";
+    // As memory's page has it once it is kept.
+    let wish = json!({"text": "Speak only when asked."});
+    let secret = json!({"text": "Speak only when asked.", "between_us": true});
+    let changed = json!({"text": "Speak only when asked.", "number": 1});
+    for (args, heard, says, stays) in [
+        (&wish, true, Some("No."), false),
+        (&wish, true, Some("perhaps"), false),
+        (&wish, true, None, false),
+        (&wish, true, Some("yes"), true),
+        (&wish, false, Some("no"), true),
+        (&secret, true, Some("no"), true),
+        (&changed, true, Some("no"), true),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+        let (mind, _, senses, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args.clone()),
+                Turn::says(&["Okay."]),
+            ],
+            stage,
+        );
+        // Both lists have it as their number 1: only theirs may go (Arena and Rebrand on #13006, 28 Dec).
+        senses.room_too.store(true, Ordering::SeqCst);
+        // The first is asked of what stands already ([`let_off`]).
+        let words = std::iter::once("1 stands").chain(says);
+        let judge = Scripted::new(words.map(|word| Turn::says(&[word])).collect());
+        mind.thinks_first_with(judge.clone());
+        if heard {
+            mind.heard_so("l-1", told.into());
+        }
+        hear(&mind, from("7", "Mostly stay quiet.")).await;
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        while !stays
+            && mind
+                .owed_note("l-2", crate::timers::To::One(Some(ANA)))
+                .is_none()
+        {
+            assert!(std::time::Instant::now() < by, "{says:?}: never owed");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let asked: Vec<_> = stage
+            .asked()
+            .into_iter()
+            .map(|(service, ..)| service)
+            .collect();
+        let mut want = vec![acts::MEMORY_REMEMBER.name];
+        want.extend((!stays).then_some(acts::MEMORY_FORGET.name));
+        assert_eq!(asked, want, "{args} {heard} {says:?}");
+        let back = json!(pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1));
+        for (.., body) in stage.asked().iter().skip(1) {
+            assert_eq!(*body, back);
+        }
+        let owed = mind.owed_note("l-3", crate::timers::To::One(Some(ANA)));
+        assert_eq!(owed.is_none(), stays, "{owed:?}");
+        if !stays {
+            let asked = json!(judge.asked()[1].messages).to_string();
+            for words in ["while you yourself were saying", "You are about to keep: "] {
+                assert!(asked.contains(words), "{asked}");
+            }
+        }
+    }
+}
+
+/// They say it again while the first line's question is open, or before the lamp has asked them: the no to the first line
+/// takes nothing back, and nobody is asked whether they meant it (Reviewer 4 on #13006, 28 Dec).
+#[tokio::test]
+async fn a_wish_said_again_is_in_doubt_no_more() {
+    let wish = json!({"text": "Speak only when asked."});
+    let call = || Turn::says(&[]).calling(acts::FROM_NOW_ON, wish.clone());
+    let kept = |existing: bool| Ok(json!({"ok": true, "id": 1, "existing": existing}));
+    for owed_already in [false, true] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, kept(false))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+        let okay = || Turn::says(&["Okay."]);
+        let (mind, _, _, stage) = remembering(vec![call(), okay(), call(), okay()], stage);
+        let slow = Turn::says(&["no"]).every(Duration::from_millis(400));
+        let first = [Turn::says(&["1 stands"]), slow];
+        let second = [Turn::says(&["1 stands"]), Turn::says(&["yes"])];
+        let judge = match owed_already {
+            false => first.into_iter().chain(second).collect(),
+            true => second.into_iter().collect(),
+        };
+        mind.thinks_first_with(Scripted::new(judge));
+        if owed_already {
+            let of = asked_for::Of {
+                person: Some(ANA.into()),
+                kept: "Speak only when asked.".into(),
+            };
+            mind.owe_whether_meant("l-0", of, wish.clone());
+        } else {
+            mind.heard_so("l-1", "Just now, somebody said: \"Mostly quiet.\"".into());
+            hear(&mind, from("7", "Mostly quiet.")).await;
+            let again = kept(true);
+            (stage.replies.lock().unwrap()).insert(acts::MEMORY_REMEMBER.name, again);
+        }
+        mind.heard_so("l-2", "Just now, voice A said: \"Lamp, be quiet.\"".into());
+        let again = Line {
+            line: "l-2".into(),
+            ..from("7", "Lamp, speak only when I ask you.")
+        };
+        hear(&mind, again).await;
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let asked = stage.asked();
+        assert!(
+            asked
+                .iter()
+                .all(|(of, ..)| *of == acts::MEMORY_REMEMBER.name),
+            "{owed_already}: {asked:?}"
+        );
+        let owed = mind.owed_note("l-3", crate::timers::To::One(Some(ANA)));
+        assert!(owed.is_none(), "{owed_already}: {owed:?}");
+    }
+}
+
+/// One answer to two people, and a wish of each that nobody made: each is taken back from its own list, by an ask of its own
+/// (Arena on #13006, 28 Dec).
+#[tokio::test]
+async fn two_wishes_of_one_answer_are_two() {
+    const HIS: &str = "p-00000000000000b2";
+    struct Both;
+    impl Senses for Both {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([{"track": "f1", "ids": ["f1"], "person": ANA, "face": {"n": 1, "ids": ["f1"]}},
+                {"track": "f2", "ids": ["f2"], "person": HIS, "face": {"n": 2, "ids": ["f2"]}}]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            let text = match person {
+                Some(HIS) => "Never sing.",
+                _ => "Stay quiet.",
+            };
+            let page = pai_msgs::memory_told::MemoryOfPerson {
+                asked: vec![pai_msgs::memory_asked::Asked {
+                    id: 1,
+                    text: text.into(),
+                    until_unix_ms: None,
+                    secret: false,
+                    when: None,
+                }],
+                ..Default::default()
+            };
+            crate::remembered::Remembered {
+                person: person.map(|_| page),
+                ..Default::default()
+            }
+        }
+    }
+    let (hers, his) = ("I mostly stay quiet.", "And I never sing.");
+    let model = Scripted::new(vec![
+        Turn::says(&[])
+            .calling(
+                acts::FROM_NOW_ON,
+                json!({"text": "Stay quiet.", "asked_in": hers}),
+            )
+            .calling(
+                acts::FROM_NOW_ON,
+                json!({"text": "Never sing.", "asked_in": his}),
+            ),
+        Turn::says(&["Okay."]),
+    ]);
+    let stage = Stage::default()
+        .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})))
+        .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+    let stage = Arc::new(stage);
+    let mind = Mind::new(
+        model,
+        Arc::new(Both),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let judge = ["1 stands", "no", "no"].map(|word| Turn::says(&[word]));
+    mind.thinks_first_with(Scripted::new(judge.into()));
+    for line in ["l-1", "l-2"] {
+        mind.heard_so(line, "Just now, somebody said something.".into());
+    }
+    let both = Line {
+        face: Some("f2".into()),
+        earlier: vec![EarlierLine {
+            line: "l-1".into(),
+            words: hers.into(),
+            who: None,
+            face: Some("f1".into()),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            ended_us: None,
+            start_us: clock::now_us(),
+            early: false,
+            voice: None,
+        }],
+        ..line("l-2", his)
+    };
+    hear(&mind, both).await;
+    let back = || {
+        let asked = stage.asked().into_iter();
+        asked
+            .filter(|(service, ..)| *service == acts::MEMORY_FORGET.name)
+            .collect::<Vec<_>>()
+    };
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while back().len() < 2 {
+        assert!(std::time::Instant::now() < by, "{:?}", stage.asked());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let back = back();
+    assert_ne!(back[0].1, back[1].1, "each by an ask of its own");
+    let mut whose: Vec<_> = back
+        .iter()
+        .map(|(.., body)| body["person"].clone())
+        .collect();
+    whose.sort_by_key(Value::to_string);
+    let mut want = vec![json!(ANA), json!(HIS)];
+    want.sort_by_key(Value::to_string);
+    assert_eq!(whose, want);
+}
+
+/// Asked whether they had meant it, their yes keeps the wish, and nobody asks a second time whether they had.
+#[tokio::test]
+async fn their_yes_keeps_the_wish_they_were_asked_about() {
+    let wish = json!({"text": "Speak only when asked."});
+    for (word, kept) in [("yes", 1), ("no", 0), ("other", 0)] {
+        let stage =
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})));
+        let mut turns = vec![Turn::says(&["Hm."]), Turn::says(&[word])];
+        turns.push(Turn::says(&["Then I speak only when you ask."]));
+        let (mind, _, senses, stage) = remembering(turns, stage);
+        let judge = Scripted::new(vec![Turn::says(&["1 stands"]), Turn::says(&["no"])]);
+        mind.thinks_first_with(judge.clone());
+        *senses.own.lock().unwrap() = vec![Own {
+            ago: Duration::from_secs(3),
+            theirs: false,
+            by: Sayer::default(),
+            text: "I took it that I speak only when asked. Did you mean me, from now on?".into(),
+            cut: false,
+            as_is: false,
+            of: vec!["d-7-s1".into()],
+            unheard: String::new(),
+        }];
+        let question = asked_for::asked(&wish, Some(ANA), "d-7");
+        *mind.asked_first.lock().unwrap() = vec![Asked {
+            at_us: question.at_us.saturating_sub(5_000_000),
+            ..question
+        }];
+        mind.heard_so("l-1", "Just now, voice A said: \"Yes, please.\"".into());
+        hear(&mind, from("7", "Yes, please.")).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), kept, "{word}: {asked:?}");
+        for (service, _, body) in &asked {
+            assert_eq!(*service, acts::MEMORY_REMEMBER.name);
+            assert_eq!(body["text"], wish["text"]);
+            assert_eq!(body["person"], ANA);
+        }
+        let of_wishes = judge
+            .asked()
+            .into_iter()
+            .filter(|asked| json!(asked.messages).to_string().contains("about to keep"));
+        assert_eq!(of_wishes.count(), 0, "{word}");
+    }
+}
+
+/// What was heard before a forget is asked about no more.
+#[tokio::test]
+async fn how_a_line_was_heard_goes_with_a_forget() {
+    let senses = Arc::new(Seen::default());
+    let mind = Mind::new(
+        Scripted::new(Vec::new()),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    mind.heard_so("l-1", "Just now, somebody said: \"Hello.\"".into());
+    assert!(mind.how_heard("l-1").is_some());
+    senses.1.store(7, Ordering::SeqCst);
+    assert!(mind.how_heard("l-1").is_none());
+    mind.heard_so("l-2", "Just now, somebody said: \"Hello again.\"".into());
+    assert!(mind.how_heard("l-2").is_some() && mind.how_heard("l-1").is_none());
 }
 
 /// A wish that memory would hold without its end is not kept, and the model is told why: without its
