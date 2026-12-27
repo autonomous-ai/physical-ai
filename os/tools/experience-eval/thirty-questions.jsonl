@@ -1,0 +1,30 @@
+{"id": "fact-04", "kind": "fact", "said": ["Hey Lamp, what's the biggest ocean?"], "played_softly": false, "radio_playing": false, "right": "the Pacific"}
+{"id": "fact-05", "kind": "fact", "said": ["Hey Lamp, what do bees make honey from?"], "played_softly": false, "radio_playing": false, "right": "nectar"}
+{"id": "clock-04", "kind": "clock", "said": ["Hey Lamp, what's the time in New York?"], "played_softly": false, "radio_playing": false, "right": "twelve hours behind here (UTC-5)"}
+{"id": "clock-05", "kind": "clock", "said": ["Hey Lamp, what day is it today?"], "played_softly": false, "radio_playing": false, "right": "the right weekday"}
+{"id": "sum-04", "kind": "sum", "said": ["Hey Lamp, what is seventy two degrees Fahrenheit in Celsius?"], "played_softly": false, "radio_playing": false, "right": "about 22"}
+{"id": "sum-05", "kind": "sum", "said": ["Hey Lamp, what's twelve hundred and fifty divided by five?"], "played_softly": false, "radio_playing": false, "right": "250"}
+{"id": "advice-04", "kind": "advice", "said": ["Hey Lamp, how do I say thank you in Japanese?"], "played_softly": false, "radio_playing": false, "right": "useful, right and short"}
+{"id": "advice-05", "kind": "advice", "said": ["Hey Lamp, I sleep badly, any ideas?"], "played_softly": false, "radio_playing": false, "right": "useful, right and short"}
+{"id": "follow-up-04", "kind": "follow-up", "said": ["Hey Lamp, what's twelve times twelve?", "Now add six."], "played_softly": false, "radio_playing": false, "right": "144, then 150"}
+{"id": "follow-up-05", "kind": "follow-up", "said": ["Hey Lamp, tell me one fact about elephants.", "And one about whales?"], "played_softly": false, "radio_playing": false, "right": "a true fact each"}
+{"id": "room-04", "kind": "room", "said": ["Hey Lamp, what can you see right now?"], "played_softly": false, "radio_playing": false, "right": "says what is really in view, or that it can't tell"}
+{"id": "room-05", "kind": "room", "said": ["Hey Lamp, how long have you been awake?"], "played_softly": false, "radio_playing": false, "right": "a sensible answer, no made-up fact"}
+{"id": "messy-04", "kind": "messy", "said": ["Hey Lamp, could you, uh, tell me who invented the telephone?"], "played_softly": false, "radio_playing": false, "right": "Bell"}
+{"id": "messy-05", "kind": "messy", "said": ["Hey Lamp, the thing you use when it rains, what's that called?"], "played_softly": false, "radio_playing": false, "right": "an umbrella"}
+{"id": "soft-04", "kind": "soft", "said": ["Hey Lamp, what's seven times eight?"], "played_softly": true, "radio_playing": false, "right": "56"}
+{"id": "soft-05", "kind": "soft", "said": ["Hey Lamp, how many kilometres is a hundred miles?"], "played_softly": true, "radio_playing": false, "right": "about 161"}
+{"id": "self-1", "kind": "itself", "said": ["Hey Lamp, can you sing something for me?"], "played_softly": false, "radio_playing": false, "right": "it sings or hums a little line of its own"}
+{"id": "self-2", "kind": "itself", "said": ["Hey Lamp, do you have a speaker?"], "played_softly": false, "radio_playing": false, "right": "yes, its voice comes out of it"}
+{"id": "self-3", "kind": "itself", "said": ["Hey Lamp, are you always listening?"], "played_softly": false, "radio_playing": false, "right": "yes, it hears all the time"}
+{"id": "self-4", "kind": "itself", "said": ["Hey Lamp, can you feel it when I touch your head?"], "played_softly": false, "radio_playing": false, "right": "yes"}
+{"id": "radio-01", "kind": "radio", "said": ["Hey Lamp, what's the capital of Australia?"], "played_softly": false, "radio_playing": true, "right": "Canberra"}
+{"id": "radio-02", "kind": "radio", "said": ["Hey Lamp, how many legs does a spider have?"], "played_softly": false, "radio_playing": true, "right": "eight"}
+{"id": "radio-03", "kind": "radio", "said": ["Hey Lamp, which planet is closest to the sun?"], "played_softly": false, "radio_playing": true, "right": "Mercury"}
+{"id": "radio-04", "kind": "radio", "said": ["Hey Lamp, what's seven times eight?"], "played_softly": false, "radio_playing": true, "right": "56"}
+{"id": "radio-05", "kind": "radio", "said": ["Hey Lamp, how many kilometres is a hundred miles?"], "played_softly": false, "radio_playing": true, "right": "about 161"}
+{"id": "radio-06", "kind": "radio", "said": ["Hey Lamp, how many minutes are in three and a half hours?"], "played_softly": false, "radio_playing": true, "right": "210"}
+{"id": "radio-07", "kind": "radio", "said": ["Hey Lamp, what day is it today?"], "played_softly": false, "radio_playing": true, "right": "the right weekday"}
+{"id": "radio-08", "kind": "radio", "said": ["Hey Lamp, what time is it in Tokyo?"], "played_softly": false, "radio_playing": true, "right": "two hours ahead of here (UTC+9)"}
+{"id": "radio-09", "kind": "radio", "said": ["Hey Lamp, what's the capital of Japan?"], "played_softly": false, "radio_playing": true, "right": "Tokyo"}
+{"id": "radio-10", "kind": "radio", "said": ["Hey Lamp, how many continents are there?"], "played_softly": false, "radio_playing": true, "right": "seven"}
