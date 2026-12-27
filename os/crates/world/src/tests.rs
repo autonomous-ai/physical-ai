@@ -245,14 +245,14 @@ fn samples(ask: &str, at_us: u64) -> SpeakerPlayed {
 fn sound_without_a_line_neither_opens_nor_extends_the_window() {
     let mut world = World::new();
     world.voice_state(&state(Voice::Resting), T0);
-    world.played(&samples("a-1", T0), T0);
+    world.played(&samples("a-1", T0));
     let quiet = world.snapshot(T0 + S, false);
     assert_eq!(
         (quiet.lamp_last_spoke_ms_ago, quiet.window_left_ms),
         (None, 0)
     );
     world.line(&reply("Of course.", 1), T0 + S);
-    world.played(&samples("a-2", T0 + 18 * S), T0 + 18 * S);
+    world.played(&samples("a-2", T0 + 18 * S));
     let later = world.snapshot(T0 + 22 * S, false);
     assert_eq!(later.lamp_last_spoke_ms_ago, Some(21_000));
     assert_eq!(later.window_left_ms, 0);
@@ -271,8 +271,8 @@ fn a_spoken_ask_counts_in_either_order_and_only_its_own_samples() {
         if words_first {
             world.line(&line, T0);
         }
-        world.played(&samples("a-1", T0 + S), T0 + S);
-        world.played(&samples("a-2", T0 + 2 * S), T0 + 2 * S);
+        world.played(&samples("a-1", T0 + S));
+        world.played(&samples("a-2", T0 + 2 * S));
         if !words_first {
             world.line(&line, T0);
         }
@@ -281,12 +281,12 @@ fn a_spoken_ask_counts_in_either_order_and_only_its_own_samples() {
         end.start_us = end.end_us;
         end.ended = Some(pai_msgs::PlayedEnd::Dropped);
         end.check().unwrap();
-        world.played(&end, T0 + 3 * S);
+        world.played(&end);
         let after = world.snapshot(T0 + 4 * S, false);
         assert_eq!(after.lamp_last_spoke_ms_ago, Some(3_000));
         assert_eq!(after.window_left_ms, 17_000);
         world.voice_gone(T0 + 5 * S);
-        world.played(&samples("a-1", T0 + 6 * S), T0 + 6 * S);
+        world.played(&samples("a-1", T0 + 6 * S));
         assert_eq!(world.snapshot(T0 + 7 * S, false).window_left_ms, 0);
     }
 }
@@ -941,4 +941,105 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
         world.snapshot(T0 + 17 * S, false).talking_to,
         TalkingTo::Unknown
     );
+}
+
+#[test]
+fn a_late_playback_report_does_not_buy_more_time_for_a_follow_up() {
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let mut world = World::new();
+        let mut counts = Counts::default();
+        world.voice_state(&state(Voice::Speaking), T0);
+        world.voice_state(&state(Voice::Speaking), T0 + S);
+        let words = SaidLine {
+            ask: Some("reply-1".into()),
+            ..reply("Ten past three.", 1)
+        };
+        let end = T0 + 2 * S;
+        let mut feed_samples = |world: &mut World, played_at, told| {
+            let sample = samples("reply-1", played_at);
+            let msg = message(
+                SpeakerPlayed::TOPIC,
+                SpeakerPlayed::TYPE,
+                told,
+                serde_json::to_value(sample).unwrap(),
+            );
+            feed(world, Input::Played, &msg, clock_at(told), &mut counts);
+        };
+        for (i, what) in order.into_iter().enumerate() {
+            let told = end + (i as u64 + 1) * S;
+            match what {
+                0 => world.line(&words, told),
+                1 => feed_samples(&mut world, end, told),
+                _ => world.voice_state(&state(Voice::Resting), told),
+            }
+        }
+        // A late older stretch cannot rewind the answer or reopen its window.
+        feed_samples(&mut world, end - S, end + 4 * S);
+        let after = world.snapshot(end + 5 * S, false);
+        assert_eq!(after.lamp_last_spoke_kind, Some(SpokeKind::Answer));
+        assert_eq!(after.lamp_last_spoke_ms_ago, Some(5_000), "{order:?}");
+        assert_eq!(after.window_left_ms, 15_000, "{order:?}");
+        let shut = world.snapshot(end + WINDOW_US, false);
+        assert_eq!(shut.window_left_ms, 0);
+        assert!(!shut.conversation_open);
+    }
+}
+
+#[test]
+fn playback_of_an_earlier_ask_cannot_shorten_an_unmeasured_later_reply() {
+    let mut world = World::new();
+    world.line(
+        &SaidLine {
+            ask: Some("first".into()),
+            ..fixed("Ready.")
+        },
+        T0,
+    );
+    world.voice_state(&state(Voice::Speaking), T0 + 2 * S);
+    world.line(
+        &SaidLine {
+            ask: Some("second".into()),
+            ..reply("Yes.", 2)
+        },
+        T0 + 3 * S,
+    );
+    world.voice_state(&state(Voice::Resting), T0 + 4 * S);
+    world.played(&samples("first", T0 + S));
+    assert_eq!(
+        world.snapshot(T0 + 6 * S, false).lamp_last_spoke_ms_ago,
+        Some(2_000)
+    );
+}
+
+#[test]
+fn an_old_stretch_cannot_reopen_the_window_after_a_report_gap() {
+    let mut world = World::new();
+    let end = T0 + S;
+    world.line(
+        &SaidLine {
+            ask: Some("carried".into()),
+            ..fixed("Ready.")
+        },
+        T0,
+    );
+    let now = end + WINDOW_US + S;
+    let mut counts = Counts::default();
+    let msg = message(
+        SpeakerPlayed::TOPIC,
+        SpeakerPlayed::TYPE,
+        now,
+        serde_json::to_value(samples("carried", end)).unwrap(),
+    );
+    feed(&mut world, Input::Played, &msg, clock_at(now), &mut counts);
+    let view = world.snapshot(now, false);
+    assert_eq!(view.lamp_last_spoke_ms_ago, Some(21_000));
+    assert!(!view.conversation_open);
+    assert_eq!(view.window_left_ms, 0);
 }

@@ -431,7 +431,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .map(|v| world.playout(&v, at)),
         Input::Played => message.parse::<SpeakerPlayed>().map(|v| {
             if v.check().is_ok() {
-                world.played(&v, at);
+                world.played(&v);
             }
         }),
         Input::Mute => message.parse::<VoiceMute>().map(|v| {

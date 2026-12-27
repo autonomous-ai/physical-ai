@@ -50,8 +50,12 @@ second, each value good for 3 s.
 
 Each state is only as good as its topic says it is (#9161):
 
+- For speech, the end of the last nonempty `speaker/played` interval matched
+  to words by ask id sets the age and the follow-up window. The time the
+  report arrived adds nothing. A reply without samples and a speaking
+  interval without matched playback still give estimates.
 - `voice/state` is said on each change and once a second: a state not said
-  for 3 s is not known. A voice last said to be speaking spoke until then,
+  for 3 s is not known. Without playback, use its last speaking report,
   so the window counts down from there and `lamp_last_spoke_ms_ago` grows.
 - When the bus says `voice/state`'s publisher is gone (`SourceGone`), or a
   new publisher's first state shows the voice began again, the window goes

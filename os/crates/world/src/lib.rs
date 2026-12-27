@@ -126,7 +126,13 @@ pub struct World {
     /// went with it.
     voice_gone_at: Option<u64>,
     playback: VecDeque<Playback>,
-    words_end_at: Option<u64>,
+    /// End of the latest nonempty stretch matched to words.
+    played_end: Option<u64>,
+    /// Other evidence of speech when the speaker hasn't reported samples.
+    legacy_end: Option<u64>,
+    reply_end: Option<(String, u64)>,
+    /// First report of speaking and the latest report of that spell, including its end.
+    speaking_span: Option<(u64, u64)>,
     words_kind: Option<SpokeKind>,
     called_at: Option<u64>,
     /// The line that called it by its name last.
@@ -317,9 +323,12 @@ impl World {
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
         self.grown.under_way.voice_state(state, at_us);
         let was = self.voice.replace((at_us, state.state));
-        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
-        {
-            self.words_end(at_us, None);
+        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) {
+            if let Some((_, end)) = &mut self.speaking_span {
+                *end = at_us;
+            }
+        } else if state.state == Voice::Speaking {
+            self.speaking_span = Some((at_us, at_us));
         }
     }
 
@@ -332,17 +341,9 @@ impl World {
         self.grown.under_way.voice_gone();
         self.signals.lines_over(at_us);
         self.signals.voice_gone();
-        self.voice_unknown();
+        self.voice = None;
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);
-        }
-    }
-
-    /// The voice's state is not known any more. Last said to be speaking,
-    /// its words went on until then, and no longer.
-    fn voice_unknown(&mut self) {
-        if let Some((said_at, Voice::Speaking)) = self.voice.take() {
-            self.words_end(said_at, None);
         }
     }
 
@@ -395,7 +396,7 @@ impl World {
         {
             return WINDOW_US;
         }
-        self.words_end_at
+        self.words_end()
             .filter(|end| self.voice_gone_at.is_none_or(|gone| *end > gone))
             .map_or(0, |end| {
                 WINDOW_US.saturating_sub(now_us.saturating_sub(end))
@@ -466,7 +467,10 @@ impl World {
             let playback = self.playback_of(ask);
             playback.words = true;
             if let Some(played_at) = playback.played_at {
-                self.words_end(played_at, None);
+                self.played_end = self.played_end.max(Some(played_at));
+            } else if line.source == LineSource::Reply {
+                // Keep the reply as an estimate until its own samples arrive.
+                self.reply_end = Some((ask.clone(), at_us));
             }
         }
         // It only says that the care line followed the answer before it.
@@ -484,26 +488,29 @@ impl World {
             SpokeKind::Other
         };
         self.words_kind = Some(kind);
-        if line.source == LineSource::Reply {
-            self.words_end(at_us, Some(kind));
+        if line.source == LineSource::Reply && line.ask.is_none() {
+            self.legacy_end = self.legacy_end.max(Some(at_us));
         }
     }
 
     /// The lamp's sound playing: its words last at least this long.
     pub fn playout(&mut self, _playout: &VoicePlayout, at_us: u64) {
-        self.words_end(at_us, None);
+        self.legacy_end = self.legacy_end.max(Some(at_us));
     }
 
     /// Sound extends the conversation only for the ask whose words the voice told.
     /// A reply's line comes at the end. While it speaks, voice/state keeps the window open.
-    pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
+    pub fn played(&mut self, played: &SpeakerPlayed) {
         if played.to > played.from
             && let Some(ask) = &played.of
         {
             let playback = self.playback_of(ask);
-            playback.played_at = playback.played_at.max(Some(at_us));
+            playback.played_at = playback.played_at.max(Some(played.end_us));
             if playback.words {
-                self.words_end(at_us, None);
+                self.played_end = self.played_end.max(Some(played.end_us));
+                if self.reply_end.as_ref().is_some_and(|(id, _)| id == ask) {
+                    self.reply_end = None;
+                }
             }
         }
     }
@@ -582,7 +589,7 @@ impl World {
         let began = at_us.saturating_sub(length_us + OWN_VOICE_TAIL_US);
         self.voice.is_some_and(|(said, voice)| {
             voice != Voice::Speaking && at_us.saturating_sub(said) <= VOICE_STATE_US
-        }) && self.words_end_at.is_none_or(|end| end < began)
+        }) && self.words_end().is_none_or(|end| end < began)
     }
 
     /// The moment, as of `now_us` on the lamp's monotonic clock, with the
@@ -592,7 +599,7 @@ impl World {
             .voice
             .is_some_and(|(at, _)| now_us.saturating_sub(at) > VOICE_STATE_US)
         {
-            self.voice_unknown();
+            self.voice = None;
         }
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let (people_in_view, facing_lamp) = match self.faces {
@@ -624,7 +631,7 @@ impl World {
         };
         let voice = self.voice.map(|(_, voice)| voice);
         let speaking = voice == Some(Voice::Speaking);
-        let (lamp_last_spoke_ms_ago, lamp_last_spoke_kind) = match self.words_end_at {
+        let (lamp_last_spoke_ms_ago, lamp_last_spoke_kind) = match self.words_end() {
             Some(end) => (
                 Some(if speaking {
                     0
@@ -663,13 +670,18 @@ impl World {
     }
 
     /// The lamp's words reached at least `at_us`; a kind, if one is told.
-    fn words_end(&mut self, at_us: u64, kind: Option<SpokeKind>) {
-        if self.words_end_at.is_none_or(|end| at_us >= end) {
-            self.words_end_at = Some(at_us);
-        }
-        if let Some(kind) = kind {
-            self.words_kind = Some(kind);
-        }
+    /// Report delivery can trail the loudspeaker. Once samples account for
+    /// a speaking spell, the transition out of speaking adds no more time.
+    fn words_end(&self) -> Option<u64> {
+        let state_end = self.speaking_span.and_then(|(began, end)| {
+            self.played_end
+                .is_none_or(|played| played < began)
+                .then_some(end)
+        });
+        self.played_end
+            .max(state_end)
+            .max(self.reply_end.as_ref().map(|(_, at)| *at))
+            .max(self.legacy_end)
     }
 }
 

@@ -48,8 +48,12 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 
 Mỗi trạng thái chỉ đáng tin trong chừng mực topic của nó cam kết (#9161):
 
+- Với lời nói, đèn tính thời gian từ `end_us` của đoạn `speaker/played`
+  cuối cùng có mẫu âm thanh và khớp mã yêu cầu với lời đã nói. Thông báo
+  đến muộn không kéo dài cửa sổ chờ. Nếu thiếu mẫu âm thanh, đèn vẫn
+  ước tính từ câu trả lời hoặc trạng thái giọng nói.
 - `voice/state` được phát mỗi lần thay đổi và mỗi giây một lần: trạng thái
-  không được phát lại trong 3 giây thì coi như không biết. Giọng nói được báo
+  không được phát lại trong 3 giây thì coi như không biết. Khi thiếu mẫu, giọng nói được báo
   lần cuối là đang nói thì đã nói đến lúc đó, nên cửa sổ đếm ngược từ đó và
   `lamp_last_spoke_ms_ago` tăng dần.
 - Khi bus báo nguồn phát `voice/state` đã mất (`SourceGone`), hoặc trạng thái
