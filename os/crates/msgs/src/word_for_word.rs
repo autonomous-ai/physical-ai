@@ -10,7 +10,7 @@ const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Each whole line, in the order of [`LANGUAGES`]: turning off (`skills/prepare-unplug`), and the air
 /// (`skills/smoky-air`).
-const LINES: [[&str; 8]; 9] = [
+const LINES: [[&str; 8]; 11] = [
     [
         "My arm is folded. You can unplug me now.",
         "Mình gập tay xong rồi. Giờ bạn rút điện cho mình được rồi nhé.",
@@ -30,6 +30,26 @@ const LINES: [[&str; 8]; 9] = [
         "Je n'ai pas pu confirmer que mon bras est bien replié. Ne me débranchez pas encore, s'il vous plaît.",
         "Jeg kunne ikke bekræfte, at min arm er sikkert foldet sammen. Tag ikke stikket ud endnu.",
         "No pude confirmar que mi brazo esté bien doblado. Todavía no me desenchufes, por favor.",
+    ],
+    [
+        "Please leave me plugged in while I fold my arm.",
+        "Bạn cứ để mình cắm điện trong lúc mình gập tay nhé.",
+        "アームをたたむ間は、プラグを抜かないでね。",
+        "我收起手臂时，请先别拔掉电源。",
+        "팔을 접는 동안에는 플러그를 뽑지 말아 주세요.",
+        "Laissez-moi branchée pendant que je replie mon bras, s'il vous plaît.",
+        "Lad stikket sidde i, mens jeg folder armen sammen.",
+        "Por favor, no me desenchufes mientras pliego el brazo.",
+    ],
+    [
+        "I can't fold my arm right now. If you have to unplug me, hold my head while you do.",
+        "Mình chưa gập tay được. Nếu bạn phải rút điện, nhớ đỡ đầu mình trong lúc rút nhé.",
+        "今はアームをたためないよ。どうしてもプラグを抜くなら、抜く間は頭を支えてね。",
+        "我现在没法收起手臂。如果一定要拔掉电源，请在拔插头时托住我的头。",
+        "지금은 팔을 접을 수 없어요. 꼭 플러그를 뽑아야 한다면 뽑는 동안 제 머리를 받쳐 주세요.",
+        "Je ne peux pas replier mon bras pour le moment. Si vous devez me débrancher, soutenez ma tête pendant que vous le faites.",
+        "Jeg kan ikke folde armen sammen lige nu. Hvis du er nødt til at tage stikket ud, så støt mit hoved imens.",
+        "Ahora no puedo plegar el brazo. Si tienes que desenchufarme, sujétame la cabeza mientras lo haces.",
     ],
     [
         "Okay, I'll stay.",
@@ -168,6 +188,8 @@ mod tests {
             include_str!("../../../../skills/prepare-unplug/skill.toml"),
             include_str!("../../../../skills/smoky-air/skill.toml"),
             include_str!("../../skills/src/lines.rs"),
+            // Older installed unplug skills still ask for the previous warning.
+            include_str!("../../voice/src/language.rs"),
         ];
         let plain = |text: &str| {
             text.replace(['\n', '\\', '>', '/'], " ")
@@ -201,6 +223,14 @@ mod tests {
 
     #[test]
     fn a_line_is_said_in_the_lamps_language_and_a_persons_words_stay() {
+        for line in [
+            "Please leave me plugged in while I fold my arm.",
+            "I can't fold my arm right now. If you have to unplug me, hold my head while you do.",
+        ] {
+            for lang in &LANGUAGES[1..] {
+                assert_ne!(in_language(line, lang), line, "{lang}");
+            }
+        }
         let unsafe_yet = "I could not confirm a safe folded position. Please do not unplug yet.";
         assert_eq!(in_language(unsafe_yet, "da\n"), LINES[1][6]);
         for as_it_is in ["en", "", "xx"] {

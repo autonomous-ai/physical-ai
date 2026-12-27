@@ -11229,7 +11229,7 @@ mod tests {
             pai_skills::UnplugLines {
                 folding: "Please leave me plugged in while I fold my arm.".into(),
                 ready: "My arm is folded. You can unplug me now.".into(),
-                failed: "I could not confirm a safe folded position. Please do not unplug yet."
+                failed: "I can't fold my arm right now. If you have to unplug me, hold my head while you do."
                     .into(),
                 stay: "Okay, I'll stay.".into(),
                 timeout: "I'm still plugged in, so I'm getting back up.".into(),
@@ -11594,7 +11594,7 @@ mod tests {
         assert!(cancels(&bus).is_some());
     }
 
-    /// "Please do not unplug yet" is said in the owner's language, as it is by then. Only a line said word for word is
+    /// The warning about supporting the head is said in the owner's language, as it is by then. Only a line said word for word is
     /// one of the table's: a note is for a model to word, and it may hold the same sentence.
     #[test]
     fn a_line_said_word_for_word_is_asked_in_the_owners_language() {
@@ -11617,7 +11617,7 @@ mod tests {
         };
         let not_yet = pai_skills::lines::UNPLUG_FAILED;
         assert_eq!(asked(exact(not_yet, 5)), not_yet, "no language is set");
-        for (language, begins) in [("en", "I could not"), ("da", "Jeg"), ("vi", "Mình")] {
+        for (language, begins) in [("en", "I can't fold"), ("da", "Jeg"), ("vi", "Mình")] {
             kept.publish_json(1, &json!({ "language": language }))
                 .unwrap();
             let said = asked(exact(not_yet, 5));
@@ -11659,7 +11659,7 @@ mod tests {
         say_unplug_failure("prepare-unplug", &sockets);
         let asked = serving.join().unwrap();
         assert!(
-            asked.contains("Bạn đừng rút điện vội nhé.") && !asked.contains(not_yet),
+            asked.contains("đỡ đầu mình") && !asked.contains(not_yet),
             "{asked}"
         );
     }

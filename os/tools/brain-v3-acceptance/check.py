@@ -7972,7 +7972,7 @@ def scene_unplug_asks(messages, report, args, requests):
     report.check([(r.get("outcome"), r.get("why")) for r in runs] == [("failed", "not_confirmed")],
                  "no-shutdown", f"the skill reported {runs}")
     words = [m.payload["text"].lower() for m in on(messages, "voice/line") if m.payload.get("app") == "prepare-unplug"]
-    report.check(len(words) == 2 and "leave me plugged in" in words[0] and "do not unplug yet" in words[1],
+    report.check(len(words) == 2 and "leave me plugged in" in words[0] and "if you have to unplug me, hold my head" in words[1],
                  "wait-and-warn", f"the skill said {words}")
     said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
     judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]

@@ -18,7 +18,7 @@ topics = ["body/now", "body/unplug_request", "body/unplug_state", "expression/un
 [unplug]
 folding = "Please leave me plugged in while I fold my arm."
 ready = "My arm is folded. You can unplug me now."
-failed = "I could not confirm a safe folded position. Please do not unplug yet."
+failed = "I can't fold my arm right now. If you have to unplug me, hold my head while you do."
 stay = "Okay, I'll stay."
 timeout = "I'm still plugged in, so I'm getting back up."
 check = "I can't get up by myself; I need to be checked."
