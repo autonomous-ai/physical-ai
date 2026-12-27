@@ -50,9 +50,6 @@ pub const POSTURES: [Posture; 4] = [
     },
 ];
 
-/// The first of [`POSTURES`].
-const TALLEST: usize = 0;
-
 /// What of a joint's way down in its posture a move's `offset` of that joint takes over, in counts, as `down` is signed.
 ///
 /// A move is drawn on a standing lamp. Where it goes the way the posture has gone already, it goes from the stand and not from
@@ -117,7 +114,8 @@ impl Rest {
         };
         if self.come.is_out() {
             self.posture = match std::mem::take(&mut self.stood_as_asked) {
-                true => TALLEST,
+                // The tallest is the first of them.
+                true => 0,
                 false => self.another(energy),
             };
         }
