@@ -224,6 +224,14 @@ fn stop_of(work: &pai_msgs::TaskWork) -> Option<&'static str> {
     }
 }
 
+/// A skill awaiting an answer is still open, but is not doing work.
+fn skill_wait(work: &pai_msgs::TaskWork) -> Option<&'static str> {
+    stop_of(work).or_else(|| {
+        (work.waits_for == Some(pai_msgs::WaitsFor::Person))
+            .then_some("waiting for the person's answer")
+    })
+}
+
 impl Owed {
     /// Those in `world/state`, the oldest first.
     fn of(state: &Value) -> Vec<Self> {
@@ -2301,7 +2309,7 @@ impl Stream {
             .flat_map(|works| &works.tasks)
             .filter(|work| work.status == pai_msgs::WorkStatus::Started)
             .filter(|work| {
-                work.waits_for != Some(pai_msgs::WaitsFor::Turn) && stop_of(work).is_none()
+                work.waits_for != Some(pai_msgs::WaitsFor::Turn) && skill_wait(work).is_none()
             })
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;
@@ -2333,8 +2341,11 @@ impl Stream {
             false => format!("Work of yours under way: {}.\n", going.join("; ")),
         };
         for work in view.works.iter().flat_map(|works| &works.tasks) {
-            if let (Some(skill), Some(stop)) = (work.skill.as_deref(), stop_of(work)) {
-                text.push_str(&format!("{skill}: {stop}.\n"));
+            if work.status == pai_msgs::WorkStatus::Started
+                && work.waits_for != Some(pai_msgs::WaitsFor::Turn)
+                && let (Some(skill), Some(fact)) = (work.skill.as_deref(), skill_wait(work))
+            {
+                text.push_str(&format!("{skill}: {fact}.\n"));
             }
         }
         text
@@ -2954,8 +2965,8 @@ impl Stream {
             .filter_map(|work| {
                 let since = for_how_long(now_us.saturating_sub(work.line_us));
                 let skill = work.skill.as_deref()?;
-                Some(match stop_of(work) {
-                    Some(stop) => format!("{skill}: {stop}\n"),
+                Some(match skill_wait(work) {
+                    Some(fact) => format!("{skill}: {fact}\n"),
                     None => format!("{skill}, for {since}\n"),
                 })
             })
@@ -4473,4 +4484,72 @@ pub fn picture(world: &Value) -> String {
         }
     }
     Value::Object(picture).to_string()
+}
+
+#[cfg(test)]
+mod skill_progress {
+    use super::*;
+    use pai_mind::model::Scripted;
+    use serde_json::json;
+
+    fn view(extra: Value) -> View {
+        let mut work = json!({"id":1, "status":"started", "skill":"shopping", "line_us":1_000_000,
+            "cause":"l-1", "ask":"a-1", "goal":"private list"});
+        work.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let works: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":"0a1b2c3d".repeat(4), "since_us":200, "tasks":[work]
+        }))
+        .unwrap();
+        works.check().unwrap();
+        View {
+            works: Some(works),
+            ..View::default()
+        }
+    }
+
+    #[test]
+    fn a_skill_waiting_for_a_person_is_distinct_from_work_and_from_a_queue() {
+        let stream = Stream::new(Scripted::new(vec![]), "opening".into());
+        let both = |v: View| {
+            [
+                stream.under_way(&v, 5_000_000),
+                stream.asked_work(&v, 5_000_000),
+            ]
+        };
+        let running = both(view(json!({})));
+        for untold in [None, Some(3)] {
+            let waiting = both(view(
+                json!({"waits_for":"person","asks":3,"untold":untold,"note":"Which list?"}),
+            ));
+            for (fact, going) in waiting.iter().zip(&running) {
+                assert!(
+                    fact.contains("shopping: waiting for the person's answer"),
+                    "{fact}"
+                );
+                assert!(
+                    !fact.contains("under way") && !fact.contains("list"),
+                    "{fact}"
+                );
+                assert!(
+                    going.contains("shopping") && !going.contains("waiting"),
+                    "{going}"
+                );
+            }
+        }
+        assert!(
+            both(view(json!({"waits_for":"turn"})))
+                .iter()
+                .all(String::is_empty)
+        );
+        for fact in both(view(
+            json!({"waits_for":"person","asks":3,"stop_requested":true}),
+        )) {
+            assert!(
+                fact.contains("stop was requested") && !fact.contains("waiting"),
+                "{fact}"
+            );
+        }
+    }
 }
