@@ -456,6 +456,7 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
             Err("the switches as they stand: a press is told as it is made, the slide by the gate")
         }
         Input::Camera => Err("gate/senses, read a second time"),
+        Input::HearingHeard => Err("that sound comes in at all: what is heard has its own topics"),
         Input::VoiceState
         | Input::Line
         | Input::Playout
@@ -480,7 +481,9 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::ForgotOne
         | Input::Verdict
         | Input::CallOpen => Err("what may be taken in, and what is to be let go"),
-        Input::Zone | Input::Meeting | Input::Account => Err("what set-up and the app say"),
+        Input::Zone | Input::Meeting | Input::Account | Input::UpdateStatus => {
+            Err("what set-up and the app say")
+        }
     }
 }
 
