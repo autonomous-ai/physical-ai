@@ -2012,11 +2012,12 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         Request::Snooze {
             id: asked,
             delivery: old,
+            seconds,
             ..
         } if *asked == id && old.checked_add(1) == Some(delivery) && reply["snoozed"] == true => {
             let (due, local) = resolved(reply)?;
             Ok(
-                json!({"status":"committed","id":id,"delivery":delivery,"snoozed":true,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The current occurrence is postponed; its repeating schedule is unchanged.","say":SAY_CLOCK}),
+                json!({"status":"committed","id":id,"delivery":delivery,"snoozed":true,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The current occurrence is postponed; its repeating schedule is unchanged.","again_in":runs_for(*seconds)}),
             )
         }
         _ => Err(Failure::Uncertain),
