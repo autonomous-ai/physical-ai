@@ -52,7 +52,13 @@ guest() { sudo -n nsenter -t "$GUEST_PID" -m -p -u -i -n -r -- /bin/sh -c 'cd /;
 diagnose() {
     sudo tail -40 "$root/rehearsal/console.log" || true
     tail -40 "$out/boot.log" || true
-    if [[ -n ${GUEST_PID:-} ]]; then guest systemctl --failed || true; fi
+    if [[ -n ${GUEST_PID:-} ]]; then
+        guest systemctl --failed || true
+        guest python3 -c 'import pathlib, json
+for f in ("/var/lib/pai/voice/mute/record.json", "/var/lib/pai-gate/mute.json"):
+ p=pathlib.Path(f)
+ print(f, json.loads(p.read_bytes())["muted"] if p.exists() else "absent")' || true
+    fi
 }
 trap diagnose ERR
 boot() {
@@ -78,7 +84,8 @@ trial() {
     check
     guest test -f /run/pai-b-arm/placed
     guest systemctl show -p LoadState -p ActiveState pai-body.service
-    guest grep -q '"muted":true' /var/lib/pai-gate/mute.json
+    guest grep -Eq '"muted":[[:space:]]*true' /var/lib/pai-gate/mute.json
+    guest cmp /var/lib/pai-rehearsal/withheld /opt/pai-brain-trial/shown/opt/eyes/models/face_detection_yunet_2023mar.onnx
     guest tar -xOf /var/backups/pai-brain-v3/before.tar var/lib/pai-rehearsal/memory | grep -x before
 }
 saved() { guest sha256sum /var/backups/pai-brain-v3/before.tar; }
@@ -86,13 +93,15 @@ boot
 check
 trial
 first=$(saved)
+echo "First trial and mute passed"
 guest sh -c 'echo changed >/var/lib/pai-rehearsal/memory'
 printf 'yes\n' | "$lamp" back lamp-7071
 sleep 15
 check
 guest test ! -e /run/pai-b-arm/placed
 guest grep -q changed /var/lib/pai-rehearsal/memory
-guest grep -q '"muted":true' /var/lib/pai-gate/mute.json
+guest grep -Eq '"muted":[[:space:]]*true' /var/lib/pai-gate/mute.json
+echo "Back passed"
 trial
 [[ $(saved) == "$first" ]]
 stop
@@ -102,7 +111,7 @@ check
 guest test ! -e /run/pai-b-arm/placed
 guest test ! -e /run/pai-home-trial
 guest grep -q changed /var/lib/pai-rehearsal/memory
-guest grep -q '"muted":true' /var/lib/pai-gate/mute.json
+guest grep -Eq '"muted":[[:space:]]*true' /var/lib/pai-gate/mute.json
 [[ $(saved) == "$first" ]]
 stop
 echo 'Passed explicit back and restart, backup unchanged and mute held'

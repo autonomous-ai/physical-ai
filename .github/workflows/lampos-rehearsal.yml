@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with: { path: here, fetch-depth: 0, filter: blob:none }
+        with: { path: here, fetch-depth: 120, filter: blob:none }
       - name: which two builds
         id: pair
         run: grep -E '^[A-Z_]+=[A-Za-z0-9 _-]*$' here/os/tools/rehearsal/pair.env >> "$GITHUB_OUTPUT"
