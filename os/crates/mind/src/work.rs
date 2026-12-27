@@ -43,8 +43,12 @@ pub(crate) fn tool() -> Value {
     }})
 }
 
-/// Whether `one` is theirs to hear of, who said the line.
-fn is_theirs(one: &TaskWork, to: To<'_>) -> bool {
+/// Who may hear the words of this job. A lamp-chosen result has a
+/// listener instead of a caller. They must be speaking and alone.
+fn is_theirs(one: &TaskWork, to: To<'_>, sole_speaker: Option<&str>) -> bool {
+    if let Some(id) = &one.for_person {
+        return sole_speaker == Some(id.as_str());
+    }
     match to {
         To::Room => true,
         To::One(person) => person.is_some() && one.person.as_deref() == person,
@@ -86,7 +90,7 @@ pub(crate) fn job_change(
     let allowed = match (to, job) {
         (To::Room, _) => true,
         (To::One(person), None) => person.is_some() && person == asker,
-        (_, Some(one)) => is_theirs(one, to),
+        (_, Some(one)) => is_theirs(one, to, None),
     };
     if !allowed {
         return None;
@@ -126,8 +130,27 @@ pub(crate) fn job_change(
 }
 
 /// Whether there is more to read of any of `work` that is theirs.
-pub(crate) fn to_read(work: &[TaskWork], to: To<'_>) -> bool {
-    work.iter().any(|one| one.goes_on() && is_theirs(one, to))
+fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
+    work.iter()
+        .any(|one| one.goes_on() && is_theirs(one, to, sole_speaker))
+}
+
+/// Another long job can enable the tool. Keep private numbers out of
+/// the offer even if the guest leaves before the model calls it.
+pub(crate) fn offer(
+    mut report: Arc<pai_msgs::TasksProgress>,
+    shown: &[TaskWork],
+    to: To<'_>,
+    sole_speaker: Option<&str>,
+) -> Option<Arc<pai_msgs::TasksProgress>> {
+    if !to_read(shown, to, sole_speaker) {
+        return None;
+    }
+    let allowed = |job: &TaskWork| is_theirs(job, to, sole_speaker);
+    if report.tasks.iter().any(|job| !allowed(job)) {
+        Arc::make_mut(&mut report).tasks.retain(allowed);
+    }
+    Some(report)
 }
 
 /// The whole words of `work`, of `pai-tasks`' store `store_id`. Blocking.
@@ -175,19 +198,27 @@ impl Mind {
             true => To::Room,
             false => To::One(person.as_deref()),
         };
-        let one = now.and_then(|now| {
-            let of = |one: &TaskWork| call.args["number"] == one.id && is_theirs(one, to);
-            let one = now.tasks.iter().find(|one| of(one))?;
-            Some((now.store_id.clone(), one.clone()))
-        });
-        let Some((store_id, one)) = one else {
+        let Some((store_id, one)) = now.and_then(|now| {
+            let one = now.tasks.iter().find(|one| call.args["number"] == one.id)?;
+            Some((now.store_id.clone(), one))
+        }) else {
             return not_taken("no_such_work_of_theirs");
         };
+        let allowed = || {
+            let world = one.for_person.as_ref().and_then(|_| self.senses.world());
+            let speaker = world
+                .as_ref()
+                .and_then(|w| crate::owed::sole_speaker(person.as_deref(), w));
+            is_theirs(one, to, speaker)
+        };
+        if !allowed() {
+            return not_taken("no_such_work_of_theirs");
+        }
         if one.waits_with().is_some() {
             let world = self.senses.world().unwrap_or_default();
             let face = self.sayer_of(line).and_then(|speaker| speaker.face_n);
             if crate::owed::answerer(
-                &one,
+                one,
                 person.as_deref(),
                 face,
                 &world,
@@ -199,8 +230,13 @@ impl Mind {
             }
         }
         let actors = self.actors.clone();
-        let read = move || words_of(actors.as_ref(), &store_id, &one);
+        let row = one.clone();
+        let read = move || words_of(actors.as_ref(), &store_id, &row);
         let read = tokio::task::spawn_blocking(read).await;
+        // A guest can arrive while the store is replying.
+        if !allowed() {
+            return not_taken("no_such_work_of_theirs");
+        }
         let read = read.unwrap_or_else(|_| Err("failed".to_owned()));
         // Its words are never logged: only how many there are.
         let long =
@@ -237,7 +273,7 @@ pub struct Answered {
 
 /// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
 pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answered>) -> String {
-    told_with_read(work, to, now_us, answered, true)
+    told_with_read(work, to, now_us, answered, true, None)
 }
 
 /// Tell the person about a longer result only as far as the offered tools can reach.
@@ -247,6 +283,7 @@ pub(crate) fn told_with_read(
     now_us: u64,
     answered: Option<&Answered>,
     can_read: bool,
+    sole_speaker: Option<&str>,
 ) -> String {
     if work.is_empty() {
         return "No work has been handed over since you started.".to_owned();
@@ -261,14 +298,20 @@ pub(crate) fn told_with_read(
     );
     for one in work {
         told.push('\n');
-        told.push_str(&line(one, is_theirs(one, to), now_us, answered, can_read));
+        told.push_str(&line(
+            one,
+            is_theirs(one, to, sole_speaker),
+            now_us,
+            answered,
+            can_read,
+        ));
     }
     told
 }
 
 /// How one work stands, with its words if they are for whoever is told (`to`).
 pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
-    line(work, is_theirs(work, to), now_us, None, false)
+    line(work, is_theirs(work, to, None), now_us, None, false)
 }
 
 /// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
@@ -503,7 +546,7 @@ mod tests {
     #[test]
     fn a_long_result_says_that_there_is_more_to_whoever_may_hear_it() {
         let mut long = work().remove(2);
-        assert!(!to_read(std::slice::from_ref(&long), To::Room));
+        assert!(!to_read(std::slice::from_ref(&long), To::Room, None));
         long.note = Some("x".repeat(299) + "…");
         let work = [long];
         for (to, theirs) in [
@@ -512,9 +555,9 @@ mod tests {
             (To::One(Some("p-fedcba9876543210")), false),
             (To::One(None), false),
         ] {
-            assert_eq!(to_read(&work, to), theirs);
+            assert_eq!(to_read(&work, to, None), theirs);
             assert_eq!(told(&work, to, 12 * MIN_US, None).contains(READ), theirs);
-            assert!(!told_with_read(&work, to, 12 * MIN_US, None, false).contains(READ));
+            assert!(!told_with_read(&work, to, 12 * MIN_US, None, false, None).contains(READ));
         }
     }
 

@@ -1341,6 +1341,95 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
     }
 }
 
+#[tokio::test]
+async fn a_poem_in_the_work_list_and_its_read_tool_wait_for_one_listener() {
+    struct Desk(Value, bool);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.1
+        }
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for (private, guest, speaker, heard) in [
+        (false, false, "7", true),
+        (false, true, "7", false),
+        (false, true, "8", false),
+        (true, false, "7", true),
+        (true, true, "7", false),
+        (true, true, "8", false),
+        (true, false, "8", false),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([{"track":"7","ids":["7"],"known":true,
+            "person":"p-0123456789abcdef", "face":{"n":1,"ids":["7"]}}]);
+        if guest {
+            world["people"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"track":"8","ids":["8"],"known":false}));
+        }
+        let note: String = "Orchard "
+            .repeat(50)
+            .chars()
+            .take(299)
+            .chain(['…'])
+            .collect();
+        let report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":"0a1b2c3d".repeat(4),
+            "tasks":[{"id":41,"status":"done","line_us":5,"skill":"read-a-poem",
+                "for_person":"p-0123456789abcdef","then":"verbatim","untold":3,
+                "goal":"a private poem","note":note}]
+        }))
+        .unwrap();
+        report.check().unwrap();
+        world["self"]["tasks"] = json!(report.tasks);
+        let mut turns = vec![];
+        if heard {
+            turns.push(Turn::says(&[]).calling(work::READ, json!({"number":41})));
+        }
+        turns.push(Turn::says(&["All right."]));
+        let model = Scripted::new(turns);
+        let stage = Arc::new(Stage::default().answering(
+            acts::WORK_READ,
+            Ok(json!({"id":41, "note":"the last verse"})),
+        ));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(world, private)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        *mind.works.lock().unwrap() = Some(report);
+        let mut said = line("l-w", "How is it going?");
+        said.face = Some(speaker.to_owned());
+        hear(&mind, said).await;
+        let prompt = &model.asked()[0];
+        for words in ["a private poem", "Orchard"] {
+            assert_eq!(
+                prompt.system.contains(words),
+                heard,
+                "private {private}, guest {guest}, speaker {speaker}"
+            );
+        }
+        assert_eq!(prompt.tools.iter().any(|name| name == work::READ), heard);
+        if heard {
+            assert_eq!(told_of_acts(&model)[0]["text"], "the last verse");
+        } else {
+            assert!(
+                !stage
+                    .asked()
+                    .iter()
+                    .any(|(service, ..)| *service == acts::WORK_READ.name)
+            );
+        }
+    }
+}
+
 /// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
 /// carries the lamp's local time and date, exactly and as it is said, so the model answers from
 /// it with no round for a tool, as today's voice tells its second route.
