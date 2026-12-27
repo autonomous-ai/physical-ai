@@ -8,6 +8,10 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// How long the minds refer back to the lamp's own words and deeds, including
+/// an announcement that the person can still ask Schedule to repeat.
+pub const OWN_KEEPS: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// The kept list, oldest first. It holds what people said, so it stays on the lamp
 /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and no skill is given it ([`crate::WorldView::for_skills`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -201,11 +205,26 @@ pub struct HappenedAct {
     pub by_ask: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// The line, touch or app's ask in which a person asked for it, as `act/turns` says, or its request where it is
+    /// work (contract 0.429). Absent: nobody is known to have. What it answers alone, as a nod in a reply does, is
+    /// `cause`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     /// Of a talk: how many of its characters were played, spaces left out (contract 0.234).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+}
+
+impl HappenedAct {
+    /// A whole talk or one of the lines spoken by the voice. Speaker
+    /// settings have the same actor but are deeds in their own right.
+    pub fn is_speech(&self) -> bool {
+        self.who == Actor::Voice
+            && (matches!(self.what.as_str(), "talk" | RobotOutcome::SAY)
+                || self.what.starts_with("say."))
+    }
 }
 
 impl From<&RobotOutcome> for HappenedAct {
@@ -220,6 +239,11 @@ impl From<&RobotOutcome> for HappenedAct {
             by: outcome.by.clone(),
             by_ask: outcome.by_ask.clone(),
             cause: outcome.cause.clone(),
+            // Work's request names a line only where a person asked for it there (`TasksRequest::cause`).
+            asked_by: outcome
+                .cause
+                .clone()
+                .filter(|_| outcome.who == Actor::Tasks),
             heard: outcome.heard,
             undone: outcome.undone.clone(),
         }

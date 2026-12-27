@@ -44,7 +44,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
 | `light/state` | – | – |
-| `mind/decision` | event | `pai-mind` |
+| `mind/decision` (the design's; not seen in the code) | event | `pai-mind` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
 | `robot/pause` | – | – |
@@ -74,7 +74,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
-| `skills/impulses` | kept | `pai-mind`, `pai-world` |
+| `skills/impulses` (the design's; not seen in the code) | kept | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `skills/tasks` | – | no program |
 | `skills/tools` | – | `pai-voice` |
 

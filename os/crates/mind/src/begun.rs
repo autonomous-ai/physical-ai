@@ -10,7 +10,7 @@ use crate::acts::{self, SkillFunction};
 use crate::aloud::Stands;
 use crate::asked_first::{Asked, For, Judging};
 use crate::held::{self, Cut};
-use crate::model::{Ask, By, Piece};
+use crate::model::{A_TALK, A_WORD, Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
 struct Read {
+    speech: String,
     world: Option<Value>,
     /// Memory's id of who said the line, as the world had them when it came.
     person: Option<String>,
@@ -38,6 +39,8 @@ struct Read {
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
     turnable: Vec<(String, String)>,
+    skill_states: Vec<acts::SkillState>,
+    pause_clock: Option<acts::PauseClock>,
     search: Value,
     running: Vec<pai_msgs::AppsTools>,
     /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
@@ -69,6 +72,7 @@ pub(crate) struct First {
     pub kept: Vec<(u64, String)>,
     /// Each wish it tells, in its order.
     pub wishes: Vec<crate::remembered::Wish>,
+    pub before: Vec<pai_msgs::TaskExchange>,
     /// What it tells that no record may have.
     pub unwritten: String,
     /// Which of the first reads gave nothing.
@@ -142,6 +146,7 @@ struct InView {
 /// what was begun outlives them.
 #[derive(Debug, PartialEq, Eq)]
 struct Room {
+    speech: String,
     /// Without when it came to be so, and of which ask.
     light: Option<pai_msgs::WorldLight>,
     timers: Option<pai_msgs::ScheduleNext>,
@@ -161,7 +166,7 @@ struct Room {
 }
 
 impl Room {
-    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>) -> Self {
+    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>, speech: String) -> Self {
         let light = world.and_then(crate::light_of);
         let faces = world.and_then(|world| world["people"].as_array());
         let mut faces: Vec<_> = (faces.into_iter().flatten())
@@ -180,6 +185,7 @@ impl Room {
             light: light.map(|light| pai_msgs::WorldLight {
                 since_us: None,
                 ask: None,
+                asked_by: None,
                 drawn: true,
                 ..light
             }),
@@ -187,6 +193,7 @@ impl Room {
             work: world.and_then(work::of),
             sign_in: world.and_then(sign_in::of),
             set,
+            speech,
             people: (
                 world.and_then(|world| world["people_in_view"].as_u64()),
                 faces,
@@ -209,6 +216,7 @@ impl Room {
             work,
             sign_in,
             set,
+            speech,
             people,
             up,
             asked,
@@ -220,7 +228,7 @@ impl Room {
             ("a_timer", *timers != now.timers),
             ("the_work", *work != now.work),
             ("a_sign_in", *sign_in != now.sign_in),
-            ("a_setting", *set != now.set),
+            ("a_setting", *set != now.set || *speech != now.speech),
             ("who_is_in_view", *people != now.people),
             ("how_it_stands", *up != now.up),
             ("what_was_asked_of_it", *asked != now.asked),
@@ -307,16 +315,21 @@ impl Drop for Beginning {
 impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
-    pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
-        // If the word we would send depends on who they called, wait for that
-        // one answer. A real person's name goes only to the judge.
-        if matches!(
-            line.why,
-            Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
-        ) && crate::call::address(&line.words).is_some()
-        {
-            self.drop_begun(&line.line, "awaiting_address");
-            return;
+    pub fn begin(self: &Arc<Self>, mut line: Line, runtime: &tokio::runtime::Handle) {
+        use pai_msgs::CalledWhy::{ForMe, Name};
+        // Whether the word behind the greeting is its name written down wrong is asked beside this. It may be a real
+        // person's, and that goes only to the judge.
+        if crate::call::address(&line.words).is_some() {
+            match line.why {
+                // Its name was heard: begun with it in that word's place, which is what a yes would send. After a no the
+                // line opens otherwise, and this one isn't taken up ([`Self::first_of`]).
+                Some(Name) => line.words = crate::call::addressed(&line.words, true).into_owned(),
+                Some(ForMe) => {
+                    self.drop_begun(&line.line, "awaiting_address");
+                    return;
+                }
+                _ => {}
+            }
         }
         let (mind, of) = (Arc::clone(self), line.clone());
         let task = runtime.spawn(async move { mind.begun(of).await });
@@ -349,7 +362,11 @@ impl Mind {
             .extend(stands.as_ref().and_then(|stands| stands.said.clone()));
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
-        let room = Room::of(read.world.as_ref(), self.senses.set_now());
+        let room = Room::of(
+            read.world.as_ref(),
+            self.senses.set_now(),
+            read.speech.clone(),
+        );
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -392,7 +409,7 @@ impl Mind {
             quoted(before),
             quoted(&line.words)
         );
-        let ask = Ask::line(SAME_ASK, &asked, Vec::new());
+        let ask = Ask::line(SAME_ASK, &asked, Vec::new()).of("whether it is the same ask", A_WORD);
         match crate::for_me::one_word(&*self.model, ask).await {
             Ok(word) => word.eq_ignore_ascii_case("yes"),
             Err(why) => {
@@ -487,7 +504,11 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            let now = Room::of(world.as_ref(), self.senses.set_now());
+            let now = Room::of(
+                world.as_ref(),
+                self.senses.set_now(),
+                self.senses.speech_settings(),
+            );
             begun.room.told_otherwise(&now)
         };
         if let Some(why) = changed {
@@ -589,10 +610,12 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, (phrases, helps), listed, search, places) = offered.0;
+        let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
+            offered.0;
         let settings = rules::settings(&offered);
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
+            speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
@@ -608,6 +631,8 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
+            skill_states: listed.states,
+            pause_clock,
             search,
             own: own.0,
             learned: learned.0,
@@ -644,7 +669,7 @@ impl Mind {
         if (held.is_some() || !open.is_empty())
             && let Some(secret) = self.untold(last.iter().flatten())
         {
-            self.may_say_a_sign_in(secret, answer);
+            self.private_answer(secret, answer);
         }
         let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
         let act = self.held.act_for_the_next(judged.as_ref(), act);
@@ -889,6 +914,7 @@ impl Mind {
         let mut work_read = None;
         let shown = world.and_then(work::of);
         let now_us = clock::now_us();
+        let preparing = self.preparing();
         let pending = self
             .tasks
             .as_ref()
@@ -943,6 +969,18 @@ impl Mind {
                 system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
         }
+        if let Some(request) = preparing
+            && request.at_us > read.forgot_us
+            && !pending.iter().any(|one| one.id == request.id)
+            && !work_read.as_ref().is_some_and(|w| {
+                w.tasks
+                    .iter()
+                    .any(|job| job.ask.as_ref() == Some(&request.id))
+            })
+        {
+            system.push_str("\n\n");
+            system.push_str(&tasks::queued(&request, to, now_us));
+        }
         for ask in pending {
             system.push_str("\n\n");
             system.push_str(&tasks::not_known_yet(ask, to, now_us));
@@ -950,6 +988,14 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
+            if !read.skill_states.is_empty() {
+                let here = read.pause_clock.as_ref().filter(|_| clock_set);
+                system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
+            }
+            if !read.speech.is_empty() {
+                system.push('\n');
+                system.push_str(&read.speech);
+            }
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
@@ -1125,7 +1171,7 @@ impl Mind {
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
-        let mut ask = Ask::line(&system, &words, tools);
+        let mut ask = Ask::line(&system, &words, tools).of("the talk", A_TALK);
         // Between the system message and the line itself.
         ask.messages.splice(1..1, as_talk);
         First {
@@ -1135,6 +1181,11 @@ impl Mind {
             apps,
             paged: read.paged,
             missing,
+            before: if spoke {
+                self.task_exchanges(&own, &now, world)
+            } else {
+                Vec::new()
+            },
             world: read.world,
             work_read,
             wishes: read.remembered.takes_back(person.as_deref()),

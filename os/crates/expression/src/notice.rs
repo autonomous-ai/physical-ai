@@ -40,12 +40,12 @@
 //! it is still being said, or that of something so like it that it may be it ([`LIFTS_AT`]),
 //! for a moment; and for as long as a line is said that calls it, or that is said in an open
 //! conversation with it and not after one to somebody else ([`call`]). It takes no face for that:
-//! who calls from behind it, or with the camera shut, is answered like anyone. At the two brightest, where one level more is
-//! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
+//! who calls from behind it, or with the camera shut, is answered like anyone. The sign keeps the
+//! colour and dips at the ceiling. A light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
 //!
 //! **That it thinks** (contract 0.264) goes on from there: once the line is over and the voice says
-//! that the lamp thinks (`voice/state`), the point goes round in its amber, over every light, until
+//! that the lamp thinks (`voice/state`), the point goes round in the standing colour, until
 //! the voice says something else. Its answer may have no turn of the voice's open yet, so nothing
 //! else could show it. The voice draws the speaking face itself. Called again as it thinks, the
 //! ring lifts for that first. Just after its answer the voice says so of every line; for one that
@@ -257,28 +257,6 @@ pub fn lifted(person: &Light) -> Option<Light> {
     })
 }
 
-/// What the ring is asked, if anything, at the lamp's name: one level up while there is a level to
-/// see above it. The step to the brightest is hardly more than the ring's own breath, so from there
-/// the colour answers.
-pub fn at_its_name(person: &Light) -> Option<Light> {
-    if !person.on {
-        return Some(at_first());
-    }
-    if person.level + 1 < Light::BRIGHTEST {
-        return lifted(person);
-    }
-    let colour = if person.colour == "white" {
-        "warm"
-    } else {
-        "white"
-    };
-    Some(Light {
-        colour: colour.to_owned(),
-        level: Light::BRIGHTEST,
-        ..person.clone()
-    })
-}
-
 /// Whether a face looks at the lamp: its eyes, where they were read, or else
 /// its head turned to it. Unknown is no look.
 fn looks(face: &pai_msgs::Face) -> bool {
@@ -356,19 +334,23 @@ fn for_line(ask: &mut ActRequest, line: Option<&str>) {
 }
 
 /// The point that goes round while the lamp thinks: the face of it that people know.
-fn point(clock_id: &str, now_us: u64) -> ActRequest {
-    let light = Light {
-        on: true,
-        colour: "warm".to_owned(),
-        level: Light::BRIGHTEST,
-    };
+fn point(clock_id: &str, now_us: u64, standing: Option<&Light>) -> ActRequest {
+    let light = standing.unwrap_or(&at_first()).answering_call(true);
     let pattern = LightPattern {
         kind: PatternKind::Circle,
         period_ms: LightPattern::CIRCLE_DEFAULT_MS,
         low: 1,
     };
     let id = glow::ask_id("thinks", clock_id, now_us);
-    glow::ask(id, CALLED, now_us, &light, Some(pattern), None, LOOK_US)
+    glow::ask(
+        id,
+        ActRequest::THINKS,
+        now_us,
+        &light,
+        Some(pattern),
+        None,
+        LOOK_US,
+    )
 }
 
 impl Notice {
@@ -396,7 +378,7 @@ impl Notice {
         }
         let Some(ask) = &mut self.thinking else {
             self.named = None;
-            let mut point = point(clock_id, now_us);
+            let mut point = point(clock_id, now_us, said.and_then(|s| s.light.as_ref()));
             for_line(&mut point, line);
             let ask = self.thinking.insert(point);
             return Some((true, ask.clone()));
@@ -452,7 +434,7 @@ impl Notice {
             let first = at_first();
             // From the light one sees: over another's the person's own would ask for what is there already.
             let shows = said.light.as_ref().or(person);
-            let light = at_its_name(shows.unwrap_or(&first))?;
+            let light = shows.unwrap_or(&first).answering_call(false);
             let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
             for_line(&mut ask, its);
             for_name(&mut ask, sign);
@@ -753,7 +735,7 @@ mod tests {
             let args = &asks[0].2.action.args;
             let lift = (asks[0].2.action.what.as_str(), args["level"].as_u64());
             assert_ne!(lift, (shows.colour.as_str(), Some(shows.level.into())));
-            let wanted = at_its_name(&shows).unwrap();
+            let wanted = shows.answering_call(false);
             assert_eq!(lift, (wanted.colour.as_str(), Some(wanted.level.into())));
         }
     }
@@ -794,7 +776,7 @@ mod tests {
     }
 
     /// Its name lifts every light in the tick its first sign is there, the one they work by too, and
-    /// near the top with a change of colour; one they put out comes on low. With no line it is over in
+    /// at the top with a dip; one they put out comes on low. With no line it is over in
     /// a moment, and the same sign is not answered twice.
     #[test]
     fn its_name_lifts_every_light_at_its_first_sign() {
@@ -812,11 +794,10 @@ mod tests {
                 assert_eq!((*at, ask.at_us), (S, S));
                 assert_eq!(ask.action.args["lasts_ms"], LOOK_US / 1_000);
                 let shown = (ask.action.what.as_str(), ask.action.args["level"].as_u64());
-                let top = if colour == "white" { "warm" } else { "white" };
-                let wanted = match level {
-                    4 | 5 => (top, Some(5)),
-                    _ => (colour, Some(u64::from(level) + 1)),
-                };
+                let wanted = (
+                    colour,
+                    Some(if level == 5 { 3 } else { u64::from(level) + 1 }),
+                );
                 assert_eq!(shown, wanted, "{colour} {level}");
             }
         }
@@ -1372,7 +1353,7 @@ mod tests {
             let mut said = line_said("l-1");
             said.call = said.line.clone();
             let asks = named(&mut notice, (S, 4 * S), &said, &person);
-            let wanted = at_its_name(&person).unwrap();
+            let wanted = person.answering_call(false);
             assert_ne!(wanted, person);
             assert_eq!(asks[0].0, S);
             for (at, why, ask) in &asks {

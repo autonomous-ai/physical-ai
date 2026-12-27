@@ -28,12 +28,12 @@
 //! or it has to know something for what they asked. Nothing is done with their answer but by the talk itself,
 //! which has all that was said, so it is no question of the kinds above. The thinking hasn't: it broke into
 //! 17 of 70 such moments, 13 of them as it was their turn (Brain Loop's count, 26 Dec), and is told now.
-use crate::model::{Ask, Call, Model, Piece};
+use crate::model::{A_WORD, Ask, Call, Model, Piece};
 use crate::{Sayer, clock};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 /// What waits for their answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,7 +113,11 @@ impl Whose {
             .collect();
         match self {
             // Out of view by now, they were known as the line came.
-            Self::Person(id) if said.is_empty() && person == Some(id) => Some(line.words.clone()),
+            Self::Person(id) if said.is_empty() && person == Some(id) => Some(match line.face {
+                Some(_) => line.said().theirs().words(),
+                // Whose the others are that no face was seen saying, nobody can tell.
+                None => line.words.clone(),
+            }),
             _ => (!said.is_empty()).then(|| said.join("\n")),
         }
     }
@@ -377,6 +381,7 @@ pub fn to_ask(word: &str) -> Ask {
         &format!("It wrote: \"{word}\""),
         Vec::new(),
     )
+    .of("whether the agent asks them", A_WORD)
 }
 
 /// Whether it does, by the pieces of [`to_ask`]. With no answer to that nothing is brought to it.
@@ -401,7 +406,7 @@ pub fn to_judge(asked: &Asked, own: &[crate::Own], words: &str, now_us: u64) -> 
         quoted(&heard),
         quoted(words)
     );
-    Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()))
+    Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()).of("what they said to a question", A_WORD))
 }
 
 /// The model's word for it, by the pieces of [`to_judge`].
@@ -438,7 +443,7 @@ pub fn all_told(will: &str, told: &str) -> Ask {
         quoted(will),
         quoted(told)
     );
-    Ask::line(HEARD_ALL, &given, Vec::new())
+    Ask::line(HEARD_ALL, &given, Vec::new()).of("whether they heard all", A_WORD)
 }
 
 /// What their yes is, by the pieces of [`all_told`]. With no answer to that nobody can say.
@@ -623,8 +628,8 @@ struct Open {
     now: Option<Wait>,
     /// Nobody is here, or somebody else without the one it waits for ([`Waits::look`]).
     without_them: bool,
-    /// How often all was let go: a question begun before that finds nothing any more.
-    let_go: u64,
+    /// How often all was let go: a question begun before that is closed, at the model too, and finds nothing any more.
+    let_go: watch::Sender<u64>,
 }
 
 impl Waits {
@@ -673,7 +678,7 @@ impl Waits {
     pub fn let_go(&self) {
         if let Ok(mut open) = self.open.lock() {
             open.now = None;
-            open.let_go += 1;
+            open.let_go.send_modify(|times| *times += 1);
         }
     }
 
@@ -686,27 +691,33 @@ impl Waits {
         they: String,
         lamp: String,
     ) -> impl Future<Output = ()> + Send {
-        let let_go = self.open.lock().map(|open| open.let_go).ok();
+        let let_go = self.open.lock().map(|open| open.let_go.subscribe()).ok();
         async move {
-            let _in_turn = self.in_turn.lock().await;
-            let Some(Ok(before)) = let_go.map(|let_go| self.since(let_go)) else {
+            let Some(mut let_go) = let_go else {
                 return;
             };
-            let now = waits_after(&*model, before, from, &they, &lamp).await;
-            if let Ok(mut open) = self.open.lock()
-                && Some(open.let_go) == let_go
-            {
-                // Whoever was answered was here: the one it waits for, unless they had left and another came.
-                open.without_them = now.as_ref().is_some_and(|wait| wait.left);
-                open.now = now;
+            // As it stood when this was called: seen, and not yet changed.
+            let ended = let_go.clone();
+            let asked = async {
+                let _in_turn = self.in_turn.lock().await;
+                let Ok(before) = self.open.lock().map(|open| open.now.clone()) else {
+                    return;
+                };
+                let now = waits_after(&*model, before, from, &they, &lamp).await;
+                if let Ok(mut open) = self.open.lock()
+                    && ended.has_changed().is_ok_and(|changed| !changed)
+                {
+                    // Whoever was answered was here: the one it waits for, unless they had left and another came.
+                    open.without_them = now.as_ref().is_some_and(|wait| wait.left);
+                    open.now = now;
+                }
+            };
+            tokio::select! {
+                biased;
+                _ = let_go.changed() => {}
+                () = asked => {}
             }
         }
-    }
-
-    /// What it waits for, when nothing was let go since `let_go`.
-    fn since(&self, let_go: u64) -> Result<Option<Wait>, ()> {
-        let open = self.open.lock().map_err(|_| ())?;
-        (open.let_go == let_go).then(|| open.now.clone()).ok_or(())
     }
 }
 
@@ -742,7 +753,9 @@ async fn waits_after(
                 "{opened}{last}So it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
                 told.what
             );
-            let word = crate::for_me::first_word_of(model.ask(Ask::line(OVER, &told, Vec::new())));
+            let over =
+                Ask::line(OVER, &told, Vec::new()).of("whether what it waits for is over", A_WORD);
+            let word = crate::for_me::first_word_of(model.ask(over));
             let Ok(word) = word.await else {
                 return before;
             };
@@ -766,7 +779,9 @@ async fn waits_after(
             )
         }
     };
-    let Some(what) = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await else {
+    // Too long for `talk/state`, it is none in any case.
+    let ask = Ask::line(question, &told, Vec::new()).of("what it waits for", 200);
+    let Some(what) = whole_of(model.ask(ask)).await else {
         return before.filter(|_| on);
     };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
@@ -866,6 +881,39 @@ mod tests {
         // The model can't be asked, and says nothing of whether it is over: it stands.
         said("Hm?", "Go on!").await;
         assert_eq!(now(), before);
+    }
+
+    /// Something is forgotten while the model is asked: the question is closed there, and finds nothing.
+    #[tokio::test]
+    async fn a_question_under_way_is_closed_as_all_is_let_go() {
+        struct Asked(std::sync::Mutex<Option<mpsc::Sender<Piece>>>);
+        impl Model for Asked {
+            fn ask(&self, _ask: Ask) -> mpsc::Receiver<Piece> {
+                let (tx, rx) = mpsc::channel(1);
+                *self.0.lock().unwrap() = Some(tx);
+                rx
+            }
+        }
+        let model = Arc::new(Asked(std::sync::Mutex::default()));
+        let waits = Arc::new(Waits::default());
+        let (they, lamp) = ("Think of an animal.".into(), "Got one!".into());
+        let asking = (waits.clone()).answered(model.clone(), Sayer::default(), they, lamp);
+        let asking = tokio::spawn(asking);
+        let within = Duration::from_secs(10);
+        let asked = async {
+            loop {
+                if let Some(asked) = model.0.lock().unwrap().take() {
+                    break asked;
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        let asked = tokio::time::timeout(within, asked).await.unwrap();
+        assert!(!asked.is_closed());
+        waits.let_go();
+        tokio::time::timeout(within, asked.closed()).await.unwrap();
+        asking.await.unwrap();
+        assert_eq!(waits.now(), None);
     }
 
     /// Ana's game isn't Ben's: with him alone there it isn't told, and it goes on once Ana is back.

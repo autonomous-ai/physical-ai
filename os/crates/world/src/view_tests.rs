@@ -528,11 +528,13 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
     let aware = |at: u64, what: &str| {
         json!({"at_us": at, "thinking": true, "since_us": T0, "aware": {"at_us": at, "what": what},
                "people": {"at_us": at, "what": "him, close to tears"},
+               "chose": [{"step": "r1-4", "at_us": at, "what": "He is low; I lean in"}],
                "withheld": {"at_us": at, "why": "care"}})
     };
     let mind = |run: &mut Replay, at: u64| {
         let mind = run.world.view(at, false).signals.unwrap().mind.unwrap();
         assert_eq!(mind.people.is_some(), mind.aware.is_some());
+        assert_eq!(mind.chose.is_empty(), mind.aware.is_none());
         (mind.aware.map(|aware| aware.what), mind.withheld.is_some())
     };
     let sad = aware(T0 + 3 * s, "He is low.");
@@ -557,6 +559,7 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
         on["aware"] =
             json!({"at_us": T0 + 4 * s + 5 * MS, "what": "He is low.", "forgot_us": knows});
         on["people"] = on["aware"].clone();
+        on["chose"][0]["forgot_us"] = json!(knows);
         run.feed(Input::Mind, "thought", T0 + 4 * s + 20 * MS, on);
         assert_eq!(mind(&mut run, T0 + 4 * s + 20 * MS).0.as_deref(), kept);
     }
@@ -791,6 +794,40 @@ fn a_parts_end_is_taken_and_words_where_a_code_goes_are_not() {
     let view = run.world.view(T0, false);
     assert_eq!(view.lamp.clone().unwrap().last.len(), 1);
     assert_eq!(view.lamp.clone().unwrap().last[0].act, "sip_of_water");
+}
+
+/// Every nod in an answer was told as one a person had asked for, for both have the line as their cause (Mirror replay
+/// on #12992, 27 Dec 2026). `pai-act` says which is asked, on a topic of its own: before the act's end or behind it.
+#[test]
+fn an_act_is_kept_with_the_line_that_asked_for_it() {
+    let mut run = Replay::new();
+    let turn = |id: &str, asked_by: Option<&str>| json!({"id": id, "cause": "l-1", "asked_by": asked_by, "from": "talk", "kind": "body", "turn": "given", "at_us": T0});
+    let ends = |run: &mut Replay, id: &str, who: &str| {
+        run.ended(
+            who,
+            T0 + S,
+            told(who, id, Some("l-1"), "move.nod", "did", T0 + S),
+        );
+    };
+    run.feed(Input::Turns, "act", T0, turn("d-1-0", Some("l-1")));
+    ends(&mut run, "d-1-0", "body");
+    ends(&mut run, "d-1-1", "body");
+    // The nod marked in the answer.
+    run.feed(Input::Turns, "act", T0, turn("d-1-2", None));
+    ends(&mut run, "d-1-2", "body");
+    // Work's own request says it.
+    ends(&mut run, "d-1-3", "tasks");
+    let asked = |run: &mut Replay| -> Vec<Option<String>> {
+        let list = run.world.view(T0 + S, false).happened.unwrap().entries;
+        let went = list.into_iter().filter_map(|one| one.went);
+        went.map(|went| went.asked_by).collect()
+    };
+    let line = Some("l-1".to_owned());
+    assert_eq!(asked(&mut run), [line.clone(), None, None, line.clone()]);
+    // Told already, and `pai-act`'s word of it read only now.
+    run.feed(Input::Turns, "act", T0, turn("d-1-1", Some("l-1")));
+    assert_eq!(asked(&mut run), [line.clone(), line.clone(), None, line]);
+    assert_eq!(run.counts.unreadable, 0);
 }
 
 /// An act of the library's is one thing the lamp did: `tada`, a rise, a light and two sweeps, was
@@ -3258,38 +3295,16 @@ fn each_part_that_is_not_well_is_told_with_its_words_and_since_when() {
 }
 
 #[test]
-fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
+fn the_lamp_waits_on_the_minds_answer() {
     let mut run = Replay::new();
-    run.feed(
-        Input::Impulses,
-        "skills",
-        T0,
-        json!({ "impulses": [
-            { "id": "imp-1", "skill": "reminders", "kind": "owed", "words": true, "plain": true,
-              "person": null, "since_us": T0 - 5 * S, "until_us": T0 + 60 * S, "facts": {} },
-            { "id": "imp-2", "skill": "hello", "kind": "moment", "words": true, "plain": null,
-              "person": null, "since_us": T0, "until_us": T0 + 10 * S, "facts": {} } ] }),
-    );
     run.voice(T0 + S, "thinking");
     let waiting = run.world.view(T0 + S, false).lamp.clone().unwrap().waiting;
     let kinds: Vec<_> = waiting
         .iter()
         .map(|w| (w.kind.as_str(), w.since_us))
         .collect();
-    assert_eq!(
-        kinds,
-        [
-            ("owed:reminders", T0 - 5 * S),
-            ("moment:hello", T0),
-            ("answer", T0 + S)
-        ]
-    );
-    let json = serde_json::to_string(&waiting).unwrap();
-    assert!(
-        !json.contains("plain"),
-        "the impulse itself is not echoed: {json}"
-    );
-    // Impulses not renewed, and the voice speaking: nothing waited on.
+    assert_eq!(kinds, [("answer", T0 + S)]);
+    // The voice speaking: nothing waited on.
     run.voice(T0 + 5 * S, "speaking");
     assert!(
         run.world
@@ -3404,6 +3419,51 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     run.feed(Input::LightShow, "light", begun + 5 * S, person.clone());
     let back = light(&mut run, begun + 5 * S).unwrap();
     assert_eq!((back.whose, back.since_us), (own.whose, own.since_us));
+    // A light the lamp carries out for a person keeps in which line they asked, whichever is told first; its own idea
+    // names none.
+    let turn = |id: &str, by: Option<&str>| {
+        json!({"id": id, "cause": "l-1", "asked_by": by, "from": "talk", "kind": "light",
+            "turn": "given", "at_us": T0})
+    };
+    let at = begun + 5 * S;
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-1-0"), at),
+    );
+    assert_eq!(light(&mut run, at).unwrap().asked_by, None);
+    run.feed(Input::Turns, "act", at, turn("d-1-0", Some("l-1")));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-1-0"), at),
+    );
+    let asked = light(&mut run, at).unwrap();
+    assert_eq!(
+        (asked.whose, asked.asked_by.as_deref()),
+        (LightOwner::Lamp, Some("l-1"))
+    );
+    run.feed(Input::Turns, "act", at, turn("d-2-0", Some("l-2")));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-2-0"), at),
+    );
+    assert_eq!(
+        light(&mut run, at).unwrap().asked_by.as_deref(),
+        Some("l-2")
+    );
+    run.feed(Input::Turns, "act", at, turn("s-3-0", None));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("s-3-0"), at),
+    );
+    assert_eq!(light(&mut run, at).unwrap().asked_by, None);
     // Each asker by its name, in this one place.
     for (source, whose) in [
         ("pai-act", LightOwner::Lamp),
@@ -4492,7 +4552,7 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     .ended(
         "voice",
         T0 + 3 * S,
-        act("a-1", "say.mind", "did", T0 + 3 * S),
+        voice_end("a-1", "say.mind", "did", T0 + 3 * S),
     )
     .feed(
         Input::Line,
@@ -4910,9 +4970,35 @@ fn a_cut_answers_end_gives_way_to_its_words_when_they_come() {
     assert_cut_by_a_person(&run.world.happened().entries[0]);
 }
 
-fn cut_end(ask: &str, at: u64) -> Value {
-    let mut end = act(ask, "say.mind", "cut", at);
+fn voice_end(ask: &str, what: &str, went: &str, at: u64) -> Value {
+    let mut end = act(ask, what, went, at);
     end["who"] = json!("voice");
+    end
+}
+
+#[test]
+fn a_spoken_talk_gives_way_to_its_words_but_a_missed_talk_and_a_volume_change_stay() {
+    let mut run = Replay::new();
+    run.ended("act", T0, voice_end("a-1", "talk", "did", T0));
+    run.ended("act", T0 + S, voice_end("a-2", "talk", "dropped", T0 + S));
+    run.ended(
+        "voice",
+        T0 + 2 * S,
+        voice_end("a-3", "volume_down", "did", T0 + 2 * S),
+    );
+    let list = run.world.happened();
+    let ends: Vec<_> = list
+        .entries
+        .iter()
+        .filter_map(|e| e.went.as_ref())
+        .map(|w| w.what.as_str())
+        .collect();
+    assert_eq!(ends, ["talk", "volume_down"]);
+    assert_eq!(list.entries[0].r#ref.as_deref(), Some("a-2"));
+}
+
+fn cut_end(ask: &str, at: u64) -> Value {
+    let mut end = voice_end(ask, "say.mind", "cut", at);
     end["by"] = json!("person");
     end["heard"] = json!(12);
     end
@@ -4976,7 +5062,7 @@ fn a_say_that_was_not_said_is_an_outcome() {
     let mut at = T0;
     let mut end = |run: &mut Replay, ask: &str, went: &str| {
         at += S;
-        run.ended("voice", at, act(ask, "say", went, at));
+        run.ended("voice", at, voice_end(ask, "say", went, at));
     };
     end(&mut run, "a-1", "dropped");
     end(&mut run, "a-2", "cut");

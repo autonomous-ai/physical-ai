@@ -9,7 +9,7 @@
 //!
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
-use crate::model::{Ask, Model, Piece, Taken};
+use crate::model::{A_WORD, Ask, Model, Piece, Taken};
 use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -558,12 +558,37 @@ pub fn told(heard: &Heard) -> String {
     text
 }
 
+/// How long somebody who paused has said nothing.
+#[derive(Clone, Copy, Debug)]
+pub struct Quiet {
+    /// Since their last word.
+    pub word: Duration,
+    /// Since the last sound in the line, where one without a word came after that.
+    pub sound: Option<Duration>,
+}
+
 /// The same at a pause, and, once the model has waited, each time it did and how long the silence is
 /// now. A length alone moved its answer little, and told at the first ask it made whole sentences
 /// look cut (hear-m2, #12964, 25 Dec).
-pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
+pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> String {
     let mut text = told(heard);
     if waited.is_empty() {
+        return text;
+    }
+    if let Some(sound) = quiet.sound {
+        text.push_str("\nThen no word more.");
+        for quiet in waited {
+            let quiet = quiet.as_secs_f32();
+            let _ = write!(
+                text,
+                " After {quiet:.1} s you said middle, and no word came."
+            );
+        }
+        let (word, sound) = (quiet.word.as_secs_f32(), sound.as_secs_f32());
+        let _ = write!(
+            text,
+            " That is {word:.1} s since their last word now, and {sound:.1} s since a sound without one."
+        );
         return text;
     }
     text.push_str("\nThen silence.");
@@ -574,7 +599,7 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> S
             " After {quiet:.1} s you said middle, and it stayed silent."
         );
     }
-    let quiet = quiet.as_secs_f32();
+    let quiet = quiet.word.as_secs_f32();
     let _ = write!(text, " That is {quiet:.1} s of silence now.");
     text
 }
@@ -596,7 +621,7 @@ pub fn ask_of(heard: &Heard) -> Ask {
 fn asked_in(question: &str, heard: &Heard) -> Ask {
     let (question, text) = (question.trim_end(), told(heard));
     let Some(nobody) = noise_likelier(heard.person_sure) else {
-        return Ask::line(question, &text, Vec::new());
+        return Ask::line(question, &text, Vec::new()).of("who a line is for", A_WORD);
     };
     let question = OR_NOBODY
         .iter()
@@ -606,7 +631,7 @@ fn asked_in(question: &str, heard: &Heard) -> Ask {
     let sound = format!(
         "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
     );
-    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
+    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new()).of("who a line is for", A_WORD)
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -651,9 +676,12 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
         quoted(&heard.words),
         quoted(&heard.words[range])
     );
-    one_word(model, Ask::line(question, &words, Vec::new()))
-        .await
-        .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+    one_word(
+        model,
+        Ask::line(question, &words, Vec::new()).of("whether a word is the stop", A_WORD),
+    )
+    .await
+    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
 /// How somebody who has paused stands ([`finished`]).
@@ -666,7 +694,7 @@ pub enum AtPause {
     SaySomething,
 }
 
-/// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
+/// Asks, of a line whose speaker has said no word for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
 /// `at_first`: the question while the model hasn't said yet that they are in the middle of it. `waited`: how long it had
 /// been each time it said so. `taken` is called as its service has the question.
@@ -675,13 +703,14 @@ pub async fn finished(
     at_first: &str,
     heard: &Heard,
     waited: &[Duration],
-    quiet: Duration,
+    quiet: Quiet,
     taken: Taken,
 ) -> Result<AtPause, NoAnswer> {
     let told = told_at_a_pause(heard, waited, quiet);
     let first = waited.is_empty();
     let question = if first { at_first } else { AT_A_LONGER_PAUSE };
-    let ask = Ask::line(question.trim_end(), &told, Vec::new());
+    let ask =
+        Ask::line(question.trim_end(), &told, Vec::new()).of("whether they have finished", A_WORD);
     let word = first_word_of(model.ask_telling(ask, taken)).await?;
     match word.to_ascii_lowercase().as_str() {
         "done" => Ok(AtPause::Finished),
@@ -721,7 +750,8 @@ pub async fn caller_words(
         voice(position.after_other),
         quoted(&words.join(" "))
     );
-    let ask = Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new());
+    let ask =
+        Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new()).of("whose words they are", 500);
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     loop {
@@ -1570,6 +1600,21 @@ mod tests {
         let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
             That is 1.1 s of silence now.";
         let (first, then) = (&[][..], &[ms(400)][..]);
+        let quiet = |sound| Quiet {
+            word: ms(1_100),
+            sound,
+        };
+        // A sound without a word is told as one, and no silence.
+        assert_eq!(
+            told_at_a_pause(&logo(), then, quiet(Some(ms(500)))),
+            told(&logo())
+                + "\nThen no word more. After 0.4 s you said middle, and no word came. \
+                   That is 1.1 s since their last word now, and 0.5 s since a sound without one."
+        );
+        assert_eq!(
+            told_at_a_pause(&logo(), first, quiet(Some(ms(500)))),
+            told(&logo())
+        );
         for (waited, pieces, answer) in [
             (first, &["done"][..], Ok(AtPause::Finished)),
             (first, &["Mid", "dle."][..], Ok(AtPause::Middle)),
@@ -1586,7 +1631,7 @@ mod tests {
                 AT_A_PAUSE,
                 &logo(),
                 waited,
-                ms(1_100),
+                quiet(None),
                 Arc::new(|_: &str| {}),
             )
             .await;
@@ -1612,7 +1657,10 @@ mod tests {
             AT_A_PAUSE,
             &logo(),
             &[],
-            Duration::ZERO,
+            Quiet {
+                word: Duration::ZERO,
+                sound: None,
+            },
             Arc::new(|_: &str| {}),
         )
         .await;

@@ -42,6 +42,12 @@ pub struct ActTurn {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// [`crate::ActRequest::asked_by`]: the line, touch or app's ask in which a person asked for it (contract 0.429).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
+    /// The line it answers or was asked in, or the speech whose words it goes with (contract 0.443).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     pub from: ActFrom,
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
@@ -119,6 +125,12 @@ impl ActTurn {
         check_id("id", &self.id)?;
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
+        }
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
+        }
+        if let Some(of) = &self.of {
+            check_id("of", of)?;
         }
         if !Self::TURNS.contains(&self.turn.as_str()) {
             return invalid(format!(
@@ -443,6 +455,11 @@ impl ActAskReply {
     /// Whether `unit` may ask under the name `source` of a computer: a paired one's is
     /// `pai-control`'s to give, a developer's program's the bridge's.
     pub fn may_name(unit: Option<&str>, source: Option<&str>) -> bool {
+        // Only pai-act itself puts this source on the ring, after it has
+        // recognized an answer to a call from expression.
+        if source == Some(crate::LightRequest::CALLED) {
+            return false;
+        }
         let paired = source.is_some_and(|source| source.starts_with("control:"));
         match unit {
             Some(Self::DOOR) => source.is_none() || paired,

@@ -66,7 +66,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
-| `skills/impulses` | kept | `pai-skills` |
+| `skills/impulses` | kept | by the design, not seen in the code: `pai-skills` |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
 | `stop/heard` | event | `pai-hear`, `pai-stop` |
 | `talk/state` | kept | – |
@@ -92,9 +92,8 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `call/pause` | event | `pai-hear`, `pai-speak`, `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
-| `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-speak`, `pai-thought`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
-| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
 | `stop/settled` | kept | `pai-gate` |
 | `talk/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |

@@ -266,6 +266,9 @@ fn every_eval_question_is_answered_by_its_section() {
                 (skill, next, "is installed but off")
             }),
             ask.missing.as_ref().map(|skill| {
+                let installed = told_of(topic.clone(), &[skill], &[]);
+                let note = installed["next"].as_str().unwrap();
+                assert!(note.contains(&format!("{skill} is on")), "{note}");
                 let next = told_of(topic.clone(), &[], &[])["next"].take();
                 (skill, next, "is not on this lamp")
             }),

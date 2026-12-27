@@ -159,9 +159,8 @@ independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 
 ## The feeling in the head and the ring
 
-What the lamp feels ([mood.md](mood.md))
-shows in both at once, from one planner (Brain v3's amygdala,
-[brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
+One planner shows [what the lamp feels](mood.md) through the head
+(`feeling.rs`) and the ring (`glow.rs`).
 
 Both read the feeling's dials ([mood.md](mood.md)) and never its name, as the
 body's breath does, so they rise and brighten, or sink and dim, together (the
@@ -191,12 +190,12 @@ colour of its words, so the bus says no more about a feeling than before.
 Calm is the lamp with nothing added. The sizes are in
 [expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.
 
-- **The ring is never alone.** It is first asked in the tick the head first
-  shows the feeling, and only at rest. Nothing is asked while the head may not
-  show it: in a hand, asleep, still for work, cut in, thinking, its joints
-  stale, paused, or the gate holding the lamp's own moves or its own light. If
-  that begins midway, the ring is asked no more and what it was asked runs out
-  within 2 s, the time the head takes to go back.
+- **The glow begins at rest.** With fresh joint readings it starts as the head
+  shows the feeling. Without them the head stays still and the ring can
+  show the feeling alone. The head joins the same glow when readings return.
+- **Both yield** when the lamp is held, asleep, still for work, interrupted,
+  thinking, paused or being put down to unplug. A gate hold on the lamp's own
+  moves or light also stops the glow. Its last request expires within 2 s.
 - **Nothing over a light they put out.** A colour they chose, any but white and
   warm, stays: there the brightness and, over a low light, the breath say it.
 - **Theirs comes first.** It asks on `act/request`, and `pai-act` gives it
@@ -269,15 +268,17 @@ the light answers first (`crates/expression/src/notice.rs`).
   conversation unless the last line judged was for somebody else. A line whose words so far sound as if they were for
   the lamp (`seems_for_it`, contract [0.399](contract/0.399.md)) has it too, from then until it is settled, or the judge knows that it is for somebody else. The line is `signals.turn`'s and not a
   face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
-  no hold on the lamp's own light is on it: the first call after a stop is answered. It goes from the light that
-  shows (`self.light`, contract 0.279), a mark's or a skill's too, or it would ask for what is there already. One level up; at the two brightest, where one
-  more is hardly seen over the ring's own breath, white turns warm and a colour opens to white, at the
-  brightest. A light they put out comes on warm at its lowest. It is asked with `cause: "called"`, and
+  no hold on the lamp's own light is on it: the first call after a stop is answered. The light that stands
+  supplies the colour. The ring lifts one level. At level 5 it dips to 3 so the answer is
+  visible without changing the colour. If the person put the light out, the ring answers in
+  amber at level 1. It returns to the off light's faint ember when the sign ends. It is asked with `cause: "called"`, and
   `pai-act` ranks it with the head's turn to who called, so it goes to the ring at `conversation` as
   `expression-called`.
-- **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
-  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
-  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
+- **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, a
+  point goes round in that colour (`pattern: circle`, every 1.15 s). At level 1 its peak
+  rounds to the same brightness as the tail, so the point uses at least level 2. With the
+  light off the point is amber. It is asked with `cause: "thinks"` and in the place of the answer to
+  the call, and needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
   some seconds after its answer the voice says so of every line: one that follows a line to somebody else
   shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
   still owed, goes on whatever they say to each other.

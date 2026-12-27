@@ -40,6 +40,8 @@ pub(crate) struct List {
     withheld: VecDeque<(String, Withheld)>,
     /// The cut ends of the lamp's words, told before those words: the voice says the end at once.
     ends: VecDeque<(String, u64, HappenedCut)>,
+    /// Who asked for an act, by its id, as `act/turns` said it.
+    asked: VecDeque<(String, String)>,
     /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
     /// What was said by then goes: when the last forget was read here.
@@ -63,10 +65,6 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         said: None,
         went: None,
     }
-}
-
-fn is_say(what: &str) -> bool {
-    what == "say" || what.starts_with("say.")
 }
 
 /// Replies arrive already marked cut. Announcements arrive at the start with all
@@ -347,7 +345,8 @@ impl List {
     /// A cut read with its words is one entry. After publication the end keeps its own
     /// number too, for readers already past the announcement (contract 0.234).
     pub(crate) fn finish_say(&mut self, outcome: &RobotOutcome) {
-        if !is_say(&outcome.what) || outcome.outcome != Went::Cut {
+        // A cut is measured on a single line. The enclosing talk has its own ask.
+        if outcome.verb() != RobotOutcome::SAY || outcome.outcome != Went::Cut {
             return;
         }
         let ended = HappenedCut::from(outcome);
@@ -374,10 +373,44 @@ impl List {
         self.ends.push_back(end);
     }
 
+    /// The act `id` was asked for in `by`. Told on another topic than its end, so either may be read first.
+    pub(crate) fn asked(&mut self, id: &str, by: &str) {
+        let mut told = self.entries.iter_mut().chain(&mut self.new);
+        if let Some(went) = told
+            .find(|told| told.went.is_some() && told.r#ref.as_deref() == Some(id))
+            .and_then(|told| told.went.as_mut())
+        {
+            went.asked_by = Some(by.to_owned());
+            return;
+        }
+        if self.asked.iter().any(|(ask, _)| ask == id) {
+            return;
+        }
+        if self.asked.len() == LINES_KEPT {
+            self.asked.pop_front();
+        }
+        self.asked.push_back((id.to_owned(), by.to_owned()));
+    }
+
+    /// In what a person asked for the act `id`, if anybody has said so.
+    pub(crate) fn asked_by(&self, id: &str) -> Option<String> {
+        let waits = self.asked.iter().find(|(ask, _)| ask == id);
+        waits.map(|(_, by)| by.clone()).or_else(|| {
+            let mut told = self.entries.iter().chain(&self.new);
+            let told =
+                told.find(|told| told.went.is_some() && told.r#ref.as_deref() == Some(id))?;
+            told.went.as_ref()?.asked_by.clone()
+        })
+    }
+
     /// What an act came to.
     pub(crate) fn outcome(&mut self, outcome: &RobotOutcome) {
+        let mut went = HappenedAct::from(outcome);
+        if let Some(at) = self.asked.iter().position(|(id, _)| *id == outcome.ask) {
+            went.asked_by = self.asked.remove(at).map(|(_, by)| by);
+        }
         self.new.push(Happened {
-            went: Some(HappenedAct::from(outcome)),
+            went: Some(went),
             ..entry(
                 WorldEventKind::Outcome,
                 outcome.at_us,
@@ -432,7 +465,7 @@ impl List {
         told.at_us <= self.forgot_us || line_us.is_some_and(|at| at <= self.forgot_us)
     }
 
-    /// The words of this say were told by its `said`: its end adds nothing.
+    /// A talk and its lines have already been told by their words.
     fn told_by_its_words(&self, told: &Happened) -> bool {
         let Some(went) = &told.went else { return false };
         let cut = || {
@@ -440,7 +473,7 @@ impl List {
                 .as_ref()
                 .is_some_and(|ask| self.cut.contains(ask))
         };
-        is_say(&went.what) && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
+        went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
     /// The list now: what is new is numbered in the order of its time.

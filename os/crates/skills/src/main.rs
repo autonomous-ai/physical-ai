@@ -1594,12 +1594,11 @@ fn serve(
     })
     .inspect_err(|error| eprintln!("pai-skills: skills/open not served: {error}"))
     .ok();
-    // Brain v3's impulses: always on, as the choice (pai-choice) is.
     match ImpulseSide::open(&bus, &asks, &waker) {
         Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
-        Err(error) => eprintln!(
-            "pai-skills: impulses not raised, Reminders and Welcome back run on their own: {error}"
-        ),
+        Err(error) => {
+            eprintln!("pai-skills: skills/run not answered, so no skill runs when asked: {error}")
+        }
     }
     // A told answer a restart dropped while it waited to be said:
     // said once, at this start (#7180).
@@ -2109,8 +2108,7 @@ fn serve(
 }
 
 thread_local! {
-    /// Brain v3's impulses (`pai_skills::impulses`), set by the program at
-    /// its start. A test's runner without it runs every skill as before.
+    /// The program's side of `skills/run`, set at its start. A test's runner without it runs every skill as before.
     static IMPULSES: RefCell<Option<ImpulseSide>> = const { RefCell::new(None) };
 }
 
@@ -2200,12 +2198,9 @@ struct RunAsk {
     deadline: Instant,
 }
 
-/// The program's side of the impulses: what is raised, the `skills/run`
-/// asks, and the runs they let through, each told on `act/progress` when it
+/// The program's side of `skills/run`: the asks, and the runs they start, each told on `act/progress` when it
 /// ends.
 struct ImpulseSide {
-    impulses: pai_skills::impulses::Impulses,
-    topic: Publisher,
     outcomes: pai_ipc::act_ends::ActEnds,
     asks: mpsc::Receiver<RunAsk>,
     /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
@@ -2222,20 +2217,10 @@ struct ImpulseSide {
     /// that never begins (a Policy that said no or never answered, nothing to
     /// make) holds nothing open: the skill's next trigger takes its place.
     pending_direct: HashMap<String, (String, &'static str)>,
-    /// Runs raised where the engine isn't at hand ([`dispatch`]), made
-    /// impulses at the loop's next turn ([`impulse_turn`]).
-    pending: Vec<Run>,
     /// Runs `skills/run` let through, by skill: the ask each answers, told
     /// on `act/progress` when the run ends ([`impulse_run_ended`]). A skill
     /// here takes no second ask until its run ends.
     running: HashMap<String, Asked>,
-    /// Who said what (`act/progress`): words said for an impulse of these
-    /// skills end it, however they came (the mind's, the voice's own).
-    heard: Subscriber,
-    /// The mind's decisions on a moment (`mind/decision`): the voice's
-    /// outcome of its words names the decision, whose `cause_id` is the
-    /// impulse.
-    minds: Subscriber,
 }
 
 impl ImpulseSide {
@@ -2299,21 +2284,13 @@ impl ImpulseSide {
             pai_msgs::SkillsTurnRequest::STEM,
             &pai_skills::with_own_user(pai_msgs::SkillsTurnRequest::CALLERS.to_vec()),
         )?;
-        let mut topic = bus.publisher_declared(
-            pai_skills::impulses::TOPIC,
-            &pai_msgs::Impulses::declaration(),
-            "skills",
-        )?;
         let mut outcomes = pai_ipc::act_ends::ActEnds::on(bus, "skills")?;
         if clock::follows() {
             // Stamped on the scene's clock, so a reader on it judges them by
             // it, and the scene's checks see one clock (`one-clock`).
-            topic.stamp_monotonic_clock();
             outcomes.stamp_monotonic_clock();
         }
         Ok(Self {
-            impulses: pai_skills::impulses::Impulses::tagged(&start_tag()),
-            topic,
             outcomes,
             asks,
             waiting: Vec::new(),
@@ -2322,36 +2299,8 @@ impl ImpulseSide {
             tag: start_tag(),
             directs: 0,
             pending_direct: HashMap::new(),
-            pending: Vec::new(),
             running: HashMap::new(),
-            heard: pai_ipc::act_ends::subscribe(bus, "skills_impulses")?,
-            minds: bus.subscribe("mind/decision", "skills_impulses")?,
         })
-    }
-
-    /// The speech endings and their decisions can arrive on different turns.
-    fn speech(&mut self, now: u64) {
-        while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
-            if let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload)
-                && decision["cause"] == "moment"
-                && let (Some(id), Some(impulse)) =
-                    (decision["id"].as_str(), decision["cause_id"].as_str())
-            {
-                self.impulses.decided(id, impulse);
-            }
-        }
-        while let Ok(Some(message)) = self.heard.recv(Duration::ZERO) {
-            let Ok(told) = message.parse::<pai_msgs::ActProgress>() else {
-                continue;
-            };
-            let spoken = told.kind == pai_msgs::ActSort::Speech || told.what.starts_with("say");
-            if told.status != pai_msgs::ActStatus::Done || !spoken {
-                continue;
-            }
-            if let Some(cause) = told.cause.as_deref() {
-                self.impulses.spoken(cause, now);
-            }
-        }
     }
 
     /// A run of one of the four that ask their actor directly (contract
@@ -2405,7 +2354,6 @@ impl ImpulseSide {
             Asked {
                 ask: id.clone(),
                 cause: Some(id.clone()),
-                impulse: None,
                 since: Instant::now(),
                 what: Some(what),
             },
@@ -2491,7 +2439,6 @@ impl ImpulseSide {
         out: &mut Publisher,
         runner: &Runner,
     ) -> serde_json::Value {
-        use pai_skills::impulses::Kind as ImpulseKind;
         let refuse = |why: &str| json!({"accepted": false, "why": why});
         // Every ask carries its claim; one that doesn't hold runs nothing.
         if let Some(why) = pai_skills::impulses::claim_refused(
@@ -2522,119 +2469,10 @@ impl ImpulseSide {
             );
             return refuse("under_way");
         }
-        let Some(id) = body["impulse"].as_str() else {
-            // The contract's `impulse: null`: the mind runs a skill a person
-            // asked for, its cause the person's line.
-            return self.run_named(None, body, engine, runs, out, runner);
-        };
-        let Some(raised) = self.impulses.get(id) else {
-            // Another part's impulse (the lamp's needs) for a skill loaded
-            // here: that skill's steps, once.
-            return self.run_named(Some(id), body, engine, runs, out, runner);
-        };
-        if raised.impulse.skill != skill {
-            return refuse("another_skill");
-        }
-        let owed = raised.impulse.kind == ImpulseKind::Owed;
-        if let Some(why) = pai_skills::impulses::plain_refused(
-            raised.impulse.kind,
-            raised.impulse.plain,
-            body["args"]["plain"] == true,
-        ) {
-            return refuse(why);
-        }
-        // The gate is asked before the run is taken: a moment it holds stays
-        // raised, for the choice to let through once it may.
-        let mut would = raised
-            .run
-            .as_ref()
-            .map(|run| run.calls.clone())
-            .unwrap_or_default();
-        leave_out_the_say(body, &mut would);
-        let act = asked_for(body, if owed { ActFor::Owed } else { ActFor::Own });
-        if pai_skills::gate::keeps(act, skill, &would) {
-            return refuse(pai_skills::gate::HELD);
-        }
-        // Something owed stays raised until it is said: its run is made
-        // again from the one held, its steps where the face is now. A
-        // moment's run is let through once.
-        let (run, calls) = if owed {
-            let Some(held) = raised.run.as_ref() else {
-                return refuse("no_run");
-            };
-            // An owed run (an item's news) is made
-            // only while its item still holds, as a queued item's was.
-            let still = engine.still(held, clock::now_us());
-            let calls = match still {
-                Some(calls) => calls,
-                None => {
-                    let item = matches!(held.from, Some((_, Some(_))));
-                    self.impulses.withdraw_id(id);
-                    publish(
-                        out,
-                        SkillEvent {
-                            skill: skill.to_owned(),
-                            stage: SkillStage::Done,
-                            why: if item {
-                                "not made: its item no longer holds as its turn came"
-                            } else {
-                                "not made: its trigger no longer holds as it was let through"
-                            }
-                            .into(),
-                            allowed: None,
-                        },
-                    );
-                    return refuse("no_longer_holds");
-                }
-            };
-            (Run::made(skill, Vec::new(), calls.clone()), calls)
-        } else {
-            let Some(run) = self.impulses.take_run(id) else {
-                return refuse("under_way");
-            };
-            let Some(calls) = engine.still(&run, clock::now_us()) else {
-                self.impulses.forget_greeting(id);
-                // Said as a queued item's was: its item (or its trigger) no
-                // longer holds when the choice lets it through.
-                let why = if matches!(run.from, Some((_, Some(_)))) {
-                    "not made: its item no longer holds as its turn came"
-                } else {
-                    "not made: its trigger no longer holds as it was let through"
-                };
-                publish(
-                    out,
-                    SkillEvent {
-                        skill: skill.to_owned(),
-                        stage: SkillStage::Done,
-                        why: why.into(),
-                        allowed: None,
-                    },
-                );
-                return refuse("no_longer_holds");
-            };
-            (run, calls)
-        };
-        let mut calls = calls;
-        // The mind words it itself: the look and the light, without the say.
-        leave_out_the_say(body, &mut calls);
-        // Its answer, as the Policy's was told: the choice let it through.
-        let mut run = run;
-        run.events.push(SkillEvent {
-            skill: skill.to_owned(),
-            stage: SkillStage::Answered,
-            why: format!("let through by the choice on skills/run ({id})"),
-            allowed: Some(true),
-        });
-        publish_events(&mut run, out);
-        engine.made(skill, clock::now_us());
-        self.running
-            .insert(skill.to_owned(), Asked::of(body, Some(id)));
-        start_or_queue(run, calls, true, runs, out, runner);
-        json!({"accepted": true})
+        self.run_named(body["impulse"].as_str(), body, engine, runs, out, runner)
     }
 
-    /// `skills/run` for an impulse this part didn't raise, or none: the
-    /// named skill's steps made once, as a run now is, its end told on
+    /// The named skill's steps made once, as a run now is, its end told on
     /// `act/progress` with the asker's cause.
     fn run_named(
         &mut self,
@@ -2806,8 +2644,7 @@ impl ImpulseSide {
     }
 
     /// A run `skills/run` let through ended: its outcome, with the ask's id
-    /// and cause. A say that was spoken is `did` as `say`, and ends the
-    /// owed impulse it said, so it is not raised again.
+    /// and cause. A say that was spoken is `did` as `say`,
     /// Whether an ask was open for it, and so told.
     fn run_ended(&mut self, skill: &str, went: &RunWent) -> bool {
         // Only an open ask: a run not made at its start was told there
@@ -2839,13 +2676,6 @@ impl ImpulseSide {
         match serde_json::from_value(told) {
             Ok(told) => self.tell_outcome(at_us, &told),
             Err(error) => eprintln!("pai-skills: a run's end not told: {error}"),
-        }
-        if let Some(impulse) = &asked.impulse {
-            if went.spoken == Some(true) {
-                self.impulses.said(impulse, at_us);
-            } else {
-                self.impulses.forget_greeting(impulse);
-            }
         }
         true
     }
@@ -2911,11 +2741,10 @@ fn refused_outcome(
 
 /// One `skills/run` ask, as its outcome names it: the ask's own id and its
 /// cause (the contract's "an ask, a claim, an outcome"), or for an ask that
-/// gave none, ids made from its impulse; and the impulse it is for.
+/// gave none, ids made from its impulse.
 struct Asked {
     ask: String,
     cause: Option<String>,
-    impulse: Option<String>,
     since: Instant,
     /// A direct act's name for `act/progress`'s `what` (contract 0.7).
     what: Option<&'static str>,
@@ -2933,7 +2762,6 @@ impl Asked {
                 )
             }),
             cause: text("cause").or_else(|| impulse.map(str::to_owned)),
-            impulse: impulse.map(str::to_owned),
             since: Instant::now(),
             what: None,
         }
@@ -3159,6 +2987,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             when,
             asked: skill.tool.is_some(),
             page: skill.page,
+            rest: engine.skill_rest(skill, now_us),
             did_ms: engine.did_ms(&skill.name),
             did_parts: engine.did_parts(&skill.name).to_vec(),
             schedule: skill
@@ -3314,46 +3143,11 @@ fn start_tag() -> String {
     .clone()
 }
 
-/// The impulses' turn of the loop: raise what came, let go what passed,
-/// answer `skills/run`, and say the impulses.
+/// The loop's turn for what others ask: `skills/run`, `skills/brief` and `skills/turn`.
 fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
     IMPULSES.with(|slot| {
         let mut slot = slot.borrow_mut();
         let Some(side) = slot.as_mut() else { return };
-        let now = clock::stamp_us();
-        // A hello is for whom the memory knows at the lamp (a known face's
-        // id, as the eyes last pushed it, never on a topic): once an hour to
-        // each person.
-        let person = runner
-            .watching
-            .borrow()
-            .eyes
-            .now()
-            .person(KNOWN_FRESH, Instant::now());
-        for run in std::mem::take(&mut side.pending) {
-            let skill = run.skill.clone();
-            match side.impulses.raise_for(run, now, person.clone()) {
-                Some(id) => eprintln!("pai-skills: {skill} raised impulse {id}"),
-                None if skill == pai_skills::impulses::WELCOME_BACK => {
-                    eprintln!("pai-skills: {skill} raised nothing: greeted within the hour")
-                }
-                None => {}
-            }
-        }
-        side.speech(now);
-        side.impulses.expire(now);
-        // A hello whose trigger no longer holds (they left, or the room
-        // talks) is let go.
-        for (skill, id) in side.impulses.moments() {
-            let holds = side
-                .impulses
-                .run_of(&skill)
-                .is_some_and(|run| engine.still(run, clock::now_us()).is_some());
-            if !holds {
-                eprintln!("pai-skills: {skill}'s impulse {id} let go: its trigger no longer holds");
-                side.impulses.withdraw(&skill);
-            }
-        }
         let mut asks = std::mem::take(&mut side.waiting);
         while let Ok(ask) = side.asks.try_recv() {
             if side.takes(&ask) {
@@ -3397,11 +3191,6 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             ask.settle(pai_msgs::SkillsTurnRequest::SERVICE, |body| {
                 turn_answer(engine, body, clock::now_us())
             });
-        }
-        if let Some(message) = side.impulses.due_message(now)
-            && let Err(error) = side.topic.publish_json(now, &message)
-        {
-            eprintln!("pai-skills: skills/impulses not written: {error}");
         }
     });
 }
@@ -3607,19 +3396,16 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
             }
             continue;
         }
-        // Brain v3: what a skill starts by itself (a run made with its
-        // question) is raised as an impulse in place of running: the choice
-        // (pai-choice) lets it through at a good moment, or not.
+        // A run made with its question that the stream didn't take: a warning, or no `skills/run` to ask on.
         if run.ask.is_some() && run.from.is_some() {
             if stream_picks {
                 // A warning ([`pai_skills::impulses::keeps_own_clock`]).
                 run.ask = None;
                 handle(run, runs, out, runner);
             } else {
-                // No impulses, no choice to weigh it: nothing the lamp
-                // starts by itself is done unweighed.
+                // Nobody weighs it: nothing the lamp starts by itself is done unweighed.
                 eprintln!(
-                    "pai-skills: skill:{}: not done: no skills/impulses to raise it on",
+                    "pai-skills: skill:{}: not done: no skills/run for the thinking to ask on",
                     run.skill
                 );
             }
@@ -12785,66 +12571,6 @@ mod tests {
         let other = runner.sockets_for("other");
         assert_eq!(other.may.permissions, Permissions::default());
     }
-    #[test]
-    fn a_spoken_impulse_ends_in_either_order_even_across_turns() {
-        let dir = tempfile::Builder::new()
-            .prefix("si")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let (_woken, waker) = wake_pipe().unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        let mut side = ImpulseSide::open(&bus, &bus, &Arc::new(waker)).unwrap();
-        let mut progress = bus
-            .publisher_declared(
-                pai_msgs::ActProgress::TOPIC,
-                &pai_msgs::ActProgress::declaration(),
-                "voice",
-            )
-            .unwrap();
-        let mut minds = bus
-            .publisher_declared(
-                pai_msgs::MindDecision::TOPIC,
-                &pai_msgs::MindDecision::declaration(),
-                "mind",
-            )
-            .unwrap();
-        for order in ["decision-first", "both-queued", "direct", "speech-first"] {
-            let run = Run::made(order, vec![], vec![Call::Say("A short note".into())]);
-            let now = clock::stamp_us();
-            let id = side.impulses.raise(run, now).unwrap();
-            let decision = format!("d-{order}");
-            let cause = if order == "direct" { &id } else { &decision };
-            let mut decide = |which: &str| {
-                let moment = json!({
-                    "id": which, "cause": "moment", "cause_id": id,
-                    "said": true, "acts": [], "says": [format!("{which}-s1")]
-                });
-                minds.publish_json(now, &moment).unwrap();
-            };
-            if order == "decision-first" {
-                decide(&decision);
-                side.speech(now);
-                assert!(side.impulses.get(&id).is_some());
-            }
-            let end = json!({
-                "id": format!("{decision}-s1"), "status": "done", "kind": "speech",
-                "what": "say", "cause": cause, "at_us": now, "took_ms": 12
-            });
-            progress.publish_json(now, &end).unwrap();
-            if order == "speech-first" {
-                side.speech(now);
-                decide("unrelated");
-                side.speech(now);
-                assert!(side.impulses.get(&id).is_some());
-            }
-            if matches!(order, "speech-first" | "both-queued") {
-                decide(&decision);
-            }
-            side.speech(now);
-            assert!(side.impulses.get(&id).is_none(), "{order}");
-        }
-    }
-
     /// A direct act the Policy never starts (nobody subscribed to
     /// `skills/ask`: not asked) leaves no ask open, so the skill's next
     /// trigger isn't dropped `under_way` (Core Loop's P2 on #11926): its id
@@ -13103,7 +12829,6 @@ mod tests {
                 Asked {
                     ask: "mind-ask-1".into(),
                     cause: Some("line-1".into()),
-                    impulse: None,
                     since: Instant::now(),
                     what: None,
                 },
@@ -14702,6 +14427,61 @@ mod tests {
         let full = tools["tools"][0]["description"].as_str().unwrap();
         assert!(full.contains("the initial answer is not permission to unplug"));
         assert!(full.contains("quoted/example unplug sentence"));
+    }
+
+    #[test]
+    fn a_pause_in_the_brief_uses_the_skills_own_deadline_and_cause() {
+        use pai_msgs::{SkillRest, SkillRestReason, SkillTurn};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let mut engine = Engine::new(vec![
+            pai_skills::load_with(&root.join("sip-of-water"), true).unwrap(),
+        ]);
+        let now = clock::now_us();
+        let minute = 60_000_000;
+        engine.clock(0, now, (14 * 60 + 30) * 60_000);
+        let set = |engine: &mut Engine, how: &str| {
+            engine
+                .tool("wellbeing_nudges", &json!({"how":how}), now)
+                .unwrap();
+            let one = listed(engine).pop().unwrap();
+            one.check().unwrap();
+            one
+        };
+        let drank = set(&mut engine, "just_drank");
+        let end = now + 30 * minute;
+        assert_eq!(
+            drank.rest,
+            Some(SkillRest {
+                until_us: end,
+                reason: SkillRestReason::Done("just_drank".into())
+            })
+        );
+        let mut bad = drank.clone();
+        bad.rest.as_mut().unwrap().until_us = 0;
+        assert!(bad.check().is_err());
+        bad.rest = Some(SkillRest {
+            until_us: end,
+            reason: SkillRestReason::Done("bad\nchoice".into()),
+        });
+        assert!(bad.check().is_err());
+        let skill = &engine.skills()[0];
+        assert_eq!(engine.skill_rest(skill, end - 1), drank.rest);
+        assert_eq!(engine.skill_rest(skill, end), None);
+        let later = set(&mut engine, "snooze");
+        assert_eq!(
+            later.rest,
+            Some(SkillRest {
+                until_us: now + 930 * minute,
+                reason: SkillRestReason::Snoozed
+            })
+        );
+        let off = set(&mut engine, "off");
+        assert_eq!(off.turned, Some(SkillTurn::Off));
+        assert!(off.rest.is_none());
+        let on = set(&mut engine, "on");
+        assert_eq!(on.turned, Some(SkillTurn::On));
+        assert!(on.rest.is_none());
+        assert!(json!(on).get("rest").is_none());
     }
 
     /// The stream's list says what a skill takes in `args`, and each thing it says is taken: a

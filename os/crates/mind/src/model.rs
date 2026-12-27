@@ -48,7 +48,19 @@ pub struct Call {
 pub struct Ask {
     pub messages: Vec<Value>,
     pub tools: Vec<Value>,
+    /// Which of the lamp's questions it is, for the journal: never anybody's words. Empty: its sizes alone say it.
+    pub what: &'static str,
+    /// The most tokens its answer can be, thinking included ([`Self::of`]). None: whoever asks gives it up by the clock.
+    pub most: Option<u32>,
 }
+
+/// The most tokens of an answer that is a word, with what may stand behind it.
+pub const A_WORD: u32 = 100;
+/// The most tokens of one of the talk's answers, what it gives its functions included.
+pub const A_TALK: u32 = 8_000;
+/// What a model may think before an answer, in tokens. It ends thinking that has no end, and nothing else: a question
+/// thought about at length takes some hundred.
+const THOUGHT_ABOUT: u32 = 4_000;
 
 impl Ask {
     /// The first request for a line: the system message and the person's words.
@@ -59,7 +71,16 @@ impl Ask {
                 json!({"role": "user", "content": words}),
             ],
             tools,
+            ..Self::default()
         }
+    }
+
+    /// It is the question `what`, and its answer has at most `most` tokens. Who asks knows both: some wait for their
+    /// answer without a clock, and nobody else would end one that never does.
+    pub fn of(mut self, what: &'static str, most: u32) -> Self {
+        self.what = what;
+        self.most = Some(THOUGHT_ABOUT + most);
+        self
     }
 }
 
@@ -146,6 +167,13 @@ pub const WARM_AFTER: Duration = Duration::from_secs(20);
 pub const THERE_AFTER: Duration = Duration::from_secs(1);
 /// The most the ping's answer is waited for: then the connection is gone, whatever the model does.
 pub const THERE_WITHIN: Duration = Duration::from_secs(2);
+/// The most tokens DeepSeek's chat takes as an answer's length, as `pai-cloud` says it
+/// (`hermes_llm::messages::MOST_TOKENS`): it refuses a question that names more.
+const MOST_TAKEN: u32 = 8_192;
+/// The most bytes of one line of an answer's stream: past it, it is none that ends.
+const MOST_LINE_BYTES: usize = 1 << 20;
+/// What [`Piece::Failed`] says of an answer that was longer than it can be.
+pub const TOO_LONG: &str = "longer than it can be";
 /// The most bytes of a settings file, as the voice reads it.
 const MOST_SETTINGS_BYTES: u64 = 16_384;
 /// The model DeepSeek's route asks when the settings name none, as the voice's.
@@ -416,6 +444,8 @@ pub struct ChatModel {
     out: Arc<Out>,
     /// What is different with it ([`Self::in_the_manner`]).
     manner: Arc<Manner>,
+    /// [`Self::telling_the_most`]. Not a person's own: services differ in the field's name, and some refuse the other's.
+    told_the_most: bool,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -465,7 +495,7 @@ impl ChatModel {
     pub fn from_config_keyed(path: &Path, key_file: Option<&Path>) -> io::Result<Self> {
         let mut settings = Settings::read(path)?;
         let key = settings.key_in(key_file)?;
-        Self::new(settings.route()?, &key)
+        Ok(Self::new(settings.route()?, &key)?.telling_the_most())
     }
 
     pub fn new(route: Route, key: &str) -> io::Result<Self> {
@@ -493,7 +523,14 @@ impl ChatModel {
             not_the_last: false,
             out: Arc::default(),
             manner: Arc::default(),
+            told_the_most: false,
         })
+    }
+
+    /// The lamp's own service: it is told how long an answer can be (`max_tokens`), as well as held to it.
+    pub(crate) fn telling_the_most(mut self) -> Self {
+        self.told_the_most = true;
+        self
     }
 
     /// Asked as its line in the door says.
@@ -890,6 +927,11 @@ impl ChatModel {
         let mut body = self.route.extra.clone();
         body.insert("model".into(), json!(self.route.model));
         body.insert("stream".into(), json!(true));
+        // A length past what a service takes at all is refused, with the question: such an answer is held to it here alone.
+        let most = ask.most.filter(|most| *most <= MOST_TAKEN);
+        if let (true, Some(most)) = (self.told_the_most, most) {
+            body.entry("max_tokens").or_insert(json!(most));
+        }
         let (messages, tools) = self.in_its_names(ask);
         body.insert("messages".into(), Value::Array(messages));
         if !tools.is_empty() {
@@ -1025,8 +1067,13 @@ impl Words {
 fn sized(ask: &Ask) -> String {
     let bytes = |parts: &[Value]| -> usize { parts.iter().map(|one| one.to_string().len()).sum() };
     let (told, lines) = ask.messages.split_at(ask.messages.len().min(1));
+    let what = if ask.what.is_empty() {
+        String::new()
+    } else {
+        format!("{}, ", ask.what)
+    };
     format!(
-        "told {} bytes, functions {}, lines {}",
+        "{what}told {} bytes, functions {}, lines {}",
         bytes(told),
         bytes(&ask.tools),
         bytes(lines)
@@ -1052,6 +1099,12 @@ fn counted(data: &str) -> Option<String> {
 pub fn stops(data: &str) -> bool {
     serde_json::from_str::<Value>(data)
         .is_ok_and(|chunk| chunk["choices"][0]["finish_reason"].is_string())
+}
+
+/// Whether it stopped because it may be no longer: what there is of it is no answer.
+fn ran_out(data: &str) -> bool {
+    serde_json::from_str::<Value>(data)
+        .is_ok_and(|chunk| chunk["choices"][0]["finish_reason"] == "length")
 }
 
 /// What a call was given, as an object: `{}` where the model sent nothing. None when it sent what is no object.
@@ -1157,6 +1210,7 @@ impl Model for ChatModel {
                 return own.gives_way(ask, "refused before".into(), taken, tx).await;
             }
             let sizes = sized(&ask);
+            let most = ask.most;
             let asked_at = std::time::Instant::now();
             let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
                 return;
@@ -1217,8 +1271,38 @@ impl Model for ChatModel {
             let mut handed_on = false;
             let mut calls = Calls::default();
             let mut words = Words::default();
+            // Something of it has come: until then a service that says nothing is waited for, to be known as one.
+            let mut came = false;
+            // Since when nobody waits for the rest of an answer that has begun. It is most likely at its end, and read
+            // to it for its connection to be kept, but for no longer than that takes.
+            let mut left: Option<std::time::Instant> = None;
+            let mut pieces = 0_u32;
+            let mut too_long = false;
             loop {
-                let chunk = match tokio::time::timeout(within, response.chunk()).await {
+                if let Some(since) = left {
+                    within = BODY_END_WITHIN.saturating_sub(since.elapsed());
+                    if within.is_zero() {
+                        eprintln!(
+                            "pai-mind: an ask was given up, and its answer didn't end: {sizes}"
+                        );
+                        return;
+                    }
+                }
+                let read = tokio::select! {
+                    biased;
+                    () = tx.closed(), if came && left.is_none() => {
+                        if !handed_on {
+                            // The answer let go of here ends its own stream, and no other on the connection.
+                            let ms = asked_at.elapsed().as_millis();
+                            eprintln!("pai-mind: an ask was given up at {ms} ms, without a word yet: {sizes}");
+                            return;
+                        }
+                        left = Some(std::time::Instant::now());
+                        continue;
+                    }
+                    read = tokio::time::timeout(within, response.chunk()) => read,
+                };
+                let chunk = match read {
                     Ok(Ok(Some(chunk))) => chunk,
                     Ok(Ok(None)) => break,
                     Ok(Err(_)) => {
@@ -1230,6 +1314,7 @@ impl Model for ChatModel {
                         let _ = tx.send(Piece::Failed("stream".into())).await;
                         return;
                     }
+                    Err(_) if left.is_some() => continue,
                     Err(_) => {
                         model.leave(nth);
                         own.hold(&model, "its answer stood still");
@@ -1241,6 +1326,7 @@ impl Model for ChatModel {
                     }
                 };
                 within = NEXT_WITHIN;
+                came = true;
                 partial.extend_from_slice(&chunk);
                 while let Some(end) = partial.iter().position(|&byte| byte == b'\n') {
                     let line: Vec<u8> = partial.drain(..=end).collect();
@@ -1248,6 +1334,11 @@ impl Model for ChatModel {
                     let Some(data) = line.trim_end().strip_prefix("data:") else {
                         continue;
                     };
+                    pieces = pieces.saturating_add(1);
+                    if ran_out(data.trim_start()) || most.is_some_and(|most| pieces > most) {
+                        too_long = true;
+                        break;
+                    }
                     calls.read(data.trim_start());
                     let text = || matches!(data_piece(data.trim_start()), Some(Piece::Text(_)));
                     if began_ms.is_none() && (!calls.pending.is_empty() || text()) {
@@ -1296,6 +1387,17 @@ impl Model for ChatModel {
                         }
                         None => {}
                     }
+                }
+                if too_long || partial.len() > MOST_LINE_BYTES {
+                    tell(tokens.take(), began_ms);
+                    eprintln!("pai-mind: an ask's answer was {TOO_LONG}, and is none: {sizes}");
+                    // Closed before another is asked: it would go on beside that one's answer.
+                    drop(response);
+                    if !handed_on {
+                        return own.gives_way(ask, TOO_LONG.into(), taken, tx).await;
+                    }
+                    let _ = tx.send(Piece::Failed(TOO_LONG.into())).await;
+                    return;
                 }
             }
             tell(tokens, began_ms);
@@ -1571,13 +1673,7 @@ mod limit {
             "{told}"
         );
         assert!(!told.contains("desk") && !told.contains("Lamp"), "{told}");
-        assert_eq!(
-            sized(&Ask {
-                messages: vec![],
-                tools: vec![]
-            }),
-            "told 0 bytes, functions 0, lines 0"
-        );
+        assert_eq!(sized(&Ask::default()), "told 0 bytes, functions 0, lines 0");
         let last = |usage: Value| {
             json!({"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": usage}).to_string()
         };

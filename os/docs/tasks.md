@@ -1688,8 +1688,10 @@ validation and synchronous process spawning can also block in the kernel:
 the subprocess deadline starts after metadata validation, before spawn, and
 is checked once capture can run. It is not an interruptible OS-call deadline.
 Post-exit pipe draining has a 100 ms allowance within capture; cleanup has a
-separate 200 ms budget. Incomplete cleanup poisons that adapter so subsequent
-calls refuse without spawning until the process is replaced. If shutdown reports an
+separate 200 ms budget. Incomplete cleanup fails that call. Later calls check
+the same child and its pipes without waiting. They refuse to spawn until the
+group signal, reaping and both pipe closures are accounted for. They never
+repeat the old call or signal its process group again. If shutdown reports an
 unfinished worker, the supervisor must exit that process and verify its death
 and child cleanup before replacement. Do not restart an owner inside the same
 surviving process. Terminal error reporting waits at most 10 ms for its one
@@ -10749,9 +10751,12 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **Before the hand-over.** Work is told in the pass that starts it, before
   its launch leaves the store's thread, so whoever takes an act of it knows
   the work by then. A publish that failed is tried again at the next pass.
-- **A person's stop** of work under way says `stopped` as it is asked, not
-  once its engine has ended the run: from then on none of its acts holds the
-  robot.
+- **A person's stop** sets `stop_requested: true` while the agent may still be
+  working. The job loses its turns on the robot, its tools and its right to
+  ask a question at once. Until the engine confirms an end, the lamp can
+  say it asked for a stop. If the job finishes first its result still counts.
+  A confirmed stop or cancellation says `stopped`. The direct service keeps
+  the request in memory. A stop on a computer is kept with the job.
 - **Kept.** It is in the store with the task, so a restart of pai-tasks tells
   it again. Work of an earlier start of the lamp is left out, but for what
   whoever asked aloud is still owed (contract 0.261): its `line_us` is 0, as

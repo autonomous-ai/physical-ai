@@ -6,10 +6,10 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
-    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace,
-    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
-    WorldTouch, WorldTurn, WorldView, to_code,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, LastAct, LineSeen, RobotOutcome, SelfPosture,
+    TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace, WorldFocus, WorldHeard,
+    WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf, WorldTouch, WorldTurn,
+    WorldView, to_code,
 };
 use crate::signals::us;
 use crate::speaker::{Mouth, SaidBy};
@@ -262,7 +262,6 @@ pub(crate) struct Grown {
     health: Option<(u64, String)>,
     /// The parts that aren't well, as `health` came with them.
     unwell: Vec<SelfUnwell>,
-    impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
     /// The eyes' newest reading of what the person at the desk is doing:
     /// when, the kind and how sure. Dropped at once when the seen-activity
@@ -1252,11 +1251,6 @@ impl World {
             .and_then(|item| at_us.checked_sub(item.age_ms.saturating_mul(1_000)));
     }
 
-    /// `skills/impulses`: what the lamp holds to start.
-    pub fn impulses(&mut self, impulses: &Impulses, at_us: u64) {
-        self.grown.impulses = Some((at_us, impulses.impulses.clone()));
-    }
-
     /// `gate/hold`.
     pub fn gate_hold(&mut self, hold: &GateHold, at_us: u64) {
         if hold.check().is_ok() {
@@ -1479,6 +1473,7 @@ impl World {
                 pattern: request.pattern.map(|pattern| pattern.kind),
                 whose: LightOwner::of(source),
                 skill: source.strip_prefix("skill:").and_then(to_code),
+                asked_by: (request.id.as_ref()).and_then(|id| self.grown.happened.asked_by(id)),
                 ask: request.id.clone(),
                 since_us: Some(at_us),
                 drawn: false,
@@ -1486,6 +1481,10 @@ impl World {
             // The same light of the same asker, asked for again, also under a
             // new id: since it began.
             if let Some((_, Some(was))) = &self.grown.light {
+                // Shown for longer than what the lamp did is kept.
+                if asked.ask == was.ask {
+                    asked.asked_by = was.asked_by.clone().or(asked.asked_by);
+                }
                 let same = WorldLight {
                     ask: was.ask.clone(),
                     since_us: was.since_us,
@@ -1505,6 +1504,7 @@ impl World {
                 whose: LightOwner::Person,
                 skill: None,
                 ask: None,
+                asked_by: None,
                 since_us: Some(since_us),
                 drawn: false,
             })
@@ -1758,7 +1758,18 @@ impl World {
 
     /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
     /// `follows` of that one and no more when it does begin.
+    ///
+    /// Of any other: in which line a person asked for it.
     pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if let Some(by) = &turn.asked_by {
+            self.grown.happened.asked(&turn.id, by);
+            // Its light may show already.
+            if let Some((_, Some(light))) = &mut self.grown.light
+                && light.ask.as_ref() == Some(&turn.id)
+            {
+                light.asked_by = Some(by.clone());
+            }
+        }
         if turn.kind != pai_msgs::ActionKind::Act
             || !matches!(turn.turn.as_str(), "given" | "follows")
             || self.grown.acts.contains(&turn.id)
@@ -1858,6 +1869,7 @@ impl World {
                         whose: LightOwner::Person,
                         skill: None,
                         ask: None,
+                        asked_by: None,
                         since_us: None,
                         drawn: false,
                     })
@@ -1925,7 +1937,7 @@ impl World {
             ..here
         });
         let people = self.people(&state, now_us);
-        let waiting = self.waiting(now_us);
+        let waiting = self.waiting();
         let grown = &self.grown;
         let mood = grown
             .mood
@@ -2153,36 +2165,15 @@ impl World {
             .collect()
     }
 
-    /// What the lamp is waiting on: each impulse held, as its kind and
-    /// skill (`owed:reminders`), and an answer while the voice thinks.
-    fn waiting(&self, now_us: u64) -> Vec<Waiting> {
-        let mut waiting: Vec<Waiting> = self
-            .grown
-            .impulses
-            .as_ref()
-            .filter(|(at, _)| now_us.saturating_sub(*at) <= crate::contract::IMPULSES_US)
-            .map(|(_, impulses)| {
-                impulses
-                    .iter()
-                    .filter_map(|impulse| {
-                        crate::contract::wire_name(&impulse.kind)
-                            .and_then(|kind| to_code(&format!("{kind}:{}", impulse.skill)))
-                            .map(|kind| Waiting {
-                                kind,
-                                since_us: impulse.since_us,
-                            })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if let Some(since) = self.grown.under_way.voice_since(Voice::Thinking) {
-            waiting.push(Waiting {
+    /// What the lamp is waiting on: an answer, while the voice thinks.
+    fn waiting(&self) -> Vec<Waiting> {
+        (self.grown.under_way.voice_since(Voice::Thinking))
+            .map(|since_us| Waiting {
                 kind: "answer".into(),
-                since_us: since,
-            });
-        }
-        waiting.truncate(WorldSelf::LIST_MOST);
-        waiting
+                since_us,
+            })
+            .into_iter()
+            .collect()
     }
 }
 

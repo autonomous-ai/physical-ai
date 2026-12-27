@@ -49,7 +49,7 @@ pub const WAITS_FOR: &str = "waits_for";
 #[derive(Default)]
 struct Said {
     /// The newest outcomes, by ask.
-    outcomes: VecDeque<RobotOutcome>,
+    outcomes: VecDeque<(RobotOutcome, Option<u64>)>,
     /// The newest acts that wait or began, by ask, as `act/progress` last told them.
     goes: VecDeque<ActProgress>,
     /// Keep the work with its store. The answer to a start and a later read
@@ -65,7 +65,8 @@ struct Said {
 pub struct Report {
     pub status: WorkStatus,
     pub why: Option<String>,
-    pub owed: bool,
+    /// Only a final tasks/progress entry knows. An act can end before it arrives.
+    pub owed: Option<bool>,
 }
 
 /// What an ask for work came to.
@@ -79,8 +80,8 @@ pub enum Began {
     Reported(Report),
     /// A failure arrived ahead of the work report that will tell it.
     AwaitingFailure,
-    /// The `pai-tasks` that had the ask is gone, and the one there now knows of no such work.
-    Lost,
+    /// A new publisher has no row for the ask. Its end can still be on the bus.
+    MissingAfterRestart,
 }
 
 /// What each ask came to, and a wake for whoever waits on one.
@@ -94,10 +95,16 @@ impl Kept {
     /// One outcome kept, the oldest let go past [`KEPT`]; anyone waiting is woken. An end may come twice, and
     /// the first one counts (contract 0.336).
     pub fn keep(&self, outcome: RobotOutcome) {
+        self.keep_for(outcome, None);
+    }
+
+    // The task number survives the conversion to RobotOutcome here. Without
+    // it a failed job whose end arrives first looks like a refused request.
+    fn keep_for(&self, outcome: RobotOutcome, task: Option<u64>) {
         if let Ok(mut said) = self.said.lock()
             && said.of(&outcome.ask).is_none()
         {
-            said.outcomes.push_back(outcome);
+            said.outcomes.push_back((outcome, task));
             while said.outcomes.len() > KEPT {
                 said.outcomes.pop_front();
             }
@@ -114,6 +121,7 @@ impl Kept {
                 said.goes.pop_front();
             }
         }
+        self.arrived.notify_all();
     }
 
     /// Whether the act asked under `ask` was told to have begun.
@@ -156,9 +164,14 @@ impl Kept {
         self.said.lock().ok()?.works.clone()
     }
 
-    /// The outcome of `ask`, kept already or coming before `until`; none by then.
+    /// The outcome of `ask`, kept already or coming before `until`; none by then, nor once a light for a
+    /// while shines: it was done as it was lit, and its outcome comes as it goes out.
     pub fn wait(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
-        self.wait_for(until, |said| said.of(ask).cloned())
+        self.wait_for(until, |said| {
+            let ended = said.of(ask).cloned();
+            (ended.is_some() || said.shines(ask)).then_some(ended)
+        })
+        .flatten()
     }
 
     /// What came of the work asked for as `ask` at `at_us`, once `pai-tasks` said so; none when it
@@ -174,11 +187,11 @@ impl Kept {
                             && work.untold == Some(TaskWork::NEVER_BEGAN))
                         .then(|| NOT_BEGUN.to_owned())
                     }),
-                    owed: work.untold.is_some(),
+                    owed: Some(work.untold.is_some()),
                 }));
             }
             // A retained "started" or "waiting" can predate the end.
-            if let Some(end) = said.of(ask) {
+            if let Some((end, task)) = said.ended(ask) {
                 let status = match end.outcome {
                     Went::Did => WorkStatus::Done,
                     Went::Cut => WorkStatus::Stopped,
@@ -187,7 +200,9 @@ impl Kept {
                     {
                         return Some(Began::AwaitingFailure);
                     }
-                    Went::Failed | Went::Dropped if work.is_some() => WorkStatus::Failed,
+                    Went::Failed | Went::Dropped if work.is_some() || task.is_some() => {
+                        WorkStatus::Failed
+                    }
                     Went::Failed | Went::Dropped => {
                         return Some(Began::Not(
                             end.why.clone().unwrap_or_else(|| "refused".to_owned()),
@@ -197,7 +212,7 @@ impl Kept {
                 return Some(Began::Reported(Report {
                     status,
                     why: None,
-                    owed: work.is_some() && status != WorkStatus::Stopped,
+                    owed: None,
                 }));
             }
             match work {
@@ -206,7 +221,7 @@ impl Kept {
                 }
                 Some(work) => Some(Began::Begun(work.on.clone())),
                 None => (said.works.as_ref().and_then(|report| report.since_us) > Some(at_us))
-                    .then_some(Began::Lost),
+                    .then_some(Began::MissingAfterRestart),
             }
         })
     }
@@ -228,16 +243,21 @@ impl Kept {
         until: Instant,
         bus: &Bus,
     ) -> Option<Began> {
-        let reply = self.began(ask, at_us, until).or_else(|| {
-            // A refusal before dispatch can have no task row. Its end was
-            // saved before publication, even when this listener missed it.
+        let reply = self.began(ask, at_us, until);
+        // A refusal may never have had a row. A restarted publisher's
+        // snapshot may also omit an end already saved on the bus.
+        let saved = || {
             let list = pai_ipc::act_ends::held(bus, "tasks").ok()??;
             let act = list.end_of(ask)?;
             act.check().ok()?;
             let end = act.end().filter(|end| end.who == pai_msgs::Actor::Tasks)?;
-            self.keep(end);
+            self.keep_for(end, act.task);
             self.began(ask, at_us, Instant::now())
-        })?;
+        };
+        let reply = match reply {
+            None | Some(Began::MissingAfterRestart) => saved().or(reply),
+            _ => reply,
+        }?;
         if !matches!(reply, Began::AwaitingFailure | Began::Not(_)) {
             return Some(reply);
         }
@@ -289,6 +309,7 @@ impl Kept {
         said.outcomes
             .iter()
             .rev()
+            .map(|(outcome, _)| outcome)
             .filter(|outcome| crate::repair::cut_by_the_person(outcome))
             .find_map(|outcome| {
                 outcome
@@ -310,7 +331,18 @@ impl Said {
     }
 
     fn of(&self, ask: &str) -> Option<&RobotOutcome> {
-        self.outcomes.iter().find(|outcome| outcome.ask == ask)
+        self.ended(ask).map(|(end, _)| end)
+    }
+
+    fn ended(&self, ask: &str) -> Option<&(RobotOutcome, Option<u64>)> {
+        self.outcomes.iter().find(|(outcome, _)| outcome.ask == ask)
+    }
+
+    /// Whether the ring shows the light asked under `ask` (`pai-light`, of one that ends by itself).
+    fn shines(&self, ask: &str) -> bool {
+        (self.goes.iter()).any(|act| {
+            act.id == ask && act.kind == ActSort::Light && act.status == ActStatus::Started
+        })
     }
 }
 
@@ -358,7 +390,7 @@ pub fn keep_from(subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result
             return;
         }
         match act.end() {
-            Some(end) => kept.keep(end),
+            Some(end) => kept.keep_for(end, act.task),
             None => kept.goes(act),
         }
     })
@@ -391,6 +423,14 @@ fn each<T: serde::de::DeserializeOwned>(
         .map(|_| ())
 }
 
+/// Volume has an optional measured difference (0.420). Keep uncertainty explicit
+/// in the talk's private answer so a successful write alone cannot finish the turn.
+pub(crate) const UNMEASURED: &str = "whether the volume changed is unknown";
+
+pub(crate) fn volume(what: &str) -> bool {
+    what == "set_setting.volume" || pai_msgs::Actor::VOLUME_CALLS.contains(&what)
+}
+
 /// What the model is told of an act its actor took (`taken`, `{ok: true, ...}`), once its outcome
 /// came or the wait ended: done only on `did`; not done, with the actor's reason or how it went,
 /// otherwise; and started, not done, while no outcome has come. One that waits for another ([`NOT_BEGUN`]) is
@@ -399,8 +439,34 @@ fn each<T: serde::de::DeserializeOwned>(
 /// What each thing was and is (contract 0.420) its actor says in its reply or on its end: from the end
 /// it goes beside the rest here, of one that failed too, as the list of what happened lately has it.
 pub fn told(
-    mut taken: Value,
+    taken: Value,
     outcome: Option<&RobotOutcome>,
+    begun: bool,
+    ahead: Option<String>,
+) -> Value {
+    let end = outcome.map(pai_msgs::HappenedAct::from);
+    tell(taken, end.as_ref(), begun, ahead)
+}
+
+/// What was known at the time and how the same ask ended. Leave replies
+/// already settled alone except for their public measurements.
+pub(crate) fn since(mut reply: Value, end: &pai_msgs::HappenedAct) -> Value {
+    if !matches!(reply["state"].as_str(), Some("started" | NOT_BEGUN)) && reply["ok"] != "maybe" {
+        measurements(&mut reply, &end.changes);
+        return reply;
+    }
+    reply["earlier_state"] = reply["state"].as_str().unwrap_or("unknown").into();
+    reply["ok"] = true.into();
+    if let Some(fields) = reply.as_object_mut() {
+        fields.remove("why");
+    }
+    tell(reply, Some(end), true, None)
+}
+
+/// The actor's end means the same thing before and after the spoken answer.
+fn tell(
+    mut taken: Value,
+    outcome: Option<&pai_msgs::HappenedAct>,
     begun: bool,
     ahead: Option<String>,
 ) -> Value {
@@ -420,8 +486,10 @@ pub fn told(
         Some(outcome) if outcome.outcome == Went::Did => {
             taken["state"] = "done".into();
             // Told where it isn't what "done" says by itself ([`crate::acts::changed`]).
-            if let Some(effect) = outcome.effect.filter(|effect| *effect != Effect::Changed) {
-                taken["effect"] = serde_json::json!(effect);
+            match outcome.effect {
+                None if volume(&outcome.what) => taken["effect"] = UNMEASURED.into(),
+                Some(Effect::Changed) | None => {}
+                Some(effect) => taken["effect"] = serde_json::json!(effect),
             }
         }
         Some(outcome) => {
@@ -442,16 +510,46 @@ pub fn told(
         taken["undone"] = serde_json::json!(outcome.undone);
     }
     let replied = [&taken, &taken["result"]].map(Change::of_reply);
-    if let Some(outcome) = outcome
-        && replied.iter().all(Vec::is_empty)
+    // The act can have taken effect and still be lost on restart. Even if the
+    // lamp spoke as it asked, that part of the answer is still owed.
+    if taken["next"].is_null()
+        && (taken["result"]["until_restart"] == true
+            || replied.iter().flatten().any(|one| one.kept == Some(false))
+            || outcome.is_some_and(|end| end.changes.iter().any(|one| one.kept == Some(false))))
     {
-        match outcome.changes.as_slice() {
-            [] => {}
-            [one] => one.beside(&mut taken),
-            more => taken["changes"] = serde_json::json!(more),
+        taken["next"] = "The unsaved changes are in effect now but won't survive a restart.".into();
+    }
+    if let Some(end) = outcome {
+        measurements(&mut taken, &end.changes);
+        // Completion and change are different facts. An actor can tell us
+        // the effect in its reply when the end has only the measurements.
+        if end.outcome == Went::Did {
+            let effect = end
+                .effect
+                .or_else(|| Effect::of_reply(&taken))
+                .or_else(|| Effect::of_reply(&taken["result"]));
+            if let Some(effect @ (Effect::Already | Effect::Nothing)) = effect {
+                taken["effect"] = serde_json::json!(effect);
+                taken["changed"] = false.into();
+            }
         }
     }
     taken
+}
+
+/// The public measurements on an act's end, once, where the reply didn't give them.
+pub(crate) fn measurements(taken: &mut Value, changes: &[Change]) {
+    if changes.is_empty()
+        || [&*taken, &taken["result"]]
+            .into_iter()
+            .any(|v| !Change::of_reply(v).is_empty())
+    {
+        return;
+    }
+    match changes {
+        [one] => one.beside(taken),
+        more => taken["changes"] = serde_json::json!(more),
+    }
 }
 
 /// What the model is told of an act that is done as it is taken, a setting or a timer, when neither its beginning nor
@@ -499,7 +597,7 @@ mod tests {
             let report = Report {
                 status,
                 why: why.map(str::to_owned),
-                owed: true,
+                owed: Some(true),
             };
             assert_eq!(began(), Some(Began::Reported(report)));
         }
@@ -514,7 +612,7 @@ mod tests {
             Some(Began::Reported(Report {
                 status: WorkStatus::Failed,
                 why: None,
-                owed: true,
+                owed: None,
             }))
         );
     }
@@ -600,6 +698,144 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_late_end_replaces_uncertainty_and_a_wait_without_losing_the_effect() {
+        let mut end = outcome("a", Went::Did, None);
+        end.effect = Some(Effect::Already);
+        let end = pai_msgs::HappenedAct::from(&end);
+        for (reply, earlier) in [
+            (not_known(json!({"ok":true})), "unknown"),
+            (
+                json!({"ok":true,"state":NOT_BEGUN,"waits_for":"a turn"}),
+                NOT_BEGUN,
+            ),
+        ] {
+            let refreshed = since(reply, &end);
+            assert_eq!(
+                refreshed,
+                json!({"ok":true,"state":"done","earlier_state":earlier,
+                "effect":"already","changed":false})
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_final_work_report_says_if_the_person_is_owed_an_answer() {
+        for (went, status) in [
+            (Went::Did, WorkStatus::Done),
+            (Went::Failed, WorkStatus::Failed),
+            (Went::Cut, WorkStatus::Stopped),
+        ] {
+            for prior in [false, true] {
+                for owed in [false, true] {
+                    let kept = Kept::default();
+                    let list = |state, untold: Option<u64>| {
+                        let report: TasksProgress = serde_json::from_value(json!({
+                            "store_id":"a".repeat(32), "tasks":[{"id":3, "ask":"ask-7",
+                            "line_us":2,"status":state,"untold":untold}]
+                        }))
+                        .unwrap();
+                        report.check().unwrap();
+                        kept.works(report);
+                    };
+                    if prior {
+                        list(WorkStatus::Started, None);
+                    }
+                    let end = RobotOutcome {
+                        who: Actor::Tasks,
+                        what: "run".into(),
+                        ..outcome("ask-7", went, (went == Went::Failed).then_some("failed"))
+                    };
+                    kept.keep_for(end, Some(3));
+                    let read = || kept.began("ask-7", 2, Instant::now());
+                    let expected = |owed| {
+                        Some(Began::Reported(Report {
+                            status,
+                            why: None,
+                            owed,
+                        }))
+                    };
+                    assert_eq!(read(), expected(None));
+                    list(status, owed.then_some(1));
+                    assert_eq!(read(), expected(Some(owed)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_job_is_distinct_from_a_refusal_even_before_the_first_work_report() {
+        let root = tempfile::Builder::new()
+            .prefix("mt")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let live = Arc::new(Kept::default());
+        let sub = bus
+            .subscribe_typed(ActProgress::TOPIC, SUBSCRIBER, ActProgress::TYPE)
+            .unwrap();
+        keep_from(sub, Arc::clone(&live)).unwrap();
+        let mut tasks = pai_ipc::act_ends::ActEnds::on(&bus, "tasks").unwrap();
+        for (ask, task, expected) in [
+            (
+                "job",
+                Some(7),
+                Began::Reported(Report {
+                    status: WorkStatus::Failed,
+                    why: None,
+                    owed: None,
+                }),
+            ),
+            ("refused", None, Began::Not("failed".into())),
+        ] {
+            let end = RobotOutcome {
+                who: Actor::Tasks,
+                what: "run".into(),
+                ..outcome(ask, Went::Failed, Some("failed"))
+            };
+            tasks.tell_for(1, &end, task).unwrap();
+            let until = Instant::now() + Duration::from_secs(2);
+            assert_eq!(live.began(ask, 1, until), Some(expected.clone()));
+            let late = Kept::default();
+            assert_eq!(
+                late.reply_to(ask, 1, Instant::now(), &bus),
+                Some(expected.clone())
+            );
+            // An empty report from a new publisher must not hide a saved end.
+            let restarted = Kept::default();
+            restarted.works(
+                serde_json::from_value(json!({
+                    "store_id":"a".repeat(32),"since_us":2,"tasks":[]
+                }))
+                .unwrap(),
+            );
+            assert_eq!(
+                restarted.reply_to(ask, 1, Instant::now(), &bus),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn an_unmeasured_volume_needs_an_answer_even_when_the_call_succeeded() {
+        for name in ["volume_to", "set_setting.volume"] {
+            let mut end = outcome("speaker", Went::Did, None);
+            end.who = Actor::Voice;
+            end.what = name.into();
+            let reply = |end: &RobotOutcome| told(json!({"ok":true}), Some(end), true, None);
+            let unknown = reply(&end);
+            assert_eq!(unknown["state"], "done");
+            assert_eq!(unknown["effect"], UNMEASURED);
+            assert!(!crate::acts::all_did(&[unknown]));
+            end.effect = Some(Effect::Already);
+            assert_eq!(reply(&end)["effect"], "already");
+            end.effect = Some(Effect::Changed);
+            assert!(crate::acts::all_did(&[reply(&end)]));
+            end.outcome = Went::Failed;
+            assert!(reply(&end)["effect"].is_null());
+        }
+    }
+
     /// The last progress report and the end of the run travel on different topics.
     #[test]
     fn a_task_waiting_its_turn_cannot_hide_the_end_of_its_ask() {
@@ -619,7 +855,7 @@ mod tests {
                     Began::Reported(Report {
                         status: WorkStatus::Done,
                         why: None,
-                        owed: true,
+                        owed: None,
                     }),
                 ),
                 (
@@ -628,7 +864,7 @@ mod tests {
                     Began::Reported(Report {
                         status: WorkStatus::Stopped,
                         why: None,
-                        owed: false,
+                        owed: None,
                     }),
                 ),
             ] {
@@ -714,7 +950,7 @@ mod tests {
                 true,
                 None
             ),
-            json!({"ok": true, "state": "done", "effect": "already",
+            json!({"ok": true, "state": "done", "effect": "already", "changed":false,
                 "thing": "your light", "was": same, "now": same})
         );
         let volume = Change::of("volume", "50", "60");
@@ -797,6 +1033,35 @@ mod tests {
                 .is_none()
         );
         assert!(none.elapsed() >= Duration::from_millis(40));
+    }
+
+    /// "Light it up for a second and read it to me": the wait ends as the light shines, not as it goes out. A
+    /// move's is its end.
+    #[test]
+    fn a_wait_for_a_light_ends_as_it_shines() {
+        let kept = Arc::new(Kept::default());
+        let act = |id: &str, kind| ActProgress::started((id, None), kind, "on".to_owned(), 5, 0);
+        let (later, lit) = (Arc::clone(&kept), act("lit", ActSort::Light));
+        let teller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            later.goes(lit);
+        });
+        let began = Instant::now();
+        assert!(kept.wait("lit", began + Duration::from_secs(5)).is_none());
+        teller.join().unwrap();
+        assert!(
+            began.elapsed() < Duration::from_secs(2),
+            "woken, not timed out"
+        );
+        kept.goes(act("nod", ActSort::Move));
+        let began = Instant::now();
+        assert!(
+            kept.wait("nod", began + Duration::from_millis(40))
+                .is_none()
+        );
+        assert!(began.elapsed() >= Duration::from_millis(40));
+        kept.keep(outcome("lit", Went::Cut, None));
+        assert_eq!(kept.wait("lit", Instant::now()).unwrap().outcome, Went::Cut);
     }
 
     /// An outcome said on the bus is kept by its ask; one the contract's check refuses is not.

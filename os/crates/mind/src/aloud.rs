@@ -12,8 +12,8 @@ use crate::{
 use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
-    AnswerEnd, AnswerOver, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine,
-    MindHearRequest, OwnLine, ReadAgain, TalkPiece, Went, trouble,
+    AnswerEnd, AnswerOver, CallKind, CallVerdict, CalledWhy, HeardBy, HearingLine, MindHearRequest,
+    OwnLine, ReadAgain, TalkPiece, Went, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -618,6 +618,7 @@ impl Mind {
             return None;
         }
         let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
+        let takes_back = crate::repair::takes_back(&line.words);
         if line.care {
             self.care_turn(&line);
         }
@@ -629,8 +630,7 @@ impl Mind {
         }]);
         // A program's note is nobody's word: it waits for the end of what is being said.
         if !note && start_us > self.newest_start_us() {
-            self.newest.fetch_add(1, Ordering::SeqCst);
-            self.turned.notify_waiters();
+            self.supersede(takes_back);
         }
         loop {
             let turn = self.aloud_turn.lock().await;
@@ -985,7 +985,8 @@ impl Mind {
             id: &id,
             answers: &answers,
             called,
-            asked: called && !line.is_note(),
+            // A scheduled job runs as a line too, but nobody just asked it.
+            asked: called && !line.is_note() && !self.at_its_time(&answers),
             care: line.care,
             to_them: care,
             lines,
@@ -1365,9 +1366,9 @@ impl Mind {
                 ended: last.then_some(ended),
                 why: limit.map(|_| TalkPiece::USAGE_LIMIT.to_owned()),
                 back_at: limit.flatten(),
-                // Known before any of those words are written ([`Self::may_say_a_sign_in`]).
+                // Known before any of those words are written ([`Self::private_answer`]).
                 withheld: (self.untold([&talk.answers.to_owned()]))
-                    .map(|_| pai_msgs::memory_record::Withheld::SignIn),
+                    .map(crate::sign_in::Secret::withheld),
                 // Said in place of an answer that never began.
                 own: instead.map(own_line),
             };
@@ -1902,25 +1903,8 @@ fn together(lines: &[Line]) -> Option<Line> {
     let (newest, older) = lines.split_last()?;
     let mut line = newest.clone();
     line.care |= older.iter().any(|one| one.care);
-    line.earlier = older.iter().map(earlier).collect();
+    line.earlier = older.iter().map(EarlierLine::of).collect();
     Some(line)
-}
-
-/// `line` as one that goes beside a newer.
-fn earlier(line: &Line) -> EarlierLine {
-    EarlierLine {
-        line: line.line.clone(),
-        words: line.words.clone(),
-        who: line.who,
-        called: Called {
-            open: true,
-            why: line.why,
-        },
-        start_us: line.start_us,
-        early: line.early,
-        voice: line.voice,
-        face: line.face.clone(),
-    }
 }
 
 #[cfg(test)]

@@ -97,6 +97,19 @@ pub trait Semantic: Send {
             .map(|scope| self.find(db, scope, query, k, true))
             .collect()
     }
+    /// The question already begun. A backend without a nonblocking
+    /// read has nothing ready. Never start a second embedding here.
+    fn ready_in(
+        &mut self,
+        _db: &Connection,
+        scopes: &[&Person],
+        _query: &str,
+        _days: Option<(&str, &str)>,
+        _k: usize,
+        _vector_wait: &mut Option<std::time::Duration>,
+    ) -> Result<Vec<Vec<(u64, f32)>>> {
+        Ok(vec![Vec::new(); scopes.len()])
+    }
     /// The question's vector is begun beside whatever else is asked, for the
     /// find of the same question that comes next.
     fn begin(&mut self, _query: &str) {}
@@ -271,14 +284,18 @@ impl Days {
         query: &str,
         days: Option<(&str, &str)>,
         limit: usize,
+        ready_only: bool,
         vector_wait: &mut Option<std::time::Duration>,
     ) -> Vec<Vec<u64>> {
         let found = (self.semantic.as_mut())
             .filter(|_| scopes.iter().all(|scope| findable(scope)))
             .and_then(|backend| {
-                backend
-                    .find_in(&self.db, scopes, query, days, limit, vector_wait)
-                    .ok()
+                if ready_only {
+                    backend.ready_in(&self.db, scopes, query, days, limit, vector_wait)
+                } else {
+                    backend.find_in(&self.db, scopes, query, days, limit, vector_wait)
+                }
+                .ok()
             });
         found.map_or_else(
             || vec![Vec::new(); scopes.len()],
@@ -1974,6 +1991,50 @@ mod tests {
             .unwrap();
         assert!(u128::from(wait.as_u64().unwrap()) >= delay.as_micros());
         assert_eq!(timed, plain);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A stalled vector cannot delay an automatic read, take away the
+    /// words, cause a second embed, or make the next question wait.
+    #[test]
+    fn a_ready_only_search_returns_words_while_the_model_is_still_working() {
+        use std::sync::mpsc;
+        let (mut store, dir) = open("one-recall");
+        let (go, gate) = mpsc::channel();
+        let (seen, calls) = mpsc::channel();
+        let model = Local::new(
+            "held",
+            Box::new(move |text| {
+                if text == "dish and car" {
+                    seen.send(()).unwrap();
+                    gate.recv_timeout(std::time::Duration::from_secs(10))
+                        .unwrap();
+                }
+                fake(text)
+            }),
+        )
+        .with_exchanges(true);
+        store.enable_semantic(Box::new(model)).unwrap();
+        let line = json!({"op":"append","heard":"which car is it","said":"blue","at_unix_ms":NOW});
+        assert_eq!(op(&mut store, line)["ok"], true);
+        caught_up(&mut store);
+        let mut ask = json!({"op":"recall","with_room":true,"fused":true,"ready_only":true,"query":"dish and car"});
+        let first = op(&mut store, ask.clone());
+        calls
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        let second = op(&mut store, ask.clone());
+        go.send(()).unwrap();
+        assert_eq!(first["entries"][0]["heard"], "which car is it");
+        assert_eq!(first, second);
+        assert!(first.get("vector_wait_us").is_none());
+        assert!(calls.try_recv().is_err());
+        ask["words_first"] = json!(true);
+        assert_eq!(op(&mut store, ask.clone())["error"], "bad_request");
+        ask["words_first"] = json!(false);
+        ask["fused"] = json!(false);
+        assert_eq!(op(&mut store, ask)["error"], "bad_request");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

@@ -419,7 +419,8 @@ impl Mind {
             crate::ago(since.chosen),
             thought.replace('"', "'")
         );
-        let ask = crate::model::Ask::line(DID_IT, &asked, Vec::new());
+        let ask = crate::model::Ask::line(DID_IT, &asked, Vec::new())
+            .of("whether it did it", crate::model::A_WORD);
         let word = crate::for_me::one_word(&*self.model, ask);
         let why = match tokio::time::timeout_at(until.into(), word).await {
             Ok(Ok(word)) => return word.eq_ignore_ascii_case("yes"),
@@ -1421,7 +1422,9 @@ impl Mind {
                     None => Vec::new(),
                 };
                 directions.offered(&tools);
-                telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
+                let ask =
+                    Ask::line(&system, &ask, tools).of("a moment's words", crate::model::A_TALK);
+                telling.ask(self.model.as_ref(), ask)
             }
         };
         let mut clauses = Clauses::default();
@@ -1534,7 +1537,9 @@ impl Mind {
         let left_open = async {
             let Some(open) = left_open else { return false };
             match open.await {
-                Ok(Some(open)) => self.nothing_new(&open, &own_words, until).await,
+                // Give the check the whole ask, independent of the earlier wording cutoff.
+                // The voice still accepts nothing past the caller's deadline.
+                Ok(Some(open)) => self.nothing_new(&open, &own_words, by).await,
                 _ => false,
             }
         };

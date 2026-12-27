@@ -429,6 +429,8 @@ impl Asks {
         self.requests.ends(now_us, |end| {
             *unsaid += u64::from(!tell(outcomes, end, now_us))
         });
+        self.requests
+            .answer_over(now_us, self.person.as_ref().map(|(light, _)| light));
         let outranked = &mut self.outranked;
         self.requests.outranked(now_us, |source, by| {
             let told = LightOutranked {
@@ -1019,6 +1021,25 @@ mod tests {
         });
         let (last, ends) = a_while("alone", Some(100), 2, alone);
         assert_eq!((last, ends.len(), ends[0].outcome), (0, 1, Went::Dropped));
+    }
+
+    /// Without a time limit, silence and a stop still leave the evening light alone.
+    #[test]
+    fn the_evening_light_without_seconds_waits_for_an_empty_place() {
+        let back = Then::Until(Until::Nobody, |at| match at {
+            0..=9 => Some(IN_VIEW),
+            10..=69 => None,
+            _ => Some(unseen(false, true)),
+        });
+        let (last, ends) = a_while("seeagain", None, 2, back);
+        let [end] = &ends[..] else { panic!("{ends:?}") };
+        assert_eq!((last, end.outcome), (69, Went::Did));
+
+        for (name, by) in [("saidstop", StopBy::Said), ("pressedstop", StopBy::Touch)] {
+            let (last, ends) = a_while(name, None, 2, Then::StopWhileThere(by, 10));
+            assert_eq!(last, 120, "{name}");
+            assert!(ends.is_empty(), "{name}: {ends:?}");
+        }
     }
 
     /// The person's own light ends it, and it doesn't come back.

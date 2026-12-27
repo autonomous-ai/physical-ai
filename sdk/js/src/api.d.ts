@@ -15,7 +15,7 @@ export declare const topics: {
   readonly act_now: Topic<"act/now", ActNow>;
   /** How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`… */
   readonly act_progress: Topic<"act/progress", ActProgress>;
-  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
+  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (… */
   readonly act_turns: Topic<"act/turns", ActTurn>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
@@ -520,7 +520,7 @@ export type ActSort = "speech" | "move" | "light" | "timer" | "setting" | "skill
 export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";
 
 /** What became of one asked act (`act/turns`), for the Stream screen and the live watch: ids and codes, never words. */
-export type ActTurn = { id: string; cause?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
+export type ActTurn = { id: string; cause?: string | null; asked_by?: string | null; of?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
 
 /** A known part or authenticated caller class. */
 export type ActionCaller = "voice" | "skills" | "control" | "tasks" | "expression" | "eyes" | "cloud" | "actions" | "addons" | "policy" | "setup" | "body" | "root_helper" | "skill" | "computer" | "unknown";
@@ -1245,7 +1245,7 @@ export type SetupLanguage = { language?: string | null };
 export type SetupMeeting = { began_ms?: number | null; ended_ms?: number | null; seen_ms?: number | null; face_ms?: number | null; petted_ms?: number | null; called_ms?: number | null; updating?: boolean };
 
 /** The voice the lamp speaks in. */
-export type SetupVoice = { voice?: string | null; own?: string | null };
+export type SetupVoice = { speed?: string | null; voice?: string | null; own?: string | null };
 
 /** The time zone a person gave the lamp. */
 export type SetupZone = { zone?: string | null };
@@ -1329,7 +1329,7 @@ export type SpeakerPlayed = { of?: string | null; from: number; to: number; star
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
 
 /** The speaker's volume as the person and every caller see it (`speaker/volume`): `volume` is 0 to 100 of what the lamp allows (its ceiling), as the app's slider and pai-control's `volume` op set it,… */
-export type SpeakerVolume = { volume: number; muted: boolean };
+export type SpeakerVolume = { at_floor?: boolean; volume: number; muted: boolean };
 
 /** A face's mouth, judged from its landmarks over the last second or so. */
 export type Speaking = { state: SpeakingState; score: number; from?: SpeakingFrom | null; lips?: LipsRead | null };

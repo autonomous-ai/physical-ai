@@ -2074,7 +2074,12 @@ mod tests {
             let doors = Doors::for_a_test(&of, goals).unwrap();
             let mut serve = Serve::on(&of, doors, move || voices.clone()).unwrap();
             ready.send(()).unwrap();
-            while root.exists() && serve.step().is_ok() {}
+            while root.exists() {
+                if let Err(error) = serve.step() {
+                    eprintln!("pai-speak ended: {error}");
+                    return;
+                }
+            }
         });
         is_ready.recv().unwrap();
         let heard = Arc::new(Mutex::new((0.0, None)));
@@ -2209,7 +2214,9 @@ mod tests {
     }
 
     impl Lamp {
-        /// What the mind asks at the door, and it is given.
+        /// What the mind asks at the door, and it is taken: given, or it waits its turn. The voice says how an
+        /// answer ended before it says that it answers nobody, so what is asked between the two waits for the
+        /// next look at the bus.
         fn mind(&mut self, asked: Value) {
             let bus = Bus::new(self.root.join("bus")).unwrap();
             let asker = std::thread::spawn(move || {
@@ -2221,7 +2228,7 @@ mod tests {
             });
             self.until("the door's answer", |_| asker.is_finished());
             let reply = asker.join().unwrap();
-            assert_eq!(reply["turn"], "given", "{reply}");
+            assert_ne!(reply["turn"], "refused", "{reply}");
         }
 
         /// A piece of the talk `talk`, asked as `id`: an answer to `line`, or a remark.

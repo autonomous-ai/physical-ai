@@ -8,9 +8,10 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision,
-    Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn,
-    TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
+    MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter,
+    SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -260,12 +261,12 @@ impl Listed {
         };
         let (pages, lines): (Vec<_>, Vec<_>) = rows
             .iter()
-            .filter(|row| row["page"] == true && row["camera_waits"] != true)
-            .filter(|row| row["turned"].is_null() || row["turned"] == "on")
-            .filter_map(|row| {
-                let name = row["skill"].as_str()?;
-                let does = row["does"].as_str()?;
-                Some((name.to_owned(), format!("- {name}: {does}")))
+            .filter(|row| row["page"] == true)
+            .filter_map(|row| serde_json::from_value(row.clone()).ok())
+            .filter(pai_thought::fits::available)
+            .map(|row| {
+                let line = format!("- {}: {}", row.skill, row.does);
+                (row.skill, line)
             })
             .unzip();
         let told = if pages.is_empty() {
@@ -479,6 +480,14 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let of_its_voice = own && outcome.who == Actor::Voice && what == "talk";
     if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
         went = why.to_owned();
+    }
+    // What a skill keeps for them alone. Its code read as over and done: with them alone again, none of 24
+    // picked it once more, 10 of 16 told so, and none of 8 with the other one still there (Qwen, 27 Dec).
+    let for_them_alone = own
+        && (outcome.who, outcome.outcome) == (Actor::Skills, Went::Dropped)
+        && outcome.why.as_deref() == Some("not_alone");
+    if for_them_alone {
+        went = "not done: somebody else was with them. Nobody noticed anything of it, so it is still to come".to_owned();
     }
     fresh.did.push(stream::Did {
         at_us: now_us,
@@ -1197,13 +1206,16 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
             }
             for message in take(&mut went) {
-                if let Ok(act) = message.parse::<ActProgress>()
-                    && act.check().is_ok()
-                    && let Some(outcome) = act.end()
-                {
+                let Some(act) = (message.parse::<ActProgress>().ok()).filter(|a| a.check().is_ok())
+                else {
+                    continue;
+                };
+                if let Some(outcome) = act.end() {
                     let heard = outcome.heard_when_cut();
                     fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
                     outcome_told(&outcome, &run, now, &mut fresh);
+                } else if (act.status, act.kind) == (ActStatus::Started, ActSort::Speech) {
+                    fresh.began.push(act.id);
                 }
             }
             skill_ends.recover(&bus, &stream, &run, now, &mut fresh);
@@ -2201,6 +2213,22 @@ mod tests {
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
         }
+        // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
+        for (ask, how, why, told) in [
+            (
+                "run-5-4",
+                "dropped",
+                "not_alone",
+                "not done: somebody else was with them. Nobody noticed anything of it, so it is still to come",
+            ),
+            ("run-5-5", "cut", "not_alone", "cut, not_alone, your ask"),
+            ("run-5-6", "dropped", "busy", "dropped, busy, your ask"),
+            ("other-5", "dropped", "not_alone", "dropped, not_alone"),
+        ] {
+            let skill = ended(ask, "skills", "run.morning-agenda", how, Some(why));
+            outcome_told(&skill, "run", 9, &mut fresh);
+            assert_eq!(fresh.did.pop().unwrap().went, told);
+        }
         // None is among those that start a step.
         assert!(fresh.events.is_empty() && fresh.own.is_empty());
         // A skill's run says what of it wasn't done.
@@ -2309,6 +2337,35 @@ mod tests {
         );
     }
     #[test]
+    fn resting_skills_leave_both_choices_until_the_engine_lifts_the_pause() {
+        for reason in [
+            serde_json::json!("unnoticed"),
+            serde_json::json!("snoozed"),
+            serde_json::json!({"done": "just_drank"}),
+        ] {
+            let rest = serde_json::json!({"reason":reason,"until_us":100});
+            let mut reply = serde_json::json!({"skills":[
+                {"skill":"water","does":"Offer water.","turned":"on","when":"At the desk.","rest":rest},
+                {"skill":"poem","does":"Read a poem.","turned":"on","page":true,"when":"At night.","rest":rest},
+                {"skill":"notes","does":"Read notes.","turned":"on","page":true,"when":"At breakfast."}
+            ]});
+            let held = Listed::from_reply(&reply);
+            assert_eq!(
+                held.on.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+                ["notes"]
+            );
+            assert_eq!(held.pages.unwrap(), ["notes"]);
+            assert!(!held.told.unwrap().contains("poem"));
+            for row in reply["skills"].as_array_mut().unwrap() {
+                row.as_object_mut().unwrap().remove("rest");
+            }
+            let ready = Listed::from_reply(&reply);
+            assert_eq!(ready.on.len(), 3);
+            assert_eq!(ready.pages.unwrap(), ["poem", "notes"]);
+        }
+    }
+
+    #[test]
     fn the_step_can_start_only_the_pages_it_was_shown() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(dir.path()).unwrap();
@@ -2324,6 +2381,8 @@ mod tests {
             .unwrap();
         let listed = Listed::from_reply(&serde_json::json!({"skills":[
             {"skill":"find","does":"Find the notes.","page":true},
+            {"skill":"paused","does":"Read.","page":true,"turned":"on",
+             "rest":{"reason":"unnoticed","until_us":100}},
             {"skill":"off","does":"Off.","page":true,"turned":"off"},
             {"skill":"scan","does":"Scan.","page":true,"camera_waits":true},
             {"skill":"pose","does":"Move."}
@@ -2335,7 +2394,7 @@ mod tests {
             .unwrap();
             ask_start(&mut starts, 9, &start, list)
         };
-        for name in ["timer", "agent", "off", "scan", "pose"] {
+        for name in ["timer", "agent", "off", "scan", "pose", "paused"] {
             let end = send(name, &listed).unwrap();
             assert!(end.went.contains(&format!("no_skill: {name}")));
         }

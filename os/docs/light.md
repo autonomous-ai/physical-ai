@@ -39,7 +39,7 @@ What it draws (`crates/light/src/ring.rs`):
 |---|---|---|
 | rests, listens or thinks | its own light, as settled below | `light/show`, read by the loop |
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
-| speaks | the speaking face, as loud as its voice sounds | `voice/state`, `speaker/played` |
+| speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
@@ -94,8 +94,8 @@ was from the voice), with the SDK placed in it:
 
    **Who may ask here:** of the lamp's own services `pai-act`, which checks
    who asks it, and `pai-bridge`, for the programs of people and of installed
-   apps, until the bridge asks `pai-act` too; never as a paired computer
-   (`control:…`). The kernel names the sender (`requests::sent_by_its_own`).
+   apps, until the bridge asks `pai-act` too. The bridge cannot name a paired computer
+   (`control:…`) or the call sign (`expression-called`). The kernel names the sender (`requests::sent_by_its_own`).
    One from any other `pai-*` service is refused, `dropped`, why `refused`,
    and counted as `not_theirs` in pai-light's diagnostic. With no service
    named (a person's own shell, a Mac), or one that isn't the lamp's (a CI
@@ -105,9 +105,21 @@ was from the voice), with the SDK placed in it:
    already exited names none, and its request is taken. This narrows the gap
    and doesn't close it (a kernel-held pidfd would, `pai_bus::caller`).
 2. Among equals, the newest claim. A renewal keeps its claim's place.
-3. The person's own light once no request holds. It also ends every request
-   below `person` that began before it, for as long as its asker renews that
-   one without a gap.
+3. The person's own light once no request holds. It ends earlier requests below
+   `person` even when renewed without a gap. The sign of a call follows the
+   new setting for the remainder of its own claim.
+
+**When somebody calls**, `pai-light` first settles the colour as usual.
+The lift and the circling point (`expression-called`) use that colour.
+The colour keeps its owner, order and expiry. A mark in an answer can
+supply the colour only while it would itself be showing. A safety light,
+a paired computer and the app's preview still have the ring to themselves.
+
+The sign carries its own ID on `light/show`. The ring confirms the
+colour and level it drew on `light/reached`. Neither the sign nor the
+colour it uses is reported as `outranked` by the other. The sign never
+writes `light/command` or changes the stored setting. See
+[the call and its answer](alive.md) for levels and the return to off.
 
 Each asker has one request, its newest, for 30 s at most. At most 16 askers
 are kept. The whole rule, with why each part is so, is in
@@ -122,7 +134,7 @@ and each one holds 3 s:
 |---|---|
 | `person` | the person's own light. Absent while nobody has asked since the lamp started: the ring goes on with the one it kept |
 | `person_at_ms` | when they asked for it, on the wall clock. It always goes with `person` |
-| `request` | the request shown over it, as it was asked, while its `claim` holds |
+| `request` | the request shown over it while its `claim` holds. A call carries the colour and level to draw |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 
 ## How an ask ends

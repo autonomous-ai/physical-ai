@@ -28,7 +28,7 @@ use crate::poses::{Over, Poses};
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
     Drawn, DrawnLight, DrawnMove, GateHold, GateMaySay, Output, Priority, RobotOutcome, Stand,
-    TasksProgress, Went, WorkStatus, memory_note::Note, rank,
+    TasksProgress, Went, memory_note::Note, rank,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -881,10 +881,10 @@ impl Turns {
         };
         let works = said.tasks.into_iter().map(|work| Work {
             task: work.id,
+            goes: work.may_act(),
             asked_by: work.cause,
             asked_us: work.line_us,
             skill: work.skill.is_some(),
-            goes: work.status == WorkStatus::Started,
             over: over(work.id),
             moved: moved(work.id),
         });
@@ -3246,6 +3246,10 @@ mod tests {
         };
         let called = ActRequest::CALLED;
         assert_eq!(light("expression", called), Priority::Conversation);
+        assert_eq!(
+            light("expression", ActRequest::THINKS),
+            Priority::Conversation
+        );
         assert_eq!(light("expression", "notice"), Priority::Idle);
         assert_eq!(light("thought", called), Priority::Skill);
         assert_eq!(turns.held[&Device::Head].act.id, "s1-0");
@@ -3806,7 +3810,14 @@ mod tests {
             (moves(&mut turns, 7), moves(&mut turns, 8)),
             ("goes", "goes")
         );
-        assert_eq!(turns.works_are(works('a', said("done"))), [7]);
+        let mut pending = said("started");
+        pending[0]["stop_requested"] = true.into();
+        assert_eq!(turns.works_are(works('a', pending)), [7]);
+        assert_eq!(
+            (moves(&mut turns, 7), moves(&mut turns, 8)),
+            ("stopped", "goes")
+        );
+        assert!(turns.works_are(works('a', said("done"))).is_empty());
         assert!(turns.works_are(works('a', said("done"))).is_empty());
         assert_eq!(
             (moves(&mut turns, 7), moves(&mut turns, 8)),

@@ -296,7 +296,37 @@ impl LightPattern {
     }
 }
 
+impl Light {
+    /// Answer in the colour that stands. At the ceiling it dips instead
+    /// of lifting. On an unlit lamp the sign alone comes on in amber.
+    pub fn answering_call(&self, thinking: bool) -> Self {
+        let mut sign = if self.on {
+            self.clone()
+        } else {
+            Self {
+                on: true,
+                colour: "warm".into(),
+                level: 1,
+            }
+        };
+        if thinking {
+            // At ceiling 24 the moving point at level 1 rounds to the
+            // same single step as the tail. Only the point needs level 2.
+            sign.level = sign.level.max(2);
+        } else if self.on {
+            sign.level = if self.level == Self::BRIGHTEST {
+                Self::BRIGHTEST - 2
+            } else {
+                self.level + 1
+            };
+        }
+        sign
+    }
+}
+
 impl LightRequest {
+    /// The lift and the travelling point passed on by pai-act for a call.
+    pub const CALLED: &str = "expression-called";
     /// The source of the light that shows what the lamp feels, as `pai-act` passes it on. It says that it is one, and
     /// never which.
     pub const FEELING: &str = "expression-feeling";
@@ -382,8 +412,8 @@ pub struct LightShow {
     /// `person`, never without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_at_ms: Option<u64>,
-    /// The request shown over the person's light, as it was asked: it is
-    /// shown while its `claim` holds.
+    /// The request shown over the person's light while its `claim` holds.
+    /// For a call it carries the sign in the colour that stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<LightRequest>,
     /// When `request` was last taken, on its claim's clock: another time is

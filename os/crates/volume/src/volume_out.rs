@@ -25,6 +25,7 @@ impl Said {
         let level = heard?;
         let volume = level.volume.min(100);
         let now = SpeakerVolume {
+            at_floor: level.raw > 0 && level.raw <= crate::sound::FLOOR,
             volume,
             muted: volume == 0,
         };
@@ -77,12 +78,26 @@ mod tests {
     }
 
     #[test]
+    fn a_step_stops_at_the_mixer_floor_even_under_a_cap() {
+        let mut said = Said::default();
+        assert!(!said.news(level(20, 20)).unwrap().at_floor);
+        let capped = Level {
+            volume: 20,
+            raw: 10,
+            max_volume: 50,
+        };
+        assert!(said.news(Some(capped)).unwrap().at_floor);
+        assert!(!said.news(level(0, 0)).unwrap().at_floor);
+    }
+
+    #[test]
     fn the_volume_is_said_once_read_and_again_only_when_it_changes() {
         let mut said = Said::default();
         assert_eq!(said.news(None), None);
         assert_eq!(
             said.news(level(40, 40)),
             Some(SpeakerVolume {
+                at_floor: false,
                 volume: 40,
                 muted: false
             })
@@ -91,6 +106,7 @@ mod tests {
         assert_eq!(
             said.news(level(50, 50)),
             Some(SpeakerVolume {
+                at_floor: false,
                 volume: 50,
                 muted: false
             })
@@ -98,6 +114,7 @@ mod tests {
         assert_eq!(
             said.news(level(0, 0)),
             Some(SpeakerVolume {
+                at_floor: false,
                 volume: 0,
                 muted: true
             })

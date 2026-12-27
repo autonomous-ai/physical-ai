@@ -39,7 +39,7 @@
 //!   internet is back, knowing what they heard.
 use crate::acts::{Actors, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
 use crate::held::{SaidTo, split};
-use crate::model::Ask;
+use crate::model::{A_WORD, Ask};
 use crate::skill_yes;
 use crate::timers::To;
 use crate::work::GOES_ON;
@@ -362,6 +362,17 @@ fn begins(due: &ScheduleDue) -> Option<String> {
     Some(format!("due-{store}-{}-{}-", notice.id, notice.delivery))
 }
 
+/// A restart finds the same question by its prefix. The name alone can fill
+/// an entire id. Keep 128 bits of the name and file digest together, leaving
+/// room for both the time and the acknowledgement. Consent uses the full pair.
+fn skill_begins(waits: &pai_msgs::SkillWaits) -> String {
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    use sha2::{Digest, Sha256};
+
+    let digest = Sha256::digest(format!("{}\0{}", waits.skill, waits.sha256));
+    format!("skill-{}-", URL_SAFE_NO_PAD.encode(&digest[..16]))
+}
+
 /// The ask for a turn to say what a person asked for: `what`, and never the words. Its id begins
 /// with `begins`.
 pub(crate) fn request_for(begins: &str, what: &str) -> ActRequest {
@@ -467,6 +478,7 @@ fn by(skill: bool) -> &'static str {
 fn work_item(work: &TaskWork, theirs: bool) -> Value {
     let stands = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => crate::work::NOT_STOPPED,
+        _ if work.stop_requested => crate::work::STOP_REQUESTED,
         (_, Some(WaitsFor::Person)) => WAITS,
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,
@@ -474,7 +486,10 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         _ => "is done",
     };
     let words = |words: &Option<String>| words.clone().filter(|_| theirs);
-    let by = by(work.skill.is_some());
+    let mut by = by(work.skill.is_some()).to_owned();
+    if theirs {
+        by.push_str(&crate::work::where_done(work));
+    }
     let mut item = json!({"kind": WORK, "stands": stands, "by": by, "asked": words(&work.goal),
         "text": words(&work.note)});
     if work.skill.is_some() && work.cause.is_none() {
@@ -1438,7 +1453,7 @@ impl Mind {
         let Some((asked, of)) = asked.filter(|_| !self.senses.voice_away()) else {
             return false;
         };
-        let ask = Ask::line(HAD, &asked, Vec::new());
+        let ask = Ask::line(HAD, &asked, Vec::new()).of("whether they have had it", A_WORD);
         let had = match crate::for_me::one_word(&*self.model, ask).await {
             Ok(word) => word.eq_ignore_ascii_case("yes"),
             Err(why) => {
@@ -1975,7 +1990,8 @@ impl Mind {
     pub(crate) fn refused_since(&self) {
         let Some(tasks) = &self.tasks else { return };
         let forgot_us = self.senses.forgot_us();
-        let refused = tasks.refused_since(forgot_us);
+        let mut refused = tasks.refused_since(forgot_us);
+        refused.extend(self.early_refusals(forgot_us));
         let private = self.senses.private_room();
         self.owe(
             |of| matches!(of, Of::Refused { at_us, .. } if *at_us <= forgot_us),
@@ -2046,11 +2062,7 @@ impl Mind {
             None,
         );
         let Some((waits, who)) = next else { return };
-        let begins = format!(
-            "skill-{}-{}-",
-            waits.skill,
-            waits.sha256.get(..8).unwrap_or("")
-        );
+        let begins = skill_begins(waits);
         let another = |open: &crate::asked_first::Asked| !matches!(open.call(), Some(call) if call.name == skill_yes::LET_SKILL);
         let not_now = (self.asked_first.lock()).is_ok_and(|open| open.iter().any(another))
             || crate::moment::on_a_call(&*self.senses)
@@ -3333,11 +3345,7 @@ mod tests {
         assert!(newest().is_none(), "nothing waits");
         mind.skill_waits(&waiting);
         let first = newest().unwrap();
-        assert!(
-            first.id.starts_with("skill-photo-booth-abababab-"),
-            "{}",
-            first.id
-        );
+        assert!(first.id.starts_with(&skill_begins(&waiting.skills[0])));
         assert!(!first.action.what.contains("photo"));
         assert!(worded(&mind, &first).await.said);
         let asked = model.asked()[0].words.clone();
@@ -3360,6 +3368,61 @@ mod tests {
         assert_eq!((told("heard"), newest().unwrap().id), (1, first.id));
         assert!(mind.owed.lock().unwrap().is_empty());
         assert_eq!(told("needs"), 1, "asked for once");
+    }
+
+    #[test]
+    fn skill_questions_fit_and_distinguish_the_full_name_and_files() {
+        let mut waits = pai_msgs::SkillWaits {
+            skill: "a".repeat(64),
+            sha256: "b".repeat(64),
+        };
+        let prefix = skill_begins(&waits);
+        let request = asked(&prefix, SKILL_WHAT, u64::MAX);
+        request.check().unwrap();
+        assert!(pai_msgs::is_id(&format!("{prefix}heard-{}", u64::MAX)));
+        waits.skill.replace_range(63.., "c");
+        assert_ne!(skill_begins(&waits), prefix);
+        waits.skill.replace_range(63.., "a");
+        waits.sha256.replace_range(63.., "c");
+        assert_ne!(skill_begins(&waits), prefix);
+    }
+
+    #[tokio::test]
+    async fn a_long_skill_name_reaches_the_owner_and_control_whole() {
+        for size in [64, 33, 32] {
+            let skill = "a".repeat(size);
+            let files = "ab".repeat(32);
+            let waiting = pai_msgs::SkillsWaiting {
+                skills: vec![pai_msgs::SkillWaits {
+                    skill: skill.clone(),
+                    sha256: files.clone(),
+                }],
+            };
+            let (room, mind, model) = lamp(vec![Turn::says(&["May this skill use the camera?"])]);
+            room.no_call.store(true, Ordering::SeqCst);
+            *room.world.lock().unwrap() = json!({"people":[{"track":"f4","person":ANA}]});
+            mind.skill_waits(&waiting);
+            let first = room.asked.lock().unwrap().last().cloned().unwrap();
+            // After a restart the same question is still in flight. Wait for it.
+            let (other, restarted, _) = lamp(vec![]);
+            other.no_call.store(true, Ordering::SeqCst);
+            *other.world.lock().unwrap() = room.world.lock().unwrap().clone();
+            *other.voice_asks.lock().unwrap() = vec![first.id.clone()];
+            restarted.skill_waits(&waiting);
+            assert!(other.asked.lock().unwrap().is_empty());
+            assert!(worded(&mind, &first).await.said);
+            assert!(model.asked()[0].words.contains(&skill));
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.skill_waits(&waiting);
+            assert_eq!(
+                *room.skills.lock().unwrap(),
+                vec![
+                    json!({"op":"needs","skill":skill}),
+                    json!({"op":"heard","skill":skill,"sha256":files}),
+                ]
+            );
+            assert_eq!(mind.skill_files(&skill, None), Some(files));
+        }
     }
 
     /// Answered over, the model is told it was begun and cut: quiet then means they have had it,
@@ -4012,22 +4075,67 @@ mod tests {
         );
     }
 
-    /// Ended work is owed as a reminder is: asked for with none of its words, worded by the model,
-    /// and `pai-tasks` is told once they heard it, not before.
+    struct CallReturns(Arc<Room>, Arc<Scripted>);
+    impl crate::model::Model for CallReturns {
+        fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+            if self.1.asked().is_empty() {
+                self.0.no_call.store(false, Ordering::SeqCst);
+            }
+            self.1.ask(ask)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reminder_combined_with_a_job_goes_alone_when_the_call_returns() {
+        let room = Arc::new(Room::default());
+        let model = Scripted::new(vec![
+            Turn::says(&["The night train is cheapest and it's time to call Ana."]),
+            Turn::says(&["Time to call Ana."]),
+        ]);
+        let mind = Mind::new(
+            Arc::new(CallReturns(room.clone(), model.clone())),
+            Arc::new(Eyes(room.clone())),
+            Arc::new(Nowhere),
+            Arc::new(Hands(room.clone())),
+        );
+        ana_there(&room);
+        let news = works(Some(3));
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        *room.voice_asks.lock().unwrap() = vec![first.id.clone()];
+        mind.work(&news);
+        assert!(!worded(&mind, &first).await.said);
+        let combined = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            combined.contains("cheapest") && combined.contains("call Ana"),
+            "{combined}"
+        );
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::ON_A_CALL)));
+        mind.due(&one(1));
+        let later = room.asked.lock().unwrap().last().unwrap().clone();
+        assert_ne!(later.id, first.id);
+        assert!(worded(&mind, &later).await.said);
+        let alone = model.asked()[1].messages.last().unwrap().to_string();
+        assert!(
+            alone.contains("call Ana") && !alone.contains("cheapest"),
+            "{alone}"
+        );
+        assert_eq!(*room.said.lock().unwrap(), ["Time to call Ana."]);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        mind.work(&news);
+        assert_eq!(acks(&room), 1);
+        assert!(
+            room.told
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|v| v.get("word").is_none())
+        );
+    }
+
     #[tokio::test]
     async fn a_call_seen_again_at_grant_or_during_wording_keeps_the_result_for_later() {
-        struct Back(Arc<Room>, Arc<Scripted>);
-        impl crate::model::Model for Back {
-            fn ask(
-                &self,
-                ask: crate::model::Ask,
-            ) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-                if self.1.asked().is_empty() {
-                    self.0.no_call.store(false, Ordering::SeqCst);
-                }
-                self.1.ask(ask)
-            }
-        }
         for before_grant in [true, false] {
             let room = Arc::new(Room::default());
             let words = "The night train is the cheapest.";
@@ -4035,7 +4143,7 @@ mod tests {
             let speaker: Arc<dyn crate::model::Model> = if before_grant {
                 model.clone()
             } else {
-                Arc::new(Back(room.clone(), model.clone()))
+                Arc::new(CallReturns(room.clone(), model.clone()))
             };
             let mind = Mind::new(
                 speaker,
@@ -4148,6 +4256,8 @@ mod tests {
         assert_eq!(room.told.lock().unwrap().len(), 1);
     }
 
+    /// Ended work is owed as a reminder is: asked for with none of its words, worded by the model,
+    /// and `pai-tasks` is told once they heard it, not before.
     #[tokio::test]
     async fn what_came_of_their_work_is_told_once_heard() {
         let (room, mind, model) = lamp(vec![
@@ -4860,6 +4970,15 @@ mod tests {
         };
         assert_eq!(work_item(&skill, true)["by"], "you yourself, by your skill");
         assert_eq!(work_item(&of(None), true)["by"], "your agent");
+        let there = TaskWork {
+            on: Some("Mac".into()),
+            ..of(None)
+        };
+        assert_eq!(
+            work_item(&there, true)["by"],
+            "your agent, on the computer \"Mac\""
+        );
+        assert_eq!(work_item(&there, false)["by"], "your agent");
         let never = TaskWork {
             status: WorkStatus::Failed,
             note: None,

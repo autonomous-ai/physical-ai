@@ -246,6 +246,9 @@ enum Extra {
         /// question's meaning is begun, for the same ask without this field.
         #[serde(default)]
         words_first: bool,
+        /// One pass, using the query vector only if it is already available.
+        #[serde(default)]
+        ready_only: bool,
     },
     /// What somebody asked the lamp to remember ([`Days::keep`]).
     Keep {
@@ -837,11 +840,10 @@ fn with_the_room(
     asked: &Ask<'_>,
     wider: crate::days::Wider,
     strength: bool,
-    words_first: bool,
+    meaning: crate::days::Meaning,
     vector_wait: &mut Option<std::time::Duration>,
 ) -> Result<Value> {
-    let (found, mut more) =
-        store.recall_with_room(person, asked, wider, words_first, vector_wait)?;
+    let (found, mut more) = store.recall_with_room(person, asked, wider, meaning, vector_wait)?;
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
     let room = Person::everyone();
@@ -902,12 +904,18 @@ fn with_the_room(
         if line.changed {
             entry["changed"] = json!(true);
         }
-        words += line.entry.bytes();
-        bytes += entry.to_string().len() + 1;
-        if told.len() == asked.limit || words > asked.max_bytes || bytes > ROOM_ANSWER {
+        if told.len() == asked.limit {
             more = true;
             break;
         }
+        let text = line.entry.bytes();
+        let wire = entry.to_string().len() + 1;
+        if words + text > asked.max_bytes || bytes + wire > ROOM_ANSWER {
+            more = true;
+            continue;
+        }
+        words += text;
+        bytes += wire;
         told.push((line.entry.at_unix_ms(), line.number, entry));
     }
     told.sort_by_key(|(at, number, _)| (*at, *number));
@@ -1470,7 +1478,15 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
             fused,
             with_room,
             words_first,
+            ready_only,
         } => {
+            use crate::days::Meaning;
+            if ready_only && (!fused || words_first) {
+                return Err(Error::new(
+                    "bad_request",
+                    "`ready_only` requires fusion without `words_first`",
+                ));
+            }
             if (fused && !with_room) || (words_first && !fused) {
                 return Err(Error::new(
                     "bad_request",
@@ -1516,7 +1532,13 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
                     &asked,
                     wider,
                     strength,
-                    words_first,
+                    if ready_only {
+                        Meaning::Ready
+                    } else if words_first {
+                        Meaning::Begin
+                    } else {
+                        Meaning::Full
+                    },
                     &mut vector_wait,
                 )?;
                 if let Some(wait) = vector_wait {
@@ -2168,6 +2190,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "fused",
                 "with_room",
                 "words_first",
+                "ready_only",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
@@ -2394,6 +2417,92 @@ mod tests {
                     times[8]
                 );
             }
+        }
+    }
+
+    #[test]
+    fn five_long_stories_leave_the_forty_short_lines_behind_them_in_reach() {
+        let (_dir, mut store) = Scratch::new("stories");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let reply = answer(store, request.to_string().as_bytes(), NOW);
+            let told: Value = serde_json::from_str(&reply.line).unwrap();
+            assert_eq!(told["ok"], true);
+            told
+        };
+        let sam = "p-0123456789abcdef";
+        for n in 0..45 {
+            let said = if n < 40 {
+                format!("note {n}")
+            } else {
+                "s".repeat(7000)
+            };
+            let mut row =
+                json!({"op":"append","at_unix_ms":NOW-45+n,"heard":"orchard","said":said});
+            if n == 44 {
+                // A second scope must also fit when the two lists are put together.
+                row["person"] = json!(sam);
+            }
+            send(&mut store, row);
+        }
+        for size in [2400, 32768] {
+            let mut ask = json!({"op":"recall","query":"orchard","limit":200,"max_bytes":size,
+                "person":sam,"with_room":true,"recall_v2":true});
+            for names in [true, false] {
+                if !names {
+                    ask.as_object_mut().unwrap().remove("person");
+                }
+                let answer = send(&mut store, ask.clone());
+                let lines = answer["entries"].as_array().unwrap();
+                let notes: Vec<_> = lines
+                    .iter()
+                    .filter_map(|e| e["said"].as_str()?.strip_prefix("note "))
+                    .collect();
+                assert_eq!(notes, (0..40).map(|n| n.to_string()).collect::<Vec<_>>());
+                if names || size == 2400 {
+                    assert_eq!(answer["more"], true);
+                }
+                assert_eq!(lines.len(), if size == 2400 { 40 } else { 44 });
+            }
+        }
+    }
+
+    #[test]
+    fn the_next_morning_a_question_finds_the_end_of_the_whole_exchange() {
+        let (dir, mut store) = Scratch::new("whole-exchange");
+        let evening = NOW - 16 * 3_600_000;
+        let morning = NOW - 4 * 3_600_000;
+        let heard = format!(
+            "{}Where did I put my turquoise scarf?",
+            "I checked upstairs. ".repeat(50)
+        );
+        let said = format!("{}The bottom drawer.", "à ".repeat(991));
+        assert_eq!(said.chars().count(), 2000);
+        let send = |store: &mut Days, request: Value, at| -> Value {
+            let response = answer(store, request.to_string().as_bytes(), at);
+            let told: Value = serde_json::from_str(&response.line).unwrap();
+            assert_eq!(told["ok"], true, "{told}");
+            told
+        };
+        send(
+            &mut store,
+            json!({"op":"append","at_unix_ms":evening,"heard":heard,"said":said}),
+            evening,
+        );
+        drop(store);
+        let mut store = dir.open();
+        let ask = |word: &str, bytes| {
+            json!({"op":"recall","query":word,"max_bytes":bytes,
+            "with_room":true,"limit":200,"fused":true,"words_first":true,"recall_v2":true,"stem":true})
+        };
+        // The budget of one question leaves the stored exchange untouched.
+        let small = send(&mut store, ask("checked", 512), morning);
+        assert_eq!(small["entries"], json!([]));
+        for word in ["turquoise", "drawer"] {
+            let found = send(&mut store, ask(word, 32768), morning);
+            let entries = found["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 1, "{word}");
+            assert_eq!(entries[0]["heard"], heard);
+            assert_eq!(entries[0]["said"], said);
         }
     }
 

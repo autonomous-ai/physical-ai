@@ -1259,7 +1259,10 @@ class Lamp:
         if error is not None and (not isinstance(error, str) or error == "" or any(unicodedata.category(c) == "Cc" for c in error)):
             raise LampError("answer: error is one line of text, no control characters", code="bad_request")
         fields: dict[str, Any] = {"call": call, "result": result} if result is not None else {"call": call, "error": error}
-        return bool((await self.request("app.answer", **fields)).get("taken"))
+        reply = await self.request("app.answer", **fields)
+        if reply.get("taken") and reply.get("left_out"):
+            _log.warning("lampos: app.answer left_out %s", reply["left_out"])
+        return bool(reply.get("taken"))
 
     async def settings(self) -> dict:
         """The owner's values for every key of the manifest's settings (the default for one never set), by key. The

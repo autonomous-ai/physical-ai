@@ -397,3 +397,45 @@ fn words_of_self_harm_beside_a_radio_wait_for_nobody() {
         count(&over)
     );
 }
+
+/// The radio does not pause. Both reports of a second call reach the ears while the mind is
+/// still locating the first. Only the audio left after the first answer can carry the next call.
+#[test]
+fn a_second_call_can_finish_before_the_first_is_cut_out() {
+    let mut with = WithRadio::new("beside-second");
+    with.speaks(RADIO, 3_000);
+    let old = with.calls(CALLER, 3_000);
+    let first = loop {
+        let asked = with.asked();
+        if count(&asked).contains("call 6 news") {
+            break asked;
+        }
+        with.says(&asked, Finished::No, None);
+    };
+    with.name(old, false);
+    // A separate repetition within the first request belongs to that request.
+    with.name(old + 1_000_000, false);
+    let new = with.calls(CALLER, 2_000);
+    with.name(new, false);
+    with.speaks(RADIO, 500);
+    assert_eq!(with.reads(&first), Finished::Yes);
+    let one = with.told(|line| line.r#final && line.line != first.line);
+    assert_eq!(count(&one), "call 6");
+    loop {
+        let next = with.asked();
+        assert!(next.start_us > old && next.start_us < new);
+        let n = usize::from(next.name_in_line.unwrap().word);
+        assert_eq!(
+            next.words.as_deref().unwrap().split_whitespace().nth(n),
+            Some("call")
+        );
+        if with.reads(&next) == Finished::Yes {
+            break;
+        }
+    }
+    let two = with.told(|line| line.r#final && count(line) == "call 4");
+    assert!(two.start_us > one.start_us);
+    with.name(new, false);
+    with.speaks(RADIO, 1_000);
+    assert_eq!(with.turn().state, TurnState::GoesOn);
+}

@@ -123,8 +123,6 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
-mod brain_turn;
-pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
@@ -153,7 +151,7 @@ pub use memory_told::{
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// lamp (`call/verdict`, contract 0.53), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
 /// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
@@ -183,7 +181,6 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     CallVerdict::TOPIC,
     CallPause::TOPIC,
     StopSettled::TOPIC,
-    MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
     TasksProgress::TOPIC,
@@ -4058,7 +4055,6 @@ mod tests {
                 super::CallVerdict::TOPIC,
                 super::CallPause::TOPIC,
                 super::StopSettled::TOPIC,
-                super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
                 super::TasksProgress::TOPIC,
@@ -4085,7 +4081,6 @@ mod tests {
         assert_eq!(super::HearingLine::BESIDE, "hear2/line");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::CallPause::TOPIC, "call/pause");
-        assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 

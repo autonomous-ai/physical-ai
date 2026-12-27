@@ -81,7 +81,12 @@ impl std::fmt::Debug for Found {
 impl Found {
     /// As a moment tells it: what a web page says is told as a page's, never as somebody's words.
     pub fn told(&self) -> String {
-        let looked = format!("you looked up \"{}\" on the web", flat(&self.ask.words));
+        // One that never left the lamp was wished for, not looked up.
+        let did = match self.came {
+            Err(why::STAYS | why::MANY | why::BUSY | why::AWAY) => "wanted to look up",
+            _ => "looked up",
+        };
+        let looked = format!("you {did} \"{}\" on the web", flat(&self.ask.words));
         match &self.came {
             Err(why) => format!("{looked}: {why}"),
             Ok(lines) => format!("{looked}. {}", lines.join(". ")),
@@ -419,6 +424,15 @@ mod tests {
         assert_eq!(
             found.told(),
             "you looked up \"comets\" on the web: no answer in time"
+        );
+        // What was never asked isn't told as looked up.
+        let found = Found {
+            came: Err(why::STAYS),
+            ..found
+        };
+        assert_eq!(
+            found.told(),
+            "you wanted to look up \"comets\" on the web: not asked: what was said here stays here"
         );
     }
 

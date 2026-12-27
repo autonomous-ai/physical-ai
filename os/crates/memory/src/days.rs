@@ -239,6 +239,22 @@ fn spread_sql(plain: &str) -> String {
     )
 }
 
+/// The two rankings the index can supply while the vector is being made.
+#[derive(Default)]
+struct WordHits {
+    ids: Vec<u64>,
+    named: Vec<u64>,
+    fused: bool,
+    spreading: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Meaning {
+    Begin,
+    Ready,
+    Full,
+}
+
 /// What a recall or search asks beside its [`Ask`] (#2176). The default
 /// asks what it always did.
 #[derive(Clone, Copy, Debug, Default)]
@@ -561,8 +577,8 @@ impl Days {
                                 person: person.as_str().into(),
                                 kind: "exchange".into(),
                                 at_unix_ms: e.at_unix_ms,
-                                heard: store::tidy(&e.heard, store::HEARD_BYTES),
-                                said: store::tidy(&e.said, store::SAID_BYTES),
+                                heard: store::whole(&e.heard),
+                                said: store::whole(&e.said),
                                 text: String::new(),
                                 category: None,
                                 source_ids: vec![],
@@ -796,8 +812,8 @@ impl Days {
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
-        let heard = store::tidy(heard, store::HEARD_BYTES);
-        let said = store::tidy(said, store::SAID_BYTES);
+        let heard = store::whole(heard);
+        let said = store::whole(said);
         if heard.is_empty() && said.is_empty() {
             return Err(Error::new("empty", "there is no exchange to remember"));
         }
@@ -815,7 +831,8 @@ impl Days {
                 agent_task: agent_task.map(|asks| {
                     asks.iter()
                         .map(|ask| AgentAsk {
-                            asked: store::tidy(&ask.asked, store::HEARD_BYTES),
+                            // The separate agent task label keeps its own contract.
+                            asked: store::tidy(&ask.asked, 600),
                             ..ask.clone()
                         })
                         .collect()
@@ -1537,15 +1554,15 @@ impl Days {
     /// with none, the newest first. What was kept on the days asked for is found
     /// beside what the question finds ([`Self::kept_on`]), and after both what else
     /// was said on them: the days say which lines, the question which come first
-    /// when they don't all fit. With `words_first`,
-    /// words and names alone, and the question's meaning is begun for the next.
+    /// when they don't all fit. The meaning can be started for later, taken
+    /// only if ready after the index search, or waited for in full.
     /// Whether there was more.
     pub(crate) fn recall_with_room(
         &mut self,
         person: &Person,
         ask: &Ask<'_>,
         wider: Wider,
-        words_first: bool,
+        meaning: Meaning,
         vector_wait: &mut Option<std::time::Duration>,
     ) -> Result<(Vec<Numbered>, bool)> {
         let room = Person::everyone();
@@ -1554,16 +1571,31 @@ impl Days {
             scopes.push(&room);
         }
         let query = ask.query.filter(|query| !query.trim().is_empty());
-        let meant = match query {
-            Some(query) if wider.fused && words_first => {
-                self.meaning_begins(query);
-                vec![Vec::new(); scopes.len()]
-            }
-            Some(query) if wider.fused => {
+        let by_meaning = query.filter(|_| wider.fused);
+        if let Some(query) = by_meaning
+            && meaning != Meaning::Full
+        {
+            self.meaning_begins(query);
+        }
+        // Read each index once for both scopes. The worker has the whole
+        // of that search to finish without the caller ever waiting on it.
+        let hits = scopes
+            .iter()
+            .map(|scope| self.word_hits(scope, ask, &[], false, false, wider, wider.fused))
+            .collect::<Result<Vec<_>>>()?;
+        let meant = match by_meaning {
+            Some(query) if meaning != Meaning::Begin => {
                 let first = ask.day.map(|day| day.to_string());
                 let last = wider.last_day.or(ask.day).map(|day| day.to_string());
                 let days = first.as_deref().zip(last.as_deref());
-                self.meant_in(&scopes, query, days, ask.limit, vector_wait)
+                self.meant_in(
+                    &scopes,
+                    query,
+                    days,
+                    ask.limit,
+                    meaning == Meaning::Ready,
+                    vector_wait,
+                )
             }
             _ => vec![Vec::new(); scopes.len()],
         };
@@ -1576,10 +1608,9 @@ impl Days {
         let mut ranked = Vec::new();
         let mut all = BTreeMap::new();
         let mut besides = Vec::new();
-        for (scope, meant) in scopes.into_iter().zip(&meant) {
-            let meant = wider.fused.then_some(meant.as_slice());
+        for ((scope, hits), meant) in scopes.into_iter().zip(hits).zip(&meant) {
             let (found, more, _) =
-                self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
+                self.combine_hits(scope, ask, false, false, wider, hits, meant)?;
             any_more |= more;
             let lines = self.numbered_lines(scope, found)?;
             for list in [lines, self.kept_on(scope, ask, wider)?] {
@@ -2149,6 +2180,37 @@ impl Days {
         wider: Wider,
         meant: Option<&[u64]>,
     ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
+        let hits = self.word_hits(
+            person,
+            ask,
+            also,
+            observations,
+            history,
+            wider,
+            meant.is_some(),
+        )?;
+        self.combine_hits(
+            person,
+            ask,
+            observations,
+            history,
+            wider,
+            hits,
+            meant.unwrap_or_default(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn word_hits(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        also: &[String],
+        observations: bool,
+        history: bool,
+        wider: Wider,
+        fuse: bool,
+    ) -> Result<WordHits> {
         // A query's words as searched, and its expression.
         // `read`: the names given for it (`Wider::aliases`), or none read yet.
         let words = |query: Option<&str>,
@@ -2187,7 +2249,7 @@ impl Days {
         // All common words: nothing, except a day asked with `day_lines`,
         // whose lines the no-word query gives below (RL's P2-1 on #9706).
         if query.is_some() && !any_expression && !(wider.day_lines && ask.day.is_some()) {
-            return Ok((vec![], false, vec![]));
+            return Ok(WordHits::default());
         }
         let day = ask.day.map(|d| d.to_string());
         // One day is a span from it to itself; `day_to` without a first day
@@ -2212,11 +2274,11 @@ impl Days {
         };
         // Each door has its own most ([`crate::days_protocol`]).
         let limit = ask.limit;
-        let fused = meant.filter(|_| expression.is_some());
+        let fused = fuse && expression.is_some();
         // How many hits one query reads: fused, more to rank against the
         // others; else one past the limit (#10529: no match-count pool).
         let asked = || {
-            if fused.is_some() {
+            if fused {
                 // Fused, more keyword hits to rank against the others, and one
                 // past the most a search gives, so `more` still says so.
                 limit.max(50) + 1
@@ -2350,57 +2412,26 @@ impl Days {
         }
         // #9959: a spread read had more rows than it gave.
         let spreading = !words && spread_total.get() > found.len();
-        let mut more = found.len() > limit || spreading;
-        // The keyword order: the index's own (#10529: no match-count re-rank).
-        let mut ids: Vec<u64> = found.into_iter().map(|(id, _)| id).collect();
+        let ids: Vec<u64> = found.into_iter().map(|(id, _)| id).collect();
         let names = search::names(query.unwrap_or_default());
-        let mut meant_only = vec![];
-        if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
-            // The keyword search's own filter, without its words. Only what is
-            // looked for is read, never every line: a person waits for this.
-            let lines = |of: &str| {
-                format!(
-                    "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM {of} AND e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC"
-                )
-            };
-            let read = |of: &str, which: &str| -> Result<Vec<(u64, String)>> {
-                Ok(self
-                    .db
-                    .prepare_cached(&lines(of))?
-                    .query_map(
-                        params![
-                            person.as_str(),
-                            day,
-                            observations,
-                            history,
-                            last,
-                            wider.second,
-                            not_ids,
-                            which
-                        ],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )?
-                    .collect::<rusqlite::Result<_>>()?)
-            };
-            let which = serde_json::to_string(meant).expect("ids are JSON");
-            let eligible: std::collections::HashSet<u64> = read(
-                "entries e WHERE e.id IN (SELECT value FROM json_each(?8))",
-                &which,
-            )?
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
+        let named = if fused && !names.is_empty() {
             // The word index has the lines with a name in any spelling of it;
             // which have it as it was asked is read from those.
             let mut named: Vec<u64> = match search::query_with(&names.join(" "), false) {
-                Some(any) => read(
-                    "search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?8",
-                    &any,
-                )?
-                .into_iter()
-                .filter(|(_, line)| search::names_in(&names, line) > 0)
-                .map(|(id, _)| id)
-                .collect(),
+                Some(any) => self
+                    .fusion_rows(
+                        person,
+                        ask,
+                        observations,
+                        history,
+                        wider,
+                        "search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?8",
+                        &any,
+                    )?
+                    .into_iter()
+                    .filter(|(_, line)| search::names_in(&names, line) > 0)
+                    .map(|(id, _)| id)
+                    .collect(),
                 None => Vec::new(),
             };
             // #10672: the keyword hits' order, then the other naming lines
@@ -2412,6 +2443,93 @@ impl Days {
                     .position(|kept| *kept == id)
                     .unwrap_or(usize::MAX)
             });
+            named
+        } else {
+            Vec::new()
+        };
+        Ok(WordHits {
+            ids,
+            named,
+            fused,
+            spreading,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fusion_rows(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        observations: bool,
+        history: bool,
+        wider: Wider,
+        of: &str,
+        which: &str,
+    ) -> Result<Vec<(u64, String)>> {
+        let day = ask.day.map(|d| d.to_string());
+        let last = wider.last_day.or(ask.day).map(|d| d.to_string());
+        let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
+        // The keyword search's own filter, without its words. Only what is
+        // looked for is read, never every line: a person waits for this.
+        let lines = |of: &str| {
+            format!(
+                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM {of} AND e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC"
+            )
+        };
+
+        Ok(self
+            .db
+            .prepare_cached(&lines(of))?
+            .query_map(
+                params![
+                    person.as_str(),
+                    day,
+                    observations,
+                    history,
+                    last,
+                    wider.second,
+                    not_ids,
+                    which
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn combine_hits(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        observations: bool,
+        history: bool,
+        wider: Wider,
+        hits: WordHits,
+        meant: &[u64],
+    ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
+        let WordHits {
+            mut ids,
+            named,
+            fused,
+            spreading,
+        } = hits;
+        let limit = ask.limit;
+        let mut meant_only = vec![];
+        if fused && (!meant.is_empty() || !named.is_empty()) {
+            let which = serde_json::to_string(meant).expect("ids are JSON");
+            let eligible: std::collections::HashSet<u64> = self
+                .fusion_rows(
+                    person,
+                    ask,
+                    observations,
+                    history,
+                    wider,
+                    "entries e WHERE e.id IN (SELECT value FROM json_each(?8))",
+                    &which,
+                )?
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
             let meant: Vec<u64> = meant
                 .iter()
                 .copied()
@@ -2427,11 +2545,7 @@ impl Days {
             // Fusion's order replaces the keyword one (#10529: no
             // match-count re-rank nor fixed places for meaning-only lines).
         }
-        if fused.is_some() {
-            ids.truncate(limit + 1);
-            // A spread day had more than it gives, whatever is left of it.
-            more = ids.len() > limit || spreading;
-        }
+        let mut more = ids.len() > limit || spreading;
         ids.truncate(limit);
         let records = if observations {
             // Search returns the full records, including sources and supersessions.
@@ -2451,12 +2565,8 @@ impl Days {
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
-                // A spread day's older lines still fit after a long one
-                // (#9959): the day is not cut to its newest.
-                if spreading {
-                    continue;
-                }
-                break;
+                // A long story leaves the same room for shorter matches behind it.
+                continue;
             }
             room -= entry.bytes();
             result.push(entry);

@@ -277,6 +277,17 @@ class Runs(Bench):
         names = [line.split()[0] for line in slurp(os.path.join(folder, "pids")).splitlines()]
         self.assertEqual(names, ["lamp-before", "lamp", "recorder"])
 
+    def test_the_scenes_know_how_a_job_is_told(self):
+        """A script or a check that waits for words the talk is no longer asked with passes over a job nobody told."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        os_folder = os.path.join(here, "..", "..")
+        asks = re.search(r'const WORK_ASK: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
+        waits = re.search(r'^TELLS_WORK = "([^"]*)"', slurp(os.path.join(here, "check.py")), re.M).group(1)
+        self.assertIn(waits, asks.lower())
+        for name in ("task", "task-fails", "task-long", "task-plan", "task-two", "task-write", "slide-job"):
+            turns = json.loads(slurp(os.path.join(os_folder, "crates/sim/scenes", name + ".model.json")))["turns"]
+            self.assertIn(waits, [turn.get("when") for turn in turns], name)
+
     def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
         code, said = self.go("made-timers", "--seed", "7")
         self.assertEqual(code, 0, said)
@@ -294,13 +305,16 @@ class Runs(Bench):
         turns = json.loads(slurp(os.path.join(folder, "made.thought.json")))["turns"]
         cases = json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]
         self.assertEqual(len(cases), 5)
+        # The program's own words for a line that was for another person: they changed, and the scene waited for the old ones.
+        stream = slurp(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "thought", "src", "stream.rs"))
+        told, = re.findall(r'SaidTo::Person => "([^"]+)"', stream)
         for case in cases:
             pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
             self.assertFalse(pick.get("again"))
             words = json.dumps(case["words"])
             self.assertNotIn(pick["when"], "they said: " + words)
             self.assertNotIn(pick["when"], "they said to you: " + words)
-            self.assertIn(pick["when"], "heard in the room: " + words)
+            self.assertIn(pick["when"], f"{told}: " + words)
 
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")

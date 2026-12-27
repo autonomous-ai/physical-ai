@@ -338,3 +338,14 @@ test('a stopped call is told and a late answer is not taken', async () => {
     assert.deepEqual(fake.appAnswers.get(call), { error: 'timeout' });
   });
 });
+
+test('answer logs only the field notices from the lamp, without changing the boolean', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const app = { request: async () => ({ taken: true, left_out: { note: 'over 200 characters' } }) };
+  assert.equal(await Lamp.prototype.answer.call(app, 'c', { result: { note: 'private'.repeat(31) } }), true);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.deepEqual(warn.mock.calls[0].arguments, ['lampos: app.answer left_out %s', '{"note":"over 200 characters"}']);
+  app.request = async () => ({ taken: true });
+  assert.equal(await Lamp.prototype.answer.call(app, 'c', { result: { note: '' } }), true);
+  assert.equal(warn.mock.callCount(), 1);
+});
