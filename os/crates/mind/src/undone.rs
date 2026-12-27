@@ -133,12 +133,13 @@ fn tells(name: &str) -> bool {
 /// asked or worded.
 pub(crate) fn is_done(name: &str, result: &Value) -> bool {
     // A handoff can be waiting for its start, including behind an open question.
-    !tells(name)
-        && result["ok"] == true
-        && result["state"] != "asked"
-        && result["next"].is_null()
-        && result[crate::acts::CLOSEST].is_null()
-        && crate::acts::changed(result)
+    crate::tasks::is_preparing(name, result)
+        || !tells(name)
+            && result["ok"] == true
+            && result["state"] != "asked"
+            && result["next"].is_null()
+            && result[crate::acts::CLOSEST].is_null()
+            && crate::acts::changed(result)
 }
 
 #[cfg(test)]

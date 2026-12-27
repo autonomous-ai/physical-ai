@@ -14267,8 +14267,12 @@ async fn visit_sharing_is_read_for_the_one_speaker_and_never_changed() {
             Arc::new(Kept::default()),
             stage.clone(),
         );
+        let thinks = Scripted::new(vec![Turn::says(&["no"]).undone()]);
+        mind.thinks_first_with(thinks.clone());
         let (decision, _) = hear(&mind, from(face, "Do you tell others I came by?")).await;
         assert!(decision.acts.is_empty());
+        // Words that aren't kept go to no other model: the answer isn't looked back at.
+        assert_eq!(thinks.asked().len(), usize::from(expected.is_none()));
         let asks = stage.asked();
         if expected.is_some() || missing {
             assert_eq!(asks.len(), 1, "{asks:?}");
@@ -20090,6 +20094,68 @@ async fn only_an_answer_they_count_on_is_looked_back_at() {
     }
 }
 
+/// "I'll have it sent.", and the job is being prepared: it is on its way, and nobody is told behind those words that it
+/// hasn't been sent. So with the call beside the words, and with one that the look back makes. With no word it is told.
+#[tokio::test]
+async fn a_job_being_prepared_is_not_told_as_undone_behind_its_promise() {
+    let job = json!({"task": "Send the mail"});
+    let promise = || Turn::says(&["I'll have it sent."]);
+    for (what, turns, said, asks) in [
+        (
+            "beside the words",
+            vec![promise().calling(START_TASK, job.clone())],
+            "I'll have it sent. ",
+            1,
+        ),
+        (
+            "by the look back",
+            vec![
+                promise(),
+                Turn::says(&[]).calling(START_TASK, job.clone()).undone(),
+                Turn::says(&["nothing"]).undone(),
+            ],
+            "I'll have it sent. ",
+            3,
+        ),
+        (
+            "with no word",
+            vec![
+                Turn::says(&[]).calling(START_TASK, job.clone()),
+                Turn::says(&["It's on its way."]),
+            ],
+            "It's on its way. ",
+            2,
+        ),
+    ] {
+        /// Whether they count on it: yes. Which wishes go with the job is never answered, so it stays in preparation.
+        struct Counts(Mutex<Vec<mpsc::Sender<crate::model::Piece>>>);
+        impl crate::model::Model for Counts {
+            fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+                if undone::is_counts_on(&ask) {
+                    return Scripted::new(vec![Turn::says(&["yes"]).undone()]).ask(ask);
+                }
+                let (tx, rx) = mpsc::channel(1);
+                self.0.lock().unwrap().push(tx);
+                rx
+            }
+        }
+        let model = Scripted::new(turns);
+        let handed = Handed::with_start(Ok(()), Start::Asked);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        mind.thinks_first_with(Arc::new(Counts(Mutex::default())));
+        let (_, out) = hear(&mind, said_by("l-20", "Send the mail.", Some(1))).await;
+        assert_eq!(out.concat(), said, "{what}");
+        assert_eq!(mind.preparing().pop().unwrap().words, "Send the mail", "{what}");
+        assert!(model.asked().len() >= asks, "{what}");
+    }
+}
+
 /// A look back sends the work after the person has heard the promise.
 /// A slow agent leaves the start open. A refusal still needs to be told.
 #[tokio::test]
@@ -23696,6 +23762,125 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// More that the model is told as an answer is begun, and that may be no longer so once the line is over: its volume, which
+/// skills are paused, who the light is from, and a job that is on its way and shown nowhere yet. Asked anew then, and only
+/// then.
+#[tokio::test]
+async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise() {
+    struct Told {
+        world: Mutex<Value>,
+        speech: Mutex<String>,
+        skills: Mutex<Value>,
+    }
+    impl Senses for Told {
+        fn world(&self) -> Option<Value> {
+            Some(self.world.lock().unwrap().clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn speech_settings(&self) -> String {
+            self.speech.lock().unwrap().clone()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&self.skills.lock().unwrap())
+        }
+    }
+    let resting = |for_s: u64| {
+        let until_us = crate::clock::now_us() + for_s * 1_000_000;
+        json!({"skills": [{"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on",
+            "rest": {"until_us": until_us, "reason": {"done": "just_drank"}}}]})
+    };
+    type Change = fn(&Told, &Handed);
+    let cases: [(&str, Change, usize); 6] = [
+        ("nothing", |_, _| (), 1),
+        (
+            "it is louder",
+            |told, _| *told.speech.lock().unwrap() = "Your speaking volume now: 80 of 100.".into(),
+            2,
+        ),
+        (
+            "the skill is on again",
+            |told, _| *told.skills.lock().unwrap() = json!({"skills": []}),
+            2,
+        ),
+        (
+            "the pause is over",
+            |told, _| {
+                told.skills.lock().unwrap()["skills"][0]["rest"]["until_us"] = json!(1);
+            },
+            2,
+        ),
+        (
+            "somebody asked for the light",
+            |told, _| told.world.lock().unwrap()["self"]["light"]["asked_by"] = json!("l-1"),
+            2,
+        ),
+        (
+            "the job came to nothing",
+            |_, handed| handed.asks.lock().unwrap().clear(),
+            2,
+        ),
+    ];
+    for (what, change, asks) in cases {
+        let handed = Arc::new(Handed {
+            start: Start::Asked,
+            answer: Ok(()),
+            asks: Mutex::default(),
+            show_pending: true,
+        });
+        let sent = TaskAsk {
+            handover: Default::default(),
+            id: "d-1-a1".into(),
+            cause: Some("l-1".into()),
+            line_us: Some(7),
+            person: None,
+            on: None,
+            tell: false,
+            claim: pai_msgs::Claim {
+                source: "pai-mind".into(),
+                priority: pai_msgs::Priority::Person,
+                clock_id: "boot".into(),
+                until_us: 9,
+            },
+        };
+        let job = ("start", sent, "Sort the files".to_owned());
+        handed.asks.lock().unwrap().push(job);
+        let mut world = standing();
+        world["self"]["light"] = json!({"on": true, "colour": "warm", "level": 3, "whose": "lamp",
+            "drawn": true, "since_us": 1});
+        let told = Arc::new(Told {
+            world: Mutex::new(world),
+            speech: Mutex::new("Your speaking volume now: 60 of 100.".into()),
+            skills: Mutex::new(resting(600)),
+        });
+        let model = Scripted::new(vec![Turn::says(&["Old."]), Turn::says(&["New."])]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            told.clone(),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let line = said_ago("l-20", "How are you?", 0);
+        mind.begin(line.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        // Told of all that changes here: else nothing about it could go wrong.
+        let system = model.asked()[0].system.clone();
+        for fact in [
+            "60 of 100",
+            "just drank",
+            "the light you asked for",
+            "hasn't said yet",
+        ] {
+            assert!(system.contains(fact), "{fact}: {system}");
+        }
+        change(&told, &handed);
+        hear(&mind, line).await;
+        assert_eq!(model.asked().len(), asks, "{what}");
+    }
 }
 
 /// An answer begun at a pause that came to nothing (the service failed, or wrote nothing) ends as it
