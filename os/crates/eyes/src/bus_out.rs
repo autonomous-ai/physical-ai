@@ -1698,27 +1698,28 @@ mod tests {
             second += 1;
             ids.of(boxes, second * 1_000_000)
         };
-        let gone = |ids: &mut Ids, look: &mut dyn FnMut(&mut Ids, &[[f32; 4]]) -> Vec<u32>| {
-            for _ in 0..3 {
-                assert_eq!(look(ids, &[]), Vec::<u32>::new());
-            }
-        };
         assert_eq!(look(&mut ids, &[at(0.1)]), [1]);
         ids.printed(1, &plainly(1));
-        gone(&mut ids, &mut look);
+        for _ in 0..3 {
+            assert!(look(&mut ids, &[]).is_empty());
+        }
         // Read once each, and the first of them for good: nobody can tell.
         assert_eq!(look(&mut ids, &[at(0.1)]), [2]);
         ids.printed(2, &plainly(2));
         ids.printed(2, &plainly(2));
         assert_eq!((ids.was(2), ids.unlike(2)), (None, vec![]));
-        gone(&mut ids, &mut look);
+        for _ in 0..3 {
+            assert!(look(&mut ids, &[]).is_empty());
+        }
         // The next is read against the second, who was read twice.
         assert_eq!(look(&mut ids, &[at(0.1)]), [3]);
         ids.printed(3, &plainly(3));
         assert_eq!(ids.unlike(3), Vec::<u32>::new());
         ids.printed(3, &plainly(3));
         assert_eq!(ids.unlike(3), [2]);
-        gone(&mut ids, &mut look);
+        for _ in 0..3 {
+            assert!(look(&mut ids, &[]).is_empty());
+        }
         // The second is back, and their first print fails.
         assert_eq!(look(&mut ids, &[at(0.1)]), [4]);
         ids.printed(4, &plainly(9));
