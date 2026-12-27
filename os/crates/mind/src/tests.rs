@@ -10037,6 +10037,9 @@ fn only_words_they_heard_whole_are_said_once_more() {
     assert_eq!(mind.last_words(&cut, &by(BEN), None), unheard);
     assert_eq!(mind.last_words(&own(true), &by(BEN), None), None);
     assert_eq!(mind.last_words(&cut, &by("p-another"), None), None);
+    // Another answer to that same line, cut before it was written to its end: half of it is not all.
+    mind.held.telling("l-1", "d-2", "By the river.");
+    assert_eq!(mind.last_words(&cut, &by(BEN), None), None);
     // What came from a picture was said too.
     mind.held.took_a_picture("l-1", 1);
     assert_eq!(
