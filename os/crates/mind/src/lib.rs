@@ -55,6 +55,7 @@ pub(crate) mod say_again;
 pub mod search;
 pub mod see;
 pub mod set_up;
+pub mod sign;
 pub mod sign_in;
 mod skill_yes;
 pub mod status;
