@@ -1748,3 +1748,25 @@ mod person_tests {
         assert_eq!(super::reason(crate::aim_run::NOT_CLEAR), "collides");
     }
 }
+
+#[cfg(test)]
+// Keep the actual BodyNow messages, on the virtual clock, as the motor test runs.
+pub(crate) fn count_seats(
+    dir: &std::path::Path,
+) -> impl FnMut(&Glimpse, u64) -> Option<pai_msgs::BodyNow> {
+    let bus = Bus::new(dir).unwrap();
+    let mut out = Outcomes::on(&bus).unwrap();
+    let playing = Playing::new();
+    move |glimpse, us| {
+        playing.see(glimpse);
+        let told = out.said.as_ref().map(|(_, at)| *at);
+        out.say_now(None, 0, 1, &playing, us);
+        if out.said.as_ref().map(|(_, at)| *at) == told {
+            return None;
+        }
+        let raw = bus.latest(BodyNow::TOPIC).unwrap().unwrap();
+        let message = raw.parse::<BodyNow>().unwrap();
+        message.check().unwrap();
+        Some(message)
+    }
+}

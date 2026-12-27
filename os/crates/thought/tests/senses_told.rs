@@ -999,3 +999,72 @@ const NOT_YET: &[(&str, &[&str])] = &[
     ]),
     ("Builder 3, 0.379: a head down on the desk", &["room/activity for_s", "room/activity state"]),
 ];
+
+#[tokio::test]
+#[ignore = "replay the virtual guard's seat messages"]
+async fn count_virtual_notices() {
+    use pai_mind::model::Scripted;
+    use pai_thought::stream::{self, Fresh, Out, Stream};
+    let root = std::path::PathBuf::from(std::env::var_os("SEAT_COUNT").unwrap());
+    for kind in ["HotUntilCool", "HotUntilHold", "StrainedUntilHold"] {
+        for n in 0..10 {
+            let dir = root.join(format!("{kind}-{n}"));
+            let events: Vec<(u64, Value)> =
+                serde_json::from_slice(&std::fs::read(dir.join("body.json")).unwrap()).unwrap();
+            let mut world = World::new();
+            let mut counts = Counts::default();
+            let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
+            let mut asked = 0;
+            let mut reports = 0;
+            for (i, (at, body)) in events.iter().enumerate() {
+                let mut m = message(Input::BodyNow, body, *at, i as u64 + 1);
+                m.header.source = BODY.into();
+                feed(
+                    &mut world,
+                    Input::BodyNow,
+                    &m,
+                    Clock {
+                        now_us: *at,
+                        now_unix_ms: UNIX_MS + at / 1000,
+                    },
+                    &mut counts,
+                );
+                let mut view = world.view(*at, false);
+                view.state.at_ms = at / 1000;
+                let state: Value = serde_json::from_slice(&pai_world::wire(view).unwrap()).unwrap();
+                assert_eq!(body["arm_seat"], state["signals"]["arm_seat"]);
+                reports += usize::from(body["arm_seat"].is_object());
+                let v = stream::view(Some(&state), Some(true));
+                for out in stream.poll(*at, &v, Fresh::default()) {
+                    if let Out::Say(ask) = out {
+                        asked += 1;
+                        ask.check().unwrap();
+                        assert!(body["arm_seat"].is_object());
+                        assert!(ask.action.what.contains("elbow"));
+                        assert_eq!(ask.action.what.contains("hot"), kind != "StrainedUntilHold");
+                        assert_eq!(ask.action.what.contains("hold"), kind != "HotUntilCool");
+                        let talk = MindTalk {
+                            id: ask.id,
+                            what: ask.action.what,
+                            answers: ask.action.answers,
+                            args: ask.action.args,
+                            task: None,
+                            withheld: ask.withheld,
+                            forgot_us: ask.forgot_us,
+                        };
+                        talk.check().unwrap();
+                        std::fs::write(
+                            dir.join("turn.json"),
+                            serde_json::to_vec(&(state.clone(), talk)).unwrap(),
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+            assert_eq!((counts.unreadable, counts.refused, counts.late), (0, 0, 0));
+            assert!(reports > 1);
+            assert_eq!(asked, 1);
+            eprintln!("{kind}-{n} reports={reports} asked={asked}");
+        }
+    }
+}

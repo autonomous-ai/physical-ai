@@ -24554,3 +24554,44 @@ async fn a_seat_explanation_expires_when_the_arm_recovers() {
         assert_eq!(model.asked().len(), usize::from(expected));
     }
 }
+
+#[tokio::test]
+#[ignore = "trace the generated turn through the scripted voice"]
+async fn count_virtual_talks() {
+    let root = std::path::PathBuf::from(std::env::var_os("SEAT_COUNT").unwrap());
+    for kind in ["HotUntilCool", "HotUntilHold", "StrainedUntilHold"] {
+        for n in 0..10 {
+            let dir = root.join(format!("{kind}-{n}"));
+            let (state, asked): (Value, pai_msgs::MindTalk) =
+                serde_json::from_slice(&std::fs::read(dir.join("turn.json")).unwrap()).unwrap();
+            let model = Scripted::new(vec![Turn::says(&["My arm needs a rest."])]);
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(Given {
+                    world: Some(state),
+                    recalled: Vec::new(),
+                    recall_wait: Duration::ZERO,
+                }),
+                Arc::new(Kept::default()),
+                Arc::new(Stage::default()),
+            );
+            let talk = mind.talk_of(&asked);
+            let by = std::time::Instant::now() + Duration::from_secs(5);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            assert!(decision.said, "{kind} {n} {decision:?}");
+            let calls = model.asked();
+            assert_eq!(calls.len(), 1);
+            assert!(calls[0].words.contains(&asked.what));
+            std::fs::write(
+                dir.join("words.json"),
+                serde_json::to_vec(&calls[0].messages).unwrap(),
+            )
+            .unwrap();
+            eprintln!(
+                "{kind}-{n} said={} wording_requests={}",
+                decision.said,
+                calls.len()
+            );
+        }
+    }
+}

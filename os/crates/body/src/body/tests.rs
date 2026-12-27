@@ -33995,3 +33995,112 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         }
     });
 }
+#[test]
+#[ignore = "virtual seat count"]
+fn count_virtual_seats() {
+    use pai_msgs::SeatReason;
+    use std::cell::Cell;
+    use std::path::PathBuf;
+    let root = PathBuf::from(std::env::var_os("SEAT_COUNT").unwrap());
+    let s = Duration::from_secs;
+    for kind in [
+        SeatReason::HotUntilCool,
+        SeatReason::HotUntilHold,
+        SeatReason::StrainedUntilHold,
+    ] {
+        for n in 0..10u64 {
+            let stem = format!("{kind:?}-{n}");
+            let dir = root.join(&stem);
+            std::fs::create_dir_all(&dir).unwrap();
+            let hot = kind != SeatReason::StrainedUntilHold;
+            let auto = kind == SeatReason::HotUntilCool;
+            let delta = s(n);
+            let (mut lamp, mut clock) = folded(if auto { s(460) } else { s(220) });
+            lamp.arm_moves = true;
+            lamp.overload_clears = 3;
+            if hot {
+                lamp.heats = warms(s(6))
+                    .chain(cools(s(12)))
+                    .chain(warms(s(80) + delta))
+                    .chain(cools(s(100) + delta))
+                    .collect();
+            } else {
+                lamp.strains = vec![
+                    (s(6), s(30), 2, 500),
+                    (s(80) + delta, s(110) + delta, 2, 500),
+                ];
+            }
+            let guard = StrainGuard {
+                load: 450,
+                seconds: 10,
+                cools: kind != SeatReason::HotUntilHold,
+                rest_cools: false,
+            };
+            let time = clock.time.clone();
+            let mut unseat = crate::unseat_in::Unseat::default();
+            let seated = Cell::new(false);
+            let mut seen = Vec::new();
+            let mut bus = crate::claims::count_seats(&dir);
+            let mut rose = false;
+            let mut touched = false;
+            let mut released = false;
+            let mut began = false;
+            let mut starts = 0;
+            let report = run_alive(
+                &mut lamp,
+                &mut clock,
+                Limits {
+                    strain_guard: Some(guard),
+                    ..Limits::FOLDED
+                },
+                Some(HOME),
+                Some(standing(100, 60)),
+                None,
+                || Some((Mood::Listening, 100)),
+                || {
+                    let now = time.get();
+                    let hold = !auto && now >= s(170) + delta && now < s(172) + delta;
+                    let help = unseat.look(
+                        seated.get(),
+                        Some(hold),
+                        None,
+                        now.as_micros() as u64,
+                        now.as_secs_f64(),
+                    );
+                    touched |= help.is_some();
+                    Asked {
+                        unseat: help.is_some(),
+                        ..Asked::default()
+                    }
+                },
+                |g| {
+                    let now = time.get().as_micros() as u64 + 1;
+                    if g.seated.is_some() && !seated.get() {
+                        starts += 1;
+                    }
+                    seated.set(g.seated.is_some());
+                    if let Some(body) = bus(g, now) {
+                        if let Some(seat) = body.arm_seat {
+                            assert_eq!(seat.reason, kind);
+                            began = true;
+                        } else if began {
+                            released = true;
+                        }
+                        seen.push((now, body));
+                    }
+                    if released && g.stand == 1.0 {
+                        rose = true;
+                    }
+                },
+            );
+            assert_eq!(report.stop, Stop::Cancelled, "{stem}");
+            assert_eq!(starts, 1, "{stem}");
+            assert!(
+                began && released && rose && touched != auto,
+                "{stem}: {began} {released} {rose} {touched}"
+            );
+            std::fs::write(dir.join("body.json"), serde_json::to_vec(&seen).unwrap()).unwrap();
+            eprintln!("{stem} seat={starts} rose={rose} held={touched}");
+        }
+    }
+}
