@@ -4085,6 +4085,23 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     .await;
     assert_eq!(lost.len(), 1, "{lost:?}");
     assert_ne!(lost[0].id, acts[0].id);
+    // Taken back while the question is out, it isn't said.
+    let mut stream = Stream::new(model, "opening".into());
+    assert!(
+        stream
+            .poll(60_000_000, &back("f1"), Fresh::default())
+            .iter()
+            .all(|out| !matches!(out, Out::Once(_)))
+    );
+    let gone = View {
+        once: Vec::new(),
+        ..back("f1")
+    };
+    assert!(
+        said(&mut stream, 60_100_000, &gone, Vec::new())
+            .await
+            .is_empty()
+    );
 }
 
 /// Somebody speaks while the question is out ("stop", "no more of that"): its answer, given without

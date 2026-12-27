@@ -3033,8 +3033,9 @@ impl Stream {
         format!("{}-once", step_id(&self.run, n))
     }
 
-    /// The answer of [`Self::once`], once it has come: what its voice is to say now.
-    fn once_found(&mut self, now_us: u64) -> Vec<Out> {
+    /// The answer of [`Self::once`], once it has come: what its voice is to say now. Taken back meanwhile, or between
+    /// the two of them with somebody else come in, it waits for nothing any more, or waits on.
+    fn once_found(&mut self, now_us: u64, view: &View) -> Vec<Out> {
         let Some(answer) = self
             .waiting
             .as_mut()
@@ -3059,6 +3060,9 @@ impl Stream {
         let mut out = Vec::new();
         for (at, one) in happened.into_iter().enumerate() {
             let one = &waiting.of[one];
+            if view.closed || !view.once.iter().any(|now| now.back == one.back) {
+                continue;
+            }
             let id = format!("{cause}-{at}");
             self.asked
                 .push_back((id.clone(), format!("talk {}", one.what)));
@@ -3404,7 +3408,7 @@ impl Stream {
             self.fit_passed(view);
             out.extend(self.fit_found(now_us));
             self.fits(now_us, view);
-            out.extend(self.once_found(now_us));
+            out.extend(self.once_found(now_us, view));
             self.once(now_us, view);
         }
         out
