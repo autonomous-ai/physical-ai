@@ -13,6 +13,7 @@ What [`docs/body-study.md`](../../docs/body-study.md) is computed with. None of 
 | `let_go.py TODAY [NEW]` | Which way a raised arm falls when a run ends in the middle of a quick move, in MuJoCo (`pip install mujoco`), on what the body's own test wrote (#12964). |
 | `envelope.py` | Over v1's clamp: what the feet check refuses, and where the base pitch holds more than its rated torque. |
 | `recordings.py DIR` | Every frame of v1's recordings (`hal/recordings/*.csv` from the v1 tree), standing and at its recorded speed. |
+| `acts_load.py [DIR ...]` | How hard each act of the library works the shoulder, held and moving, and how near it comes to tipping, laid over a stand as the body plays it. `crates/body/tools/lighter.py` rounds off what is too much. |
 | `cover.py`, `level.py`, `answers.py` | What the camera can see over a joint range, and the poses that answer "straight down, straight up, left, right, behind". |
 | `gen_model.py` | Writes `deploy/robots/lamp/lean-cad.json`, `lean-cad-plate.json` and `body-study.json`. |
 

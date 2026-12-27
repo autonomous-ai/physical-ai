@@ -5280,6 +5280,10 @@ skill's file. `classical`, `hiphop`, `rock`, `goodbye` and `playful` are kept ou
 names an app's own move may not take stay rc12's. The library's acts of the same names play files of their own, made by
 `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a
 joint's reach, a motor's speed or the balance would not follow.
+Nine of them (`music_hiphop`, `music_groove`, `music_hype`, `excited`, `laugh`, `scanning`, `greeting`, `sad`, `shy`) went through
+`crates/body/tools/lighter.py` after that: the arm's way is rounded off around each jerk that asked more of the shoulder's
+motor than the 0.98 N m it may give for long, and what leaned past 17.5 mm is made smaller, so that a look down under it
+stays inside the tip rule's 22. Every other moment is as it was. Tests: `no_recording_works_the_shoulder_past_its_rating`.
 
 `look_left`, `look_right` and `look_down` are looks at a thing on
 that side: the base turns up to 200 counts (about 18 degrees) or the head goes

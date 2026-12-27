@@ -132,6 +132,27 @@ mod tests {
     /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
     const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
 
+    /// The names whose files `tools/lighter.py` made easier on the shoulder's motor, or less far back, than the body's
+    /// own cuts of them (the PM, 28 Dec): their jerks rounded, the rest as it was. `laugh`, of [`AS_DRAWN`], too.
+    const LIGHTER: [&str; 8] = [
+        "music_hiphop",
+        "music_groove",
+        "music_hype",
+        "excited",
+        "scanning",
+        "greeting",
+        "sad",
+        "shy",
+    ];
+
+    /// The stand, by servo: base, shoulder, elbow, roll, pitch.
+    const STAND: [f32; 5] = [2_048.0, 2_650.0, 2_600.0, 2_044.0, 1_772.0];
+
+    /// Whether the file of that name is its own, and not what `body/move` plays by it.
+    fn its_own(name: &str) -> bool {
+        AS_DRAWN.contains(&name) || LIGHTER.contains(&name)
+    }
+
     /// The names an act plays as recorded.
     fn kept() -> Vec<&'static str> {
         let names = NAMES.iter().map(|(name, _)| *name);
@@ -148,7 +169,7 @@ mod tests {
     #[test]
     #[ignore = "writes os/acts/recordings"]
     fn write_the_recordings() {
-        for name in kept().into_iter().filter(|name| !AS_DRAWN.contains(name)) {
+        for name in kept().into_iter().filter(|name| !its_own(name)) {
             let clip = played(name, None).unwrap();
             let rows: Vec<_> = clip
                 .frames
@@ -164,7 +185,7 @@ mod tests {
         }
     }
 
-    /// Each file holds, frame by frame, what the lamp plays by its name (but [`AS_DRAWN`]), and none is of
+    /// Each file holds, frame by frame, what the lamp plays by its name (but [`its_own`]), and none is of
     /// another name.
     /// Each has an act that plays it and says in one line of its own what it shows.
     #[test]
@@ -175,7 +196,7 @@ mod tests {
             let clip = played(name, None).unwrap();
             assert_eq!(file.name, name);
             let as_played = file.step_ms == clip.step_ms && file.frames == clip.frames;
-            assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
+            assert_ne!(as_played, its_own(name), "{name}");
             // The act has the name of what it shows, which need not be its recording's (`sway`).
             let plays = format!("robot.play({name:?}");
             let (called, act) = std::fs::read_dir(recordings().join("../acts"))
@@ -199,6 +220,22 @@ mod tests {
             std::fs::read_dir(recordings()).unwrap().count(),
             kept().len()
         );
+    }
+
+    /// No recording of the library asks more of the shoulder's motor than it may give for long, 0.98 N m, as it is played
+    /// from the stand: `music_hiphop` asked 1.74, in one jerk (28 Dec). Worked out from the CAD's masses, not weighed.
+    #[test]
+    fn no_recording_works_the_shoulder_past_its_rating() {
+        const RATED_NM: f64 = 0.98;
+        const SHOULDER: usize = 1;
+        let pose = [STAND[4], STAND[3], STAND[0], STAND[1], STAND[2]].map(|count| count as u16);
+        for name in kept() {
+            let file = recording(name).unwrap();
+            let step = u64::from(file.step_ms) * 1_000;
+            let moving = crate::cog::worst_moving(pose, &file.frames, |_| step).unwrap();
+            let load = moving.load_nm[SHOULDER];
+            assert!(load <= RATED_NM, "{name}: {load:.2f} N m");
+        }
     }
 
     /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
@@ -282,7 +319,6 @@ mod tests {
     fn the_eight_dances_stay_clear_of_the_lamp_and_the_desk() {
         const SLOT: [usize; 5] = [2, 3, 4, 1, 0];
         // The base, shoulder, elbow, head roll and head pitch a lamp stands at.
-        const STAND: [f32; 5] = [2_048.0, 2_650.0, 2_600.0, 2_044.0, 1_772.0];
         let dances: Vec<&str> = NAMES
             .iter()
             .map(|(v1, _)| *v1)
