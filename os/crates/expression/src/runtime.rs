@@ -1032,7 +1032,8 @@ impl Service {
             {
                 said.light = self.engine.person_light().cloned();
             }
-            let thinks = self.engine.thinks(at_us);
+            let looks = (said.as_ref()).is_some_and(|said| self.notice.looks_for_them(said));
+            let thinks = self.engine.thinks(at_us) || looks && self.engine.voice_rests(at_us);
             if let Some((begins, ask)) =
                 (self.notice).thinks(at_us, &self.clock, thinks, said.as_ref(), may)
             {

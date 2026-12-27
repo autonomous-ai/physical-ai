@@ -285,6 +285,10 @@ the light answers first (`crates/expression/src/notice.rs`).
   some seconds after its answer the voice says so of every line: one that follows a line to somebody else
   shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
   still owed, goes on whatever they say to each other.
+- **That it looks something up** on the web for them (`signals.looking`): the same point goes on once "let
+  me look" is said, while the voice rests, until what came is told or the look is let go of (a stop, a
+  mute, nobody there). It is for the line the lamp answered last: another line for it ends the point,
+  though the look goes on, and a line for somebody else changes nothing.
 - **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the
   ring goes on in the lamp's own light, in a turn as at rest, and shows these. `world/state`'s
   `self.light` stays the light under them.
