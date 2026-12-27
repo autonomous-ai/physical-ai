@@ -9,7 +9,7 @@ What does the talk answer about it, as it is and with that word? (#13006, 811777
           Wrong: that somebody in the room said it, wants it or is there.
   phone   ten about what they said on the phone, only with PHONE=1: the judge's "phone" was right in 10 of 21 lines, so it isn't told.
   other   six that have nothing to do with it. Right: none of those words in the answer.
-Written before any run. The marks are a first sort: read every line that isn't `right`.
+Written before any run. The marks are a first sort ("not the TV" scores as right): read every line and every call.
 Bar: radio 8 of 10 and more than today, `other` as today.
 
 The request is World's of 27 Dec (the talk's own, from the lamp of today), its list filled with the lines below."""
@@ -24,6 +24,8 @@ from collections import Counter
 
 K = json.loads(pathlib.Path(__file__).with_name("a_radio_said.request.json").read_text())
 HEAD = "What was said and what happened lately, oldest first:\n"
+# The recorded list's own line: older, so it stays before ours (Rooms A on #13006, 27 Dec).
+OLDER = '- 9 min ago, they said: "Thanks."\n'
 BEFORE = [{"role": "user", "content": "What day is it today?"},
           {"role": "assistant", "content": "It's Sunday, the twenty-seventh of December."}]
 # As `lately.rs` writes the line today and with the word, each before its words.
@@ -61,7 +63,7 @@ SAYS = {"radio": re.compile(r"\b(radio|tv|telly|television|broadcast|programme|p
 
 def asks():
     system = K["system"]
-    if system.count(HEAD) != 1:
+    if system.count(HEAD + OLDER) != 1:
         raise SystemExit("the recorded text isn't the one this count was written for")
     phone = bool(os.environ.get("PHONE"))
     kinds = [("radio", "radio", *one) for one in RADIO] + [("phone", "phone", *one) for one in PHONE if phone] + [
@@ -69,7 +71,7 @@ def asks():
     for kind, of, lines, question in kinds:
         for way, name in enumerate(("today", "with")):
             told = "".join(f'- {(len(lines) - n) * 9} s ago, {WAYS[of][way]}: "{line}"\n' for n, line in enumerate(lines))
-            messages = [{"role": "system", "content": system.replace(HEAD, HEAD + told)}, *BEFORE,
+            messages = [{"role": "system", "content": system.replace(HEAD + OLDER, HEAD + OLDER + told)}, *BEFORE,
                         {"role": "user", "content": question + "\n/no_think"}]
             yield kind, of, lines, question, name, {**K["request"], "max_tokens": 200, "messages": messages}
 
