@@ -1845,3 +1845,37 @@ fn a_remark_never_begins_into_a_talk_between_others() {
         assert_eq!(told[0], first, "{own} {warns} {rings}");
     }
 }
+
+/// A radio that goes on, and a noise with no word in it, keep no remark back, and a noise that comes while it is said doesn't
+/// stop it: a hello is one too, and somebody has music on all day.
+#[test]
+fn a_remark_is_said_beside_a_radio_and_beside_a_noise() {
+    for (state, words, in_its_middle) in [
+        (TurnState::GoesOn, true, false),
+        (TurnState::GoesOn, false, false),
+        (TurnState::Speaking, false, false),
+        (TurnState::Speaking, false, true),
+    ] {
+        let mut room = Room::new();
+        let ask = Ask {
+            own: true,
+            whose: ActFor::Owed,
+            ..waits("r")
+        };
+        if in_its_middle {
+            room.desk.ask(ask.clone(), line("t-r")).unwrap();
+            assert_eq!(room.steps(5), ["r: begun"]);
+        }
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.talks(of_line("l-1", state, Some(words)));
+        if !in_its_middle {
+            room.desk.ask(ask, line("t-r")).unwrap();
+        }
+        let told = room.steps(400);
+        assert_eq!(
+            told,
+            ["r: begun", "r: Did - - 8"],
+            "{state:?} {words} {in_its_middle}"
+        );
+    }
+}
