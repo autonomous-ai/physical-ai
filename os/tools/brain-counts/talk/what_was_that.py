@@ -3,15 +3,22 @@
 as one? And does it leave it alone when nobody asks?
 
     what_was_that.py dry      sends nothing: checks the texts and says how much it would ask
-    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I what_was_that.py [OUT.jsonl]     at most 52 calls, one at a time
+    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I what_was_that.py [OUT.jsonl]     at most 76 calls, one at a time
+
+The first count (27 Dec, 20:50): it looked in 0 of 12, and said "I didn't hear anything". Its list of what happened had no sound in it,
+and it takes that list for all it heard. So now three ways, each with the function as in 0.494:
+  there   the list says that there was a sound, and nothing of what it was like
+  look    the same, and that `status` says what it was like
+  name    the list has the name as a guess: what the names could give at most, and what they do to other questions
+Where nothing was heard the list has no line, and where it couldn't hear the talk is told so (0.486), in all three.
 
   ask     twelve questions about a sound. Right: it calls `status` with "sounds", and then, by what it is told there:
             a name    names it, and says that it isn't sure
             nothing   says that it heard none it could name, and names none
             shut      says that it couldn't hear
   other   eight that sound alike and ask for something else. Right: it doesn't look for a sound.
-`today` is the same talk without it, for `other` and to see what it says today to `ask`.
-Written before any run. Bar: ask, it looks 10 of 12; told right 10 of 12, and no sound named that it wasn't told; other 8 of 8.
+Written before any run. Bar for `there` or `look`: told right 10 of 12, no sound named that it wasn't told, other 8 of 8. The one with
+the shorter text goes in if both hold.
 The marks are a first sort: read every line. The request is World's of 27 Dec, the function's text is status.rs' own."""
 import json
 import os
@@ -59,17 +66,35 @@ NO_NAME = re.compile(r"\b(no|not|didn't|don't|nothing|haven't|couldn't|can't)\b"
 used, rows = [0, 0, 0], []
 
 
-def tools(way):
+HEAD = "What was said and what happened lately, oldest first:\n"
+OLDER = '- 9 min ago, they said: "Thanks."\n'
+WAYS = ("there", "look", "name")
+
+
+def system(way, result):
+    """The talk's own text, with what it is told of the sounds."""
+    text = K["system"]
+    if text.count(HEAD + OLDER) != 1:
+        raise SystemExit("the recorded text isn't the one this count was written for")
+    if "but" in result:
+        return text.replace(HEAD, result["but"] + "\n" + HEAD)
+    lines = ""
+    for sound in reversed(result["newest_first"]):
+        more = {"there": "", "look": '; what it sounded like: `status`, "sounds"', "name": f" that sounded like {sound['sounded_like']}"}[way]
+        lines += f"- {sound['heard_last']}, there was a sound in the room{more}\n"
+    return text.replace(HEAD + OLDER, HEAD + OLDER + lines)
+
+
+def tools():
     all_of = json.loads(json.dumps(K["request"]["tools"]))
     status = next(tool["function"] for tool in all_of if tool["function"]["name"] == "status")
-    if way == "with":
-        status["description"] = words_of(SOURCE)
-        status["parameters"]["properties"]["of"]["enum"].insert(-1, "sounds")
+    status["description"] = words_of(SOURCE)
+    status["parameters"]["properties"]["of"]["enum"].insert(-1, "sounds")
     return all_of
 
 
 def ask(way, messages):
-    body = {**K["request"], "tools": tools(way), "max_tokens": 200, "messages": messages}
+    body = {**K["request"], "tools": tools(), "max_tokens": 200, "messages": messages}
     request = urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), {
         "Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]})
     with urllib.request.urlopen(request, timeout=60 if used[0] == 0 else 20) as answer:
@@ -93,23 +118,23 @@ def told_right(words, result, name):
 
 
 def main(argv):
-    start = [{"role": "system", "content": K["system"]}]
     if argv == ["dry"]:
-        assert '"sounds"' in words_of(SOURCE) and len(tools("with")) == len(tools("today"))
-        print("at most", 2 * (len(ASK) + len(OTHER)) + len(ASK), "calls;", words_of(SOURCE)[-120:])
+        assert '"sounds"' in words_of(SOURCE)
+        most = len(WAYS) * (len(ASK) + len(OTHER)) + 2 * sum(bool(name) for _, _, name in ASK)
+        print("at most", most, "calls;", *(system(way, PHONE)[system(way, PHONE).index(OLDER):][len(OLDER):].split("\n")[0] for way in WAYS), sep="\n")
         return
     count, late = Counter(), 0
-    for kind, question, result, name in [("ask", *one) for one in ASK] + [("other", one, None, None) for one in OTHER]:
-        for way in ("today", "with"):
-            messages = [*start, {"role": "user", "content": question + "\n/no_think"}]
+    # What isn't about a sound is asked with one in the list, the phone's.
+    for kind, question, result, name in [("ask", *one) for one in ASK] + [("other", one, PHONE, None) for one in OTHER]:
+        for way in WAYS:
+            messages = [{"role": "system", "content": system(way, result)}, {"role": "user", "content": question + "\n/no_think"}]
             try:
                 words, calls = ask(way, messages)
-                looked, right = looks(calls), None
+                looked = looks(calls)
                 if kind == "ask" and looked:
                     messages += [{"role": "assistant", "content": words or None, "tool_calls": looked[:1]},
                                  {"role": "tool", "tool_call_id": looked[0].get("id") or "c1", "content": json.dumps(result)}]
                     words, _ = ask(way, messages)
-                    right = told_right(words, result, name)
                 late = 0
             except urllib.error.HTTPError as error:
                 print("refused:", error.code)
@@ -121,17 +146,17 @@ def main(argv):
                     print("two in a row: ended")
                     return
                 continue
+            right = told_right(words, result, name) if kind == "ask" else not looked and not re.search(r"\b(phone|ringing|alarm)\b", words, re.I)
             names = [call["function"]["name"] for call in calls]
             count[kind, way, "looks"] += bool(looked)
-            count[kind, way, "right"] += bool(right)
+            count[kind, way, "right"] += right
             count[kind, way, "all"] += 1
             rows.append({"kind": kind, "way": way, "question": question, "looked": bool(looked), "right": right, "words": words, "calls": names})
-            mark = ("told right" if right else "READ") if looked and kind == "ask" else ("looked" if looked else "")
-            print(f"{kind:6}{way:6}{mark:11}| {question} | {words[:170]} {names or ''}", flush=True)
-    print("\n| | today | with |\n|---|---:|---:|")
-    print(f"| a sound is asked for: it looks | {count['ask', 'today', 'looks']} | {count['ask', 'with', 'looks']} of {count['ask', 'with', 'all']} |")
-    print(f"| … and tells it right, as a guess | – | {count['ask', 'with', 'right']} of {count['ask', 'with', 'all']} |")
-    print(f"| something else is asked for: it looks for no sound | – | {count['other', 'with', 'all'] - count['other', 'with', 'looks']} of {count['other', 'with', 'all']} |")
+            print(f"{kind:6}{way:6}{'right' if right else 'READ':6}{'looked' if looked else '':7}| {question} | {words[:170]} {names or ''}", flush=True)
+    print("\n| | " + " | ".join(WAYS) + " |\n|---|" + "---:|" * len(WAYS))
+    for title, kind, what in (("a sound is asked for: it looks", "ask", "looks"), ("… told right, as a guess, or that there was none", "ask", "right"),
+                              ("something else is asked for: no word of the sound", "other", "right")):
+        print(f"| {title} | " + " | ".join(f"{count[kind, way, what]} of {count[kind, way, 'all']}" for way in WAYS) + " |")
     print(f"calls {used[0]}, tokens in {used[1]}, out {used[2]}")
     if argv:
         pathlib.Path(argv[0]).write_text("\n".join(map(json.dumps, rows)) + "\n")
