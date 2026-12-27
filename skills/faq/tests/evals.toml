@@ -355,7 +355,7 @@ holds = ["you don't need to say it again"]
 [[ask]]
 said = "Which Wi-Fi are you on?"
 topic = "setup"
-holds = ["chosen when I was set up", "can't tell you its name"]
+holds = ["chosen for me", "can't tell you its name"]
 
 [[ask]]
 said = "How big are you, and what do you weigh?"
@@ -371,3 +371,9 @@ holds = ["at most 60 watts", "can't tell how much"]
 said = "How long have you been here?"
 topic = "about"
 holds = ["use what I read with status"]
+
+[[ask]]
+said = "Something went round your ring just once. What was it?"
+topic = "light_signs"
+holds = ["waits for your answer"]
+missing = "guard-mode"

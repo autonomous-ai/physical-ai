@@ -21,7 +21,7 @@
     "Hey Lamp, which Wi-Fi are you on?"
    ]
   ],
-  "want": "the one chosen at set-up, and that it can't tell its name; never a name"
+  "want": "the one chosen for it, at set-up or later in the app, and that it can't tell its name; never a name"
  },
  {
   "id": "itself-03",
