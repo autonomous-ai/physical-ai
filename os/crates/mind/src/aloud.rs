@@ -12,8 +12,8 @@ use crate::{
 use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
-    AnswerEnd, AnswerOver, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine,
-    MindHearRequest, OwnLine, ReadAgain, TalkPiece, Went, trouble,
+    AnswerEnd, AnswerOver, CallKind, CallVerdict, CalledWhy, HeardBy, HearingLine, MindHearRequest,
+    OwnLine, ReadAgain, TalkPiece, Went, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -1898,25 +1898,8 @@ fn together(lines: &[Line]) -> Option<Line> {
     let (newest, older) = lines.split_last()?;
     let mut line = newest.clone();
     line.care |= older.iter().any(|one| one.care);
-    line.earlier = older.iter().map(earlier).collect();
+    line.earlier = older.iter().map(EarlierLine::of).collect();
     Some(line)
-}
-
-/// `line` as one that goes beside a newer.
-fn earlier(line: &Line) -> EarlierLine {
-    EarlierLine {
-        line: line.line.clone(),
-        words: line.words.clone(),
-        who: line.who,
-        called: Called {
-            open: true,
-            why: line.why,
-        },
-        start_us: line.start_us,
-        early: line.early,
-        voice: line.voice,
-        face: line.face.clone(),
-    }
 }
 
 #[cfg(test)]

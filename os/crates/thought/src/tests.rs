@@ -2459,20 +2459,46 @@ fn a_skill_a_step_starts_is_asked_of_pai_tasks() {
         "id": "r1-7", "at_us": 5, "cause": "clock",
         "answers": serde_json::to_value(record::parse("actions: none").unwrap().answers).unwrap(),
         "actions": [{"kind": "body", "what": "nod"},
-            task("be a cat waking up", None, json!({"skill": "act-it-out"})),
+            task("be a cat waking up", None, json!({"skill": "act-it-out", "then":"silent","because":"a game just began"})),
             task("find the keys", Some("l-4"), json!({"skill": "look-for-things"})),
             task("write a poem", Some("l-4"), json!({}))],
     }))
     .unwrap();
     let ids = act_requests(&step, 9).into_iter().map(|act| act.id);
     assert_eq!(ids.collect::<Vec<_>>(), ["r1-7-0", "r1-7-3"]);
-    let asked = skill_requests(&step, 9);
+    let asked = skill_requests(&step, 9, &crate::handover::Seen::at(&awake()), &awake());
     asked.iter().for_each(|ask| ask.check().unwrap());
     let own = json!({"id": "r1-7-1", "at_us": 9, "from": "thought", "skill": "act-it-out",
-        "words": "be a cat waking up"});
+        "words": "be a cat waking up","then":"silent","speaks":"en",
+        "because":"The lamp chose this skill (observed at 09:32 on Tuesday, one person in view). Check again before interrupting."});
     let theirs = json!({"id": "r1-7-2", "at_us": 9, "from": "thought", "skill": "look-for-things",
-        "words": "find the keys", "cause": "l-4"});
+        "words": "find the keys", "cause": "l-4","then":"summary","speaks":"en",
+        "because":"A person asked (observed at 09:32 on Tuesday, one person in view). Check again before interrupting."});
     assert_eq!(serde_json::to_value(asked).unwrap(), json!([own, theirs]));
+    let mut unnamed = step.clone();
+    unnamed.actions[1].args.remove("then");
+    let jobs = skill_requests(&unnamed, 9, &crate::handover::Seen::at(&awake()), &awake());
+    // Both would default to a summary. Only the second has a caller.
+    assert_eq!(jobs[0].handover.then, Some(pai_msgs::TaskAnswer::Silent));
+    assert!(jobs[0].handover.for_person.is_none());
+    assert_eq!(jobs[1].handover.then, Some(pai_msgs::TaskAnswer::Summary));
+    let mut withheld = step;
+    withheld.withheld = Some(pai_msgs::memory_record::Withheld::Care);
+    let jobs = skill_requests(&withheld, 9, &crate::handover::Seen::at(&awake()), &awake());
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[1].cause.as_deref(), Some("l-4"));
+    assert_eq!(jobs[0].handover, crate::handover::silent());
+    assert_eq!(jobs[1].handover, Default::default());
+    withheld.withheld = None;
+    withheld.actions[2]
+        .args
+        .insert("wishes".into(), json!([77]));
+    let jobs = skill_requests(&withheld, 9, &crate::handover::Seen::at(&awake()), &awake());
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[1].cause.as_deref(), Some("l-4"));
+    assert_eq!(jobs[1].words, "find the keys");
+    assert_eq!(jobs[1].handover, Default::default());
+    jobs[1].check().unwrap();
 }
 
 /// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
@@ -4073,14 +4099,127 @@ async fn a_skill_with_several_steps_is_asked_which_one() {
 #[tokio::test]
 async fn a_skill_an_agent_does_goes_to_the_tasks() {
     let page = skill("act-it-out", "Acts out what they told you.", &[], true);
-    let (_model, mut stream) = Picks::stream(&["act-it-out"], &[page]);
+    let (_model, mut stream) = Picks::stream(
+        &[
+            "act-it-out",
+            r#"{"goal":"Act out the scene","then":"summary"}"#,
+        ],
+        &[page],
+    );
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     assert!(picks[0].act_request().is_none());
     let start = picks[0].skill_request().expect("a start");
     start.check().unwrap();
+    assert_ne!(start.words, picks[0].skill.does);
+    assert_eq!(start.handover.then, Some(pai_msgs::TaskAnswer::Silent));
+    assert!(start.handover.for_person.is_none());
+    assert_eq!(start.cause, None);
     assert_eq!(
         (start.skill.as_deref(), start.from),
         (Some("act-it-out"), pai_msgs::ActFrom::Thought)
+    );
+}
+
+/// Even with a second question the occasion belongs to the original choice.
+#[tokio::test]
+async fn a_picked_page_has_a_job_and_no_invented_caller() {
+    let page = skill("read-a-poem", "Reads verse.", &["short", "long"], true);
+    let (model, mut stream) = Picks::stream(
+        &[
+            "read-a-poem: the private reason",
+            "short",
+            r#"{"goal":"Choose four lines for the break","because":"the call just ended","then":"verbatim","wishes":[2,2]}"#,
+        ],
+        &[page],
+    );
+    let mut view = awake();
+    let wishes = ["No flashing.", "Only short poems."]
+        .map(|text| pai_msgs::memory_asked::Asked::of_kept(45, text));
+    crate::handover::Choices::example(
+        &mut view,
+        Some("vi".into()),
+        &wishes,
+        Some("p-1234567890abcdef"),
+    );
+    let picks = picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
+    let start = picks[0].skill_request().unwrap();
+    start.check().unwrap();
+    let wire = serde_json::to_value(&start).unwrap();
+    assert_eq!(wire["words"], "Choose four lines for the break");
+    assert_eq!(wire["then"], "verbatim");
+    assert_eq!(wire["speaks"], "vi");
+    assert_eq!(wire["wishes"], json!(["Only short poems."]));
+    assert!(
+        wire["because"]
+            .as_str()
+            .unwrap()
+            .starts_with("the call just ended (observed at 09:32")
+    );
+    for key in ["cause", "person", "said", "before", "tell", "line_us"] {
+        assert!(wire.get(key).is_none(), "{wire}");
+    }
+    assert_eq!(wire["for_person"], "p-1234567890abcdef");
+    let prompts = model.asked();
+    assert!(
+        prompts
+            .iter()
+            .all(|prompt| !prompt.contains("p-1234567890abcdef"))
+    );
+    assert!(prompts[0].contains("No word on how I sit."));
+    assert!(!prompts[0].contains("what to do this time"));
+    assert!(prompts[2].contains("Wish 2: Only short poems."));
+    for secret in ["No word on how I sit.", "the private reason", "coffee"] {
+        assert!(!prompts[2].contains(secret));
+        assert!(!wire.to_string().contains(secret));
+    }
+}
+
+#[tokio::test]
+async fn a_bad_wish_number_leaves_the_page_job_in_place() {
+    let page = skill("read-a-poem", "Reads verse.", &[], true);
+    let (_, mut stream) = Picks::stream(
+        &[
+            "read-a-poem: private reason",
+            r#"{"goal":"discard this","then":"summary","wishes":[8]}"#,
+        ],
+        &[page],
+    );
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    assert_eq!(picks.len(), 1);
+    let start = picks[0].skill_request().unwrap();
+    start.check().unwrap();
+    assert_eq!(start.words, "Carry out read-a-poem as its page describes.");
+    assert_eq!(start.handover, crate::handover::silent());
+}
+
+#[tokio::test]
+async fn a_named_task_uses_the_moment_the_step_saw() {
+    let turn = Turn::says(&[r#"listening: he hums to himself
+actions:
+- task: be a cat {"skill":"act-it-out","because":"a game began","then":"silent","wishes":[1]}
+"#]);
+    let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
+    let mut view = awake();
+    let wishes = [pai_msgs::memory_asked::Asked::of_kept(1, "No flashing.")];
+    crate::handover::Choices::example(&mut view, Some("vi".into()), &wishes, None);
+    stream.poll(1_000_000, &view, heard("la la la"));
+    view.time = "09:33 on Tuesday".into();
+    let outs = until_said(&mut stream, 1_000_001, &view).await;
+    let [Out::Step(_, finished)] = outs.as_slice() else {
+        panic!("{outs:?}")
+    };
+    let [job] = finished.jobs.as_slice() else {
+        panic!("{outs:?}")
+    };
+    assert_eq!(job.handover.wishes, ["No flashing."]);
+    assert_eq!(job.handover.then, Some(pai_msgs::TaskAnswer::Silent));
+    assert_eq!(job.handover.speaks.as_deref(), Some("vi"));
+    assert!(
+        job.handover
+            .because
+            .as_deref()
+            .unwrap()
+            .starts_with("The lamp chose this skill (observed at 09:32")
     );
 }
 
@@ -6266,7 +6405,10 @@ async fn work_beside_a_line_said_to_the_lamp_is_the_talkers() {
     let outs = until_said(&mut stream, 1_000_001, &awake()).await;
     let (step, left) = step_of(&outs);
     assert_eq!(left, 3);
-    assert_eq!(crate::stream::skill_requests(step, 9), []);
+    assert_eq!(
+        crate::stream::skill_requests(step, 9, &crate::handover::Seen::at(&awake()), &awake()),
+        []
+    );
 }
 
 /// What the thinking starts beside any other line is its own idea: it names nobody and no line.
@@ -6281,9 +6423,11 @@ async fn a_skill_the_thinking_starts_is_the_lamps_own() {
     let (step, left) = step_of(&outs);
     assert_eq!(left, 0);
     assert_eq!(crate::stream::act_requests(step, 9), []);
-    let asked = crate::stream::skill_requests(step, 9);
-    let [start] = asked.as_slice() else {
-        panic!("one start: {asked:?}");
+    let [Out::Step(_, finished)] = outs.as_slice() else {
+        panic!("{outs:?}")
+    };
+    let [start] = finished.jobs.as_slice() else {
+        panic!("one start: {finished:?}");
     };
     assert_eq!(start.check(), Ok(()));
     assert_eq!(
@@ -7787,9 +7931,30 @@ async fn the_skill_question_has_the_filtered_room_and_actual_elapsed_time() {
 #[tokio::test]
 async fn the_skill_question_separates_a_request_from_a_start_and_an_end() {
     let page = skill("desk-plan", "Their plan.", &[], true);
-    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
-    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
-    let ask = picks[0].skill_request().unwrap().id;
+    let (model, mut stream) = Picks::stream(
+        &["desk-plan", r#"{"goal":"Read the plan","then":"summary"}"#],
+        &[page],
+    );
+    // Poll up to the job question, then advance the scene clock before
+    // collecting its answer. No work has been issued during this interval.
+    let view = awake();
+    for _ in 0..20 {
+        if model.asked().len() == 2 {
+            break;
+        }
+        let out = stream.poll(51_000_000, &view, Fresh::default());
+        assert!(!out.iter().any(|one| matches!(one, Out::Fits(_))));
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(model.asked().len(), 2);
+    let picks = picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
+    assert_eq!(picks.len(), 1);
+    let job = picks[0].skill_request().unwrap();
+    // The safety cut still sees what the picker knew at 51 s. History
+    // below counts the actual request from 60 s, even after the wait.
+    assert_eq!(job.at_us, 51_000_000);
+    assert_eq!(job.words, "Read the plan");
+    let ask = job.id;
     for (n, (status, wait, phrase)) in [
         ("started", Some("turn"), "waiting to start"),
         (

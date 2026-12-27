@@ -181,6 +181,7 @@ enum Of {
         cause: Option<String>,
         /// Memory's id of who asked for it.
         person: Option<String>,
+        for_person: Option<String>,
     },
     /// The eyes: whether somebody whose face came from a photo may be remembered.
     Photo {
@@ -559,6 +560,20 @@ pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Op
     }
 }
 
+/// A skill the lamp chose for somebody waits for them. A private
+/// room alone cannot identify them or give anyone permission to answer.
+fn listener_here(id: &str, world: &Value) -> bool {
+    world["people"]
+        .as_array()
+        .is_some_and(|people| matches!(people.as_slice(),[one] if one["person"]==id))
+}
+
+/// The room setting cannot identify a speaker. Only the person who
+/// spoke and is alone may hear a result the lamp chose for them.
+pub(crate) fn sole_speaker<'a>(speaker: Option<&'a str>, world: &Value) -> Option<&'a str> {
+    speaker.filter(|id| listener_here(id, world))
+}
+
 /// Whether the listener for this work is here. `Some(false)` permits just
 /// the status, without the person's words. `None` means the news waits.
 /// A question is for whoever gave the work: with others there and them not, it waits.
@@ -572,12 +587,19 @@ pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
         )
         .then_some(true);
     }
+    if let Some(id) = &work.for_person {
+        return listener_here(id, world).then_some(true);
+    }
     audience(work.person.as_deref(), world, private)
 }
 
 impl Of {
     fn person(&self) -> Option<&str> {
         match self {
+            Self::Work {
+                for_person: Some(id),
+                ..
+            } => Some(id),
             Self::Waiting { person } | Self::Work { person, .. } | Self::Refused { person, .. } => {
                 person.as_deref()
             }
@@ -589,6 +611,10 @@ impl Of {
     fn present(&self, world: &Value, private: bool) -> bool {
         match self {
             Self::Schedule => true,
+            Self::Work {
+                for_person: Some(id),
+                ..
+            } => listener_here(id, world),
             // The question is for that very face: whoever stands there instead isn't in the photo.
             Self::Photo { face } => crate::photo::to_ask(world) == Some(*face),
             // A private room can't stand in for the owner who was there when we asked for the turn.
@@ -1312,6 +1338,19 @@ impl Mind {
                 }
             }
             let theirs = match (&one.of, to) {
+                (
+                    Of::Work {
+                        for_person: Some(id),
+                        ..
+                    },
+                    audience,
+                ) => {
+                    let by = match audience {
+                        To::Room => speaker.as_ref().and_then(|by| by.person.as_deref()),
+                        To::One(who) => who,
+                    };
+                    sole_speaker(by, &room) == Some(id.as_str())
+                }
                 (Of::Schedule, _) => true,
                 (_, To::Room) | (Of::Photo { .. }, _) => one.there(&room, true),
                 (
@@ -1519,9 +1558,15 @@ impl Mind {
                     id: work.id,
                     word: *word,
                     person: work.person.clone(),
+                    for_person: work
+                        .for_person
+                        .clone()
+                        .filter(|_| work.waits_with().is_none()),
                     cause: work.cause.clone(),
                 };
-                let theirs = work.person.is_some() || private;
+                let theirs = work.person.is_some()
+                    || (work.for_person.is_some() && work.waits_with().is_none())
+                    || private;
                 let mut item = work_item(work, theirs);
                 // What an agent asks is told to the letter, by the question's own number.
                 if theirs
@@ -3665,6 +3710,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_poem_waits_for_the_listener_without_inventing_a_request() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["The night train is the cheapest."])]);
+        let mut news = works(Some(3));
+        let work = &mut news.tasks[0];
+        work.cause = None;
+        work.person = None;
+        work.for_person = Some(ANA.into());
+        work.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        work.skill = Some("read-a-poem".into());
+        for others in [
+            json!([{}]),
+            json!([{"person":"somebody-else"}]),
+            json!([{"person":ANA},{}]),
+        ] {
+            let world = json!({"people":others,"voices_recent":0});
+            for private in [true, false] {
+                assert_eq!(told_to(work, &world, private), None);
+            }
+        }
+        news.check().unwrap();
+        ana_there(&room);
+        *room.world.lock().unwrap() = json!({"people":[{}],"voices_recent":0});
+        mind.work(&news);
+        assert!(room.asked.lock().unwrap().is_empty());
+        ana_there(&room);
+        mind.work(&news);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        let told = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            told.contains("word for word") && told.contains("lamp chose") && !told.contains(ANA),
+            "{told}"
+        );
+    }
+
+    #[tokio::test]
     async fn a_requested_reading_reaches_the_voice_only_for_the_listener() {
         let (room, mind, model) = lamp(vec![Turn::says(&["The night train is the cheapest."])]);
         ana_there(&room);
@@ -3789,6 +3870,70 @@ mod tests {
                 "{told}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_guest_arrives_after_the_lamp_offers_to_read_a_poem() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        let mut offered = works(None);
+        let poem = &mut offered.tasks[0];
+        poem.cause = None;
+        poem.person = None;
+        poem.for_person = Some(ANA.into());
+        poem.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        poem.skill = Some("read-a-poem".into());
+        poem.note = Some("x".repeat(299) + "…");
+        offered.check().unwrap();
+        *room.whole.lock().unwrap() = Some(json!({"id":12,"note":"private poem"}));
+        let call = crate::model::Call {
+            id: "c-1".into(),
+            name: crate::work::READ.into(),
+            args: json!({"number":12}),
+        };
+        for private in [false, true] {
+            room.private.store(private, Ordering::SeqCst);
+            for (people, speaker, heard) in [
+                (json!([{"person":ANA}]), Some(ANA), true),
+                (json!([{"person":ANA}]), None, false),
+                (json!([{"person":ANA}]), Some("p-fedcba9876543210"), false),
+                (json!([{"person":ANA},{}]), Some(ANA), false),
+                (json!([]), Some(ANA), false),
+            ] {
+                room.world.lock().unwrap()["people"] = people;
+                let told = mind
+                    .read_work("l-1", &call, speaker.map(str::to_owned), Some(&offered))
+                    .await;
+                assert_eq!(told["ok"], heard, "{told}");
+                assert_eq!(told["text"] == "private poem", heard);
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_caller_job_does_not_offer_a_private_poem_by_number() {
+        let mut news = works(None);
+        news.tasks[0].note = Some("x".repeat(299) + "…");
+        let mut poem = news.tasks[0].clone();
+        poem.id = 13;
+        poem.cause = None;
+        poem.person = None;
+        poem.for_person = Some(ANA.into());
+        poem.then = Some(pai_msgs::TaskAnswer::Summary);
+        poem.skill = Some("read-a-poem".into());
+        news.tasks.push(poem);
+        news.check().unwrap();
+        let news = Arc::new(news);
+        let world = json!({"people":[{"person":ANA},{}]});
+        let offered = crate::work::offer(
+            news.clone(),
+            &news.tasks,
+            To::One(Some(ANA)),
+            sole_speaker(Some(ANA), &world),
+        )
+        .unwrap();
+        assert_eq!(offered.tasks, news.tasks[..1]);
+        assert_eq!(news.tasks.len(), 2);
     }
 
     /// "Read me the whole list": the model reads it by its number, for whoever asked for the work

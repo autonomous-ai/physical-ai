@@ -127,19 +127,16 @@ impl Mind {
         }
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
-        let theirs = line.earlier.iter();
-        let theirs = theirs.filter(|before| before.face == line.face);
-        let theirs = theirs.map(|before| (before.line.clone(), before.words.clone()));
+        let theirs = line.said().theirs().pieces.into_iter();
+        let mut now: Vec<_> = theirs.map(|piece| (piece.line, piece.words)).collect();
         // Words before the call may have been for somebody else: "You don't have to whisper any more, sweetheart. Hey
         // Lamp, what time is it?" ended the lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the
         // question still ended it in 4 of 11, or thought on without an end.
-        let to_it = line.call_within();
-        let to_it = (to_it.as_deref()).map_or(line.words.as_str(), |call| {
-            crate::call::from_the_call(&line.words, call)
-        });
-        let now: Vec<_> = theirs
-            .chain([(line.line.clone(), to_it.to_owned())])
-            .collect();
+        if let Some((_, newest)) = now.last_mut()
+            && let Some(call) = line.call_within()
+        {
+            *newest = crate::call::from_the_call(&line.words, &call).to_owned();
+        }
         let words = {
             let mut open = self.let_off_open.lock().ok()?;
             let at = open.iter().position(|one| one.face == line.face);

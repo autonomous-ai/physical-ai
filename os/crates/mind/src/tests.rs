@@ -1068,6 +1068,41 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     }
 }
 
+/// The question after a care turn can be ordinary while the answer still
+/// has the earlier words in context. After they are dropped it can be shared.
+#[tokio::test]
+async fn decision_withholds_the_follow_up_only_while_the_care_talk_is_in_context() {
+    let model = Scripted::new(vec![
+        Turn::says(&["I am here."]),
+        Turn::says(&["We can talk."]),
+        Turn::says(&["We can talk."]),
+    ]);
+    let senses = Arc::new(AskedWhatKind(0.into()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model, senses.clone(), kept.clone(), Stage::none());
+    let mut first = line("l-1", "Stay a while.");
+    first.care = true;
+    let (first, _) = hear(&mind, first).await;
+    let (second, _) = hear(&mind, line("l-2", "What should I do?")).await;
+    for d in [&first, &second] {
+        assert!(d.said);
+        assert_eq!(
+            crate::bus_door::contract(d).unwrap().withheld,
+            Some(Withheld::Care)
+        );
+    }
+    assert!(
+        kept.all()
+            .iter()
+            .any(|d| d.cause_id == "l-2" && d.withheld == Some(Withheld::Care))
+    );
+    senses.0.store(clock::now_us(), Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    let (fresh, _) = hear(&mind, line("l-3", "What should I do?")).await;
+    assert!(fresh.said);
+    assert_eq!(crate::bus_door::contract(&fresh).unwrap().withheld, None);
+}
+
 /// After a forget the talker is told nothing said before it, so the next answer's words are in the
 /// record again, and the model never has the earlier ones.
 #[tokio::test]
@@ -1338,6 +1373,95 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
         // The sign-in is told in words to anybody, with no account in them.
         assert!(told.contains("It waits for their yes to the account"));
         assert!(!told.contains("\"sign_in\""), "{told}");
+    }
+}
+
+#[tokio::test]
+async fn a_poem_in_the_work_list_and_its_read_tool_wait_for_one_listener() {
+    struct Desk(Value, bool);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.1
+        }
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for (private, guest, speaker, heard) in [
+        (false, false, "7", true),
+        (false, true, "7", false),
+        (false, true, "8", false),
+        (true, false, "7", true),
+        (true, true, "7", false),
+        (true, true, "8", false),
+        (true, false, "8", false),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([{"track":"7","ids":["7"],"known":true,
+            "person":"p-0123456789abcdef", "face":{"n":1,"ids":["7"]}}]);
+        if guest {
+            world["people"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"track":"8","ids":["8"],"known":false}));
+        }
+        let note: String = "Orchard "
+            .repeat(50)
+            .chars()
+            .take(299)
+            .chain(['…'])
+            .collect();
+        let report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":"0a1b2c3d".repeat(4),
+            "tasks":[{"id":41,"status":"done","line_us":5,"skill":"read-a-poem",
+                "for_person":"p-0123456789abcdef","then":"verbatim","untold":3,
+                "goal":"a private poem","note":note}]
+        }))
+        .unwrap();
+        report.check().unwrap();
+        world["self"]["tasks"] = json!(report.tasks);
+        let mut turns = vec![];
+        if heard {
+            turns.push(Turn::says(&[]).calling(work::READ, json!({"number":41})));
+        }
+        turns.push(Turn::says(&["All right."]));
+        let model = Scripted::new(turns);
+        let stage = Arc::new(Stage::default().answering(
+            acts::WORK_READ,
+            Ok(json!({"id":41, "note":"the last verse"})),
+        ));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(world, private)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        *mind.works.lock().unwrap() = Some(report);
+        let mut said = line("l-w", "How is it going?");
+        said.face = Some(speaker.to_owned());
+        hear(&mind, said).await;
+        let prompt = &model.asked()[0];
+        for words in ["a private poem", "Orchard"] {
+            assert_eq!(
+                prompt.system.contains(words),
+                heard,
+                "private {private}, guest {guest}, speaker {speaker}"
+            );
+        }
+        assert_eq!(prompt.tools.iter().any(|name| name == work::READ), heard);
+        if heard {
+            assert_eq!(told_of_acts(&model)[0]["text"], "the last verse");
+        } else {
+            assert!(
+                !stage
+                    .asked()
+                    .iter()
+                    .any(|(service, ..)| *service == acts::WORK_READ.name)
+            );
+        }
     }
 }
 
@@ -21412,7 +21536,8 @@ async fn a_secret_is_kept_as_one() {
             ],
             Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
         );
-        hear(&mind, from("7", "the party is a surprise, tell nobody")).await;
+        let (decision, _) = hear(&mind, from("7", "the party is a surprise, tell nobody")).await;
+        assert_eq!(decision.withheld, kept.then_some(Withheld::BetweenUs));
         let keep: pai_msgs::memory_asked::Keep =
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
@@ -21437,7 +21562,8 @@ async fn a_secret_that_is_corrected_stays_one() {
                 .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})))
                 .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true}))),
         );
-        hear(&mind, from("7", "it's on Saturday, not Friday")).await;
+        let (decision, _) = hear(&mind, from("7", "it's on Saturday, not Friday")).await;
+        assert_eq!(decision.withheld, secret.then_some(Withheld::BetweenUs));
         let asked = stage.asked();
         assert_eq!(
             (&asked[0].2["op"], &asked[0].2["text"]),
@@ -21785,6 +21911,53 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
         }
         assert!(mind.let_off_open.lock().unwrap().is_empty(), "{more}");
     }
+}
+
+/// One line in three pieces with a second person between them: the talk is told all three, and every question asked of
+/// whoever speaks gets both of theirs and not the other's.
+#[tokio::test]
+async fn every_question_gets_the_same_pieces_of_what_was_said() {
+    let (mind, model, _, _) = remembering(vec![Turn::says(&["Okay."])], Stage::default());
+    let thinks = Scripted::new(vec![Turn::says(&["1 stands"])]);
+    mind.thinks_first_with(thinks.clone());
+    let (first, bens, last) = ("For the children, um,", "Is it late?", "make a handout.");
+    let piece = |id: &str, face: &str, words: &str| {
+        EarlierLine::of(&Line {
+            line: id.into(),
+            ..from(face, words)
+        })
+    };
+    let line = Line {
+        line: "l-3".into(),
+        earlier: vec![piece("l-1", "7", first), piece("l-2", "8", bens)],
+        ..from("7", last)
+    };
+    let theirs = format!("{first}\n{last}");
+    assert_eq!(line.all_words(), format!("{first}\n{bens}\n{last}"));
+    // What goes with a job, and any question of whoever speaks now.
+    assert_eq!(line.said().theirs().words(), theirs);
+    // The answer to a question of the lamp's, whether they are in view still or not.
+    let ana = asked_first::Whose::Person(ANA.into());
+    let there = json!({"people": [
+        {"track": "7", "person": ANA, "face": {"n": 7, "ids": ["7"]}},
+        {"track": "8", "face": {"n": 8, "ids": ["8"]}}]});
+    for world in [Some(&there), None] {
+        let answer = ana.words(&line, Some(ANA), world);
+        assert_eq!(answer.as_deref(), Some(theirs.as_str()));
+    }
+    hear(&mind, line).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    // The talk: each on a row of its own, in their order.
+    let talk = &model.asked()[0].words;
+    let at = [first, bens, last].map(|words| talk.find(words).expect(words));
+    assert!(at.is_sorted(), "{talk}");
+    // What it lets the lamp off.
+    let question = &thinks.asked()[0].words;
+    assert!(
+        question.contains(&format!("\"{first} {last}\"")),
+        "{question}"
+    );
+    assert!(!question.contains(bens), "{question}");
 }
 
 /// Words before the lamp's name may have been for somebody else, and let it off nothing. What stays between the two of
@@ -22285,7 +22458,8 @@ async fn what_forgot_everything_is_told_as_a_decision() {
     assert_eq!(stage.asked().len(), 2);
     let told = kept.all();
     assert!(
-        told.iter().any(|one| one.cause_id == "l-1" && one.said),
+        told.iter()
+            .any(|one| one.cause_id == "l-1" && one.said && one.withheld == Some(Withheld::Forgot)),
         "{told:?}"
     );
 }
