@@ -268,20 +268,21 @@ impl Desk {
     }
 
     /// Whether it speaks, listens, or thinks of what to say. It speaks while its words sound, and no longer. It listens
-    /// while somebody says a line to it, or its answer stands still as somebody speaks. It thinks from that line's end
-    /// until its answer is heard, or it is known that none comes, and while an answer waits for its next words.
+    /// while somebody says a line to it, or what it says stands still as somebody speaks. It thinks from that line's end
+    /// until its answer is heard, or it is known that none comes, and while its next words aren't there. It rests only
+    /// with nothing begun.
     pub fn state(&self) -> Voice {
         if self.speaks() {
             return Voice::Speaking;
         }
         let still_said = |line: &str| self.talks.as_ref().is_some_and(|turn| turn.line == line);
         let silent = (self.asks.first()).is_none_or(|saying| self.quiet(saying));
-        let stands_still = self.silent().is_some_and(|heard| heard.is_some());
+        let begun = self.begun().next();
         match &self.owed {
-            _ if stands_still => Voice::Listening,
+            _ if begun.is_some_and(|saying| self.quiet(saying)) => Voice::Listening,
             Some(Owed { line, .. }) if silent && still_said(line) => Voice::Listening,
             Some(_) => Voice::Thinking,
-            None if self.begun().any(Saying::answers_somebody) => Voice::Thinking,
+            None if begun.is_some() => Voice::Thinking,
             None => Voice::Resting,
         }
     }
@@ -305,12 +306,12 @@ impl Desk {
         self.owed = None;
     }
 
-    /// Whether what sounds answers nobody: a remark of the lamp's own, or a line somebody else had it say.
+    /// Whether what it says answers nobody: a remark of the lamp's own, or a line somebody else had it say. One that
+    /// doesn't sound now is none while somebody is owed an answer: the state is that answer's.
     pub fn remarks(&self) -> bool {
-        let mut begun = self.asks.iter().filter(|saying| saying.begun.is_some());
-        begun
-            .next()
-            .is_some_and(|saying| !saying.answers_somebody())
+        let answers = |saying: &Saying| saying.answers_somebody();
+        self.begun().next().is_some_and(|saying| !answers(saying))
+            && (self.speaks() || self.owed.is_none())
     }
 
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is

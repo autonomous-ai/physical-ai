@@ -943,7 +943,7 @@ impl Engine {
     pub fn thinks(&self, now_us: u64) -> bool {
         self.legacy_voice.is_some_and(|(at, now)| {
             let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
-            now.state == Voice::Thinking && age <= VoiceState::LASTS
+            now.with_somebody() == Voice::Thinking && age <= VoiceState::LASTS
         })
     }
 

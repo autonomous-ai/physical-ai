@@ -807,7 +807,7 @@ impl Serve {
         let state = self.desk.state();
         let state = VoiceState {
             state,
-            remark: state == Voice::Speaking && self.desk.remarks(),
+            remark: self.desk.remarks(),
             holds: self.desk.holds_the_rest(),
         };
         let again = |(told, at): (VoiceState, u64)| {

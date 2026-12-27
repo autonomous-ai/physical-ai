@@ -1116,8 +1116,7 @@ fn it_listens_to_whoever_calls_it_over_its_words() {
 /// lamp, 27 Dec), nor while it lets somebody talk. That it has begun something that isn't over is told beside it.
 #[test]
 fn it_speaks_only_while_its_words_sound() {
-    for (ask, silent) in [(minds("a"), Voice::Thinking), (ask("a"), Voice::Resting)] {
-        let answers = silent == Voice::Thinking;
+    for (ask, remark) in [(minds("a"), false), (ask("a"), true)] {
         let mut room = Room::new();
         let is = |room: &Room| (room.desk.state(), room.desk.holds_the_rest());
         room.desk
@@ -1137,7 +1136,12 @@ fn it_speaks_only_while_its_words_sound() {
             }
         }
         assert!(sounded > 10);
-        assert_eq!(is(&room), (silent, true), "its next words aren't there");
+        assert_eq!(
+            is(&room),
+            (Voice::Thinking, true),
+            "its next words aren't there"
+        );
+        assert_eq!(room.desk.remarks(), remark);
         room.desk
             .more(piece(
                 "t-a",
@@ -1150,12 +1154,8 @@ fn it_speaks_only_while_its_words_sound() {
         assert_eq!(is(&room), (Voice::Speaking, false));
         room.desk.talks(of_line("l-2", TurnState::Speaking, None));
         room.steps(12);
-        let lets_talk = if answers {
-            Voice::Listening
-        } else {
-            Voice::Resting
-        };
-        assert_eq!(is(&room), (lets_talk, true), "somebody speaks");
+        assert_eq!(is(&room), (Voice::Listening, true), "somebody speaks");
+        assert_eq!(room.desk.remarks(), remark);
         room.desk
             .talks(of_line("l-2", TurnState::Ended, Some(false)));
         room.steps(3);

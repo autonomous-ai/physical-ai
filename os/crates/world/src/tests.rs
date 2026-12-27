@@ -607,6 +607,28 @@ fn a_voice_that_stops_while_speaking_does_not_keep_the_window() {
     assert_eq!(minute.lamp_last_spoke_ms_ago, Some(60_000));
 }
 
+/// A remark that stands still, as people beside the lamp begin to speak, is no talk with it. An answer that does is one.
+/// The 20 s run from the last of its sound either way.
+#[test]
+fn what_it_holds_back_is_a_talk_only_with_somebody() {
+    for remark in [true, false] {
+        let mut world = World::new();
+        world.voice_state(&state(Voice::Speaking), T0);
+        let holds = VoiceState {
+            state: Voice::Listening,
+            remark,
+            holds: true,
+        };
+        world.voice_state(&holds, T0 + S);
+        let soon = world.snapshot(T0 + 3 * S, false);
+        assert_eq!(soon.lamp_last_spoke_ms_ago, Some(2_000));
+        assert_eq!(soon.window_left_ms, 18_000);
+        world.voice_state(&holds, T0 + 30 * S);
+        let late = world.snapshot(T0 + 30 * S, false);
+        assert_eq!(late.conversation_open, !remark, "{late:?}");
+    }
+}
+
 #[test]
 fn a_voice_gone_or_begun_again_takes_its_line_with_it() {
     for state in [pai_msgs::TurnState::Speaking, pai_msgs::TurnState::Ended] {
