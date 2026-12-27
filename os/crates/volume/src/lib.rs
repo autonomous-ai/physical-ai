@@ -194,6 +194,17 @@ mod tests {
     }
 
     #[test]
+    fn a_volume_step_is_distinct_from_its_target_level() {
+        let ask = |value: Value| setting_asked(&json!({"name":"volume","value":value})).unwrap();
+        assert_eq!(ask(json!("louder")), ("volume_step", json!({"step":"up"})));
+        assert_eq!(
+            ask(json!("quieter")),
+            ("volume_step", json!({"step":"down"}))
+        );
+        assert_eq!(ask(json!(10)), ("volume_to", json!({"volume":10})));
+    }
+
+    #[test]
     fn a_change_asked_as_a_setting_ends_under_the_settings_name() {
         let louder = json!({"name": "volume", "value": "louder"});
         assert_eq!(told_as("set_setting", &louder), "set_setting.volume");

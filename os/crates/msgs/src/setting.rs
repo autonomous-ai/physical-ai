@@ -100,8 +100,10 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["louder", "quieter", "mute", "unmute"],
         in_app: &[],
         level: true,
-        about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
-                alone, and turning the light up or down, are your light",
+        about: "how loud you speak. Louder and quieter go up and down one step. A number is the final \
+                level out of 100. For a change by an amount, go from your current level. With mute or \
+                level 0 nobody can hear you at all until somebody unmutes you. \"Softer\" alone, and \
+                turning the light up or down, are your light",
     },
     Setting {
         name: REPORTS,

@@ -224,6 +224,7 @@ mod tests {
     #[test]
     fn a_setting_nobody_says_is_told_as_not_known_and_the_rest_still_told() {
         let volume = SpeakerVolume {
+            at_floor: false,
             volume: 40,
             muted: false,
         };
@@ -231,6 +232,7 @@ mod tests {
             language: Some("vi".into()),
         };
         let voice = |voice: Option<&str>, own: Option<&str>| SetupVoice {
+            speed: None,
             voice: voice.map(str::to_owned),
             own: own.map(str::to_owned),
         };
@@ -265,6 +267,7 @@ mod tests {
         );
         // Not as the contract has it: not told.
         let odd = SpeakerVolume {
+            at_floor: false,
             volume: 0,
             muted: false,
         };

@@ -968,6 +968,10 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// How loud and fast the speaker is set to talk, when their owners say.
+    fn speech_settings(&self) -> String {
+        String::new()
+    }
     /// The settings that go on by themselves, by their names in `pai_msgs::SETTINGS`, and whether
     /// each is on now ([`set_note`]): none by default, and never one whose program doesn't say.
     fn set_now(&self) -> Vec<(&'static str, bool)> {
