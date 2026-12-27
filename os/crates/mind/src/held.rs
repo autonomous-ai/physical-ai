@@ -477,6 +477,8 @@ pub struct Held {
     /// The last words of the lamp's for each line answered lately. Bound to the line, as an answer begun for a newer one
     /// has others.
     again: Mutex<VecDeque<OnceMore>>,
+    /// The lines whose answers were written to their end, the newest last: of one cut before that nobody has the rest.
+    written: Mutex<VecDeque<String>>,
 }
 
 impl Held {
@@ -942,7 +944,18 @@ impl Held {
             && let Some(told) = telling.as_mut().filter(|told| told.decision == decision)
         {
             told.whole = true;
+            if let Ok(mut written) = self.written.lock() {
+                if written.len() >= crate::OWN_MOST {
+                    written.pop_front();
+                }
+                written.push_back(told.line.clone());
+            }
         }
+    }
+
+    /// Whether the answer to one of the lines `of` was written to its end, cut or not.
+    pub fn is_written(&self, of: &[String]) -> bool {
+        (self.written.lock()).is_ok_and(|written| written.iter().any(|line| of.contains(line)))
     }
 
     /// What a "wait" cut, to go on now, if the line answered now was told of it: it is let go with that. An act that

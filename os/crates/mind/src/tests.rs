@@ -9978,15 +9978,32 @@ fn only_words_they_heard_whole_are_said_once_more() {
     let whole = own(false);
     assert_eq!(
         mind.last_words(&whole, &by(BEN), None),
-        Some(("Two miles.", false))
+        Some(("Two miles.".into(), false))
     );
     assert_eq!(mind.last_words(&whole, &by("p-another"), None), None);
     assert_eq!(mind.last_words(&own(true), &by(BEN), None), None);
+    // Cut in the middle, all of it is there once it was written to its end; and not where its rest was said since.
+    let mut cut = own(true);
+    cut[1].unheard = "By the river.".into();
+    assert_eq!(
+        mind.last_words(&cut, &by(BEN), None),
+        None,
+        "nobody has its end"
+    );
+    mind.held.telling("l-1", "d-1", "Two miles. By the river.");
+    mind.held.whole("d-1");
+    let whole_again = Some(("Two miles. By the river.".into(), false));
+    assert_eq!(mind.last_words(&cut, &by(BEN), None), whole_again);
+    cut[1].text.clear();
+    let unheard = Some(("By the river.".into(), false));
+    assert_eq!(mind.last_words(&cut, &by(BEN), None), unheard);
+    assert_eq!(mind.last_words(&own(true), &by(BEN), None), None);
+    assert_eq!(mind.last_words(&cut, &by("p-another"), None), None);
     // What came from a picture was said too.
     mind.held.took_a_picture("l-1", 1);
     assert_eq!(
         mind.last_words(&whole, &by(BEN), None),
-        Some(("Two miles.", true))
+        Some(("Two miles.".into(), true))
     );
 }
 
