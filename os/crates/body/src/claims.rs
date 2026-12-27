@@ -9,7 +9,7 @@ use crate::{
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
     ActProgress, Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove,
-    GestureState, RobotOutcome, Went,
+    GestureState, RobotOutcome, StandMotion, Went,
 };
 use serde_json::json;
 use std::{
@@ -17,7 +17,7 @@ use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU8, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -102,6 +102,7 @@ struct Playing {
     since: AtomicU64,
     /// Since when it sits at rest the way it sits, or 0 while it doesn't.
     sits: AtomicU64,
+    stand_motion: AtomicU8,
 }
 impl Playing {
     /// No ticket: one is a small count.
@@ -114,11 +115,16 @@ impl Playing {
             key: AtomicU64::new(0),
             since: AtomicU64::new(monotonic_us()),
             sits: AtomicU64::new(0),
+            stand_motion: AtomicU8::new(u8::MAX),
         }
     }
 
     /// From the motor loop alone.
     fn see(&self, glimpse: &Glimpse) {
+        self.stand_motion.store(
+            glimpse.stand_motion.map_or(u8::MAX, |m| m as u8),
+            Ordering::Release,
+        );
         let sits = glimpse.sits && !glimpse.limp;
         if sits != (self.sits.load(Ordering::Acquire) != 0) {
             let since = if sits { monotonic_us() } else { 0 };
@@ -142,6 +148,17 @@ impl Playing {
     fn read(&self) -> (u64, u64) {
         let key = self.key.load(Ordering::Acquire);
         (key, self.since.load(Ordering::Acquire))
+    }
+
+    fn stand_motion(&self) -> Option<StandMotion> {
+        let code = self.stand_motion.load(Ordering::Acquire);
+        [
+            StandMotion::Still,
+            StandMotion::Rising,
+            StandMotion::Folding,
+        ]
+        .into_iter()
+        .find(|&motion| motion as u8 == code)
     }
 
     fn sits(&self) -> Option<u64> {
@@ -874,7 +891,15 @@ impl Outcomes {
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
     /// A change keeps the time it was seen at. On a scene, played faster than the host's clock, both
     /// are the scene's: who reads it counts there how long it is good for.
-    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, sits: Option<u64>, now: u64) {
+    fn say_now(
+        &mut self,
+        ask: Option<&str>,
+        key: u64,
+        since: u64,
+        sits: Option<u64>,
+        stand_motion: Option<StandMotion>,
+        now: u64,
+    ) {
         let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
         let other = key == Playing::OTHER;
         let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
@@ -890,12 +915,14 @@ impl Outcomes {
                     && said.other == other =>
             {
                 if sits_since_us == sat
+                    && stand_motion == said.stand_motion
                     && at.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
                 {
                     return;
                 }
                 BodyNow {
                     sits_since_us,
+                    stand_motion,
                     ..said.clone()
                 }
             }
@@ -905,6 +932,7 @@ impl Outcomes {
                 other,
                 since_us: self.scene.as_ref().map_or(since, |_| at),
                 sits_since_us,
+                stand_motion,
             },
         };
         if self.now.publish_json(at, &value).is_err() {
@@ -1104,9 +1132,14 @@ impl Door {
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
                     let since = if over { now } else { since };
-                    outcomes
-                        .borrow_mut()
-                        .say_now(ask, key, since, plays.sits(), now);
+                    outcomes.borrow_mut().say_now(
+                        ask,
+                        key,
+                        since,
+                        plays.sits(),
+                        plays.stand_motion(),
+                        now,
+                    );
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,
@@ -1429,7 +1462,7 @@ mod simulated_tests {
             .unwrap();
         // The host's clock goes on a tenth of a second between two looks.
         let mut said = |now: u64| {
-            outcomes.say_now(Some("a"), 1, 1, None, now);
+            outcomes.say_now(Some("a"), 1, 1, None, None, now);
             let message = heard.recv(Duration::from_millis(100)).unwrap();
             message.map(|message| message.header.at_us)
         };
@@ -1437,7 +1470,33 @@ mod simulated_tests {
         assert_eq!(said(200_000), None, "the scene stands still");
         at(6_000_000);
         assert_eq!(said(300_000), Some(6_000_000));
+        // A rise reported before the next heartbeat leaves the act's age alone.
+        at(6_100_000);
+        outcomes.say_now(Some("a"), 1, 1, None, Some(StandMotion::Rising), 400_000);
+        let message = heard.recv(Duration::from_secs(3)).unwrap().unwrap();
+        let now = message.parse::<BodyNow>().unwrap();
+        assert_eq!(now.ask.as_deref(), Some("a"));
+        assert_eq!(now.since_us, 5_000_000);
+        assert_eq!(now.stand_motion, Some(StandMotion::Rising));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_stand_can_change_while_the_same_thing_plays() {
+        let plays = Playing::new();
+        assert_eq!(plays.stand_motion(), None);
+        for stand_motion in [
+            Some(StandMotion::Rising),
+            Some(StandMotion::Still),
+            Some(StandMotion::Folding),
+            None,
+        ] {
+            plays.see(&Glimpse {
+                stand_motion,
+                ..Glimpse::default()
+            });
+            assert_eq!(plays.stand_motion(), stand_motion);
+        }
     }
 
     /// A scene's clock goes with pai-sim's PTY, on Linux (`/dev/pts/N`) and on

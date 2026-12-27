@@ -1,10 +1,10 @@
-//! pai-posture: reads `body/joint_states`, `body/limits`, `body/hand` and
+//! pai-posture: reads `body/joint_states`, `body/limits`, `body/now`, `body/hand` and
 //! the kept `body/stand_asked`, and says where the lamp's own body is on
 //! `body/posture`, on change and once a second
 //! (`docs/brain-v3.md`, `docs/brain-v3-contract.md`). It runs until SIGTERM
 //! or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{BodyLimits, Diagnostic, Hand, JointState, Level, StandAsked};
+use pai_msgs::{BodyLimits, BodyNow, Diagnostic, Hand, JointState, Level, StandAsked};
 use pai_posture::{BodyPosture, PUBLISHER, Posture, SUBSCRIBER, Silent};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -172,6 +172,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut joints = bus.subscribe_typed(JointState::TOPIC, SUBSCRIBER, JointState::TYPE)?;
     let mut limits = bus.subscribe_typed(BodyLimits::TOPIC, SUBSCRIBER, BodyLimits::TYPE)?;
+    let mut motion = bus.subscribe_typed(BodyNow::TOPIC, SUBSCRIBER, BodyNow::TYPE)?;
     let mut hands = bus.subscribe_typed(Hand::TOPIC, SUBSCRIBER, Hand::TYPE)?;
     let mut out =
         bus.publisher_declared(BodyPosture::TOPIC, &BodyPosture::declaration(), PUBLISHER)?;
@@ -234,6 +235,17 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     true
                 }
                 Err(_) => false,
+            }
+        });
+        any |= take(&mut motion, &mut counts, only, |message| {
+            match message.parse::<BodyNow>() {
+                Ok(body) if body.check().is_ok() => {
+                    if message.header.source == BODY {
+                        posture.stand_motion(body.stand_motion, now());
+                    }
+                    true
+                }
+                _ => false,
             }
         });
         if let Some(state) = newest {

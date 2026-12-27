@@ -1,8 +1,10 @@
 //! pai-posture as the lamp runs it: its names on the bus, and the program
-//! itself started on a bus of its own, fed the body's two topics as pai-body
+//! itself started on a bus of its own, fed the body's topics as pai-body
 //! says them, and stopped as systemd stops it.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{AskedStand, BodyLimits, Diagnostic, JointLimits, JointState, StandAsked};
+use pai_msgs::{
+    AskedStand, BodyLimits, BodyNow, Diagnostic, JointLimits, JointState, StandAsked, StandMotion,
+};
 use pai_posture::{BodyPosture, Stand};
 use std::f64::consts::TAU;
 use std::io::Read;
@@ -35,6 +37,7 @@ fn every_name_pai_posture_takes_on_the_bus_is_one_the_bus_takes() {
     for name in pai_posture::SUBSCRIBERS {
         for (topic, type_name) in [
             (JointState::TOPIC, JointState::TYPE),
+            (BodyNow::TOPIC, BodyNow::TYPE),
             (BodyLimits::TOPIC, BodyLimits::TYPE),
             (pai_msgs::Hand::TOPIC, pai_msgs::Hand::TYPE),
         ] {
@@ -167,6 +170,38 @@ fn it_says_the_posture_from_the_body_and_stops_cleanly() {
         (Stand::Standing, 100, false),
         "{first:?}"
     );
+
+    // A gesture brings both joints down a quarter of the way. The
+    // controller hasn't started a fold; the joints still show the move.
+    let mut motion = bus
+        .publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")
+        .unwrap();
+    let moving = BodyNow {
+        ask: Some("act-1".into()),
+        reflex: None,
+        other: false,
+        since_us: monotonic_us(),
+        sits_since_us: None,
+        stand_motion: Some(StandMotion::Still),
+    };
+    let mut swing = standing();
+    swing.position[1] = radians(2048.0 + 0.75 * (2621.0 - 2048.0));
+    swing.position[2] = radians(1946.0 + 0.75 * (2558.0 - 1946.0));
+    swing.velocity[1..=2].fill(-0.5);
+    loop {
+        motion.publish_json(monotonic_us(), &moving).unwrap();
+        joints.publish_json(monotonic_us(), &swing).unwrap();
+        if let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
+            let seen: BodyPosture = message.parse().unwrap();
+            if seen.share == 75 {
+                assert_eq!(seen.stand, Stand::Standing);
+                assert_eq!(seen.since_us, first.since_us);
+                assert!(seen.moving);
+                break;
+            }
+        }
+        assert!(Instant::now() < deadline, "no posture during the gesture");
+    }
 
     let sent = Command::new("kill")
         .args(["-TERM", &posture.0.id().to_string()])

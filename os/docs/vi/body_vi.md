@@ -458,6 +458,10 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
 
 ## Khi `pai-act` chia lượt (`body/move`, `body/now`)
 
+`stand_motion` cho biết bộ điều khiển đang nâng đèn, hạ đèn hay giữ nguyên độ cao. Khi đèn múa,
+cánh tay vẫn có thể chuyển động trong lúc bộ điều khiển giữ nguyên độ cao. `pai-posture` vẫn
+đo độ cao và chuyển động từ các khớp.
+
 `pai-act` là nơi duy nhất chia lượt cho cái đầu, nên thân đèn chỉ kiểm tra và báo lại:
 
 - **Kết thúc một động tác:** `{id, end: id của yêu cầu}` kết thúc đúng động tác ấy, chỉ khi bên đã yêu cầu nó gọi.
