@@ -3367,7 +3367,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceSaying` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A piece of what `pai-speak` says, most often a sentence, and where it lies in the ask's sound: `of` (the ask), `at` (the characters of its words before it), `words`, and the samples `from` and `to`, as `speaker/played` counts them; `to` once all its sound has come. Said before any of it is heard. Read by `pai-stop` and `pai-name`. It stays on the lamp (brain-v3-contract.md, 0.286)
+A piece of what `pai-speak` says, most often a sentence, and where it lies in the ask's sound: `of` (the ask), `at` (the characters of its words before it), `words`, and the samples `from` and `to`, as `speaker/played` counts them; `to` once all its sound has come. Said before any of it is heard. Said again with the same `at` and a new `from` when its sentence is begun once more, as somebody spoke in the middle of it (contract 0.476). Read by `pai-stop` and `pai-name`. It stays on the lamp (brain-v3-contract.md, 0.286)
 
 - **Published by:** `pai-speak`: each piece of what it says and where it lies in its sound, as that begins to come and once more with its end (brain-v3-contract.md)
 - **Listened to by:** pai-stop, pai-name

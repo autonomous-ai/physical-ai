@@ -31,7 +31,7 @@ use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::memory_asked::TakeBack;
 use pai_msgs::memory_record::Withheld;
-use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
+use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest, Ring};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io;
@@ -1149,9 +1149,11 @@ impl Mind {
             } else {
                 None
             };
-            if before.is_none() && (!known || !self.others_talked(world.as_ref())) {
-                let did = known && self.did_it(&talk, since.as_ref(), until).await;
-                return (own, since, lately, did, None);
+            // Its first remark is asked too whether somebody may be hurt: only so does the voice know a warning. Beside
+            // somebody in need its words are asked that by themselves.
+            let asked_there = self.somebody_in_need() && !self.others_talked(world.as_ref());
+            if before.is_none() && (!known || asked_there) {
+                return (own, since, lately, false, None);
             }
             // The wish and its history are already known. Start checking them beside
             // "did it?", then carry the very same check on beside the wording.
@@ -1332,10 +1334,16 @@ impl Mind {
             before: Vec::new(),
             by,
             to: if ring {
-                SaidFor::Ring
+                SaidFor::Ring(self.owed_ring(&talk.id))
             } else if due {
                 SaidFor::Due {
                     rings: wake || self.owed_rings(&talk.id),
+                    asks: self.owed_asks(&talk.id),
+                    ring: if wake {
+                        Some(Ring::WakeUp)
+                    } else {
+                        self.owed_ring(&talk.id)
+                    },
                 }
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
@@ -1642,6 +1650,7 @@ impl Mind {
                 Words::New | Words::Another => Ok(None),
             }
         };
+        let mut danger = false;
         let unfit = if to != SaidFor::Own {
             None
         } else if in_need {
@@ -1649,6 +1658,8 @@ impl Mind {
             let fits = ended
                 && !own_words.is_empty()
                 && self.fits_beside_somebody_in_need(&own_words, until).await;
+            // Only a warning is let out here.
+            danger = fits;
             (!fits).then_some(quiet::HELD)
         } else if own_words.is_empty() {
             None
@@ -1657,10 +1668,18 @@ impl Mind {
             // is still unanswered. A missing answer is never a warning.
             let guest = self.guest_quiet(&own_words, deadline, checking);
             match tokio::try_join!(left_open, async { Ok(guest.await) }) {
-                Err(Warning) => None,
-                Ok((repeat, guest)) => guest.or(repeat),
+                Err(Warning) => {
+                    danger = true;
+                    None
+                }
+                Ok((repeat, (guest, cant_wait))) => {
+                    danger = cant_wait;
+                    guest.or(repeat)
+                }
             }
         };
+        // So that the voice can tell it from a remark.
+        let to = if danger { SaidFor::Danger } else { to };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         let seat_over = if let [ask] = ids.as_slice()
             && ask.starts_with(pai_msgs::ArmSeat::NOTICE)
@@ -1906,8 +1925,9 @@ impl Mind {
         let (call_id, cause) = (say_id(id, n), id.to_owned());
         let line = to.line().map(str::to_owned);
         let owed = match to {
-            SaidFor::Due { rings } => Some(SaidFor::Due { rings }),
-            SaidFor::Ring => Some(SaidFor::Ring),
+            SaidFor::Due { rings, ring, asks } => Some(SaidFor::Due { rings, ring, asks }),
+            SaidFor::Ring(ring) => Some(SaidFor::Ring(ring)),
+            SaidFor::Danger => Some(SaidFor::Danger),
             SaidFor::Line(_) | SaidFor::Own => None,
         };
         let acts = self.senses.acts();
@@ -1930,6 +1950,7 @@ impl Mind {
             ask: call_id.clone(),
             at: Instant::now(),
             chars: text.chars().count(),
+            rings_s: to.ring().map_or(0, Ring::at_most_s),
         };
         let taken = tokio::task::spawn_blocking(move || {
             let to = owed.unwrap_or(SaidFor::answering(line.as_deref()));
@@ -2018,7 +2039,7 @@ impl Mind {
         line: pai_msgs::LineFits,
         by: Instant,
     ) -> pai_msgs::MindMomentReply {
-        let why = self.guest_quiet(&line.words, by, None).await;
+        let (why, _) = self.guest_quiet(&line.words, by, None).await;
         pai_msgs::MindMomentReply {
             taken: why.is_none().then_some(line.id).into_iter().collect(),
             why: why.map(str::to_owned),

@@ -146,17 +146,19 @@ impl Mind {
         ))
     }
 
-    /// Why the lamp's own words must wait. With no talk to weigh, ask nothing.
+    /// Why the lamp's own words must wait, and whether they are of something that can't. With no talk to weigh, ask nothing.
     pub(crate) async fn guest_quiet(
         &self,
         words: &str,
         until: Instant,
         checking: Option<Checking>,
-    ) -> Option<&'static str> {
+    ) -> (Option<&'static str>, bool) {
         let Some(world) = self.world().await else {
-            return checking.map(|_| quiet::MODEL);
+            return (checking.map(|_| quiet::MODEL), false);
         };
-        let talk = self.their_talk(&world)?;
+        let Some(talk) = self.their_talk(&world) else {
+            return (None, false);
+        };
         let began = Instant::now();
         let told = talk.question(clock::now_us());
         // Somebody may have spoken, or the judge settled whom a line was for.
@@ -185,7 +187,7 @@ impl Mind {
             if why.is_none() { "said" } else { "left unsaid" },
             began.elapsed().as_millis()
         );
-        why
+        (why, cant_wait.as_deref() == Some("yes"))
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
