@@ -451,7 +451,8 @@ before that.
   still hold are given back as `settle` gives one back (the claim asked again,
   already lapsed), so none stays up for its 10 s; a person's own light, the
   app's, a computer's and the mood's are other askers' claims, and a stop
-  leaves them.
+  leaves them. Each says in `gone` what took it away, the stop and its id, or what ended the act it was part of
+  (0.477), so the ring ends it as cut and not as done. One its asker takes back itself says nothing: that is done.
 - **A `timer`** is `pai-schedule`'s `set_timer` on `schedule/call`: its label and
   its seconds. A `call` of any other change of a timer or reminder goes there too, with its `caller`
   passed on unread (0.173); the list is no act and never comes here. It takes no turn, so two in one step are both set. The stream
