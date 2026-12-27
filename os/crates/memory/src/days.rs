@@ -2744,7 +2744,7 @@ impl Days {
         }
         self.forget_mark(person)?;
         let matching = self.exchanges_about(person, &subjects)?;
-        self.forget_each(person, matching)
+        self.forget_each(person, matching, &[])
     }
 
     /// The room's own forget by subject (contract 0.105): every exchange,
@@ -2773,30 +2773,26 @@ impl Days {
             return Err(bad("a forget about a thing names its key words"));
         }
         let person = Person::everyone();
-        let (matching, all) = {
+        let mut matching = Vec::new();
+        let mut retired = Vec::new();
+        let mut all = 0;
+        {
             let mut statement = self.db.prepare(
-                "SELECT id,heard,said,text FROM entries WHERE person=?1 AND kind IN ('exchange','kept','observation') ORDER BY kind='exchange',id",
+                "SELECT id,heard,said,text,rid,active FROM entries WHERE person=?1 ORDER BY kind='exchange',id",
             )?;
-            let rows = statement
-                .query_map([person.as_str()], |r| {
-                    let text = |at| {
-                        r.get::<_, Option<String>>(at)
-                            .map(Option::unwrap_or_default)
-                    };
-                    Ok((
-                        r.get::<_, u64>(0)?,
-                        format!("{} {} {}", text(1)?, text(2)?, text(3)?),
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            let all = rows.len();
-            let matching: Vec<u64> = rows
-                .into_iter()
-                .filter(|(_, text)| crate::subjects::about_any(&subjects, text))
-                .map(|(id, _)| id)
-                .collect();
-            (matching, all)
-        };
+            let mut rows = statement.query([person.as_str()])?;
+            while let Some(row) = rows.next()? {
+                all += 1;
+                let text = |at| row.get::<_, String>(at);
+                let body = format!("{} {} {}", text(1)?, text(2)?, text(3)?);
+                if crate::subjects::about_any(&subjects, &body) {
+                    matching.push(row.get(0)?);
+                    if !row.get::<_, bool>(5)? {
+                        retired.push(row.get(4)?);
+                    }
+                }
+            }
+        }
         if matching.len() > ROOM_FORGET_FREELY && matching.len() * 2 > all {
             return Err(Error::new(
                 "too_much",
@@ -2805,7 +2801,7 @@ impl Days {
         }
         let known = asker.filter(|who| pai_msgs::known::is_person_id(who.as_str()));
         self.forget_mark(known.unwrap_or(&person))?;
-        let removed = self.forget_each(&person, matching)?;
+        let removed = self.forget_each(&person, matching, &retired)?;
         Ok(removed + self.pages_forget(&subjects)?)
     }
 
@@ -2842,7 +2838,7 @@ impl Days {
 
     /// Each of `person`'s records in `matching` forgotten, all in one
     /// transaction. How many went.
-    fn forget_each(&mut self, person: &Person, matching: Vec<u64>) -> Result<u64> {
+    fn forget_each(&mut self, person: &Person, matching: Vec<u64>, retired: &[i64]) -> Result<u64> {
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -2852,6 +2848,12 @@ impl Days {
         // a forget only removes links, so a second time adds none.
         keep_origins(&tx)?;
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
+        // A match in history does not name the correction. The ordinary forget still
+        // removes the evidence and copies of the matched text. Roll the splice back too
+        // if any deletion fails.
+        for &rid in retired {
+            unlink_version(&tx, rid)?;
+        }
         for id in matching {
             if let Some((count, took, kept)) =
                 forget_in(&tx, person, id, true, self.unsent_asked, &self.epoch, true)?
@@ -5172,6 +5174,27 @@ fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Recor
     }
     Ok(record)
 }
+/// Leave the versions on either side linked for a later forget by number.
+fn unlink_version(tx: &Transaction<'_>, rid: i64) -> Result<()> {
+    let newer: Option<i64> = tx
+        .query_row(
+            "SELECT newer FROM replacements WHERE older=?1",
+            [rid],
+            |r| r.get(0),
+        )
+        .optional()?;
+    tx.execute("DELETE FROM replacements WHERE older=?1", [rid])?;
+    if let Some(newer) = newer {
+        tx.execute(
+            "UPDATE replacements SET newer=?1 WHERE newer=?2",
+            [newer, rid],
+        )?;
+    } else {
+        tx.execute("DELETE FROM replacements WHERE newer=?1", [rid])?;
+    }
+    Ok(())
+}
+
 fn versions(db: &Connection) -> Result<()> {
     db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT r.newer FROM replacements r JOIN chain c ON r.older=c.rid UNION SELECT r.older FROM replacements r JOIN chain c ON r.newer=c.rid) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[])?;
     Ok(())

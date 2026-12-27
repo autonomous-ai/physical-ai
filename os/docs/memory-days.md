@@ -2284,6 +2284,15 @@ before a forget mark made since; the rest apply. `forget_all` and
 `forget_person` take every item, job, allowance and forget mark. The room's
 lines a person said outlive their `forget_all` (`forget_said` takes those), so
 it marks their days: the night never writes again what they had forgotten.
+For the room's forget by subject, a word in a retired entry alone
+does not name the current one. Matching retired versions are unlinked
+in the deletion transaction. The two surviving neighbours become
+neighbours in the replacement chain too, so a later forget by number
+still reaches the whole remaining history. The ordinary walk removes
+the retired words, their evidence, copies and search entries. A failure
+rolls back the links as well as the deletion. The talk checks current
+kept lines [before sending a forget to the store](contract/0.474.md).
+
 An item goes with the room's lines it rests on, whichever forget takes them:
 `forget`, `forget_last`, `forget_about`, `forget_said` and the room's
 `forget_all`. `forget_about` also takes an item written from the room's lines

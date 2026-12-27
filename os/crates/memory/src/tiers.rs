@@ -769,6 +769,10 @@ fn asked(log: &str) -> (&str, &str, bool) {
 }
 
 impl Memory for Tiered {
+    fn together(&self, subjects: &[Vec<String>]) -> std::io::Result<Vec<(u64, String)>> {
+        self.days.together(subjects).map_err(std::io::Error::other)
+    }
+
     fn more_to_do(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
         self.days.semantic_made()
     }

@@ -70,6 +70,42 @@ pub(crate) fn about_any(subjects: &[Vec<String>], text: &str) -> bool {
         .any(|subject| subject.iter().all(|word| has_word(&words, word)))
 }
 
+impl crate::days::Days {
+    /// What else is written on the matching kept lines. The talk judges whether
+    /// the extra words are another fact. The numbers are recall's global ones.
+    pub(crate) fn together(
+        &self,
+        subjects: &[Vec<String>],
+    ) -> rusqlite::Result<Vec<(u64, String)>> {
+        let mut statement = self.db.prepare(
+            "SELECT rid,text FROM entries WHERE person=?1 AND active=1 AND kind='kept' ORDER BY rid",
+        )?;
+        let mut rows = statement.query([Person::EVERYONE])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            let text: String = row.get(1)?;
+            let line = folded(&text);
+            let words: Vec<_> = line
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .collect();
+            let mut matched = false;
+            let whole = subjects.iter().any(|subject| {
+                if !subject.iter().all(|w| has_word(&words, w)) {
+                    return false;
+                }
+                matched = true;
+                let asked: Vec<_> = subject.iter().map(String::as_str).collect();
+                words.iter().all(|w| has_word(&asked, w))
+            });
+            if matched && !whole {
+                found.push((row.get(0)?, text));
+            }
+        }
+        Ok(found)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

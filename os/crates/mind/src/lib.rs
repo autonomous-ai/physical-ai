@@ -2302,6 +2302,7 @@ impl Mind {
             several: whose::Several::default(),
             face_n,
             kept: Vec::new(),
+            together: None,
             wishes: Vec::new(),
             let_off: None,
             before: Vec::new(),
@@ -3833,6 +3834,21 @@ impl Mind {
                         self.let_go_of_hard();
                         answer.forgot |= result["ok"] == true;
                         answer.names_it = true;
+                        if result["why"] == "together" {
+                            self.withhold_reply(answer, Withheld::Forgot);
+                        }
+                        answer.together = result["together"].as_array().map(|lines| {
+                            let mut shown = Vec::new();
+                            for entry in lines {
+                                if let (Some(id), Some(text)) =
+                                    (entry["number"].as_u64(), entry["text"].as_str())
+                                {
+                                    shown.push(id);
+                                    answer.kept.push((id, text.to_owned()));
+                                }
+                            }
+                            (acts::forget_words(&calls[at].args["words"]), shown)
+                        });
                         if result["ok"] == true || result["why"] == acts::NOTHING_FOUND {
                             let words = acts::forget_words(&calls[at].args["words"]).join(" ");
                             let words = serde_json::json!({ "words": words });
@@ -3949,6 +3965,9 @@ impl Mind {
         args.remove(whose::ASKED_IN);
         if !forgets {
             call.args[acts::SPEAKER] = serde_json::json!(by);
+            // A correction requested in order to forget cannot turn into a
+            // fresh copy if the line went away in the meantime.
+            call.args[acts::SEPARATING] = Value::Bool(answer.together.is_some());
             let shown: Vec<u64> = answer.kept.iter().map(|(number, _)| *number).collect();
             call.args[acts::SHOWN] = serde_json::json!(shown);
             let at = call.args["number"]
@@ -3971,6 +3990,13 @@ impl Mind {
                 call.args[acts::BETWEEN_US] = true.into();
             }
         } else {
+            let words = acts::forget_words(&call.args["words"]);
+            let shown = answer
+                .together
+                .as_ref()
+                .filter(|(subject, _)| *subject == words)
+                .map(|(_, ids)| ids);
+            call.args[acts::SHOWN] = serde_json::json!(shown);
             call.args[acts::SPEAKER] = serde_json::json!(by);
         }
         call
@@ -5354,6 +5380,8 @@ struct Answer {
     came_of_yes: Vec<(Asked, usize, Option<Value>)>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
     kept: Vec<(u64, String)>,
+    /// Only the lines memory just returned for this subject may be taken whole.
+    together: Option<(Vec<String>, Vec<u64>)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).

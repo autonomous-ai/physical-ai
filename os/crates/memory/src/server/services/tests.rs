@@ -1852,6 +1852,139 @@ fn only_the_action_layer_may_write_a_note() {
     worker.join().unwrap();
 }
 
+/// The first reply is a question, before even a page is touched. After a
+/// correction the same words match its history, not the current list.
+fn together(client: &mut Client, key: &str, body: &Value) -> Value {
+    let (mut reply, lines) = client
+        .call_attached(key, body, None, pai_bus::MOST_BYTES, WAIT)
+        .unwrap();
+    assert_eq!(reply, json!({"ok":false, "why":"together"}));
+    reply["together"] = serde_json::from_slice(&lines.unwrap()).unwrap();
+    reply
+}
+
+#[test]
+fn a_forget_checks_what_else_is_on_the_line_before_anything_goes() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmw{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let (bus, mut server) = the_minds(&scratch);
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let dir = options.dir.clone();
+    let mut store = Days::open(options, NOW).unwrap();
+    let pages = crate::pages::Pages::open(&dir, LocalTime::Offset(0), 30).unwrap();
+    let now = crate::pages::now_unix_ms();
+    assert!(pages.note(now, "Delivered walnuts.").unwrap());
+    server.keeping_pages(pages);
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let mut forget = client(&bus, Operation::Forget);
+    let mut remember = client(&bus, Operation::Remember);
+    let mut page = client(&bus, Operation::Page);
+    let mut keep = |key: &str, text: &str| {
+        let body = json!({"op":"remember","at_unix_ms":NOW,"speaker":PERSON,"text":text});
+        assert_eq!(remember.call(key, &body, WAIT).unwrap()["ok"], true);
+    };
+    let entries = || {
+        socket(&path, json!({"op":"kept","max_bytes":16384}))["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["text"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let ask = |words: Value, whole: Value| json!({"op":"forget_about","about":[words],"whole":whole,"speaker":PERSON});
+    let word = ask(json!(["walnut"]), json!([]));
+    let allergy = "They are allergic to walnuts.";
+    let list = "Shopping list: walnuts, rice, soap";
+    let left = "Shopping list: rice, soap";
+    keep("a", allergy);
+    keep("b", list);
+    let paused = together(&mut forget, "first", &word);
+    assert_eq!(paused["why"], "together");
+    assert_eq!(paused["ok"], false);
+    let lines = &paused["together"];
+    assert_eq!(lines[0]["text"], allergy);
+    assert_eq!(lines[1]["text"], list);
+    assert_eq!(entries(), [allergy, list]);
+    assert!(
+        page.call("today", &json!({"page":"today"}), WAIT)
+            .unwrap()
+            .to_string()
+            .contains("walnuts")
+    );
+    let old = &lines[1]["number"];
+    let correct = json!({"op":"remember","at_unix_ms":NOW,"text":left,"speaker":PERSON,"replaces":old,"shown":[old]});
+    let mut change = client(&bus, Operation::Remember);
+    assert_eq!(change.call("fix", &correct, WAIT).unwrap()["ok"], true);
+    assert!(
+        forget
+            .call("stale", &ask(json!(["walnuts"]), json!([old])), WAIT)
+            .is_err()
+    );
+    assert_eq!(entries(), [allergy, left]);
+    let all = ask(json!(["walnut"]), json!([lines[0]["number"]]));
+    // The allergy, the retired list and the note on the page.
+    assert_eq!(forget.call("retry", &all, WAIT).unwrap()["removed"], 3);
+    assert_eq!(entries(), [left]);
+    assert!(
+        !page
+            .call("after", &json!({"page":"today"}), WAIT)
+            .unwrap()
+            .to_string()
+            .contains("walnuts")
+    );
+    // Neither the erased words nor a second write on a delayed retry.
+    assert!(
+        forget
+            .call_attached("first", &word, None, pai_bus::MOST_BYTES, WAIT)
+            .is_err()
+    );
+    assert_eq!(forget.call("retry", &all, WAIT).unwrap()["removed"], 3);
+    keep("c", "Walnuts!");
+    assert_eq!(forget.call("alone", &word, WAIT).unwrap()["removed"], 1);
+    assert_eq!(entries(), [left]);
+    keep("d", allergy);
+    keep("e", list);
+    let narrow = ask(json!(["allergic", "walnuts"]), json!([]));
+    let paused = together(&mut forget, "narrow", &narrow);
+    assert_eq!(paused["together"].as_array().unwrap().len(), 1);
+    let one = ask(
+        json!(["allergic", "walnuts"]),
+        json!([paused["together"][0]["number"]]),
+    );
+    assert_eq!(forget.call("only", &one, WAIT).unwrap()["removed"], 1);
+    assert_eq!(entries(), [left, list]);
+    assert_eq!(
+        forget
+            .call(
+                "person",
+                &json!({"op":"forget_person","person":PERSON,"said":true}),
+                WAIT
+            )
+            .unwrap()["ok"],
+        true
+    );
+    assert!(entries().is_empty());
+    keep("f", "Rice");
+    keep("g", "Soap");
+    keep("h", "Walnuts");
+    assert_eq!(forget.call("single", &word, WAIT).unwrap()["removed"], 1);
+    assert_eq!(entries(), ["Rice", "Soap"]);
+    assert!(socket(&path, json!({"op":"forget_all"}))["ok"] == true);
+    assert!(entries().is_empty());
+    stop.stop();
+    worker.join().unwrap();
+}
+
 /// "Forget about the party" (contract 0.105): from the mind alone, what the room kept and said
 /// with all of the words goes, and the pages' lines about it; the rest stays, a known person's
 /// own things too; and `pai-learn` can't bring it back with a list it was already making.
@@ -1974,9 +2107,25 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let mut page = client(&bus, Operation::Page);
     let before = page.call("p1", &json!({"page":"today"}), WAIT).unwrap();
     assert!(before.to_string().contains("recheck"), "{before}");
+    // The kept line also says the party needs a cake. Nothing goes before
+    // the talk includes it by the number memory showed it.
+    let paused = together(&mut forget, "review", &ask);
+    assert_eq!(paused["why"], "together");
+    assert_eq!(
+        paused["together"][0]["text"],
+        "The recheck parties need a cake."
+    );
+    assert_eq!(
+        page.call("untouched", &json!({"page":"today"}), WAIT)
+            .unwrap(),
+        before
+    );
+    assert!(one.recv(Duration::ZERO).unwrap().is_none());
+    let mut confirmed = ask.clone();
+    confirmed["whole"] = json!([paused["together"][0]["number"]]);
     // The line, the kept thing and the day's note.
     assert_eq!(
-        forget.call("f1", &ask, WAIT).unwrap(),
+        forget.call("f1", &confirmed, WAIT).unwrap(),
         json!({"ok":true,"removed":3})
     );
     assert_eq!(forget.call("f2", &ask, WAIT).unwrap()["removed"], 0);
