@@ -1,0 +1,69 @@
+name: Learn recall timing on ARM64
+on:
+  push:
+    branches: [mirror/learn-recall-arm64]
+    paths:
+      - .github/workflows/learn-recall-arm64.yml
+      - os/tools/brain-counts/learn/recall/**
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: recall-71719bd5bc
+            revision: 71719bd5bc7c068722e1f4eb461c812dd26269d6
+          - name: recall-f38626dc7e
+            revision: f38626dc7ec62dec22ad5a9616a7fb7b9bfd34f9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: os/tools/brain-counts/learn/recall
+          path: driver
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.revision }}
+          path: source
+      - name: Set up the native build
+        run: |
+          test "$(uname -m)" = aarch64
+          sudo apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=300 update
+          sudo apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+          if ! command -v rustup; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Build the unmodified release test and verify the executable
+        working-directory: source/os
+        env:
+          REV: ${{ matrix.revision }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/target
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REV"
+          test -z "$(git status --porcelain)"
+          rustc -Vv
+          cargo test --locked --release -p pai-memory --lib --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.jsonl"
+          python3 "$GITHUB_WORKSPACE/driver/os/tools/brain-counts/learn/recall/pack.py" "$RUNNER_TEMP/build.jsonl" "$REV" "$GITHUB_WORKSPACE/out"
+          git diff --exit-code
+          cd "$GITHUB_WORKSPACE/out"
+          file time_spoken_recall_over_bus
+          readelf -h time_spoken_recall_over_bus | grep 'Machine:.*AArch64'
+          ldd time_spoken_recall_over_bus | tee libraries.txt
+          if grep -q 'not found' libraries.txt; then exit 1; fi
+          ./time_spoken_recall_over_bus --ignored --list --exact server::services::tests::time_spoken_recall_over_bus | grep -Fx 'server::services::tests::time_spoken_recall_over_bus: test'
+          sha256sum -c SHA256SUMS
+          cat encoder.txt SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
