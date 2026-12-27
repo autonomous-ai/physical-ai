@@ -30,7 +30,7 @@ mod tests {
     fn list_reminders_and_lamp_help_say_which_is_for_their_own_reminders() {
         let listing = pai_schedule::tools::LIST_DESCRIBED;
         for words in [
-            "their own reminders or timers at any point",
+            "each question about theirs, in whatever words",
             "not lamp_help",
         ] {
             assert!(listing.contains(words), "{words}: {listing}");

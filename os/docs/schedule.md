@@ -1220,12 +1220,9 @@ and "when did I set that reminder?" are the reminder list's, not memory's:
 reminders are not memories (memory.md's decision record), and a fired
 reminder's turn is kept out of the journal on purpose. The miss was the
 model calling `recall`, or nothing, and saying it did not remember. So
-`list_reminders`' description now ends (`LIST_ASKED`, after the earlier
-text, kept as `LIST_BEFORE`): any question about their reminders or timers
-(what is set, when it is due or when it was set; since #8181, their own, at
-any point, "not lamp_help", below), in any wording or
-language, even one that sounds a word short, is answered only after calling
-this in that turn, not recall; and never list reminders unasked (rule 8).
+`list_reminders`' description (`LIST_DESCRIBED`) says to call it for each
+question about theirs, in whatever words, before the answer, "not lamp_help"
+(#8181, below), and never to list them unasked (rule 8).
 The wording and language part is #7987's: on lamp-52e6 (gate 1079) "Hey
 Lamp, what reminders do I have?" heard as 6 of its 7 words was not one of
 the reminders question's exact phrases, so no call was forced, and the
@@ -1246,10 +1243,8 @@ reminders line, asked as the 2nd line of a conversation, forced nothing
 called faq's `lamp_help` with `topic` `reminders` (`calls=use_skill:1`)
 instead of `list_reminders`; the three first lines after a restart called
 `list_reminders`. No new phrases: the two descriptions now tell the two
-apart. `LIST_ASKED` now says any question about *their own* reminders or
-timers *at any point* is answered only after calling this, "not recall or
-lamp_help" (to fit a function's 1,024 bytes, its "(what is set, when due
-or set)" is gone: the description is 1,021 bytes). Faq's description and
+apart. `LIST_DESCRIBED` is for each question about *theirs*, and "not
+lamp_help". Faq's description and
 its `when` say it is "not for their own reminders or timers", which are
 `list_reminders`' ([skills.md](skills.md), "Core skill: how to use the
 lamp"), and its description names "how do reminders work?" among its
@@ -1303,8 +1298,7 @@ and `kept::each_kept_state_reads_with_its_items` (`crates/schedule/tests/it`),
 record (above), newest first, each with `text`, `kind`, `said_day` and
 `said_clock` (when the lamp said it), `due_day` and `due_clock`, `on_time`,
 and `waiting_for_answer`; `said_complete` is false when some did not fit
-the 4,080-byte result. Its description adds `LIST_SAID`: asked what was set
-earlier, use both lists, "I reminded you at 10:49"; what is older than their
+the 4,080-byte result. Its description names both lists; what is older than their
 seven days is in neither, and is `recall`'s (27 Dec: "Did I set a reminder
 about the rent last month?" was answered from the lists alone, "no"). Only Voice's `list_reminders` has it (`list_set`); the app's list
 has none. One said within the last two minutes (C68, above) also has its

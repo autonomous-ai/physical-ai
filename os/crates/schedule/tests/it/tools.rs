@@ -252,34 +252,16 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
     let timer = description("set_timer");
     // Another end is `change_timer`'s, which sets the new one first: told to cancel before it sets, the talk could lose both.
     assert!(!timer.contains("cancel"), "{timer}");
-    for guidance in [
-        "relative reminder",
-        "duration from now",
-        "in two minutes",
-        "in ten minutes",
-        "in an hour",
-        "requested label and whole seconds",
-        "120, 600, or 3600 respectively",
-        "never round to a clock time",
-    ] {
-        assert!(
-            timer.contains(guidance),
-            "missing timer guidance: {guidance}"
-        );
-    }
+    assert!(
+        timer.contains("a reminder so long from now (\"in an hour\")"),
+        "{timer}"
+    );
     let reminder = description("set_reminder");
-    for guidance in [
-        "requested local clock time",
-        "at nine tomorrow morning",
-        "relative times from now, use set_timer",
-        "requested label and whole seconds",
-        "do not round to HH:MM",
-    ] {
-        assert!(
-            reminder.contains(guidance),
-            "missing clock-time guidance: {guidance}"
-        );
-    }
+    assert!(reminder.contains("for a time of day"), "{reminder}");
+    assert!(
+        reminder.contains("So long from now is set_timer"),
+        "{reminder}"
+    );
 }
 
 #[test]
@@ -494,9 +476,8 @@ fn cancellation_is_for_the_persons_own_reminders() {
     let cancel = &tools[4];
     assert_eq!(cancel["name"], "cancel_reminder");
     let said = cancel["description"].as_str().unwrap();
-    assert!(said.contains("the person set"));
-    assert!(said.contains("only when asked"));
-    assert!(said.contains("cancel my water reminder"));
+    assert!(said.contains("when they ask"));
+    assert!(said.contains("Your own hints are your skills'"));
     assert!(!said.contains("stop reminding me to drink water"));
     assert!(!said.contains("wellbeing_nudges"));
     assert!(cancel["parameters"]["properties"]["text"].is_object());
@@ -1304,18 +1285,13 @@ fn a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_g
     let after = actions.call("list_reminders", json!({"pending_only":true}));
     assert_eq!(after["result"]["items"], json!([]));
     assert!(after["result"].get("not_yet_due").is_none(), "{after}");
-    // The schema says what pending_only means, and cancel lists without it.
+    // The schema says what pending_only means.
     let listing = catalog()
         .into_iter()
         .find(|f| f.name == "list_reminders")
         .unwrap();
     let said = serde_json::to_string(&listing.parameters).unwrap();
-    assert!(said.contains("due now and not yet said"), "{said}");
-    let cancel = catalog()
-        .into_iter()
-        .find(|f| f.name == "cancel_reminder")
-        .unwrap();
-    assert!(cancel.description.contains("without pending_only"));
+    assert!(said.contains("only those due and not yet said"), "{said}");
 }
 
 /// #1595, its last part (First, 11:39 on 19 Oct): each listed item says its
@@ -1378,11 +1354,6 @@ fn cancel_my_timer_with_a_reminder_also_due_cancels_only_the_timer() {
         .find(|i| i["id"] == again)
         .unwrap();
     assert_eq!(eggs["kind"], "timer", "{all}");
-    let cancel = catalog()
-        .into_iter()
-        .find(|f| f.name == "cancel_reminder")
-        .unwrap();
-    assert!(cancel.description.contains("kind is timer"));
 }
 
 /// The reviewer's P3 on #1603: a `pending_only` page kept full of long due
@@ -1531,16 +1502,14 @@ fn list_reminders_is_described_for_questions_about_reminders() {
         .find(|f| f.name == "list_reminders")
         .unwrap();
     assert_eq!(listing.description, tools::LIST_DESCRIBED);
-    assert!(listing.description.starts_with(tools::LIST_BEFORE));
     for words in [
         "not lamp_help",
-        "said in the last 7 days",
-        "Older ones are in neither: ask recall",
-        "in any wording or language, even one that sounds a word short",
-        "is answered only after calling this in that turn",
-        "set_day/set_clock",
-        "say you don't know when",
-        "Never list reminders unasked",
+        "what you reminded them of in the last 7 days",
+        "Older ones are in recall",
+        "for each question about theirs, in whatever words, before you answer",
+        "set_day and set_clock are when one was set: null, you don't know",
+        "read on before you say that is all",
+        "never list them unasked",
     ] {
         assert!(listing.description.contains(words), "{words}");
     }
