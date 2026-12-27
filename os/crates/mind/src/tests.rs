@@ -5305,6 +5305,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         asks_first: None,
         was_asked: None,
         their_yes: None,
+        left_out: Vec::new(),
         several: crate::whose::Several::default(),
         asking: 0,
         came_of_yes: Vec::new(),
