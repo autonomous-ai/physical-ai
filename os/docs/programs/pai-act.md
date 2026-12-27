@@ -12,7 +12,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 ## What it never does
 
 - It does not decide to move or speak, or what it means. That is `pai-thought`, and `pai-mind` for what a person asked.
-- It does not write or say the words. `pai-mind` writes them, `pai-speak` says them. Only while no mind is there it has one of the lamp's fixed lines said to who called.
+- It does not write or say the words. `pai-mind` writes them, `pai-voice` says them. Only while no mind is there it has one of the lamp's fixed lines said to who called, and a due timer or reminder in plain words.
 - It does not judge whether a line was for the lamp, or was a stop. That is `pai-mind`. The holds and the stop itself come from `pai-gate`; `pai-act` obeys them.
 - It does not drive a motor or draw a light. That is `pai-body` and `pai-light`.
 

@@ -293,12 +293,18 @@ impl Heard {
                     WorldEventKind::Facing | WorldEventKind::FacingAway
                 ) && entry.r#ref.as_ref() == Some(track)
             });
-            // Which way they are turned while they speak the eyes can't tell: what they saw before says nothing of it.
             let them = world.people.iter().find(|person| person.track == *track);
-            if them.is_some_and(|them| them.seen_turned().is_none()) {
+            let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
+            // Could the eyes tell it as they began, and ever since the turn or that beginning? `pai-world` says since when they
+            // can't, and since when they can again, also of somebody who has left the picture. How they stand now says nothing
+            // of a moment nobody saw.
+            let (unsure, again) = match (last, them) {
+                (Some(turn), _) => (turn.unsure_us, turn.again_us),
+                (None, them) => (None, them.and_then(|person| person.again_us)),
+            };
+            if unsure.is_some_and(|us| us < began_us) || again.is_some_and(|us| us >= began_us) {
                 return None;
             }
-            let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
                 Some((WorldEventKind::Facing, false)) => Some(Turned::Already),
@@ -1284,6 +1290,59 @@ mod tests {
                 (of(Some("f7")).turned, of(Some("f7")).who),
                 (None, voice("f7"))
             );
+        }
+        // The eyes can't tell any more since `unsure`: nothing is said of an older turn, and least of all that they are turned
+        // away. The same of somebody who has left the picture by the end of the line. Seen plainly until they left, or until
+        // they had begun, it is told as ever.
+        let unsure = |mut turn: serde_json::Value, at: u64| {
+            turn["unsure_us"] = (at * S).into();
+            turn
+        };
+        for (entries, turned) in [
+            (vec![], None),
+            (vec![unsure(turn("facing", 50), 60)], None),
+            (vec![unsure(turn("facing_away", 50), 60)], None),
+            (vec![unsure(turn("facing", 50), 101)], Some(Turned::Already)),
+            (
+                vec![unsure(turn("facing", 100), 101)],
+                Some(Turned::AsTheyBegan),
+            ),
+        ] {
+            for gone in [false, true] {
+                let mut world = world(look(usize::from(!gone)), entries.clone().into());
+                (world.people[0].facing, world.people[0].turned) = (false, None);
+                if gone {
+                    world.people.clear();
+                }
+                let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+                assert_eq!(heard.turned, turned, "gone: {gone}");
+                assert!(!told(&heard).contains("turned away"));
+            }
+        }
+        // They look at it as the line ends, too short for a turn of its own: that is no word of how they stood before.
+        for before in ["facing", "facing_away"] {
+            for now in [SeenTurned::To, SeenTurned::Away] {
+                let mut world = world(look(1), serde_json::json!([unsure(turn(before, 92), 96)]));
+                (world.people[0].facing, world.people[0].turned) =
+                    (now == SeenTurned::To, Some(now));
+                let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+                assert_eq!(heard.turned, None, "{before}, then {now:?}");
+                assert!(!told(&heard).contains("The one who spoke"));
+            }
+        }
+        // Seen again: before they began, and only after.
+        for (again, turned) in [(98, Some(Turned::Already)), (101, None)] {
+            let mut turn = turn("facing", 50);
+            turn["again_us"] = (again * S).into();
+            let world = world(look(1), serde_json::json!([turn]));
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            assert_eq!(heard.turned, turned, "again at {again} s");
+        }
+        for (kind, turned) in [("facing", Turned::Already), ("facing_away", Turned::Away)] {
+            let mut world = world(look(0), serde_json::json!([turn(kind, 50)]));
+            world.people.clear();
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            assert_eq!(heard.turned, Some(turned), "seen plainly, then gone");
         }
         // Known by the voice alone, it may be another's, much alike: nothing is told of how that
         // face stood.

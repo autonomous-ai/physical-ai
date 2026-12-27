@@ -305,14 +305,14 @@ def told_of_work(r, at, tellings=1):
     r.add(at + 5, "tasks/progress", {"store_id": "s", "tasks": [work]})
 
 
-def task_two_scene(first="did", second="cut", told=("tidy my notes", "write a packing list"), once=True, tellings=1, beside=True):
+def task_two_scene(first="did", second="cut", told=("tidy my notes", "write a packing list"), once=True, tellings=1, calls=1):
     """Two jobs begun at 10 s and 30 s, asked about at 40 s; the second is stopped at 50 s, and the first ends by itself."""
     r = Recording().world(0.5)
     for at, ident, text in ((10.0, "d2", "Hey Lamp, ask the agent to tidy my notes."), (30.0, "d4", "Hey Lamp, ask the agent to write a packing list.")):
         r.add(at, "voice/heard", {"text": text, "finished": True})
         r.add(at + 0.4, "mind/decision", {"id": ident, "cause": "line", "cause_id": f"l{ident}", "said": True, "quiet": None,
                                           "acts": [{"actor": "tasks", "verb": "run", "setting": how} for how in
-                                                   (("already_under_way",) if beside and ident == "d4" else ()) + ("accepted",)]})
+                                                   (("already_under_way",) if calls == 2 and ident == "d4" else ()) + ("accepted",)]})
     r.add(40.0, "voice/heard", {"text": "Hey Lamp, what are you working on?", "finished": True})
     r.add(50.0, "voice/heard", {"text": "Hey Lamp, stop the packing list.", "finished": True})
     if second:
@@ -5772,7 +5772,7 @@ def main():
     expect("task-write: passes", task_scene().run("task-write"), 0, "PASS task-did")
     expect("task-plan: passes", task_scene().run("task-plan"), 0, "PASS task-did")
     expect("task-two: passes", task_two_scene().run("task-two", "--asked", "{dir}/asked.jsonl"), 0, "PASS the-other-goes-on")
-    expect("task-two: a second begun with no word of the first fails", task_two_scene(beside=False).run("task-two", "--asked", "{dir}/asked.jsonl"), 1,
+    expect("task-two: a second that took two calls fails", task_two_scene(calls=2).run("task-two", "--asked", "{dir}/asked.jsonl"), 1,
            "FAIL beside-what-goes")
     expect("task-two: told of one only fails", task_two_scene(told=("tidy my notes",)).run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL told-both")
     expect("task-two: the wrong one stopped fails", task_two_scene(first="cut", second="did").run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL the-one-named-ends")

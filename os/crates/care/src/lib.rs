@@ -201,6 +201,14 @@ impl Care {
         })
     }
 
+    /// Whether a care turn of `words`, not marked yet, owes the line once it is: what [`Self::mark`] and then
+    /// [`Self::owes`] say of it at `now`.
+    pub fn will_owe(&self, words: &str, now: std::time::Instant) -> bool {
+        let asks = self.asked_again(words, now)
+            || (self.owed.lock()).is_ok_and(|owed| owed.is_some_and(|owed| owed.asks));
+        self.said.lock().is_ok_and(|said| said.is_due(now, asks))
+    }
+
     /// At any answer's end at `now`: the line owed, if it is due
     /// ([`Said::is_due`]). One owed longer than [`AGAIN_AFTER`], or not
     /// due, is let go. Still owed until [`Self::said`].
