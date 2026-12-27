@@ -480,6 +480,9 @@ planning state, not proof that Body moved or unfolded.
 
 ## Durable output ceilings
 
+Somebody who turns the skill off, by voice or in the app, for good or until tomorrow, ends both ceilings within about a
+second, though it is still night. Turned on again, they are back.
+
 The night volume cap is on the software volume Actions already owns:
 `Speaker` on `allwinnerhdmi`, the mixer `volume_up` and the app slider
 change. The C-Media card stays where the hardware team set it. Two caps in
