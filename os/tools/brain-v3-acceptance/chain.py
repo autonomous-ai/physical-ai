@@ -1248,6 +1248,8 @@ def on_the_bus(clock, at_us, recv_us, late=0):
 def scene_said(path, start_us=0):
     """What a scene has people really say, as [`Said`]; with no words, their other acts that cut its own."""
     found, bare_sounds, last = [], [], 0.0
+    # Of a line without the lamp's name a scene may say at its end whom it was for.
+    said_to = {"for the lamp": True, "not for the lamp": False}
     moment = lambda text: int(text.rpartition(":")[0] or 0) * 60 + float(text.rpartition(":")[2])
     with open(path, encoding="utf-8") as scene:
         rows = scene.read().splitlines()
@@ -1265,7 +1267,7 @@ def scene_said(path, start_us=0):
             found.append(Said(a, start_us + int(moment(until) * S), rest.strip(), id=f"at {last:.0f} s", sounded=False))
         elif act == "say":
             # Its beginning and its words are one moment.
-            found.append(Said(a, a, rest, id=f"at {last:.0f} s", sounded=False))
+            found.append(Said(a, a, rest.strip(), said_to.get(raw.partition("#")[2].strip()), id=f"at {last:.0f} s", sounded=False))
         elif act == "stop":
             found.append(Said(a, a, {"sound pause": "wait"}.get(rest, "stop"), id=f"at {last:.0f} s"))
         elif act in ("press", "mute", "touch"):

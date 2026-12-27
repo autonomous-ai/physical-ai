@@ -65,7 +65,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-moments")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
-SCENES += ("due-no-model",)
+SCENES += ("due-no-model", "made-unnamed")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -6712,6 +6712,35 @@ def scene_made_beside(messages, report, args, requests):
         slowest = max(slowest, took)
         one_case(report, name, [f"{case['sound_s']} s of another voice: {what}" for what in wrong], f"{case['sound_s']} s of another voice: said {took:.1f} s after it")
     report.say("INFO", "said-after", f"longest {slowest:.1f} s")
+
+
+def scene_made_unnamed(messages, report, args, requests):
+    """Lines without the lamp's name. One said to the lamp is judged so once and answered once. One said to somebody else is judged so once and
+    never answered, by nobody."""
+    cases = the_cases(report, args)
+    finals = [m for m in on(messages, "hearing/line") if m.payload.get("final") and m.payload.get("words")]
+    words_of = lambda text: re.sub(r"[^a-z0-9 ]", "", (text or "").lower()).strip()
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill")]
+    for number, case in enumerate(cases, 1):
+        line = next((m for m in finals if words_of(m.payload["words"]) == words_of(case["words"])), None)
+        if line is None:
+            one_case(report, f"unnamed-{number}", [f"{case['how']}: never heard, so nothing is shown"], "")
+            continue
+        its, wrong = line.payload.get("line"), []
+        settled = [m for m in on(messages, "call/verdict") if m.payload.get("line") == its and m.payload.get("settled") and not m.payload.get("again")]
+        ours = bool(settled) and bool((settled[-1].payload.get("called") or {}).get("open"))
+        if len(settled) != 1:
+            wrong.append(f"judged {len(settled)} times")
+        elif ours != bool(case["answer"]):
+            wrong.append("taken for the lamp's" if ours else "taken as somebody else's")
+        until = next((m.at_us for m in finals if m.at_us > line.at_us), float("inf"))
+        after = [m for m in said if line.at_us < m.at_us < until]
+        if case["answer"]:
+            told = [m for m in after if case["answer"].rstrip(".") in m.payload.get("text", "")]
+            wrong += [f"answered {len(told)} times"] if len(told) != 1 else []
+        elif after:
+            wrong.append(f"the lamp spoke {len(after)} time(s) after it")
+        one_case(report, f"unnamed-{number}", [f"{case['how']}: {what}" for what in wrong], f"{case['how']}: {'answered once' if case['answer'] else 'left alone'}")
 
 
 # What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).

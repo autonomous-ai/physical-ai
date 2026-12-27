@@ -907,10 +907,11 @@ class Chain(unittest.TestCase):
     def test_a_scene_tells_what_was_said(self):
         import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".scene", delete=False) as out:
-            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound stop\n80 say nice weather\n1:30 speak 1:35.5 and warm\n")
+            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound stop\n80 say nice weather\n85 say nine times nine  # for the lamp\n86 say pass the salt # not for the lamp\n1:30 speak 1:35.5 and warm\n")
         try:
-            self.assertEqual([(s.a / S, s.e / S, s.words, s.sounded) for s in chain.scene_said(out.name)],
-                             [(10, 10, "Hey Lamp, what day is it?", False), (72.5, 72.5, "stop", True), (80, 80, "nice weather", False), (90, 95.5, "and warm", False)])
+            self.assertEqual([(s.a / S, s.e / S, s.words, s.sounded, s.ours) for s in chain.scene_said(out.name)],
+                             [(10, 10, "Hey Lamp, what day is it?", False, None), (72.5, 72.5, "stop", True, None), (80, 80, "nice weather", False, None),
+                              (85, 85, "nine times nine", False, True), (86, 86, "pass the salt", False, False), (90, 95.5, "and warm", False, None)])
         finally:
             os.unlink(out.name)
 

@@ -929,6 +929,43 @@ def forgets_restarted(draw):
     return events, turns, [{**case, "restarted": {"mind/decision": 1, "thought/step": 1, "memory/today": 1, "world/state": 1}} for case in cases], page
 
 
+# Lines without the lamp's name, by kind: who each is said to, and what the lamp answers when it is the lamp.
+UNNAMED = {
+    "goes on": ("lamp", (("and what is the capital of Chile", "Santiago."), ("and how many legs has a beetle", "Six."), ("and what is nine times nine", "Eighty one."))),
+    "out of the blue": ("lamp", (("what month comes after May", "June."), ("how many days has a leap year", "Three hundred and sixty six."), ("what color do blue and yellow make", "Green."))),
+    "to another": ("person", (("can you pass me the stapler", None), ("did you lock the bicycle", None), ("shall we eat at the Italian place", None))),
+    "to another, in its window": ("person", (("have you fed the cat", None), ("is your sister coming on Friday", None), ("where did you put my scarf", None))),
+    "about it": ("person", (("the lamp looks good on your desk", None), ("does your lamp always look at people", None))),
+    "on the phone": ("phone", (("yes I will send you the papers tonight", None), ("no I am still at the office", None))),
+    "the radio": ("radio", (("and now the weather for the weekend", None), ("we will be back after the news", None))),
+}
+
+
+def unnamed(draw):
+    """Eleven lines without the lamp's name, two people in the room: four for the lamp, seven that aren't. The model that says whom one was
+    for is always right here, and takes 0.2 to 1.4 s: what is seen is whether everybody goes by it."""
+    hows = ["goes on", "out of the blue", "to another", "to another, in its window"] * 2 + ["about it", "on the phone", "the radio"]
+    draw.shuffle(hows)
+    left, asks = {how: draw.sample(lines, len(lines)) for how, (_, lines) in UNNAMED.items()}, iter(draw.sample(QUESTIONS, 4))
+    events, turns, cases, asked, now = [(4, "arrive"), (5, "another arrives"), (7, "sit")], [], [], [], 13.0
+    for how in hows:
+        said_to, (words, answer) = UNNAMED[how][0], left[how].pop()
+        if how in ("goes on", "to another, in its window"):   # a talk is open: it has just answered
+            question, first = next(asks)
+            events.append((now, f"say Hey Lamp, {question}?"))
+            turns.append({"when": question, "first_ms": 400, "say": first})
+            now += draw.choice((6, 7))
+        events.append((now, f"say {words}  # {'for the lamp' if answer else 'not for the lamp'}"))
+        if answer:
+            turns.append({"when": words, "first_ms": 400, "say": answer})
+        asked.append({"ends": f'said: "{words}"', "again": True, "first_ms": draw.choice((200, 700, 1400)), "every_ms": 10, "say": said_to})
+        cases.append({"how": how, "words": words, "answer": answer})
+        now += draw.choice((17, 19))
+    asked.append({"again": True, "first_ms": 200, "every_ms": 10, "say": "person"})
+    # A line for somebody else has no words of its own in the script: any answer to it is heard as this one.
+    return events + [(now, "end")], turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, None, asked
+
+
 def gate(draw):
     """What the ten mutes don't show: five mutes in which `pai-gate` is killed and started again, and five long answers ended by the button."""
     kinds = ["restart"] * 5 + ["button"] * 5
@@ -1089,17 +1126,17 @@ def moments(draw):
 
 
 KINDS = {"timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
 def make(kind, seed, folder):
-    # Some have a page of yesterday's too, some the thinking's own script.
+    # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
     draw = int(seed) if kind == "timers-whole" else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
+    events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]
     # What is due is told by itself, or with whatever else waits: asked in other words then (`mind::owed`), answered alike.
     turns = [each for turn in turns for each in (
         [turn, dict(turn, when=DUE_TOGETHER)] if turn.get("when") == DUE_ALONE else [turn])]
@@ -1111,6 +1148,9 @@ def make(kind, seed, folder):
     if thoughts:
         with open(os.path.join(folder, "made.thought.json"), "w") as out:
             json.dump({"model": "lamp-stream", "turns": thoughts}, out, indent=1)
+    if asked:
+        with open(os.path.join(folder, "made.asked.json"), "w") as out:
+            json.dump({"model": "lamp-asked", "turns": asked}, out, indent=1)
     with open(os.path.join(folder, "cases.json"), "w") as out:
         json.dump({"kind": kind, "seed": seed, "cases": cases}, out, indent=1)
     if yesterday:
