@@ -126,6 +126,8 @@ pub enum Request {
     Start {
         guard: Guard,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        occasion: Option<Box<crate::handover::Occasion>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         skill: Option<String>,
         /// Where they said it is to be done ([`pai_msgs::place_named`]).
         #[serde(default, skip_serializing_if = "Option::is_none")]

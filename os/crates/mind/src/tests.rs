@@ -8855,6 +8855,19 @@ fn handing(work: &str) -> [Turn; 2] {
     ]
 }
 
+#[tokio::test]
+async fn handover_leaves_private_words_before_the_request_on_the_same_line_at_home() {
+    let handed = Handed::answering(Ok(()));
+    let job = "Look up trains to my sister's.";
+    let (mind, _, _) = tasked(handing(job).to_vec(), &handed);
+    let words = "My test results came, I'm frightened. Can you look up trains to my sister's?";
+    hear(&mind, said_by("l-20", words, Some(1))).await;
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0].2, job);
+    assert_eq!(asks[0].1.handover, Default::default());
+}
+
 fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
     lines.into_iter().flatten().collect()
 }
@@ -9476,6 +9489,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     let kept = Arc::new(crate::outcomes::Kept::default());
     let act = tasks::ActTasks::new(bus.clone(), Arc::clone(&kept));
     let ask = |id: &str, on: Option<&str>| tasks::TaskAsk {
+        handover: Default::default(),
         id: id.to_owned(),
         cause: Some("l-1".to_owned()),
         line_us: Some(7),
@@ -9683,6 +9697,7 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         let kept = Arc::new(crate::outcomes::Kept::default());
         let act = Arc::new(tasks::ActTasks::new(bus.clone(), kept.clone()));
         let ask = TaskAsk {
+            handover: Default::default(),
             id: "d-1-a1".into(),
             cause: Some("l-1".into()),
             line_us: Some(7),

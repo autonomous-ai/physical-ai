@@ -551,6 +551,7 @@ pub fn schedule_skill(
 /// with), and today's claim: at a person's priority, they asked for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskAsk {
+    pub handover: pai_msgs::TaskHandover,
     pub id: String,
     pub cause: Option<String>,
     /// When that line ended, where it is known.
@@ -806,6 +807,7 @@ impl Tasks for ActTasks {
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
         let mut request = TasksRequest {
+            handover: ask.handover.clone(),
             id: ask.id.clone(),
             at_us: 0,
             from: ActFrom::Talk,

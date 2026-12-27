@@ -55,10 +55,8 @@ pub fn open(
 /// last, in the form Hermes's own chats give a skill asked for by its name.
 pub fn prompt(skill: &str, opened: &SkillsOpenReply, words: &str) -> String {
     format!(
-        "[IMPORTANT: The user has invoked the \"{skill}\" skill, indicating they want you to follow \
-         its instructions. The full skill content is loaded below.]\n\n{}\n\n\
-         [Skill directory: {}]\n\n\
-         The user has provided the following instruction alongside the skill invocation: {words}",
+        "Installed skill {skill}. Its page follows.\n\n{}\n\n\
+         [Skill directory: {}]\n\n{words}",
         opened.page.trim(),
         opened.folder,
     )
@@ -114,6 +112,7 @@ pub(crate) mod tests {
         let given = prompt("look-for-things", &came.unwrap(), "Where are my keys?");
         assert!(given.contains("Look at the desk first."), "{given}");
         assert!(given.contains("/x/look-for-things"), "{given}");
+        assert!(!given.contains("user has"), "{given}");
         assert!(given.ends_with("Where are my keys?"), "{given}");
     }
 
