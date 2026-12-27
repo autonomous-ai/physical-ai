@@ -3862,8 +3862,8 @@ impl Mind {
                         );
                     }
                     if name == pai_schedule::tools::LIST && result["result"].is_object() {
-                        let (list, here) = self.skills_listed().await;
-                        if let Some(own) = list.beside_reminders(clock::now_us(), here.as_ref()) {
+                        let (list, _) = self.skills_listed().await;
+                        if let Some(own) = list.beside_reminders() {
                             result["result"]["not_in_this_list"] = own.into();
                         }
                     }

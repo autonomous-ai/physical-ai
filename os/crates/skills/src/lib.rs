@@ -2678,11 +2678,12 @@ impl Skill {
 
     /// Whether it does anything that nobody asked for just then, whoever starts it: the thinking, a trigger or a set
     /// time of its own, or another program, as a night's ceilings and the glance at a bang are. One with a function,
-    /// or done by its page, waits for a person's word unless it says a moment too.
+    /// started by words of its own, or done by its page, waits for a person's word unless it says a moment too.
     pub fn starts_unasked(&self) -> bool {
         !self.triggers.is_empty()
             || self.schedule.is_some()
-            || (self.tool.is_none() && (!self.page || self.when.is_some()))
+            || (self.tool.is_none()
+                && (self.when.is_some() || (!self.page && self.asks.is_empty())))
     }
 
     pub fn is_routine(&self) -> bool {

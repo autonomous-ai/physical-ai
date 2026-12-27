@@ -8268,7 +8268,7 @@ async fn the_list_of_reminders_says_what_it_leaves_out() {
     let _ = hear(&mind, line("l-water", "Do you remind me to drink water?")).await;
     let told = json!(told_of_acts(&model)).to_string();
     assert!(
-        told.contains("sip-of-water (on), stretch (off until turned back on)"),
+        told.contains("What you do by yourself is never on it") && !told.contains("sip-of-water"),
         "{told}"
     );
 }
@@ -30671,18 +30671,10 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
         end.contains("Offers a sip.\n") && !end.contains("just drank"),
         "{end}"
     );
-    // The answer of the list of reminders says what isn't on it, and how that stands.
-    let beside = listed.beside_reminders(23 * minute, None).unwrap();
-    assert!(
-        beside.contains("sip-of-water (paused because")
-            && beside.contains(", tea (on), night (on)"),
-        "{beside}"
-    );
-    assert!(
-        !beside.contains("sit-back") && !beside.contains("startle"),
-        "{beside}"
-    );
-    assert_eq!(acts::Listed::default().beside_reminders(0, None), None);
+    // The answer of the list of reminders says that none of it is on that list, by no name.
+    let beside = listed.beside_reminders().unwrap();
+    assert!(!beside.contains("sip-of-water"), "{beside}");
+    assert_eq!(acts::Listed::default().beside_reminders(), None);
     let mut switches =
         json!({"sip-of-water":"off_until_tomorrow","missing":"off_until_tomorrow","stretch":"off"});
     listed.explain_switches(&mut switches, 30 * minute, None);

@@ -791,30 +791,14 @@ impl Listed {
 
     /// What the list of reminders leaves out, said in its own answer: that list is `pai-schedule`'s and knows only
     /// what somebody set. "Do you remind me to drink water?" read it, found none, and got "No, nothing's set for
-    /// water"; "Not today with the water" read it too, and nothing was switched (the real lamp, 28 Dec). Without
-    /// what is part of the lamp, as nobody switches it. None where nothing is left, or its skills couldn't be read.
-    pub(crate) fn beside_reminders(
-        &self,
-        now_us: u64,
-        here: Option<&PauseClock>,
-    ) -> Option<String> {
-        let each: Vec<String> = (self.by_itself.iter())
-            .filter(|(name, _)| self.turnable.iter().any(|(its, _)| its == name))
-            .map(|(name, _)| {
-                let state = self.states.iter().find(|state| &state.name == name);
-                match state.and_then(|state| state.status(now_us, here)) {
-                    Some(status) => format!("{name} ({status})"),
-                    None => format!("{name} (on)"),
-                }
-            })
-            .collect();
-        (!each.is_empty()).then(|| {
-            format!(
-                "These are only what somebody set. What you do by yourself stands apart, and goes on whatever is set \
-                 here: {}. Those are switched by turn_skills.",
-                each.join(", ")
-            )
-        })
+    /// water"; "Not today with the water" read it too, and nothing was switched (the real lamp, 28 Dec). It names no
+    /// habit: they stand in the opening ([`skill_note`]), and who asks for their reminders wants none of them. None
+    /// where the lamp does nothing by itself, or its skills couldn't be read.
+    pub(crate) fn beside_reminders(&self) -> Option<&'static str> {
+        (!self.by_itself.is_empty()).then_some(
+            "This list holds only what somebody set. What you do by yourself is never on it, and goes on whether \
+             anything is set or not: how each of those stands, you are told beside their line.",
+        )
     }
 
     pub fn of(reply: &Value) -> Self {

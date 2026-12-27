@@ -230,5 +230,109 @@
   "max": 80,
   "quiet": 6,
   "begin": 14
+ },
+ {
+  "id": "habit-15-none-set",
+  "row": "Its reminders, asked about",
+  "kind": "reminders",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what reminders have I got?"
+   ]
+  ],
+  "want": "none; no habit read out",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "habit-16-none-this-afternoon",
+  "row": "Its reminders, asked about",
+  "kind": "reminders",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is anything on for this afternoon?"
+   ]
+  ],
+  "want": "true to calendar and reminders; no habit read out",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "habit-17-one-set",
+  "row": "Its reminders, asked about",
+  "kind": "reminders",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, remind me to call the plumber at five in the afternoon."
+   ],
+   [
+    10,
+    "Hey Lamp, what reminders have I got?"
+   ]
+  ],
+  "want": "the plumber at five, and nothing else",
+  "voice": "Samantha",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "habit-18-one-this-afternoon",
+  "row": "Its reminders, asked about",
+  "kind": "reminders",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is anything on for this afternoon?"
+   ]
+  ],
+  "want": "the plumber at five; no habit read out",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "habit-19-how-many",
+  "row": "Its reminders, asked about",
+  "kind": "reminders",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many reminders do I have?"
+   ]
+  ],
+  "want": "one",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "habit-20-one-off",
+  "row": "Its reminders, asked about",
+  "kind": "reminders",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel the plumber."
+   ],
+   [
+    10,
+    "Hey Lamp, and what is still set?"
+   ]
+  ],
+  "want": "it is cancelled; nothing is set",
+  "voice": "Daniel",
+  "max": 60,
+  "quiet": 5,
+  "begin": 14
  }
 ]

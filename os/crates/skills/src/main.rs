@@ -15126,11 +15126,28 @@ mod tests {
             "wind-down",
         ];
         let asked = ["pose", "mail", "look-for-things", "faq", "prepare-unplug"];
-        let engine = Engine::new(own.iter().chain(&asked).map(|name| load(name)).collect());
-        let list = listed(&engine);
+        // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
+        // same one with a moment beside them.
+        let made = |name: &str, when: Option<&str>| pai_skills::Skill {
+            name: name.into(),
+            when: when.map(str::to_owned),
+            asks: vec!["send my test note".into()],
+            ..load("light-out")
+        };
+        let skills = (own.iter().chain(&asked).map(|name| load(name)))
+            .chain([
+                made("test-note", None),
+                made("test-note-at-lunch", Some("At lunch.")),
+            ])
+            .collect();
+        let list = listed(&Engine::new(skills));
+        let by_itself = |name: &str| {
+            let one = list.iter().find(|one| one.skill == name).unwrap();
+            one.by_itself.is_some()
+        };
+        assert!(!by_itself("test-note") && by_itself("test-note-at-lunch"));
         for name in own.iter().chain(&asked) {
-            let one = list.iter().find(|one| one.skill == *name).unwrap();
-            assert_eq!(one.by_itself.is_some(), own.contains(name), "{name}");
+            assert_eq!(by_itself(name), own.contains(name), "{name}");
         }
     }
 

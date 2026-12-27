@@ -90,11 +90,10 @@ def note(new, off):
     return text + "".join(f"\n- {name}: {words}" + (f" Now: {off[name]}." if name in off else "") for name, words in lines(new).items())
 
 
-def beside(off):
-    """What `list_reminders` leaves out (`beside_reminders`)."""
+def beside():
+    """What `list_reminders` says it leaves out (`beside_reminders`)."""
     code = (TOP / "os/crates/mind/src/acts.rs").read_text()
-    text = re.search(r'"(These are only what somebody set.*?)",\n', code, re.S)[1]
-    return re.sub(r"\\\n\s*", "", text).replace("{}", ", ".join(f"{name} ({off.get(name, 'on')})" for name in lines(True) if name not in PART))
+    return re.sub(r"\\\n\s*", "", re.search(r'"(This list holds only what somebody set.*?)",\n', code, re.S)[1])
 
 
 def request(folder):
@@ -146,7 +145,7 @@ def answer(name, args, off, new):
     if name == "turn_skills" and not args.get("to"):
         return json.dumps({"skills": {one: off.get(one, "on") for one in args.get("skills", [])}})
     if name == "list_reminders":
-        return json.dumps({"ok": True, "result": {"items": [], **({"not_in_this_list": beside(off)} if new else {})}})
+        return json.dumps({"ok": True, "result": {"items": [], **({"not_in_this_list": beside()} if new else {})}})
     return json.dumps({"ok": True})
 
 
@@ -189,7 +188,7 @@ def main():
     args = parser.parse_args()
     body = request(args.plays)
     if args.dry:
-        print(note(True, WATER_OFF), "\n\n== the list of reminders:", beside(WATER_OFF), "\n\n== old:", note(False, WATER_OFF),
+        print(note(True, WATER_OFF), "\n\n== the list of reminders:", beside(), "\n\n== old:", note(False, WATER_OFF),
               f"\n\n{len(note(True, {}))} bytes, before {len(note(False, {}))}; {len(skills())} skills")
         return
     jobs = [("asks", *one) for one in ASKS] * 2 + [("every", words, None, {}) for words in EVERY] + [("switch", *one) for one in SWITCH] * 2
