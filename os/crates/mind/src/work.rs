@@ -677,7 +677,7 @@ mod tests {
                 wall_ms,
             };
             let told = line(&one, true, 12 * MIN_US, None, false, Some(&looks));
-            let ago = |min| crate::ago(Duration::from_secs(min * 60));
+            let ago = |min: u64| crate::ago(Duration::from_secs(min * 60));
             let want = format!(
                 "under way (its agent was last looked at {}: {found}, and last did something {})",
                 ago(20),
