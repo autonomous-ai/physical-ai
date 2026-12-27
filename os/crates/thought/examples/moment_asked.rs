@@ -147,6 +147,7 @@ async fn main() {
                     heard: None,
                     ask: None,
                     own: true,
+                    due: false,
                 }];
             }
             last_us = now_us;
