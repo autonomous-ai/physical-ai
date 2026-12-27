@@ -1626,6 +1626,12 @@ mod tests {
                 vec![(59, "blue"), (62, "green"), (67, "blue"), (600, "blue")],
                 (Went::Did, None),
             ),
+            // For minutes too: the blue's claim is renewed all the while that it lies under the green.
+            (
+                vec![(60, ("green", 300))],
+                vec![(62, "green"), (359, "green"), (363, "blue"), (600, "blue")],
+                (Went::Did, None),
+            ),
             // A moment takes a moment's place, and never the blue's.
             (
                 vec![(60, short), (62, ("red", 3))],
