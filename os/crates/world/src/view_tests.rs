@@ -4307,7 +4307,7 @@ fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
     assert!(same_view(&before, &run.world.view(T0 + 13 * S, false)));
     // Over with the music, and the next music doesn't start with it.
     music(&mut run, T0 + 14 * S, T0 + 20 * S, 0.0, Clear);
-    assert!(run.world.view(T0 + 20 * S, false).heard.is_none());
+    assert!(told(&mut run, T0 + 20 * S).is_null());
     music(&mut run, T0 + 21 * S, T0 + 32 * S, 0.9, Clear);
     assert_eq!(playing(&mut run, T0 + 32 * S), Some(11));
     assert!(told(&mut run, T0 + 32 * S).is_null());

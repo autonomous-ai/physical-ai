@@ -4053,7 +4053,7 @@ async fn what_waits_for_the_music_to_stop_is_asked_as_it_stops() {
     }
     let model = std::sync::Arc::new(Hears(Mutex::default()));
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let with = |heard: Value| View {
+    let with = |heard: serde_json::Value| View {
         once: vec![crate::once::Once {
             back: pai_msgs::memory_asked::TakeBack::of(Some("p-ana"), 7),
             what: "what they asked you to do once".into(),
