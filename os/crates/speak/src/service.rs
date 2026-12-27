@@ -353,7 +353,7 @@ impl Service {
     }
 
     /// Until it may be asked again, after it was asked too much at once: as long as it said, and without that until the
-    /// other sentences here are made. That was too much for it, so this one is then made alone. None if that is longer
+    /// other sentences here are made. That was too much for it, so this one then begins alone. None if that is longer
     /// than it may take for a first sound.
     pub async fn free(&self, after_s: Option<u64>) -> Option<Place> {
         let most = self.first_sound();
@@ -466,6 +466,16 @@ fn why(error: reqwest::Error) -> Fault {
 pub enum Place {
     Beside(OwnedRwLockReadGuard<()>),
     Alone(OwnedRwLockWriteGuard<()>),
+}
+
+impl Place {
+    /// The same place, with room for others beside it.
+    pub fn shared(self) -> Self {
+        match self {
+            Self::Alone(alone) => Self::Beside(alone.downgrade()),
+            beside => beside,
+        }
+    }
 }
 
 /// A piece's sound, as it comes.

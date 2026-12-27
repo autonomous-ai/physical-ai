@@ -168,7 +168,8 @@ pub(crate) async fn begin(
             match begun.await.unwrap_or(Err(Fault::Slow)) {
                 Ok((mut sound, next)) => {
                     if let Some(place) = place.take() {
-                        sound.holds(turn.take(), place);
+                        // Begun, it lets the others go on beside it: a service that hangs in its middle holds nobody up.
+                        sound.holds(turn.take(), place.shared());
                     }
                     return Ok((voice.clone(), sound, next));
                 }
@@ -685,5 +686,46 @@ mod tests {
         );
         assert_eq!(asked.load(Ordering::Relaxed), 1);
         assert_eq!(behind.load(Ordering::Relaxed), 1);
+    }
+
+    /// The first ask is too much. Asked again it begins, and the service says nothing more. Another answer's sentence is made
+    /// meanwhile.
+    #[test]
+    fn a_sentence_that_had_to_wait_holds_nobody_up_once_it_has_begun() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let mut open = Vec::new();
+            for (nth, mut stream) in listener.incoming().flatten().enumerate() {
+                let mut got = Vec::new();
+                while !got.ends_with(b"}}") {
+                    let mut some = [0; 1_024];
+                    let n = stream.read(&mut some).unwrap();
+                    got.extend(&some[..n]);
+                }
+                let (status, length) = [(429, 2), (200, 4_000), (200, 2)][nth];
+                let head = format!("content-length: {length}\r\nconnection: close\r\n\r\n");
+                write!(stream, "HTTP/1.1 {status} x\r\n{head}").unwrap();
+                stream.write_all(&[7, 0]).unwrap();
+                open.push(stream);
+            }
+        });
+        let service = Service::new(Setting {
+            provider: Provider::ElevenLabs,
+            base_url,
+            key: "k".to_owned(),
+            voice: "Piper".to_owned(),
+            model: "m".to_owned(),
+            speed: 1.0,
+        });
+        let voices = Arc::new(vec![Arc::new(service.unwrap())]);
+        let (on, (news, told)) = (runtime().unwrap(), mpsc::channel());
+        let next = || told.recv_timeout(Duration::from_secs(10)).unwrap();
+        let mut hangs = Making::new("a", voices.clone(), news.clone(), on.clone());
+        hangs.make(0, "One.".to_owned());
+        assert_eq!(next().ask, "a");
+        let mut other = Making::new("b", voices, news, on);
+        other.make(0, "Two.".to_owned());
+        assert_eq!((next().ask, next().made), ("b".to_owned(), Made::Whole));
     }
 }
