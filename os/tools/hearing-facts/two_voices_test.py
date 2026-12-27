@@ -33,6 +33,7 @@ for row in ("| called lines | 10 |", "| in which the mind was asked whose words 
             "| somebody else behind them | 4 | 1 | 1 | 1 | 1 |", "| only the caller, up to here | 0 | 0 | 0 | 0 | 0 |", "| asked | 1 | 2 |",
             "| a sure sound of the name, not asked | 0 | 1 |", "| one that wasn't sure, not asked | 1 | 0 |", "| no sound of the name, not asked | 1 | 0 |", "6 read by the talk's reader"):
     assert row in out, f"{row}\n{out}"
+assert "**9 of 10 called lines were placed" in out
 assert "nobody can tell" in run() and "Lisbon" not in out and "l-1" not in out
 assert "\tl-3\tbehind\t0\t5" in run("said", "--which")
 print("ok")

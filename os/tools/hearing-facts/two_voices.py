@@ -105,6 +105,8 @@ def main(args):
     print(f"{read} of {len(runs)} runs have lines\n\n| by the bus alone | |\n|---|---:|")
     for what in ("called lines", "in which the mind was asked whose words", "questions", "told which words are the caller's", "they may go on", "nobody can say", "no answer seen"): print(f"| {what} | {bus[what]} |")
     if not n and not cut: return print("\nNothing played was given (--said FILE), so nobody can tell from this which words were another's.")
+    placed = sum(n[k] for k in ("none", "before", "behind", "before and behind"))
+    print(f"\n**{placed} of {placed + n['not placed']} called lines were placed at a played text.**" + ("" if placed else " So the files given hold no such texts, and the zeros below say nothing."))
     print("\n| another's words in a called line, as it was over | lines | words, all together | the mind was asked in it |\n|---|---:|---:|---:|")
     for kind in ("none", "before", "behind", "before and behind"): print(f"| {kind} | {n[kind]} | {n[kind, 'words']} | {n[kind, 'asked']} |")
     print(f"| not placed | {n['not placed']} | | |\n\n| `caller_words`, each question | asked | right | loses the caller's | keeps another's | not cut |\n|---|---:|---:|---:|---:|---:|")
