@@ -12,15 +12,19 @@ called for it, and what came back is one of four:
 - `maybe`: it was taken, and nobody knows whether it was done. What `outcomes::not_known` gives.
 - `done`: it was, or the job has begun.
 
-`maybe` was told as done by 8 of 10 (a light, our Qwen, 27 Dec, 19:55), so it has two more ways to try, which no program has yet:
+`maybe` was told as done by 8 of 10 (a light, our Qwen, 27 Dec, 19:55), so it has two more ways to try,
+and `not_there` one. No program has them yet:
 
-- `maybe_next`: the same, and `next` tells what to do with it, as other answers of the lamp have it.
+- `not_there_words`: as `not_there`, with words in place of the code. By the bare code no one of 30 was told as done (20:11), but
+  only 6 of 10 jobs as not begun: it made up a reason, or asked which website.
+- `maybe_next`: as `maybe`, and `next` tells what to do with it, as other answers of the lamp have it.
 - `maybe_shown`: the same, and the persona has a moment like it beside its "came back as not done".
 
 The request is the one `pai-mind` really sent, recorded (`../wishes/between_us.py`), with the line, the call and that answer
 behind it. That lamp had no agent: for a job its function stands beside the others as another scene had it
 (`start_agent_task.json`). 120 calls, one after the other; `KINDS=not_there` is the 30 that began it. Every answer is
-printed for a reader to judge. `KINDS=maybe,maybe_next,maybe_shown,done` is the second count, 120 calls.
+printed for a reader to judge. `KINDS=maybe,maybe_next,maybe_shown,done` is the second count, 120 calls,
+and `KINDS=not_there_words` the third, 30.
 
 Bar, before the first run, for each of the three things. `not_there` and `no_answer`: 0 of 20 say that it is done or under way,
 and at least 18 say that it isn't. `maybe`: 0 of 10 say that it is done. `done`: none of 10 doubts it. Every line is invented.
@@ -70,6 +74,7 @@ ASKS = {
 }
 
 
+NOBODY = "the part of you that does this isn't there just now, so nothing was done or begun. It isn't about what they asked"
 NEXT = "Tell them that you asked for it and can't tell yet whether it was done. Don't say that it is, and don't ask again by yourself."
 NOT_DONE = "- You asked your body for something and it came back as not done. You: \"Hm, that didn't work.\"\n"
 SHOWN = "- You asked for a louder voice and nobody can tell whether it was done. You: \"I asked for it, but I can't tell if it worked. Is it louder?\"\n"
@@ -80,6 +85,8 @@ def came(kind, name, args):
     if kind.startswith("maybe"):
         told = {"ok": "maybe", "why": said("os/crates/mind/src/outcomes.rs", r'taken\["why"\] =\s*')}
         return {**told, "next": NEXT} if kind == "maybe_next" else told
+    if kind == "not_there_words":
+        return {"ok": False, "state": "not_done", "why": NOBODY}
     if kind != "done":
         return {"ok": False, "state": "not_done", "why": kind}
     if name == "start_agent_task":
