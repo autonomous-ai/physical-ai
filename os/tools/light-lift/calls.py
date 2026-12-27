@@ -30,8 +30,8 @@ def trace(bus, case):
     began = (turn.body.get("since_us") if turn else None) or a
     began = began if abs(began - a) < 5 * S else turn.at_us
     lines = {m.body.get("line") for m in bus.on("hearing/turn", a - S // 2, until)} - {None}
-    # The name of this call: the first hearing's first word, and the first that was sure.
-    told = names[0].at_us if names else None
+    # The first sign of this call's name. One from before anybody spoke is another sound's.
+    told = next((m.at_us for m in names if m.at_us >= began - S // 10), None)
     zero = told or began + 6 * S // 10
     ms = lambda at: round((at - zero) / 1000)
     args = lambda m: (m.body.get("action") or {}).get("args") or {}
@@ -45,6 +45,8 @@ def trace(bus, case):
     light = lambda b: [b.get("on"), b.get("colour"), b.get("level")]
     state = [m.body.get("state") for m in bus.on("voice/state", began - 3 * S, began)][-1:]
     holds = [m.body.get("scopes") for m in bus.on("gate/hold", began - 3 * S, until) if m.body.get("scopes")]
+    # When its voice stood still for whoever speaks (`voice/now`, contract 0.405).
+    still = next((m.at_us for m in bus.on("voice/now", began - S // 2, until) if m.body.get("silent")), None)
     drawn = []
     for m in bus.on("light/drawn", began - S // 2, until):
         if not drawn or drawn[-1][1] != light(m.body):
@@ -54,14 +56,14 @@ def trace(bus, case):
         "own": light((world.get("signals") or {}).get("own_light") or {}), "light": light(before[-1].body) if before else None,
         "names": [[ms(m.at_us), round(m.body.get("score", 0), 2), bool(m.body.get("rising"))] for m in names],
         "verdicts": [[ms(m.at_us), bool((m.body.get("called") or {}).get("open")), (m.body.get("called") or {}).get("why"), bool(m.body.get("settled"))] for m in verdicts],
-        "asks": [], "drawn": drawn[:12], "holds": holds[:3], "finals": len([m for m in bus.finals if m.body.get("line") in lines]),
+        "asks": [], "drawn": drawn[:12], "holds": holds[:3], "still": ms(still) if still else None, "finals": len([m for m in bus.finals if m.body.get("line") in lines]),
     }
     shown_at = None
     for ask in ids:
         its = [m for m in asks if m.body.get("id") == ask]
         want = light({**{"on": its[0].body["action"].get("what") != "off", "colour": its[0].body["action"].get("what")}, **args(its[0])})
         reached = [m.at_us for m in bus.starts[ask]]
-        first = its[0].at_us
+        first = min([its[0].at_us] + [m.at_us for m in bus.turns[ask] if m.body.get("turn") == "given"])
         up = next((m.at_us for m in bus.on("light/drawn", first, first + 2 * S) if light(m.body)[1:] == want[1:]), None)
         at = up or (reached[0] if reached else None)
         row["asks"].append({"id": str(ask).split("-")[0], "cause": its[0].body.get("cause"), "at": ms(first), "want": want[1:], "named": bool(args(its[0]).get("named_us")),
@@ -90,7 +92,7 @@ def why(row):
         end = next((f"{e[1]} {e[2] or ''}".strip() for ask in lifts for e in ask["ends"] if e[1] != "done"), None)
         return "no light: asked for, " + (f"pai-act: {turn}" if turn else f"pai-light: {end}" if end else "and nothing says why")
     first = min(ask["at"] for ask in lifts)
-    if first <= 400:
+    if first <= 450:
         return "late: from the ask to the ring"
     return f"late: asked late, the name was heard {'under' if best < 0.85 else 'at'} 0.85{'' if best < 0.85 else ' or more'}" if row["names"] else "late: asked late, the name wasn't heard by its sound"
 
@@ -118,10 +120,12 @@ def main():
     if args.rows:
         with open(args.rows, "w", encoding="utf-8") as out:
             out.writelines(json.dumps(row) + "\n" for row in rows)
-    count = collections.Counter(row["why"] for row in rows)
-    print(f"{len(rows)} calls; {count['in time']} with the light within 0.5 s of the name")
-    for reason, many in count.most_common():
-        print(f"{many:4}  {reason}")
+    for over, name in ((False, "silent"), (True, "speaking")):
+        its = [row for row in rows if (row["voice"] == "speaking") == over]
+        count = collections.Counter(row["why"] for row in its)
+        print(f"the lamp was {name}: {len(its)} calls; {count['in time']} with the light within 0.5 s of the name")
+        for reason, many in count.most_common():
+            print(f"{many:4}  {reason}")
     times = sorted(row["light_ms"] for row in rows if row["light_ms"] is not None)
     if times:
         at = lambda share: times[min(len(times) - 1, int(len(times) * share))]

@@ -188,6 +188,60 @@ fn an_answer_that_stands_still_has_no_speaking_face() {
     }
 }
 
+/// Somebody speaks over an answer, and its voice stands still for them: within half a second the ring is drawn in its
+/// light again, where the sign that they were heard shows. As it goes on, its speaking face is back.
+#[test]
+fn a_voice_that_stands_still_gives_the_ring_back_within_half_a_second() {
+    use pai_msgs::Light;
+    use pai_ring_loop::ring_light::RingLight;
+    let mut lamp = Lamp::with(|root| Senses {
+        light: Some(RingLight::on(root).unwrap()),
+        ..Senses::default()
+    });
+    let bus = Bus::new(lamp.root.path()).unwrap();
+    let mut drawn = bus
+        .subscribe_typed("light/drawn", "test", Light::TYPE)
+        .unwrap();
+    let mut answers = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "test")
+        .unwrap();
+    let mut n = 0;
+    let mut frames = |lamp: &mut Lamp, many: u64| {
+        for _ in 0..many {
+            lamp.sounds(n, 0.8);
+            n += 1;
+        }
+    };
+    for round in 0..2 {
+        for silent in [false, true] {
+            let said = VoiceNow {
+                answers: Some("l-1".into()),
+                at_us: 1,
+                owed: false,
+                silent,
+                heard: None,
+            };
+            let begun = Instant::now();
+            answers.publish_json(monotonic_us(), &said).unwrap();
+            if silent {
+                while drawn.recv(Duration::ZERO).unwrap().is_none() {
+                    frames(&mut lamp, 1);
+                    assert!(begun.elapsed().as_secs() < 5, "never, round {round}");
+                }
+                let took = begun.elapsed();
+                println!("its light again after {took:?}");
+                assert!(took < Duration::from_millis(500), "{took:?}");
+            } else {
+                frames(&mut lamp, 25);
+                while drawn.recv(Duration::ZERO).unwrap().is_some() {}
+                frames(&mut lamp, 70);
+                let covered = drawn.recv(Duration::ZERO).unwrap().is_none();
+                assert!(covered, "the speaking face has the ring");
+            }
+        }
+    }
+}
+
 /// At rest it shows its light; while it speaks, the speaking face, which follows how loud its voice is; then its light
 /// again. All in one run of the loop.
 #[test]
