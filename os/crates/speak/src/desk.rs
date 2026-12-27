@@ -39,6 +39,8 @@ pub struct Ask {
     pub rings: bool,
     /// The ring before its words, as its asker named it.
     pub ring: Option<Ring>,
+    /// The lamp's own words, and a warning: they aren't over when somebody talks into them, as a remark is.
+    pub warns: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -95,6 +97,8 @@ struct Saying {
     ended_by: Option<(&'static str, Option<String>)>,
     /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
     quieted: Option<&'static str>,
+    /// Somebody said words while it stood still in the middle of its own.
+    spoken_over: bool,
 }
 
 /// A line said to the lamp whose answer nobody has heard yet.
@@ -228,6 +232,7 @@ impl Desk {
             over_it: Vec::new(),
             ended_by: None,
             quieted: None,
+            spoken_over: false,
         };
         // Its sound may be there at once: what may not be said is over before anything looks for sound.
         if let Some(may) = &self.may_say {
@@ -343,6 +348,28 @@ impl Desk {
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
+        let words = turn.as_ref().is_some_and(|turn| turn.words == Some(true));
+        let stood = self.stands_still();
+        self.turns(turn);
+        if words
+            && (stood || self.stands_still())
+            && let Some(first) = self.asks.first_mut()
+        {
+            first.spoken_over = true;
+            // Nobody waits for the rest of the lamp's own remark, and its moment is over. An answer, news somebody waits for,
+            // a warning and what rings go on.
+            if first.ask.own && !first.ask.rings && !first.ask.warns && first.begun.is_some() {
+                first.end("user_interrupted", Some(PERSON.to_owned()));
+            }
+        }
+    }
+
+    /// Whether what it has begun to say waits for somebody who speaks.
+    fn stands_still(&self) -> bool {
+        (self.asks.first()).is_some_and(|saying| saying.begun.is_some() && self.quiet(saying))
+    }
+
+    fn turns(&mut self, turn: Option<HearingTurn>) {
         let Some(turn) = turn else {
             (self.talks, self.newest, self.goes_on) = (None, None, None);
             (self.to_others, self.wordless) = (None, None);
@@ -548,7 +575,8 @@ impl Desk {
     /// A due call can be made while something else sounds. Don't hand over
     /// the following sentence until that call ends. What sounded keeps its
     /// place, its marks, its answer and its one eventual outcome. A remark
-    /// of the lamp's own ends there: nobody waits for the rest of it.
+    /// of the lamp's own ends there: nobody waits for the rest of it. A
+    /// warning goes on.
     fn between_sentences(&mut self) {
         let Some((story, rest)) = self.asks.split_first_mut() else {
             return;
@@ -579,7 +607,7 @@ impl Desk {
             story.words.way.through = Some(end);
             return;
         }
-        if story.ask.own {
+        if story.ask.own && !story.ask.warns {
             let source = rest[at].ask.source.clone();
             story.end("outranked", source);
             return;
@@ -593,6 +621,10 @@ impl Desk {
         self.between_sentences();
         let quiet = self.quiet(self.asks.first()?);
         let first = self.asks.first_mut()?;
+        // After words of somebody else nobody has the half sentence in their ear any more. After a noise they have.
+        if !quiet && std::mem::take(&mut first.spoken_over) {
+            first.words.once_more();
+        }
         (!quiet).then_some(&mut first.words)
     }
 

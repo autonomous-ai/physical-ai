@@ -54,6 +54,8 @@ struct Part {
     waits: Vec<i16>,
     /// How much of its sound came.
     samples: u64,
+    /// How many samples of a first try were heard before its own begin: its sentence was begun once more.
+    tried: u64,
     /// All of it did.
     over: bool,
     /// Where it lies was told: not, as it began, or with its end.
@@ -92,6 +94,8 @@ pub struct Talk {
     stopped: bool,
     /// It rings before its words, still: where the ring may end.
     rings: Option<Vec<u64>>,
+    /// How many characters had been heard as a sentence was begun once more.
+    had: u32,
     /// The way of its sound to the speaker.
     pub way: Way,
 }
@@ -113,6 +117,7 @@ impl Talk {
             unbroken: false,
             stopped: false,
             rings: None,
+            had: 0,
             way: Way::new(id),
         }
     }
@@ -280,12 +285,61 @@ impl Talk {
         }
     }
 
+    /// The sentence that is broken off where its sound has got to: the number of its first part, and the sample that begins
+    /// at. None between two sentences, and of a recording.
+    fn broken(&self) -> Option<(usize, u64)> {
+        let (mut from, mut begins) = (0, None);
+        for (n, part) in self.parts.iter().enumerate() {
+            from += part.tried;
+            if from >= self.way.sent {
+                break;
+            }
+            // A ring before the words is no part of their sentence.
+            if !part.words.trim().is_empty() {
+                begins.get_or_insert((n, from));
+            }
+            from += part.samples;
+            if !part.over {
+                break;
+            }
+            if from <= self.way.sent && part.words.trim_end().ends_with(Cut::sentence_end) {
+                begins = None;
+            }
+        }
+        begins
+    }
+
+    /// Somebody spoke in the middle of a sentence, and it stood still: it begins that sentence once more, as people do. Once:
+    /// beside two who go on talking it would never get past it.
+    pub fn once_more(&mut self) {
+        // It didn't come to a stop, so nothing is broken off.
+        if self.way.sounds() || self.way.ended().is_some() {
+            return;
+        }
+        let Some((first, from)) = self.broken() else {
+            return;
+        };
+        if self.parts[first].tried > 0 {
+            return;
+        }
+        self.had = self.characters_heard();
+        let tried = self.way.once_more(from);
+        if tried == 0 {
+            return;
+        }
+        self.parts[first].tried += tried;
+        // Each lies later in its sound now.
+        for part in &mut self.parts[first..] {
+            part.told = Told::Nothing;
+        }
+    }
+
     /// The next complete sentence we can still yield at. The service also
     /// cuts off a few opening words for a quick start. That isn't a sentence.
     pub(crate) fn next_sentence(&self) -> Option<u64> {
         let mut to = 0;
         for (n, part) in self.parts.iter().take(self.sounds).enumerate() {
-            to += part.samples;
+            to += part.tried + part.samples;
             if to > 0
                 && to >= self.way.sent
                 && (self.written.is_none() || n + 1 < self.parts.len())
@@ -323,6 +377,7 @@ impl Talk {
                 (false, _) => Told::Begun,
                 (true, _) => Told::Whole,
             };
+            from += part.tried;
             let to = from + part.samples;
             if part.told != now && !part.words.trim().is_empty() {
                 part.told = now;
@@ -348,6 +403,8 @@ impl Talk {
     pub fn played(&mut self, played: &SpeakerPlayed) -> Vec<(String, u64)> {
         let heard = self.way.heard();
         self.way.played(played);
+        let from = self.broken().map_or(self.way.sent, |(_, from)| from);
+        self.way.past(from);
         // Another's, or one read before.
         if self.way.heard() <= heard {
             return Vec::new();
@@ -374,6 +431,7 @@ impl Talk {
         let (mut before, mut from) = (at as usize, 0);
         for part in &self.parts {
             let characters = part.words.chars().count();
+            from += part.tried;
             if before < characters && part.samples > 0 {
                 let ahead: String = part.words.chars().take(before).collect();
                 let whole = takes_whole(&part.words);
@@ -429,6 +487,7 @@ impl Talk {
         }
         let mut heard = 0;
         for part in &self.parts {
+            left = left.saturating_sub(part.tried);
             let lasts = part.lasts();
             if part.over && left >= lasts {
                 left -= lasts;
@@ -445,7 +504,8 @@ impl Talk {
             heard += letters(&part.words[..to.unwrap_or(0)]);
             break;
         }
-        u32::try_from(heard).unwrap_or(u32::MAX)
+        // While a sentence is said once more, what was heard of it the first time still was.
+        u32::try_from(heard).unwrap_or(u32::MAX).max(self.had)
     }
 }
 

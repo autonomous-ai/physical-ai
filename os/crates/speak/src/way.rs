@@ -34,6 +34,8 @@ pub struct Way {
     of: String,
     /// What has come and isn't handed over, from sample `sent`.
     hand: std::collections::VecDeque<i16>,
+    /// What went of the sentence that sounds, up to `sent`: it may be begun once more.
+    went: std::collections::VecDeque<i16>,
     /// How many of its samples `pai-sound` took.
     pub(crate) sent: u64,
     /// A scheduled call can take the turn once the speaker has heard this sentence.
@@ -62,6 +64,7 @@ impl Way {
         Self {
             of: of.to_owned(),
             hand: std::collections::VecDeque::new(),
+            went: std::collections::VecDeque::new(),
             sent: 0,
             through: None,
             before: None,
@@ -111,10 +114,31 @@ impl Way {
     pub fn stop(&mut self) {
         self.dropped = true;
         self.hand.clear();
+        self.went.clear();
         // None of it was handed over, so there is nobody to ask what became of it.
         if self.sent == 0 {
             self.ended.get_or_insert(PlayedEnd::Dropped);
         }
+    }
+
+    /// What went from sample `from` on goes once more, behind all that went: how many samples that is. None of it if its
+    /// last was handed over, or not all of that is still here.
+    pub fn once_more(&mut self, from: u64) -> u64 {
+        let again = self.sent.saturating_sub(from);
+        if self.last_sent || self.dropped || again > self.went.len() as u64 {
+            return 0;
+        }
+        for sample in self.went.drain(..).rev().take(again as usize) {
+            self.hand.push_front(sample);
+        }
+        self.at_once += again;
+        again
+    }
+
+    /// What went before sample `from` isn't said again.
+    pub fn past(&mut self, from: u64) {
+        let kept = self.sent.saturating_sub(from) as usize;
+        self.went.drain(..self.went.len().saturating_sub(kept));
     }
 
     /// Whether any of it is on its way to the loudspeaker.
@@ -211,7 +235,8 @@ impl Way {
             return;
         }
         let samples = block.samples.len() / 2;
-        self.hand.drain(..samples.min(self.hand.len()));
+        let went = self.hand.drain(..samples.min(self.hand.len()));
+        self.went.extend(went);
         self.sent += samples as u64;
         self.last_sent |= block.header.last;
         self.newest = Some(block);

@@ -73,6 +73,8 @@ pub enum SaidFor<'a> {
     Ring(Option<Ring>),
     /// Nobody asked: the lamp's own words.
     Own,
+    /// Nobody asked, and it is a warning, as somebody may be hurt: unlike a remark it isn't over when somebody talks into it.
+    Danger,
 }
 
 impl<'a> SaidFor<'a> {
@@ -84,14 +86,14 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. } | Self::Ring(_) | Self::Own => None,
+            Self::Due { .. } | Self::Ring(_) | Self::Own | Self::Danger => None,
         }
     }
     /// What sounds before them.
     pub fn ring(self) -> Option<Ring> {
         match self {
             Self::Due { ring, .. } | Self::Ring(ring) => ring,
-            Self::Line(_) | Self::Own => None,
+            Self::Line(_) | Self::Own | Self::Danger => None,
         }
     }
 }
@@ -99,7 +101,7 @@ impl<'a> SaidFor<'a> {
 /// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2`
 /// (`Mind::say`). What a person waits for has an answer's time to find a pause.
 pub(crate) fn start_within_us(call_id: &str, to: SaidFor) -> u64 {
-    if to != SaidFor::Own {
+    if !matches!(to, SaidFor::Own | SaidFor::Danger) {
         ANSWER_START_WITHIN_US
     } else if call_id.ends_with("-s1") {
         SAY_START_WITHIN_US
@@ -2106,6 +2108,9 @@ impl Actors for BusActors {
         }
         if let Some(ring) = to.ring() {
             asked[Ring::ARG] = json!(ring);
+        }
+        if to == SaidFor::Danger {
+            asked[ActRequest::WARNS] = json!(true);
         }
         let goal = self.ask_voice(call_id, &asked, within)?;
         for piece in pieces {

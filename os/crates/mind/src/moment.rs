@@ -1639,6 +1639,7 @@ impl Mind {
                 Words::New | Words::Another => None,
             })
         };
+        let mut danger = false;
         let unfit = if to != SaidFor::Own {
             None
         } else if in_need {
@@ -1646,6 +1647,8 @@ impl Mind {
             let fits = ended
                 && !own_words.is_empty()
                 && self.fits_beside_somebody_in_need(&own_words, until).await;
+            // Only a warning is let out here.
+            danger = fits;
             (!fits).then_some(quiet::HELD)
         } else if own_words.is_empty() {
             None
@@ -1654,10 +1657,15 @@ impl Mind {
             // is still unanswered. A missing answer is never a warning.
             let guest = self.guest_quiet(&own_words, deadline, checking);
             match tokio::try_join!(left_open, async { Ok(guest.await) }) {
-                Err(Warning) => None,
+                Err(Warning) => {
+                    danger = true;
+                    None
+                }
                 Ok((repeat, guest)) => guest.or(repeat),
             }
         };
+        // So that the voice can tell it from a remark.
+        let to = if danger { SaidFor::Danger } else { to };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         let seat_over = if let [ask] = ids.as_slice()
             && ask.starts_with(pai_msgs::ArmSeat::NOTICE)
@@ -1905,6 +1913,7 @@ impl Mind {
         let owed = match to {
             SaidFor::Due { rings, ring, asks } => Some(SaidFor::Due { rings, ring, asks }),
             SaidFor::Ring(ring) => Some(SaidFor::Ring(ring)),
+            SaidFor::Danger => Some(SaidFor::Danger),
             SaidFor::Line(_) | SaidFor::Own => None,
         };
         let acts = self.senses.acts();

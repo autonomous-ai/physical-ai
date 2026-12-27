@@ -72,7 +72,7 @@ pub fn named(goal: &Goal) -> Option<(String, Option<String>)> {
     (!later && is_id(&id)).then_some((id, cause))
 }
 
-fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
+pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
     let is_talk = body.get("talk").is_some_and(|talk| !talk.is_null());
     let file = text(body, "file").map(PathBuf::from);
     let sound = match body.get("sound") {
@@ -150,6 +150,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         return Err("not_allowed");
     }
     // Its two askers say it: the mind of what is due, `pai-act` of a warning.
+    let warns = body.get(ActRequest::WARNS).and_then(Value::as_bool) == Some(true);
     let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
     let gives_way = of_an_act || sound.is_some();
     let ring = match body.get(Ring::ARG) {
@@ -219,6 +220,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         gives_way,
         rings,
         ring,
+        warns,
         between: (unit == ACT && body.get("between").and_then(Value::as_bool) == Some(true))
             || (answers_nobody && whose == ActFor::Person),
         speech: sound.is_none(),

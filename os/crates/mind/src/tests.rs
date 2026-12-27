@@ -265,6 +265,8 @@ struct Stage {
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
     said_answers: Mutex<Vec<Option<String>>>,
+    /// Whether each was asked as a warning.
+    said_warns: Mutex<Vec<bool>>,
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
@@ -481,6 +483,7 @@ impl acts::Actors for Stage {
         self.said_marks.lock().unwrap().push(marks.to_vec());
         let answers = to.line().map(str::to_owned);
         self.said_answers.lock().unwrap().push(answers);
+        (self.said_warns.lock().unwrap()).push(to == acts::SaidFor::Danger);
         self.say_ends(call_id, cause);
         Ok(format!("goal-{call_id}"))
     }
@@ -22461,6 +22464,11 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert_eq!(decision.said, said, "{what}");
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
+        // The voice hears that it is a warning, which goes on when somebody talks into it, and of no other that it is one.
+        let warns = what.contains("somebody may be hurt") || what.contains("with danger");
+        let told = stage.said_warns.lock().unwrap();
+        assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
+        drop(told);
         // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
         let about = match what {
             "they took it up" | "somebody quotes the lamp" => Some(Some(true)),
