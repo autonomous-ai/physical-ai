@@ -1570,7 +1570,7 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
         to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
         finished: finished.clone(),
     });
-    let mut lamp = Lamp::new("pause-silent", Some(model));
+    let mut lamp = Lamp::new("pause-at-last", Some(model));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let (until_us, first) = paused(&mut lamp, &mut pauses).await;
     let mut said = vec![first];
