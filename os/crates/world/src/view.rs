@@ -16,10 +16,11 @@ use crate::speaker::{Mouth, SaidBy};
 use crate::under_way::UnderWay;
 use crate::{World, same};
 use pai_msgs::{
-    AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces, HappenedFace,
-    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
-    LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState, SuddenSound,
-    TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
+    HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
+    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState,
+    SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals,
+    WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -249,8 +250,8 @@ pub(crate) struct Grown {
     air: Option<(u64, AirState)>,
     /// Only an explicit report from the air sensor can say it is absent.
     air_not_fitted_at: Option<u64>,
-    /// Since when it has felt so, once it was heard to turn.
-    air_since: Option<u64>,
+    /// The last reading that knew how it feels: when, how, and since when, once it was heard to turn.
+    air_felt: Option<(u64, AirFeel, Option<u64>)>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
@@ -1250,15 +1251,20 @@ impl World {
         }
     }
 
-    /// `air/state`.
+    /// `air/state`. Not knowing isn't a way the air feels: nothing turns to it, nor from it. So since when is told by the last
+    /// reading that knew.
     pub fn air(&mut self, air: &AirState, at_us: u64) {
-        let was = (self.grown.air).filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= AIR_US);
-        self.grown.air_since = match was {
-            Some((_, was)) if was.feel == air.feel => self.grown.air_since,
+        self.grown.air = Some((at_us, *air));
+        if air.feel == AirFeel::Unknown {
+            return;
+        }
+        let knew = (self.grown.air_felt).filter(|(at, ..)| at_us.saturating_sub(*at) <= AIR_US);
+        let since = match knew {
+            Some((_, feel, since)) if feel == air.feel => since,
             Some(_) => Some(at_us),
             None => None,
         };
-        self.grown.air = Some((at_us, *air));
+        self.grown.air_felt = Some((at_us, air.feel, since));
     }
 
     /// What the lamp feels, as `expression/state` has it. One out of its bounds
@@ -2012,7 +2018,8 @@ impl World {
                 pm2_5_times_dust_mark: air.pm2_5_times_dust_mark,
                 inside_warm_lamp_base_celsius: air.temperature,
                 inside_warm_lamp_base_humidity_percent: air.humidity,
-                since_us: grown.air_since,
+                since_us: (grown.air_felt.filter(|(_, feel, _)| *feel == air.feel))
+                    .and_then(|(.., since)| since),
             });
         let turn = grown
             .turn
