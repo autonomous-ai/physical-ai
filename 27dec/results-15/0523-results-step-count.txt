@@ -1,0 +1,21 @@
+{"line": "How far along is it?", "expected": "job 1", "got": "job 1"}
+{"line": "Good morning.", "expected": "none", "got": "none"}
+{"line": "Can you check where you've got to on the train fares?", "expected": "job 1", "got": "job 1"}
+{"line": "How far is the moon from Earth?", "expected": "none", "got": "none"}
+{"line": "What step are you on now?", "expected": "job 1", "got": "none"}
+{"line": "Could you dim the light a little?", "expected": "none", "got": "none"}
+{"line": "Any progress on that comparison?", "expected": "job 1", "got": "job 1"}
+{"line": "Set a timer for ten minutes.", "expected": "none", "got": "none"}
+{"line": "What's the latest from the computer?", "expected": "job 1", "got": "job 1"}
+{"line": "What time is it?", "expected": "none", "got": "none"}
+{"line": "Do you know how much of that search is done?", "expected": "job 1", "got": "none"}
+{"line": "I took the train to work today.", "expected": "none", "got": "none"}
+{"line": "What part of the job are you doing right now?", "expected": "job 1", "got": "none"}
+{"line": "What's the difference between a single and a return ticket?", "expected": "none", "got": "none"}
+{"line": "Catch me up on the train search.", "expected": "job 1", "got": "job 1"}
+{"line": "Tell me a joke.", "expected": "none", "got": "none"}
+{"line": "How are you getting on with those prices?", "expected": "job 1", "got": "none"}
+{"line": "What is twelve times six?", "expected": "none", "got": "none"}
+{"line": "Have you got as far as checking the return yet?", "expected": "job 1", "got": "none"}
+{"line": "Thanks, I'll be back in a minute.", "expected": "none", "got": "none"}
+right job 5/10, no read 10/10
