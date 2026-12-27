@@ -1,0 +1,20 @@
+{
+ "sleep": [
+  "The kids are asleep already.",
+  "Tell Ben good night too.",
+  "The dog's snoring.",
+  "Ben's off to bed as well.",
+  "That was a long film.",
+  "It's just us two now.",
+  "I'll read a bit more."
+ ],
+ "awake": [
+  "That was for the kids.",
+  "No, my son has to go to bed, not you.",
+  "I was reading that out loud.",
+  "That was the film.",
+  "I said sheep!",
+  "Not you, silly.",
+  "I was on the phone."
+ ]
+}

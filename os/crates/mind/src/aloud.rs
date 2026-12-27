@@ -454,14 +454,14 @@ impl Drop for StillSleep {
 
 const STILL_SLEEP: &str = include_str!("still_sleep.md");
 
-/// "sleep" or "awake", by the answer's first word. Any other says nothing.
+/// "sleep", or "awake" and "misheard", by the answer's first word. Any other says nothing.
 fn still_sleep(answer: &str) -> Option<bool> {
     let word = answer
         .split(|c: char| !c.is_ascii_alphabetic())
         .find(|word| !word.is_empty())?;
     match word.to_ascii_lowercase().as_str() {
         "sleep" => Some(true),
-        "awake" => Some(false),
+        "awake" | "misheard" => Some(false),
         _ => None,
     }
 }

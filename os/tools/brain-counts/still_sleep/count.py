@@ -5,8 +5,11 @@
 
 `lines.json` holds forty lines somebody says to a lamp that they have just told to go to sleep (made up): twenty that leave that as it
 was, a thanks, a last question, a last thing to do, and twenty that don't. Each is asked in `pai-mind`'s own words
-(`still_sleep.md`), read from the program, or in those of the file QUESTION (`b.md`: the next wording to try), on the model that thinks before it answers. An answer counts by its first word.
+(`still_sleep.md`), read from the program
+(or in those of the file QUESTION), on the model that thinks before it answers. An answer counts by its first word, and
+"misheard", it was never told to sleep, as the program takes it: awake.
 `SAID=fresh.json`: twenty others, written after the first count and before any wording was tried on them.
+`SAID=never_told.json`: fourteen written after the second one. Half were never meant for the lamp, half only name somebody else.
 """
 import json
 import os
@@ -18,6 +21,8 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 QUESTION = pathlib.Path(os.environ.get("QUESTION") or HERE / "../../../crates/mind/src/still_sleep.md").read_text()
+
+COUNTS = {"sleep": ["sleep"], "awake": ["awake", "misheard"]}
 
 
 def ask(words):
@@ -48,13 +53,14 @@ def main():
                     row["seconds"] = round(time.monotonic() - began, 1)
                     rows.append(row)
                     print(json.dumps(row, ensure_ascii=False), file=out, flush=True)
-                    if row.get("said") != wants:
+                    if row.get("said") not in COUNTS[wants]:
                         print(f"wants {wants}: {line} -> {row.get('answer', row.get('failed'))[:120]}")
     print("\n| what the line leaves | asked | sleep | awake | anything else | failed |\n|---|---:|---:|---:|---:|---:|")
     for wants in ("sleep", "awake"):
         mine = [row for row in rows if row["wants"] == wants]
         said = [row.get("said") for row in mine if "failed" not in row]
-        print(f"| {wants} | {len(mine)} | {said.count('sleep')} | {said.count('awake')} | {len(said) - said.count('sleep') - said.count('awake')} | {len(mine) - len(said)} |")
+        awake = sum(said.count(word) for word in COUNTS["awake"])
+        print(f"| {wants} | {len(mine)} | {said.count('sleep')} | {awake} | {len(said) - said.count('sleep') - awake} | {len(mine) - len(said)} |")
     took = sorted(row["seconds"] for row in rows if "failed" not in row)
     if took:
         print(f"\nseconds: middle {took[len(took) // 2]}, nine in ten {took[len(took) * 9 // 10]}, longest {took[-1]}")
