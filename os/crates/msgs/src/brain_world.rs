@@ -314,6 +314,7 @@ impl LightOwner {
         match source {
             "pai-act"
             | crate::LightRequest::THEIRS
+            | crate::LightRequest::MOMENT
             | crate::LightRequest::OWN
             | crate::LightRequest::SAID => Self::Lamp,
             // The lamp's own agent (`ActRequest::agents`).

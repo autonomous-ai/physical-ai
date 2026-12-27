@@ -17,8 +17,9 @@ const TOLD: [&str; 6] = [
     "world/state",
 ];
 /// The lamp's own names of its lights, each with the one programs know.
-const KNOWN: [(&str, &str); 2] = [
+const KNOWN: [(&str, &str); 3] = [
     (LightRequest::THEIRS, LightRequest::OWN),
+    (LightRequest::MOMENT, LightRequest::OWN),
     (LightRequest::SAID, "pai-act"),
 ];
 
@@ -100,6 +101,7 @@ mod tests {
             "kit:x",
             "light",
             "light-theirs",
+            "light-theirs-moment",
             "pai-act-said",
         ] {
             let passed = under(own);
@@ -118,7 +120,11 @@ mod tests {
     #[test]
     fn a_program_is_told_the_lamps_light_under_the_name_it_knows() {
         let light = json!({"on": true, "colour": "blue", "level": 2});
-        for (own, known) in [("light-theirs", "light"), ("pai-act-said", "pai-act")] {
+        for (own, known) in [
+            ("light-theirs", "light"),
+            ("light-theirs-moment", "light"),
+            ("pai-act-said", "pai-act"),
+        ] {
             let of = |name: &str| {
                 let request = json!({"claim": {"source": name}, "light": light});
                 [

@@ -146,12 +146,16 @@ decides between names. So what one asks never takes the place of another's:
 | the light | its name | rank |
 |---|---|---|
 | for a while, asked for by a person ("blue for ten minutes") | `light-theirs` | `conversation` |
+| another they ask for in it that is over sooner ("green for five seconds") | `light-theirs-moment` | `conversation` |
 | marked in the lamp's words | `pai-act-said` | `conversation` |
 | for a while, the lamp's own idea | `light` | `skill` |
 | an act's (a dance), or a colour of the thinking's with no time | `pai-act` | its asker's |
 
+A moment lies over the light it is in, and that one is there again after it, to its own end: its time runs on. The same light
+with less time ("only two minutes, then") is no moment but its new time, and one that lasts longer takes its place.
+
 An idea of the lamp's own waits under a light that somebody asked for, 30 s at most, and is then told as `dropped`,
-`outranked`, by that name. `world/state`'s `self.light` has all four as the lamp's (`whose: lamp`), with `asked_by` for one
+`outranked`, by that name. `world/state`'s `self.light` has all five as the lamp's (`whose: lamp`), with `asked_by` for one
 a person asked for.
 
 **A light the lamp chose by itself is part of its mood.** The stream asks for one often, for 10 to 60 s, and

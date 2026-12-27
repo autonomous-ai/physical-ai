@@ -3126,6 +3126,7 @@ fn an_act_goes_under_its_askers_own_name() {
         "pai-light",
         "light",
         "light-theirs",
+        "light-theirs-moment",
         "pai-act-said",
         "agent:7",
         "expression",

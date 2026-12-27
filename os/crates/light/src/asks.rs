@@ -221,7 +221,10 @@ impl Asks {
     /// of the same asker's takes its place. It ends as every ask does: at its time, or as the person asks for their own
     /// light, and at a person's stop, unless it is theirs; one with an `until`, also by who is there ([`ForAWhile::over`]).
     /// One the ring never shows lapses with its first claim.
-    pub fn light_for(&mut self, lit: Lit, now_us: u64) {
+    pub fn light_for(&mut self, mut lit: Lit, now_us: u64) {
+        if self.a_moment(&lit, now_us) {
+            lit.source = LightRequest::MOMENT.to_owned();
+        }
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
         // For no one: for whoever is there, with nobody there, it would stand until they come and go again; for while
         // nobody is there, with somebody there or nobody known, it would be over in the first look.
@@ -262,6 +265,23 @@ impl Asks {
             until: lit.until,
             was_seen: self.here.is_some_and(|(here, _)| here.in_view),
         });
+    }
+
+    /// Whether `lit` is a moment in a light that somebody asked for before: another light, over sooner than that one. The same
+    /// light with less time is that one's new time.
+    fn a_moment(&self, lit: &Lit, now_us: u64) -> bool {
+        let Some(over_us) = lit.seconds.filter(|_| lit.until.is_none()) else {
+            return false;
+        };
+        let over_us = now_us + over_us * 1_000_000;
+        lit.source == LightRequest::THEIRS
+            && self.for_a_while.iter().any(|held| {
+                let request = &held.request;
+                let ends_us = (held.for_us).map(|for_us| held.shown_us.unwrap_or(now_us) + for_us);
+                request.claim.source == lit.source
+                    && (&request.light, request.pattern) != (&lit.light, lit.pattern)
+                    && ends_us.is_none_or(|ends_us| over_us < ends_us)
+            })
     }
 
     /// A person's stop ends each light held for a while but the ones a person or their computer
@@ -1550,7 +1570,7 @@ mod tests {
         };
         let blue = (LightRequest::THEIRS, Priority::Conversation);
         let own = (LightRequest::OWN, Priority::Skill);
-        for name in [blue.0, own.0, LightRequest::SAID] {
+        for name in LightRequest::NAMES {
             assert_eq!(pai_msgs::LightOwner::of(name), pai_msgs::LightOwner::Lamp);
         }
         for at in 1..=700_u64 {
@@ -1591,6 +1611,94 @@ mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Blue for ten minutes, and in it other lights that somebody asks for, too: one that is over sooner is a moment, and the blue
+    /// is there again after it, to its own end. One that lasts longer takes its place, and so does a new time for the blue.
+    #[test]
+    fn a_short_light_of_theirs_is_a_moment_in_a_longer_one() {
+        const S: u64 = 1_000_000;
+        // What is asked in it at 60 s and at 62 s, what shows then, and how the blue ends, when it's known to.
+        let short = ("green", 5);
+        for (n, (asked, shows, ends)) in [
+            (
+                vec![(60, short)],
+                vec![(59, "blue"), (62, "green"), (67, "blue"), (600, "blue")],
+                (Went::Did, None),
+            ),
+            // A moment takes a moment's place, and never the blue's.
+            (
+                vec![(60, short), (62, ("red", 3))],
+                vec![(61, "green"), (64, "red"), (67, "blue"), (600, "blue")],
+                (Went::Did, None),
+            ),
+            (
+                vec![(60, ("green", 900))],
+                vec![(62, "green"), (700, "green")],
+                (Went::Did, None),
+            ),
+            // "Only two minutes, then": it is the blue's own time.
+            (
+                vec![(60, ("blue", 120))],
+                vec![(62, "blue"), (179, "blue"), (183, "")],
+                (Went::Did, None),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let root =
+                std::path::PathBuf::from(format!("/tmp/pl-moment-{n}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = Bus::new(&root).unwrap();
+            let mut asks = Asks::on(&bus, "boot").unwrap();
+            let mut reached = bus
+                .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
+                .unwrap();
+            let mut told = bus.subscribe(ActProgress::TOPIC, "moment_test").unwrap();
+            let lit = |id: String, (colour, seconds): (&str, u64), at: u64| Lit {
+                id,
+                source: LightRequest::THEIRS.into(),
+                cause: None,
+                light: Light::new(true, colour, 3).unwrap(),
+                pattern: None,
+                seconds: Some(seconds),
+                priority: Priority::Conversation,
+                said_us: Some(at * S),
+                until: None,
+            };
+            asks.light_for(lit("first".into(), ("blue", 600), 1), S);
+            for at in 1..=700_u64 {
+                for (when, what) in &asked {
+                    if *when == at {
+                        asks.light_for(lit(format!("at-{at}"), *what, at), at * S);
+                    }
+                }
+                asks.look(at * S);
+                let shown = asks.said.clone().unwrap().0.request;
+                let colour = shown
+                    .as_ref()
+                    .map_or("", |request| request.light.colour.as_str());
+                if let Some((_, wanted)) = shows.iter().find(|(when, _)| *when == at) {
+                    assert_eq!(colour, *wanted, "case {n} at {at} s");
+                }
+                if let Some(request) = shown {
+                    let (source, light) = (request.claim.source, request.light);
+                    reached
+                        .publish_json(at * S, &LightReached { source, light })
+                        .unwrap();
+                }
+            }
+            let mut first = None;
+            while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+                let end = message.parse::<ActProgress>().ok().and_then(|p| p.end());
+                first = first.or(end.filter(|end| end.ask == "first"));
+            }
+            let first = first.unwrap();
+            assert_eq!((first.outcome, first.why), ends, "case {n}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
     }
 
     /// What the lamp feels breathes in a light it chose by itself, whose colour stays as chosen and whose end is told as

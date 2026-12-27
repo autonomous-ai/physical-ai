@@ -335,12 +335,14 @@ impl LightRequest {
     ///
     /// A light for a while that a person asked for ("blue for ten minutes"): the talk's to hand on.
     pub const THEIRS: &str = "light-theirs";
+    /// Another they ask for that is over sooner ("green for five seconds"): a moment in it, and theirs is there again after.
+    pub const MOMENT: &str = "light-theirs-moment";
     /// A light for a while that the lamp thought of by itself.
     pub const OWN: &str = "light";
     /// A light marked in the lamp's words.
     pub const SAID: &str = "pai-act-said";
-    /// The three: no program's.
-    pub const NAMES: [&str; 3] = [Self::THEIRS, Self::OWN, Self::SAID];
+    /// The four: no program's.
+    pub const NAMES: [&str; 4] = [Self::THEIRS, Self::MOMENT, Self::OWN, Self::SAID];
     pub const TYPE: &str = "pai_msgs/LightRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/request";
