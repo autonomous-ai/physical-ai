@@ -116,6 +116,13 @@ pub struct HappenedLine {
     /// (contract 0.373). Absent, `face` did, or it can't be told.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unseen: bool,
+    /// Whether the eyes saw who said it: `unseen` is one of its answers. Absent while they looked and can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by: Option<crate::SpeakerSeen>,
+    /// With `nobody_in_view`: the numbers (`people[].face.n`) of the faces that were there while it was said, and didn't say it.
+    /// So whose voice it resembles is no proof that it was one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_by: Vec<u64>,
     /// Someone was turned to the lamp as it was said.
     pub faced: bool,
     /// Whether it was for the lamp, when `pai-mind` had settled it by then. Absent, it comes later
@@ -274,6 +281,50 @@ impl WorldHappened {
     }
 }
 
+/// Who said a line, in the three answers there are. It is asked by this alone ([`HappenedLine::said_by`]): a missing face is no
+/// "nobody", and `unseen: false` is no "seen" (`docs/three-answers.md`).
+///
+/// An entry may change after it was told, under its own number: [`Self::Somebody`] stays, the other two may still change, also
+/// into each other. A number tells which entries are new, and never that an old one is as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaidBy<'a> {
+    /// The eyes saw them say it: their passing id then, and memory's id where they were known.
+    Somebody {
+        face: &'a str,
+        person: Option<&'a str>,
+    },
+    /// The eyes looked all through it, and nobody in view said it.
+    NobodyInView,
+    /// They didn't look all through it, or looked and can't tell, or nothing is known yet.
+    CantTell,
+}
+
+impl<'a> SaidBy<'a> {
+    pub(crate) fn of(
+        face: Option<&'a str>,
+        person: Option<&'a str>,
+        seen_by: Option<crate::SpeakerSeen>,
+    ) -> Self {
+        match (face, seen_by) {
+            (Some(face), _) => Self::Somebody { face, person },
+            (None, Some(crate::SpeakerSeen::NobodyInView)) => Self::NobodyInView,
+            (None, _) => Self::CantTell,
+        }
+    }
+}
+
+impl HappenedLine {
+    /// Who said it, as far as the eyes saw. `unseen` is the word of an older `pai-world`.
+    pub fn said_by(&self) -> SaidBy<'_> {
+        let older = self.unseen.then_some(crate::SpeakerSeen::NobodyInView);
+        SaidBy::of(
+            self.face.as_deref(),
+            self.person.as_deref(),
+            self.seen_by.or(older),
+        )
+    }
+}
+
 impl Happened {
     /// The bytes of words in it.
     pub fn words(&self) -> usize {
@@ -330,6 +381,9 @@ impl Happened {
             }
             if line.unseen && line.face.is_some() {
                 return invalid("heard.unseen is a line's that no face in view said".into());
+            }
+            if !line.not_by.is_empty() && line.said_by() != SaidBy::NobodyInView {
+                return invalid("heard.not_by is a line's that no face in view said".into());
             }
             if line.words.as_ref().is_some_and(|words| {
                 words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST

@@ -200,6 +200,8 @@ impl List {
             face: line.face.clone(),
             person,
             unseen,
+            seen_by: line.seen_by,
+            not_by: line.not_by.clone(),
             faced: line.faced,
             called: known.called,
             opened: line.opened,
@@ -231,8 +233,8 @@ impl List {
         &mut self,
         line: &str,
         by: &SaidBy,
-        face_n: Option<u64>,
-        person: Option<String>,
+        (face_n, person): (Option<u64>, Option<String>),
+        not_by: Vec<u64>,
     ) {
         let mut its = (self.entries.iter_mut().chain(&mut self.new))
             .filter(|told| told.r#ref.as_deref() == Some(line));
@@ -244,7 +246,9 @@ impl List {
         if let Some(entry) = entry
             && let Some(heard) = &mut entry.heard
         {
-            heard.unseen = *by == SaidBy::Unseen;
+            heard.unseen = matches!(by, SaidBy::Unseen(_));
+            heard.not_by = not_by;
+            heard.seen_by = by.told();
             if let SaidBy::Face { face, who, .. } = by {
                 (heard.face, heard.who, heard.person) = (Some(face.clone()), *who, person);
                 entry.face = face_n.map(|n| HappenedFace { n, away_s: None });

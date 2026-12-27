@@ -59,8 +59,12 @@ pub struct WorldPerson {
     pub familiar: Option<FamiliarLevel>,
     /// Within reach of the lamp.
     pub near: bool,
-    /// Turned to the lamp.
+    /// Seen turned to the lamp. False too while the eyes can't tell: [`Self::turned`] has the three answers.
     pub facing: bool,
+    /// Which way they were seen turned. Absent while the eyes can't tell: a face too small, cut by the picture's side, or
+    /// turned so that its marks can't be read (`docs/three-answers.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<SeenTurned>,
     /// Talking now.
     pub speaking: bool,
     /// How long they have been there, in seconds.
@@ -78,6 +82,34 @@ pub struct WorldPerson {
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visit: Option<WorldVisit>,
+}
+
+impl WorldPerson {
+    /// Which way they were seen turned. An older `pai-world` says `facing` alone: its yes was seen, its no may not have been.
+    pub fn seen_turned(&self) -> Option<SeenTurned> {
+        self.turned.or(self.facing.then_some(SeenTurned::To))
+    }
+}
+
+/// Which way somebody was seen turned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeenTurned {
+    /// To the lamp.
+    To,
+    Away,
+}
+
+/// Whether the eyes saw who said a line. Not known, or not known yet, is no answer of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeakerSeen {
+    /// The one with the line's `face`.
+    Face,
+    /// They looked all through it, and nobody in view said it.
+    NobodyInView,
+    /// They were shut, or didn't look all through it.
+    NotLooked,
 }
 
 /// One stay of one person at the lamp: a hello is for that, and for no other.

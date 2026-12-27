@@ -8340,3 +8340,31 @@ fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
     let open = [first.id, back.id];
     assert_eq!(pai_msgs::WorldVisit::without_a_word(&world), open);
 }
+
+/// Not knowing how the air feels is no change of it: at a start in stuffy air nobody saw it turn, nor in the half minute in which
+/// the sensor has no reading (Quiet 2).
+#[test]
+fn air_nobody_knew_of_has_not_changed() {
+    let mut run = Replay::new();
+    let mut told = Vec::new();
+    for n in 0..120u64 {
+        let at = T0 + n * 5 * S;
+        let feel = match n {
+            0..3 | 40..46 => "unknown",
+            90.. => "fresh",
+            _ => "stuffy",
+        };
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
+                          "co2_ppm": (feel != "unknown").then_some(1_300), "feel": feel });
+        run.feed(Input::Air, "air", at, air);
+        run.world.view(at, false);
+        let news = run.world.take_events();
+        told.extend(
+            news.iter()
+                .filter(|one| one.kind == WorldEventKind::AirFeel FamiliarLevel, Invalid, Light, MusicStyle, PatternKind, TouchGesture, WorldState,)
+                .map(|_| n),
+        );
+    }
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0] >= 90, "{told:?}");
+}

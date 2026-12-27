@@ -7570,6 +7570,8 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `who` | integer (may be absent) | — | — |
 | `face` | string (may be absent) | — | The eyes' own id of the face `who` is (`humans/faces/tracked`' `id`, as `pai-world` makes a code of it): `who` is a place, nearest first, and can be somebody else's by the time the line is over; th… |
+| `seen_by` | one of `face`, `nobody_in_view`, `not_looked` (may be absent) | — | Whether the eyes saw who said it, as `pai-world` found it: with the line from there alone (`Self::as_seen_in`). |
+| `not_by` | list of integer (may be absent) | — | With `nobody_in_view`: the numbers (`people[].face.n`) of the faces that were there while it was said, and didn't say it. |
 | `faced` | boolean (may be absent) | — | Someone was turned to the lamp as it was said (`crate::FacedLooks`), said with the final line: a fact of the room, whoever it was and whoever the line was for (contract 0.141). |
 | `start_us` | integer | µs | When the person began it. |
 | `words` | string (may be absent) | — | What was said. |
@@ -7599,6 +7601,10 @@ Example values (made up from the type, not from a lamp):
   },
   "who": 1,
   "face": "example",
+  "seen_by": "face",
+  "not_by": [
+    1
+  ],
   "faced": true,
   "start_us": 1,
   "words": "example",

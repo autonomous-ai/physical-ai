@@ -370,6 +370,8 @@ fn as_said(word: &HearingWord) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: word.from_us,
         words: word.words.clone(),

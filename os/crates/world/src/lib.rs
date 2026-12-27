@@ -439,7 +439,7 @@ impl World {
         if to_it
             && matches!(
                 by,
-                Some(speaker::SaidBy::Unseen | speaker::SaidBy::NotLooked)
+                Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
             )
         {
             self.somebody_heard(at_us);

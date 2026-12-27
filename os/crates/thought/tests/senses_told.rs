@@ -515,6 +515,8 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),

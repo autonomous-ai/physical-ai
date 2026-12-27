@@ -1219,6 +1219,14 @@ pub struct HearingLine {
     /// their place is somebody else's then (contract 0.354). Absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
+    /// Whether the eyes saw who said it, as `pai-world` found it: with the line from there alone ([`Self::as_seen_in`]).
+    /// The hearing never says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by: Option<crate::SpeakerSeen>,
+    /// With `nobody_in_view`: the numbers (`people[].face.n`) of the faces that were there while it was said, and didn't say it.
+    /// So whose voice it resembles is no proof that it was one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_by: Vec<u64>,
     /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
     /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.141).
     /// Not typed: nobody was heard.
@@ -1369,6 +1377,11 @@ impl HearingLine {
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
 
+    /// Who said it, as far as the eyes saw: the one way to ask, as [`crate::HappenedLine::said_by`].
+    pub fn said_by(&self) -> crate::SaidBy<'_> {
+        crate::SaidBy::of(self.face.as_deref(), None, self.seen_by)
+    }
+
     /// The line with who the eyes saw saying it and whether somebody was turned to the lamp, as `world`,
     /// `world/state`'s JSON, has it: while it is open in `signals.line`, once it is over in `happened`
     /// (contract 0.324). The hearing knows neither. What the line says of it itself stands.
@@ -1389,6 +1402,8 @@ impl HearingLine {
         if let (None, Some(face)) = (&self.face, seen["face"].as_str()) {
             (self.face, self.who) = (Some(face.to_owned()), who);
         }
+        self.seen_by = serde::Deserialize::deserialize(&seen["seen_by"]).ok();
+        self.not_by = serde::Deserialize::deserialize(&seen["not_by"]).unwrap_or_default();
         self.faced |= self.r#final && seen["faced"] == true;
         self
     }

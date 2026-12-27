@@ -99,7 +99,8 @@ struct FaceSeen {
     id: String,
     track: String,
     height: f32,
-    facing: bool,
+    /// Turned to the lamp or away from it, where the eyes could tell.
+    turned: Option<bool>,
     speaking: Option<SpeakingState>,
     lips: Option<LipsRead>,
 }
@@ -714,7 +715,7 @@ impl Grown {
                 id,
                 track: kept.track.clone(),
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
-                facing: face.turned_to_lamp() == Some(true),
+                turned: face.turned_to_lamp(),
                 speaking: face.speaking.map(|speaking| speaking.state),
                 lips: face.speaking.and_then(|speaking| speaking.lips),
             });
@@ -1719,6 +1720,8 @@ impl World {
             let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
             self.mouths.over(&line.line, line.start_us, end_us, whose);
         }
+        line.seen_by = self.mouths.said_by(&line.line).and_then(SaidBy::told);
+        line.not_by = self.not_by(&line.line);
         if let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line) {
             (line.face, line.who) = (Some(face.clone()), *who);
         }
@@ -1736,9 +1739,13 @@ impl World {
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
         if let Some(line) = signals.line.as_mut()
-            && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
+            && let Some(by) = self.mouths.said_by(&line.line)
         {
-            (line.face, line.who) = (Some(face.clone()), *who);
+            line.seen_by = by.told();
+            line.not_by = self.not_by(&line.line);
+            if let SaidBy::Face { face, who, .. } = by {
+                (line.face, line.who) = (Some(face.clone()), *who);
+            }
         }
         signals
     }
@@ -1764,10 +1771,33 @@ impl World {
         self.heard(line, at_us);
         if line.r#final {
             let (face_n, person) = self.whose_line(&line.line);
-            let unseen = self.mouths.said_by(&line.line) == Some(&SaidBy::Unseen);
+            let unseen = matches!(self.mouths.said_by(&line.line), Some(SaidBy::Unseen(_)));
             let list = &mut self.grown.happened;
             list.heard(line, unseen, face_n, person, at_us);
         }
+    }
+
+    /// The numbers of the faces that were in view while `line` was said and didn't say it, where it is known that nobody there
+    /// did: every number each of them has had.
+    fn not_by(&self, line: &str) -> Vec<u64> {
+        let Some(SaidBy::Unseen(there)) = self.mouths.said_by(line) else {
+            return Vec::new();
+        };
+        let mut numbers: Vec<u64> = (there.iter())
+            .filter_map(|id| self.grown.kept(id))
+            .flat_map(|one| {
+                let sure = |kept: &&FaceKept| kept.id == one.id || !kept.guessed && !one.guessed;
+                let theirs = self
+                    .grown
+                    .tracks
+                    .iter()
+                    .filter(|kept| kept.track == one.track);
+                theirs.filter(sure).map(|kept| kept.n)
+            })
+            .collect();
+        numbers.sort_unstable();
+        numbers.dedup();
+        numbers
     }
 
     /// The number and the person of the face that said `line`, each when it is known.
@@ -1786,8 +1816,9 @@ impl World {
         let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
         for line in self.mouths.told_late(whose) {
             let (n, person) = self.whose_line(&line);
+            let not_by = self.not_by(&line);
             if let Some(by) = self.mouths.said_by(&line) {
-                self.grown.happened.said_by(&line, by, n, person);
+                self.grown.happened.said_by(&line, by, (n, person), not_by);
             }
         }
     }
@@ -2287,7 +2318,11 @@ impl World {
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,
-                    facing: face.facing,
+                    facing: face.turned == Some(true),
+                    turned: face.turned.map(|to| match to {
+                        true => pai_msgs::SeenTurned::To,
+                        false => pai_msgs::SeenTurned::Away,
+                    }),
                     speaking: match face.speaking {
                         Some(SpeakingState::Yes) => true,
                         Some(SpeakingState::No) => false,

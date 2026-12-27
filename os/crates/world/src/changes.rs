@@ -183,7 +183,11 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
         // Each of them, not the nearest alone: by the face the eyes matched.
         let known = person.known || person.person.is_some();
         facts.insert((Fact::Known, track.clone()), Value::Is(known));
-        facts.insert((Fact::Facing, track.clone()), Value::Is(person.facing));
+        // Which way the eyes can't tell is no turn, and what was told of them stands till they can.
+        if let Some(turned) = person.turned {
+            let to = turned == pai_msgs::SeenTurned::To;
+            facts.insert((Fact::Facing, track.clone()), Value::Is(to));
+        }
         facts.insert((Fact::Near, track), Value::Is(person.near));
     }
     if state.room != Room::Unknown {
@@ -193,7 +197,8 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
         let shut = state.privacy == SlideState::Closed;
         facts.insert((Fact::Slide, None), Value::Is(shut));
     }
-    if let Some(air) = &view.air {
+    // Not knowing is no way the air feels: nothing turns to it, nor from it.
+    if let Some(air) = (view.air.as_ref()).filter(|air| air.feel != pai_msgs::AirFeel::Unknown) {
         facts.insert((Fact::Air, None), Value::Air(air.feel));
     }
     if let Some(health) = view.lamp.as_ref().and_then(|lamp| lamp.health.clone()) {
