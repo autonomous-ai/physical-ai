@@ -19952,6 +19952,29 @@ async fn only_an_answer_they_count_on_is_looked_back_at() {
     }
 }
 
+/// "Okay, I'll keep that", and nothing was kept, as the service that is asked whether they count on it had no answer: its
+/// silence was taken for a no (the PM's reader, 27 Dec). It says nothing of the promise, and the talk's own model is there.
+#[tokio::test]
+async fn a_promise_is_kept_also_where_the_first_who_is_asked_has_no_answer() {
+    for ending in [End::Failed, End::Hang] {
+        let stage =
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})));
+        let look = Turn::says(&[]).calling("remember", json!({"text": "no nuts"}));
+        let turns = vec![
+            Turn::says(&["Okay, I'll keep that."]),
+            Turn::says(&["yes"]).undone(),
+            look.undone(),
+        ];
+        let (mind, _, _, stage) = acting(turns, stage);
+        mind.thinks_first_with(Scripted::new(vec![Turn::says(&[]).ending(ending).undone()]));
+        let (_, out) = hear(&mind, line("l-1", "Remember that I can't have nuts.")).await;
+        assert_eq!(out.concat().trim(), "Okay, I'll keep that.");
+        let kept = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
+        assert_eq!(stage.asked().iter().filter(kept).count(), 1, "{ending:?}");
+        assert_eq!(mind.held.is_open(&["l-1".to_owned()]), None, "{ending:?}");
+    }
+}
+
 /// A look back sends the work after the person has heard the promise.
 /// A slow agent leaves the start open. A refusal still needs to be told.
 #[tokio::test]
