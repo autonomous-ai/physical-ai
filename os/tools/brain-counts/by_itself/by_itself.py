@@ -4,7 +4,7 @@ for it on (the real lamp, 27 Dec, #13006 8122464517).
 
     gh run download 52143787507 -n brain-v3-scenes-4 -R autonomous-ai/physical-ai -D plays     # `pai-mind`'s own requests; everything in them is invented
     by_itself.py plays --dry                                                 # the two texts, no call
-    by_itself.py plays --out said.jsonl                                      # 112 calls and one more for each function looked into, one at a time
+    by_itself.py plays --out said.jsonl                                      # 120 calls and one more for each function looked into, one at a time
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK, the talk's own model. Every skill of the folder is on, as on the real lamp, but where a line says otherwise.
 `old` is told as the build of 28 Dec is: those with a `when`, by it, and a list of reminders that is simply empty. `new` is told as `acts.rs` says it
