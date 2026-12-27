@@ -18,10 +18,10 @@ For Physical Skills, use a real lamp or the
 5. [Move and light](cli/05-move-and-light.md): a move of your own, the ring's light.
 6. [Think](cli/06-think.md): a quick line from the robot's chat model.
 7. [Think slow](cli/07-think-slow.md): a task for the robot's agent.
-8. [Mirror](cli/08-live-view.md): watch the robot live in your browser.
+8. [Live viewer](cli/08-live-view.md): watch the robot live in your browser.
 9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
-[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python. Then [make a moment](make-a-moment.md) of your own.
+[Your first moment](your-first-moment.md) walks you through a focus timer in the viewer with Python. Then [make a moment](make-a-moment.md) of your own.
 [Rooms at work and in the kitchen](work-and-kitchen-rooms.md) adds a team desk, a meeting room and a kitchen with seven moments.
 
 ## Part 2: Physical Skills
