@@ -234,7 +234,7 @@ mod tests {
             let step = u64::from(file.step_ms) * 1_000;
             let moving = crate::cog::worst_moving(pose, &file.frames, |_| step).unwrap();
             let load = moving.load_nm[SHOULDER];
-            assert!(load <= RATED_NM, "{name}: {load:.2f} N m");
+            assert!(load <= RATED_NM, "{name}: {load:.2} N m");
         }
     }
 
