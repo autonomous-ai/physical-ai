@@ -10759,6 +10759,35 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     }
 }
 
+/// "In French, please": the talk tells it so, and that takes the place of the rest. The old words don't come back.
+#[tokio::test]
+async fn a_rest_told_another_way_is_told() {
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["Puis un bateau arriva."]),
+            Turn::says(&["Good."]),
+        ],
+        Stage::default(),
+    );
+    let thinks = Scripted::new(vec![Turn::says(&["anew"])]);
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let over = Line {
+        cut: Some(CutHeard {
+            line: "l-1".into(),
+            heard: 14,
+            unheard: false,
+        }),
+        ..line("l-2", "say that in French")
+    };
+    let (_, came) = hear(&mind, over).await;
+    assert_eq!(came.concat().trim(), "Puis un bateau arriva.");
+    let (_, came) = hear(&mind, line("l-3", "mhm")).await;
+    assert_eq!(came.concat().trim(), "Good.");
+    assert_eq!(thinks.asked().len(), 1, "nothing is kept to ask of");
+}
+
 /// A question that gets no answer holds nobody up: the talk's own answer is said once it is whole, and the rest is kept
 /// for the next line.
 #[tokio::test]

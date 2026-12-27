@@ -122,7 +122,8 @@ no stop: the person may want the rest.
   line already, beside the talk that is begun there, and nothing of that is said or done before the question is answered. Nobody waits
   longer than the talk itself needs: once its answer is whole and the question has none, that is a "no". The rest and nothing else: the mind says it as it was
   written, its gestures with it, from the phrase it was cut in, and the talk's own answer is thrown away. The rest and something
-  else too: the talk is asked anew, told that the rest follows, and the mind says it behind that answer. "No", no answer, or a
+  else too: the talk is asked anew, told that the rest follows, and the mind says it behind that answer. Told another way, in French or simpler: the talk's own answer, which takes the place of the rest once it was
+  heard. "No", no answer, or a
   question of the lamp's own that waits for their yes: the rest stays for the next line. Only the line right after the cut is given
   the words; each one after it is told that a rest is still kept. Two rests are asked of one after the other, the newer first, and a
   newer line ends the question. The rest of a sign-in's code is for the next line only: after it the tool gives the code again.

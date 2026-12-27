@@ -10,6 +10,8 @@
 //!   and something else:** the talk is told that the rest follows, and it is said behind that answer. **"No", and no
 //!   answer:** the talk's answer, and the rest stays for the next line. It goes when it was heard, at a stop, a forget, or
 //!   after a while.
+//! - **Told another way,** in French or simpler: the talk's answer, which takes the place of the rest. Kept beside it, the
+//!   old words came back at the next "mhm".
 //! - **Nobody waits for it.** It goes out at a pause in the line, as the talk does. Where the talk's own answer is whole
 //!   and the question has none, that is a "no".
 //! - **One question at a time.** Of two rests the newer one is asked of first, and the older only after its "no". It ends
@@ -62,11 +64,12 @@ pub(crate) fn somebody_came(by: &Sayer, ago: Duration, world: Option<&Value>) ->
     })
 }
 
-/// What a line wants of a rest: that alone, or something else before it.
+/// What a line wants of a rest: that alone, something else before it, or the same told another way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wants {
     Rest,
     Both,
+    Anew,
 }
 
 /// Whether they want a rest, on its way. Dropped, it is asked no more.
@@ -136,6 +139,7 @@ fn wants(answer: &str) -> Option<Wants> {
     match word.as_str() {
         "rest" => Some(Wants::Rest),
         "both" => Some(Wants::Both),
+        "anew" => Some(Wants::Anew),
         _ => None,
     }
 }
@@ -221,6 +225,9 @@ impl Mind {
         } else if wants == Wants::Rest {
             // Let go of meanwhile, the talk's answer is there.
             return self.say_rest(turn, &rest, answer).await;
+        } else if wants == Wants::Anew {
+            self.held.told_anew(&rest.decision, &answer.id);
+            return Ok(false);
         } else {
             answer.rest = Some(rest);
             FOLLOWS
@@ -299,6 +306,7 @@ mod tests {
             ("**Both**: louder, then the story.", Some(Wants::Both)),
             ("No. The rest would be too soon.", None),
             ("They may still want it: rest", None),
+            ("anew", Some(Wants::Anew)),
             ("yes", None),
             ("", None),
         ] {

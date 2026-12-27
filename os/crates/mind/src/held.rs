@@ -257,6 +257,8 @@ struct Paused {
     at_us: u64,
     /// The line answered now was told of it, so its answer may go on with it.
     offered: bool,
+    /// The decision that tells it another way, as they asked.
+    anew: Option<String>,
 }
 
 impl Paused {
@@ -289,6 +291,7 @@ impl Paused {
             at,
             at_us,
             offered: true,
+            anew: None,
         })
     }
 
@@ -963,6 +966,15 @@ impl Held {
         crate::rest::somebody_came(&by, ago, world)
     }
 
+    /// `answer` tells the rest of `decision` another way, as they asked: heard, it has been told.
+    pub(crate) fn told_anew(&self, decision: &str, answer: &str) {
+        if let Ok(mut paused) = self.paused.lock()
+            && let Some(rest) = paused.iter_mut().find(|one| one.told.decision == decision)
+        {
+            rest.anew = Some(answer.to_owned());
+        }
+    }
+
     /// The voice has said all of the answer to `line`.
     pub(crate) fn said(&self, line: &str) {
         if let Ok(mut telling) = self.telling.lock()
@@ -1243,9 +1255,10 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
 }
 
 impl Telling {
-    /// Whether the rest of `paused` is among its words.
+    /// Whether the rest of `paused` is among its words, or it tells that another way.
     fn says(&self, paused: &Paused) -> bool {
-        squeezed(&self.words).contains(&squeezed(&paused.told.words[paused.from..]))
+        paused.anew.as_ref() == Some(&self.decision)
+            || squeezed(&self.words).contains(&squeezed(&paused.told.words[paused.from..]))
     }
 }
 

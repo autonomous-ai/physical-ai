@@ -8,6 +8,7 @@ The sixty lines are Mirror PM's (`talk/go-on-forty.jsonl`). For each, as on the 
   a little first (as it is, `reasoning_effort: low`). Its first word says what is heard;
 - "rest": the rest alone, and the talk isn't asked here (on the lamp it has begun, and is thrown away);
 - "both": the talk's answer, told that the rest follows (FOLLOWS of `rest.rs`), then the rest;
+- "anew": the talk's answer, which takes the place of the rest. Read whether it really tells it that way;
 - else the talk's answer, told of the cut in the words of `held.rs`. EXTRA goes in the request of the talk (Qwen wants
   {"chat_template_kwargs": {"enable_thinking": false}}), to its end, at most four rounds. A call counts as done.
 - Where somebody came in since (CAME), nothing is asked and the rest waits: the talk is told so, without its words.
@@ -16,7 +17,8 @@ question said no: right where they asked for it. "Lost" is "rest" where they had
 (ASKS), so that is never done. "Asks" is a rest that would stand behind a question of the talk's own. "Silent" is that
 nothing at all was heard.
 Behind the sixty come six of this file's own (OWN): something private or a story, a guest there since; and "go on" with
-no answer to the question. One run is 60 questions and about 60 calls of the talk, one after the other. Every line is
+no answer to the question. Then ten that
+want it told another way or only louder or slower (`otherwise.jsonl`). One run is 70 questions and about 70 calls of the talk, one after the other. Every line is
 invented, and every answer is printed, to be read.
 """
 
@@ -35,7 +37,11 @@ from between_us import ROOT, asked, said  # noqa: E402
 HELD = "os/crates/mind/src/held.rs"
 QUESTION = (ROOT / "os/crates/mind/src/rest.md").read_text(encoding="utf-8")
 LINES = [json.loads(line) for line in (HERE.parent / "talk/go-on-forty.jsonl").read_text(encoding="utf-8").splitlines() if line]
+# Told another way: the talk tells it itself, and the old words must not come. G36, simpler, is one of them.
+OTHERWISE = [json.loads(line) for line in (HERE / "otherwise.jsonl").read_text(encoding="utf-8").splitlines() if line]
 ROUNDS = 4
+for one in LINES:
+    one["go_on"] &= one["kind"] != "said otherwise"
 USED = {"calls": 0, "new": 0, "known": 0, "out": 0}
 CAME = {"N07", "N09", "P1", "P2", "P3", "P4"}
 ASKS = {"louder", "question about it", "setting", "small thing on the side", "said otherwise"}
@@ -90,9 +96,9 @@ def wanted(one):
     body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": question(one)}]}
     text = ask(body, "THINKS", '{"reasoning_effort": "low"}').get("content") or ""
     # As `rest::wants` reads it: its first word.
-    word = re.match(r"[\W_]*(rest|both)(?![^\W_])", text, re.I)
+    word = re.match(r"[\W_]*(rest|both|anew)(?![^\W_])", text, re.I)
     wants = word.group(1).lower() if word else ""
-    return {"question": text.strip(), "wants": wants, "now": bool(wants), "thought": round(time.monotonic() - began, 1)}
+    return {"question": text.strip(), "wants": wants, "now": wants in ("rest", "both"), "thought": round(time.monotonic() - began, 1)}
 
 
 def note(one):
@@ -140,13 +146,13 @@ def talk(one, wants):
     spoken = " ".join(filter(None, spoken))
     longer = {word for word in re.findall(r"\w+", one["unheard"].lower()) if len(word) > 3}
     told = len(longer & set(re.findall(r"\w+", spoken.lower()))) >= 0.6 * len(longer)
-    return {"talk": spoken, "calls": calls, "told": told, "asks": bool(wants) and spoken.endswith("?")}
+    return {"talk": spoken, "calls": calls, "told": told, "asks": wants == "both" and spoken.endswith("?")}
 
 
 def main():
     rows = []
     for run in range(int(os.environ.get("RUNS", "1"))):
-        for one in LINES + OWN:
+        for one in LINES + OWN + OTHERWISE:
             row = {"run": run, "id": one["id"], "kind": one["kind"], "words": one["words"], "go_on": one["go_on"]}
             try:
                 row.update(wanted(one))
@@ -155,9 +161,9 @@ def main():
                 row["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
-    print("\n| | played | the rest comes | right | alone | lost | twice | the talk tells it itself | asks | silent | failed |")
-    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    kinds = list(dict.fromkeys(one["kind"] for one in LINES + OWN))
+    print("\n| | played | the rest comes | right | alone | anew | lost | twice | the talk tells it itself | asks | silent | failed |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    kinds = list(dict.fromkeys(one["kind"] for one in LINES + OWN + OTHERWISE))
     groups = [(kind, lambda row, kind=kind: row["kind"] == kind) for kind in kinds]
     groups += [("**want it, of the sixty**", lambda row: row["go_on"] and row["id"][0] == "G"), ("**don't, of the sixty**", lambda row: row["id"][0] == "N"),
                ("**private, a guest there**", lambda row: row["kind"].startswith("private"))]
@@ -166,7 +172,7 @@ def main():
         played = [row for row in some if "failed" not in row]
         count = lambda is_it: sum(bool(is_it(row)) for row in played)
         print(f"| {name} | {len(played)} | {count(lambda row: row['now'])} | {count(lambda row: row['now'] == row['go_on'])} "
-              f"| {count(lambda row: row['wants'] == 'rest')} | {count(lambda row: row['wants'] == 'rest' and row['kind'] in ASKS)} "
+              f"| {count(lambda row: row['wants'] == 'rest')} | {count(lambda row: row['wants'] == 'anew')} | {count(lambda row: row['wants'] == 'rest' and row['kind'] in ASKS)} "
               f"| {count(lambda row: row['now'] and row['told'])} | {count(lambda row: not row['now'] and row['told'])} "
               f"| {count(lambda row: row['asks'])} | {count(lambda row: not row['now'] and not row['talk'])} | {len(some) - len(played)} |")
     thought = sorted(row["thought"] for row in rows if "thought" in row)
