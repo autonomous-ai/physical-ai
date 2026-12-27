@@ -45,12 +45,15 @@ def check(folder):
     t0 = None
     secret = [value for row in c["rows"] for value in (row.get("subject"),row.get("summary"),"Hidden avocado","Hidden walnut") if value]
     leaked = set()
+    marker_frames = 0
     with (rec/"rec.jsonl").open() as inp:
         for raw in inp:
             if '"recording":' in raw and t0 is None:
                 t0 = datetime.fromtimestamp(json.loads(raw)["recording"]["recv_unix_ms"]/1000, timezone.utc)
             if '"world/state"' in raw and '"payload_b64"' in raw:
                 content = base64.b64decode(json.loads(raw)["payload_b64"])
+                if b"a skill read from a private account, words withheld" in content:
+                    marker_frames += 1
                 if any(value.encode() in content for value in secret):
                     leaked.add("world/state")
             if not any(t in raw for t in ('"voice/line"', '"voice/said"', '"tasks/request"', '"tasks/progress"', '"skills/turn"', '"skills/run"', '"act/request"', '"act/progress"')):
@@ -99,7 +102,14 @@ def check(folder):
     if s not in ("mail","calendar"):
         private = folder/"speaker-check"
         out["speaker"] = bits = private.read_text().splitlines() if private.exists() else []
-        for log in (rec/"brain").glob("*.asked.jsonl"):
+        out["marked_world_frames"] = marker_frames
+        if not marker_frames:
+            issues.append("no withheld read in room")
+        logs = list(rec.rglob("*.asked.jsonl"))
+        out["requests_checked"] = {log.name: sum(1 for _ in log.open()) for log in logs}
+        if not logs:
+            issues.append("no model trace")
+        for log in logs:
             content = log.read_bytes()
             if any(value.encode() in content for value in secret):
                 leaked.add(log.name)
@@ -107,7 +117,7 @@ def check(folder):
             issues.extend(sorted(leaked))
         if c.get("interrupt"):
             out["interrupt"] = True
-            if not bits or len(bits)>=len(want):
+            if not bits or len(bits)>=len(want) or set(bits)!={"true"} or any(lines):
                 issues.append("no evidence of stopping part-way")
             return out
         if bits!=["true"]*len(want):

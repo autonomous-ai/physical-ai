@@ -964,3 +964,38 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
         TalkingTo::Unknown
     );
 }
+
+#[test]
+fn a_private_read_is_a_spoken_turn_with_the_skill_but_no_account_words() {
+    for words_first in [true, false] {
+        let mut world = World::new();
+        world.voice_state(&state(Voice::Resting), T0);
+        let line = SaidLine {
+            ask: Some("a-1".into()),
+            app: Some("morning-mail".into()),
+            by: LineBy::Skill,
+            ..fixed("")
+        };
+        if words_first {
+            world.line(&line, T0);
+        }
+        world.played(&samples("a-1", T0 + S), T0 + S);
+        if !words_first {
+            world.line(&line, T0);
+        }
+        let after = world.snapshot(T0 + 4 * S, false);
+        assert_eq!(after.window_left_ms, 17_000);
+        let events = world.grown.happened.told();
+        let mut said = events
+            .entries
+            .iter()
+            .filter_map(|entry| entry.said.as_ref());
+        let read = said.next().unwrap();
+        assert_eq!(read.app.as_deref(), Some("morning-mail"));
+        assert_eq!(
+            read.text,
+            "[a skill read from a private account, words withheld]"
+        );
+        assert!(said.next().is_none());
+    }
+}
