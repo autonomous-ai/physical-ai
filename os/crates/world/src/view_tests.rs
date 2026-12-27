@@ -7718,3 +7718,48 @@ fn it_has_watched_since_the_eyes_last_began_to_look() {
     assert_eq!((60..=90).map(&mut watching).last(), Some(Some(30)));
     assert_eq!((3_700..=3_710).map(&mut watching).last(), Some(Some(10)));
 }
+
+/// The slide was shut all night since `pai-world` began: the first to sit there today is the first it *saw*.
+#[test]
+fn bl_a_night_behind_a_shut_slide_since_it_began() {
+    for looked_before in [true, false] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        let desk = |run: &mut Replay, at: u64, state: &str, s: u64| {
+            let seen = json!({"state": state, "for_s": s, "sitting_s": s, "baseline": true});
+            run.feed(Input::Desk, "eyes", at, seen);
+        };
+        if looked_before {
+            desk(&mut run, T0 + S, "away", 0);
+        }
+        let morning = T0 + 10 * 3_600 * S;
+        run.world.today(T0 + 5 * 3_600 * S);
+        desk(&mut run, morning, "at_desk", 0);
+        let told = run
+            .world
+            .view(morning, false)
+            .signals
+            .unwrap()
+            .desk
+            .unwrap();
+        eprintln!(
+            "bl looked {looked_before}: first {:?} unwatched {}",
+            told.first_today, told.unwatched
+        );
+    }
+}
+
+/// The slide has been shut for an hour and still is: for how long does it say that it has watched?
+#[test]
+fn bl_while_it_is_shut() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    for s in 0..=60 {
+        run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+    }
+    let hour = T0 + 3_600 * S;
+    eprintln!(
+        "bl watching {:?} after a minute of looking and an hour shut",
+        run.world.view(hour, false).watching_s
+    );
+}
