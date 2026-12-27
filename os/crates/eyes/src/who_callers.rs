@@ -611,14 +611,14 @@ mod tests {
         let lines = requests();
         // A person's ask of their own face is one kind, with a line for each of its three wishes, and so
         // is a remembering, of a face named or of whoever is there.
-        assert_eq!(lines.len(), 21, "every request kind");
+        assert_eq!(lines.len(), 22, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 18, "a line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 19, "a line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {
