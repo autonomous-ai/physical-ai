@@ -35,13 +35,22 @@ def steps():
     return out
 
 
+def eyes():
+    """What somebody has to look at, as nothing the lamp says shows it: the page's second table."""
+    with open(PAGE, encoding="utf-8") as page:
+        cells = [[cell.strip() for cell in line.strip("| ").split("|")] for line in page.read().splitlines() if line.startswith("| ")]
+    return {int(two[0]): two[1] for two in cells if len(two) == 2 and two[0].isdigit()}
+
+
 def show(path, first):
     if os.path.exists(path):
         sys.exit(f"{path} is there already: take another name, nothing is overwritten")
+    watch = eyes()
     plan, began = [step for step in steps() if step["n"] >= first], {}
     for step in plan:
         input(f"\n\n\n   STEP {step['n']}, at {step['at_s'] // 60}:{step['at_s'] % 60:02}   for: {step['who'].upper()}\n\n"
-              f"   DO     {step['do']}\n\n   SAY    {step['say']}\n\n   RIGHT  {step['right']}\n\n   Enter as it begins ")
+              f"   DO     {step['do']}\n\n   SAY    {step['say']}\n\n   RIGHT  {step['right']}\n\n"
+              + (f"   WATCH BY EYE  {watch[step['n']]}\n\n" if step["n"] in watch else "") + "   Enter as it begins ")
         began[step["n"]] = time.time() * 1000
         keep(path, began)
         for n in range(NOWS.get(step["n"], 0)):
@@ -243,9 +252,9 @@ def main():
     if not args.count:
         return show(args.steps, args.first)
     began = json.load(open(args.steps))
-    names = {step["n"]: step["row"] for step in steps()}
+    names, watch = {step["n"]: step["row"] for step in steps()}, eyes()
     for n, how, told in count(read(args.count), began):
-        print(f"ROW | step {n} | {names[n]} | {how} | {told}")
+        print(f"ROW | step {n} | {names[n]} | {how} | {told}" + (f" | BY EYE: {watch[n]}" if n in watch else ""))
 
 
 if __name__ == "__main__":

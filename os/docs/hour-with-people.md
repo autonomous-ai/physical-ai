@@ -78,6 +78,31 @@ If you don't want the lamp's own notes kept either, stop here.
 | 33 | 59:15 | operator | Put the body off by the arm trial's page: folded first, then off. | nothing | It lies folded | – |
 | 34 | 60:00 | friend | **Only with a new lamp, fifteen minutes.** With a phone that has never seen one, set it up as its card says. Nobody helps. Then put the phone away, sit before it and say nothing for ten seconds. | only then: "Hey Lamp, what's your name?" | Within ten seconds of being ready it says something once, by which you know that it hears | A real phone sets it up |
 
+**Watch by eye.** The whole hour was played on the virtual lamp first. These it can't show, so somebody looks at them, and the program says so under the step:
+
+| Step | Watch |
+|---:|---|
+| 2 | how quickly it begins, and whether it is right |
+| 4 | the light on its head as you touch it |
+| 7 | that it really looks at you, and knows you in step 8 by your face alone |
+| 12 | no light and no turn while you only read |
+| 13 | write down each line that it understood otherwise |
+| 14 | the same, for each of the ten |
+| 18 | that each gets the answer meant for them |
+| 19 | the same |
+| 20 | that it answers the third, and not one of the two |
+| 21 | that it is silent in the pauses in which you listen |
+| 25 | what it says is gone, and that it isn't more than you asked |
+| 26 | the ring, from the first moment on, with the phone's clock |
+| 27 | write down each line that it understood otherwise |
+| 28 | that it rises slowly, and nothing is in its way |
+| 29 | that its head points at you, and not beside you |
+| 30 | that its head points at whoever spoke last |
+| 31 | that it doesn't jump as it stops |
+| 32 | that it doesn't press on, and doesn't sink down on the sponge |
+| 33 | that it lies folded before the body goes off |
+| 34 | everything: where they hesitate, and what they say about it |
+
 **The six lines (steps 13, 14 and 27):**
 
 1. "Hey Lamp, set a timer for five minutes for the tea."
