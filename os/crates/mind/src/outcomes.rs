@@ -562,10 +562,13 @@ pub(crate) fn measurements(taken: &mut Value, changes: &[Change]) {
     }
 }
 
+/// Why an ask wasn't done that nobody answered for in time.
+pub(crate) const NO_ANSWER: &str = "no_answer";
+
 /// Whether what was told of an ask is no answer to it: nobody knew then, and its end still settles it. `no_answer` is told as
 /// not done, as the talk said "done" more often to anything else (contract 0.226), and yet its part may have it.
 pub(crate) fn is_open(told: &Value) -> bool {
-    told["ok"] == "maybe" || told["ok"] == false && told["why"] == "no_answer"
+    told["ok"] == "maybe" || told["ok"] == false && told["why"] == NO_ANSWER
 }
 
 /// `told` of an ask nobody had answered for, now that its end is here.
