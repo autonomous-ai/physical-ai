@@ -474,7 +474,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 11] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 12] = [
     (
         include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
@@ -528,6 +528,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 11] = [
     (
         include_str!("../../mind/src/still_on.md"),
         "Is that for the very thing they had it forget",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/own_words.md"),
+        "yes if what was heard are your own words, come back",
         "no",
     ),
 ];
@@ -1765,6 +1770,54 @@ mod tests {
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
         assert_eq!(said, ["sit-back", "none", "not yet", "a step"]);
+    }
+
+    /// A new question of the mind's quotes what was said, so it eats the turns of scenes it has nothing to do with, and
+    /// they turn red. Whoever adds one says here what the virtual lamp answers it.
+    #[test]
+    fn every_question_of_the_minds_has_its_place_here() {
+        // Whom a line was said to, which the asked script answers; and those a scene that comes to them answers itself.
+        const ELSEWHERE: [&str; 20] = [
+            "asks_them",
+            "at_a_longer_pause",
+            "at_a_pause",
+            "at_a_pause_yours",
+            "caller_words",
+            "for_me",
+            "for_me_yours",
+            "has_changed",
+            "heard_all",
+            "job-selection",
+            "let_off",
+            "need-danger",
+            "need-somebody",
+            "same_thing",
+            "same_words",
+            "still_sleep",
+            "taken_up",
+            "they_said",
+            "waits_over",
+            "waits_still",
+        ];
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../mind/src");
+        let mut nowhere = Vec::new();
+        for file in std::fs::read_dir(folder).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_none_or(|kind| kind != "md") {
+                continue;
+            }
+            let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
+            let text = std::fs::read_to_string(&file).unwrap();
+            if !ELSEWHERE.contains(&name.as_str())
+                && SMALL_QUESTIONS.iter().all(|(whole, ..)| *whole != text)
+            {
+                nowhere.push(name);
+            }
+        }
+        assert!(
+            nowhere.is_empty(),
+            "no plain answer in SMALL_QUESTIONS, nor a name in ELSEWHERE: {nowhere:?}"
+        );
     }
 
     /// Nor is a talk's turn on a small question of the mind's; a scene's own answer to one comes first.
