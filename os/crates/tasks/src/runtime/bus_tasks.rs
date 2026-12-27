@@ -729,7 +729,10 @@ impl Bridge {
                 ))),
                 guard: guard_now(current, asked.id).map_err(|_| "unavailable")?,
                 skill: asked.skill,
-                on: asked.on,
+                on: match asked.on {
+                    Some(pai_msgs::TaskDestination::Place(place)) => Some(place),
+                    _ => None,
+                },
                 words: asked.words,
                 cause: asked.cause,
                 line_us: asked.line_us,

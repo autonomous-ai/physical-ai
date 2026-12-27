@@ -40,6 +40,22 @@ fn ask(id: &str, line: &str) -> TaskAsk {
 }
 
 #[test]
+fn a_job_address_never_starts_new_work_in_the_stand_in() {
+    use pai_msgs::{ContinueJob, TaskDestination};
+    let store = Mutex::new(Store::default());
+    let address = TaskDestination::Job(ContinueJob {
+        store_id: super::super::STORE.into(),
+        id: 1,
+    });
+    assert_eq!(
+        super::super::place(&store, Some(&address)),
+        Err("session_unavailable")
+    );
+    let place = TaskDestination::Place("robot".into());
+    assert_eq!(super::super::place(&store, Some(&place)).unwrap(), "robot");
+}
+
+#[test]
 fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
     // A short root of its own under /tmp: a bus socket's path must fit a Unix socket name.
     let dir = std::path::Path::new("/tmp").join(format!("strun-{}", std::process::id()));
