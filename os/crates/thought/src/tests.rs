@@ -4118,8 +4118,11 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     acts[0].check().unwrap();
     assert_eq!(acts[0].action.kind, Kind::Talk);
     assert!(acts[0].action.what.contains("When I'm back: call"));
-    let named = acts[0].action.args[pai_msgs::MindTalk::ASKED].clone();
-    assert_eq!(named, json!(TakeBack::of(Some("p-ana"), 7)));
+    assert_eq!(
+        stream.heard_once(&back("f1")),
+        None,
+        "nobody has heard it yet"
+    );
     // On its way, it isn't said again, whatever changes; nor once somebody heard it.
     let ended = |heard| vec![(acts[0].id.clone(), heard)];
     assert!(
@@ -4128,14 +4131,19 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
             .is_empty()
     );
     assert!(
-        said(&mut stream, 91_000_000, &back("f3"), ended(true))
+        said(&mut stream, 230_000_000, &back("f3"), ended(true))
             .await
             .is_empty()
     );
+    // However late its end came, it is to be taken back for as long as memory has it.
+    let heard = Some(TakeBack::of(Some("p-ana"), 7));
+    assert_eq!(stream.heard_once(&back("f3")), heard);
+    assert_eq!(stream.heard_once(&awake()), None, "it is off the list");
     // Nobody heard a word of it: it is due still.
-    let lost = said(&mut stream, 92_000_000, &back("f4"), ended(false)).await;
+    let lost = said(&mut stream, 231_000_000, &back("f4"), ended(false)).await;
     assert_eq!(lost.len(), 1, "{lost:?}");
     assert_ne!(lost[0].id, acts[0].id);
+    assert_eq!(stream.heard_once(&back("f4")), None);
     // A bell while the question is out begins a step and is over with it: the next question hears of it all the same.
     let mut stream = Stream::new(model.clone(), "opening".into());
     model.0.lock().unwrap().clear();

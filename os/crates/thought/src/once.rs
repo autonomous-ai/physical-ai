@@ -4,6 +4,8 @@
 //! all else told it too early in 8 to 17 of 80 moments ("they are here, so now"); asked alone, in 1 of 100, and at the
 //! right one in 46 of 50 (Qwen, 27 Dec). What is due is said as a skill's own line is.
 use crate::stream::ago;
+use pai_bus::Bus;
+use pai_bus::service::Client;
 use pai_local_time::LocalTime;
 use pai_mind::model::Ask;
 use pai_msgs::WorldPerson;
@@ -69,6 +71,23 @@ pub fn waiting<'a>(
             })
         })
         .collect()
+}
+
+/// Has memory take `back` what somebody has heard now. Blocking.
+pub fn take_back(services: &Bus, back: &TakeBack) -> Result<(), String> {
+    let memory = &[crate::day::MEMORY];
+    let mut client = Client::new_private_from(
+        services,
+        "memory/forget",
+        "pai_msgs/Forget",
+        "thought",
+        memory,
+    )
+    .map_err(|error| error.to_string())?;
+    // Its own for each ask: a server answers an id it knows with what it answered then.
+    let call = format!("once-done-{}", pai_bus::monotonic_us());
+    let reply = client.call(&call, &json!(back), crate::day::WAIT);
+    reply.map(drop).map_err(|error| error.to_string())
 }
 
 /// The question of `waits`, with how things are in `moment`.

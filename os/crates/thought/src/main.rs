@@ -182,6 +182,8 @@ fn with_character(opening: &str, told: Option<&str>) -> String {
     format!("{who}{told}\n{rest}")
 }
 
+/// How long memory has to tell the list without what was taken back, before it is asked again.
+const TAKEN_BACK_WAIT: Duration = Duration::from_secs(1);
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
 const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
@@ -440,7 +442,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
 /// other nothing is said: a talk of its own that was said ends under the voice's id.
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
-    let over = pai_mind::looked::is_over(outcome);
+    // What the lamp had said to them already is over too, though this ask wasn't said.
+    let said = outcome.why.as_deref() == Some(pai_mind::moment::quiet::ALREADY_SAID);
+    let over = said || pai_mind::looked::is_over(outcome);
     fresh.ended.push((outcome.ask.clone(), over));
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
@@ -1098,6 +1102,8 @@ fn run(args: Args) -> Result<(), String> {
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
         let mut moments = Moments::new(Arc::clone(&model));
         let mut handing: Option<tokio::task::JoinHandle<()>> = None;
+        // What was asked for once and somebody heard, taken back off this loop.
+        let mut taking: Option<tokio::task::JoinHandle<()>> = None;
         let (came_in, came) = std::sync::mpsc::channel();
         // The rule's wakes: a fresh conversation on each.
         let mut alive_us: Option<u64> = None;
@@ -1487,6 +1493,18 @@ fn run(args: Args) -> Result<(), String> {
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
+            if taking.as_ref().is_none_or(|task| task.is_finished())
+                && let Some(back) = stream.heard_once(&view)
+            {
+                let on = asks.clone();
+                taking = Some(tokio::task::spawn_blocking(move || {
+                    if let Err(why) = pai_thought::once::take_back(&on, &back) {
+                        eprintln!("pai-thought: what was asked for once isn't taken back yet: {why}");
+                    }
+                    // Memory tells the new list meanwhile. While it is on it, it is asked again.
+                    std::thread::sleep(TAKEN_BACK_WAIT);
+                }));
+            }
             view.kept = moments.told(now);
             view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())
@@ -2219,8 +2237,9 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
-            // Whatever it is told as, nobody heard it: what was asked for once waits on.
-            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), false));
+            // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
+            let over = why == "already_said";
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
         // Nor is one cut before a word of it was heard. Words are told by themselves, so it is no act.
         for (heard, over) in [(0, false), (12, true)] {

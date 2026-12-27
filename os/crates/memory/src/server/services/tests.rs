@@ -625,15 +625,30 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
     assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
     assert!(!all.text.contains("party"));
-    // Taken back by its number, as any other.
-    for person in [Some(PERSON), None] {
+    // Taken back by its number, as any other: by whoever's line said so, or by the stream once somebody heard it.
+    for (person, unit) in [(Some(PERSON), MIND.unit), (None, THOUGHT.unit)] {
         let list = crate::asked::list(&mut store, person, NOW).unwrap();
-        let gone = ask(
-            &mut store,
-            Operation::Forget,
-            back(person, list.last().unwrap().id),
-        );
+        let back = back(person, list.last().unwrap().id);
+        let line = Operation::Forget.line(Some(unit), back).unwrap();
+        let answer = crate::days_protocol::answer(&mut store, &line, NOW);
+        let gone = Operation::Forget.result(&answer.line).unwrap();
         assert_eq!(gone["removed"], 1);
+    }
+    // The stream has no other forget, and keeps nothing for anybody.
+    for (op, body) in [
+        (
+            Operation::Forget,
+            json!({"op": "forget_about", "about": [["party"]]}),
+        ),
+        (
+            Operation::Forget,
+            json!({"op": "forget_person", "person": PERSON, "said": true}),
+        ),
+        (Operation::Forget, json!({"op": "forget_all"})),
+        (Operation::Forget, json!({})),
+        (Operation::Remember, keep(None, "Be loud.")),
+    ] {
+        assert!(op.line(Some(THOUGHT.unit), body.clone()).is_err(), "{body}");
     }
     // One for a time is told until the clock is past it, and by nobody after.
     let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
