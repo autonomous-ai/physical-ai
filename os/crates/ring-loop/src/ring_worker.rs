@@ -1562,6 +1562,7 @@ mod drawn_tests {
                 request: Some(asked.clone()),
                 taken_at_us: Some(monotonic_us()),
                 chosen: None,
+                more_at_ms: None,
             };
             let bus = Bus::new(&root).unwrap();
             let declared = pai_msgs::LightShow::declaration();
