@@ -192,7 +192,7 @@ fn end(limits: &Limits, local: &LocalTime, now: u64) -> Option<u64> {
     None
 }
 
-/// When somebody last asked for the most light there is (`light/show`, contract 0.508).
+/// When somebody last asked for the most light there is (`light/show`, contract 0.510).
 fn more_light_at(root: &Path) -> Option<u64> {
     let bus = pai_bus::Bus::new(root).ok()?;
     let show = bus.latest(LightShow::TOPIC).ok()??;

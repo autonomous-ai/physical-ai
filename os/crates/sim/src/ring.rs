@@ -5,9 +5,10 @@
 //! kept for a viewer. No SPI, no timing of a real WS2812 chain.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Light, LightPattern, LightReached, LightRequest, LightShow, MarkKind, PatternKind, Priority,
-    RingMark, RingMarkDrawn,
+    GateSenses, Light, LightPattern, LightReached, LightRequest, LightShow, MarkKind, PatternKind,
+    Priority, RingMark, RingMarkDrawn, SignMoves, SignWhat, Voice, VoiceState,
 };
+use pai_ring_loop::ring_sign::{Sign, Signs};
 use serde_json::{Value, json};
 use std::{io, time::Duration};
 
@@ -81,6 +82,13 @@ pub struct Ring {
     state: Publisher,
     mark_drawn: Publisher,
     reached: Publisher,
+    /// Tells what shows over the light, as the lamp's ring does.
+    signs: Signs,
+    senses: Subscriber,
+    voice: Subscriber,
+    /// Why its senses are shut, and whether its words sound: each until when that holds.
+    shut: Option<(Option<String>, u64)>,
+    speaks_until_us: u64,
     reaching: Option<Reaching>,
     held: Vec<Held>,
     taken: u64,
@@ -152,6 +160,11 @@ impl Ring {
                 &LightReached::declaration(),
                 SOURCE,
             )?,
+            signs: Signs::on_bus(bus)?,
+            senses: bus.subscribe_typed(GateSenses::TOPIC, SOURCE, GateSenses::TYPE)?,
+            voice: bus.subscribe_typed(VoiceState::TOPIC, SOURCE, VoiceState::TYPE)?,
+            shut: None,
+            speaks_until_us: 0,
             reaching: None,
             held: Vec::new(),
             taken: 0,
@@ -235,6 +248,19 @@ impl Ring {
                 self.showed = Some((show, now));
             }
         }
+        let lasts = |long: Duration| now + long.as_micros() as u64;
+        while let Some(message) = self.senses.recv(Duration::ZERO)? {
+            if let Ok(senses) = message.parse::<GateSenses>() {
+                let why = senses.why.filter(|_| !senses.open);
+                self.shut = Some((why, lasts(GateSenses::LASTS)));
+            }
+        }
+        while let Some(message) = self.voice.recv(Duration::ZERO)? {
+            if let Ok(voice) = message.parse::<VoiceState>() {
+                let speaks = voice.on_its_face() == Voice::Speaking;
+                self.speaks_until_us = if speaks { lasts(VoiceState::LASTS) } else { 0 };
+            }
+        }
         // The claim shown: the highest priority, the newest of equal ones, of those that have not given way to the person's light.
         let person_at_us = self.person_at_us;
         let settled = self
@@ -314,6 +340,18 @@ impl Ring {
                 })
             });
         self.pattern = moving.as_ref().map(|moving| moving.pattern);
+        // What the lamp's ring would show over it: the slide and its like first, then its speaking face.
+        let why = (self.shut.as_ref()).filter(|(_, until_us)| now < *until_us);
+        let sign = match why.and_then(|(why, _)| why.as_deref()) {
+            Some(why) => Sign::shut(why),
+            None if now < self.speaks_until_us => {
+                Some(Sign::of(SignWhat::Speaks, None, SignMoves::WithVoice))
+            }
+            None => {
+                let under = self.person.clone().unwrap_or_else(rest);
+                shown.and_then(|request| Sign::asked(request, &request.light, &under))
+            }
+        };
         let chosen = (shown.zip(settled))
             .and_then(|(_, (show, _))| show.chosen.as_ref())
             .map(|light| light.level);
@@ -340,6 +378,7 @@ impl Ring {
             (None, None) => [colour_of(&light); PIXELS],
         };
         self.moving = moving;
+        self.signs.drew(now, sign);
         // As the real ring: the person's own light, whatever is shown over it, and said at once when
         // it changes, though what is drawn stays as it was.
         let own = self.person.clone().unwrap_or_else(rest);
@@ -969,6 +1008,58 @@ mod tests {
             "red",
             "and it is back when the other ends"
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// As the lamp's ring: a call's light is a sign with its ask, a skill's is none, and its voice and a shut slide lie over
+    /// both.
+    #[test]
+    fn what_shows_over_the_light_is_told_with_its_reason() {
+        let (mut ring, mut asker, _person, clock, root) = with_person("signs");
+        let bus = Bus::new(&root).unwrap();
+        let mut told = bus
+            .subscribe_typed(
+                pai_msgs::LightSign::TOPIC,
+                "test",
+                pai_msgs::LightSign::TYPE,
+            )
+            .unwrap();
+        let mut voice = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+            .unwrap();
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+            .unwrap();
+        let mut shows = |ring: &mut Ring| {
+            ring.step(&clock).unwrap();
+            let mut last = None;
+            while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
+                let sign: pai_msgs::LightSign = message.parse().unwrap();
+                sign.check().unwrap();
+                last = Some((sign.what, sign.of));
+            }
+            last
+        };
+        asker
+            .publish_json(1, &claim_of("skill:tea", "blue", 9_000, &clock))
+            .unwrap();
+        assert_eq!(shows(&mut ring), Some((None, None)));
+        let mut called = claim_of("expression-called", "warm", 9_000, &clock);
+        called.claim.priority = Priority::Conversation;
+        (called.id, called.cause) = (Some("ask-1".into()), Some("called".into()));
+        asker.publish_json(2, &called).unwrap();
+        let sign = (Some(SignWhat::Called), Some("ask-1".into()));
+        assert_eq!(shows(&mut ring), Some(sign));
+        voice
+            .publish_json(3, &VoiceState::of(Voice::Speaking))
+            .unwrap();
+        assert_eq!(shows(&mut ring), Some((Some(SignWhat::Speaks), None)));
+        let shut = GateSenses {
+            open: false,
+            why: Some("slide".into()),
+        };
+        gate.publish_json(4, &shut).unwrap();
+        assert_eq!(shows(&mut ring), Some((Some(SignWhat::Slide), None)));
         let _ = std::fs::remove_dir_all(root);
     }
 

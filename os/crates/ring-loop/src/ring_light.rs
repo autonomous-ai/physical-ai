@@ -795,6 +795,12 @@ impl RingLight {
         mind && self.requested.is_some() && self.pixels().is_some()
     }
 
+    /// The sign the light held now is, if it was asked for as one.
+    pub fn sign(&self) -> Option<crate::ring_sign::Sign> {
+        let (ask, _) = self.asking.as_ref().filter(|_| self.testing.is_none())?;
+        crate::ring_sign::Sign::asked(ask, self.requested.as_ref()?, &self.now)
+    }
+
     /// The light given to the face now: a test's, a request's that holds,
     /// or the person's.
     pub fn face(&self) -> &Light {

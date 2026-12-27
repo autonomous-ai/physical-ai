@@ -8,6 +8,7 @@
 use crate::{Invalid, Light};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// The order requests give way in, lowest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -436,7 +437,7 @@ pub struct LightShow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Light>,
     /// When somebody last asked for the most light there is (wall clock). A limit on the light that began
-    /// before it lets it go (contract 0.508).
+    /// before it lets it go (contract 0.510).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_at_ms: Option<u64>,
 }
@@ -499,6 +500,127 @@ impl LightReached {
     }
 }
 
+/// What the ring shows over the light, why and since when (`light/sign`): said by the program that draws, after the ring took
+/// the frame, as it changes and once a second. With nothing in it the ring shows the light itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightSign {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<SignWhat>,
+    /// When the ring took its first frame, on the lamp's monotonic clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks: Option<SignLooks>,
+    /// The ask it came of, where it came of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
+}
+
+/// Why a sign shows, by whoever chose to show it. The colour says it to nobody: one colour has several reasons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignWhat {
+    /// Somebody called the lamp ([`crate::ActRequest::CALLED`]), and so on for each `cause` of a sign's request.
+    Called,
+    Touched,
+    Notice,
+    Startled,
+    Thinks,
+    /// Work waits for a person's answer.
+    WaitsForThem,
+    Speaks,
+    /// A line is being said and there is no internet.
+    Offline,
+    Slide,
+    Muted,
+    Asleep,
+    Updating,
+    Updated,
+    UpdateFailed,
+    /// A hand on the head.
+    Hand,
+    /// A button is held, and this is what letting go does.
+    WillSleep,
+    WillTurnOff,
+    WillOpenSetup,
+    WillReset,
+    /// It gets ready to be unplugged.
+    Folds,
+}
+
+impl SignWhat {
+    /// The sign a light is for that was asked for with `cause`, if it is one.
+    pub fn asked(cause: &str) -> Option<Self> {
+        Some(match cause {
+            crate::ActRequest::CALLED => Self::Called,
+            crate::ActRequest::TOUCHED => Self::Touched,
+            crate::ActRequest::NOTICED => Self::Notice,
+            crate::ActRequest::STARTLED => Self::Startled,
+            crate::ActRequest::THINKS => Self::Thinks,
+            "waits_for_them" => Self::WaitsForThem,
+            _ => return None,
+        })
+    }
+}
+
+/// How a sign was drawn, for somebody who asks after "that red light".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignLooks {
+    /// One of [`Light::COLOURS`]. Absent: the colour of the light under it, or one with no such name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    pub moves: SignMoves,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignMoves {
+    Still,
+    /// The light under it, brighter or darker for a while.
+    Brighter,
+    Darker,
+    Breathes,
+    Round,
+    Blinks,
+    WithVoice,
+    Dark,
+}
+
+impl LightSign {
+    pub const TYPE: &str = "pai_msgs/LightSign";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "light/sign";
+
+    /// A sign means nothing three seconds after it was said, as the ring's light does.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Duration::from_millis(LightShow::EVERY_MS))
+            .lasting(Duration::from_millis(LightShow::LASTS_MS))
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let there = self.what.is_some();
+        if self.since_us.is_some() != there || self.looks.is_some() != there {
+            return Err(Invalid(
+                "a sign has its time and its looks, and no sign has neither".into(),
+            ));
+        }
+        if (self.of.as_deref()).is_some_and(|of| !there || !crate::is_id(of)) {
+            return Err(Invalid(
+                "a sign's ask is 1 to 64 letters, digits or -_.:@".into(),
+            ));
+        }
+        let colour = self
+            .looks
+            .as_ref()
+            .and_then(|looks| looks.colour.as_deref());
+        if colour.is_some_and(|colour| !Light::COLOURS.contains(&colour)) {
+            return Err(Invalid("a sign's colour is one of the light's".into()));
+        }
+        Ok(())
+    }
+}
+
 /// A light asked for on `light/request` that the ring holds but does not
 /// show, because another request or the person's own light is over it
 /// (`light/outranked`): said when the ring takes it so, when a request
@@ -536,6 +658,7 @@ pub fn arbitration_topics() -> Vec<(&'static str, Declaration)> {
         (LightRequest::TOPIC, LightRequest::declaration()),
         (LightShow::TOPIC, LightShow::declaration()),
         (LightReached::TOPIC, LightReached::declaration()),
+        (LightSign::TOPIC, LightSign::declaration()),
         (LightOutranked::TOPIC, LightOutranked::declaration()),
         (RingMark::TOPIC, RingMark::declaration()),
         (RingMarkDrawn::TOPIC, RingMarkDrawn::declaration()),

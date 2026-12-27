@@ -152,6 +152,7 @@ async fn told_steps() {
             crate::stream::view(Some(&world), Some(true))
         };
         let said = |at_us, text: String, due| Said {
+            answers: None,
             at_us,
             text,
             cut: false,
@@ -213,6 +214,7 @@ async fn only_a_reminder_that_sounded_to_its_end_has_been_told() {
         let mut stream = Stream::new(model.clone(), "opening".into());
         let fresh = Fresh {
             said: vec![Said {
+                answers: None,
                 at_us: S,
                 text: "Time to feed the cat!".into(),
                 cut,
@@ -245,6 +247,7 @@ async fn a_reminder_nobody_was_there_for_has_told_nobody() {
     let view = crate::stream::view(Some(&world), Some(true));
     let fresh = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: S,
             text: "Time to turn off the oven!".into(),
             cut: false,
@@ -279,6 +282,7 @@ async fn a_wake_up_call_nobody_answered_has_told_nobody() {
         view.scheduled_call(&pai_local_time::LocalTime::Offset(0));
         let fresh = Fresh {
             said: vec![Said {
+                answers: None,
                 at_us,
                 text: words.into(),
                 cut: false,
@@ -314,6 +318,7 @@ async fn a_sleeper_about_to_be_called_again_has_not_been_told() {
     view.scheduled_call(&pai_local_time::LocalTime::Offset(0));
     let fresh = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: S,
             text: "Seven o'clock. Time to get up!".into(),
             cut: false,

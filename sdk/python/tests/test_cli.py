@@ -789,7 +789,7 @@ def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys,
     assert code == 0
     # The 1.1 s is the least it takes; a busy runner adds to it.
     assert re.search(r"  lamp-1a2b\.local is 127\.0\.0\.1, but looking it up took 1\.[1-9] s\n", out), out
-    assert f"  export ROBOT=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out
+    assert f"  export ROBOT=127.0.0.1:{bridge.port}, and open the viewer at http://127.0.0.1:{bridge.port}/\n" in out
 
 
 def test_doctor_notes_a_development_robot_without_a_missing_install(capsys):
