@@ -71,7 +71,7 @@ struct Held {
 
 /// Both lengths in one unit: whole minutes where the smaller is ten or more, or both are whole ones.
 fn both(is: u64, asked: u64) -> (String, String) {
-    let minutes = is.min(asked) >= 600 || (is % 60 == 0 && asked % 60 == 0);
+    let minutes = is.min(asked) >= 600 || (is.is_multiple_of(60) && asked.is_multiple_of(60));
     let said = |s: u64| match (minutes, s) {
         (false, _) => format!("{s} s"),
         (true, 0..3_600) => format!("{} min", s / 60),
