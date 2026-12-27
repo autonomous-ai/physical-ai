@@ -6,6 +6,7 @@
 `lines.json` holds forty lines somebody says to a lamp that they have just told to go to sleep (made up): twenty that leave that as it
 was, a thanks, a last question, a last thing to do, and twenty that don't. Each is asked in `pai-mind`'s own words
 (`still_sleep.md`), read from the program, or in those of the file QUESTION (`b.md`: the next wording to try), on the model that thinks before it answers. An answer counts by its first word.
+`LINES=fresh.json`: twenty others, written after the first count and before any wording was tried on them.
 """
 import json
 import os
@@ -36,7 +37,7 @@ def main():
     rows = []
     with open(sys.argv[1], "w") as out:
         for run in range(int(os.environ.get("RUNS", "2"))):
-            for wants, lines in json.loads((HERE / "lines.json").read_text()).items():
+            for wants, lines in json.loads((HERE / os.environ.get("LINES", "lines.json")).read_text()).items():
                 for line in lines:
                     row, began = {"run": run, "wants": wants, "line": line}, time.monotonic()
                     try:
