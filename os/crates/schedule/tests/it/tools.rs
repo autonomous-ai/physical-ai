@@ -904,11 +904,15 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
 fn a_timer_without_a_length_or_a_reminder_without_a_time_is_not_set_and_asks_for_it() {
     let script = Script::new(vec![]);
     let actions = script.actions();
-    for (name, code, ask) in [
-        ("set_timer", "no_length", "for how long"),
-        ("set_reminder", "no_time", "what time"),
+    let functions = catalog();
+    for (name, code, ask, question) in [
+        ("set_timer", "no_length", "for how long", "For how long?"),
+        ("set_reminder", "no_time", "what time", "What time?"),
     ] {
-        let reply = actions.call(name, json!({"text": "tea"}));
+        let tool = functions.iter().find(|tool| tool.name == name).unwrap();
+        assert!(tool.description.contains("never choose one"));
+        assert!(tool.description.contains(question));
+        let reply = actions.call(name, json!({"text": "Call my mum"}));
         assert_eq!(
             (&reply["ok"], &reply["code"]),
             (&json!(false), &json!(code))
@@ -916,6 +920,8 @@ fn a_timer_without_a_length_or_a_reminder_without_a_time_is_not_set_and_asks_for
         let told = reply["error"].as_str().unwrap();
         assert!(told.contains("is set") && told.contains(ask), "{told}");
     }
+    let reply = actions.call("set_timer", json!({"text":"Tea","length_from":"lamp"}));
+    assert_eq!(reply["code"], "no_length");
 }
 
 #[test]
@@ -1847,6 +1853,8 @@ fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
     assert_eq!(list["result"]["said_recently"], json!([]), "{list}");
 }
 
+/// "Nine minutes, please" and "Shall I set nine minutes?" / "Yes" agree on
+/// the length. Only the second started with the lamp's suggestion.
 #[test]
 fn the_same_length_can_be_the_persons_or_the_lamps() {
     let timer = |tools: Vec<tools::Function>| {
@@ -1866,20 +1874,20 @@ fn the_same_length_can_be_the_persons_or_the_lamps() {
             actions.raw(json!({
                 "op":"call","name":"set_timer","id":format!("a-{source}-{id}"),
                 "cause":format!("line-{source}"),"caller":caller(Some(ANN),false),
-                "args":{"text":"Tea","seconds":180,"length_from":source}
+                "args":{"text":"Tea","seconds":540,"length_from":source}
             }))
         };
         for status in ["committed", "already_set"] {
             let response = call(status);
             let result = &response["result"];
             assert_eq!(result["status"], status, "{response}");
-            assert_eq!(result["seconds"], 180);
+            assert_eq!(result["seconds"], 540);
             assert_eq!(result["length_from"], source);
-            assert_eq!(result["due_unix_ms"], WALL + 180_000);
+            assert_eq!(result["due_unix_ms"], WALL + 540_000);
             if source == "lamp" {
                 assert_eq!(
                     result["duration"],
-                    "They gave no duration. You chose 3 min for this timer."
+                    "They named no length themselves. You chose 9 min for this timer."
                 );
             } else {
                 assert!(result.get("duration").is_none());

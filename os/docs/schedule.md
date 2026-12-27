@@ -1489,11 +1489,12 @@ obtains current guards and the current pending delivery for snooze. Neither
 guards, delivery acknowledgements, wall-clock trust, nor boot-clock arithmetic
 belong in the model's arguments.
 
-Talk gives `length_from` as `person` when the person specified the duration
-and `lamp` when Talk chose it. For example, if someone asks for a tea timer
-and Talk chooses three minutes, the call includes `"seconds":180,"length_from":"lamp"`.
-On success, Talk gets the length and who chose it. In this case it also
-learns that the person gave no duration and the lamp chose three minutes.
+When no length is given, Talk asks how long to set the timer for.
+The call's `length_from` says who first named the length. “Nine minutes,
+please” gives `person`. After “Shall I set nine minutes?” and “Yes”, the
+call includes `"seconds":540,"length_from":"lamp"`. On success, Talk gets
+the length and its source. The reply says the lamp chose nine minutes
+without assuming whether the person agreed.
 This describes the call only. Schedule keeps the same timer and retry
 identity. Older callers can omit the field and get their original reply.
 

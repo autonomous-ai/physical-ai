@@ -193,24 +193,20 @@ pub fn asks_how_long_from_environment() -> bool {
 /// The existing provider's small Schema vocabulary. Runtime validation below
 /// is stricter than a model schema; byte limits and unknown fields are checked.
 pub fn catalog() -> Vec<Function> {
-    let mut functions = with_move(catalog_with(true));
-    for function in &mut functions {
-        match function.name {
-            "set_reminder" => function.description = SET_REMINDER_ASKS,
-            "set_timer" => {
-                if let Some(schema) = &mut function.parameters {
-                    schema["properties"]["length_from"] = json!({
-                        "type":"string", "enum":["person","lamp"],
-                        "description":"Who gave the duration? person if they specified it, lamp if you chose it. A name by itself gives no duration."
-                    });
-                    schema["properties"]["seconds"]["description"] = json!(
-                        "The duration in whole seconds. With no duration the timer stays unset."
-                    );
-                    schema["required"] = json!(["text", "length_from"]);
-                }
-            }
-            _ => {}
-        }
+    let mut functions = voice_catalog();
+    if let Some(schema) = functions
+        .iter_mut()
+        .find(|function| function.name == "set_timer")
+        .and_then(|function| function.parameters.as_mut())
+    {
+        schema["properties"]["length_from"] = json!({
+            "type":"string", "enum":["person","lamp"],
+            "description":"Who first named the length? person if they named it, lamp if you chose it, even if they agreed."
+        });
+        schema["properties"]["seconds"]["description"] = json!(
+            "The length they requested or agreed to, in whole seconds. If neither, leave it out and ask them for how long."
+        );
+        schema["required"] = json!(["text", "length_from"]);
     }
     functions
 }
@@ -402,7 +398,7 @@ impl<'a> Tools<'a> {
                         format!("{seconds} s")
                     };
                     result["duration"] = json!(format!(
-                        "They gave no duration. You chose {length} for this timer."
+                        "They named no length themselves. You chose {length} for this timer."
                     ));
                 }
             }
