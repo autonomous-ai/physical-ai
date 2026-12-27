@@ -277,9 +277,15 @@ fn an_answer_that_stands_still_shows_a_lamp_that_listens() {
     assert_eq!(lamp.says(500_000, speaks), [(4, speaks)]);
     // Nobody said for as long as that holds that it still stands still.
     lamp.voice.answers(600_000, &now(true));
-    let lasts = VoiceNow::GOOD_FOR.as_micros() as u64;
-    let gone = lamp.says(600_000 + lasts, speaks);
-    assert_eq!(gone.last().map(|(_, state)| *state), Some(speaks));
+    let until = 600_000 + VoiceNow::GOOD_FOR.as_micros() as u64;
+    let mut at = 600_000;
+    assert_eq!(lamp.says(at, speaks), [(4, listens), (5, listens)]);
+    while at + 100_000 < until {
+        at += 100_000;
+        let still = lamp.says(at, speaks);
+        assert!(still.iter().all(|turn| *turn == (5, listens)), "{at}");
+    }
+    assert_eq!(lamp.says(until, speaks), [(5, speaks)]);
 }
 
 /// An answer said to its end, and somebody speaks right after it: nobody interrupted the lamp.
