@@ -136,6 +136,11 @@ no stop: the person may want the rest.
   after it (said or pressed), a forget, a newer answer cut by a "wait", or after 10 minutes. An answer cut while still being
   written has only what was written: the note, given once, says there was more to say, and the model goes on in its own words. A
   program's note (a timer that rings) isn't told of it. A `mind/moment`'s words are not held yet.
+- **Its last words once more: `say_again`** (`src/say_again.rs`), a function of the talk's beside every line of a person's. The mind says
+  the words as they were, and the model isn't asked again, so a story keeps its ending. Shorter, simpler, or one word they
+  didn't catch is the model's to say. With no words that they heard to the end, that were said to them, and that may be told
+  again, it is told `nothing_to_repeat`; a care turn has no such function. Each line has its own last words, and a forget takes them.
+  Words from a picture stay words from that picture. It is an answer and no deed: the next lines are told of no call.
 - **A dance goes on by the same mark.** With no words cut, the next lines are told of the act the "wait" ended: the one whose end
   names the gate's ask in `by_ask` (`happened` in `world/state`). `[go_on]` asks that act again, from its start.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
