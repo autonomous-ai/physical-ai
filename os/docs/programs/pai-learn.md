@@ -2,13 +2,13 @@
 
 ## What it owns
 
-Between conversations with the lamp, it updates each known person's list from that person's own lines. `pai-memory` keeps the lists. Both `pai-mind` and `pai-thought` read them by speaker id.
+It keeps a list of what the lamp has learned about each known person up to date, from that person's own lines, between conversations with the lamp. `pai-memory` keeps the lists. Both `pai-mind` and `pai-thought` read them by speaker id.
 
 It also has each day that is over written down, and each week: `pai-memory` gives the text, the model answers, and `pai-memory` checks and keeps it.
 
 ## What it never does
 
-- It does not change what the lamp does. `pai-thought` reads the notes and decides.
+- It does not change what the lamp does. `pai-mind` and `pai-thought` read the lists and decide.
 - It does not judge whether a line was said to the lamp. That is `pai-mind`.
 - It does not store the talk, the list or what a night kept, and doesn't judge what may be kept. That is `pai-memory`.
 - It does not say what a person did after an act. `pai-thought` is told that itself, in order.
@@ -62,7 +62,7 @@ The virtual lamp runs it with `--learn FILE`, and `os/tools/night-pages/night_pa
 pai-learn list --second-config FILE < new.json
 ```
 
-`FILE` is the voice's model settings, with their key. What goes in and comes out is in [learn.md](../learn.md), "The list".
+`FILE` is the voice's model settings, which name the file with their key. What goes in and comes out is in [learn.md](../learn.md), "The list".
 
 ## Start reading here
 

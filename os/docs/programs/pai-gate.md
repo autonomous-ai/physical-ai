@@ -2,13 +2,13 @@
 
 ## What it owns
 
-The hard stops: what the lamp must not do now, whatever any model wants. It can only close things.
+It says what the lamp must not do now, whatever any model wants. It can only close things.
 
 - **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp. Said twice a second, good for 1.5 s; a gate that is stopped says shut first.
-- **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or from a press. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none.
-- **`gate/may_say`:** what may the lamp say? All of it awake, only what a person set to sound at its time once put to sleep, nothing while muted or behind a closed slide ([0.367](../contract/0.367.md)). Begun again, it says nothing of it until it knows.
-- **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was.
-- **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
+- **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or a "wait", from a press, or from a hand on its head while it speaks. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none.
+- **`gate/may_say`:** what may the lamp say? All of it awake, only what a person set to sound at its time once put to sleep, nothing while muted or behind a closed slide. When a fault shuts the senses, only what a person set still sounds ([0.367](../contract/0.367.md)). Begun again, it says nothing of it until it knows.
+- **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop, but not after a "wait". Its moves, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was.
+- **The record of a person's mute,** on disk, so it is still there after a restart. It is asked for on `gate/mute` and said on `gate/muted`, which also says asleep while the slide is closed.
 
 The design also gives it `voice/say` to ask, which is not in the code yet.
 
@@ -16,7 +16,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 
 - It does not hear a stop or judge one. `pai-stop` hears the sound, `pai-mind` judges the words.
 - It does not read the slide or the buttons. That is `pai-controls`.
-- It does not end a move or a sentence itself. `pai-body`, `pai-voice`, `pai-skills` and `pai-act` each do, when they read the stop.
+- It does not end a move or a sentence itself. `pai-body`, `pai-speak`, `pai-light`, `pai-skills` and `pai-act` each do, when they read the stop.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -64,11 +64,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 
 ## Rules to go
 
-The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go. One is gone: after a stop everything the lamp would start itself was held until someone spoke to it; now the stream is told of the stop, and decides (0.283).
-
-| Rule | What replaces it |
-|---|---|
-| After 5 failures in 10 min it stays down, and the lamp hears and sees nothing (the unit's `StartLimitBurst`) | It restarts fast and doesn't give up |
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go. Both are gone. After a stop everything the lamp would start itself was held until someone spoke to it; now the stream is told of the stop, and decides (0.283). And after 5 failures in 10 min it stayed down; now its unit starts it again for as long as it takes.
 
 ## Run it alone
 
@@ -83,7 +79,7 @@ pai-bus --root BUS tap gate/senses     # shut, why `unknown`: no controls run he
 pai-bus --root BUS pub controls/state latest '{"stamp":{"clock_id":"hand","at_us":1,"sequence":1},"session_id":"hand","enabled":true,"ready":false,"fault":"missing","buttons":[],"head_active":false,"base_ready":false,"base_tier":"none","event_sequence":0,"rejected_inputs":0,"no_privacy_slide":true}' --type pai_msgs/ControlsState
 ```
 
-The second command says "this lamp has no slide", as `pai-controls` would. The senses should open, why `no_slide`. `pai-bus --root BUS latest gate/hold` shows what is held: nothing, until a stop.
+The second command says "this lamp has no slide", as `pai-controls` would. The senses should open, why `no_slide`. On Linux the gate takes this topic from `pai-controls` alone, so there they stay shut. `pai-bus --root BUS latest gate/hold` shows what is held: nothing, until a stop.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py first-hold-stop`: a sound that may be a stop holds the body, then the word makes it a stop. It needs no key: the models are scripted.
 

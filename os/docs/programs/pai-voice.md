@@ -2,29 +2,19 @@
 
 ## What it owns
 
-- **Microphone 2 and the speaker.** It takes the lamp's own voice out of the
-  sound, and it alone gives each piece of sound its permit to play.
-- **The turn.** When a person starts and stops talking, and when their voice
-  over the lamp's stops the lamp.
-- **The words, both ways.** Speech to text for every line, and text to speech
-  for every answer. It says each line on `hearing/line`.
-- **The speaker's volume and mute** ([volume.md](../volume.md)), which `pai-act`
-  alone asks it to change. It keeps both when the power goes, and the night's
-  limits on volume and light with them.
-- **The microphone's lease and the camera's permit**, `voice/privacy` and
-  `voice/camera_permit`. `pai-ears` opens nothing without the first; `pai-eyes` goes by `gate/senses`.
-- **No longer the answer.** On a lamp it hands each line to `pai-mind` and speaks
-  what comes back. Much older code that thought for itself is still in the crate.
+Nothing on a lamp of Brain v3: this is the old voice, one program that heard and spoke, and no such lamp runs it any more. **A new builder needn't read this page or its code.**
+
+- **What took its place:** [`pai-sound`](pai-sound.md) (the loudspeaker, microphone 2 and the volume), [`pai-hear`](pai-hear.md) (sound into words) and [`pai-speak`](pai-speak.md) (words into sound).
+- **Its thinking** is `pai-mind`'s. Its mute and the leave for the microphones and the camera are `pai-gate`'s, and the drawing of the ring is `pai-light`'s.
+- **Why it can't run beside them:** the units of the three each say `Conflicts=pai-voice.service`. The product has no unit for it any more. An install that finds the old one on a lamp stops it, disables it, and removes it with `/opt/pai/voice` (`RETIRED` in `os/crates/update/src/install.rs`).
+- **What is left of it:** its settings in `/etc/pai/voice`, which `pai-hear`, `pai-speak` and `pai-mind` read, and the name of the group its successors run in, `pai-voice.slice`.
+
+The tables below are made from its code, which is still in the repository. Where they name it beside one of the three, on a lamp it is that one.
 
 ## What it never does
 
-- It does not say if a line was for the lamp. `pai-mind` does, and the voice
-  waits for its verdict (`os/crates/voice/src/settled.rs`).
-- It does not write the answer (`pai-mind`), or choose to speak first
-  (`pai-thought`).
-- It does not listen for the name or for "stop" in the sound. `pai-name` and
-  `pai-stop` do, on the microphone 2 sound it shares.
-- It does not choose the ring's light (`pai-light`). For now it still draws it.
+- It does not start on a lamp of Brain v3, and nothing there waits for it.
+- It is not in the virtual lamp either: `--real-voice=second` starts `pai-sound`, `pai-speak` and `pai-hear`.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -159,52 +149,24 @@ To the hardware: the speaker.
 
 ## Rules to go
 
-The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 608 fixed rules here and marked 236 to go. The ones people notice most:
-
-| Rule | What replaces it |
-|---|---|
-| Waits before it may speak: 45 s, 60 s after a talk (`HOLD_AFTER_TALK_US`), 15 s of quiet (`QUIET_US`), with some skills let past by name (`exact_answers`) | The voice's turn, given by `pai-act`. What stays: never start over a person's line or its own sound |
-| One hum for a head tap in 30 s (`RARE_US`) | The voice's turn, given by `pai-act` |
+They go with the program. The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 608 fixed rules here and marked 236 to go. Its waits before it may speak (`HOLD_AFTER_TALK_US`, `QUIET_US`) are not in `pai-speak`, where the voice's turn is given by `pai-act`.
 
 ## Run it alone
 
-It needs a microphone, a speaker and a key. On the virtual lamp the browser is
-the microphone and the speaker. From `os/`:
+Nothing starts it any more, neither `alone.sh` nor `pai-sim` nor a scene. Its tests still run, from `os/`; the second command runs one part:
 
 ```sh
-cargo build --release --locked -p pai-sim -p pai-bus -p pai-body -p pai-control -p pai-skills \
-  -p pai-voice -p pai-controls -p pai-gate -p pai-mind -p pai-world \
-  --features pai-voice/sim-paths,pai-bus/sim-paths,pai-sim/sim-paths
-mkdir -p -m 700 ~/.lampsim
-target/release/pai-sim run ~/.lampsim/voice --page --real-voice=second --brain
+cargo test --locked -p pai-voice
+cargo test --locked -p pai-voice say::
 ```
-
-- **The key:** the team's relay key (`pai-sim keys set relay`; `pai-sim
-  voice-keys` says what is set). With your own keys the voice keeps its old chat
-  and does not use `pai-mind`. With no key, a stand-in voice runs instead.
-- **Without `pai-mind` beside it, no line is answered:** it judges each one.
-- **With none of these:** the tests above; `cargo test --locked -p pai-voice say::`
-  runs one part.
-- **Scene:** none runs this program; the stand-in voice speaks in all of them.
-  `python3 os/tools/brain-v3-acceptance/run-scene.py first-stop` shows what the
-  other programs expect of the voice when a person says stop.
 
 ## Start reading here
 
-The crate is about 800,000 lines with its tests. These hold its structure:
+Read the pages of `pai-sound`, `pai-hear` and `pai-speak` instead. Only if you look for how something was done before (the crate is about 480,000 lines with its tests):
 
-- `os/crates/voice/src/main.rs`: the commands. `serve` is the parent; it starts
-  the same program again as `worker ROLE` for the sound, the speaker and the rest.
-- `os/crates/voice/src/coordinator.rs`: the centre. Start at `run_serve`: one
-  loop holds the turn, the permits and the playing.
-- `os/crates/voice/src/second_provider.rs` and its folder: one line's way from
-  sound to words to answer to speech. `second_provider/agent_line.rs` takes
-  `pai-mind`'s talk for the line.
-- `os/crates/voice/src/hearing.rs`, `say.rs` and `bus_out.rs`: what it says on the
-  bus, and how others ask it to speak.
-- Leave for later: `remember.rs`, `made_skill.rs`, `agent_tasks.rs`,
-  `onboarding.rs`. They are large and older than `pai-mind`.
+- `os/crates/voice/src/main.rs`: the commands. `serve` is the parent; it starts the same program again as `worker ROLE` for the sound, the speaker and the rest.
+- `os/crates/voice/src/coordinator.rs`: the centre. Start at `run_serve`.
+- `os/crates/voice/src/second_provider.rs` and its folder: one line's way from sound to words to answer to speech.
+- `os/crates/voice/src/hearing.rs`, `os/crates/voice/src/say.rs` and `os/crates/voice/src/bus_out.rs`: what it said on the bus, and how others asked it to speak.
 
-Long pages: [second-voice.md](../second-voice.md),
-[live-runtime.md](../live-runtime.md), [mind.md](../mind.md),
-[brain-v3.md](../brain-v3.md).
+The long page of what replaced it is [hear-and-speak.md](../hear-and-speak.md).

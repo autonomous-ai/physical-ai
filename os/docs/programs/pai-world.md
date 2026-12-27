@@ -2,15 +2,15 @@
 
 ## What it owns
 
-The one shared picture of now. It joins what every sense and actor says into `world/state`, so that no other program has to put the room together for itself.
+It keeps the one shared picture of now. It joins what every sense and actor says into `world/state`, so that no other program has to put the room together for itself.
 
 - **What is so now:** who is in view, whether someone is here and since when, talk, the room, the air, touch, and the lamp itself.
-- **What changed:** one `world/events` message for each change, once the change has held long enough not to be a flicker.
+- **What changed:** one `world/events` message for each change. A change in a face, in the air's word or in the lamp's health is told once it has held long enough not to be a flicker.
 - **What the person is doing,** on `world/doing`, for `pai-mind` alone.
 - **What the senses said,** in `signals`: the newest of each, as it was said, for the programs that move or stop the lamp by it. It stays on the lamp too.
 - **What happened,** in `world/state`'s `happened`: one numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, which stays on the lamp.
 
-Everywhere but in `happened` it says times, counts and states only: never a word someone said. No name and no picture is on either. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
+Only `happened` and `signals` hold words: `signals` has the line somebody is saying and the lamp's answer so far. Everywhere else it says times, counts and states only. No name and no picture is in any of it. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
 
 ## What it never does
 
@@ -123,8 +123,8 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | A second arrival within 10 s isn't told (`ARRIVED_US`) | It is told, with its age |
 | Its own copies of the conversation's 20 s (`WINDOW_US`) and a call's 15 s (`CALL_CARRIES_US`) | `pai-mind`'s verdict, and how long ago the lamp was called and spoke |
 | "Someone is talking" for 2 s after a line or a speech score of 0.6 (`TALKING_US`, `SPEECH_SCORE`) | `pai-ears` owns that bar. This program gives the age |
-| Who a line was meant for is guessed from the voice's verdict and the faces in view (`VERDICT_US`) | `pai-mind`'s verdict, with its age |
-| Only the nearest face can be "known" (`people`) | `pai-eyes` says who, for each face |
+| Who people are talking to (`talking_to`) is `pai-mind`'s newest verdict, held for 30 s, and the number of faces in view (`VERDICT_US`) | `pai-mind`'s verdict, with its age |
+| Only the nearest face can be `known` (`people`) | `person`, beside it, which `pai-eyes` already gives for each face |
 
 ## Run it alone
 

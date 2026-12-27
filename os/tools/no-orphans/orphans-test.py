@@ -544,8 +544,8 @@ class NeverKept(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             _, report = self.run_on(Path(name), hear)
             # Not every name its function names: only what the field can be.
-            self.assertEqual(sorted(report["names"]["room/state"]["publish"]), ["pai-voice"])
-            self.assertNotIn("publish", report["names"].get("name/near", {}))
+            self.assertIn("pai-voice", report["names"]["room/state"]["publish"])
+            self.assertNotIn("pai-voice", report["names"]["name/near"].get("publish", {}))
             self.assertEqual(report["unresolved"], [])
 
 

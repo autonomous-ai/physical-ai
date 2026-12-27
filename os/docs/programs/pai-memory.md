@@ -2,18 +2,19 @@
 
 ## What it owns
 
-Everything the lamp remembers from one day to the next, on its own disk. No other program opens these files.
+It keeps everything the lamp remembers from one day to the next, on its own disk. No other program opens these files.
 
-- **The store:** the talk the lamp took part in, and what people asked it to keep, for each person apart. What nobody known said belongs to the room (`everyone`).
-- **The pages:** plain text for each day, each person, the place and the lamp itself, written from the notes in `thought/step`, and the `learned` lists from `pai-learn`, one for each person and one for the room.
-- **Forgetting:** it removes what a person asks it to, then tells the others on `memory/forgot`.
-- **Recall ahead of the turn:** when a known person begins a line, it looks up what it knows of them at once. `memory/ahead` says only that it is ready, never the words.
+- **The store:** the talk the lamp took part in, and what people asked it to keep, with who said it when that is known. What nobody known said is the room's (`everyone`).
+- **The pages:** plain text for each day, each person, the place and the lamp itself, written from `pai-thought`'s notes, which `pai-act` hands over on `memory/note`, and the `learned` lists from `pai-learn`, one for each person and one for the room.
+- **Forgetting:** it removes what a person asks it to, then tells the others on `memory/forgot`, or on `memory/forgot_one` when it was one thing.
+- **The day's record:** what `pai-thought`, `pai-mind` and `pai-act` did and why, handed over on `memory/record`. It is kept for 24 hours at most.
+- **Recall ahead of the turn:** when a known person, alone in view, begins a line, it looks up what it knows of them at once. `memory/ahead` says only that it is ready, never the words.
 - **Who may ask what:** each of its services takes named programs only.
 
 ## What it never does
 
 - It does not decide what is worth noting. `pai-thought` writes the notes, and `pai-learn` makes the list.
-- It does not run the language model that sums up a day. `pai-voice` runs that at night, and `pai-tasks` tidies the pages; both hand the result back here.
+- It does not run the language model that reads a day at night. `pai-learn` asks that one, and `pai-tasks` asks one for the owner's routines; both hand the result back here.
 - It does not recognise anyone. It asks `pai-eyes` who is at the lamp.
 - It does not keep reminders and timers. That is `pai-schedule`.
 
@@ -72,9 +73,9 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | Rule | What replaces it |
 |---|---|
 | Lines that end in "?" are sorted last (`TOLD_FIRST`) | Ranking by meaning, with the same question asked twice folded into one |
-| What no read has used for 30 days is deleted (`UNUSED_DAYS`) | It is kept with its age and ranked by meaning |
-| A list of common words is taken out of a search (`TALK_WORDS`), and a search of only common words finds nothing | Ranking by meaning |
-| A search covers 14 days at most (`SPAN_DAYS`) | Any span. The answer's size is the only bound |
+| A thing the lamp noticed that no read has used for 30 days is deleted (`UNUSED_DAYS`). The talk and what people asked it to keep stay | It is kept with its age and ranked by meaning |
+| A list of common words is taken out of a search of the notes on past talks (`TALK_WORDS`), and a search of the store by only common words finds nothing | Ranking by meaning |
+| A search that names a span of days covers 14 at most (`SPAN_DAYS`) | Any span. The answer's size is the only bound |
 
 ## Run it alone
 
@@ -96,7 +97,7 @@ The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-sc
 ## Start reading here
 
 - `os/crates/memory/src/server/services.rs`: the services on the bus, and who may ask each.
-- `os/crates/memory/src/pages.rs`: the plain pages, and the notes taken from `thought/step`.
+- `os/crates/memory/src/pages.rs`: the plain pages, and the notes written on them.
 - `os/crates/memory/src/ahead.rs`: the recall made as a line begins.
 - `os/crates/memory/src/days.rs`: the database the product uses (`--memory-days`). It is large: start from `os/crates/memory/src/days_protocol.rs`, the requests it takes.
 - The long page: [memory.md](../memory.md), then [memory-days.md](../memory-days.md).

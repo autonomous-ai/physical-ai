@@ -2,9 +2,9 @@
 
 ## What it owns
 
-Quick web lookups, for `pai-mind`, `pai-voice`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
+It looks things up on the web for `pai-mind`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
 
-- **The answer's shape:** at most three results, each a title, a link, a short text and the page's date when it has one, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
+- **The answer's shape:** at most five results, each a title, a link, up to 1,000 characters of text and the page's date when it has one, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
 - **How long:** until the proxy in `pai-cloud` answers, which ends a slow one by itself, or until its asker no longer waits (`late`). No limit of its own.
 - **Several at once:** a slow one holds up no other. The proxy says how many: two that somebody asked for, and one of the thinking's own or an agent's, in a place of its own. One too many gets `busy`; it never waits in a queue.
 
@@ -63,7 +63,7 @@ It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl
 pai-bus --root BUS services                # `search/ask` is in the list
 ```
 
-That is all it can show alone. It answers only those three, so `pai-bus call` from your shell is refused, and a real result needs the proxy in `pai-cloud` (port 7741) with the relay's key. To see whole lookups with no key, run its tests, which bring their own stand-in proxy. From `os/`:
+That is all it can show alone. It answers only the programs it names, so `pai-bus call` from your shell is refused, and a real result needs the proxy in `pai-cloud` (port 7741) with the relay's key. To see whole lookups with no key, run its tests, which bring their own stand-in proxy. From `os/`:
 
 ```sh
 cargo test --locked -p pai-search

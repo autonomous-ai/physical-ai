@@ -2,13 +2,13 @@
 
 ## What it owns
 
-It keeps the lamp's skills, and knows how each one is done.
+It keeps the lamp's skills and carries out a run of one when it is asked.
 
 - **The skill folders:** it loads each `skill.toml` with its `SKILL.md`, and looks for changes every 2 s.
 - **When a skill's moment holds:** its trigger, its cooldown, its budget for the day and its rest.
 - **The run:** each step in order, through the body, the light, the settings and the voice, and how it ended.
 
-A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its model whether a skill fits the moment, from the skill's own sentence, and asks for it through `skills/run`. A reminder the person set, a warning and the lamp's own sleep can start on their own. Switching on a skill with [its own time](../skill-format.md#a-pages-own-time) also asks for it to run. The enabled list gives that time to `pai-schedule`, and `pai-tasks` takes it when it comes due. The table in `brain-v3.md` still says a trigger asks `pai-choice`; the code no longer does.
+A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its model whether a skill fits the moment, from the skill's own sentence, and asks for it. `pai-act` brings a skill with steps here through `skills/run`, and `pai-tasks` does one that an agent does by its page. Only a warning (`smoky-air`) starts from its own trigger. Switching on a skill with [its own time](../skill-format.md#a-pages-own-time) also asks for it to run. The enabled list gives that time to `pai-schedule`, and `pai-tasks` takes it when it comes due. The table in `brain-v3.md` still says a trigger asks `pai-choice`; the code no longer does.
 
 ## What it never does
 
@@ -147,7 +147,7 @@ The best acceptance scene is a skill the stream picks:
 ## Start reading here
 
 - `skills/smoky-air/skill.toml`: one whole skill, with comments that say why. Read it before any code.
-- `os/crates/skills/src/main.rs`: `dispatch` first (what is offered, what starts alone), then `start` and `perform` (a run and its steps).
+- `os/crates/skills/src/main.rs`: `dispatch` first (what a trigger may start by itself), then `start` and `perform` (a run and its steps).
 - `os/crates/skills/src/lib.rs`: `Trigger` and `Engine`, which say when a skill's moment holds. Very long: search for those two names.
-- `os/crates/skills/src/impulses.rs`: `keeps_own_clock` and `direct`, the skills that start alone. The notes at its top describe the older path.
+- `os/crates/skills/src/impulses.rs`: `keeps_own_clock`, which names the one skill that starts by itself, and `RunWent`, what a run came to.
 - The long pages: [skills.md](../skills.md) and [skill-format.md](../skill-format.md).
