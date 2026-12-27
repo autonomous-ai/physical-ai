@@ -1811,10 +1811,14 @@ A refused or interrupted sound stays due. A person's stop dismisses it.
   can name it if asked. The thinking gets no spoken announcement from it.
 * A reminder keeps its words on the original occurrence. Only the talk sees
   `rang: true` on a pending read. Other alerts take their turns first.
-  The talk can answer a question about it. Otherwise it waits for a fresh,
-  confident observation of another activity and says the words without
-  another sound. Losing sight of the caller leaves the words pending.
-  The usual delivery check still decides whether an answer told them enough.
+  The talk can answer a question about it. Once another activity is visible,
+  it says the words without another sound. When activity is unknown, a
+  conversation with the listener or their return after an observed absence
+  also gives the talk a chance to tell them. Losing sight of the caller alone
+  leaves the words pending. If the eyes are shut or reported down, the lamp
+  resumes ordinary delivery without waiting for a picture. The voice gate
+  still applies. The usual check decides whether an answer already told them
+  enough.
   Restart, snooze, cancel and forget all use the same occurrence.
 
 ## What is still to come
