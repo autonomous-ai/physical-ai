@@ -46,8 +46,7 @@ written to `kept-volume` in `PAI_OUTPUT_CAPS_DIR` (synced, then renamed in
 place; the product reset wipes the folder). At its start it sets
 the control back to that level, within the ceiling, and tries again until the
 speaker's first open has made the control; calls are answered meanwhile. A
-temporary limit is not the person's choice, so it is not kept; nor is a change the limit holds
-at its ceiling, where what the person asked is kept instead (#9048). With no file nothing is set, and a
+temporary limit is not the person's choice, so it is not kept; nor is the cap's own level (#9048). With no file nothing is set, and a
 new or reset lamp keeps its setup's level (#5576). The write is on its own
 thread: a change is answered before it.
 
@@ -98,13 +97,20 @@ later snapshots unavailable until reopen. Initialized time means 2020–2099;
 it is a sanity check, not proof of synchronization. Unknown time retains
 restored restrictions and refuses new caps; an explicit token removal works.
 
+The ceiling is put on the speaker's own control, so it holds for all that sounds. **It is there for what the lamp does by itself,
+and not against a person.** Who asks for more than it allows, "louder" or the app's slider, gets that at once, and it holds the
+volume no longer that night: kept in the store beside the cap, told no more on `output/caps`, and `caps_get` still has it, so
+nobody puts it anew. The rest of that night's changes are the night's. As the cap ends, the level from before it comes back, or
+the night's own if that is louder. The next night's cap holds again. A light ceiling in the same cap stays.
+
+The volume is told in the same range by day and by night: under the ceiling of 35 it is 35 of 100. The talk is told beside it
+which skill keeps it low, until when, and that somebody who asks for louder gets it, from `output/caps`, while it holds.
+
 Startup restores and applies the volume restriction before readiness.
 Effective volume is the minimum of the product ceiling and active caps.
-Every setter obeys it. Entry never raises a quieter mixer or unmutes it;
+Entry never raises a quieter mixer or unmutes it;
 release gives back only the level entry lowered, while the mixer still reads
-what the cap wrote (a volume change meanwhile stands, #5753). A change the
-cap holds at its ceiling is not the person's level (`Volume::settle`, #9048):
-a "louder" or a share above it is kept and given back as asked, and an
+what the cap wrote (a volume change meanwhile stands, #5753). An
 unmute back to the ceiling keeps nothing and leaves what entry lowered to
 give back, also when the mute came at a level the control read a point
 under the ceiling or the cap was tightened while muted, and never louder
