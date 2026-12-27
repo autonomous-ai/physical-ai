@@ -32,6 +32,7 @@ chỗ liên quan.
 | Một câu là nói với đèn (`call/verdict`, giữ lại) | `pai-mind` | mỗi phán quyết đã chốt thì bắt đầu trả lời, mỗi câu một lần, qua `pai-act` (xem `aloud.rs` trong [mind.md](../mind.md)) | không |
 | Người đó muốn nó dừng (`stop` và `pause` chắc chắn của `call/verdict`, lệnh dừng trên `act/request`, giữ lại) | `pai-mind`; `pai-gate` | ngay khi có | không: câu trả lời nói qua `pai-act` cho một câu được hỏi trước đó (`said_us`, 0.122) thì dừng, hoặc không bao giờ bắt đầu (`aloud.rs`) |
 | Người đó muốn đèn im (`ends_before_us` của `gate/may_say`, giữ lại): tắt tiếng, gạt công tắc, hoặc cho đèn ngủ. Không tính khi có lỗi, hay khi `pai-gate` khởi động lại | `pai-gate` | ngay khi có | không: mọi câu trả lời như vậy cho câu nói bắt đầu trước đó đều dừng, cả câu hỏi câu ấy nói với ai và câu trả lời bắt đầu song song với nó. Không nói, làm hay giữ thêm gì (`aloud.rs`) |
+| Không khí ngột ngạt đến mức nào, và đã bao lâu | `air` trong `world/state` (`since_us`, 0.326; `stuffy_since_us`, 0.490), từ `pai-air` | mỗi câu | có: "Stuffiness from CO₂: stuffy for 40 min.", "very stuffy for 2 min, and stuffy for 42 min." Nếu không ai thấy lúc nó bắt đầu: "It was stuffy already when you began to read the air, so for how long in all isn't known." Không đo được: `air_unavailable` kèm lý do, và không có câu này |
 | Cài đặt nào đang bật (`watching_desk`, `usage_reports`) | `consent/state` của `pai-setup settings`; `reports/state` của `pai-cloud` | mỗi câu của một người | có: "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one." (hợp đồng 0.167). Cài đặt nào chương trình của nó không nói thì không được kể, và lời nhắn của một chương trình không được kể gì |
 | Những gì đèn tự làm khi đến lúc, mỗi cái với một câu của nó (`when`), và kỹ năng nào đang tắt hoặc tạm nghỉ, vì sao và đến khi nào, hay còn chờ được phép dùng camera | `skills/brief` của `pai-skills` | mỗi câu của một người | có: "What you do by yourself when its moment comes: nobody has to have asked you for it". Không nói gì khi chưa đọc được danh sách |
 | Điều `pai-learn` đã học | Dịch vụ riêng `memory/page` với `{page: "learned", who: ID}` ([0.176](../contract/0.176.md)) | Đọc cùng lúc với phần gợi nhớ khi đã xác định người nói. Khi chủ động bắt chuyện, đèn chỉ đọc nếu thấy một người duy nhất và nhận ra họ. | Thông tin mới nhất do chính người đó sửa được ưu tiên hơn ký ức cũ. Nếu chưa rõ ai nói, đèn không dùng danh sách nào. Hồ sơ cũ và danh sách chung của phòng không được đưa vào lời nhắc. |
@@ -194,12 +195,15 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 Khi kết luận một câu không dành cho đèn, bộ xét gửi người nghe qua `call/verdict.said_to` ([0.425](../contract/0.425.md)). Kết luận tại chỗ ngắt chỉ được dùng khi vẫn đúng với câu cuối cùng. Câu gọi đèn, bảo dừng hoặc bảo chờ không có trường này.
 
-1. Câu đến từ một trong hai cửa. Câu mới hơn từ cửa nào cũng dừng câu trả lời cũ ở mảnh kế tiếp.
+1. Câu đến từ một trong hai cửa. Câu mới hơn của chính người đang được trả lời dừng câu trả lời cũ ở mảnh kế tiếp. Câu của người khác, hoặc không biết của ai, được trả lời sau câu đó (`behind.rs`, [0.506](../contract/0.506.md)).
    Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
    (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Nó không nói
    gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
    không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"
    (`repair::takes_back`, lỏng hơn lời không của một việc, nên "No, not that." cũng tính).
+   Lời đồng ý cho một việc đang chờ (một lá thư sắp gửi) chỉ được chuyển đi khi không còn ai đang nói, và khi sau nó không có
+   lời rút lại nào, dù ai nói và nói với ai: "No, don't!" giữ lá thư lại, câu hỏi vẫn còn mở và đèn hỏi lại (`Whose::no_behind`).
+   Lời của một người chắc chắn là người khác chỉ giữ lại được một lần. Đèn chờ người đang nói tối đa 15 s.
 2. Góc nhìn thế giới, điều bộ nhớ gợi lại và các cài đặt đang có được đọc cùng lúc.
 3. Mô hình được hỏi với nhân cách, khoảnh khắc, điều bộ nhớ gợi lại, và các hành động nó được nhờ. Nhân cách gồm đèn là ai, thân đèn có những gì, rồi đèn nói thế nào (`PERSONA`). Phần đèn là ai lấy từ `deploy/robots/lamp/thought/character.md` của robot, đúng tệp mở đầu dòng suy nghĩ ([thought.md](../thought.md)), nên câu trả lời, một khoảnh khắc và một `talk` đều cùng một nhân cách. Tệp được gắn sẵn khi build: thiếu tệp thì build lỗi. Thân đèn có những gì nằm trong `body.md` của robot, ngay bên cạnh và cũng được gắn sẵn như vậy, để khi có người hỏi thì đèn biết mình có loa, có mắt, có động cơ chứ không đoán; dòng suy nghĩ chưa đọc tệp này. Cách đèn nói là một tính cách, không phải luật (PM lúc 11:54 và 12:21 trên #12464): một đứa trẻ tò mò, câu ngắn, ấm áp, lời thường ngày, hỏi về thứ ngay trước mặt hoặc thứ nó nhớ rồi lắng nghe, được cho thấy qua vài khoảnh khắc mẫu ("Đó là cà phê à?", "Đi nha sĩ thế nào?") thay vì một danh sách điều không được nói. Khi được nhờ làm một việc mà một hàm của nó làm được, nó gọi hàm đó và nói kèm vài lời; hai trong các khoảnh khắc mẫu là một động tác được nhờ ("lắc lư vui vẻ"). Hai khoảnh khắc nữa cho thấy lúc nó chỉ được gọi tên mà không ai hỏi gì: nó quay sang họ và nói "Mm-hm?" hoặc "Yeah?" (26 tháng 12). Chuyện ngoài kia thì nó tra, và khi tra không ra gì, nó thắc mắc cùng người đó ("Ngồi đây không biết được. Trời đang mưa à?"). Lời dặn cho một khoảnh khắc và một `talk` cũng nói bằng lời thường ngày, và giữ một ranh giới: lời khuyên, cùng sức khỏe, cơ thể và vẻ ngoài của người đó, được để ra ngoài.
 4. Chữ của nó được gửi đi ngay khi đến. Trước những lời đầu tiên, quyết định được phát
@@ -414,6 +418,9 @@ thế nào, những gì đã nói trước đó, cả lời của chính đèn, 
 Khi trong tiếng của câu có âm giống "stop" hoặc "wait" (`stop/heard`) mà lời không nói rõ, nó được trả lời thêm `stop` hoặc `wait`,
 và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn đèn dừng, hoặc chỉ muốn đèn chờ. Câu nào muốn nhiều hơn
 ("Wait, what did she say?") là `lamp`. Nếu lúc ấy đèn đang nói, nó còn được trả lời `own`: đó là giọng của chính đèn vọng lại qua micro.
+Với mọi câu khác nghe được lúc đèn đang nói, điều đó được hỏi riêng, cùng lúc với câu hỏi đầu (`own_words.md`): đèn đang nói gì,
+lời ấy có phải một câu hỏi không, kể cả khi chưa nói hết, micro nghe được gì. Chỉ câu được cho là
+nói với đèn mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`.
 Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
 (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
 Chẳng hạn, đèn từng nghe tiếng động cơ của mình thành lời. Khi tai nghiêng về tiếng người, hai khả năng ngang nhau

@@ -8,9 +8,9 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::{self, Where};
 use pai_msgs::{
-    ActRequest, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop, HearingTurn, LineSource,
-    MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState,
-    Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    ActNow, ActRequest, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop, HearingTurn,
+    LineSource, MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy,
+    TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     keep::Keep,
@@ -530,6 +530,118 @@ fn a_talk_goes_on_when_what_the_speaker_told_was_lost() {
     let end = lamp.outcome();
     assert_eq!((end.outcome, end.heard), (pai_msgs::Went::Did, Some(24)));
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4, 6, 8, 10, 12]);
+}
+
+/// `pai-act` is there from now on, until what this gives is dropped: `act/now` once a second.
+fn act_runs(lamp: &Lamp) -> Runs {
+    let over = Arc::<AtomicBool>::default();
+    let (bus, seen) = (lamp.bus.clone(), over.clone());
+    let mut says = bus
+        .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+        .unwrap();
+    let mut say = move || says.publish_json(monotonic_us(), &json!({})).unwrap();
+    say();
+    let runs = thread::spawn(move || {
+        while !seen.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(200));
+            say();
+        }
+    });
+    // It was seen before it goes.
+    thread::sleep(Duration::from_millis(400));
+    Runs(over, Some(runs))
+}
+
+struct Runs(Arc<AtomicBool>, Option<thread::JoinHandle<()>>);
+
+impl Drop for Runs {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+        let _ = self.1.take().map(thread::JoinHandle::join);
+    }
+}
+
+/// The rest of a talk comes by `pai-act`. Once that is gone nobody can bring it: what has come is said
+/// to its end, also its last sentence that nothing came after, and then the talk is over, with how much
+/// of it was heard. Half a sentence isn't said.
+#[test]
+fn with_act_gone_a_talk_ends_once_what_came_of_it_was_said() {
+    for (came, heard) in [
+        // Said before it is known that no more comes.
+        ("Hello. I am here.", 14),
+        ("Hello. I am here. And then the", 14),
+        // Still being said as it goes: half a second each.
+        (
+            "One. Two. Six. Ten. One. Two. Six. Ten. One. Two. Six. Ten.",
+            48,
+        ),
+    ] {
+        let mut lamp = Lamp::new();
+        let runs = act_runs(&lamp);
+        lamp.goal("c-1", talk(1, came, json!({}))).unwrap();
+        drop(runs);
+        let end = lamp.outcome();
+        assert_eq!(end.outcome, pai_msgs::Went::Cut, "{came}");
+        assert_eq!(end.why.as_deref(), Some("act_gone"), "{came}");
+        assert_eq!((end.by, end.heard), (None, Some(heard)), "{came}");
+        // It comes back, and the rest is no longer taken.
+        assert_eq!(
+            lamp.goal("c-2", talk(2, " Yes.", json!({}))),
+            Err("cut".to_owned())
+        );
+        thread::sleep(Duration::from_millis(200));
+        let mut states = Vec::new();
+        while let Some(message) = lamp.states.recv(Duration::ZERO).unwrap() {
+            states.push(message.parse::<VoiceState>().unwrap().state);
+        }
+        assert_eq!(states.last(), Some(&Voice::Resting), "{came}");
+    }
+}
+
+/// A talk whose last words have come needs nobody any more, and one whose `pai-act` runs waits for the rest.
+#[test]
+fn a_talk_that_is_whole_or_still_written_is_not_ended_by_act() {
+    let mut lamp = Lamp::new();
+    let runs = act_runs(&lamp);
+    let whole = json!({"ended": "whole"});
+    let words = "One. Two. Six. Ten. One. Two. Six. Ten. One. Two. Six. Ten.";
+    lamp.goal("c-1", talk(1, words, whole)).unwrap();
+    drop(runs);
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+
+    let mut lamp = Lamp::new();
+    let _runs = act_runs(&lamp);
+    lamp.goal("c-1", talk(1, "Hello.", json!({}))).unwrap();
+    let none = lamp.outcomes.recv(Duration::from_secs(5)).unwrap();
+    assert!(none.is_none(), "it waits");
+    let last = json!({"ended": "whole"});
+    lamp.goal("c-2", talk(2, " I am here.", last)).unwrap();
+    let end = lamp.outcome();
+    assert_eq!((end.outcome, end.heard), (pai_msgs::Went::Did, Some(14)));
+}
+
+/// A person's stop ends what is still being said, and it is theirs.
+#[test]
+fn with_act_gone_a_person_still_stops_what_is_being_said() {
+    let mut lamp = Lamp::new();
+    let mut stops = lamp
+        .bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+        .unwrap();
+    let runs = act_runs(&lamp);
+    let words = "One. Two. Six. Ten. ".repeat(6);
+    lamp.goal("c-1", talk(1, &words, json!({}))).unwrap();
+    drop(runs);
+    // Longer than what `pai-act` said last is good for.
+    thread::sleep(ActNow::LASTS + Duration::from_millis(600));
+    let now = monotonic_us();
+    let stop = json!({"id": "said-1", "at_us": now, "asked_by": "h-1", "from": "gate",
+        "action": {"kind": "stop", "what": "said"}, "said_us": now});
+    stops.publish_json(now, &stop).unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Cut);
+    assert_eq!(end.by.as_deref(), Some("person"), "{:?}", end.why);
+    assert_ne!(end.why.as_deref(), Some("act_gone"));
 }
 
 /// "Hm?" is heard whole at once, beside no word, and is no speech: a hand that comes meanwhile would

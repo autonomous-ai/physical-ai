@@ -4626,6 +4626,80 @@ fn since_when_the_air_feels_so_is_said_once_it_turned() {
     assert_eq!(since(T0 + 15 * S, "fine"), Some(T0 + 15 * S));
     // Nothing was heard of it for a minute: when it turned isn't known.
     assert_eq!(since(T0 + 75 * S, "stuffy"), None);
+    // One reading that doesn't know, in the middle of it: it has felt so all along.
+    assert_eq!(since(T0 + 80 * S, "fine"), Some(T0 + 80 * S));
+    assert_eq!(since(T0 + 85 * S, "unknown"), None);
+    assert_eq!(since(T0 + 90 * S, "fine"), Some(T0 + 80 * S));
+}
+
+/// The sensor knows nothing in its first seconds. Air that was stuffy already then wasn't heard to turn.
+#[test]
+fn air_turns_from_nothing_that_nobody_knew() {
+    let mut run = Replay::new();
+    for n in 0..60 {
+        let at = T0 + n * 5 * S;
+        let feel = if n < 3 { "unknown" } else { "stuffy" };
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null,
+                          "humidity": 40.0, "temperature": 24.0, "co2_ppm": (n >= 3).then_some(1_300), "feel": feel });
+        run.feed(Input::Air, "air", at, air);
+        assert_eq!(run.world.view(at, false).air.unwrap().since_us, None, "{n}");
+    }
+}
+
+/// Not knowing isn't a way the air feels, and worse isn't new (Quiet 2, 27 Dec): since when it is this bad, and since when
+/// it is stuffy at all.
+#[test]
+fn a_start_in_stuffy_air_and_one_that_gets_worse_tell_no_wrong_time() {
+    let played = |readings: &[(u64, &str)]| {
+        let mut run = Replay::new();
+        let mut told = Vec::new();
+        for (at, feel) in readings {
+            let at = T0 + at * S;
+            let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                              "temperature": 24.0, "co2_ppm": null, "feel": feel });
+            run.feed(Input::Air, "air", at, air);
+            let air = run.world.view(at, false).air.unwrap();
+            let after = |since: Option<u64>| since.map(|since| (since - T0) / S);
+            told.push((after(air.since_us), after(air.stuffy_since_us)));
+        }
+        told
+    };
+    // The sensor has no CO₂ for its first seconds: nobody heard it turn.
+    let started = played(&[
+        (0, "unknown"),
+        (5, "unknown"),
+        (10, "stuffy"),
+        (15, "stuffy"),
+    ]);
+    assert_eq!(started, [(None, None); 4]);
+    // It gets worse, and better again.
+    let worse = played(&[
+        (0, "fine"),
+        (5, "stuffy"),
+        (10, "very_stuffy"),
+        (15, "stuffy"),
+        (20, "fresh"),
+    ]);
+    let both = |since, stuffy| (Some(since), stuffy);
+    assert_eq!(
+        worse,
+        [
+            (None, None),
+            both(5, Some(5)),
+            both(10, Some(5)),
+            both(15, Some(5)),
+            both(20, None)
+        ]
+    );
+    // Stuffy as it began to hear of it, then worse: only the second was heard.
+    assert_eq!(
+        played(&[(0, "stuffy"), (5, "very_stuffy")])[1],
+        both(5, None)
+    );
+    // One reading in the middle that doesn't know it.
+    let once = played(&[(0, "fine"), (5, "stuffy"), (10, "unknown"), (15, "stuffy")]);
+    assert_eq!(once[2], (None, None));
+    assert_eq!(once[3], both(5, Some(5)));
 }
 
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
@@ -7573,7 +7647,8 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
             "inside_warm_lamp_base_celsius":34.5, "inside_warm_lamp_base_humidity_percent":40.0
         })
     );
-    // A partial reading replaces the whole previous one. A missing judgement stays missing.
+    // A partial reading replaces the whole previous one. A missing judgement stays missing, and is no
+    // way it feels that began then.
     run.feed(
         Input::Air,
         "air",
@@ -7583,7 +7658,7 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
     let air = run.world.view(T0 + 6 * S, false).air.unwrap();
     assert_eq!(
         serde_json::to_value(air).unwrap(),
-        json!({"feel":"unknown", "since_us":T0 + 5 * S, "pm2_5_ug_m3":70.0})
+        json!({"feel":"unknown", "pm2_5_ug_m3":70.0})
     );
     assert!(run.world.view(T0 + 21 * S, false).air.is_none());
 }

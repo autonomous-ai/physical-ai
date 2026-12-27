@@ -245,10 +245,10 @@ impl Ear {
     fn say_line(&mut self, line: &HearingLine) {
         let mut line = line.clone();
         if !line.since_name
-            && line.words.is_some()
+            && let Some(words) = &line.words
             && let Some((_, address)) = self.addresses.iter().find(|(id, _)| id == &line.line)
         {
-            line.words_before_name = address.words_before_name();
+            line.words_before_name = address.words_before_name_in(words);
         }
         line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
