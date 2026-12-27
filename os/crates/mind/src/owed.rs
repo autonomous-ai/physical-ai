@@ -117,12 +117,15 @@ with one word: yes or no.";
 
 /// A report may be much more than the person asked for. Judge the words
 /// against their request, including when only the short answer was heard.
+/// An agent that couldn't do it has answered too: asked whether they got what they had asked for, a
+/// refusal heard whole isn't what they wanted, and would be told a second time.
 const HAD_RESULT: &str = "A small lamp on a desk gave a person's request to an agent, and the agent \
 has answered. You are given what they asked for, the agent's whole answer, and the lamp's words that \
 they heard: often only the short of it, maybe cut short, maybe in another language. Does somebody \
-who heard only those words know what they had asked for? They needn't have heard the rest of the \
-answer. Words that only say that it is done, or that the lamp looked, don't tell it. Answer with \
-one word: yes or no.";
+who heard only those words know what the agent's answer to their request is? They needn't have heard \
+the rest of it. If the agent couldn't do it or found nothing, that is its answer, and whoever heard \
+that it didn't work out knows it. Words that only say that it is done, or that the lamp looked, \
+don't tell it. Answer with one word: yes or no.";
 
 /// The one that is due, as it is asked and said.
 pub(crate) struct Owed {
@@ -1163,7 +1166,7 @@ fn had_of(item: &Value, heard: &[HeardOf]) -> (&'static str, String) {
             format!(
                 "What they asked for: {asked}\nThe agent's whole answer: {answer}\n\
                  All that they heard from the lamp: {words}\n\
-                 They wanted this: {asked}\nDid what they heard give them that?"
+                 They wanted this: {asked}\nDid what they heard tell them what came of that?"
             ),
         );
     }
@@ -4917,7 +4920,7 @@ mod tests {
             "What they asked for: \"trains to Hanoi\"\n\
              The agent's whole answer: \"The night train is the cheapest.\"\n\
              All that they heard from the lamp: \"Your trains: take the night one.\"\n\
-             They wanted this: \"trains to Hanoi\"\nDid what they heard give them that?"
+             They wanted this: \"trains to Hanoi\"\nDid what they heard tell them what came of that?"
         );
         *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::ALREADY_SAID)));
         mind.work(&works(Some(3)));
