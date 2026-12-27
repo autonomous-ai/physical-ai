@@ -1788,6 +1788,20 @@ fn a_note_from_the_action_layer_is_on_its_page() {
         "a note about him stays off the day's page"
     );
     assert!(read("people").contains("likes tea black"));
+    // What was seen with one of them alone there is on both, with its day on theirs.
+    let ben = "p-0123456789abcdee";
+    let seen =
+        json!({"id": "s-7-5", "cause": "s-7", "what": "the light set warm", "seen_with": ben});
+    assert_eq!(
+        take_note(&seen, Some(&pages), at),
+        Ok(json!({"taken": true}))
+    );
+    assert!(read("days").contains(" the light set warm\n"));
+    let theirs = || pages.answer(&pai_msgs::memory_page::Page::Person(ben.into()), at);
+    let page = theirs().unwrap().text;
+    assert!(page.contains("- 2026-10-13 the light set warm"), "{page:?}");
+    pages.forget_person(ben).unwrap();
+    assert_eq!(theirs().unwrap().text, "", "gone with them");
     let bad = json!({"id": "s-7-4", "cause": "s-7", "what": "two\nlines"});
     assert_eq!(
         take_note(&bad, Some(&pages), at),

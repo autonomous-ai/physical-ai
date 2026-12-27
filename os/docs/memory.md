@@ -172,7 +172,10 @@ They start with `--bus-root`.
 
 - **Written from the stream's notes.** Each `note` action comes through the
   private ask `memory/note` (contract 0.58), from `pai-act.service` as `pai`
-  alone: `{id, cause, what, about?}` (`pai_msgs::memory_note`). Nothing else of
+  alone: `{id, cause, what, about?, seen_with?}` (`pai_msgs::memory_note`).
+  `seen_with` is who was alone before the lamp as it saw this, known to it, by the world's word and never the
+  model's: the line goes on their page as well, with its day, and goes with them at a forget. `pai-learn` is given it
+  beside their words of that day. Nothing else of
   a step comes here. It adds one line to today's page, `- HH:MM what` at the
   lamp's local time (`what`, then `args.text` after a colon if it has one). The
   line is one line of at most 280 characters, with breaks, controls and

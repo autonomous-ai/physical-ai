@@ -303,6 +303,7 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
         recall,
         remember,
         page,
+        day: None,
         told: None,
     };
     let mut learner = learner::Learner::default();
@@ -322,6 +323,10 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
         let started = std::time::Instant::now();
         lamp.told = pai_mind::time::zone_now().map(|(zone, _)| {
             Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
+        });
+        lamp.day = pai_mind::time::zone_now().map(|(zone, _)| {
+            Box::new(move |at| pai_mind::time::local_of(&zone, at)[..10].to_owned())
+                as Box<dyn Fn(u64) -> String>
         });
         match learner.round(&mut lamp) {
             Ok(Some(made)) => {
@@ -351,6 +356,8 @@ struct Lamp {
     recall: pai_bus::service::Client,
     remember: pai_bus::service::Client,
     page: pai_bus::service::Client,
+    /// The day of a time where the lamp stands, as memory's pages write it.
+    day: Option<Box<dyn Fn(u64) -> String>>,
     /// A time told where the lamp stands; none while that isn't known.
     told: Option<Box<dyn Fn(u64) -> String>>,
 }
@@ -378,6 +385,9 @@ impl pai_learn::learner::World for Lamp {
     fn engine(&mut self, input: &serde_json::Value) -> Result<Vec<String>, String> {
         let chat = chat(&self.config, None, Some(pai_learn::list::TEMPERATURE))?;
         ask_list(&self.runtime, &chat, input)
+    }
+    fn day(&self, at_unix_ms: u64) -> Option<String> {
+        self.day.as_ref().map(|day| day(at_unix_ms))
     }
     fn told(&self, at_unix_ms: Option<u64>) -> Option<String> {
         match at_unix_ms {

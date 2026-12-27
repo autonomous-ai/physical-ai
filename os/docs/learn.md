@@ -121,7 +121,8 @@ the learned page reply, or `null` when memory has no name or omits the field. Ev
 internal id stays on the lamp. Even without a display name, all the lines belong to
 one speaker. A name in their story can refer to someone else. The list keeps relationships
 and the speaker's own news. `list` holds strings. `talk` lines carry `heard` and `said`, and
-`notes` carry `text`. `at` and `feeling` are passed on as text when given, and any other field
+`notes` are what the lamp noticed on the days of that talk while the world saw this person alone before it and
+knew them (their page's dated lines, [memory.md](memory.md)): each carries `text`, and `at`, its day. `at` and `feeling` are passed on as text when given, and any other field
 is dropped. A line or note with no words is dropped. Each side is cut at 1,000 characters,
 each kept entry at 200, and only the newest 200 lines and 200 notes are sent.
 

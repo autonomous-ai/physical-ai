@@ -1588,6 +1588,7 @@ fn run(args: Args) -> Result<(), String> {
                         say_back!();
                         // After the record, in its order: a rest asks nothing.
                         for act in stream::act_requests(&step, now) {
+                            let act = stream::seen_with(act, finished.seen_with.as_deref());
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         for start in finished.jobs {

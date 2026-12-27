@@ -176,6 +176,31 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert!(staying.actions.is_empty());
 }
 
+/// Who was there as a note was taken is the world's word: the model's own is taken out, and no other act is given it.
+#[test]
+fn a_note_says_who_was_alone_there_by_the_world_alone() {
+    let act = |kind: &str| -> pai_msgs::ActRequest {
+        serde_json::from_value(
+            json!({"id": "s-1-0", "at_us": 5, "cause": "s-1", "from": "thought",
+            "action": {"kind": kind, "what": "lean", "args": {"seen_with": "p-0123456789abcdef"}}}),
+        )
+        .unwrap()
+    };
+    let ben = "p-0123456789abcdee";
+    let with = |act, who| {
+        crate::stream::seen_with(act, who)
+            .action
+            .args
+            .get("seen_with")
+            .cloned()
+    };
+    assert_eq!(with(act("note"), Some(ben)), Some(json!(ben)));
+    assert_eq!(with(act("note"), None), None);
+    let mut other = act("act");
+    other.action.args.clear();
+    assert_eq!(with(other, Some(ben)), None);
+}
+
 #[test]
 fn nothing_is_no_action_as_none_is() {
     for rest in [

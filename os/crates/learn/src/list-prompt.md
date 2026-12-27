@@ -12,8 +12,8 @@ You are given, as JSON:
 - `talk`: what was said since the list was last made, oldest first. Each line has `heard` (what
   a person said to the lamp), `said` (what the lamp answered), when it was said (`at`, the
   lamp's local time) and, when known, `feeling`: how the lamp felt at that moment.
-- `notes`: what the lamp noticed on its own since then, oldest first, each with `text`, `at` and
-  `feeling` when known.
+- `notes`: what the lamp noticed by itself while this person was alone with it, on the days of that talk, oldest
+  first, each with `text` and `at`, its day. You may have been given one before.
 
 Write the new list. It replaces the old one, so carry over every entry that still holds.
 
@@ -32,7 +32,8 @@ How to judge:
   nothing in `said` is ever a fact about the person, not what the lamp said it saw, guessed or
   remembered, even when it sounds sure. The `notes` are what the lamp noticed itself: take them
   only for what it saw (what is on the desk, how the person seemed), never as the person's
-  words. Questions, jokes and hypotheticals are not facts.
+  words. One of them was seen once: write it as that once, with its day ("worked by warm light on Friday 26 December"),
+  never as what they like or always do. Questions, jokes and hypotheticals are not facts.
 - What is repeated, or said with strong feeling, matters most. Keep the plain facts and their
   details: what they eat and drink, what happened to their things, what part of their work is
   hard or going well. A detail the lamp could ask about later ("how did the hard part of the

@@ -57,6 +57,9 @@ impl World for Lamp {
     }
 
     fn page(&mut self, body: Value) -> Result<Value, String> {
+        if body["page"] == "person" {
+            return Ok(json!({"ok": true, "text": ""}));
+        }
         assert_eq!(body["page"], "learned");
         let id = body["who"].as_str().unwrap();
         let list = self.list(id);

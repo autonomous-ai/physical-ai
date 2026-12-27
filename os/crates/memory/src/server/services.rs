@@ -878,6 +878,13 @@ pub(super) fn take_note(
                 Some(who) => pages.note_about(who, at_unix_ms, text),
                 None => pages.note(at_unix_ms, text),
             };
+            // On theirs too, whether or not the day has room.
+            let written = match note.seen_with.as_ref().filter(|_| note.about.is_none()) {
+                Some(who) => {
+                    written.and_then(|day| Ok(pages.note_about(who, at_unix_ms, text)? || day))
+                }
+                None => written,
+            };
             match written {
                 Ok(true) => Answer {
                     taken: true,

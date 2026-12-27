@@ -1088,6 +1088,8 @@ pub fn step_id(run: &str, n: u64) -> String {
 pub struct Finished {
     pub took: Duration,
     pub jobs: Vec<pai_msgs::TasksRequest>,
+    /// Who was alone before the lamp as the step began, when it knows them.
+    pub seen_with: Option<String>,
 }
 
 /// What a poll gave, for the bus and the journal.
@@ -1493,6 +1495,8 @@ struct Running {
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
+    /// Who was alone before the lamp as it began, when it knows them.
+    seen_with: Option<String>,
     /// The ids of the lines this moment told: a talk may answer only one of them.
     line_ids: Vec<String>,
     at_us: u64,
@@ -3789,6 +3793,7 @@ impl Stream {
             id,
             cause,
             cause_id,
+            seen_with: pai_mind::remembered::alone_in_view(Some(&view.world)),
             line_ids: self.line_ids.clone(),
             at_us: now_us,
             began: Instant::now(),
@@ -4360,7 +4365,13 @@ impl Stream {
                             }
                             match step.check() {
                                 Ok(()) => {
-                                    out.push(Out::Step(Box::new(step), Finished { took, jobs }))
+                                    let seen_with = running.seen_with;
+                                    let finished = Finished {
+                                        took,
+                                        jobs,
+                                        seen_with,
+                                    };
+                                    out.push(Out::Step(Box::new(step), finished));
                                 }
                                 Err(_) => out.push(Out::Refused(
                                     running.id,
@@ -4565,6 +4576,18 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         })
         .map(|(n, action)| request(step, n, action, at_us));
     feels.into_iter().chain(acts).collect()
+}
+
+/// `act`, and of a note, who was alone before the lamp as its step began. By the world's word alone: what the model
+/// says of it is taken out. It is in no step, which the model is shown again.
+pub fn seen_with(mut act: pai_msgs::ActRequest, who: Option<&str>) -> pai_msgs::ActRequest {
+    use pai_msgs::memory_note::Note;
+    if act.action.kind == ActionKind::Note {
+        act.action.args.remove(Note::SEEN_WITH);
+        let who = who.map(|who| (Note::SEEN_WITH.to_owned(), json!(who)));
+        act.action.args.extend(who);
+    }
+    act
 }
 
 /// One ask of `step`'s to `pai-act`.

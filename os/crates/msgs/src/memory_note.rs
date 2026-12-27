@@ -4,7 +4,7 @@
 //! today's page, or on the person's page when it is about them. The service is private: only `pai-memory`
 //! subscribes, and the answer goes to the caller alone.
 //!
-//! The ask is `{"id", "cause", "what", "about"?}`: `id` is the act's own (the
+//! The ask is `{"id", "cause", "what", "about"?, "seen_with"?}`: `id` is the act's own (the
 //! one end on `act/progress` names), `cause` the step's, `what` the note as the stream
 //! wrote it, and `about` memory's id for the person it is about (`owner` for the
 //! owner), or none for a note of the day. The answer is `{"taken", "why"?}`:
@@ -30,9 +30,16 @@ pub struct Note {
     pub what: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
+    /// Who was alone before the lamp as it saw this, by memory's id: the world's word, never the model's. It goes on
+    /// their page too, with its day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_with: Option<String>,
 }
 
 impl Note {
+    /// The arg of a `note` action that says [`Self::seen_with`].
+    pub const SEEN_WITH: &str = "seen_with";
+
     /// The note a `note` action asks to be kept (`act/request`), under the act's `id` and its step's
     /// `cause`: its `what`, with `args.text` after a colon if it has one, as one line. It is about
     /// `args.about` when that is a person id as memory keeps them, else it is of the day. None when it
@@ -52,6 +59,9 @@ impl Note {
             what: one_line(&text)?,
             about: arg("about")
                 .filter(|who| crate::memory_page::person_id(who))
+                .map(str::to_owned),
+            seen_with: arg(Self::SEEN_WITH)
+                .filter(|who| crate::known::is_person_id(who))
                 .map(str::to_owned),
         })
     }
@@ -79,6 +89,11 @@ impl Note {
             && !crate::memory_page::person_id(who)
         {
             return crate::invalid("about: one of memory's person ids".into());
+        }
+        if let Some(who) = &self.seen_with
+            && !crate::known::is_person_id(who)
+        {
+            return crate::invalid("seen_with: memory's id of a known person".into());
         }
         Ok(())
     }
@@ -134,6 +149,7 @@ mod tests {
             cause: "s-12".into(),
             what: "the window is open".into(),
             about: None,
+            seen_with: None,
         }
     }
 

@@ -1,5 +1,6 @@
 //! One list per known speaker. Memory joins lines to the speaker who said them, including lines
-//! stored with the room. Neither unassigned talk nor the lamp's own notes belong to a person.
+//! stored with the room. Unassigned talk belongs to nobody. What the lamp noticed is given beside the talk of its day,
+//! and only where the world says that they were alone there.
 //! Each quiet round updates the lists independently through memory (contract 0.239).
 use pai_msgs::memory_page;
 use serde_json::{Value, json};
@@ -111,6 +112,7 @@ pub fn input(
     now: Option<String>,
     list: &[String],
     talk: &[Value],
+    notes: &[Value],
     told: impl Fn(u64) -> Option<String>,
 ) -> Value {
     let talk: Vec<Value> = talk
@@ -123,11 +125,22 @@ pub fn input(
             line
         })
         .collect();
-    let mut input = json!({"list": list, "talk": talk, "notes": []});
+    let mut input = json!({"list": list, "talk": talk, "notes": notes});
     if let Some(now) = now {
         input["now"] = json!(now);
     }
     input
+}
+
+/// What the lamp noticed with them alone there, on the days `from` to `to`: their page's dated lines
+/// (`- YYYY-MM-DD text`), as notes.
+fn noticed(page: &str, from: &str, to: &str) -> Vec<Value> {
+    let lines = page.lines().filter_map(|line| {
+        let (day, text) = line.strip_prefix("- ")?.split_once(' ')?;
+        let dated = day.len() == 10 && day.as_bytes()[4] == b'-' && day.as_bytes()[7] == b'-';
+        (dated && (from..=to).contains(&day)).then(|| json!({"at": day, "text": text}))
+    });
+    lines.collect()
 }
 
 /// What a round reads and writes, given by the program: memory's three services and the engine.
@@ -140,6 +153,10 @@ pub trait World {
     fn page(&mut self, body: Value) -> Result<Value, String>;
     /// The engine's list from `input` ([`crate::list`]).
     fn engine(&mut self, input: &Value) -> Result<Vec<String>, String>;
+    /// The day of a time where the lamp stands (`YYYY-MM-DD`); none while that isn't known.
+    fn day(&self, _at_unix_ms: u64) -> Option<String> {
+        None
+    }
     /// Now, and an exchange's time, told where the lamp stands.
     fn told(&self, at_unix_ms: Option<u64>) -> Option<String>;
 }
@@ -264,9 +281,18 @@ impl Place {
             entries: list.len(),
             lines: talk.lines.len(),
         };
+        let theirs = world.page(memory_page::Page::Person(scope.to_owned()).ask())?;
+        let theirs = theirs["text"].as_str().unwrap_or_default();
         let (mut passed, mut why) = (0, None);
         for batch in talk.batches() {
-            let mut input = input(world.told(None), &list, &batch, |at| world.told(Some(at)));
+            let day = |line: Option<&Value>| world.day(line?["at_unix_ms"].as_u64()?);
+            let notes = match (day(batch.first()), day(batch.last())) {
+                (Some(from), Some(to)) => noticed(theirs, &from, &to),
+                _ => Vec::new(),
+            };
+            let mut input = input(world.told(None), &list, &batch, &notes, |at| {
+                world.told(Some(at))
+            });
             // Memory gives the name for this id, or no name on an older build. Keep ids local.
             input["who"] = json!(who);
             let new = match world.engine(&input) {
@@ -321,6 +347,9 @@ mod tests {
         fails_on: Option<&'static str>,
         out: bool,
         forgets_on: Option<&'static str>,
+        /// Ben's page, and the notes the engine was given with each line of his.
+        bens: &'static str,
+        given: Vec<(String, Value)>,
     }
 
     const BEN: &str = "p-0123456789abcdee";
@@ -393,6 +422,10 @@ mod tests {
             Ok(json!({"ok": true}))
         }
         fn page(&mut self, body: Value) -> Result<Value, String> {
+            if body["page"] == "person" {
+                let text = if body["who"] == BEN { self.bens } else { "" };
+                return Ok(json!({"text": text}));
+            }
             let list = if body["who"] == ANA {
                 &self.anas
             } else {
@@ -413,9 +446,9 @@ mod tests {
                 return Err("out of reach".into());
             }
             let mut list: Vec<String> = serde_json::from_value(input["list"].clone()).unwrap();
-            assert_eq!(input["notes"], json!([]));
             for line in input["talk"].as_array().unwrap() {
                 let heard = line["heard"].as_str().unwrap();
+                self.given.push((heard.to_owned(), input["notes"].clone()));
                 if self.fails_on == Some(heard) {
                     return Err("no answer".into());
                 }
@@ -430,6 +463,29 @@ mod tests {
         fn told(&self, _: Option<u64>) -> Option<String> {
             None
         }
+        /// A line in ten minutes: "dog" and "job" on one day, "party" on the next.
+        fn day(&self, at_unix_ms: u64) -> Option<String> {
+            Some(format!("2026-12-{}", 26 + at_unix_ms / 1_800_000))
+        }
+    }
+
+    /// What was noticed with them alone there is given beside the talk of its day, with that day, and to nobody else.
+    #[test]
+    fn what_was_noticed_with_somebody_comes_with_its_day_to_their_list_alone() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        desk.ana = vec![(1, "sister")];
+        desk.bens = "# p-0123456789abcdee\n\n## Routines\n- 09:30 mon-fri: coffee\n\n- 2026-12-25 a cake\n\
+                     - 2026-12-26 the light set warm\n- 2026-12-27 a red mug\n";
+        learner.round(&mut desk).unwrap().unwrap();
+        let note = |day: &str, text: &str| json!([{"at": day, "text": text}]);
+        let warm = note("2026-12-26", "the light set warm");
+        let given = |heard: &str| {
+            let of = desk.given.iter().find(|(line, _)| line == heard);
+            of.unwrap().1.clone()
+        };
+        assert_eq!((given("dog"), given("job")), (warm.clone(), warm));
+        assert_eq!(given("party"), note("2026-12-27", "a red mug"));
+        assert_eq!(given("sister"), json!([]));
     }
 
     fn desk() -> Desk {
@@ -451,7 +507,7 @@ mod tests {
         assert_eq!(learner.round(&mut desk), Ok(None));
     }
 
-    /// Two people and the room: nothing one said is on another's list, nor a note on a person's.
+    /// Two people and the room: nothing one said is on another's list.
     #[test]
     fn each_person_has_a_list_of_their_own_words() {
         let (mut desk, mut learner) = (desk(), Learner::default());
@@ -648,6 +704,7 @@ mod tests {
             Some("now".into()),
             &["The person is called Sam.".to_owned()],
             &talk.batches()[4],
+            &[],
             |at| (at == 250).then(|| "late".to_owned()),
         );
         assert_eq!(input["now"], "now");
