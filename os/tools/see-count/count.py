@@ -3,7 +3,7 @@
 
     count.py OUT.jsonl --base URL --key-file FILE --model NAME [--asks FILE] [--stream nothing|saw] [--play FILE]
                        [--times N] [--folder DIR] [--only ID,ID] [--kinds KIND,KIND] [--lift]
-                       [--longest 640|1280] [--see FILE]
+                       [--longest 640|1280] [--see FILE] [--words FILE]
 
 Asks each question of questions.json as `pai-mind` does: its own first request (asks.jsonl, README.md says
 how it is made) with the question's words, then, once the model has called `see`, its next one with the
@@ -85,6 +85,18 @@ def with_see(row, see):
     for body in (row["first"], row.get("second", {})):
         if "tools" in body:
             body["tools"] = [see if tool["function"]["name"] == "see" else tool for tool in body["tools"]]
+    return row
+
+
+def with_words(row, words):
+    """The requests with sentences of the talk's letter changed: each old one must stand there once, or nothing is asked."""
+    row = copy.deepcopy(row)
+    for body in (row["first"], row.get("second", {})):
+        for old, new in words if body else ():
+            system = body["messages"][0]
+            if system["content"].count(old) != 1:
+                raise ValueError(f"not there once: {old}")
+            system["content"] = system["content"].replace(old, new)
     return row
 
 
@@ -213,6 +225,7 @@ def main(argv=None):
     parser.add_argument("--kinds", default="", help="the questions of these kinds alone")
     parser.add_argument("--longest", type=int, choices=(640, 1280), default=1280, help="the picture's longest side: as the lamp has it, or as it had")
     parser.add_argument("--see", type=pathlib.Path, help="the SDK's catalog.json, for `see` as the talk is offered it now")
+    parser.add_argument("--words", type=pathlib.Path, help="sentences of the letter to change, a list of [old, new]")
     parser.add_argument("--lift", action="store_true", help="dark pictures lifted as the eyes lift one for a face, "
                                                             "which the lamp does not do for the talk")
     args = parser.parse_args(argv)
@@ -233,6 +246,9 @@ def main(argv=None):
     if args.see:
         see = see_of(args.see)
         asks = [with_see(row, see) for row in asks]
+    if args.words:
+        words = json.loads(args.words.read_text())
+        asks = [with_words(row, words) for row in asks]
     # A program's note is offered no `see`: only a file that has such a request is asked of one.
     note = next((row for row in asks if row["stream"] == "note"), None)
     questions = [question for question in questions if note or question["kind"] != "note"]
@@ -248,7 +264,8 @@ def main(argv=None):
             for row in pool.map(one, questions * args.times):
                 rows.append(row)
                 row.update(asks="play" if args.play else args.asks.name, stream=args.stream, longest=args.longest,
-                           see="now" if args.see else "as asked then")
+                           see="now" if args.see else "as asked then",
+                           words=args.words.name if args.words else "as they are")
                 out.write(json.dumps(row, ensure_ascii=False) + "\n")
                 out.flush()
     print("| kind | asked | looked | more than once | right | wrong | to read | failed | s to first words | s in all |")
@@ -263,6 +280,11 @@ def main(argv=None):
         middles = [f"{statistics.median(times):.1f}" if times else "" for times in (first, whole)]
         print(f"| {kind} | {len(some)} | {looked} | {again} | {' | '.join(map(str, marks))} | {failed} | "
               f"{' | '.join(middles)} |")
+    saw = [row for row in rows if row.get("looked") and row["kind"] != "camera shut" and "failed" not in row]
+    print(f"end with a question, of those that saw: {sum(row['said'].rstrip().endswith('?') for row in saw)} of {len(saw)}")
+    for row in rows:
+        if "failed" not in row and not row["looked"] and row["kind"] not in ("no look", "note"):
+            print(f"took no picture: {row['ask']} | {row['said']}")
     failed = [row for row in rows if "failed" in row]
     for row in failed:
         print(f"{row['id']} failed: {row['failed']}")

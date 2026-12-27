@@ -167,6 +167,14 @@ class Count(unittest.TestCase):
                          ("right", 1, 1.0, "I can't see yet."))
         self.assertEqual(asked[1]["messages"][2]["content"], "I can't see yet.")
 
+    def test_the_letters_words_are_changed_once_or_not_at_all(self):
+        def row():
+            return {"first": {"messages": [{"role": "system", "content": "You guess. You look."}]}}
+        told = count.with_words(row(), [["You guess.", "You say."]])
+        self.assertEqual(told["first"]["messages"][0]["content"], "You say. You look.")
+        with self.assertRaisesRegex(ValueError, "not there once"):
+            count.with_words(row(), [["You dream.", ""]])
+
     def test_the_whole_picture_is_the_cameras_own(self):
         rows = [bytes(value for x in range(1280) for value in (x // 320 * 40, y // 240 * 40, 0)) for y in range(960)]
         large = pictures._shrunk(1280, 960, rows, {"at": [0.5, 0.5], "share": 1.0}, 1280)

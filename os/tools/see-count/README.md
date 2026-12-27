@@ -43,6 +43,10 @@ Needs macOS (`sips`) and Python 3.9, nothing else. The key is read from its file
   | 1,280, `say`, and a closer look at one part when the model asks | 29 | 7 | 0.8 | 2.3 |
 
   The closer look was used 10 times and isn't in the code: `5ecf67c5b7` (`moves/looks-closer`) has it.
+- **`--words FILE`** changes sentences of the talk's letter, a list of `[old, new]`, each found once or nothing is asked. For
+  "it ends with a question", which stands under the table: `words-make-out.json`, `words-find.json` and `words-both.json`.
+  In 388 answers with a picture (`tools/brain-counts/see/answers`) it did so 293 times, most often to check its own reading
+  ("Is that it?", "Is it yours?"). Answers that took no picture are printed whole: read them for a thing "seen".
 - `--lift` lifts the dark pictures as the eyes lift one to find a face (docs/eyes.md, "A dark picture"). The lamp does
   **not** do so for the talk: a run with it shows what that would change.
 
