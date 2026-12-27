@@ -234,7 +234,7 @@ jobs:
       - name: lamp-sim's tests
         working-directory: os
         run: |
-          cargo test --locked -p pai-sim
+          mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p pai-sim
       # The whole lamp on macOS, the real lamp-body on lamp-sim's pty (ten's portable body, #6965; the bus's
       # buffers, #6933): up within 30 s, the body read its servos and may stand, and still up 20 s later
       # with no body restart. No tour yet (the SDKs are not installed in this job).
