@@ -252,9 +252,10 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    somebody asks and doesn't guess; the stream doesn't read that file yet. How it speaks is a character, not rules (the PM's 11:54 and 12:21
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
-   "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
-   functions does, it calls it and a few words go with it; two of the example moments are a move
-   someone asks for ("a happy wiggle"). Two more show it called by its name and
+   "How was the dentist?") rather than a list of what not to say. Asked to do something, it uses
+   the function that does it. They see its light and its movements and hear its voice, so it tells them only what they
+   still need to know; one example moment is a move someone asks for ("a happy wiggle"), one somebody who reads and
+   wants the page a bit brighter. Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
