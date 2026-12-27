@@ -187,10 +187,12 @@ fn sees(moment: &Moment) -> View {
 }
 
 /// The words its voice makes of a wish: the wish goes to the model once more, as short as it comes.
-async fn worded(model: &OneAtATime, wish: &str) -> Option<String> {
+async fn worded(model: &OneAtATime, wish: &str, seeing: &str) -> Option<String> {
     let system = "You are the voice of Lamp, a curious little desk lamp. Say what it wishes to say, in one short spoken \
         sentence to the person at the desk. Only the sentence.";
-    let mut pieces = model.put(Ask::line(system, wish, Vec::new()));
+    // As the talk has them: the step's words for what it sees. Without, it answered "Is that a present?" with "I can't see any".
+    let told = format!("What you see: {seeing}\nWhat you wish to say: {wish}");
+    let mut pieces = model.put(Ask::line(system, &told, Vec::new()));
     let mut said = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
@@ -218,7 +220,9 @@ async fn comes_of(
         );
         let of = match kind {
             "talk" => {
-                let words = worded(model, what).await.unwrap_or_else(|| what.to_owned());
+                let words = worded(model, what, &step.answers.seeing)
+                    .await
+                    .unwrap_or_else(|| what.to_owned());
                 let line = json!({"text": words, "by": "skill", "source": "exact", "app": "mind", "cut": false, "ask": request.id});
                 if let Ok(line) = serde_json::from_value(line) {
                     fresh.said.push(Said::told(&line, at_us + 1_000_000));
