@@ -1,0 +1,11 @@
+# Moments for the skills that start by themselves
+
+72 made-up moments, for counting which skill the lamp picks (`crates/thought/src/fits.rs`). Written from the skills' names, for twelve
+of them: sip of water, comfort break, dusty air, light out, morning mail, room humidity, room temperature, not feeling well, stand up,
+stretch break, posture, sit back. Six each: four where it is right, two where it only looks so.
+
+`moments.jsonl` has one a line, in mixed order, with no word of what is expected: the clock, who is there and for how long, what they do,
+what was said last, the room, and what the lamp did before. Whoever counts puts them into the words the lamp uses.
+
+What is expected is told after the count. Its file (`key.jsonl`: number, skill, whether it is right, which others are right too) has the
+SHA-256 `133a5bceb02fadba5a37a5a52aaf0ba0c2fa48f17934ab4b349c117d3bbb80b6`, so that nobody can change it once the answers are known.
