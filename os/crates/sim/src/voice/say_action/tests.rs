@@ -268,6 +268,49 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A line tells that it begins as its first word sounds, to its asker and on `act/progress`, as `pai-speak` does: a skill moves
+/// and lights then. One that is never begun tells none.
+#[test]
+fn a_line_tells_that_it_begins_and_one_never_begun_doesnt() {
+    let (dir, bus, mut skills) = door("begins");
+    let mut acts = bus
+        .subscribe_typed(ActProgress::TOPIC, "t", ActProgress::TYPE)
+        .unwrap();
+    let mut next = || -> ActProgress {
+        let told = acts.recv(Duration::from_secs(25)).unwrap().unwrap();
+        told.parse().unwrap()
+    };
+    let asked = minds_words("fits-1", minds_claim("skill", 25_000_000), 20_000_000);
+    first_goal(&mut skills, "skill-1", &asked).unwrap();
+    let began = next();
+    assert_eq!(began.status, pai_msgs::ActStatus::Started);
+    assert_eq!(
+        (
+            began.id.as_str(),
+            began.cause.as_deref(),
+            began.what.as_str()
+        ),
+        ("skill-1", Some("fits-1"), "say")
+    );
+    let told = skills.feedback(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(told.body["event"], "begun");
+    assert_eq!(told.body["at_us"], began.at_us);
+    let end = next();
+    assert_eq!(
+        (end.id.as_str(), end.status),
+        ("skill-1", pai_msgs::ActStatus::Done)
+    );
+    assert!(end.at_us >= began.at_us);
+    let late = minds_words("fits-2", minds_claim("skill", 10_000_000), 0);
+    first_goal(&mut skills, "skill-2", &late).unwrap();
+    let end = next();
+    assert_eq!(
+        (end.id.as_str(), end.status, end.began),
+        ("skill-2", pai_msgs::ActStatus::Stopped, false)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The mind's own line is never said over a person: it begins once nobody is heard, or not at all
 /// when its time to start is over by then. Its answer to a line doesn't wait for the room.
 #[test]
@@ -514,6 +557,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
         phonon: None,
         talks: Arc::new(talk_topics(&bus).unwrap()),
         answer: Arc::default(),
+        begun: mpsc::channel().0,
     };
     let mut turns = bus
         .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")

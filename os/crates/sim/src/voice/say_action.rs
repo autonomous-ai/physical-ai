@@ -29,9 +29,9 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    ActRequest, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, GateMaySay, GateStop,
-    HearingTurn, OwnSound, Priority, RobotOutcome, SaidLine, Speech, TalkPiece, TurnState,
-    VoiceNow, VoicePhrase, Went,
+    ActProgress, ActRequest, ActSort, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim,
+    GateMaySay, GateStop, HearingTurn, OwnSound, Priority, RobotOutcome, SaidLine, Speech,
+    TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -218,6 +218,17 @@ struct Voices {
     talks: Arc<TalkTopics>,
     /// The answer that sounds now, where a call may come in between its sentences.
     answer: Arc<Mutex<Option<Arc<Break>>>>,
+    /// What begins to sound, by its cancel, and when.
+    begun: mpsc::Sender<(Arc<AtomicBool>, u64)>,
+}
+
+impl Voices {
+    /// What `cancelled` takes back begins to sound now: whoever asked for it is told ([`Door::begun`]).
+    fn begins(&self, cancelled: &Arc<AtomicBool>) -> u64 {
+        let at_us = self.bus.now().monotonic_us;
+        let _ = self.begun.send((Arc::clone(cancelled), at_us));
+        at_us
+    }
 }
 
 struct TalkTopics {
@@ -436,6 +447,7 @@ fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -
         OwnSound::Breath => OwnSound::BREATH_MS,
     };
     locked(&voices.state).sounds(cancelled);
+    voices.begins(cancelled);
     super::wait(Duration::from_millis(ms.into()), cancelled);
     let by_a_person = locked(&voices.state).over(cancelled);
     let cut = cancelled.load(Ordering::SeqCst).then_some("cancelled");
@@ -609,7 +621,7 @@ fn uttered(
     answer: Option<&Break>,
 ) -> Option<&'static str> {
     locked(&voices.state).begin(body, cancelled);
-    let from_us = voices.bus.now().monotonic_us;
+    let from_us = voices.begins(cancelled);
     begun();
     utter(body, cancelled, voices.phonon.as_deref());
     if let Some(answer) = answer {
@@ -780,6 +792,21 @@ impl Door {
             let now_us = self.bus.now().monotonic_us;
             let end = (Went::Dropped, Some(why.to_owned()), by);
             self.tell(&ask, end, now_us, None);
+        }
+    }
+
+    /// `taken` began to sound at `at_us`: its asker is told, and so is `act/progress`, as by `pai-speak`.
+    fn begun(&mut self, taken: &Taken, at_us: u64) {
+        let begun = json!({"event": "begun", "at_us": at_us});
+        let _ = self.server.feedback(&taken.goal, &begun);
+        let Some(ask) = &taken.ask else {
+            return;
+        };
+        let ids = (ask.id.as_str(), ask.cause.as_deref());
+        let took_ms = at_us.saturating_sub(taken.asked_us) / 1_000;
+        let started = ActProgress::started(ids, ActSort::Speech, WHAT.into(), at_us, took_ms);
+        if self.outcomes.goes_on(&started).is_err() {
+            eprintln!("pai-sim: the stand-in voice's start was not said");
         }
     }
 
@@ -965,6 +992,7 @@ fn serve_on(
         outcomes,
         bus: bus.clone(),
     };
+    let (begun, begins) = mpsc::channel();
     let voices = Voices {
         lines,
         state,
@@ -972,6 +1000,7 @@ fn serve_on(
         phonon,
         talks: Arc::new(talk_topics(bus)?),
         answer: Arc::default(),
+        begun,
     };
     let mut now = Now::on(bus)?;
     let mut gate = bus.subscribe_typed(GateMaySay::TOPIC, "sim_say", GateMaySay::TYPE)?;
@@ -1032,7 +1061,17 @@ fn serve_on(
                 taken.let_go(&done, |_| true);
             }
         }
-        while let Ok((goal, how)) = ended.try_recv() {
+        loop {
+            let over = ended.try_recv();
+            // What is over began before that, and is told so first.
+            while let Ok((cancel, at_us)) = begins.try_recv() {
+                if let Some(taken) = (active.iter()).find(|it| Arc::ptr_eq(&it.cancel, &cancel)) {
+                    door.begun(taken, at_us);
+                }
+            }
+            let Ok((goal, how)) = over else {
+                break;
+            };
             let Some(at) = active.iter().position(|taken| taken.goal == goal) else {
                 continue;
             };
