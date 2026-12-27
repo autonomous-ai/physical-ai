@@ -980,9 +980,11 @@ impl Service {
         // sleep itself. Pause and unplug hold both the head and the glow,
         // even on a tick with no joint measurements.
         let free = (self.head.as_mut()).is_some_and(|head| head.free(at_us));
-        let glance = (self.engine.take_glance())
-            .map(|(heard_us, clip)| crate::startle::ask(clip, heard_us, at_us))
-            .filter(|_| output.body.is_some() && !paused);
+        let starts = self.engine.take_glance();
+        let started = starts.is_some();
+        let glance = starts
+            .filter(|(_, _, head)| *head && output.body.is_some() && !paused)
+            .map(|(heard_us, clip, _)| crate::startle::ask(clip, heard_us, at_us));
         let looks_up = self.engine.looking_up();
         let reflex =
             (hands.as_ref()).and_then(|hands| self.reflexes.step(at_us, hands, looks_up, free));
@@ -1031,6 +1033,14 @@ impl Service {
                 && said.light.is_none()
             {
                 said.light = self.engine.person_light().cloned();
+            }
+            if started {
+                let shows = said.as_ref().and_then(|said| said.light.as_ref());
+                let shows = shows.or(self.engine.person_light());
+                if let Some(ask) = crate::notice::at_a_sound(at_us, &self.clock, may, shows) {
+                    eprintln!("pai-expression: the light starts at a sudden sound at {at_us} us");
+                    account(&mut self.counts, asks.publish_json(at_us, &ask));
+                }
             }
             let thinks = self.engine.thinks(at_us);
             if let Some((begins, ask)) =
