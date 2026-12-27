@@ -374,6 +374,8 @@ SCENES = {
     "made-wishes": dict(made="wishes", at="10:00", speed=1, run=LOOP),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
     # The skills of its cases, beside those every lamp has, as if their owner had put them on.
+    # One program killed and not started again: what a home still has without it. The number says which (made-scene.py, ONE_GONE).
+    "made-one-gone": dict(made="one-gone", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings")),
     "made-moments": dict(made="moments", at="10:00", speed=1, run=LOOP + ("--settings",)),
     "made-room": dict(made="room", at="10:00", speed=1, run=LOOP),
     "made-room-night": dict(made="room", at="02:10", speed=1, run=LOOP),
