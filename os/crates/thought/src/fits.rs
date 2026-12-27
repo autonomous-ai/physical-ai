@@ -33,6 +33,15 @@ pub struct Skill {
     pub did_parts: Vec<(pai_msgs::DidWhat, pai_msgs::Went)>,
 }
 
+/// Both ways the lamp can choose work use the engine's current list.
+/// A switch can stay on during a rest after unnoticed suggestions.
+/// The engine removes the rest at its deadline and publishes skills/changed.
+pub fn available(listed: &pai_msgs::SkillListed) -> bool {
+    !listed.camera_waits
+        && listed.rest.is_none()
+        && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
+}
+
 /// The skills the lamp may start by itself: those that are on and say when they are for (`when`), but
 /// one that would be refused, as its owner hasn't said yes to the camera it needs. The lamp's own small
 /// acts say none: beside them on one list the model weighed thirty-four without end, and the thinking's
@@ -41,9 +50,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
     let listed = reply["skills"].as_array().into_iter().flatten();
     listed
         .filter_map(|listed| serde_json::from_value(listed.clone()).ok())
-        .filter(|listed: &pai_msgs::SkillListed| {
-            !listed.camera_waits && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
-        })
+        .filter(available)
         .filter_map(|listed| {
             Some(Skill {
                 name: listed.skill,
