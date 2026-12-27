@@ -32,6 +32,36 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// Who keeps the owner's yes and who takes work, in `root`: the yes is there while `root/agreed` is.
+/// Each line of work that came.
+fn takes_work(root: &Path) -> std::sync::mpsc::Receiver<Value> {
+    let (came, work) = std::sync::mpsc::channel();
+    let agreed = root.join("agreed");
+    let yes = UnixListener::bind(root.join("yes.sock")).unwrap();
+    let tasks = UnixListener::bind(root.join("tasks.sock")).unwrap();
+    let line = |stream: &std::os::unix::net::UnixStream| {
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).ok()?;
+        serde_json::from_str::<Value>(&line).ok()
+    };
+    thread::spawn(move || {
+        for stream in yes.incoming().flatten() {
+            let _ = line(&stream);
+            let _ = writeln!(&stream, "{}", json!({"agreed": agreed.exists()}));
+        }
+    });
+    thread::spawn(move || {
+        for stream in tasks.incoming().flatten() {
+            let asked = line(&stream);
+            let _ = writeln!(&stream, "{}", json!({"ok": true, "id": 7}));
+            if let Some(asked) = asked {
+                let _ = came.send(asked);
+            }
+        }
+    });
+    work
+}
+
 /// Waits until the program's loop has started. Until then it answers an ask `busy`, and still
 /// takes it, so the wait asks for a skill it doesn't have, on the host's clock.
 fn wait_until_started(host: &Bus) {
@@ -1095,7 +1125,12 @@ fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
         root.join("actions.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
+        "--yes-socket".as_ref(),
+        root.join("yes.sock").as_os_str(),
+        "--tasks-socket".as_ref(),
+        root.join("tasks.sock").as_os_str(),
     ]);
+    let work = takes_work(root);
     let _running = Running(command.spawn().unwrap());
     wait_until_started(&bus);
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -1117,10 +1152,19 @@ fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
     let own = ask("d-1-a1", "skill");
     assert_eq!(own["accepted"], false, "{own}");
     assert_eq!(own["why"], "needs_owner", "{own}");
+    // Without its owner's yes nothing starts, so nobody is told that it has.
+    let waits = ask("d-2-a0", "person");
+    assert_eq!(waits["accepted"], false, "{waits}");
+    assert_eq!(waits["why"], "needs_owners_yes", "{waits}");
+    fs::write(root.join("agreed"), "").unwrap();
     let persons = ask("d-2-a1", "person");
     assert_eq!(persons["accepted"], true, "{persons}");
     let note = persons["next"].as_str().expect("what to say");
     assert!(note.contains("think it over"), "{note}");
+    let came = work
+        .recv_timeout(Duration::from_secs(20))
+        .expect("the work");
+    assert_eq!(came["skill"], "evening-plan", "{came}");
 }
 
 /// A skill made here has no function of its own: a person starts it by its name or its words, and its
@@ -1192,7 +1236,12 @@ fn a_persons_ask_starts_the_work_of_a_skill_made_here() {
             root.join("actions.sock").as_os_str(),
             "--say-socket".as_ref(),
             root.join("say.sock").as_os_str(),
+            "--yes-socket".as_ref(),
+            root.join("yes.sock").as_os_str(),
+            "--tasks-socket".as_ref(),
+            root.join("tasks.sock").as_os_str(),
         ]);
+    let work = takes_work(root);
     let _running = Running(command.spawn().unwrap());
     wait_until_started(&bus);
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -1214,10 +1263,29 @@ fn a_persons_ask_starts_the_work_of_a_skill_made_here() {
     for (n, skill) in ["count-it", "say-it"].into_iter().enumerate() {
         let own = ask(&format!("d-{n}-own"), "skill", skill);
         assert_eq!(own["why"], "needs_owner", "{own}");
+        // Without its owner's yes nothing starts, so nobody is told that it has.
+        let waits = ask(&format!("d-{n}-waits"), "person", skill);
+        assert_eq!(waits["accepted"], false, "{waits}");
+        assert_eq!(waits["why"], "needs_owners_yes", "{waits}");
+    }
+    assert!(work.try_recv().is_err(), "nothing came before the yes");
+    fs::write(root.join("agreed"), "").unwrap();
+    for (n, (skill, op)) in [("count-it", "skill_task"), ("say-it", "skill_run")]
+        .into_iter()
+        .enumerate()
+    {
         let persons = ask(&format!("d-{n}-theirs"), "person", skill);
         assert_eq!(persons["accepted"], true, "{persons}");
         let next = persons["next"].as_str().expect("what to say");
         assert!(next.starts_with("You've started this."), "{next}");
+        let came = work
+            .recv_timeout(Duration::from_secs(20))
+            .expect("its work");
+        assert_eq!(
+            (&came["skill"], &came["op"]),
+            (&json!(skill), &json!(op)),
+            "{came}"
+        );
     }
 }
 
