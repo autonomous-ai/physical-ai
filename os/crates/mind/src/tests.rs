@@ -20954,10 +20954,10 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     }
 }
 
-/// Words before the lamp's name may have been for somebody else, and the question is told so. What stays between the
-/// two of them stays so in the list of what it did.
+/// Words before the lamp's name may have been for somebody else, and let it off nothing. What stays between the two of
+/// them stays so in the list of what it did.
 #[tokio::test]
-async fn a_let_off_is_told_of_words_before_the_name_and_keeps_a_secret() {
+async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
     let (mind, _, _, _) = remembering(
         vec![Turn::says(&["Ten past four."])],
         Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
@@ -20973,7 +20973,8 @@ async fn a_let_off_is_told_of_words_before_the_name_and_keeps_a_secret() {
     };
     hear(&mind, line.clone()).await;
     let question = thinks.asked()[0].words.clone();
-    assert!(question.contains("only after other words"), "{question}");
+    let told = "says to the robot: \"Hey Lamp, what time is it?\"\n";
+    assert!(question.contains(told), "{question}");
     for secret in [false, true] {
         let wish = remembered::Wish {
             text: "Whisper.".into(),
