@@ -87,6 +87,8 @@ def note(new, off):
     code = (TOP / "os/crates/mind/src/acts.rs").read_text()
     lead = re.search(r'"(\\n\\nWhat you do by yourself.*?)",\n', code, re.S)[1]
     text = re.sub(r"\\\n\s*", "", lead).replace("\\n", "\n").replace('\\"', '"') if new else OLD
+    if new:
+        return text + "".join(f"\n- {name} ({off.get(name, 'on')}): {words}" for name, words in lines(new).items())
     return text + "".join(f"\n- {name}: {words}" + (f" Now: {off[name]}." if name in off else "") for name, words in lines(new).items())
 
 
