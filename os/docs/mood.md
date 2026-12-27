@@ -29,7 +29,7 @@ needs no model and no network once it is named.
 when its pace changes. A reader moves it on to its own now (`MoodBreath::phase_at`), so the
 head, the ring and the arm breathe as one with nothing said for each breath.
 
-**How long it lasts** goes by what is around it, and by no clock of its own (contract 0.462):
+**How long it lasts** goes by what is around it, and by no clock of its own (contract 0.466):
 
 - **While the lamp thinks of an answer or says it, what it feels stays.** The feeling a line is said with is the voice's
   too, so what the thinking names meanwhile waits until that has gone (`too_soon`; the newest one waits).
@@ -37,7 +37,8 @@ head, the ring and the arm breathe as one with nothing said for each breath.
   10 s for sad and shy. Words that begin within that breath take it on.
 - **One that the thinking names with no words around it** is one breath too, and 5 s at the least (`FELT_STAYS_US`), the
   time of its move. Before those 5 s neither another nor `calm` takes its place.
-- **Somebody who begins to speak to the lamp ends it.** The lamp listens.
+- **Somebody who begins to speak to the lamp ends it.** The lamp listens. One the world tells
+  late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.
 - **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
   after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.
 

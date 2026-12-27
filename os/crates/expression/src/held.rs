@@ -38,8 +38,8 @@ const FELT_ALREADY: &str = "felt_already";
 pub struct Around<'a> {
     /// The lamp thinks of an answer or says it (`voice/state`, on its face).
     pub talks: bool,
-    /// The line somebody says to the lamp now, by its id.
-    pub line: Option<&'a str>,
+    /// The newest line said to the lamp, by its id, and since when it is as it is: being said, or over (`hearing/turn`).
+    pub line: Option<(&'a str, Option<u64>)>,
     /// Whether somebody is there. None: not known.
     pub someone: Option<bool>,
 }
@@ -177,13 +177,22 @@ impl Held {
     pub fn lives(&mut self, around: Around, now_us: u64) {
         let came = around.someone == Some(true) && self.someone == Some(false);
         self.someone = around.someone.or(self.someone);
-        let speaks = around.line.is_some() && around.line != self.line.as_deref();
-        if speaks {
-            self.line = around.line.map(str::to_owned);
-            (self.felt, self.waits) = (None, None);
-            self.pace(now_us);
+        let line = around
+            .line
+            .filter(|(line, _)| Some(*line) != self.line.as_deref());
+        if let Some((line, began_us)) = line {
+            self.line = Some(line.to_owned());
+            // The world may tell a line once the answer to it is felt already: it was over before, and that feeling is about it.
+            let about_it = (self.felt.as_ref())
+                .and_then(|felt| felt.since_us)
+                .zip(began_us)
+                .is_some_and(|(felt, line)| line < felt);
+            if !about_it {
+                (self.felt, self.waits) = (None, None);
+                self.pace(now_us);
+            }
         }
-        if speaks || came {
+        if line.is_some() || came {
             self.gone = None;
         }
         let Some(felt) = self.felt.as_mut() else {
@@ -429,7 +438,7 @@ mod tests {
                 assert!(!mind(&mut held, "sad", "small", "t-2", 2 * S));
             }
             let line = Around {
-                line: Some("l-2"),
+                line: Some(("l-2", Some(3 * S))),
                 ..Around::default()
             };
             goes_on(&mut held, (3 * S, 4 * S), line);
@@ -445,6 +454,23 @@ mod tests {
             );
             assert_eq!(kind(&held), Some(FeltKind::Curious));
         }
+    }
+
+    /// The world tells a line late, once the answer to it is felt: it began before, so the answer keeps its feeling. The next
+    /// one, begun after, ends it.
+    #[test]
+    fn a_line_told_late_does_not_end_the_feeling_of_its_own_answer() {
+        let mut held = Held::new(S);
+        held.asked(&spoken("happy"), 5 * S).unwrap();
+        let line = |id, began| Around {
+            talks: true,
+            line: Some((id, Some(began))),
+            someone: None,
+        };
+        goes_on(&mut held, (5 * S, 6 * S), line("l-2", 3 * S));
+        assert_eq!(kind(&held), Some(FeltKind::Happy));
+        goes_on(&mut held, (6 * S, 7 * S), line("l-3", 6 * S));
+        assert_eq!(kind(&held), None);
     }
 
     /// The thinking names a feeling at each step. The same one again is no news; a stronger one is, and one after a line,
@@ -470,7 +496,7 @@ mod tests {
         assert!(!begins(&|_| ()));
         assert!(!begins(&|held| held.lives(Around::default(), 35 * S)));
         assert!(begins(&|held| {
-            let line = Some("l-3");
+            let line = Some(("l-3", None));
             held.lives(
                 Around {
                     line,

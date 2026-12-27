@@ -780,7 +780,11 @@ impl Service {
             let around = crate::held::Around {
                 talks: self.engine.talks(began),
                 line: view.and_then(|view| {
-                    crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))
+                    let line =
+                        crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
+                    let turn = view.signals.as_ref().and_then(|now| now.turn.as_ref());
+                    let its = turn.filter(|turn| turn.line == line);
+                    Some((line, its.map(|turn| turn.since_us)))
                 }),
                 someone: view
                     .and_then(|view| view.here.as_ref())
