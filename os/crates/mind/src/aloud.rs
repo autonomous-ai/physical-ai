@@ -1017,9 +1017,7 @@ impl Mind {
                 if let Ok(mut way) = self.on_its_way.lock() {
                     way.take_if(|way| way.line == answers);
                 }
-                if said == Said::Whole {
-                    self.held.said(&answers);
-                }
+                self.held.said(&answers, said == Said::Whole);
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(said);
                 let whole = matches!(said, Said::Whole | Said::Nothing);

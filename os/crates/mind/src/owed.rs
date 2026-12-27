@@ -3760,7 +3760,20 @@ mod tests {
         go_on("l-3", "d-3");
         mind.work(&now);
         assert!(room.told.lock().unwrap().is_empty(), "written, not said");
-        mind.held.said("l-3");
+        // The next line comes before the voice has told how that ended, and then it was cut.
+        mind.held.for_the_next(None, 0, &speaks);
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "nobody told yet");
+        assert!(mind.held.rests().is_empty(), "nor is it said again");
+        mind.held.said("l-3", false);
+        mind.held.for_the_next(None, 0, &speaks);
+        assert_eq!(mind.held.rests().len(), 1, "it was cut");
+        // Once more, and heard to its end.
+        go_on("l-4", "d-4");
+        mind.held.for_the_next(None, 0, &speaks);
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "nobody told yet");
+        mind.held.said("l-4", true);
         mind.work(&now);
         assert_eq!(room.asked.lock().unwrap().len(), 1);
         assert_eq!(room.told.lock().unwrap().len(), 1, "heard to its end");
