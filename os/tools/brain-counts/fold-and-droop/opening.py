@@ -88,10 +88,18 @@ def check(tools):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--finish", action="store_true",
+                        help="after the 100-request limit, finish day 14–20 and check three prior failures")
     args = parser.parse_args()
     openings, tools, cases = inputs()
     assert len(tools) == 44 and len(set(openings.values())) == len(openings) == 2
     assert len({n for n, _ in cases}) == len({s for _, s in cases}) == len(cases) == 40
+    if args.finish:
+        # The 2158 print stopped after both day-13 replies. Keep the same order
+        # for each pair as in the original run. The extra three are not blind.
+        old = [json.loads(line) for line in (HERE / "previous.jsonl").read_text().splitlines()]
+        cases = cases[33:] + [(f"old-{a['n']}", a["said"]) for a in old if a["n"] in (7, 25, 28)]
+        assert len(cases) == 10 and cases[0][0] == "day-14"
     check(tools)
     print(len(cases), "lines,", len(tools), "functions,", len(openings), "openings")
     if args.check:
@@ -103,13 +111,13 @@ def main():
     def send(body):
         return LIGHT["ask"](url, key, dict(body, model=os.environ.get("MODEL", model)))
     total = failed = 0
-    for index, (n, said) in enumerate(cases):
+    for index, (n, said) in enumerate(cases, 33 if args.finish else 0):
         for variant in (reversed(openings) if index % 2 else openings):
             for step, answer in enumerate(ask_line(send, openings[variant], tools, said), 1):
                 print(json.dumps(dict(n=n, variant=variant, step=step, **answer), ensure_ascii=False), flush=True)
                 total += 1
                 failed += "error" in answer
-                if total == CAP or failed == 2:
+                if total == (48 if args.finish else CAP) or failed == 2:
                     print("Stopped at", total, "requests,", failed, "errors")
                     return
 
