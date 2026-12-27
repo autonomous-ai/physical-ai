@@ -84,10 +84,21 @@ room.
 
 **With `pai-hear` in the old voice's place** the number comes from `pai-same-voice` as a program of its own, `pai-same-voice
 whose MODEL`: `pai-hear` asks it over the bus (`voices/whose`, [contract 0.332](contract/0.332.md); `same-voice/src/whose.rs`),
-and a line is held against all lines of a voice, on average, and not against the likest one, so a long talk makes the next
-person no more alike (`lately.rs`). There are two bars: under `DIFFERENT_BELOW` (0.30) it is another voice, from `SAME_FROM`
-(0.45) on the same, and between them no number is said. It lets every voice go when the gate says that the senses are shut,
-or says nothing any more.
+and a line is compared with the mean of each voice’s prints (`lately.rs`). A best mean below 0.30 starts
+a voice. A mean from 0.45 normally continues one. In between, the lamp still gives no number on the
+first line. It keeps that print and how close the nearest voice was in the same 64-print window.
+When the senses close or their permission expires, the window is cleared. No sound is kept.
+
+A returning uncertain print can support the first one. Their similarity must beat **both** nearest
+known voices by the width of the uncertainty interval (0.45 − 0.30). The number then dates from
+the first print. Both prints count towards the mean from then on. Earlier replies stay unchanged.
+
+A clear match to a known voice wins first. Sometimes the mean just clears 0.45, yet some of the
+voice’s lines disagree and the mean trails its past matches by more than that same interval.
+Then the earlier uncertain print can still win. Without that evidence the lamp returns the
+usual number but leaves the outlier out of the mean. This keeps one weak match from pulling
+the next line towards the wrong person. [Four synthetic voices at a table](../tools/brain-counts/voices/README.md)
+shows what this recovered and where similar voices still share a number.
 
 Counted on 26 December 2026 on a lamp's `mic2` (the PM's lines of 05:30 to 05:50, 34 of them quiet around, 11 computer voices
 whose names are known, the first 1.8 s of each): one voice's lines are 0.58 alike in the middle, 0.37 or more in 90 of 100
