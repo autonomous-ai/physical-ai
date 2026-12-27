@@ -2323,10 +2323,9 @@ fn a_sound_without_a_word_begins_no_new_silence() {
         // Nothing was said of this pause yet, so the hearing is told that it is asked about.
         let said = call.being_asked(at + 1);
         assert_eq!((said.len(), said[0].until_us), (1, at));
-        let quiet = Duration::from_micros(at - 102 * S);
-        let no = call.finished("l-1", at, quiet, Finished::No, at + S);
+        let no = call.finished("l-1", at, QUIET, Finished::No, at + S);
         assert_eq!(no.unwrap().finished, Finished::No);
-        waited.push(quiet);
+        waited.push(Duration::from_micros(at - 102 * S) + QUIET);
         assert_eq!(call.pauses_to_ask()[0].waited, waited, "quiet still");
     }
     call.turn("l-1", TurnState::Resumed, 129 * S);
@@ -2363,12 +2362,74 @@ fn what_is_said_after_a_sound_without_a_word_still_holds() {
     let (mut call, _) = begun_with("Can you fly?");
     assert_eq!(said(&mut call, Finished::No), None);
     assert!(call.pauses_to_ask().is_empty(), "it is being asked");
-    let no = call.finished("l-1", 104 * S, 2 * QUIET, Finished::No, 106 * S);
+    let no = call.finished("l-1", 104 * S, QUIET, Finished::No, 106 * S);
     assert_eq!(no.unwrap().finished, Finished::No);
-    assert_eq!(call.pauses_to_ask()[0].waited, [QUIET, 2 * QUIET]);
+    let then = Duration::from_micros(2 * S) + QUIET;
+    assert_eq!(call.pauses_to_ask()[0].waited, [QUIET, then]);
     // Of other words it says nothing.
     let (mut call, _) = begun_with("Can you fly to");
     assert_eq!(said(&mut call, Finished::Yes), None);
+}
+
+/// A line that opens with the lamp's name is read by the quick reader and, at each pause, by the better one behind it. Whether
+/// a word came is seen in one reader's words alone: the quick one's lack what the better one has, and the two spell the same
+/// sound differently (Reviewer 1 on #12992, 27 Dec).
+#[test]
+fn two_readers_of_a_line_agree_on_its_silence_each_with_itself() {
+    let quick = "Hey Lamb, how long does the do have to";
+    let better = "Hey Lamp, how long does the dough have to";
+    let longer = "Hey Lamp, how long does the dough have to rest in the";
+    let read = |call: &mut Call, words: &str, until_us: u64, again: Option<ReadAgain>| {
+        let heard = HearingLine {
+            r#final: false,
+            until_us: Some(until_us),
+            person_sure: None,
+            sound: None,
+            opened: None,
+            again,
+            ..final_line("l-1", words, 100 * S)
+        };
+        call.words(&heard, until_us + 200 * MS);
+    };
+    let second_pause = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        read(&mut call, quick, 102 * S, None);
+        read(&mut call, better, 102 * S, Some(ReadAgain::Better));
+        assert_eq!(call.pauses_to_ask().len(), 1);
+        call.finished("l-1", 102 * S, QUIET, Finished::No, 103 * S);
+        assert_eq!(call.pauses_to_ask()[0].waited, [QUIET]);
+        call.turn("l-1", TurnState::Resumed, 109 * S);
+        read(&mut call, quick, 110 * S, None);
+        call
+    };
+    let asked = |call: &mut Call| {
+        let ask = call.pauses_to_ask().remove(0);
+        (ask.since_us, ask.waited)
+    };
+    // The better words aren't there yet, and may have one more: nothing is told of a longer silence, and nothing said of the
+    // words before ends the line.
+    let mut call = second_pause();
+    assert_eq!(asked(&mut call), (110 * S, Vec::new()));
+    assert_eq!(
+        call.finished("l-1", 102 * S, QUIET, Finished::Yes, 111 * S),
+        None
+    );
+    // They are the same as before: it is one silence.
+    read(&mut call, better, 110 * S, Some(ReadAgain::Better));
+    call.finished("l-1", 110 * S, QUIET, Finished::No, 111 * S);
+    let second = Duration::from_micros(8 * S) + QUIET;
+    assert_eq!(asked(&mut call), (102 * S, vec![QUIET, second]));
+    // They have a word more: it is this one's alone.
+    let mut call = second_pause();
+    read(&mut call, longer, 110 * S, Some(ReadAgain::Better));
+    assert_eq!(asked(&mut call), (110 * S, Vec::new()));
+    assert_eq!(
+        call.finished("l-1", 102 * S, QUIET, Finished::Yes, 111 * S),
+        None
+    );
+    call.finished("l-1", 110 * S, QUIET, Finished::No, 111 * S);
+    assert_eq!(asked(&mut call), (110 * S, vec![QUIET]));
 }
 
 /// A radio goes on in their line. While nobody knows whose voice it is, nobody asks again; the voice

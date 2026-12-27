@@ -262,8 +262,6 @@ enum Told {
     Finished {
         line: String,
         until_us: u64,
-        asked_us: u64,
-        /// How long no word had come as it was asked.
         quiet: Duration,
         finished: Finished,
         /// The line as it was asked about, where the model said that they are done with it.
@@ -599,9 +597,10 @@ impl Asking {
         let asked = pause.line.clone();
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let since = |at_us: u64| Duration::from_micros(now_us.saturating_sub(at_us));
-        let quiet = for_me::Quiet {
+        let quiet = since(until_us);
+        let silence = for_me::Quiet {
             word: since(pause.since_us),
-            sound: (until_us > pause.since_us).then(|| since(until_us)),
+            sound: (until_us > pause.since_us).then_some(quiet),
         };
         let waited = pause.waited.clone();
         self.runtime.spawn(async move {
@@ -613,7 +612,7 @@ impl Asking {
             });
             let ask = |model: Arc<dyn Model>, first| {
                 let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
-                async move { for_me::finished(&*model, first, heard, waited, quiet, taken).await }
+                async move { for_me::finished(&*model, first, heard, waited, silence, taken).await }
             };
             let said = match talks {
                 Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
@@ -641,13 +640,12 @@ impl Asking {
             };
             eprintln!(
                 "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms)",
-                quiet.word.as_millis()
+                silence.word.as_millis()
             );
             let _ = told.send(Told::Finished {
                 line,
                 until_us,
-                asked_us: now_us,
-                quiet: quiet.word,
+                quiet,
                 finished,
                 done,
                 in_reach,
@@ -1047,13 +1045,13 @@ pub fn serve(
                 Told::Finished {
                     line,
                     until_us,
-                    asked_us,
                     quiet,
                     finished,
                     done,
                     in_reach,
                 } => {
                     // What a later question has shown isn't undone by an earlier one's.
+                    let asked_us = until_us + quiet.as_micros() as u64;
                     if asked_us >= reach.0 {
                         reach = (asked_us, in_reach);
                     }

@@ -142,6 +142,20 @@ enum ToWhom {
     Said(Answer),
 }
 
+/// Which of the two readers of a line told it so: the better one comes behind the quick one's words.
+fn reader(heard: &HearingLine) -> usize {
+    usize::from(heard.again == Some(ReadAgain::Better))
+}
+
+/// Both have the very same words, and they aren't known to be two voices'.
+fn no_word_since(before: &HearingLine, heard: &HearingLine) -> bool {
+    let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
+    let another = voice(before).zip(voice(heard));
+    let words = before.words.as_deref().zip(heard.words.as_deref());
+    words.is_some_and(|(one, other)| same_words(one, other))
+        && another.is_none_or(|(one, other)| one == other)
+}
+
 /// The last pause in a line.
 #[derive(Debug)]
 struct Pause {
@@ -155,12 +169,17 @@ struct Pause {
     said_to: Option<pai_msgs::SaidTo>,
     /// The question as asked, even if the ears read better words meanwhile.
     room: Option<Room>,
+    /// The same words as each reader told them last, the quick one's and the better one's: the two spell one sound
+    /// differently, so whether a word came is seen only in one reader's.
+    readings: [Option<HearingLine>; 2],
+    /// The better reader told these words at a pause before, and hasn't told this one's yet: a word may have come.
+    better_comes: bool,
     /// The first pause with these very words: no other word came since.
     since_us: u64,
-    /// How long no word had come each time the model said they were in the middle of it, at the pauses before this one too
+    /// When the model was asked, each time it said that they were in the middle of it, at the pauses before this one too
     /// while the words are the same: a sound without a word is no answer to what they were waited for. Counted anew at each,
     /// the model read "0.46 s" up to 55 times, and nobody closed the line for 41 s (the PM on #12992, 27 Dec).
-    waited: Vec<Duration>,
+    waited_us: Vec<u64>,
     /// It said so of this pause.
     middle: bool,
     /// Somebody has spoken since, in the same line.
@@ -185,13 +204,25 @@ impl Pause {
         self.until_us == until_us || (self.since_us..self.until_us).contains(&until_us)
     }
 
-    /// `heard` has these very words, and it isn't known to be another voice that spoke since.
+    /// Since when no word came, as far as that is known.
+    fn quiet_since(&self) -> u64 {
+        match self.better_comes {
+            true => self.until_us,
+            false => self.since_us,
+        }
+    }
+
+    /// How long no word had come each time the model said that they were in the middle of it.
+    fn waited(&self) -> Vec<Duration> {
+        let since = self.quiet_since();
+        let waited = self.waited_us.iter().filter(|at| **at > since);
+        waited.map(|at| Duration::from_micros(at - since)).collect()
+    }
+
+    /// `heard` has the very words that its reader told before, and it isn't known to be another voice that spoke since.
     fn says_the_same(&self, heard: &HearingLine) -> bool {
-        let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
-        let another = voice(&self.heard).zip(voice(heard));
-        let words = self.heard.words.as_deref().zip(heard.words.as_deref());
-        words.is_some_and(|(one, other)| same_words(one, other))
-            && another.is_none_or(|(one, other)| one == other)
+        let before = self.readings[reader(heard)].as_ref();
+        no_word_since(before.unwrap_or(&self.heard), heard)
     }
 
     /// The final line can repeat the first reading while the second one is on
@@ -530,8 +561,8 @@ impl Call {
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
-                since_us: pause.since_us,
-                waited: pause.waited.clone(),
+                since_us: pause.quiet_since(),
+                waited: pause.waited(),
                 first: !pause.middle,
                 to_whom,
                 finished: pause.done,
@@ -581,7 +612,13 @@ impl Call {
                 let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
                 let same = same_words(&words(&pause.heard), &words(heard))
                     && voice(&pause.heard) == voice(heard);
-                pause.done &= pause.says_the_same(heard);
+                // With another word than at the pause before, the silence is this one's alone.
+                if !pause.says_the_same(heard) {
+                    pause.since_us = until_us;
+                    pause.done = false;
+                }
+                pause.better_comes = false;
+                pause.readings[reader(heard)] = Some(heard.clone());
                 pause.heard = heard.clone();
                 // Not asked at all yet, it is asked with these, and the answer begun on them.
                 let first = !pause.middle && self.pauses.contains(&heard.line);
@@ -600,9 +637,12 @@ impl Call {
             .take()
             .filter(|before| before.says_the_same(heard));
         let done = before.as_ref().is_some_and(|before| before.done);
-        let (since_us, waited) = before.map_or((until_us, Vec::new()), |before| {
-            (before.since_us, before.waited)
-        });
+        let (since_us, waited_us, mut readings) = before
+            .map_or((until_us, Vec::new(), [None, None]), |before| {
+                (before.since_us, before.waited_us, before.readings)
+            });
+        let by = reader(heard);
+        readings[by] = Some(heard.clone());
         line.pause = Some(Pause {
             done,
             heard: heard.clone(),
@@ -611,8 +651,10 @@ impl Call {
             to: ToWhom::NotKnown,
             said_to: None,
             room: None,
+            better_comes: by == 0 && readings[1].is_some(),
+            readings,
             since_us,
-            waited,
+            waited_us,
             middle: false,
             over: false,
             asked: false,
@@ -702,10 +744,11 @@ impl Call {
         if line.heard || line.ended_us.is_some() {
             return None;
         }
+        let asked_us = until_us + quiet.as_micros() as u64;
         // Said of the pause before a sound without a word: this one is being asked about for itself.
-        if pause.until_us != until_us && finished != Finished::Yes {
+        if pause.until_us != until_us && (finished != Finished::Yes || pause.better_comes) {
             if finished == Finished::No {
-                pause.waited.push(quiet);
+                pause.waited_us.push(asked_us);
             }
             return None;
         }
@@ -717,7 +760,7 @@ impl Call {
             said => said,
         };
         if finished == Finished::No {
-            pause.waited.push(quiet);
+            pause.waited_us.push(asked_us);
             pause.middle = true;
             if !pause.over {
                 self.pauses.push(line.id.clone());
@@ -740,7 +783,7 @@ impl Call {
         let line = self.lines.iter_mut().find(|known| known.id == asked.line);
         let pause = line.and_then(|line| line.pause.as_mut());
         if let Some(pause) = pause.filter(|pause| pause.is_of(until_us)) {
-            pause.done = pause.says_the_same(asked);
+            pause.done = no_word_since(&pause.heard, asked);
         }
     }
 
