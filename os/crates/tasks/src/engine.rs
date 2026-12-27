@@ -467,9 +467,6 @@ struct Stop {
 /// Who asked for a task and when ([`TasksProgress`]), kept from its start.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Asked {
-    /// One counterpart per start. Another wish by that same mind is new work.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    counterpart: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     occasion: Option<Box<crate::handover::Occasion>>,
     line_us: u64,
@@ -490,27 +487,6 @@ struct Asked {
     /// They asked to be told as it ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     tell: bool,
-}
-
-impl Asked {
-    fn counterpart_of(&self, task: &Task) -> bool {
-        use pai_msgs::ActFrom::{Talk, Thought};
-        let Some(other) = task.asked.as_ref() else {
-            return false;
-        };
-        let speaker = |a: &Self| a.occasion.as_ref()?.speaker();
-        self.cause.is_some()
-            && self.cause == other.cause
-            && matches!(
-                (speaker(self), speaker(other)),
-                (Some(Talk), Some(Thought)) | (Some(Thought), Some(Talk))
-            )
-            && self
-                .person
-                .as_ref()
-                .zip(other.person.as_ref())
-                .is_none_or(|(a, b)| a == b)
-    }
 }
 
 /// An ask whose work was begun before this start and has no end yet ([`Engine::asks_open`]).
@@ -547,7 +523,6 @@ fn asked_by(
         ));
     }
     Ok(Asked {
-        counterpart: None,
         occasion: None,
         line_us: line_us.unwrap_or(now_us),
         owed: true,
@@ -2812,6 +2787,20 @@ impl<P: Persistence> Engine<P> {
         if let Some(body) = read {
             return self.reply(body);
         }
+        // Starts::weigh has already settled whose line it is. Only
+        // the talk can number its wishes. Pairing requests by line and
+        // skill can hand Ana's letter to Ben when Thought saw Ben first.
+        if let Request::Start {
+            occasion: Some(occasion),
+            ..
+        } = request
+            && occasion.left_to_talk()
+        {
+            return Err(err(
+                "talk_owns_line",
+                "The talk handles the person's request.",
+            ));
+        }
         let guard = request.guard().expect("mutation guard");
         if guard.store_id != self.store_id() || !request_id(&guard.request_id) {
             return Err(err(
@@ -2964,44 +2953,6 @@ impl<P: Persistence> Engine<P> {
                     .is_some_and(|skill| !pai_msgs::is_id(skill))
                 {
                     return Err(err("bad_skill", "A skill is named by its name."));
-                }
-                // A mind can ask for two letters in a single line. Only the
-                // other mind can describe this same start under another id.
-                if skill.is_some() && asked.occasion.as_ref().and_then(|o| o.speaker()).is_some() {
-                    let pairs = |t: &&Task| {
-                        t.created.boot_id == now.boot_id
-                            && t.skill == *skill
-                            && asked.counterpart_of(t)
-                    };
-                    let mut same = self.state.tasks.iter().filter(pairs);
-                    if let Some(task) = same.clone().find(|t| {
-                        t.asked.as_ref().and_then(|a| a.counterpart.as_ref())
-                            == Some(&guard.request_id)
-                    }) {
-                        return self.reply(json!({"id":task.id,"already_started":true}));
-                    }
-                    if let Some(task) = same.find(|t| {
-                        t.asked.as_ref().is_some_and(|a| a.counterpart.is_none())
-                            && !matches!(
-                                t.dispatch.state,
-                                DispatchState::NotSent | DispatchState::Invalidated
-                            )
-                            && !t
-                                .observations
-                                .last()
-                                .is_some_and(|o| never_began_kept(&o.data))
-                    }) {
-                        let id = task.id;
-                        let original = next
-                            .tasks
-                            .iter_mut()
-                            .find(|t| t.id == id)
-                            .and_then(|t| t.asked.as_mut())
-                            .ok_or_else(storage)?;
-                        original.counterpart = Some(guard.request_id.clone());
-                        self.save(next)?;
-                        return self.reply(json!({"id":id,"already_started":true}));
-                    }
                 }
                 let (target, engine) = match skill {
                     Some(_) => (crate::runtime::PAI_TARGET.to_owned(), None),
@@ -6460,7 +6411,8 @@ mod tests {
                 for status in [WorkStatus::Done, WorkStatus::Failed, WorkStatus::Started] {
                     let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
                     let request: pai_msgs::TasksRequest = serde_json::from_value(json!({
-                        "id":"a-1","at_us":1,"from":"thought","skill":"break",
+                        "id":"a-1","at_us":1,"skill":"break",
+                        "from": if from_person { "talk" } else { "thought" },
                         "words":"Suggest a stretch", "because":"A call ended.", "then":then,
                         "cause":from_person.then_some("line-1"), "line_us":from_person.then_some(1)
                     }))
@@ -6672,8 +6624,8 @@ mod tests {
                     skill: Some(name.into()),
                     on: None,
                     words: words.into(),
-                    cause: Some(line.into()),
-                    line_us: Some(7),
+                    cause: (!line.is_empty()).then(|| line.into()),
+                    line_us: (!line.is_empty()).then_some(7),
                     person: who,
                     tell: false,
                 };
@@ -6697,49 +6649,86 @@ mod tests {
                 } else {
                     engine.handle(&request, &clock(3), true)
                 };
-                result.unwrap()["id"].as_u64().unwrap()
+                result
+                    .map(|reply| reply["id"].as_u64().unwrap())
+                    .map_err(|e| e.code)
             };
         use ActFrom::{Talk, Thought};
-        let (name, words, other) = ("act-it-out", "be a storm", "play a thunderstorm");
-        let first = ask("a", Talk, "l-1", name, words, false);
-        assert_eq!(first, ask("b", Thought, "l-1", name, other, false));
-        let next = ask("c", Thought, "l-2", name, other, false);
-        assert_ne!(first, next);
-        assert_eq!(next, ask("d", Talk, "l-2", name, words, false));
-        assert_ne!(
-            first,
-            ask("e", Talk, "l-1", "read-a-poem", "about rain", false)
-        );
-        let later = ask("f", Talk, "l-1", name, words, true);
-        assert_ne!(first, later);
-        assert_eq!(later, ask("f", Talk, "l-1", name, words, true));
-        assert_ne!(later, ask("g", Talk, "l-1", name, words, true));
         // "Mail Ana that I'm late, and mail Ben that he can start."
-        let ana = ask("h", Talk, "l-3", "mail", "Tell Ana I'm late", false);
-        let ben = ask("i", Talk, "l-3", "mail", "Tell Ben he can start", false);
+        // Thought saw only Ben. Neither arrival order nor its paraphrase
+        // tells us which request it meant. Talk owns the called line.
+        let leave = Err("talk_owns_line");
+        assert_eq!(
+            ask(
+                "s-1",
+                Thought,
+                "l-1",
+                "mail",
+                "Tell Ben he can start",
+                false
+            ),
+            leave
+        );
+        let ana = ask("d-1", Talk, "l-1", "mail", "Tell Ana I'm late", false).unwrap();
+        let ben = ask(
+            "d-2",
+            Talk,
+            "l-1",
+            "mail",
+            "Let Ben know he can begin",
+            false,
+        )
+        .unwrap();
         assert_ne!(ana, ben);
-        assert_eq!(ana, ask("j", Thought, "l-3", "mail", "Let Ana know", false));
         assert_eq!(
-            ben,
-            ask("i", Talk, "l-3", "mail", "Tell Ben he can start", false)
+            ask(
+                "s-1",
+                Thought,
+                "l-1",
+                "mail",
+                "Tell Ben he can start",
+                false
+            ),
+            leave
         );
-        let rain = ask("k", Thought, "l-4", "poem", "About rain", false);
-        let sea = ask("m", Thought, "l-4", "poem", "About the sea", false);
+        assert_eq!(
+            ask("d-1", Talk, "l-1", "mail", "Tell Ana I'm late", false),
+            Ok(ana)
+        );
+        assert_eq!(
+            ask(
+                "d-2",
+                Talk,
+                "l-1",
+                "mail",
+                "Let Ben know he can begin",
+                false
+            ),
+            Ok(ben)
+        );
+        // Talk first, then thought. Two wishes are still two.
+        let rain = ask("d-3", Talk, "l-2", "poem", "About rain", false).unwrap();
+        assert_eq!(
+            ask("s-2", Thought, "l-2", "poem", "About the sea", false),
+            leave
+        );
+        let sea = ask("d-4", Talk, "l-2", "poem", "About the sea", false).unwrap();
         assert_ne!(rain, sea);
-        // The first ask from the other mind must not swallow two more
-        // wishes from the talk, and replaying either id starts nothing.
-        assert_eq!(rain, ask("n", Talk, "l-4", "poem", "A rainy poem", false));
-        assert_eq!(
-            sea,
-            ask("o", Talk, "l-4", "poem", "A poem of the sea", false)
+        let own = ask("s-3", Thought, "", "poem", "About spring", false).unwrap();
+        let later = ask("f", Talk, "l-2", "poem", "About rain", true).unwrap();
+        assert_ne!(rain, later);
+        assert_eq!(ask("f", Talk, "l-2", "poem", "About rain", true), Ok(later));
+        assert_ne!(
+            ask("g", Talk, "l-2", "poem", "About rain", true).unwrap(),
+            later
         );
-        assert_eq!(
-            sea,
-            ask("o", Talk, "l-4", "poem", "A poem of the sea", false)
-        );
-        assert_eq!(engine.state.tasks.len(), 9);
-        assert_eq!(engine.state.tasks[0].prepare_request_id, "a");
-        assert_eq!(engine.state.tasks[1].prepare_request_id, "c");
+        assert_eq!(engine.state.tasks.len(), 7);
+        let task = |id| &engine.state.tasks[find(&engine.state, id).unwrap()];
+        assert_eq!(task(ana).launch.prompt, "Tell Ana I'm late");
+        assert_eq!(task(ben).launch.prompt, "Let Ben know he can begin");
+        assert_eq!(task(rain).launch.prompt, "About rain");
+        assert_eq!(task(sea).launch.prompt, "About the sea");
+        assert_eq!(task(own).launch.prompt, "About spring");
     }
 
     fn start(engine: &Engine<Memory>, id: &str, words: &str, on: Option<&str>) -> Request {
