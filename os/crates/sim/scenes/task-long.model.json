@@ -2,7 +2,7 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "when": "has a word for them",
+      "when": "there is news of a job",
       "say": "There are twelve trains to Hue tomorrow, the first at 05:40 and the last at 22:00."
     },
     {

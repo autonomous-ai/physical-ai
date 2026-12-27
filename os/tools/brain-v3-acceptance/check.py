@@ -1570,11 +1570,15 @@ def task_ends(messages):
             if m.payload.get("who") == "tasks" and (m.payload.get("what") or "").partition(".")[0] == "run"]
 
 
+# How the talk is asked to tell what came of a job (`WORK_ASK`, `pai-mind`); the scenes' scripts wait for it too.
+TELLS_WORK = "there is news of a job"
+
+
 def work_told(requests, words):
     """The work as the talk was told it when it was first asked with `words` in the newest line: one line for each,
     None when it was never asked."""
     ask = next((r for r in requests or [] if any(words in t for t in texts(r, newest=True))), None)
-    return ask and [line for t in texts(ask) for line in t.splitlines() if re.search(r"\(number \d+\), asked for", line)]
+    return ask and [line for t in texts(ask) for line in t.splitlines() if re.search(r"^- .*\(number \d+\), asked for", line)]
 
 
 def scene_task_two(messages, report, args, requests):
@@ -1622,7 +1626,7 @@ def scene_task_fails(messages, report, args, requests):
     told = work_told(requests, "how did it go")
     if report.check(told is not None, "asked-after", "the talk was asked how it went" if told is not None else "the talk was never asked"):
         report.check(len(told) == 1 and "failed" in told[0] and "done" not in told[0], "told-that-it-failed", f"it was told: {told}")
-    telling = [t for r in requests or [] for t in texts(r, newest=True) if "has a word for them" in t]
+    telling = [t for r in requests or [] for t in texts(r, newest=True) if TELLS_WORK in t]
     right = bool(telling) and all('"stands":"failed"' in t for t in telling)
     report.check(right, "tells-that-it-failed", "the lamp was asked to tell that it failed" if right else f"asked to tell: {telling}")
     work_told_once(messages, report)
@@ -1637,10 +1641,10 @@ def scene_task_long(messages, report, args, requests):
         return
     cut = all(w["note"].endswith("…") and last not in w["note"].lower() for w in works)
     report.check(cut, "topic-has-its-beginning", "the topic has the beginning alone" if cut else "the list ends on the topic: the scene shows nothing")
-    telling = [t for r in requests or [] for t in texts(r, newest=True) if "has a word for them" in t]
+    telling = [t for r in requests or [] for t in texts(r, newest=True) if TELLS_WORK in t]
     right = bool(telling) and all(last in t for t in telling)
     report.check(right, "told-knowing-all", "the lamp was asked to tell it with the whole list" if right else f"asked to tell: {telling}")
-    read = [t for r in requests or [] for t in texts(r, newest=True) if last in t and "has a word for them" not in t]
+    read = [t for r in requests or [] for t in texts(r, newest=True) if last in t and TELLS_WORK not in t]
     report.check(bool(read), "read-whole", "asked for the whole list, the talk was given its end" if read else "the talk was never given the list's end")
     work_told_once(messages, report)
 
