@@ -311,6 +311,7 @@ pub fn is_a_persons(name: &str) -> bool {
         NOT_ANY_MORE,
         CORRECT,
         SET_SETTING,
+        pai_msgs::PUT_BACK,
         REMEMBER_FACE,
         FORGET_FACE,
         KEEP_PHOTO_FACE,
@@ -2210,6 +2211,7 @@ pub fn settings() -> Vec<Value> {
         "description": pai_msgs::Setting::description(),
         "parameters": pai_msgs::Setting::parameters(),
     })];
+    settings.push(crate::put_back::tool());
     settings.extend(
         [REMEMBER_FACE, FORGET_FACE, KEEP_PHOTO_FACE]
             .into_iter()

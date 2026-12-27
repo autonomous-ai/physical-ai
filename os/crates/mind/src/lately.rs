@@ -151,7 +151,22 @@ impl Mind {
         (note_with(own, &told, Some(self)), self.deeds(now, world))
     }
 
-    fn told_to<'a>(&self, now: &'a Sayer, world: Option<&'a Value>) -> Told<'a> {
+    pub(crate) fn visible_deeds(&self, told: &Told<'_>) -> Vec<Deed> {
+        let since = |at_us: u64| Duration::from_micros(told.now_us.saturating_sub(at_us));
+        let mut kept = self.held.deeds();
+        kept.retain(|deed| {
+            let of = std::slice::from_ref(&deed.line);
+            deed.said_us > told.forgot_us
+                && since(deed.at_us) < OWN_KEEPS
+                && is_now(&deed.by, told) != Some(false)
+                && self.said_in_need(of).is_none()
+                && self.untold(of).is_none()
+                && deed.call.args[crate::acts::BETWEEN_US] != true
+        });
+        kept
+    }
+
+    pub(crate) fn told_to<'a>(&self, now: &'a Sayer, world: Option<&'a Value>) -> Told<'a> {
         Told {
             now: Some(now),
             world,
@@ -176,16 +191,7 @@ impl Mind {
         let list = world.and_then(|world| world.get("happened"));
         let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
         let since = |at_us: u64| Duration::from_micros(told.now_us.saturating_sub(at_us));
-        let mut kept = self.held.deeds();
-        kept.retain(|deed| {
-            let of = std::slice::from_ref(&deed.line);
-            deed.said_us > told.forgot_us
-                && since(deed.at_us) < OWN_KEEPS
-                && is_now(&deed.by, &told) != Some(false)
-                && self.said_in_need(of).is_none()
-                && self.untold(of).is_none()
-                && deed.call.args[crate::acts::BETWEEN_US] != true
-        });
+        let mut kept = self.visible_deeds(&told);
         let mut all: Vec<(Duration, String)> = Vec::new();
         if let (Some(world), Some(wall)) = (world, crate::clock::wall_ms()) {
             let to = if told.private_room {

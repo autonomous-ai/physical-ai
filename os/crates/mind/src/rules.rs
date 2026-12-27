@@ -44,6 +44,7 @@ pub const SCHEDULE: [&str; 6] = [
 /// and reminders.
 pub fn lamps_own(name: &str) -> bool {
     name == crate::acts::SET_SETTING
+        || name == pai_msgs::PUT_BACK
         || pai_msgs::is_their_face(name)
         || name == pai_light::jobs::LIGHT
         || SCHEDULE.contains(&name)

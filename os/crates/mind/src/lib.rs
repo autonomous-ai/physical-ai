@@ -44,6 +44,7 @@ pub mod owed;
 pub mod own;
 pub mod pages;
 pub mod photo;
+mod put_back;
 mod record;
 pub mod remembered;
 pub mod repair;
@@ -3782,7 +3783,23 @@ impl Mind {
                 settings.to_vec(),
                 yours::without(call.clone()),
             );
-            let call = self.kept_for(call, answer).await;
+            let mut call = self.kept_for(call, answer).await;
+            let mut restoring = None;
+            if call.name == pai_msgs::PUT_BACK {
+                // Keep private references off the model wire and out of the next turn.
+                let world = self.world().await;
+                let now = Sayer::seen(line.face.as_deref(), world.as_ref());
+                match self.put_back(&call.args, &now, world.as_ref(), answer.asked_us) {
+                    Ok(back) => {
+                        restoring = Some(back.setting);
+                        call.args = serde_json::json!(back);
+                    }
+                    Err(why) => {
+                        results.push(acts::not_taken(why));
+                        continue;
+                    }
+                }
+            }
             // Check after resolving the wish: a correction inherits its
             // confidence even if the model omitted the flag.
             if call.args[acts::BETWEEN_US] == true {
@@ -3807,6 +3824,9 @@ impl Mind {
             .await;
             match done {
                 Ok((act, mut result)) => {
+                    if let Some(setting) = restoring {
+                        result["setting"] = serde_json::json!(setting);
+                    }
                     if name == acts::TURN_SKILLS
                         && calls[at].args["to"].is_null()
                         && result["result"]["skills"].is_object()

@@ -3034,6 +3034,63 @@ fn quieter_asked() -> Value {
 }
 
 #[tokio::test]
+async fn put_back_resolves_the_setting_and_tells_only_its_owner_the_previous_id() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true,"result":{"value":35}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("put_back", json!({"setting":"volume"})),
+            Turn::says(&["It is back."]),
+        ],
+        stage,
+    );
+    let prior = |id: &str, name: &str, args: Value| {
+        (
+            id.to_owned(),
+            crate::model::Call {
+                id: id.into(),
+                name: name.into(),
+                args,
+            },
+            json!({"ok":true}),
+        )
+    };
+    mind.held.did(
+        "l-1",
+        1,
+        vec![prior("first", "set_setting", quieter_asked())],
+    );
+    mind.held
+        .did("l-2", 2, vec![prior("later", "light", json!({"to":4}))]);
+    let mut l = line("l-3", "Put my volume back.");
+    l.start_us = crate::clock::now_us();
+    let (decision, _) = hear(&mind, l).await;
+    let id = format!("{}-a1", decision.id);
+    assert_eq!(
+        stage.asked(),
+        [(
+            "act/call",
+            id.clone(),
+            act_asked(
+                &id,
+                "l-3",
+                "call",
+                "put_back",
+                json!({"setting":"volume","original":"first"})
+            )
+        )]
+    );
+    let kept = mind.held.deeds();
+    let d = kept.last().unwrap();
+    assert_eq!(d.call.args, json!({"setting":"volume"}));
+    assert_eq!(d.result["setting"], "volume");
+}
+
+#[tokio::test]
 async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
     let stage = Stage {
         settings: vec![volume_down()],
