@@ -941,6 +941,7 @@ fn service(
             face.chosen(light.chosen());
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
+            face.person_level(light.now().level);
             face.dims_words(light.dims_words());
         }
         // An update's look (#7516), over the resting face only: never over
