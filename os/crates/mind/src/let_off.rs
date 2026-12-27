@@ -81,15 +81,19 @@ pub(crate) fn called(answer: &str, most: usize, what: &str) -> Vec<usize> {
     places
 }
 
+/// All that `model` answers, if it does.
 pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
     let (mut pieces, mut text) = (model.ask(ask), String::new());
-    loop {
-        match pieces.recv().await? {
-            Piece::Text(more) => text.push_str(&more),
-            Piece::Done => return Some(text),
-            _ => return None,
+    let whole = async {
+        loop {
+            match pieces.recv().await? {
+                Piece::Text(more) => text.push_str(&more),
+                Piece::Done => return Some(text),
+                _ => return None,
+            }
         }
-    }
+    };
+    tokio::time::timeout(WITHIN, whole).await.ok().flatten()
 }
 
 impl Mind {
@@ -130,8 +134,7 @@ impl Mind {
         };
         let (ask, most) = (ask(wishes, &words), wishes.len());
         Some(tokio::spawn(async move {
-            let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
-            let answer = answer.await.ok().flatten().unwrap_or_default();
+            let answer = answered(model.as_ref(), ask).await.unwrap_or_default();
             called(&answer, most, "over")
         }))
     }

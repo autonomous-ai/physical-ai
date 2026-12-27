@@ -856,6 +856,8 @@ impl Held {
                 about: paused.told.about.clone(),
                 heard: heard.to_owned(),
                 unheard: unheard.to_owned(),
+                by: paused.told.whose.by.clone(),
+                began: paused.told.began,
             })
         };
         offered.filter_map(of).collect()

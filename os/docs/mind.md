@@ -123,7 +123,7 @@ no stop: the person may want the rest.
   answers what was said, and nothing more. With a "now", the mind says the rest behind that answer, as it was written, its gestures with
   it, from the phrase it was cut in. "Later", no answer, or a question of the lamp's own that waits for their yes: it stays for the next
   line. Only the line right after the cut is given the words; each one after it is told that a rest is still kept. Two rests are asked of
-  by number. The rest of a sign-in's code is for the next line only: after it the tool gives the code again.
+  by number. Somebody who came in since is told as a fact. If the talk kept quiet for the rest and it doesn't come, it is asked once more. The rest of a sign-in's code is for the next line only: after it the tool gives the code again.
 - **The rest is for whom the answer was.** Somebody known to be another is neither told of it nor can they have it said on, and it
   stays for the first one. Where nobody can tell, it is offered, but what was said to somebody in need only to the very next line.
   Whoever cuts such an answer by speaking over it, and is known to be another, isn't told its words either.
