@@ -7,7 +7,7 @@ use crate::held::Deed;
 use crate::now::for_how_long;
 use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{
-    Actor, Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
+    Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -709,11 +709,7 @@ fn of_entry(entry: &Happened, id: Option<&str>, world: Option<&Value>) -> Sayer 
 /// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
 /// Nothing for its words, which are told as said.
 fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
-    // pai-act reports a talk separately from its spoken lines. Neither
-    // belongs among deeds, but pai-sound's speaker levels do.
-    if act.who == Actor::Voice
-        && (matches!(act.what.as_str(), "talk" | "say") || act.what.starts_with("say."))
-    {
+    if act.is_speech() {
         return None;
     }
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);

@@ -208,6 +208,16 @@ pub struct HappenedAct {
     pub undone: Vec<Undone>,
 }
 
+impl HappenedAct {
+    /// A whole talk or one of the lines spoken by the voice. Speaker
+    /// settings have the same actor but are deeds in their own right.
+    pub fn is_speech(&self) -> bool {
+        self.who == Actor::Voice
+            && (matches!(self.what.as_str(), "talk" | RobotOutcome::SAY)
+                || self.what.starts_with("say."))
+    }
+}
+
 impl From<&RobotOutcome> for HappenedAct {
     fn from(outcome: &RobotOutcome) -> Self {
         Self {
