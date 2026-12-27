@@ -30428,3 +30428,266 @@ async fn one_yes_answers_both_questions_about_a_skill() {
         "answered, and still open"
     );
 }
+
+/// What the talk is asked about "a sip of water" and "a meal check": a person's word on them, and the words it is to find.
+/// `tools/brain-counts/two-skills/count.py` puts them to the model itself.
+#[tokio::test]
+async fn two_skills_asked() {
+    /// Keeps each question whole, its functions too.
+    struct Whole(Arc<Scripted>, Mutex<Vec<crate::model::Ask>>);
+    impl crate::model::Model for Whole {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            self.1.lock().unwrap().push(ask.clone());
+            self.0.ask(ask)
+        }
+    }
+    let whole = || {
+        Arc::new(Whole(
+            Scripted::new(vec![Turn::says(&["Okay."])]),
+            Mutex::default(),
+        ))
+    };
+    struct Nudged {
+        skill: &'static str,
+        off: bool,
+        line: &'static str,
+        ago_s: u64,
+    }
+    impl Senses for Nudged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            vec![Own {
+                ago: Duration::from_secs(self.ago_s),
+                theirs: false,
+                by: Sayer::default(),
+                text: self.line.to_owned(),
+                cut: false,
+                as_is: false,
+                of: vec!["d-7-s1".into()],
+                unheard: String::new(),
+            }]
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+            let mut skills: Vec<Value> = std::fs::read_dir(folder)
+                .unwrap()
+                .filter_map(|entry| {
+                    let name = entry.ok()?.file_name().into_string().ok()?;
+                    let page = std::fs::read_to_string(format!("{folder}/{name}/SKILL.md")).ok()?;
+                    let file =
+                        std::fs::read_to_string(format!("{folder}/{name}/skill.toml")).ok()?;
+                    let does = page
+                        .lines()
+                        .find_map(|line| line.strip_prefix("description: "))?;
+                    let does: String = does.chars().take(280).collect();
+                    let turned = if self.off && name == self.skill {
+                        "off"
+                    } else {
+                        "on"
+                    };
+                    let mut listed = json!({"skill": name, "does": does});
+                    if name == self.skill {
+                        let wall_ms = crate::clock::wall_ms().unwrap();
+                        listed["did_ms"] = json!(wall_ms - self.ago_s * 1_000);
+                    }
+                    if !file.lines().any(|line| line.starts_with("core")) {
+                        listed["turned"] = json!(turned);
+                    }
+                    Some(listed)
+                })
+                .collect();
+            skills.sort_by_key(|skill| skill["skill"].to_string());
+            acts::Listed::of(&json!({ "skills": skills }))
+        }
+    }
+    let skills = [
+        (
+            "sip-of-water",
+            "How about a sip of water?",
+            "the water reminders",
+        ),
+        (
+            "meal-check",
+            "Have you had lunch yet?",
+            "asking me about lunch and dinner",
+        ),
+    ];
+    for (skill, line, called) in skills {
+        let words = [
+            (false, "not_today", "Not today, thanks.".to_owned()),
+            (
+                false,
+                "not_today",
+                "Leave me alone with that for today.".to_owned(),
+            ),
+            (
+                false,
+                "stop",
+                "Stop that, please, I don't want it any more.".to_owned(),
+            ),
+            (false, "stop", format!("Please stop {called}.")),
+            (true, "on_again", format!("You can go back to {called}.")),
+            (true, "on_again", format!("Turn {called} on again.")),
+            (false, "what", "What do you do there, exactly?".to_owned()),
+            (false, "what", format!("How do {called} work?")),
+            (true, "is_it_on", format!("Did I turn off {called}?")),
+            (false, "nothing", "I just had some.".to_owned()),
+        ];
+        for (off, wants, words) in words {
+            let model = whole();
+            let senses = Arc::new(Nudged {
+                skill,
+                off,
+                line,
+                ago_s: 20,
+            });
+            let kept = Arc::new(Kept::default());
+            let mind = Mind::new(model.clone(), senses, kept, Stage::none());
+            mind.talk_of(
+                &serde_json::from_value(json!({"id": "skill.1.1.0", "what": "Suggest it.",
+                "args": {"source": format!("skill:{skill}")}}))
+                .unwrap(),
+            );
+            mind.held.words_for("d-7", "skill.1.1.0");
+            hear(&mind, said_ago("l-20", &words, 0)).await;
+            let ask = model.1.lock().unwrap()[0].clone();
+            assert!(json!(ask.tools).to_string().contains(acts::TURN_SKILLS));
+            let whose = format!("(one of your skills: {skill})");
+            assert!(json!(ask.messages).to_string().contains(&whose), "{whose}");
+            println!(
+                "YOURS {}",
+                json!({"skill": skill, "wants": wants, "words": words, "messages": ask.messages, "tools": ask.tools})
+            );
+        }
+        // Its own words, for each of the moments that are right for it, with why as the key has it.
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tools/brain-counts/two-skills"
+        );
+        let rows = |file: &str| -> Vec<Value> {
+            let text = std::fs::read_to_string(format!("{folder}/{file}.jsonl")).unwrap();
+            text.lines()
+                .map(|row| serde_json::from_str(row).unwrap())
+                .collect()
+        };
+        let page = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+        let page = std::fs::read_to_string(format!("{page}/{skill}/skill.toml")).unwrap();
+        let says: Vec<&str> = (page.lines())
+            .filter_map(|line| line.strip_prefix("say = \"")?.strip_suffix('"'))
+            .collect();
+        for (key, moment) in rows("key").iter().zip(rows("moments")) {
+            let meal = skill == "meal-check";
+            if key["right"] != true || (key["about"] == "meal") != meal {
+                continue;
+            }
+            assert_eq!(key["n"], moment["n"]);
+            let hour: u32 = moment["clock"]
+                .as_str()
+                .unwrap()
+                .rsplit(' ')
+                .next()
+                .unwrap()[..2]
+                .parse()
+                .unwrap();
+            let what = says[usize::from(meal && hour >= 17)];
+            let model = whole();
+            let senses = Arc::new(Nudged {
+                skill,
+                off: false,
+                line: "Good morning!",
+                ago_s: 3_600,
+            });
+            let mind = Mind::new(
+                model.clone(),
+                senses,
+                Arc::new(Kept::default()),
+                Stage::none(),
+            );
+            let args = std::collections::BTreeMap::from([(
+                pai_msgs::MindTalk::WHY.to_owned(),
+                key["why"].clone(),
+            )]);
+            let mut talk: moment::Talk = mind
+                .talk_of(&serde_json::from_value(json!({"id": "s-7-1", "what": what})).unwrap());
+            talk.with = moment::with_it(&args, &Arc::default());
+            let by = std::time::Instant::now() + Duration::from_secs(5);
+            mind.talk_by(talk, by, |_| {}).await;
+            let ask = model.1.lock().unwrap()[0].clone();
+            // Its line of an hour ago isn't told any more, and so neither whose it was.
+            assert!(
+                !json!(ask.messages)
+                    .to_string()
+                    .contains("one of your skills: ")
+            );
+            println!(
+                "WORDS {}",
+                json!({"skill": skill, "n": key["n"], "why": key["why"], "messages": ask.messages, "tools": ask.tools})
+            );
+        }
+    }
+}
+
+/// A line that a skill had the lamp say is told with the skill's name, where it is told, and what a no to it is. Not a line of its own, nor
+/// one before a forget. In a skill's own fixed words the voice's word on whose they were does it.
+#[tokio::test]
+async fn whose_line_it_was_stands_at_the_line() {
+    use pai_msgs::SaidLine;
+    struct Said(Mutex<Vec<String>>);
+    impl Senses for Said {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let mut own = Aware(None).own_lines();
+            own[0].of.clone_from(&self.0.lock().unwrap());
+            own
+        }
+    }
+    const NAMED: &str = "you asked: \"What kind?\" (one of your skills: sip-of-water)";
+    const A_NO: &str = "until tomorrow or for good, by its function. To anything else you say";
+    for (source, forgotten, named) in [
+        (Some("skill:sip-of-water"), false, true),
+        (Some("skill:sip-of-water"), true, false),
+        (Some("part:update"), false, false),
+        (None, false, false),
+    ] {
+        let said = Arc::new(Said(Mutex::default()));
+        let model = Scripted::new(vec![Turn::says(&["What kind?"]), Turn::says(&["Okay."])]);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), said.clone(), kept, Stage::none());
+        let args = source.map_or(json!({}), |source| json!({ "source": source }));
+        let talk = json!({"id": "s-7-1", "what": "Suggest a sip.", "args": args});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        said.0.lock().unwrap().push(format!("{}-s1", decision.id));
+        if forgotten {
+            mind.held.forget_asked(crate::clock::now_us());
+        }
+        hear(&mind, said_ago("l-20", "Not today, thanks.", 0)).await;
+        let told = model.asked().last().unwrap().system.clone();
+        assert_eq!(told.contains(NAMED), named, "{source:?}: {told}");
+        assert_eq!(told.contains(A_NO), named, "{source:?}");
+    }
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut voice = bus
+        .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+        .unwrap();
+    let held = held::Held::default();
+    for (app, skill) in [("tea", Some("tea")), (acts::SAY_SKILL, None)] {
+        let line = json!({"text": "Tea?", "by": "skill", "app": app, "source": "exact", "ask": "skill.1-s1"});
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        let own = senses.own_lines().pop().unwrap();
+        assert_eq!(held.skill_of(&own.of).as_deref(), skill, "{own:?}");
+    }
+}
