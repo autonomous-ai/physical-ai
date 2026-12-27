@@ -7,7 +7,7 @@
 use crate::ahead::Clock;
 use crate::protocol::Forgot;
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{MemoryForgot, MemoryForgotOne};
+use pai_msgs::{MemoryForgot, MemoryForgotOne, thought_forget};
 use std::{io, path::Path};
 
 /// Memory's source on the bus.
@@ -51,9 +51,48 @@ impl ForgotOut {
         }
     }
 
+    /// Only the private listener, never the event's observers. The budget
+    /// is what remains of the caller's, after its own answer has gone out.
+    pub fn offer(
+        &self,
+        change: thought_forget::Change,
+        deadline: std::time::Instant,
+    ) -> Option<thought_forget::Notice> {
+        use pai_bus::service::{Client, call_id};
+        if !change.valid() || deadline <= std::time::Instant::now() {
+            return None;
+        }
+        let mut client = Client::new_private_from(
+            &self.bus,
+            thought_forget::SERVICE,
+            thought_forget::TYPE,
+            SOURCE,
+            thought_forget::SERVER,
+        )
+        .ok()?;
+        let answer = client
+            .call(
+                &call_id(SOURCE),
+                &serde_json::to_value(&change).ok()?,
+                deadline.saturating_duration_since(std::time::Instant::now()),
+            )
+            .ok()?;
+        (answer["forgot"].as_str() == Some(&change.after)).then_some(thought_forget::Notice {
+            forgot: change.after,
+        })
+    }
+
     /// Tells at `at_us` that one thing was forgotten (`memory/forgot_one`, contract 0.108): never
     /// what.
     pub fn tell_one(&mut self, at_us: u64) -> io::Result<()> {
+        self.tell_revision(at_us, None)
+    }
+
+    pub(crate) fn tell_revision(
+        &mut self,
+        at_us: u64,
+        notice: Option<thought_forget::Notice>,
+    ) -> io::Result<()> {
         if self.one.is_none() {
             self.one = Some(self.bus.publisher_declared(
                 MemoryForgotOne::TOPIC,
@@ -61,12 +100,12 @@ impl ForgotOut {
                 SOURCE,
             )?);
         }
-        let result = self
-            .one
-            .as_mut()
-            .expect("just made")
-            .publish_json(at_us, &MemoryForgotOne {})
-            .map(|_| ());
+        let publisher = self.one.as_mut().expect("just made");
+        let result = match notice {
+            Some(notice) => publisher.publish_json(at_us, &notice),
+            None => publisher.publish_json(at_us, &MemoryForgotOne {}),
+        }
+        .map(|_| ());
         if result.is_err() {
             self.one = None;
         }

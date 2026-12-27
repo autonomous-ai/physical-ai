@@ -537,7 +537,8 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **One thing** (`forget_about`, contract 0.105, and over the socket each other
   request that forgets: `forget_last`, `exchanges_forget`) is told on
   `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
-  with nothing in it, once it is done and whether or not memory held any of
+  with only the opaque revision after a [private handoff](contract/0.493.md)
+  to the thinking, otherwise empty. This also applies if memory held none of
   it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard
   in the room, and memory can't tell. A
   moment whose picture is from before the last forget of any kind is refused

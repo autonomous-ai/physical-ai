@@ -750,7 +750,7 @@ impl Server {
             self.pages_forget(forgot.as_ref(), log);
             // What is told is without it first: a part told of the forget reads it again.
             self.tell_after(changes, store, clock(), log);
-            self.tell(forgot, one, log);
+            self.tell(forgot, one, None, log);
             // The sockets also carry selective erases and corrections. Drop
             // cached reads across a socket transaction, never write receipts.
             self.clear_recalls();
@@ -789,7 +789,13 @@ impl Server {
     /// What was forgotten is told: a person or everyone (`memory/forgot`), or `one` thing, also one
     /// looked for and not found (`memory/forgot_one`). The day's record has the time on the message
     /// first; when there is nothing to tell, it knows that too.
-    fn tell(&self, forgot: Option<protocol::Forgot>, one: bool, log: &mut dyn FnMut(&str)) {
+    fn tell(
+        &self,
+        forgot: Option<protocol::Forgot>,
+        one: bool,
+        notice: Option<pai_msgs::thought_forget::Notice>,
+        log: &mut dyn FnMut(&str),
+    ) {
         let mut out = self.forgot.as_ref().and_then(|out| out.lock().ok());
         let at_us = (forgot.is_some() || one)
             .then(|| out.as_ref().map(|out| out.now_us()))
@@ -805,7 +811,7 @@ impl Server {
         {
             log("a forget could not be told on the bus (memory/forgot)");
         }
-        if one && out.tell_one(at_us).is_err() {
+        if one && out.tell_revision(at_us, notice).is_err() {
             log("a forget could not be told on the bus (memory/forgot_one)");
         }
     }

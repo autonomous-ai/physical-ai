@@ -713,6 +713,8 @@ pub struct Again {
 /// One line the lamp said, as `voice/line` gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {
+    /// The hearing line this answers, even when the reply never repeats the subject.
+    pub answers: Option<String>,
     pub at_us: u64,
     pub text: String,
     /// Cut short (talked over, stopped): `text` is what was written, not all of what was said.
@@ -732,6 +734,7 @@ impl Said {
         let by_mind = line.app.as_deref() == Some(pai_mind::acts::SAY_SKILL);
         Self {
             at_us,
+            answers: line.answers.clone(),
             text: line.text.trim().to_owned(),
             cut: line.cut,
             heard: None,
@@ -2119,6 +2122,115 @@ impl Stream {
         self.conversation.opening = opening;
     }
 
+    /// Rebuild on the clean opening, carrying only independently checkable
+    /// records. A model step, its draft and a summary can mix all its inputs.
+    /// A reply and what it answered are one exchange, as in memory.
+    pub fn forget_about(
+        &mut self,
+        opening: String,
+        change: &pai_msgs::thought_forget::Change,
+        fresh: &mut Fresh,
+        now: u64,
+        lost_pages: &[String],
+    ) -> Option<Out> {
+        if fresh.care {
+            self.withheld = Some(Withheld::Care);
+        }
+        for heard in fresh.heard.drain(..) {
+            self.happens(now, heard.at_us, What::Heard(heard));
+        }
+        for again in fresh.again.drain(..) {
+            self.read_again(again, now);
+        }
+        for said in fresh.said.drain(..) {
+            self.happens(now, said.at_us, What::Said(said));
+        }
+        for found in fresh.found.drain(..) {
+            self.happens(now, found.at_us, What::Found(found));
+        }
+        self.keep_to_room();
+        let mut past = std::mem::take(&mut self.past);
+        let held = self.to_say.take();
+        let cut = self.afresh(opening);
+        // Once the question has fallen out of history, there is no evidence
+        // a bare reply or a draft answering it is independent.
+        let mut exchanges = std::collections::HashMap::<String, String>::new();
+        for row in &past {
+            if let What::Heard(line) = &row.what {
+                exchanges.insert(line.line.clone(), format!("{} {}", line.read, line.text));
+            }
+        }
+        for row in &past {
+            if let What::Said(said) = &row.what
+                && let Some(line) = said.answers.as_ref().and_then(|id| exchanges.get_mut(id))
+            {
+                line.push(' ');
+                line.push_str(&said.text);
+            }
+        }
+        exchanges.retain(|_, line| !change.matches(line));
+        past.retain(|row| match &row.what {
+            What::Heard(line) => exchanges.contains_key(&line.line),
+            What::Said(said) => said.answers.as_ref().map_or_else(
+                || !change.matches(&said.text),
+                |id| exchanges.contains_key(id),
+            ),
+            What::World(text) => !change.matches(text),
+            What::Left { line, what } => exchanges.contains_key(line) && !change.matches(what),
+            What::Act(act) => {
+                !change.matches(&act.did.what)
+                    && !change.matches(&act.did.went)
+                    && !act.asked.as_ref().is_some_and(|s| change.matches(s))
+            }
+            What::Found(found) => {
+                !lost_pages.contains(&found.ask.id)
+                    && !change.matches(&found.ask.words)
+                    && !found
+                        .came
+                        .as_ref()
+                        .is_ok_and(|lines| change.matches(&lines.join(" ")))
+            }
+        });
+        self.past = past;
+        self.notes.retain(|(_, text)| !change.matches(text));
+        self.before_waking.retain(|(_, text)| !change.matches(text));
+        let newest = self
+            .past
+            .iter()
+            .filter_map(|row| match &row.what {
+                What::Said(said) => Some(said),
+                _ => None,
+            })
+            .max_by_key(|said| said.at_us);
+        self.spoke_us = newest.map(|said| said.at_us);
+        self.spoke_own = newest.is_some_and(|said| said.own);
+        self.to_say = held.filter(|ask| {
+            let action = &ask.action;
+            ask.withheld.is_none()
+                && !change.matches(&action.what)
+                && action
+                    .answers
+                    .iter()
+                    .chain(&ask.asked_by)
+                    .all(|id| exchanges.contains_key(id))
+                && action
+                    .args
+                    .get(pai_msgs::MindTalk::HEARD)
+                    .is_none_or(|v| v.as_str().is_some_and(|id| exchanges.contains_key(id)))
+                && !action.args.iter().any(|(key, v)| {
+                    key != pai_msgs::MindTalk::HEARD
+                        && key != pai_msgs::MindTalk::LOOKED_UP
+                        && v.as_str().is_some_and(|s| change.matches(s))
+                })
+                && !action
+                    .args
+                    .get(pai_msgs::MindTalk::LOOKED_UP)
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| lost_pages.iter().any(|lost| lost == id))
+        });
+        cut
+    }
+
     /// Start the conversation afresh on `opening`, after memory forgot (`memory/forgot`): a step
     /// under way is cut and its half answer dropped, a summary asked or waiting is dropped, and
     /// nothing told before is kept, not the history, the day so far or what waits for the next
@@ -2220,6 +2332,7 @@ impl Stream {
     pub fn forget_said(&mut self) {
         // What people said most of all, its acts, what the world said, and what people did after.
         self.past.clear();
+        self.before_waking.clear();
         self.spoke_us = None;
         self.asked.clear();
         self.asked_skill.clear();
@@ -4996,10 +5109,50 @@ pub fn picture(world: &Value) -> String {
 }
 
 #[cfg(test)]
-mod skill_progress {
+mod stream_state {
     use super::*;
     use pai_mind::model::Scripted;
     use serde_json::json;
+
+    #[test]
+    fn a_pending_remark_follows_its_source_even_without_the_same_words() {
+        let change = pai_msgs::thought_forget::Change {
+            before: "a".into(),
+            after: "b".into(),
+            about: vec![vec!["party".into()]],
+        };
+        for (source, keep) in [("a", false), ("b", true), ("unknown", false)] {
+            let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
+            let mut draft: pai_msgs::ActRequest = serde_json::from_value(json!({
+                "id":"s-1","at_us":2,"from":"thought",
+                "action":{"kind":"talk","what":"say yes"}
+            }))
+            .unwrap();
+            draft
+                .action
+                .args
+                .insert(pai_msgs::MindTalk::HEARD.to_owned(), json!(source));
+            stream.to_say = Some(draft);
+            stream.notes.push_back((5, "the party".into()));
+            stream.notes.push_back((6, "a garden".into()));
+            let mut fresh = Fresh::default();
+            for (id, text) in [("a", "party"), ("b", "train")] {
+                fresh.heard.push(Heard {
+                    line: id.into(),
+                    text: text.into(),
+                    read: text.into(),
+                    at_us: 1,
+                    to_lamp: None,
+                });
+            }
+            stream.forget_about("fresh".into(), &change, &mut fresh, 10, &[]);
+            assert_eq!(stream.keeps_to_say(), keep);
+            assert_eq!(
+                stream.notes.iter().collect::<Vec<_>>(),
+                vec![&(6, "a garden".into())]
+            );
+        }
+    }
 
     fn view(extra: Value) -> View {
         let mut work = json!({"id":1, "status":"started", "skill":"shopping", "line_us":1_000_000,

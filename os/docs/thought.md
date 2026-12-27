@@ -112,14 +112,15 @@ second's word. When the pages differ from the opening's, they take the opening's
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).
 
-**A forget,** of everything (`memory/forgot`) or of one thing (`memory/forgot_one`, contract 0.108).
-`pai-thought` reads both from `pai-memory.service` alone. On either it
-asks the pages again, which now finds none of what was forgotten, and starts the conversation
-afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
-and the history, the day so far, the lamp's own lines and what waited for the next moment all
-go. What is queued when the forget comes is let go first, before memory is asked again (up to a
-second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
-line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
+**A forget.** Memory alone supplies the [private change](contract/0.493.md).
+The stream matches a question and its replies as one exchange. It keeps
+independent exchanges, notes, completed finds and descriptions. A remark
+waiting for someone to turn also loses its place if it depended on a
+forgotten line or lookup. A full or unverified forget clears everything as
+in [0.108](contract/0.108.md). In both cases the model starts with a clean
+opening. Mixed history, drafts in flight and raw pictures go. Old replies
+and rereadings cannot restore words. New lines arriving while the opening
+is read again wait for the next step.
 
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately for
 `skills/brief` with `all` (contract 0.36), waiting up to 5 s. The ordinary step
@@ -196,7 +197,7 @@ with all its fields, isn't told twice.
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
   `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
-- **A forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
+- **A full or unverified forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
 
 **The lamp's own lines** (`stream::Said`) say whether they were cut short, and then tell what was heard, as the
@@ -671,10 +672,10 @@ the day.
   `until_ms`: the picture's time, the newest one's that showed nothing else, what the last step said it
   felt (`calm` and `unknown` told apart), and the description, up to 4,096 bytes. The day is at most
   4 MB of words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
-- **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
+- **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A full or unverified forget wipes the whole
   day at once, the description under way and the picture held, since any of them may hold what was
   forgotten; so does
-  a forget of one thing (`memory/forgot_one`, contract 0.108). When the camera closes, the
+  a forget of one thing without a verified handoff. With one, only matching descriptions go (0.493). When the camera closes, the
   one under way and the picture held go. A factory reset wipes the folder.
 - **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).

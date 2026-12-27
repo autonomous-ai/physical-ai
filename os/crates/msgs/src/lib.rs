@@ -437,6 +437,7 @@ pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
 /// `thought/found`: the pages of the thinking's own look-up, for the voice that tells them.
+pub mod thought_forget;
 pub mod thought_found;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
@@ -2015,8 +2016,8 @@ impl MemoryForgot {
 
 /// Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done
 /// (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps
-/// what it saw lets that go too: memory can't tell what such a part holds. Never what it was
-/// about.
+/// what it saw checks it too. A reader that needs the optional opaque mark
+/// uses [`thought_forget::Notice`] (0.493). Never what it was about.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryForgotOne {}
 

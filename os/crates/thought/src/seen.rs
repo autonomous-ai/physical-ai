@@ -4,8 +4,8 @@
 //! of the day is looked up ("where did I put my keys?", [`SeenDay::look_up`]).
 //!
 //! The pictures themselves are never here. The words are about people, so they stay in one file
-//! only root reads and are never logged; a forget takes the whole day ([`SeenDay::forget`]),
-//! since a description may hold what was forgotten.
+//! only root reads and are never logged. With memory's private scope only matching descriptions
+//! go ([`SeenDay::forget_about`]). A full or missed forget takes the day ([`SeenDay::forget`]).
 use pai_msgs::FeltKind;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -245,6 +245,21 @@ impl SeenDay {
     /// The whole day, oldest first, for `pai-learn` to go through before it is let go.
     pub fn all(&self) -> impl Iterator<Item = &Seen> {
         self.day.iter()
+    }
+
+    /// Only a continuous change is safe to apply selectively. Rewrite the
+    /// descriptions before their mark. A failed rewrite must not leave the
+    /// previous file usable as the new day.
+    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::Change) -> io::Result<()> {
+        if self.missed(&change.before) {
+            self.forget()?;
+        } else {
+            self.written = None;
+            self.day.retain(|seen| !change.matches(&seen.text));
+            self.bytes = self.day.iter().map(|s| s.text.len()).sum();
+            self.write_all().or_else(|_| self.forget())?;
+        }
+        self.forgotten(&change.after)
     }
 
     /// Something was forgotten: every description goes, from the disk too, at once.
@@ -519,6 +534,32 @@ mod tests {
         );
         assert!(day.look_up("umbrella", 5).is_empty());
         assert!(day.look_up("", 5).is_empty());
+    }
+
+    #[test]
+    fn a_scoped_forget_survives_restart_and_a_mark_gap_takes_the_day() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut day = SeenDay::open(dir.path(), NOON).unwrap();
+        day.forgotten("a").unwrap();
+        day.add(NOON, None, "two red mugs").unwrap();
+        day.add(NOON + 1, None, "the keys on the table").unwrap();
+        day.add(NOON + 2, None, "a blue mug").unwrap();
+        let mut change = pai_msgs::thought_forget::Change {
+            before: "a".into(),
+            after: "b".into(),
+            about: vec![vec!["red".into(), "mug".into()]],
+        };
+        day.forget_about(&change).unwrap();
+        drop(day);
+        let mut day = SeenDay::open(dir.path(), NOON + 3).unwrap();
+        assert_eq!(texts(day.all()), ["the keys on the table", "a blue mug"]);
+        assert!(!day.missed("b"));
+        change.before = "c".into();
+        change.after = "d".into();
+        day.forget_about(&change).unwrap();
+        let day = SeenDay::open(dir.path(), NOON + 4).unwrap();
+        assert_eq!(day.all().count(), 0);
+        assert!(!day.missed("d"));
     }
 
     /// A forget the program was down for: memory's mark is another one than the day was last let go

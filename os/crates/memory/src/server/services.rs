@@ -792,6 +792,16 @@ impl Server {
                 let owner = self.who_set_up();
                 owner.is_some_and(|(owner, _)| owner == person)
             });
+        // Keep the intermediate store mark out of memory/pages. The disk
+        // still records every change so a crash can never hide a forget.
+        let scoped = subjects.as_ref().and(self.pages.clone());
+        let publishing = scoped.as_ref().map(|p| {
+            p.publishing
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        });
+        let before = scoped.as_ref().map(|p| p.forgot());
+        let deadline = request.deadline;
         let mut forgot = None;
         let mut changes = false;
         let mut result = op
@@ -825,11 +835,11 @@ impl Server {
         // Told once the store is done, even if the pages then fail or nothing was found: what the
         // lamp saw is kept elsewhere, and memory can't tell what is in it.
         let one = subjects.is_some() && result.is_ok();
-        if let (Some(subjects), Ok(value)) = (subjects, result.as_mut()) {
+        if let (Some(subjects), Ok(value)) = (subjects.as_ref(), result.as_mut()) {
             match self
                 .pages
                 .as_ref()
-                .map(|pages| pages.forget_about(&subjects))
+                .map(|pages| pages.forget_about(subjects))
             {
                 Some(Ok(lines)) => {
                     let removed = value["removed"].as_u64().unwrap_or(0) + lines as u64;
@@ -846,14 +856,27 @@ impl Server {
         if !self.pages_forget(forgot.as_ref(), log) {
             result = Err("failed".to_owned());
         }
+        let scope = match (before, scoped.as_ref(), subjects) {
+            (Some(before), Some(pages), Some(about)) if result.is_ok() => {
+                Some(pai_msgs::thought_forget::Change {
+                    before,
+                    after: pages.forgot(),
+                    about,
+                })
+            }
+            _ => None,
+        };
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
         }
+        let notice =
+            scope.and_then(|change| self.forgot.as_ref()?.lock().ok()?.offer(change, deadline));
+        drop(publishing);
         // What is told is without it first: a part told of the forget reads it again.
         if op == Operation::Forget {
             self.tell_what_is_known(store, clock(), log);
         }
-        self.tell(forgot, one, log);
+        self.tell(forgot, one, notice, log);
         changes
     }
 }
