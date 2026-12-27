@@ -1339,7 +1339,11 @@ fn run(args: Args) -> Result<(), String> {
             let reset = !matches!(forget, Forget::None);
             if reset {
                 knows_us = knows_us.max(now);
-                eprintln!("pai-thought: memory forgot: reading the opening again");
+                if scope.is_some() {
+                    eprintln!("pai-thought: memory forgot: reading the opening again");
+                } else {
+                    eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                }
                 // Set aside the unverified queue before reading clean pages,
                 // which may take up to a second. What comes during that ask
                 // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
