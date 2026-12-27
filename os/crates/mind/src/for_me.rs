@@ -488,7 +488,8 @@ impl Voices {
 }
 
 /// The word that somebody may be called by at the opening of `text`: after a greeting, or one that stands by itself there. None
-/// where the lamp's own name was written, as nothing about that word is in doubt.
+/// where the lamp's own name was written, as nothing about that word is in doubt, and none where the next could be it as well:
+/// "Yes. Hey, Lynn."
 fn called_word(text: &str) -> Option<std::ops::Range<usize>> {
     use pai_msgs::address::{GREETINGS, SOUNDS, address};
     if let Some(greeted) = address(text) {
@@ -500,11 +501,15 @@ fn called_word(text: &str) -> Option<std::ops::Range<usize>> {
     };
     let word = (text.split_whitespace())
         .find(|word| !SOUNDS.contains(&plain(word).as_str()) && !plain(word).is_empty())?;
-    let bare = word.trim_end_matches([',', '.', '!', '?', '，', '。', '！', '？']);
-    let called = bare.len() < word.len()
-        && plain(word) != "lamp"
-        && !GREETINGS.contains(&plain(word).as_str());
+    let marks = [',', '.', '!', '?', '，', '。', '！', '？'];
+    let bare = word.trim_end_matches(marks);
     let from = word.as_ptr() as usize - text.as_ptr() as usize;
+    let greets = |word: &str| GREETINGS.contains(&plain(word).as_str());
+    let mut behind = text[from + word.len()..].split_whitespace();
+    let next_too = behind
+        .next()
+        .is_some_and(|next| next.ends_with(marks) || greets(next) || behind.next().is_none());
+    let called = bare.len() < word.len() && plain(word) != "lamp" && !greets(word) && !next_too;
     called.then_some(from..from + bare.len())
 }
 
@@ -1388,6 +1393,18 @@ mod tests {
             ("Hey, Lamp. What's new?", 0, None),
             ("Lamp, what's new?", 0, None),
             ("Hello?", 0, None),
+            // Two words there could be it (Bench M2 on #13006, 27 Dec).
+            ("Yes. Hey, Lance. What time is it?", 300, None),
+            ("No. Hey, Lynn, stop the music.", 300, None),
+            ("No. Hey Lynn, stop the music.", 300, None),
+            ("Yes, ma'am, go ahead.", 300, None),
+            ("Bye, ma'am. Have a safe trip home.", 300, None),
+            ("Yes, please", 0, None),
+            (
+                "Helen, use the relaxed scene.",
+                0,
+                Some("Helen#, use the relaxed scene."),
+            ),
         ] {
             let with = told(&line(words, Some((at_ms, 0.87))));
             let sentence =
