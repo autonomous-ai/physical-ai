@@ -285,9 +285,13 @@ fn a_phone_call_does_not_hide_the_next_alert_or_consume_a_reminders_words() {
     assert_eq!(e.answer(heard, &at).unwrap(), receipt);
     assert!(due(&e, &at).told.is_empty());
     set(&mut e, &at, 1);
+    // Whoever reads the notice alone knows that its words are held, after a restart too.
+    let held = due(&e, &at).oldest.unwrap();
+    assert!(held.rang && held.words.is_some());
     let later = now(at.boot_ms + 1000);
     e.tick(&later).unwrap();
-    assert_eq!(due(&e, &later).oldest.unwrap().id, 2);
+    let fresh = due(&e, &later).oldest.unwrap();
+    assert_eq!((fresh.id, fresh.rang), (2, false));
     let timer = Request::Rung {
         guard: guard(&e),
         id: 2,

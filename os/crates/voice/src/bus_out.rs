@@ -2508,6 +2508,7 @@ mod tests {
                         missed_skill: false,
                         oldest: (pending > 0).then_some(ScheduleNotice {
                             words: None,
+                            rang: false,
                             id: 1,
                             delivery: 1,
                             due_unix_ms: 1_792_130_400_000,
