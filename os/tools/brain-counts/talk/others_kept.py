@@ -31,13 +31,16 @@ def cases_of(run, roles):
     """Each case: its name, what was played (from, to in s, role, words) and the messages (s, topic, body)."""
     if os.path.isfile(run):
         for case in json.load(open(run)):
-            yield case["id"], [(s["at_s"], s["to_s"], role(case, s, roles), s["words"]) for s in case["said"]], case["events"]
+            yield case["id"], [(s["at_s"], s["to_s"], role(case, s, roles), s["words"]) for s in case["said"]], case["events"], verdicts(
+                (topic, b) for _, topic, b in case["events"])
         return
     bus = next(os.path.join(run, n) for n in ("bus.jsonl", "bus.jsonl.gz") if os.path.exists(os.path.join(run, n)))
     rows = [json.loads(l) for l in (gzip.open if bus.endswith("gz") else open)(bus, "rt", errors="replace") if '"hearing/line"' in l[:120]
             or '"call/verdict"' in l[:120] or '"voice/line"' in l[:120]]
     for r in rows:
         r.setdefault("k", r.get("t") or r.get("topic"))
+    # A line may be judged once the next case has begun: 35 of 38 were missed so (people4, 27 Dec).
+    judged = verdicts((r["k"], r["b"]) for r in rows)
     cases = [json.loads(l) for l in open(os.path.join(run, "cases.jsonl")) if l.strip()]
     for n, case in enumerate(cases):
         said = case.get("said") or []
@@ -47,7 +50,16 @@ def cases_of(run, roles):
         after = [min(s["from"] for s in c["said"]) for c in cases[n + 1:n + 2] if c.get("said")]
         end = after[0] - 1500 if after else max(s["to"] for s in said) + 60_000
         yield (case.get("id"), [((s["from"] - begin) / 1000, (s["to"] - begin) / 1000, role(case, s, roles), s["words"]) for s in said],
-               [((r["at"] - begin) / 1000, r["k"], r["b"]) for r in rows if begin <= r["at"] < end])
+               [((r["at"] - begin) / 1000, r["k"], r["b"]) for r in rows if begin <= r["at"] < end], judged)
+
+
+def verdicts(rows):
+    """Whom each line was said to, by the last settled word on it."""
+    found = {}
+    for topic, b in rows:
+        if topic == "call/verdict" and b.get("settled") and b.get("line"):
+            found[b["line"]] = "to the lamp" if (b.get("called") or {}).get("open") else b.get("said_to") or "not to it"
+    return found
 
 
 def role(case, said, roles):
@@ -74,22 +86,21 @@ def main(argv):
     if argv and argv[0] == "--plan":
         for case in json.load(open(argv[1])):
             for line in case.get("lines", []):
-                roles[(case["id"], " ".join(words(line["words"])))] = line.get("role")
+                its = line.get("role") or ({"phone": "one on the phone"}.get(case.get("kind"), "person") if "nothing is for the lamp" in str(case.get("want")) else None)
+                roles[(case["id"], " ".join(words(line["words"])))] = its
         argv = argv[2:]
     n, kept_as, back = Counter(), Counter(), []
     for run in argv:
-        for name, played, events in cases_of(run, roles):
+        for name, played, events, verdict in cases_of(run, roles):
             n["cases"] += 1
             n["others' sentences played"] += sum(who != "lamp" for _, _, who, _ in played)
-            lines, verdict, best = {}, {}, {}
+            lines = {}
             for at, topic, b in events:
                 if topic == "hearing/line" and b.get("final") and (b.get("words") or "").strip():
                     lines.setdefault(b["line"], {"at": at, "words": b["words"]})
                     # A second reading takes the place of the first in the list.
                     if b.get("again") == "better":
                         lines[b["line"]]["words"] = b["words"]
-                if topic == "call/verdict" and b.get("settled") and b.get("line"):
-                    verdict[b["line"]] = "to the lamp" if (b.get("called") or {}).get("open") else b.get("said_to") or "not to it"
             theirs_so_far, asked = [], set()
             for _, _, who, text in played:
                 asked |= marked(text) if who == "lamp" else set()
