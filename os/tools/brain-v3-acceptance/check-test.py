@@ -4731,7 +4731,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True, remark=False):
+    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True, remark=False, whom=None):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -4752,7 +4752,7 @@ def happened_test():
             r.add(24.0, "act/turns", {"id": "f1", "cause": "t1", "from": "thought", "kind": "act", "turn": "given"}, source="act")
             r.outcome(24.4, "f1-0", "f1", who="body", what="move.bow", outcome="did").outcome(24.5, "f1", "t1", who="body", what="act.bow_twice", outcome="did")
         if forget:
-            r.add(forget, "memory/forgot_one" if of_one else "memory/forgot", {}, source="memory")
+            r.add(forget, "memory/forgot_one" if of_one else "memory/forgot", {"person": whom} if whom else {}, source="memory")
         if reminder:
             r.add(24.4, "voice/line", {"text": "You have a reminder.", "by": "lamp", "source": "reply", "own": "reminder"}, source="voice")
             r.outcome(24.5, "remind-1", "remind", who="skills", what="say.reminders", outcome="did")
@@ -4852,6 +4852,11 @@ def happened_test():
     expect("happened: whom a face is plainly not, read later, passes", run([dict(line, face={"n": 7}), said, nod], [unlike(3), said, nod], [unlike(3, 5), said, nod]), 0,
            "PASS happened-numbers")
     expect("happened: and taken back fails", run([unlike(3, 5), said, nod], [unlike(5), said, nod]), 1, "FAIL happened-numbers")
+    came, gone = {"n": 9, "kind": "known", "at_us": 1, "ref": "f1", "face": {"n": 7}, "person": "p-1"}, {"n": 9, "kind": "known", "at_us": 1, "ref": "f1", "face": {"n": 7}}
+    expect("happened: whom they had it forget is named no more, passes", run([came, line, said, nod], [gone, nod], forget=29.0, of_one=False, whom="p-1"), 0, "PASS happened-numbers")
+    for what, given in (("another was forgotten", {"forget": 29.0, "whom": "p-2"}), ("before the forget", {"forget": 31.0, "whom": "p-1"}), ("and nobody was forgotten", {})):
+        expect(f"happened: a name gone, {what}, fails", run([came, line, said, nod], [gone, nod], of_one=False, **given), 1, "FAIL happened-numbers")
+    expect("happened: with the name forgotten another word changed fails", run([came, line, said, nod], [{**gone, "kind": "near"}, nod], forget=29.0, of_one=False, whom="p-1"), 1, "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 

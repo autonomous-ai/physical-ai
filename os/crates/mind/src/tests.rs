@@ -299,6 +299,8 @@ struct Stage {
     says_end: Option<Went>,
     /// The line whose answer is heard to its end, however the others end.
     heard_out: Mutex<Option<&'static str>>,
+    /// A talk ends with its last piece, also one that is cut: every piece of it was taken by then.
+    ends_last: std::sync::atomic::AtomicBool,
     /// How much of a talk was heard, as its end tells it.
     heard: Option<u32>,
     /// A talk's first part goes on until it is taken back, `heard` so far.
@@ -510,7 +512,8 @@ impl acts::Actors for Stage {
             _ => self.says_end,
         };
         let answers = Some(answers.to_owned());
-        let well = ends.is_none_or(|went| went == Went::Did);
+        let well = ends.is_none_or(|went| went == Went::Did)
+            || self.ends_last.load(std::sync::atomic::Ordering::SeqCst);
         self.pieces
             .lock()
             .unwrap()
@@ -20399,6 +20402,8 @@ async fn beside_another_the_lamp_is_still_here_and_tells_nothing() {
         let what = format!("{after:?}, by {face:?}");
         let turns = (0..3).map(|_| Turn::says(&["I'm here."])).collect();
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+        // Cut in the place to turn. At the first piece, the cut could come before that line was written.
+        (stage.ends_last).store(true, std::sync::atomic::Ordering::SeqCst);
         let there =
             |people: Vec<Value>| *room.world.lock().unwrap() = Some(json!({"people": people}));
         let to_turn = mind.place.line();
@@ -20418,7 +20423,7 @@ async fn beside_another_the_lamp_is_still_here_and_tells_nothing() {
         there(after);
         let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
         tokio::time::sleep(wait + Duration::from_secs(2)).await;
-        // Each talk with all its pieces, also the one the voice wouldn't take after the cut.
+        // Each talk with all its pieces.
         let mut lines: Vec<(String, String)> = Vec::new();
         for (piece, _) in stage.pieces.lock().unwrap().iter() {
             match lines.last_mut().filter(|(talk, _)| *talk == piece.talk) {
@@ -20460,6 +20465,8 @@ async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
     for (after, place) in [(ana(), true), (ben(), false)] {
         let turns = (0..2).map(|_| Turn::says(&["I'm here."])).collect();
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+        // Cut in the place to turn. At the first piece, the cut could come before that line was written.
+        (stage.ends_last).store(true, std::sync::atomic::Ordering::SeqCst);
         *room.world.lock().unwrap() = Some(json!({"people": [ana(), ben()]}));
         let said = |line: &str, face: &str, words: &str| Line {
             face: Some(face.to_owned()),

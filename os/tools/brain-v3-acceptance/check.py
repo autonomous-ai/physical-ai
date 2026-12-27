@@ -620,6 +620,12 @@ def happened_once(messages, report):
         words = ("words", "words_unknown", "sound", "care")
         same = lambda entry: {**entry, "heard": {k: v for k, v in (entry.get("heard") or {}).items() if k not in words}}
         return read_again.get(now.get("ref")) == ((now.get("heard") or {}).get("words") or "") and still_says(same(was), same(now))
+    # Whom they asked it to forget is named by no entry from then on (`memory/forgot`): the entry stays, without who it was.
+    forgotten = [(m.at_us, m.payload.get("person")) for m in on(messages, "memory/forgot")]
+    def forgets(was, now, at_us):
+        who = was.get("person")
+        nameless = lambda entry: {k: v for k, v in entry.items() if k != "person"}
+        return bool(who) and "person" not in now and any(person == who and since <= at_us for since, person in forgotten) and still_says(nameless(was), now)
     for m, listed in lists:
         entries = listed.get("entries") or []
         numbers = [e.get("n", 0) for e in entries]
@@ -629,7 +635,7 @@ def happened_once(messages, report):
             before = told.get(e.get("n"), e)
             if tells_its_end(before, e, cuts):
                 ended_later.add(e.get("ref"))
-            elif not still_says(before, e) and not reads_better(before, e):
+            elif not still_says(before, e) and not reads_better(before, e) and not forgets(before, e, m.at_us):
                 changed.add(e.get("n"))
             told[e.get("n")] = e
     report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
