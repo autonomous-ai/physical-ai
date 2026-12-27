@@ -1500,7 +1500,7 @@ export type VoiceTurn = { request: number; verdict: TurnVerdict };
 export type Went = "did" | "dropped" | "failed" | "cut";
 
 /** Whose words a row leaves out: it is of them, or of an answer that was told of them. */
-export type Withheld = "care" | "forgot" | "sign_in";
+export type Withheld = "care" | "forgot" | "sign_in" | "between_us";
 
 /** Something that happened, or a change in the picture (`world/events`). */
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };

@@ -3029,8 +3029,8 @@ Example values (made up from the type, not from a lamp):
 
 A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recording `pai-setup` asks for, the two Wi-Fi lines, has `source: recording` and no `own`): its `text`, `by` (`lamp`, `computer` for a paired computer's word-for-word `say`, `skill`), `source` (`reply`, `exact`, `cached`, `recording`), the `app` that had it said (the computer's name or the skill's) and the `request` it answers, and for a reply `scope: owner` only when the owner was alone in view at every piece of it (their kept face the one face in any look of the last 3 s and in the newest look, every face counted, so a closed camera or privacy has none; `room/state` reading `quiet` (the room's judgement of talk between people; it is unknown for the first minutes after a start, when no reply has the scope) saying `another_voice: false` (the one-face rule's record that a second person has not shown; absent when the rule is off, so `PAI_PERSON_SCOPE_ONE_FACE=on` is needed for any reply to carry the scope), and the owner's own face, the only one in view, seen speaking (the eyes' `speaking`, `PAI_EYES_SPEAKING=on`) since the request's input began, because on the product the voice's other-voice record cannot hear a voice with no face (`PAI_SAME_VOICE_FOR=services`): a guest out of frame who asks the lamp while the owner sits still gets no scope; a claim of the lamp's eyes, so someone out of frame may still have heard) and absent otherwise. The lamp's own words and the words it was made to say, never a person's (`voice/heard`). `cut` means the line may not have been said in full: a reply told cut can still have played whole when the playback had gaps, and its `text` is what the model wrote, so words the person never heard can reach a reader. `by` and `app` are what the asking process claimed on the say socket: a reader must not take them as proof of who asked (pai-control checks the id it sends against the pairing, and only tells a computer its own lines). `ask`, when present, is the Brain v3 ask the line says (`voice/say`'s call id, asked with a claim, contract 0.4): the voice ends that ask with its own end on `act/progress`, so pai-world's bridge tells none for the line (#11909). `own` (contract 0.124) names one of the voice's own lines, whose words no model and no skill gave: `turn_lost`, `offline`, `back_online`, `service_down`, `call_answered`, `no_words`, `stopped`, `make_let_go`, `reminder`, `care` (a line beside the answer it follows, with an empty `text`), `sleep`, `back`; a name this build doesn't know is read as `other`. `answers` is the id of the heard line it was said to, as in `voice/now`, on any reply too; absent when it answers none. The voice says it with `PAI_BUS=on`; read by pai-control for `lamp.said` to a computer holding the `speech` grant (control.md)
 
-- **Published by:** the voice, one for each line the lamp says: a reply once it has played out, or, when some of it was heard, as the line or the stop that cut it comes (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope: owner` when the owner was alone in view throughout, `voice/src/said_scope.rs`), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; one of the voice's own lines names itself in `own` and has no model or skill behind it (`turn_lost`, `offline`, `call_answered`, `reminder`, `care` with no text, …), a recording as it begins; `answers` is the heard line it was said to; a recording `pai-setup` asks for (the two Wi-Fi lines) has its words, `source: recording` and no `own`
-- **Listened to by:** pai-control, for `lamp.said` to a computer holding `speech` ; pai-thought, which tells each line, with how long ago, in every moment for ten minutes, so the stream doesn't say it again; pai-mind's judge, which takes from it only that a hello or a remark plays, and for which ask (call.md)
+- **Published by:** `pai-speak` (formerly `pai-voice`), one for each line the lamp says: a reply once it has played out, or, when some of it was heard, as the line or the stop that cut it comes (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope: owner` when the owner was alone in view throughout, `voice/src/said_scope.rs`), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; one of the voice's own lines names itself in `own` and has no model or skill behind it (`turn_lost`, `offline`, `call_answered`, `reminder`, `care` with no text, …), a recording as it begins; `answers` is the heard line it was said to; a recording `pai-setup` asks for (the two Wi-Fi lines) has its words, `source: recording` and no `own`
+- **Listened to by:** pai-control, for `lamp.said` to a computer holding `speech` (a model reply needs the owner’s question and sole presence throughout speech, see control.md), pai-thought, which tells each line, with how long ago, in every moment for ten minutes, so the stream doesn't say it again; pai-mind's judge, which takes from it only that a hello or a remark plays, and for which ask (call.md)
 
 Fields of `SaidLine` (`crates/msgs/src/lib.rs`):
 
@@ -5794,7 +5794,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/TasksProgress` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The work started since the lamp's start, open or ended (contract 0.184): the store, `since_us` (when this `pai-tasks` began, 0.217), and for each its number (`id`), `status` (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began, 0.281, `stopped`), `waits_for` (`person`; `turn`, asked for and not handed over yet, 0.217; or absent), `line_us` (when the line that asked for it ended, on the bus's clock; with no line, when it was started, or for a skill when it was asked for), `ask` (the `tasks/request` that started it), `on` (where it is done: `robot`, `office`, or a computer as `status` names it), `cause` (that line's id) and `person` (memory's id of who asked), both absent when not known, `goal` (what it is for, in the words it was started with) and `note` (its own last word: what it asks while it waits, what came of it once done or failed), each at most 300 characters, and `untold` (that word's number while who asked aloud has not been told it, 0 for work that never began; contract 0.261), and `tell` (they asked to be told as it ends, contract 0.363), `asks` (the number of the question its agent waits with, 0.312) and optional `then` (answer delivery, 0.424). A forget clears `person`, `goal`, `note`, `then` and `untold`. It stays on the lamp
+The work started since the lamp's start, open or ended (contract 0.184): the store, `since_us` (when this `pai-tasks` began, 0.217), and for each its number (`id`), `status` (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began, 0.281, `stopped`), `waits_for` (`person`; `turn`, asked for and not handed over yet, 0.217; or absent), `line_us` (when the line that asked for it ended, on the bus's clock; with no line, when it was started, or for a skill when it was asked for), `ask` (the `tasks/request` that started it), `on` (where it is done: `robot`, `office`, or a computer as `status` names it), `cause` (that line's id) and `person` (memory's id of who asked), both absent when not known, `goal` (what it is for, in the words it was started with) and `note` (its own last word: what it asks while it waits, what came of it once done or failed), each at most 300 characters, and `untold` (that word's number while who asked aloud has not been told it, 0 for work that never began; contract 0.261), and `tell` (they asked to be told as it ends, contract 0.363), `asks` (the number of the question its agent waits with, 0.312) and optional `then` (answer delivery, 0.424). A forget clears `person`, `goal`, `note`, `then` and `untold`. It stays on the lamp. Optional `for_person` identifies the listener for a result the lamp chose to give
 
 Fields of `TasksProgress` (`crates/msgs/src/tasks.rs`):
 
@@ -5828,7 +5828,8 @@ Example values (made up from the type, not from a lamp):
       "untold": 1,
       "asks": 1,
       "tell": true,
-      "then": "summary"
+      "then": "summary",
+      "for_person": "example"
     }
   ]
 }
@@ -5840,7 +5841,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/TasksRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A skill either mind asks for, or without `skill` work for the agent, from the talk alone and for a line (contract 0.217): `id` (the work's number), `at_us`, `from` (`talk` or `thought`), `skill`, `on` (where the work is to be done, only when they said so), `words`, and only with the person's line it was asked in: `cause` (that line's id), `line_us` (when it ended), `person` (memory's id of who asked) and `tell` (they asked to be told as it ends, contract 0.363). It says a person's words, so it stays on the lamp. Optional handover fields are `said`, `before` (`they` and `you`), `because`, `wishes`, `speaks` and `then`
+A skill either mind asks for, or without `skill` work for the agent, from the talk alone and for a line (contract 0.217): `id` (the work's number), `at_us`, `from` (`talk` or `thought`), `skill`, `on` (where the work is to be done, only when they said so), `words`, and only with the person's line it was asked in: `cause` (that line's id), `line_us` (when it ended), `person` (memory's id of who asked) and `tell` (they asked to be told as it ends, contract 0.363). It says a person's words, so it stays on the lamp. Optional handover fields are `said`, `before` (`they` and `you`), `because`, `wishes`, `speaks` and `then`. Optional `for_person` identifies the listener for a result the lamp chose to give
 
 Fields of `TasksRequest` (`crates/msgs/src/tasks.rs`):
 
@@ -5873,6 +5874,7 @@ Example values (made up from the type, not from a lamp):
   ],
   "speaks": "example",
   "then": "summary",
+  "for_person": "example",
   "id": "example",
   "at_us": 1,
   "from": "thought",
@@ -6945,7 +6947,7 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
 | `when` | one of `Phrase`, `Moment` (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker marks in its words, or at a moment, for an act. |
-| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | The step that asks it was told of words the record may not have (0.124, 0.162), so the act may say them again: no record keeps its words. |
+| `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | The step that asks it was told of words the record may not have (0.124, 0.162), so the act may say them again: no record keeps its words. |
 | `forgot_us` | integer (may be absent) | µs | `ThoughtStep::forgot_us` of the step that asks it. |
 | `drawn` | one of `Move`, `Light` (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
 | `piece` | object, see [`TalkPiece`](#type-talkpiece) (may be absent) | — | The words themselves, for a talk its asker writes: a piece of it, as it is written (contract 0.153). |
@@ -7147,12 +7149,13 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CallVerdict` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was
+Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was A settled no can carry `said_to` (0.425).
 
 Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `said_to` | one of `person`, `phone`, `self`, `pet`, `radio`, `own`, `nobody`, `not_known` (may be absent) | — | Only on a settled no. |
 | `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
 | `seems_for_it` | boolean (may be absent) | — | While it is still being said, its words so far sound as if they were for the lamp (contract 0.399). |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
@@ -7171,6 +7174,7 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "said_to": "person",
   "name_confirmed": true,
   "seems_for_it": true,
   "line": "example",
@@ -7653,7 +7657,7 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `said` | boolean | — | It said something. |
 | `says` | list of string (may be absent) | — | The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when each has ended (contract 0.115). |
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
-| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | Its own words may be in no record, and why: it was given a sign-in's code or account to say (contract 0.235). |
+| `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | Why its words must stay out of records and off paired computers. |
 | `over` | one of `whole`, `cut` (may be absent) | — | Its answer to a line is over, and how: told again with this once the last of its words were said (contract 0.359). |
 
 Example values (made up from the type, not from a lamp):
@@ -8217,7 +8221,7 @@ Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
 | `face_ms` | integer (may be absent) | ms | Somebody's face is remembered, under their name. |
 | `petted_ms` | integer (may be absent) | ms | The head was touched. |
 | `called_ms` | integer (may be absent) | ms | Somebody called it by its name. |
-| `updating` | boolean (may be absent) | — | The first update after setup is still owed: the lamp starts again when it is in. |
+| `updating` | boolean (may be absent) | — | The first update after setup is still owed: the round may end without installing anything. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -8317,7 +8321,7 @@ Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 | `answers` | string (may be absent) | — | The line, by the id `voice/now` and `hearing/line` have it under. |
 | `at_it` | boolean (may be absent) | — | The talk is still at that answer: words of it are to come, or it waits to hear that the voice has said them. |
 | `said` | string (may be absent) | — | The answer so far; empty before its first words. |
-| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | It was told of words the record may not have, so its own may say them again (0.124). |
+| `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | It was told of words the record may not have, so its own may say them again (0.124). |
 | `forgot_us` | integer (may be absent) | µs | The newest forget that all the answer was told from knows of (contract 0.238). |
 | `looking` | list of object, see [`TalkLook`](#type-talklook) (may be absent) | — | What it looks up on the web for somebody, by the line that asked it, the oldest first (contract 0.315): from the look's start until what came is told, or let go of. |
 | `in_need_us` | integer (may be absent) | µs | Somebody here is in need: when they last said words that may mean they might harm themselves (contract 0.339), for as long as the care hold after them lasts. |
@@ -8374,7 +8378,7 @@ Fields of `ThoughtStep` (`crates/msgs/src/brain_thought.rs`):
 | `last_saw` | object, see [`StepSaw`](#type-stepsaw) (may be absent) | — | What it last saw, for a step that was shown no picture (0.123): the camera is shut, or gave none for a while. |
 | `felt` | object, see [`StepFelt`](#type-stepfelt) (may be absent) | — | The feeling it holds after this step, and since when (0.116). |
 | `attends` | object, see [`StepAttends`](#type-stepattends) (may be absent) | — | What it attends to after this step, and since when (0.143). |
-| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | It was told of a care turn's words, or may have been: it, and each act it asks, may say them again, so no record keeps their words (0.124). |
+| `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | It was told of a care turn's words, or may have been: it, and each act it asks, may say them again, so no record keeps their words (0.124). |
 | `forgot_us` | integer (may be absent) | µs | The newest forget that all it was told from knows of (contract 0.238), by the time on memory's own message: its words may be from before a later one. |
 | `cause` | one of `change`, `clock` | — | — |
 | `cause_id` | string (may be absent) | — | What changed, for a `StepCause::Change`: the line's, the event's or the outcome's id. |
@@ -9227,7 +9231,7 @@ A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`
 | `answers` | string (may be absent) | — | The person's line it answers, asked only when `pai-mind` said that line was for the lamp; none for the lamp's own line. |
 | `args` | object of any JSON (may be absent) | — | What the stream thought would go with it (contract 0.97), as the step's action had it: `Self::FEELING`, `Self::MOVES`, `Self::LIGHT`. |
 | `task` | string (may be absent) | — | Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has it prepared, asks the person whether to start it, and keeps the offer for their yes. |
-| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | `crate::ActRequest::withheld`, as the ask for it had it (contract 0.162). |
+| `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | `crate::ActRequest::withheld`, as the ask for it had it (contract 0.162). |
 | `forgot_us` | integer (may be absent) | µs | `crate::ActRequest::forgot_us`, as the ask for it had it (contract 0.238). |
 
 <a id="type-mindwithheld"></a>
@@ -9239,7 +9243,7 @@ The newest step that was told of words the record may not have (0.124).
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `at_us` | integer | µs | When that step began, on the host's monotonic clock. |
-| `why` | one of `care`, `forgot`, `sign_in` | — | — |
+| `why` | one of `care`, `forgot`, `sign_in`, `between_us` | — | — |
 
 <a id="type-mood"></a>
 
@@ -9654,7 +9658,7 @@ One piece of a talk, as the words are written: what a `voice/say` carries beside
 | `ended` | one of `whole`, `cut`, `failed` (may be absent) | — | Given with the last of the words, and not before. |
 | `why` | string (may be absent) | — | Why it `failed`, when the voice can say something of it (`TalkPiece::USAGE_LIMIT`); absent for any other failure. |
 | `back_at` | integer (may be absent) | s since 1970 | When the model answers again, in seconds since 1970 UTC, if its service said. |
-| `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | Why no record may have the talk's words from here on (contract 0.235): the voice keeps them out of its memory and its summary. |
+| `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | Why no record may have the talk's words from here on (contract 0.235): the voice keeps them out of its memory and its summary. |
 | `own` | string, see [`OwnLine`](#type-ownline) (may be absent) | — | Which of the lamp's own fixed sentences the talk is, when no model wrote its words: with the first piece. |
 
 <a id="type-talkwait"></a>
@@ -9691,6 +9695,7 @@ What the worker needs from the occasion of a request (contract 0.424).
 | `wishes` | list of string (may be absent) | — | Applicable standing wishes, with their conditions. |
 | `speaks` | string (may be absent) | — | The language in which to answer. |
 | `then` | one of `summary`, `verbatim`, `silent` (may be absent) | — | How the final answer will be used. |
+| `for_person` | string (may be absent) | — | Memory's id of the intended listener for a skill the lamp chose itself. |
 
 <a id="type-taskprogress"></a>
 
@@ -9751,6 +9756,7 @@ One piece of work a person or the lamp's own thinking started.
 | `asks` | integer (may be absent) | — | The number of the question its agent waits with (`ask_person`, contract 0.312), told or not: an answer names it. |
 | `tell` | boolean (may be absent) | — | They asked to be told as it ends (`TasksRequest::tell`): its news is then an answer to them, which waits for less than news nobody asked for. |
 | `then` | one of `summary`, `verbatim`, `silent` (may be absent) | — | How to relay a complete result, when specified by this job (0.424). |
+| `for_person` | string (may be absent) | — | Memory's id of the intended listener for a skill the lamp chose itself. |
 
 <a id="type-terminal"></a>
 

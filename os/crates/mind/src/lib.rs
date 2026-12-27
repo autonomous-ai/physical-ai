@@ -1233,8 +1233,23 @@ pub struct Mind {
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
+    /// The id of the line that BEGAN the need still open now, and when (its own `line_us`): set
+    /// only as a new need starts, left alone by every care turn after it, so work asked for in that
+    /// first line, or any later one while the need stays open, is since it began
+    /// ([`care::Mind::since_need`], 26 Dec). [`pai_msgs::TalkState::in_need_us`] keeps moving with
+    /// each care turn instead, for the half hour's own count ([`pai_care::Place::holds`]). A
+    /// restart mid-need has no line id to give [`Self::in_need_line`] back, so that one stays
+    /// unknown; but [`looked::Mind::take_up`] gives [`Self::in_need_since_us`] the last such words
+    /// it still knows of, the latest `in_need_us` it restores: a fact the lamp has, so work asked
+    /// for from there on is since it by that alone. Only what was asked between the need's true
+    /// first line and that last one, both before the restart, still waits: it got worse here before
+    /// this, not after.
+    in_need_line: std::sync::Mutex<Option<String>>,
+    in_need_since_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
+    /// The lines that came to nothing and were answered after all, each with the say that did it.
+    made_good: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
     /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
     said_to: std::sync::Mutex<std::collections::VecDeque<(String, for_me::To)>>,
     /// The line whose words so far are for others ([`Mind::words_are_for_others`]).
@@ -1805,6 +1820,7 @@ impl Mind {
             lines: std::sync::Mutex::default(),
             named: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
+            made_good: std::sync::Mutex::default(),
             said_to: std::sync::Mutex::default(),
             for_others: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),
@@ -1827,6 +1843,8 @@ impl Mind {
             doing: std::sync::Mutex::default(),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
+            in_need_line: std::sync::Mutex::default(),
+            in_need_since_us: AtomicU64::new(0),
         })
     }
 
@@ -1879,9 +1897,10 @@ impl Mind {
     /// answer is told of it.
     fn told(&self, telling: &record::Telling, decision: &Decision, ended: &str, sent: &str) {
         if decision.said
-            // A sign-in's are told to nobody again ([`sign_in::Secret::told`]).
+            // Sign-ins are replaced with a description. A forget clears the
+            // earlier context, so neither should mark the next clean answer.
             && let Some(why) = (telling.withheld())
-                .filter(|why| *why != Withheld::SignIn)
+                .filter(|why| !matches!(why, Withheld::SignIn | Withheld::Forgot))
                 .or_else(|| self.withheld())
         {
             self.withhold(why);
@@ -1912,9 +1931,21 @@ impl Mind {
         of.into_iter().find_map(given).map(|(_, secret)| *secret)
     }
 
+    /// An act may supply the reason after a spoken preamble. Update readers
+    /// of the first decision before giving the result to the model.
+    fn withhold_reply(&self, answer: &mut Answer, why: Withheld) {
+        if answer.telling.withheld() == Some(why) {
+            return;
+        }
+        answer.telling.withhold(why);
+        if answer.told_acts.is_some() {
+            self.publish_soon(answer.begun());
+        }
+    }
+
     /// `answer` is given a sign-in's code or account to say.
     fn may_say_a_sign_in(&self, secret: sign_in::Secret, answer: &mut Answer) {
-        answer.telling.withhold(Withheld::SignIn);
+        self.withhold_reply(answer, Withheld::SignIn);
         self.keep_untold(secret, [answer.cause_id.clone(), answer.id.clone()]);
     }
 
@@ -1987,7 +2018,7 @@ impl Mind {
 
     /// More of the answer to `line` went to the voice, unless a newer line took its place. Of one
     /// given a sign-in's code or account it is told what the lamp did, never the words.
-    fn talk_says(&self, line: &str, text: &str) {
+    fn talk_says(&self, line: &str, text: &str, withheld: Option<Withheld>) {
         let secret = self.untold([&line.to_owned()]);
         self.talk(|state| {
             if state.answers.as_deref() == Some(line) {
@@ -1995,7 +2026,11 @@ impl Mind {
                     Some(secret) => secret.told().clone_into(&mut state.said),
                     None => state.says(text),
                 }
-                state.withheld = self.withheld();
+                // A sign-in has already been replaced by a generic description.
+                // Do not carry its mark into a later, unrelated answer.
+                state.withheld = withheld
+                    .filter(|why| *why != Withheld::SignIn)
+                    .or_else(|| self.withheld());
             }
         });
     }
@@ -2217,7 +2252,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::of(self.senses.acts()),
+            marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
             goes_on: false,
             feeling: None,
@@ -2364,6 +2399,10 @@ impl Mind {
                 },
             );
         }
+        // Memory may have forgotten something while the voice was speaking.
+        if answer.forgot || self.senses.forgot_us() > forgot_us {
+            answer.telling.withhold(Withheld::Forgot);
+        }
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
@@ -2415,7 +2454,7 @@ impl Mind {
             said: answer.said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
-            withheld: answer.telling.sign_in(),
+            withheld: answer.telling.withheld(),
             over: over.filter(|_| answer.said),
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
@@ -2487,7 +2526,8 @@ impl Mind {
         answer.held = holds(first.world.as_ref());
         answer.telling.leave_out(first.unwritten);
         self.talk_knows(&line.line, answer.telling.known());
-        let (settings, skills, apps) = (first.settings, first.skills, first.apps);
+        let (settings, skills, apps, paged) =
+            (first.settings, first.skills, first.apps, first.paged);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.several = first.several;
         answer.kept = first.kept;
@@ -2607,8 +2647,17 @@ impl Mind {
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
             let results = self
-                .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
+                .act(
+                    turn,
+                    line,
+                    (&settings, &apps, &paged),
+                    (&calls, &asked),
+                    answer,
+                )
                 .await;
+            if answer.forgot {
+                self.withhold_reply(answer, Withheld::Forgot);
+            }
             for act in &mut answer.acts[before..] {
                 act.looked_back = looks;
             }
@@ -3023,7 +3072,9 @@ impl Mind {
                 break;
             }
             answer.marked += 1;
-            let name = format!("m{}", answer.marked);
+            // The mark and what goes with it have one name, and no other answer has it: `pai-act` keeps the last
+            // phrase of an answer said to its end, and the next answer may be to the same line.
+            let name = format!("{}-m{}", answer.id, answer.marked);
             let out = answer
                 .marks_out
                 .as_ref()
@@ -3032,9 +3083,8 @@ impl Mind {
                 of: answer.cause_id.clone(),
                 mark: name.clone(),
             });
-            let id = format!("{}-{name}", answer.id);
             let request = (begun.is_none())
-                .then(|| mark.request(id, &answer.cause_id, when))
+                .then(|| mark.request(name.clone(), &answer.cause_id, when))
                 .flatten();
             if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
                 let mark = pai_msgs::WordMark {
@@ -3107,7 +3157,7 @@ impl Mind {
         let kept = text.clone();
         let sent = answer.out.send(text).await.is_ok();
         if sent {
-            self.talk_says(&answer.cause_id, &kept);
+            self.talk_says(&answer.cause_id, &kept, answer.telling.withheld());
             answer.text.push_str(&kept);
         }
         answer.heard |= sent && visible;
@@ -3231,7 +3281,7 @@ impl Mind {
         &self,
         turn: u64,
         line: &Line,
-        (settings, apps): (&[Value], &[app_tools::Offered]),
+        (settings, apps, paged): (&[Value], &[app_tools::Offered], &[tasks::Paged]),
         (calls, asked): (&[Call], &[Call]),
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -3316,6 +3366,13 @@ impl Mind {
             let persons = acts::is_a_persons(&call.name);
             let of_a_program = call.name == app_phrases::START_APP
                 || apps.iter().any(|app| app.function == call.name);
+            // In a care turn start_skill is let through only for the lamp's own mail, by name and
+            // as one that came with the lamp: a made skill of the same name is never it (0.339).
+            let a_message_home = call.name == tasks::START_SKILL
+                && call.args["skill"] == tasks::MAIL_SKILL
+                && paged
+                    .iter()
+                    .any(|page| page.built_in && page.skill == tasks::MAIL_SKILL);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -3328,9 +3385,15 @@ impl Mind {
                         || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
             {
                 Some(tasks::ASK_FIRST)
-            } else if of_a_program && (line.care || self.in_care.load(Ordering::SeqCst) > turn) {
-                // The program would speak in the lamp's place, whether these are the words of harm or
-                // they came after the words that promised it.
+            } else if (line.care || self.in_care.load(Ordering::SeqCst) > turn)
+                && !acts::kept_in_care(&call.name, settings)
+                && !a_message_home
+            {
+                // What stays in a care turn is [acts::kept_in_care]'s own word, and a message to
+                // somebody the person names (the lamp's own mail, read out and sent on their yes)
+                // beside it: anything else would answer in the lamp's own place, whether these are
+                // the words of harm or they came after the words that promised it. The same door,
+                // read once with the offer ([begun::first]).
                 Some(app_phrases::ANSWER_THEM)
             } else {
                 None
@@ -3546,6 +3609,12 @@ impl Mind {
                 yours::without(call.clone()),
             );
             let call = self.kept_for(call, answer).await;
+            // Check after resolving the wish: a correction inherits its
+            // confidence even if the model omitted the flag.
+            if call.args[acts::BETWEEN_US] == true {
+                self.withhold(Withheld::BetweenUs);
+                self.withhold_reply(answer, Withheld::BetweenUs);
+            }
             // A correction of what they asked of the lamp is a wish from here on.
             let name = call.name.clone();
             let done = tokio::task::spawn_blocking(move || {
@@ -4182,11 +4251,6 @@ impl Mind {
             };
             if let Some(secret) = sign_in::secret_of(&said) {
                 self.may_say_a_sign_in(secret, answer);
-                // Told already, by words before the call ("One moment."): told again with the mark
-                // before the secret's own words go.
-                if answer.told_acts.is_some() {
-                    self.publish_soon(answer.begun());
-                }
             }
             let setting = match &said {
                 Ok(_) => "accepted".to_owned(),
@@ -5160,7 +5224,7 @@ impl Answer {
             said: true,
             says: Vec::new(),
             quiet: None,
-            withheld: self.telling.sign_in(),
+            withheld: self.telling.withheld(),
             over: None,
         }
     }

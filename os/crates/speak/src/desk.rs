@@ -58,6 +58,8 @@ pub struct Outcome {
     pub why: Option<&'static str>,
     pub by: Option<String>,
     pub heard: u32,
+    /// Something goes with its phrases, so their end is told too.
+    pub marked: bool,
 }
 
 /// What there is to tell.
@@ -65,9 +67,9 @@ pub struct Outcome {
 pub enum Tell {
     /// The first of it was heard.
     Begun { ask: Box<Ask>, at_us: u64 },
-    /// A marked phrase of it begins to sound.
+    /// A marked phrase of the speech `of` ([`Ask::speech`]) begins to sound.
     Phrase {
-        ask: String,
+        of: String,
         mark: String,
         at_us: u64,
     },
@@ -554,7 +556,6 @@ impl Desk {
             return;
         };
         let phrases = saying.words.played(played);
-        let ask = &saying.ask.id;
         if saying.begun.is_none() && saying.words.way.heard() > 0 {
             saying.begun = Some(played.start_us);
             self.tell.push(Tell::Begun {
@@ -566,7 +567,7 @@ impl Desk {
         }
         for (mark, at_us) in phrases {
             self.tell.push(Tell::Phrase {
-                ask: ask.clone(),
+                of: saying.ask.speech().to_owned(),
                 mark,
                 at_us,
             });
@@ -598,6 +599,14 @@ impl Ask {
     fn lines(&self) -> impl Iterator<Item = &str> {
         let line = self.line.as_ref().and_then(|line| line.answers.as_deref());
         self.cause.as_deref().into_iter().chain(line)
+    }
+
+    /// What its phrases are of on `voice/phrase`, as whoever marked them named it: of a talk the person's
+    /// line it answers, and this ask of one that answers none and of a line said as written.
+    pub fn speech(&self) -> &str {
+        let talk = self.line.as_ref().filter(|line| of_a_talk(line));
+        let line = talk.and_then(|line| line.answers.as_deref());
+        line.unwrap_or(&self.id)
     }
 }
 
@@ -653,7 +662,7 @@ impl Saying {
             .0
             .into_iter()
             .map(|mark| Tell::Phrase {
-                ask: self.ask.id.clone(),
+                of: self.ask.speech().to_owned(),
                 mark,
                 at_us: now_us,
             })
@@ -664,6 +673,7 @@ impl Saying {
             why,
             by,
             heard: end.heard,
+            marked: self.words.marked,
         })));
         tell
     }

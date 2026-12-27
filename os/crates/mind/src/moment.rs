@@ -543,6 +543,39 @@ impl Mind {
         })
     }
 
+    /// `line`, which came to nothing, has its answer in the words asked as `say`.
+    fn made_good_with(&self, line: &str, say: &str) {
+        if let Ok(mut made_good) = self.made_good.lock() {
+            made_good.retain(|(of, _)| of != line);
+            made_good.push_back((line.to_owned(), say.to_owned()));
+            while made_good.len() > crate::LINES_KEPT {
+                made_good.pop_front();
+            }
+        }
+    }
+
+    /// Whether whoever said `line` is still without an answer: the talker came to nothing with it, and so did what
+    /// made up for that, if nobody heard a word of it. One on its way counts as said.
+    async fn still_without_answer(&self, line: &str) -> bool {
+        if self.left_unanswered(line) {
+            return true;
+        }
+        let say = self.made_good.lock().ok().and_then(|made_good| {
+            let mut made_good = made_good.iter();
+            made_good
+                .find(|(of, _)| of == line)
+                .map(|(_, say)| say.clone())
+        });
+        let Some(say) = say else { return false };
+        let actors = std::sync::Arc::clone(&self.actors);
+        let end = tokio::task::spawn_blocking(move || actors.outcome(&say, Instant::now())).await;
+        let lost = matches!(end, Ok(Some(end)) if !crate::looked::is_over(&end));
+        if lost {
+            self.line_is(line, LineEnd::Silent);
+        }
+        lost
+    }
+
     /// Whether the talker is at `line`, or answered it.
     pub(crate) fn has_begun(&self, line: &str) -> bool {
         self.line_ends.lock().is_ok_and(|ends| {
@@ -565,7 +598,8 @@ impl Mind {
     }
 
     /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
-    /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not.
+    /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not, nor one whose
+    /// answer nobody heard.
     async fn has_line(&self, line: &str, by: Instant) -> bool {
         let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
         loop {
@@ -577,7 +611,7 @@ impl Mind {
             });
             match end {
                 None | Some(LineEnd::Silent) => return false,
-                Some(LineEnd::Answered) => return true,
+                Some(LineEnd::Answered) => return !self.still_without_answer(line).await,
                 Some(LineEnd::Answering) => {}
             }
             let left = until.saturating_duration_since(Instant::now());
@@ -615,6 +649,8 @@ struct Wording<'a> {
     /// The feeling the lamp holds as it is asked.
     held: Option<pai_msgs::FeltKind>,
     wake_us: Option<u64>,
+    /// The looked-up answer's own care (0.339): a mark of its own words never names an act of it.
+    care: bool,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -785,6 +821,7 @@ impl Mind {
             ahead: false,
             held: crate::holds(world.as_ref()),
             wake_us: None,
+            care: false,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await
@@ -958,12 +995,12 @@ impl Mind {
         // Its step was about a line that wasn't judged yet, or that an earlier moment had told. Said to
         // the lamp, the talk answers it, and what the stream has to say to it is no second answer. One
         // the talk came to nothing with is still to be answered: by this one, once it is said.
-        let mut makes_up_for = None;
+        let mut makes_up = false;
         if !due
             && let Some(line) = &talk.heard
             && self.is_the_talks(line, by).await
         {
-            if !self.left_unanswered(line) {
+            if !self.still_without_answer(line).await {
                 let kept = Taken {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
@@ -972,7 +1009,12 @@ impl Mind {
                     .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
                     .await;
             }
-            makes_up_for = Some(line.clone());
+            // From here on it is the answer to that line: whose it is, what they said, and what was said since.
+            talk.answers = Some(Answers {
+                words: self.line_words(line).unwrap_or_default(),
+                line: line.clone(),
+            });
+            makes_up = true;
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
@@ -1086,6 +1128,9 @@ impl Mind {
             }
         }
         let mut cause = json!({"cause": cause, "cause_id": cause_id});
+        if makes_up && let Some(answers) = &talk.answers {
+            cause["answers"] = answers.line.clone().into();
+        }
         // What was looked up for a line is read with that line.
         if let Some(line) = self.found_for_line(&talk.id) {
             cause["answers"] = line.into();
@@ -1214,14 +1259,19 @@ impl Mind {
             ahead,
             held: crate::holds(world.as_ref()),
             wake_us: talk.rang_us.filter(|_| wake),
+            care,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
-            if taken.said {
-                let answers = talk.answers.as_ref().map(|answers| &answers.line);
-                for line in answers.into_iter().chain(&makes_up_for) {
-                    self.line_answered(line);
+            if taken.said
+                && let Some(answers) = &talk.answers
+            {
+                if self.left_unanswered(&answers.line)
+                    && let Some(say) = &taken.say
+                {
+                    self.made_good_with(&answers.line, say);
                 }
+                self.line_answered(&answers.line);
             }
             reply(taken);
         };
@@ -1289,6 +1339,7 @@ impl Mind {
             ahead,
             mut held,
             wake_us,
+            care,
         } = wording;
         let models = telling.by().clone();
         let decide = move |said: bool, quiet: Option<&str>| Decision {
@@ -1302,7 +1353,14 @@ impl Mind {
             ..Taken::default()
         };
         let library = self.senses.acts();
-        let mut directions = marks::Marks::of(library.clone());
+        // Beside somebody in need the words still go, without a move (91cedaf41c): a mark
+        // dances neither in a care turn nor then, whosever words these are (0.339).
+        let in_need = to == SaidFor::Own && self.somebody_in_need();
+        // News too ([SaidFor::Due]) comes at once now beside a need ([Mind::since_need]), and could
+        // carry a dance a mark would write: pai-act lets a dance through with its own phrase, not a
+        // mark's (27 Dec, the lead).
+        let news_in_need = matches!(to, SaidFor::Due { .. }) && self.somebody_in_need();
+        let mut directions = marks::Marks::of(library.clone(), care || in_need || news_in_need);
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
@@ -1389,7 +1447,6 @@ impl Mind {
         let left = deadline.saturating_duration_since(Instant::now());
         // Words no record may have go in one ask, so that the decision that says so is out before
         // they are heard. So do its own beside somebody in need: they are weighed whole.
-        let in_need = to == SaidFor::Own && self.somebody_in_need();
         let soon = match decide(true, None).withheld {
             Some(_) => left,
             None if in_need => left,
@@ -1451,6 +1508,11 @@ impl Mind {
         // late. The choice waits for this answer before it runs the skill itself, so words the
         // voice took by the choice's deadline are taken; any it took past it are stopped: the lamp
         // never says a hello twice.
+        if matches!(to, SaidFor::Due { .. }) && self.work_on_call(&ids).await {
+            return self
+                .quiet(reply, nothing, decide(false, Some(quiet::ON_A_CALL)))
+                .await;
+        }
         // Reserved, all at once, just before they are said: if another moment said any of them
         // meanwhile, or is saying it now, these words (which name it) are not said, and only what
         // was said is answered taken, so the choice still has the rest (Reviewer 4's P3 on
@@ -1660,7 +1722,7 @@ impl Mind {
             .enumerate()
             .filter(|(_, (mark, _))| mark.timed())
             .map(|(nth, (mark, at))| pai_msgs::WordMark {
-                id: format!("m{}", nth + 1),
+                id: format!("{call_id}-m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
                 voice: mark.voice(&acts),
                 holds: false,
@@ -1708,8 +1770,9 @@ impl Mind {
             if matches!(mark, Marked::Feel(_)) {
                 continue;
             }
-            let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
-            let call_id = format!("{of}-{mark_id}");
+            let of = say_id(id, n);
+            let call_id = format!("{of}-m{}", nth + 1);
+            let mark_id = call_id.clone();
             let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);

@@ -356,6 +356,12 @@ impl Mind {
         {
             self.place.goes_on(at);
             self.talk(|talk| talk.in_need_us = before.in_need_us);
+            // The latest such words the lamp still knows of, a fact it has: whatever is asked from
+            // there on is since it, by this alone, with no line id to go by. Only what was asked
+            // between the first of them and this, its last, before the restart, still waits (26
+            // Dec: care::Mind::since_need).
+            self.in_need_since_us
+                .store(said_us, std::sync::atomic::Ordering::SeqCst);
         }
         if before.looking.is_empty() {
             return;
@@ -818,7 +824,7 @@ pub(crate) fn in_view(world: &Value) -> Vec<String> {
 }
 
 /// Whether a turn that tells a find and ended so was its last: somebody heard some of it, or it isn't to be said.
-fn is_over(end: &RobotOutcome) -> bool {
+pub(crate) fn is_over(end: &RobotOutcome) -> bool {
     use crate::moment::quiet::{NO_WORDS, UNSAID};
     let why = end.why.as_deref().unwrap_or_default();
     let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);

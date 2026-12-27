@@ -406,6 +406,10 @@ pub struct TaskWork {
     /// How to relay a complete result, when specified by this job (0.424).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then: Option<TaskAnswer>,
+    /// Memory's id of the intended listener for a skill the lamp chose
+    /// itself. Only for delivery of the result. Gives no authority to act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_person: Option<String>,
 }
 
 impl TaskWork {
@@ -503,6 +507,15 @@ impl TasksProgress {
             || !self.tasks.windows(2).all(|pair| pair[0].id < pair[1].id)
             || self.tasks.first().is_some_and(|work| work.id == 0)
             || !people.into_iter().all(crate::known::is_person_id)
+            || self.tasks.iter().any(|work| {
+                work.for_person.as_ref().is_some_and(|id| {
+                    !crate::known::is_person_id(id)
+                        || work.person.is_some()
+                        || work.cause.is_some()
+                        || work.skill.is_none()
+                        || !matches!(work.then, Some(TaskAnswer::Verbatim | TaskAnswer::Summary))
+                })
+            })
             || (self.tasks.iter())
                 .any(|work| work.ask.as_deref().is_some_and(|id| !crate::is_id(id)))
             || (self.tasks.iter()).any(|work| {
@@ -552,6 +565,10 @@ pub struct TaskHandover {
     /// How the final answer will be used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then: Option<TaskAnswer>,
+    /// Memory's id of the intended listener for a skill the lamp chose
+    /// itself. Only for delivery of the result. Gives no authority to act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_person: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -648,6 +665,16 @@ impl TasksRequest {
             || no_line
             || (self.cause.is_none()
                 && (self.handover.said.is_some() || self.handover.before.is_some()))
+            || self.handover.for_person.as_ref().is_some_and(|id| {
+                !crate::known::is_person_id(id)
+                    || self.cause.is_some()
+                    || self.skill.is_none()
+                    || self.from != ActFrom::Thought
+                    || !matches!(
+                        self.handover.then,
+                        Some(TaskAnswer::Summary | TaskAnswer::Verbatim)
+                    )
+            })
             || person.is_some_and(|id| !crate::known::is_person_id(id))
         {
             return Err(Invalid(
@@ -844,6 +871,23 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
 mod request_tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[test]
+    fn a_listener_is_only_for_an_autonomous_spoken_result() {
+        let id = "p-1234567890abcdef";
+        let wire = json!({"id":"s-1","at_us":1,"from":"thought","skill":"story","words":"Tell a story","then":"summary","for_person":id});
+        let mut ask: TasksRequest = serde_json::from_value(wire.clone()).unwrap();
+        ask.check().unwrap();
+        assert_eq!(json!(ask), wire);
+        ask.cause = Some("line-2".into());
+        assert!(ask.check().is_err());
+        ask.cause = None;
+        ask.handover.then = Some(TaskAnswer::Silent);
+        assert!(ask.check().is_err());
+        ask.handover.then = Some(TaskAnswer::Verbatim);
+        ask.handover.for_person = Some("a guest".into());
+        assert!(ask.check().is_err());
+    }
 
     #[test]
     fn handover_is_optional_and_flat_on_the_wire() {

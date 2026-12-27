@@ -20,6 +20,10 @@ const SOMEONE: &str = "someone said";
 /// The same, once that face has gone out of view: not known to be the one speaking now, nor not to be.
 const SOMEONE_GONE: &str = "someone, whose face has gone out of view since, said";
 
+/// Behind a mute and a shut slide: what they are. "You were muted" alone left it to be guessed, and asked "Have you
+/// been listening the whole time?" the talk said that it hears everything, also while muted.
+const SHUT: &str = ", and from then on you heard and saw nothing";
+
 /// Told right behind the lamp's last words when they were a question, beside that exchange as messages of its own
 /// ([`Mind::as_talk`]). With the question in the list alone, a yes to what the lamp had offered was done in 10 of
 /// 36 answers, and most of the others said that it was; with both, in 35 of 36. Two answers in a row asked in 39 of
@@ -72,7 +76,7 @@ pub struct Line {
     pub theirs: bool,
     /// As the list tells it: whose words, and the words.
     pub told: String,
-    /// The words alone.
+    /// The words alone, whole: whether a thing was said already may lie in the last of them.
     pub words: String,
 }
 
@@ -322,7 +326,7 @@ impl Mind {
                 ago: line.ago,
                 theirs: line.theirs,
                 told: own_line(line, &told, Some(self)),
-                words: quoted(&line.text),
+                words: in_a_row(&line.text),
             })
             .collect();
         lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
@@ -615,7 +619,9 @@ fn in_words(
     }
     let mut words = entry.kind.in_words()?.to_owned();
     let long = match entry.kind {
-        WorldEventKind::Unmuted => muted_for(entry, list),
+        WorldEventKind::Muted | WorldEventKind::SlideShut => Some(SHUT.to_owned()),
+        WorldEventKind::Unmuted => Some(shut_for(WorldEventKind::Muted, entry, list)),
+        WorldEventKind::SlideOpen => Some(shut_for(WorldEventKind::SlideShut, entry, list)),
         WorldEventKind::Known => away_for(entry),
         _ => None,
     };
@@ -651,12 +657,15 @@ pub(crate) fn said_to_it(
     called_by(entry, line, list).map(|called| called.open)
 }
 
-/// How long the mute was that ended with `entry`, when the list still has its beginning.
-fn muted_for(entry: &Happened, list: &WorldHappened) -> Option<String> {
-    let before = list.entries.iter().filter(|one| one.n < entry.n);
-    let began = before.rev().find(|one| one.kind == WorldEventKind::Muted)?;
+/// What the mute or the shut slide that ended with `entry` had been, and for how long when the list still has its
+/// beginning, a `shut`.
+fn shut_for(shut: WorldEventKind, entry: &Happened, list: &WorldHappened) -> String {
+    let mut before = list.entries.iter().filter(|one| one.n < entry.n);
+    let Some(began) = before.rfind(|one| one.kind == shut) else {
+        return ", and until then you heard and saw nothing".to_owned();
+    };
     let long = for_how_long(entry.at_us.saturating_sub(began.at_us));
-    Some(format!(" after {long}"))
+    format!(", after {long} in which you heard and saw nothing")
 }
 
 /// How long whoever it recognised had been out of view before this stay.
@@ -767,13 +776,21 @@ fn deed_in_words(
     }
     let why = |why: Option<&str>| why.map_or_else(String::new, |why| format!(" ({why})"));
     let state = result["state"].as_str();
+    // A job that was handed over, or whose report came first, is answered by its state alone, with no `ok`.
+    let refused = result["ok"] != true && (!result["ok"].is_null() || state.is_none());
     let ended = match end.map(|end| (end.outcome, end.why.as_deref())) {
-        _ if result["ok"] != true => format!("not done{}", why(result["why"].as_str())),
+        _ if refused => format!("not done{}", why(result["why"].as_str())),
         _ if stands.is_some() => stands.unwrap_or_default().to_owned(),
         Some((Went::Cut, code)) => format!("cut short{}", why(code)),
         Some((Went::Failed, code)) => format!("it didn't work{}", why(code)),
         Some((Went::Dropped, code)) => format!("it didn't start{}", why(code)),
-        None if state.is_some_and(|state| state != "done") => state.unwrap_or_default().to_owned(),
+        None if state.is_some_and(|state| state != "done") => {
+            format!(
+                "{}{}",
+                state.unwrap_or_default(),
+                why(result["why"].as_str())
+            )
+        }
         // Taken, and something is still wanted of them: which of two, or when.
         None if field("next").is_some() => "not done yet".to_owned(),
         Some((Went::Did, _)) | None => {
@@ -866,6 +883,7 @@ mod tests {
             said_us: S,
             at_us: S,
             ask: "d-1-a1".into(),
+            correction: None,
             by: Sayer::default(),
             words: "Go \"red\"".into(),
             call: crate::model::Call {
@@ -918,6 +936,42 @@ mod tests {
         let begun = json!({"ok": true, "state": "started"});
         let work = deed_in_words(&red(begun), false, None, Some("failed"));
         assert!(work.ends_with(", failed"), "{work}");
+        // A job's answer without `ok` is no refusal: it is told as the job stands, or by its own state until then.
+        for (answer, stands, told) in [
+            (
+                json!({"state": "taken", "begun": null}),
+                Some("done"),
+                "done",
+            ),
+            (json!({"state": "taken", "begun": null}), None, "taken"),
+            (
+                json!({"state": "asked", "begun": null}),
+                Some("under way"),
+                "under way",
+            ),
+            (
+                json!({"state": "done", "reported_separately": true}),
+                None,
+                "done",
+            ),
+            (
+                json!({"state": "failed", "begun": false, "why": "folder_missing"}),
+                None,
+                "failed (folder_missing)",
+            ),
+            (
+                json!({"ok": false, "state": "failed", "why": "away"}),
+                None,
+                "not done (away)",
+            ),
+            (json!({}), None, "not done"),
+        ] {
+            let job = deed(crate::tasks::START_TASK, json!({}), answer);
+            assert_eq!(
+                deed_in_words(&job, false, None, stands),
+                format!("as somebody asked: start_agent_task {{}}, {told}")
+            );
+        }
         let set = json!({"ok": true, "state": "done", "result": {"id": 12, "was": 60, "now": 50}});
         let told = deed_in_words(
             &deed("set_timer", json!({}), set.clone()),
@@ -938,7 +992,7 @@ mod tests {
         assert_eq!(
             told,
             "as somebody asked: bedtime-morning skill: on -> off; sit-back skill: off as before; \
-             breaks skill: on -> off, until you start again, done"
+             breaks skill: on -> off, until you start again, done, but only a part of it changed"
         );
         // Known only at its end, and a number as it is; the answer to who asked goes before it.
         let mut quieter = end("did", Value::Null);
@@ -1323,13 +1377,33 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "- 15 min ago, you were muted",
-                "- 10 min ago, you were unmuted after 5 min",
+                "- 15 min ago, you were muted, and from then on you heard and saw nothing",
+                "- 10 min ago, you were unmuted, after 5 min in which you heard and saw nothing",
                 "- 8 min ago, someone, whose face has gone out of view since, said, not to you: \
                  \"Is nobody here?\"",
                 "- 8 min ago, a face went out of view",
                 "- 1 min ago, you recognised someone, back after 25 min away: the one speaking to you now",
                 "- 50 s ago, you recognised someone: not the one speaking to you now",
+            ]
+        );
+    }
+
+    /// The slide shuts what a mute does. One that began before the list does says so too, only not for how long.
+    #[test]
+    fn that_it_heard_and_saw_nothing_is_told_of_the_slide_and_without_a_beginning() {
+        let world = world(&[
+            json!({"kind": "unmuted", "at_us": 100 * S}),
+            json!({"kind": "slide_shut", "at_us": 400 * S}),
+            json!({"kind": "slide_open", "at_us": 700 * S}),
+        ]);
+        let told = told(&[], &world, &[], 0);
+        let lines: Vec<&str> = told.trim().lines().skip(1).collect();
+        assert_eq!(
+            lines,
+            [
+                "- 15 min ago, you were unmuted, and until then you heard and saw nothing",
+                "- 10 min ago, your slide was shut, and from then on you heard and saw nothing",
+                "- 5 min ago, your slide was opened, after 5 min in which you heard and saw nothing",
             ]
         );
     }

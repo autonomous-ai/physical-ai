@@ -2317,10 +2317,12 @@ impl<P: Persistence> Engine<P> {
             return mark;
         }
         let theirs = |task: &Task| {
-            let asker = task
-                .asked
-                .as_ref()
-                .and_then(|asked| asked.person.as_deref());
+            let asker = task.asked.as_ref().and_then(|asked| {
+                asked
+                    .person
+                    .as_deref()
+                    .or_else(|| asked.occasion.as_ref()?.context.for_person.as_deref())
+            });
             matches!(what, Forgot::Person(person) if asker == Some(person.as_str()))
         };
         mark.under_way = (self.state.tasks.iter())
@@ -3165,6 +3167,7 @@ impl<P: Persistence> Engine<P> {
                     untold: None,
                     asks: None,
                     then: None,
+                    for_person: None,
                     tell: false,
                 });
                 self.save(next)?;
@@ -4454,7 +4457,9 @@ impl<P: Persistence> Engine<P> {
             _ => None,
         };
         let then = asked.occasion.as_ref().and_then(|a| a.context.then);
-        let wants_news = match then {
+        // Delivery describes a finished answer. A question or failure
+        // still belongs to the person who asked for the work.
+        let wants_news = match then.filter(|_| status == WorkStatus::Done) {
             Some(pai_msgs::TaskAnswer::Silent) => false,
             Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim) => true,
             None => asked.cause.is_some(),
@@ -4506,6 +4511,11 @@ impl<P: Persistence> Engine<P> {
             asks: answerable(task, now)
                 .filter(|_| self.answer_ended && theirs && status == WorkStatus::Done),
             then: then.filter(|_| kept),
+            for_person: asked
+                .occasion
+                .as_ref()
+                .filter(|_| kept)
+                .and_then(|a| a.context.for_person.clone()),
             tell: asked.tell,
         })
     }
@@ -5692,6 +5702,7 @@ mod tests {
             untold: None,
             asks: None,
             then: None,
+            for_person: None,
             tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
@@ -5947,6 +5958,54 @@ mod tests {
     }
 
     #[test]
+    fn a_skill_chosen_by_the_lamp_keeps_the_answer_it_owes_through_completion() {
+        use pai_msgs::TaskAnswer::{Silent, Summary, Verbatim};
+        for mode in [Summary, Verbatim, Silent] {
+            let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+            let request:pai_msgs::TasksRequest = serde_json::from_value(json!({
+                "id":"a-1","at_us":1,"from":"thought","skill":"break",
+                "words":"Suggest a stretch", "because":"A call ended.", "then":mode, "for_person": (mode!=Silent).then_some("p-1234567890abcdef")
+            }))
+            .unwrap();
+            request.check().unwrap();
+            let ask = Request::Start {
+                occasion: Some(Box::new(crate::handover::Occasion::new(&request, false))),
+                guard: guard(&engine, "a-1"),
+                skill: Some("break".into()),
+                on: None,
+                words: "Suggest a stretch".into(),
+                cause: None,
+                line_us: None,
+                person: None,
+                tell: false,
+            };
+            engine.handle(&ask, &clock(2), true).unwrap();
+            let job = engine.begin_launch(&clock(3)).unwrap().unwrap();
+            assert!(job.launch.prompt.contains("A call ended."));
+            assert!(!job.launch.prompt.contains("p-1234567890abcdef"));
+            engine
+                .finish_launch(
+                    job.task_id,
+                    LaunchOutcome::Created {
+                        agent_id: AGENT.into(),
+                    },
+                    &clock(4),
+                )
+                .unwrap();
+            observe(&mut engine, job.task_id, "The sky lit up.", 30);
+            let work = engine.progress(&clock(31), &BTreeSet::new(), None);
+            work.check().unwrap();
+            let done = &work.tasks[0];
+            assert_eq!(done.status, pai_msgs::WorkStatus::Done);
+            assert_eq!(done.then, Some(mode));
+            assert_eq!(done.for_person, request.handover.for_person);
+            assert_eq!(done.person, None);
+            assert_eq!(done.untold.is_some(), mode != Silent);
+            assert_eq!(done.cause, None);
+        }
+    }
+
+    #[test]
     fn a_word_nobody_told_them_is_named_until_it_was() {
         let (mut engine, _) = opened();
         let id = accepted(&mut engine, 10);
@@ -6160,44 +6219,75 @@ mod tests {
     }
 
     #[test]
-    fn an_autonomous_skill_owes_news_only_if_the_answer_is_for_someone() {
-        for then in [None, Some("summary"), Some("verbatim"), Some("silent")] {
-            let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
-            let request = serde_json::from_value(json!({
-                "id":"a-1","at_us":1,"from":"thought","skill":"break",
-                "words":"Suggest a stretch", "because":"A call ended.", "then":then
-            }))
-            .unwrap();
-            let ask = Request::Start {
-                occasion: Some(Box::new(crate::handover::Occasion::new(&request, false))),
-                guard: guard(&engine, "a-1"),
-                skill: Some("break".into()),
-                on: None,
-                words: "Suggest a stretch".into(),
-                cause: None,
-                line_us: None,
-                person: None,
-                tell: false,
-            };
-            engine.handle(&ask, &clock(2), true).unwrap();
-            let job = engine.begin_launch(&clock(3)).unwrap().unwrap();
-            assert!(job.launch.prompt.contains("A call ended."));
-            engine
-                .finish_launch(
-                    job.task_id,
-                    LaunchOutcome::NotSent {
-                        code: "away".into(),
-                    },
-                    &clock(4),
-                )
-                .unwrap();
-            let report = engine.progress(&clock(5), &BTreeSet::new(), None);
-            report.check().unwrap();
-            assert_eq!(json!(report.tasks[0].then), json!(then));
-            assert_eq!(
-                report.tasks[0].untold.is_some(),
-                matches!(then, Some("summary" | "verbatim"))
-            );
+    fn delivery_affects_only_a_completed_answer() {
+        use pai_msgs::{
+            TaskAnswer::{Silent, Summary, Verbatim},
+            WorkStatus,
+        };
+        for from_person in [false, true] {
+            for then in [None, Some(Summary), Some(Verbatim), Some(Silent)] {
+                for status in [WorkStatus::Done, WorkStatus::Failed, WorkStatus::Started] {
+                    let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+                    let request: pai_msgs::TasksRequest = serde_json::from_value(json!({
+                        "id":"a-1","at_us":1,"from":"thought","skill":"break",
+                        "words":"Suggest a stretch", "because":"A call ended.", "then":then,
+                        "cause":from_person.then_some("line-1"), "line_us":from_person.then_some(1)
+                    }))
+                    .unwrap();
+                    request.check().unwrap();
+                    let ask = Request::Start {
+                        occasion: Some(Box::new(crate::handover::Occasion::new(&request, false))),
+                        guard: guard(&engine, "a-1"),
+                        skill: request.skill,
+                        on: None,
+                        words: request.words,
+                        cause: request.cause,
+                        line_us: request.line_us,
+                        person: None,
+                        tell: false,
+                    };
+                    engine.handle(&ask, &clock(2), true).unwrap();
+                    let job = engine.begin_launch(&clock(3)).unwrap().unwrap();
+                    assert!(job.launch.prompt.contains("A call ended."));
+                    let failed = status == WorkStatus::Failed;
+                    let outcome = if failed {
+                        LaunchOutcome::NotSent {
+                            code: "away".into(),
+                        }
+                    } else {
+                        LaunchOutcome::Created {
+                            agent_id: AGENT.into(),
+                        }
+                    };
+                    engine
+                        .finish_launch(job.task_id, outcome, &clock(4))
+                        .unwrap();
+                    if !failed {
+                        let read = request_read(&mut engine, job.task_id, 30);
+                        let mut seen = data("Lift your arms.");
+                        if status == WorkStatus::Started {
+                            seen = data("Sitting or standing?");
+                            seen.state = "needs-input".into();
+                        }
+                        engine.finish_observation(&read, seen, &clock(30)).unwrap();
+                    }
+                    let report = engine.progress(&clock(31), &BTreeSet::new(), None);
+                    report.check().unwrap();
+                    let work = &report.tasks[0];
+                    assert_eq!(work.status, status);
+                    assert_eq!(work.then, then);
+                    let expected = if status == WorkStatus::Done {
+                        then.map_or(from_person, |m| m != Silent)
+                    } else {
+                        from_person
+                    };
+                    assert_eq!(
+                        work.untold.is_some(),
+                        expected,
+                        "{from_person} {then:?} {status:?}"
+                    );
+                }
+            }
         }
     }
 
