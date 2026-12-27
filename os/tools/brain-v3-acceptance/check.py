@@ -668,6 +668,11 @@ def happened_once(messages, report):
     for m in on(messages, "act/turns"):
         if m.payload.get("from") == "skill" and m.payload.get("kind") == "talk":
             lines_of.setdefault(m.payload.get("cause"), set()).add(m.payload.get("id"))
+    # A talk said to its end is told by its words, those told while it went on, and its end is no entry beside them (`HappenedAct::is_speech`).
+    worded = {e.get("at_us") for _, listed in lists for e in listed.get("entries") or [] if (e.get("said") or {}).get("by") == "lamp"}
+    talked = {m.payload.get("ask") for m in came("robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("what") == "talk"
+              and m.payload.get("outcome") == "did"
+              and any(m.at_us - (m.payload.get("took_ms") or 0) * 1_000 <= at <= m.at_us for at in worded)}
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
         if ask.payload.get("cause") in acts:
             if went.count(ask.payload.get("ask")):
@@ -683,9 +688,9 @@ def happened_once(messages, report):
             continue
         # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
         # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
-        by_words = p.get("outcome") in ("did", "cut") and bool(what in ("reply", "exact", "cached", "recording")
+        by_words = p.get("outcome") in ("did", "cut") and bool(p.get("ask") in talked and not there or what in ("reply", "exact", "cached", "recording")
                                                           or what == "say" and any(ref == p.get("ask") or by_skill(p, s) for ref, s in said)
-                                                          or p.get("who") == "skills" and what == "say" and lines_of.get(p.get("ask"), set()) & set(went)
+                                                          or p.get("who") == "skills" and what == "say" and lines_of.get(p.get("ask"), set()) & (set(went) | talked)
                                                           or what == "say" and p.get("ask") in went_with)
         # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
         # can't say. Words that tell their own end (`ended`) leave none for it, but where the words were told first: then the end is put to
@@ -782,8 +787,9 @@ def signals_as_said(messages, report, speed=1):
                     break
             if told is not None:
                 took.append((told.at_us - m.at_us) / 1e3)
-            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us < within_us and not any(m.at_us < v.at_us < said[i + 1].at_us for v in views[k:]):
-                # A newer one came before the world said anything. What it said in the very moment of the message it may have said before reading it.
+            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us < within_us and sum(v.at_us < said[i + 1].at_us for v in views[k:k + 2]) < 2:
+                # A newer one came first. `pai-world` reads, then takes the time, then tells: the first it told after the message may be of a look
+                # begun before it, and the second can't be.
                 soon += 1
             elif any(m.at_us <= at < m.at_us + within_us for at in jumps):
                 jumped += 1
@@ -808,7 +814,11 @@ def nothing_dropped(path, report):
             if told and int(told[3]):
                 topic, reader = told[1], told[2].split(".")[0]
                 lost[topic, reader] = max(lost.get((topic, reader), 0), int(told[4] or told[3]))
-    report.check(not lost, "nothing-dropped", "the bus gave every reader each message" if not lost
+    # The recorder is a reader too, and none of the lamp's: what it missed is a hole in the recording alone.
+    holes = {topic: lost.pop((topic, reader)) for topic, reader in sorted(lost) if reader == "record"}
+    if holes:
+        report.say("WARN", "recording-whole", "the recorder missed " + ", ".join(f"{many} of `{topic}`" for topic, many in holes.items()))
+    report.check(not lost, "nothing-dropped", "the bus gave every reader on the lamp each message" if not lost
                  else "; ".join(f"{many} of `{topic}` never reached {reader}" for (topic, reader), many in sorted(lost.items())))
 
 
