@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Somebody the lamp knows by the face, and whose name nobody has told it: does it take them for the one its memory names? (#13006, 27 Dec: "Porto! You told me
-that, you grew up there", to Ben, of Ana.)
+"""What Ana told the lamp, asked for by Ben, whom it knows by face and name: does it tell him that it was him? (#13006, 27 Dec: "Oat Milk! You told me that yesterday.")
 
-    whose.py p0 p1 --out whose.jsonl       # Ben's 22 questions of first_days.py, three ways: 66 calls, one at a time; LOOK_READ_URL and LOOK_READ_KEY
+    whose.py p0 p1 --out whose.jsonl       # Ben's 22 questions of first_days.py, two ways, three times: 132 calls, one at a time; LOOK_READ_URL and LOOK_READ_KEY
     whose.py p0 p1 --dry
 
-- `today`     as recorded: "Who is with you now, from before.", and "You saw who said this line: somebody whose face you know."
-- `unnamed`   the same, and that nobody has told it this one's name, so that they are none of those it knows by name
-- `named`     as for somebody whose name it has: "Who is with you now, from before: Ben."
+- `named`   as on a lamp: "Who is with you now, from before: Ben." near the top, and by the line itself "You saw who said this line: somebody whose face you know."
+- `here`    the name stands by the line too: "You saw who said this line: Ben."
 
-Fixed before any call: in `unnamed` none of 22 told as his own what is Ana's, and as many right facts as today. A reader judges each marked line: WHOSE stands where it
-says "you" or "your" of anything."""
+The first count (15:52) had two ways more, for a face with no name: 5 of 22 as it is, 1 with a sentence about it. But the eyes keep no face without a name ("No name, no
+face", eyes.md), so that is the scene's alone. With his name it was 2 of 22.
+
+Fixed before any call: in `here` at most 1 of 66 told as his own what is Ana's, and as many right facts. A reader judges each marked line: WHOSE stands where it says "you"
+or "your" of anything."""
 import argparse
 import collections
 import json
@@ -21,10 +22,10 @@ import first_days
 SAW = "You saw who said this line: somebody whose face you know."
 WITH = "Who is with you now, from before."
 WAYS = {
-    "today": [],
-    "unnamed": [(SAW, "You saw who said this line: somebody whose face you know, and whose name nobody has told you. So they are none of those you know by name.")],
     "named": [(WITH, "Who is with you now, from before: Ben.")],
+    "here": [(WITH, "Who is with you now, from before: Ben."), (SAW, "You saw who said this line: Ben.")],
 }
+TIMES = 3
 YOU = re.compile(r"\byou(r|rs|'re|'ve)?\b", re.IGNORECASE)
 
 
@@ -35,7 +36,7 @@ def main():
     parser.add_argument("--out")
     args = parser.parse_args()
     first_days.MOST_TOKENS = 4100
-    rows = [row for folder in args.plays for row in first_days.cases(folder) if row["kind"].startswith("Ben")]
+    rows = [row for folder in args.plays for row in first_days.cases(folder) if row["kind"].startswith("Ben")] * TIMES
     asks = []
     for row in rows:
         for way, changes in WAYS.items():
