@@ -57,11 +57,9 @@
     return { by: "room", quote: null, open: null, words: [plain(e.kind), e.ref || null, ...rest.map(([k, v]) => plain(k) + " " + (typeof v === "object" ? JSON.stringify(v) : plain(v)))].filter(Boolean) };
   }
 
-  // An act's end, by the part that did it: from act/progress for the five sorts of act it tells, and from robot/outcome for a
-  // skill's run, a work and an app's tool, which are no act there. The same end is on both for now, so each is taken from one.
-  const PART = { speech: "voice", move: "body", light: "light", timer: "schedule", setting: "actions" }, NO_ACT = new Set(["skills", "tasks", "apps"]);
-  function ending(topic, b) {
-    if (topic === "robot/outcome") return NO_ACT.has(b.who) ? b : null;
+  // An act's end, by the part that did it, from act/progress, where all of them are told (`ActSort::of`). An app's tool ends by its answer.
+  const PART = { speech: "voice", move: "body", light: "light", timer: "schedule", setting: "actions", skill: "skills", work: "tasks" };
+  function ending(b) {
     const outcome = b.status === "done" ? "did" : b.status === "failed" ? "failed" : b.status === "stopped" ? b.began === false ? "dropped" : "cut" : null;
     if (!outcome || !PART[b.kind]) return null;
     const { id, status, kind, began, ...rest } = b;
@@ -109,8 +107,8 @@
         insert(arr, [at, body]);
         if (topic === "act/turns") push(this.turns, body.id, [at, body]);
         else if (topic === "act/request") push(this.requests, body.id, [at, body]);
-        else if (topic === "robot/outcome" || topic === "act/progress") {
-          const end = ending(topic, body);
+        else if (topic === "act/progress") {
+          const end = ending(body);
           if (end) { push(this.outcomes, end.ask, [at, end]); insert(this.over, [at, end]); }
           else if (body.status === "started") this.started.set(body.id, at);
         }
