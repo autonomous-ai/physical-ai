@@ -1581,7 +1581,13 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
         let Ok(event) = tokio::time::timeout(left, client.next()).await else {
             break;
         };
-        let came = matches!(event, Event::Data { subscription: 7, .. });
+        let came = matches!(
+            event,
+            Event::Data {
+                subscription: 7,
+                ..
+            }
+        );
         assert!(!came, "a message of {CLOSED_AND_GONE} left the lamp");
     }
     // The sound of the lamp's own words isn't one either.
