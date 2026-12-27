@@ -700,6 +700,27 @@ pub struct Listed {
     /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
     pub turnable: Vec<(String, String)>,
     pub(crate) states: Vec<SkillState>,
+    /// Whose line it was when one of them last had the lamp say something, and when, by the wall clock.
+    pub(crate) spoke: Option<(String, u64)>,
+}
+
+/// Whose line that was. It stands among what the lamp said like any other, and "stop that", "not today" had nothing to be
+/// about: "Okay, I won't ask again", and nothing was turned off (Qwen, 27 Dec). Told as long as the line itself is.
+pub(crate) fn spoke_note(spoke: Option<&(String, u64)>, wall_ms: Option<u64>) -> String {
+    let ago = |at_ms: u64| {
+        Some(std::time::Duration::from_millis(
+            wall_ms?.checked_sub(at_ms)?,
+        ))
+    };
+    spoke
+        .and_then(|(name, at_ms)| Some((name, ago(*at_ms)?)))
+        .filter(|(_, ago)| *ago < crate::OWN_KEEPS)
+        .map_or_else(String::new, |(name, ago)| {
+            format!(
+                "\n\nWhat you said {} was one of your skills, by itself: {name}.",
+                crate::ago(ago)
+            )
+        })
 }
 
 impl Listed {
@@ -751,7 +772,15 @@ impl Listed {
     pub fn of(reply: &Value) -> Self {
         let listed: Vec<pai_msgs::SkillListed> =
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
+        let heard = |row: &&pai_msgs::SkillListed| {
+            row.did_parts
+                .iter()
+                .any(|part| part == &(pai_msgs::DidWhat::Spoke, pai_msgs::Went::Did))
+        };
         Self {
+            spoke: (listed.iter().filter(heard))
+                .filter_map(|row| Some((row.skill.clone(), row.turned.and(row.did_ms)?)))
+                .max_by_key(|(_, at_ms)| *at_ms),
             paged: crate::tasks::paged(reply),
             states: listed
                 .iter()

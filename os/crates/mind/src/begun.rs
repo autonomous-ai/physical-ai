@@ -42,6 +42,7 @@ struct Read {
     places: Vec<String>,
     turnable: Vec<(String, String)>,
     skill_states: Vec<acts::SkillState>,
+    skill_spoke: Option<(String, u64)>,
     pause_clock: Option<acts::PauseClock>,
     search: Value,
     running: Vec<pai_msgs::AppsTools>,
@@ -754,6 +755,7 @@ impl Mind {
             places,
             turnable: listed.turnable,
             skill_states: listed.states,
+            skill_spoke: listed.spoke,
             pause_clock,
             search,
             own: own.0,
@@ -1149,6 +1151,10 @@ impl Mind {
                 let here = read.pause_clock.as_ref().filter(|_| clock_set);
                 system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
             }
+            system.push_str(&acts::spoke_note(
+                read.skill_spoke.as_ref(),
+                clock::wall_ms(),
+            ));
             if !read.speech.is_empty() {
                 system.push('\n');
                 system.push_str(&read.speech);

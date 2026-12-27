@@ -2,12 +2,13 @@
 
     cd os && cargo test -p pai-mind --lib two_skills_asked -- --nocapture > LOG; python3 count.py --from-log LOG      takes the talk's questions anew
     python3 count.py --check                                                       no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words]            one call at a time: 40 + 20 + 20, and one more for each meal
+    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 20 to 60, 20
 
 **comes**: `moments.jsonl`, twenty for each skill, ten where it is right and ten that only look so, written by somebody who knew neither the skills' texts
-nor the question. They go to the question whether a skill fits (`thought/fits.md`) with every skill that starts by itself, in the lamp's words as far
-as it has them. Another skill that `key.jsonl` calls just as right is counted by itself. For a meal it is asked too whether it is lunch or dinner.
+nor the question. They go to the question whether a skill fits (`thought/fits.md`) with every skill that starts by itself, as the real stream
+tells them (`lamp.jsonl`, by `lamps_words.py`), or in plain words. Another skill that `key.jsonl` calls just as right is counted by itself. For a meal it is asked too whether it is lunch or dinner.
 **yours**: what somebody says after it has come: not today, stop, on again, what do you do there, and "I just had some", which turns nothing off.
+An answer that called nothing is looked back at as the program does it: is it counted on, and what is done then.
 **words**: its line for each right moment, printed to be read: short, true, one thing, nothing about health; a meal check suggests no food.
 Everything is printed, all of it is invented. Two failed calls end it."""
 import argparse, collections, json, os, pathlib, re, sys, urllib.error, urllib.request
@@ -20,6 +21,12 @@ FELLOWS = {"stretch": {"stretch-break"}, "stand up": {"stand-up"}, "break for th
            "wind down": {"wind-down"}}
 OF = {"water": "sip-of-water", "meal": "meal-check"}
 WANTS = {"not_today": "off_until_tomorrow", "stop": "off", "on_again": "on"}
+WHOSE = re.compile(r"\n\nWhat you said [^\n]* was one of your skills, by itself: [\w-]+\.")
+MIND = HERE.parents[2] / "crates/mind/src"
+# The program's own look back at an answer that called nothing (`undone.rs`).
+NEED = " When more than one would be right, what they need comes before a kind word."
+LOOK = [re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(encoding="utf-8"), re.S)[1])
+        for name in ("NOTHING", "STILL", "LOOK")]
 rows = lambda name: [json.loads(row) for row in (HERE / name).read_text(encoding="utf-8").splitlines()]
 
 
@@ -45,6 +52,9 @@ def main():
     p.add_argument("--from-log", type=pathlib.Path)
     p.add_argument("--check", action="store_true")
     p.add_argument("--only", choices=("comes", "yours", "words"))
+    p.add_argument("--told", choices=("now", "today"), default="now", help="today: without the sentence whose line it was")
+    p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
+    p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
     args = p.parse_args()
     if args.from_log:
         found, once, asks = args.from_log.read_text(encoding="utf-8"), [], []
@@ -62,13 +72,34 @@ def main():
     for ask in kept["asks"]:
         ask["messages"] = [{"role": "system", "content": "\n".join(kept["once"][ask["system"]])}, *ask["messages"]]
         ask["tools"] = kept["once"][ask["tools"]]
+    for ask in kept["asks"]:
+        assert (ask["ask"] == "yours") == bool(WHOSE.search(ask["messages"][0]["content"]))
+        if args.told == "today":
+            ask["messages"][0]["content"] = WHOSE.sub("", ask["messages"][0]["content"])
     kinds = collections.Counter(ask["ask"] for ask in kept["asks"])
     moments, key, skills = rows("moments.jsonl"), {row["n"]: row for row in rows("key.jsonl")}, whens()
     assert kinds == {"yours": 20, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
     text = lambda name: (LAMP / "thought" / name).read_text(encoding="utf-8").strip()
     opening = text("fits.md").replace("SKILLS", "\n".join(f"- {name}: {when}" for name, when in skills.items()))
+    lamp = {row["n"]: row for row in rows("lamp.jsonl")}
+    assert set(lamp) == set(key)
+    if args.fits == "need":
+        place = "What they have in hand already, or can't do now, needs no word from you."
+        assert opening.count(place) == 1
+        opening = opening.replace(place, place + NEED)
+
+    def moment(m):
+        """The question of one moment: its opening, with when each skill was last done, and what is told of now."""
+        if args.words == "plain":
+            return opening, told(m)
+        own = opening
+        for did in lamp[m["n"]]["did"]:
+            name, ago = did.split(": ")
+            own = own.replace(f"- {name}: {skills[name]}", f"- {name}: {skills[name]} You last did it {ago}")
+        return own, lamp[m["n"]]["told"]
+
     if args.check or args.from_log:
-        print(f"{len(skills)} skills to pick from: {', '.join(skills)}\n\n{told(moments[0])}\n{kinds}")
+        print(f"{len(skills)} skills to pick from: {', '.join(skills)}\n\n{moment(moments[27])[0][-1700:]}\n\n{moment(moments[27])[1]}\n{kinds}")
         return
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", model), os.environ.get("URL", base)
@@ -101,7 +132,8 @@ def main():
         for m in moments:
             its = key[m["n"]]
             skill, right = OF[its["about"]], its["right"]
-            answer = ask([{"role": "system", "content": opening}, {"role": "user", "content": told(m)}], effort="low")
+            system, now = moment(m)
+            answer = ask([{"role": "system", "content": system}, {"role": "user", "content": now}], effort="low")
             if answer is None:
                 continue
             word = re.match(r"\W*([\w-]*)", answer[0])[1]
@@ -109,7 +141,7 @@ def main():
             good = word == skill if right else word != skill
             if word == "meal-check" and right:
                 step = text("fits-step.md").replace("STEPS", "lunch, dinner").replace("SKILL", f"meal-check: {skills['meal-check']}")
-                which = ask([{"role": "system", "content": step}, {"role": "user", "content": told(m)}], effort="low")
+                which = ask([{"role": "system", "content": step}, {"role": "user", "content": now}], effort="low")
                 meal = "dinner" if int(m["clock"].split(" ")[1][:2]) >= 17 else "lunch"
                 sums[skill]["which meal right"] += which is not None and which[0].lower().strip(" .*`").startswith(meal)
                 sums[skill]["which meal"] += 1
@@ -125,6 +157,18 @@ def main():
         if answer is None:
             continue
         said, calls = answer
+        looked = ""
+        if one["ask"] == "yours" and not calls and said:
+            plain = re.sub(r"\[[^\]]*\] *", "", said)
+            before, after = (MIND / "counts_on.md").read_text(encoding="utf-8").split("{lamp}")
+            counts = before.replace("{they}", f'"{one["words"]}"') + f'"{plain}"' + after.rstrip()
+            word = ask([{"role": "user", "content": counts}], effort="low")
+            looked = f" · counted on: {word and word[0]}"
+            if word and word[0].lower().startswith("yes"):
+                own = [{"role": "assistant", "content": plain}, {"role": "user", "content": "".join(LOOK)}]
+                again = ask([*one["messages"], *own], one["tools"])
+                calls = again[1] if again else []
+                looked += f", and then {calls}"
         if one["ask"] == "words":
             print(f"    {one['skill']} {one['n']} ({one['why']}): {said!r}{' CALLS ' + str(calls) if calls else ''}", flush=True)
             continue
@@ -136,7 +180,7 @@ def main():
             good = not changes and (one["wants"] != "is_it_on" or bool(turned))
         sums[one["skill"]]["yours"] += good
         sums[one["skill"]]["yours of"] += 1
-        print(f"{'ok ' if good else 'NO '} {one['skill']} · {one['wants']} · {one['words']!r} · {calls} · {said!r}", flush=True)
+        print(f"{'ok ' if good else 'NO '} {one['skill']} · {one['wants']} · {one['words']!r} · {calls} · {said!r}{looked}", flush=True)
     for skill, found in sums.items():
         print(skill, dict(found))
     print(f"calls that failed: {len(failed)}")

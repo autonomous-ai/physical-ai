@@ -30451,6 +30451,7 @@ async fn two_skills_asked() {
         skill: &'static str,
         off: bool,
         line: &'static str,
+        ago_s: u64,
     }
     impl Senses for Nudged {
         fn world(&self) -> Option<Value> {
@@ -30461,7 +30462,7 @@ async fn two_skills_asked() {
         }
         fn own_lines(&self) -> Vec<Own> {
             vec![Own {
-                ago: Duration::from_secs(20),
+                ago: Duration::from_secs(self.ago_s),
                 theirs: false,
                 by: Sayer::default(),
                 text: self.line.to_owned(),
@@ -30490,6 +30491,11 @@ async fn two_skills_asked() {
                         "on"
                     };
                     let mut listed = json!({"skill": name, "does": does});
+                    if name == self.skill {
+                        let wall_ms = crate::clock::wall_ms().unwrap();
+                        listed["did_ms"] = json!(wall_ms - self.ago_s * 1_000);
+                        listed["did_parts"] = json!([["moved", "did"], ["spoke", "did"]]);
+                    }
                     if !file.lines().any(|line| line.starts_with("core")) {
                         listed["turned"] = json!(turned);
                     }
@@ -30535,12 +30541,20 @@ async fn two_skills_asked() {
         ];
         for (off, wants, words) in words {
             let model = whole();
-            let senses = Arc::new(Nudged { skill, off, line });
+            let senses = Arc::new(Nudged {
+                skill,
+                off,
+                line,
+                ago_s: 20,
+            });
             let kept = Arc::new(Kept::default());
             let mind = Mind::new(model.clone(), senses, kept, Stage::none());
             hear(&mind, said_ago("l-20", &words, 0)).await;
             let ask = model.1.lock().unwrap()[0].clone();
             assert!(json!(ask.tools).to_string().contains(acts::TURN_SKILLS));
+            let whose =
+                format!("What you said 20 s ago was one of your skills, by itself: {skill}.");
+            assert!(json!(ask.messages).to_string().contains(&whose), "{whose}");
             println!(
                 "YOURS {}",
                 json!({"skill": skill, "wants": wants, "words": words, "messages": ask.messages, "tools": ask.tools})
@@ -30582,6 +30596,7 @@ async fn two_skills_asked() {
                 skill,
                 off: false,
                 line: "Good morning!",
+                ago_s: 3_600,
             });
             let mind = Mind::new(
                 model.clone(),
@@ -30599,6 +30614,12 @@ async fn two_skills_asked() {
             let by = std::time::Instant::now() + Duration::from_secs(5);
             mind.talk_by(talk, by, |_| {}).await;
             let ask = model.1.lock().unwrap()[0].clone();
+            // Its line of an hour ago isn't told any more, and so neither whose it was.
+            assert!(
+                !json!(ask.messages)
+                    .to_string()
+                    .contains("was one of your skills")
+            );
             println!(
                 "WORDS {}",
                 json!({"skill": skill, "n": key["n"], "why": key["why"], "messages": ask.messages, "tools": ask.tools})
