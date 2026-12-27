@@ -26,7 +26,7 @@ def run(*more):
                 tell("hearing/line", {"line": line, "final": True, "words": words, "start_us": n * 9_000_000, "sound": {"for_ms": 4000, "heard_by": "nova"}})
         said = os.path.join(at, "x.tsv")
         with open(said, "w") as file: print(*(f"{n}\t{text}" for n, text in enumerate(SAID)), sep="\n", file=file)
-        return subprocess.run([sys.executable, "-I", os.path.join(HERE, "two_voices.py"), *(["--said", said] if more else []), at], capture_output=True, text=True, check=True).stdout
+        return subprocess.run([sys.executable, "-I", os.path.join(HERE, "two_voices.py"), *(["--said", said, *more[1:]] if more else []), at], capture_output=True, text=True, check=True).stdout
 out = run("said")
 for row in ("| called lines | 10 |", "| in which the mind was asked whose words | 4 |", "| told which words are the caller's | 3 |", "| they may go on | 1 |",
             "| none | 3 | 0 | 1 |", "| before | 3 | 10 | 1 |", "| behind | 3 | 10 | 2 |", "| not placed | 1 | | |",
@@ -34,4 +34,5 @@ for row in ("| called lines | 10 |", "| in which the mind was asked whose words 
             "| a sure sound of the name, not asked | 0 | 1 |", "| one that wasn't sure, not asked | 1 | 0 |", "| no sound of the name, not asked | 1 | 0 |", "6 read by the talk's reader"):
     assert row in out, f"{row}\n{out}"
 assert "nobody can tell" in run() and "Lisbon" not in out and "l-1" not in out
+assert "\tl-3\tbehind\t0\t5" in run("said", "--which")
 print("ok")

@@ -1,5 +1,5 @@
 """How often does a called line carry another's words, and what does `caller_words` make of those? Numbers only: no word, no id, no voice.
-python3 -I two_voices.py [--said FILE]... RUN... : RUN is a run's folder (bus.jsonl or bus.jsonl.gz, lines {"t","at","b"}) or a file of
+python3 -I two_voices.py [--which] [--said FILE]... RUN... : (--which also names each line by its id, to be laid beside the marks of its answer; that stays on the Mac) RUN is a run's folder (bus.jsonl or bus.jsonl.gz, lines {"t","at","b"}) or a file of
 `pai-bus record-all`. FILE holds what the list played: json, jsonl, tsv or plain lines. Several may be given; a list's own file in the RUN
 folder (played.json, lines.json, lines.tsv, cases.json, said.jsonl) is taken by itself.
 **The first table needs the bus alone:** of the called lines, in how many the mind was asked whose words they are (`since_name`), and what
@@ -54,7 +54,11 @@ def lay(words, said):
 def main(args):
     given, runs = [], []
     args = iter(args)
-    for arg in args: given.append(next(args)) if arg == "--said" else runs.append(arg)
+    which = False
+    for arg in args:
+        if arg == "--said": given.append(next(args))
+        elif arg == "--which": which = True
+        else: runs.append(arg)
     bus, n, cut, why, read = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter(), 0
     for run in runs:
         said = [t for f in given + ([os.path.join(run, f) for f in OWN if os.path.exists(os.path.join(run, f))] if os.path.isdir(run) else []) for t in texts(f)]
@@ -86,6 +90,7 @@ def main(args):
                 why["asked" if b["line"] in asked else "a sure sound of the name" if like >= SURE else "one that wasn't sure" if like else "no sound of the name",
                     "behind" if kind == "behind" else "before"] += 1
                 why["another"] += b["line"] in another; why["said before the name"] += bool(b.get("words_before_name")); why["the talk's reader"] += (b.get("sound") or {}).get("heard_by") == "nova"
+            if which: print(f"{os.path.basename(run.rstrip('/'))}\t{b['line']}\t{kind}\t{before}\t{behind}")
             n[kind] += 1; n[kind, "words"] += before + behind; n[kind, "asked"] += b["line"] in asked
         for key, b in asks.items():
             words = b.get("words", "").split(); plain = [bare(w) for w in words]
