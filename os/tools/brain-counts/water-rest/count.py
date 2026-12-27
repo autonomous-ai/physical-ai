@@ -4,6 +4,7 @@ import concurrent.futures
 import json
 import os
 import pathlib
+import sys
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -41,20 +42,42 @@ def ask(row, post):
     return events
 
 
-def qwen(body):
+def qwen(body, usage):
     req = urllib.request.Request(URL, json.dumps(body).encode(), {
         "Content-Type": "application/json",
         "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
+    usage.append(None)
     with urllib.request.urlopen(req, timeout=60) as response:
-        return json.load(response)["choices"][0]["message"]
+        answer = json.load(response)
+    usage[-1] = answer.get("usage")
+    return answer["choices"][0]["message"]
 
 
 def run(row):
+    usage = []
+    result = {"id": row["id"], "usage": usage}
     try:
-        events = ask(row, qwen)
-        return {"id": row["id"], "replies": events}
+        result["replies"] = ask(row, lambda body: qwen(body, usage))
     except Exception as exc:
-        return {"id": row["id"], "failed": type(exc).__name__}
+        result["failed"] = type(exc).__name__
+    return result
+
+
+def totals(calls):
+    new = cached = out = missing = unsplit = 0
+    for usage in calls:
+        if not usage or not {"prompt_tokens", "completion_tokens"} <= usage.keys():
+            missing += 1
+            continue
+        details = usage.get("prompt_tokens_details") or {}
+        hit = details.get("cached_tokens", usage.get("prompt_cache_hit_tokens"))
+        if hit is None:
+            unsplit += usage["prompt_tokens"]
+        else:
+            new += usage["prompt_tokens"] - hit
+            cached += hit
+        out += usage["completion_tokens"]
+    return dict(calls=len(calls), new=new, cached=cached, unsplit=unsplit, output=out, missing=missing)
 
 
 def check(row):
@@ -83,8 +106,11 @@ if __name__ == "__main__":
     if args.run:
         if not os.environ.get("LAMP_SENSOR_RELAY_KEY"):
             raise SystemExit("No relay key configured")
+        calls = []
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             for answer in pool.map(run, rows):
+                calls.extend(answer["usage"])
                 print(json.dumps(answer, ensure_ascii=False), flush=True)
+        print(json.dumps(totals(calls)), file=sys.stderr)
     else:
         print("20 fixtures checked offline")
