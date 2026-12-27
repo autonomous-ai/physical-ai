@@ -143,14 +143,11 @@ impl WithRadio {
         (self.room.pauses.publish_json(monotonic_us(), &answer)).unwrap();
     }
 
-    /// The newest state of the turn.
+    /// The newest state of the turn, once no other follows.
     fn turn(&mut self) -> HearingTurn {
         let mut turn = None;
         while let Some(message) = self.room.turns.recv(Duration::from_millis(300)).unwrap() {
             turn = Some(message.parse().unwrap());
-            if self.room.turns.recv(Duration::ZERO).unwrap().is_none() {
-                break;
-            }
         }
         turn.expect("a turn")
     }
