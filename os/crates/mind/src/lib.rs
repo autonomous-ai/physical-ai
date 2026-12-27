@@ -2202,7 +2202,7 @@ impl Mind {
             asks_first: None,
             was_asked: None,
             their_yes: None,
-            left_out: Vec::new(),
+            left_out: None,
             person: None,
             several: whose::Several::default(),
             face_n,
@@ -3820,11 +3820,14 @@ impl Mind {
         }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
+        answer.left_out = None;
         if reply == Reply::Yes && (judging.partial || !judging.missing.is_empty()) {
             reply = Reply::TooSoon;
         } else if reply == Reply::Yes && !will.is_empty() {
             let ask = asked_first::all_told(&will, &told);
-            (reply, answer.left_out) = asked_first::yes_to_all(self.model.ask(ask), &will).await;
+            let (judged, left_out) = asked_first::yes_to_all(self.model.ask(ask), &will).await;
+            reply = judged;
+            answer.left_out = Some(left_out);
         }
         // A question back and an early yes both leave the job open. Link the
         // answer by its line. Only what the voice reports can count as heard.
@@ -4803,8 +4806,9 @@ struct Answer {
     was_asked: Option<Asked>,
     /// What they answered in this answer, what that was to it, and whether it has been done.
     their_yes: Option<(Asked, Reply, bool)>,
-    /// The parts of it they weren't told before their yes, which so came too soon.
-    left_out: Vec<String>,
+    /// The parts of it they weren't told before their yes, which so came too soon. None while nobody has looked:
+    /// a yes over the question itself is too soon without that.
+    left_out: Option<Vec<String>>,
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
     work_stopped: Vec<Option<u64>>,
@@ -5066,9 +5070,10 @@ impl Answer {
     fn asks_of(&mut self, yes: &Yes, mut will: Vec<String>, ask: Value) -> Value {
         let too_soon = matches!(yes, Yes::TooSoon);
         // What they were told before that yes stays told: only the rest is still to tell, and asked about.
-        if too_soon && let Some((before, ..)) = &self.their_yes {
+        if too_soon && let (Some(left_out), Some((before, ..))) = (&self.left_out, &self.their_yes)
+        {
             let before = before.will.as_deref().unwrap_or_default();
-            will.retain(|part| self.left_out.contains(part) || !before.contains(part));
+            will.retain(|part| left_out.contains(part) || !before.contains(part));
         }
         let ask = match too_soon {
             true => asked_first::ask_again(ask, &will),

@@ -5414,7 +5414,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         asks_first: None,
         was_asked: None,
         their_yes: None,
-        left_out: Vec::new(),
+        left_out: None,
         several: crate::whose::Several::default(),
         asking: 0,
         came_of_yes: Vec::new(),
@@ -21741,6 +21741,66 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     assert!(!asked[8].words.contains("2. "), "{}", asked[8].words);
 }
 
+/// A yes over the question itself is too soon, and nobody has looked then what they were told. So the next yes is
+/// held against every part, and not against none.
+#[tokio::test]
+async fn after_a_yes_over_the_question_every_part_is_still_asked_about() {
+    const CUT: &str = "All you told me goes,";
+    const REST: &str = "Your talks and your timers go. Shall I?";
+    let stage = Stage::default()
+        .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+        .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+    let says = |words: &str| Turn::says(&[words]);
+    let turns = vec![
+        Turn::says(&[]).calling(acts::FORGET_ME, json!({})),
+        says("All you told me goes, for good?"),
+        says("It's gone."),
+        says("yes"),
+        says(REST),
+        says("It's gone."),
+        says("yes"),
+        says("1 told\n2 told\n3 missing\n4 told"),
+        says("Everybody's days too. Shall I?"),
+    ];
+    let (mind, model, senses, stage) = remembering(turns, stage);
+    let heard = |ago: u64, text: &str, of: &str| Own {
+        ago: Duration::from_millis(ago),
+        theirs: false,
+        by: Sayer::default(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.into()],
+        unheard: String::new(),
+    };
+    let line = |n: &str, words: &str| Line {
+        line: n.into(),
+        ..from("7", words)
+    };
+    hear(&mind, line("l-0", "Forget everything about me")).await;
+    let cut = |ago| Own {
+        cut: true,
+        unheard: "for good?".into(),
+        ..heard(ago, CUT, "l-0")
+    };
+    *senses.own.lock().unwrap() = vec![cut(0)];
+    hear(&mind, line("l-1", "Yes.")).await;
+    assert_eq!(model.asked().len(), 5);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    *senses.own.lock().unwrap() = vec![cut(10), heard(0, REST, "l-1")];
+    hear(&mind, line("l-2", "Yes, do it.")).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 9);
+    for part in [
+        "1. what they told you",
+        "2. their reminders",
+        "3. every day",
+    ] {
+        assert!(asked[7].words.contains(part), "{}", asked[7].words);
+    }
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+}
+
 /// "Yes. Wait, no!": with anything said while the yes is being looked at, nothing goes.
 #[tokio::test]
 async fn a_word_said_right_after_the_yes_keeps_everything() {
@@ -23356,7 +23416,7 @@ async fn a_reply_over_a_question_is_judged_with_only_what_played() {
                 assert!(
                     json!(requests.last().unwrap().messages)
                         .to_string()
-                        .contains("their_yes"),
+                        .contains("you_left_out"),
                     "early yes must ask again"
                 );
             }
