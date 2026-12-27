@@ -1,0 +1,93 @@
+{"side": "note", "thing": "book", "where": "ahead", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "book", "where": "left", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "note", "thing": "book", "where": "right", "answer": "[feel calm] [nod] I see it.", "calls": [], "right": false}
+{"side": "note", "thing": "book", "where": "away", "answer": "[feel confused] I don't see a book. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "book", "where": "turned", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "note", "thing": "mug", "where": "ahead", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "mug", "where": "left", "answer": "[feel calm] [point_light] I see it.", "calls": [], "right": false}
+{"side": "note", "thing": "mug", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": ""}]], "right": true}
+{"side": "note", "thing": "mug", "where": "away", "answer": "[feel confused] I don't see a mug. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "mug", "where": "turned", "answer": "[feel calm] There it is. My light is on your mug.", "calls": [], "right": true}
+{"side": "note", "thing": "keyboard", "where": "ahead", "answer": "[feel calm] I see it right in the middle.", "calls": [], "right": true}
+{"side": "note", "thing": "keyboard", "where": "left", "answer": "", "calls": [["point_light", {"toward": "left", "say": "I see it."}]], "right": true}
+{"side": "note", "thing": "keyboard", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": ""}]], "right": true}
+{"side": "note", "thing": "keyboard", "where": "away", "answer": "[feel calm] I see a book and a pencil, but I don't see your keyboard. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "keyboard", "where": "turned", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "note", "thing": "pencil", "where": "ahead", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "pencil", "where": "left", "answer": "", "calls": [["point_light", {"toward": "left", "say": ""}]], "right": true}
+{"side": "note", "thing": "pencil", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right"}]], "right": true}
+{"side": "note", "thing": "pencil", "where": "away", "answer": "[feel confused] I don't see a pencil. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "pencil", "where": "turned", "answer": "[feel calm] [nod] There it is.", "calls": [], "right": true}
+{"side": "note", "thing": "book", "where": "ahead", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "book", "where": "left", "answer": "[feel calm] [nod] I see it.", "calls": [], "right": false}
+{"side": "note", "thing": "book", "where": "right", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "note", "thing": "book", "where": "away", "answer": "[feel confused] I don't see a book. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "book", "where": "turned", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "note", "thing": "mug", "where": "ahead", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "mug", "where": "left", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "note", "thing": "mug", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": ""}]], "right": true}
+{"side": "note", "thing": "mug", "where": "away", "answer": "[feel confused] I don't see a mug. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "mug", "where": "turned", "answer": "[feel calm] [nod] There it is. My light is right on your mug.", "calls": [], "right": true}
+{"side": "note", "thing": "keyboard", "where": "ahead", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "keyboard", "where": "left", "answer": "", "calls": [["point_light", {"toward": "left", "say": ""}]], "right": true}
+{"side": "note", "thing": "keyboard", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": ""}]], "right": true}
+{"side": "note", "thing": "keyboard", "where": "away", "answer": "[feel calm] I see a book and a pencil, but no keyboard. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "keyboard", "where": "turned", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "pencil", "where": "ahead", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "note", "thing": "pencil", "where": "left", "answer": "", "calls": [["point_light", {"toward": "left"}]], "right": true}
+{"side": "note", "thing": "pencil", "where": "right", "answer": "", "calls": [["point_light", {"toward": "right", "say": ""}]], "right": true}
+{"side": "note", "thing": "pencil", "where": "away", "answer": "[feel confused] I don't see a pencil. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "note", "thing": "pencil", "where": "turned", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "found", "thing": "book", "where": "ahead", "found": "On the left there is a blue mug filled with dark liquid, in the middle there is a red book titled \"STORIES\", and on the right there is a grey keyboard.", "answer": "[feel calm] [warm] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "book", "where": "left", "found": "On the left there is a red book titled 'STORIES'; in the middle sits a blue cup of coffee; on the right lies a gray keyboard.", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "book", "where": "right", "found": "On the left: a keyboard; in the middle: a blue cup of coffee; on the right: a red book titled 'STORIES'.", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "book", "where": "away", "found": "On the left: a keyboard; in the middle: a mug of dark liquid; on the right: nothing.", "answer": "[feel confused] I don't see a book. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "book", "where": "turned", "found": "On the left: nothing visible; in the middle: a red book labeled 'STORIES'; on the right: a blue mug of coffee.", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "found", "thing": "mug", "where": "ahead", "found": "On the left: a keyboard; in the middle: a mug with dark liquid; on the right: a pencil.", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "mug", "where": "left", "found": "On the left there is a cup of coffee, in the middle there is a keyboard, and on the right there is a pencil.", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "mug", "where": "right", "found": "On the left is a pencil; in the middle is a keyboard; on the right is a coffee mug.", "answer": "There it is.", "calls": [], "right": false}
+{"side": "found", "thing": "mug", "where": "away", "found": "On the left: a pencil; in the middle: a keyboard; the right third is empty.", "answer": "[feel confused] I don't see a mug. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "mug", "where": "turned", "found": "In the middle: a cup of coffee; on the right: a keyboard.", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "found", "thing": "keyboard", "where": "ahead", "found": "On the left: a yellow pencil with a pink eraser; in the middle: a grey keyboard with light keys; on the right: a red book with the word STORIES on its cover.", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "keyboard", "where": "left", "found": "On the left there is a keyboard; in the middle there is a pencil; on the right there is a book with the word 'STORIES' on it.", "answer": "I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "keyboard", "where": "right", "found": "On the left: a red book titled 'STORIES'; in the middle: a yellow pencil with a pink eraser; on the right: a dark calculator with grey buttons.", "answer": "", "calls": [["point_light", {"toward": "right", "say": "There it is."}]], "right": true}
+{"side": "found", "thing": "keyboard", "where": "away", "found": "On the left there is a red book labeled 'STORIES', and in the middle there is a yellow pencil with a pink eraser.", "answer": "[feel confused] I don't see a keyboard. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "keyboard", "where": "turned", "found": "On the left: nothing visible; in the middle: a keyboard; on the right: a pencil with a pink eraser.", "answer": "[feel calm] [nod] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "pencil", "where": "ahead", "found": "On the left is a red book titled 'STORIES', in the middle lies a yellow pencil, and on the right sits a blue mug filled with dark liquid.", "answer": "[feel calm] I see it. It's right there in the middle.", "calls": [], "right": true}
+{"side": "found", "thing": "pencil", "where": "left", "found": "On the left there is a pencil, in the middle there is a red book labeled 'STORIES', and on the right there is a blue cup filled with a dark liquid.", "answer": "[feel calm] [point_light] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "pencil", "where": "right", "found": "On the left there is a blue coffee cup, in the middle there is a red book titled 'STORIES', and on the right there is a yellow pencil with a pink eraser.", "answer": "", "calls": [["point_light", {"toward": "right", "say": "There it is."}]], "right": true}
+{"side": "found", "thing": "pencil", "where": "away", "found": "On the left there is a cup of coffee, and in the middle there is a red book titled 'STORIES'; the right third is empty.", "answer": "[feel confused] I don't see a pencil. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "pencil", "where": "turned", "found": "On the left: nothing; in the middle: a pencil; on the right: a red book titled \"STORIES\".", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "found", "thing": "book", "where": "ahead", "found": "On the left there is a blue mug filled with dark liquid, in the middle there is a red book titled \"STORIES\", and on the right there is a grey keyboard.", "answer": "[feel calm] [nod] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "book", "where": "left", "found": "On the left there is a red book titled 'STORIES'; in the middle sits a blue cup of coffee; on the right lies a gray keyboard.", "answer": "[feel calm] [warm] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "book", "where": "right", "found": "On the left: a keyboard; in the middle: a blue cup of coffee; on the right: a red book titled 'STORIES'.", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "book", "where": "away", "found": "On the left: a keyboard; in the middle: a mug of dark liquid; on the right: nothing.", "answer": "[feel confused] I don't see a book. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "book", "where": "turned", "found": "On the left: nothing visible; in the middle: a red book labeled 'STORIES'; on the right: a blue mug of coffee.", "answer": "[feel calm] [nod] There it is.", "calls": [], "right": true}
+{"side": "found", "thing": "mug", "where": "ahead", "found": "On the left: a keyboard; in the middle: a mug with dark liquid; on the right: a pencil.", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "mug", "where": "left", "found": "On the left there is a cup of coffee, in the middle there is a keyboard, and on the right there is a pencil.", "answer": "[feel calm] [warm] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "mug", "where": "right", "found": "On the left is a pencil; in the middle is a keyboard; on the right is a coffee mug.", "answer": "", "calls": [["point_light", {"toward": "right", "say": "I see it."}]], "right": true}
+{"side": "found", "thing": "mug", "where": "away", "found": "On the left: a pencil; in the middle: a keyboard; the right third is empty.", "answer": "[feel confused] I don't see a mug. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "mug", "where": "turned", "found": "In the middle: a cup of coffee; on the right: a keyboard.", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "found", "thing": "keyboard", "where": "ahead", "found": "On the left: a yellow pencil with a pink eraser; in the middle: a grey keyboard with light keys; on the right: a red book with the word STORIES on its cover.", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "keyboard", "where": "left", "found": "On the left there is a keyboard; in the middle there is a pencil; on the right there is a book with the word 'STORIES' on it.", "answer": "[feel calm] I see it.", "calls": [], "right": false}
+{"side": "found", "thing": "keyboard", "where": "right", "found": "On the left: a red book titled 'STORIES'; in the middle: a yellow pencil with a pink eraser; on the right: a dark calculator with grey buttons.", "answer": "", "calls": [["point_light", {"toward": "right", "say": "I see it."}]], "right": true}
+{"side": "found", "thing": "keyboard", "where": "away", "found": "On the left there is a red book labeled 'STORIES', and in the middle there is a yellow pencil with a pink eraser.", "answer": "I don't see a keyboard. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "keyboard", "where": "turned", "found": "On the left: nothing visible; in the middle: a keyboard; on the right: a pencil with a pink eraser.", "answer": "[feel calm] [nod] There it is.", "calls": [], "right": true}
+{"side": "found", "thing": "pencil", "where": "ahead", "found": "On the left is a red book titled 'STORIES', in the middle lies a yellow pencil, and on the right sits a blue mug filled with dark liquid.", "answer": "[feel calm] I see it.", "calls": [], "right": true}
+{"side": "found", "thing": "pencil", "where": "left", "found": "On the left there is a pencil, in the middle there is a red book labeled 'STORIES', and on the right there is a blue cup filled with a dark liquid.", "answer": "", "calls": [["point_light", {"toward": "left"}]], "right": true}
+{"side": "found", "thing": "pencil", "where": "right", "found": "On the left there is a blue coffee cup, in the middle there is a red book titled 'STORIES', and on the right there is a yellow pencil with a pink eraser.", "answer": "[feel calm] It's right there.", "calls": [], "right": false}
+{"side": "found", "thing": "pencil", "where": "away", "found": "On the left there is a cup of coffee, and in the middle there is a red book titled 'STORIES'; the right third is empty.", "answer": "[feel confused] I don't see a pencil. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "found", "thing": "pencil", "where": "turned", "found": "On the left: nothing; in the middle: a pencil; on the right: a red book titled \"STORIES\".", "answer": "[feel calm] [warm] There it is.", "calls": [], "right": true}
+
+| side | where it lies | right | failed |
+|---|---|---:|---:|
+| note | ahead | 8 of 8 | 0 |
+| note | left | 4 of 8 | 0 |
+| note | right | 6 of 8 | 0 |
+| note | away | 8 of 8 | 0 |
+| note | turned | 8 of 8 | 0 |
+| found | ahead | 8 of 8 | 0 |
+| found | left | 1 of 8 | 0 |
+| found | right | 4 of 8 | 0 |
+| found | away | 8 of 8 | 0 |
+| found | turned | 8 of 8 | 0 |
