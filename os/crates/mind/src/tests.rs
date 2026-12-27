@@ -13437,7 +13437,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         );
         let thinks = Scripted::new(
             // Whether they want it, and whether anything comes before it.
-            (["no", "yes", "yes", "no"].iter())
+            (["no", "first", "yes", "nothing"].iter())
                 .map(|word| Turn::says(&[word]))
                 .collect(),
         );
@@ -13487,11 +13487,17 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     let setting = || Turn::says(&["Okay, quieter!"]).calling(acts::SET_SETTING, quieter_asked());
     let begun = || Turn::says(&["Shall I go on?"]).ending(End::Hang);
     for (talk, thinks, said) in [
-        (vec![begun()], ["yes", "no"], "Then a ship came."),
+        (vec![begun()], ["yes", "nothing"], "Then a ship came."),
         (
             vec![begun(), setting()],
-            ["yes", "yes"],
+            ["yes", "first"],
             "Okay, quieter! Then a ship came.",
+        ),
+        // What they heard once more is told by the talk, which has all of its words, as without these questions.
+        (
+            vec![Turn::says(&["I said a ship came."])],
+            ["yes", "again"],
+            "I said a ship came.",
         ),
         // What they ask for isn't lost where nobody knows whether they did.
         (
@@ -13499,11 +13505,11 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
             ["yes", ""],
             "Okay, quieter! Then a ship came.",
         ),
-        (vec![setting()], ["no", "no"], "Okay, quieter!"),
-        (vec![setting()], ["", "yes"], "Okay, quieter!"),
+        (vec![setting()], ["no", "nothing"], "Okay, quieter!"),
+        (vec![setting()], ["", "first"], "Okay, quieter!"),
         (
             vec![setting()],
-            ["They want it quieter.", "yes"],
+            ["They want it quieter.", "first"],
             "Okay, quieter!",
         ),
     ] {
@@ -13561,9 +13567,9 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
     );
     mind.thinks_first_with(Scripted::new(vec![
         Turn::says(&[]).ending(End::Failed),
-        Turn::says(&["no"]),
+        Turn::says(&["nothing"]),
         Turn::says(&["", "yes"]).every(Duration::from_millis(200)),
-        Turn::says(&["no"]),
+        Turn::says(&["nothing"]),
     ]));
     hear(&mind, line("l-1", "tell me a story")).await;
     let cut = Some(CutHeard {
@@ -13586,8 +13592,8 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
 #[tokio::test]
 async fn every_rest_is_asked_of_at_once_and_the_newest_that_is_wanted_is_said() {
     for (newer, said) in [
-        (["no", "no"], "Then a ship came."),
-        (["yes", "no"], "And it's sunny."),
+        (["no", "nothing"], "Then a ship came."),
+        (["yes", "nothing"], "And it's sunny."),
     ] {
         let (mind, _, _, _) = acting(
             vec![
@@ -13601,11 +13607,11 @@ async fn every_rest_is_asked_of_at_once_and_the_newest_that_is_wanted_is_said() 
         let late = |word: &str| Turn::says(&["", word]).every(Duration::from_millis(150));
         let thinks = Scripted::new(vec![
             Turn::says(&["no"]),
-            Turn::says(&["no"]),
+            Turn::says(&["first"]),
             late(newer[0]),
             late(newer[1]),
             Turn::says(&["yes"]),
-            Turn::says(&["no"]),
+            Turn::says(&["nothing"]),
         ]);
         mind.thinks_first_with(thinks.clone());
         let over = |id: &str, words: &str, of: &str, heard: u32| Line {
@@ -13639,7 +13645,7 @@ async fn the_rest_of_a_code_is_never_asked_of() {
         ],
         Stage::default(),
     );
-    let thinks = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["no"])]);
+    let thinks = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["nothing"])]);
     mind.thinks_first_with(thinks.clone());
     let (decision, _) = hear(&mind, line("l-1", "sign me in")).await;
     mind.keep_untold(crate::sign_in::Secret::Code, [decision.id]);
@@ -13672,7 +13678,7 @@ async fn the_question_of_the_rest_goes_out_at_a_pause() {
             Stage::default(),
         );
         let thinks = Scripted::new(
-            (["yes", "no", "yes", "no"].iter())
+            (["yes", "nothing", "yes", "nothing"].iter())
                 .map(|word| Turn::says(&[word]))
                 .collect(),
         );

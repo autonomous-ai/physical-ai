@@ -3,15 +3,16 @@
 //! - **Questions of their own,** and only while a rest is kept ([`crate::held`]). As a mark that the talk was to write
 //!   behind its words, it came in 16 of 30 that wanted the rest (Bench M2 (b), 27 Dec): "Okay, louder!" beside the
 //!   setting is a whole answer, and ended before the mark.
-//! - **Two, side by side, each a yes or no:** do they want the rest, and is there anything to do or answer before it? The
-//!   first alone was right in 69 of 70 lines (the same count).
+//! - **Two, side by side:** do they want the rest, a yes or no, and what do they want before it: something to change, do or
+//!   answer first, what they have heard once more, or nothing? The first alone was right in 69 of 70 lines (the same
+//!   count), but "What did you say?" is a yes to it in 12 of 12, and as a yes or no the second lost 3 of those 12.
 //! - **Asked of the model that thinks first:** without thinking it kept 6 of 20 requests ("Louder, the tap's running":
 //!   nothing to do), and thinking all 20 (Bench M2 (b), 27 Dec).
 //! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
 //!   is said, the talk hasn't its words.
 //! - **The rest and nothing else:** it is said as it was written, and nothing of the talk's. **The rest and something
 //!   else,** also where the second question has no answer: the talk is asked anew, without the words and told that they
-//!   follow, and they are said behind its answer. **"No", and no answer:** the talk's answer, with the words before it, and
+//!   follow, and they are said behind its answer. **What they heard once more, "no", and no answer:** the talk's answer, with the words before it, and
 //!   the rest stays for the next line. It goes when it was heard, at a stop, a forget, or after a while.
 //! - **Nothing of the talk is said or done before they are answered.** They go out at a pause in the line, as the talk does.
 //!   In 19 of 40 the talk was whole first; taken for a "no", that left them without what they wanted. They end as every
@@ -37,7 +38,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 /// Whether they want the rest.
 const WANTED: &str = include_str!("rest.md");
-/// Whether there is anything to change, do or answer before it.
+/// What they want before it: something changed, done or answered, what they heard once more, or nothing.
 const FIRST: &str = include_str!("rest_first.md");
 /// Told the talk where the rest is said behind its answer.
 const FOLLOWS: &str = "You had more to say, and they want it: it comes by itself right after your answer, word for \
@@ -163,26 +164,33 @@ fn ask(question: &str, rest: &Rest, words: &str) -> Ask {
     .of("whether they want the rest", A_WORD)
 }
 
-/// The first word of an answer; none for anything but a yes or a no.
-fn is_yes(word: &str) -> Option<bool> {
-    match word.to_ascii_lowercase().as_str() {
-        "yes" => Some(true),
-        "no" => Some(false),
-        _ => None,
+/// What the two answers come to; none leaves the talk's own answer. Only a yes is one. Without an answer to the second the
+/// talk is asked: what somebody asks for isn't lost.
+fn wants(wanted: Option<&str>, first: Option<&str>) -> Option<Wants> {
+    let is =
+        |word: Option<&str>, one: &str| word.is_some_and(|word| word.eq_ignore_ascii_case(one));
+    // Once more is told by the talk, which has all of its words for that.
+    if !is(wanted, "yes") || is(first, "again") {
+        return None;
     }
+    Some(if is(first, "nothing") {
+        Wants::Rest
+    } else {
+        Wants::Both
+    })
 }
 
-/// The answer to `question`, which is asked at once and over at its first word.
+/// The first word of the answer to `question`, which is asked at once and over there.
 fn answer(
     model: &dyn Model,
     question: &str,
     rest: &Rest,
     words: &str,
-) -> impl Future<Output = Option<bool>> + use<> {
+) -> impl Future<Output = Option<String>> + use<> {
     let pieces = model.ask(ask(question, rest, words));
     async {
         match first_word_of(pieces).await {
-            Ok(word) => is_yes(&word),
+            Ok(word) => Some(word),
             Err(why) => {
                 eprintln!(
                     "pai-mind: whether they want the rest isn't known: {}",
@@ -194,8 +202,7 @@ fn answer(
     }
 }
 
-/// What `words` want of `rest`; none without a yes to it, and then the other question is let go. With no answer to that
-/// one, the talk is asked: what somebody asks for isn't lost.
+/// What `words` want of `rest`; none without a yes to it, and then the other question is let go.
 async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants> {
     let wanted = answer(model, WANTED, rest, words);
     let first = answer(model, FIRST, rest, words);
@@ -204,21 +211,16 @@ async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants>
     let wanted = loop {
         tokio::select! {
             biased;
-            yes = &mut wanted => break yes,
-            yes = &mut first, if before.is_none() => before = Some(yes),
+            word = &mut wanted => break word,
+            word = &mut first, if before.is_none() => before = Some(word),
         }
     };
-    if wanted != Some(true) {
-        return None;
-    }
+    wants(wanted.as_deref(), None)?;
     let before = match before {
-        Some(yes) => yes,
+        Some(word) => word,
         None => first.await,
     };
-    match before {
-        Some(false) => Some(Wants::Rest),
-        _ => Some(Wants::Both),
-    }
+    wants(wanted.as_deref(), before.as_deref())
 }
 
 /// The newest of `rests` that `words` want, which come newest first and are asked of side by side: known once each newer
@@ -366,13 +368,13 @@ mod tests {
             began: Instant::now(),
             job: None,
         };
-        for question in [WANTED, FIRST] {
+        for (question, one_word) in [(WANTED, "yes or no."), (FIRST, "again, first or nothing.")] {
             let ask = ask(question, &rest, "Louder.\nPlease.");
             let text = ask.messages[0]["content"].as_str().unwrap();
             let told = "\nThey had said: \"a story\"\nThey heard: \"One 'two'.\"\nThey have not heard yet: \"Three {words}.\"\n\
                     Somebody says now: \"Louder. Please.\"\n";
             assert!(text.contains(told), "{text}");
-            assert!(text.ends_with("one word: yes or no."), "{text}");
+            assert!(text.ends_with(&format!("one word: {one_word}")), "{text}");
         }
     }
 
@@ -413,15 +415,20 @@ mod tests {
     }
 
     #[test]
-    fn only_a_yes_is_one() {
-        for (answer, told) in [
-            ("yes", Some(true)),
-            ("Yes", Some(true)),
-            ("No", Some(false)),
-            ("They", None),
-            ("", None),
+    fn only_a_yes_is_one_and_once_more_is_the_talks() {
+        let (rest, both) = (Some(Wants::Rest), Some(Wants::Both));
+        for (wanted, first, told) in [
+            (Some("yes"), Some("nothing"), rest),
+            (Some("Yes"), Some("Nothing"), rest),
+            (Some("yes"), Some("first"), both),
+            (Some("yes"), Some("They"), both),
+            (Some("yes"), None, both),
+            (Some("yes"), Some("again"), None),
+            (Some("no"), Some("nothing"), None),
+            (Some("They"), Some("first"), None),
+            (None, Some("nothing"), None),
         ] {
-            assert_eq!(is_yes(answer), told, "{answer}");
+            assert_eq!(wants(wanted, first), told, "{wanted:?} {first:?}");
         }
     }
 

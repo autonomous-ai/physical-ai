@@ -104,10 +104,10 @@ nói. Nếu không có lời nào như thế, mô hình được cho biết `not
 
 **Lời bị cắt được giữ lại** (`src/held.rs`), dù bị cắt bởi một câu "chờ" hay bởi điều gì khác. Câu ngay sau đó được cho biết họ đã nghe
 gì và chưa nghe gì; mỗi câu sau nữa chỉ được cho biết rằng vẫn còn một phần được giữ. Có nói tiếp ngay bây giờ hay không là hai câu hỏi
-riêng (`src/rest.rs`), hỏi cùng lúc, mỗi câu chỉ trả lời có hoặc không: họ có muốn nghe phần còn lại không, và trước đó có gì cần đổi, cần làm hay cần trả lời không. Hỏi mô hình được suy nghĩ trước, ngay khi họ vừa ngừng; trước khi có trả lời thì chưa nói và chưa làm gì, kể cả khi câu trả lời của cuộc trò chuyện đã xong. Nếu còn giữ nhiều phần thì hỏi về tất cả cùng một lúc, và nói phần mới nhất mà họ muốn. Mã đăng nhập bị cắt giữa chừng thì không hỏi và không tự nói tiếp. Câu hỏi nào
+riêng (`src/rest.rs`), hỏi cùng lúc, mỗi câu trả lời bằng một từ: họ có muốn nghe phần còn lại không, và trước đó họ muốn gì: có gì cần đổi, cần làm hay cần trả lời, muốn nghe lại phần đã nghe, hay không gì cả. Hỏi mô hình được suy nghĩ trước, ngay khi họ vừa ngừng; trước khi có trả lời thì chưa nói và chưa làm gì, kể cả khi câu trả lời của cuộc trò chuyện đã xong. Nếu còn giữ nhiều phần thì hỏi về tất cả cùng một lúc, và nói phần mới nhất mà họ muốn. Mã đăng nhập bị cắt giữa chừng thì không hỏi và không tự nói tiếp. Câu hỏi nào
 hỏng vì dịch vụ im lặng thì coi như không có trả lời. Nếu họ chỉ muốn phần còn lại,
 bộ óc nói nó đúng như đã viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ câu trả lời kia đi. Nếu họ còn muốn điều khác nữa,
-điều đó được trả lời trước, bởi một cuộc trò chuyện được hỏi lại mà không có lời của phần còn lại, rồi mới đến phần còn lại. Nếu là "không", hoặc không có trả lời, nó được giữ cho câu tiếp theo. Khi có người
+điều đó được trả lời trước, bởi một cuộc trò chuyện được hỏi lại mà không có lời của phần còn lại, rồi mới đến phần còn lại. Nếu họ muốn nghe lại phần đã nghe (cuộc trò chuyện tự kể, có đủ lời), nếu là "không", hoặc không có trả lời, nó được giữ cho câu tiếp theo. Khi có người
 khác mới vào từ lúc đó, nó chờ đến khi người ấy đi. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
 được cho biết và cũng không thể bảo đèn nói tiếp, và nó vẫn được giữ cho người đầu tiên. Khi không ai phân biệt được, nó được
 đưa ra, nhưng lời nói với một người đang cần giúp thì chỉ cho câu ngay sau đó. Người khác nói chen vào một câu trả lời như thế

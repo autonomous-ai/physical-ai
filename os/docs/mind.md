@@ -125,14 +125,14 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
 - **Whether the rest is said now are two questions of their own** (`src/rest.rs`), asked at each line while a rest is kept, of the
-  model that thinks first (without thinking it kept 6 of 20 requests), side by side and each a yes or no: do they want the rest, and is
-  there anything to change, do or answer before it? Both are given what they had said, what they heard, what they did not, and what is said now. They go out at a pause in the
+  model that thinks first (without thinking it kept 6 of 20 requests), side by side: do they want the rest, and what
+  before it: something to change, do or answer first, what they have heard once more, or nothing? Both are given what they had said, what they heard, what they did not, and what is said now. They go out at a pause in the
   line already, beside the talk that is begun there, and nothing of that is said or done before they are answered, also where
   the talk's answer is whole first. They end as every question does: answered, or failed as the service goes silent. The rest and nothing else: the mind says it as it was
   written, its gestures with it, from the phrase it was cut in, and nothing of the talk's own answer. The rest and something
   else, also where only the second question has no answer: the talk is asked anew, without the words of the rest and told that it
   follows, and the mind says it behind that answer. So the rest has one teller: the talk, given its words, told them as well in 14 of 39
-  lines. "No", no answer, or a
+  lines. What they heard once more, which the talk tells with all its words before it, "no", no answer, or a
   question of the lamp's own that waits for their yes: the rest stays for the next line. Only the line right after the cut is given
   the words; each one after it is told that a rest is still kept. All that are kept are asked of at once and the newest with a yes is said, so a line waits no longer for seven than for one. A
   newer line ends the question. The rest of a sign-in's code is never asked of nor said: its tool gives the code again.

@@ -5,6 +5,8 @@ They heard: {heard}
 They have not heard yet: {unheard}
 Somebody says now: {words}
 
-The robot is about to go on with what they haven't heard yet, word for word as it stands above. Before it goes on: is there anything for it to change, do or answer first?
-Yes, if they want something of it, also how it speaks as it goes on, or ask something. No, if they only show that they are listening, laugh, make a sound, or want it to go on as it was.
-Your whole answer is one word: yes or no.
+The robot is about to go on with what they haven't heard yet, word for word as it stands above. What do they want of it before it goes on?
+again: to hear once more what it has already said.
+first: something for it to change, do or answer, also how it speaks as it goes on.
+nothing: they only show that they are listening, laugh, make a sound, or want it to go on as it was.
+Your whole answer is one word: again, first or nothing.
