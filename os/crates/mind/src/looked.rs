@@ -1006,8 +1006,8 @@ impl Mind {
         }
         if kept > 0 {
             told.push(
-                "You looked something up for somebody who has gone since. The answer is there, and waits until you see \
-                 or hear them again: it is for them, and you don't tell it now."
+                "You looked something up for somebody who has gone since. The answer is there, and waits until you see or \
+                 hear them again."
                     .to_owned(),
             );
         }
