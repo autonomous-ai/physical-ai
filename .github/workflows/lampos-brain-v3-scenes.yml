@@ -140,21 +140,14 @@ jobs:
           retention-days: 7
 
   scenes:
-    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 2)
     needs: build
-    # No build, no scenes: a table of blanks would read as a pass.
     if: needs.build.outputs.built == 'yes'
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
-    # Not blocking, as the build job above.
-    continue-on-error: true
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        # Under an hour each, by each scene's time in run 51941855608 (26 Dec). With three parts one took more than the 80 minutes it has:
-        # it was cut in two runs, which then said "cancelled", with its last scenes unplayed. A new scene goes to the shortest part; when that
-        # takes over 65 minutes, add a part.
-        part: [1, 2]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -172,12 +165,19 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: five synthetic accounts, calibration
+      - name: ten whole plays per skill
         run: |
-          cases="mail calendar"
-          if [ "${{ matrix.part }}" = 2 ]; then cases="morning-mail morning-agenda tomorrows-plan"; fi
+          case "${{ matrix.part }}" in
+            1) cases="mail calendar";;
+            2) cases=morning-mail;;
+            3) cases=morning-agenda;;
+            4) cases=tomorrows-plan;;
+          esac
           for skill in $cases; do
-            python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" 0 --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 || echo "FAILED $skill"
+            python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" 0 --switches --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 --timeout 170 || echo "FAILED $skill switches"
+            for n in {0..9}; do
+              python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" "$n" --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 --timeout 235 || echo "FAILED $skill $n"
+            done
           done
       - name: save evidence
         if: always()
