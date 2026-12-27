@@ -5,9 +5,8 @@
 //! mistake in them would be read as something seen. What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
 use crate::record::labelled;
-use crate::stream::{Call, Frame, ago, for_how_long, quoted, with_pictures};
+use crate::stream::{Call, Frame, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
-use pai_msgs::head_settle::Pose;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -40,7 +39,7 @@ pub enum Ended {
     Failed(String),
 }
 
-/// The most the lamp's own move may move a still thing in the picture ([`Pose::moved`]), as a share of its width or
+/// The most the lamp's own move may move a still thing in the picture (`Pose::moved`), as a share of its width or
 /// height, for two pictures to be of the same place. Beside one moved by 5 % the model found the thing that came 6 of 6 times and
 /// nothing where nothing came, 12 of 12; by 20 % it called what was there all along new, 18 of 18 (#13006).
 pub const SAME_PLACE: f32 = 0.05;
@@ -155,6 +154,7 @@ struct Running {
     frame: Frame,
     at_ms: u64,
     asked: Instant,
+    who: Who,
     /// The one last written down of the same place, if it was shown that beside it: how long before it that
     /// was taken, and when on the wall clock.
     beside: Option<(u64, u64)>,
@@ -166,9 +166,11 @@ pub struct Describer {
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
-    /// Of each place the picture its last description is of, and when that was taken on the wall clock. Not
+    /// Who is in view now ([`Self::in_view`]).
+    who: Who,
+    /// Of each place the picture its last description is of, when that was taken on the wall clock, and who was in view. Not
     /// the last one looked at: beside that one, a scene that changes slowly would never be seen to change.
-    places: Vec<(Frame, u64)>,
+    places: Vec<(Frame, u64, Who)>,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
 }
@@ -180,9 +182,17 @@ impl Describer {
             running: None,
             cost: Cost::default(),
             began_us: None,
+            who: Who::default(),
             places: Vec::new(),
             within: WITHIN,
         }
+    }
+
+    /// Who is in view now. A picture of somebody who gave way to somebody else is let go: nobody's goes out beside
+    /// another's. While nobody is there they stay: what came meanwhile is new when it looks there.
+    pub fn in_view(&mut self, who: Who) {
+        self.places.retain(|(.., was)| !was.gave_way_to(&who));
+        self.who = who;
     }
 
     /// A new picture at `now_us`, taken at `at_ms` on the wall clock: described if none is being
@@ -195,10 +205,11 @@ impl Describer {
             return false;
         }
         let taken = |frame: &Frame| ago(now_us.saturating_sub(frame.at_us));
-        let last = (self.places.iter()).find(|(last, _)| same_place(last, frame));
-        let beside = last.map(|(last, last_ms)| (frame.at_us.saturating_sub(last.at_us), *last_ms));
+        let last = (self.places.iter()).find(|(last, ..)| same_place(last, frame));
+        let beside =
+            last.map(|(last, last_ms, _)| (frame.at_us.saturating_sub(last.at_us), *last_ms));
         let (prompt, content) = match last {
-            Some((last, _)) => (
+            Some((last, ..)) => (
                 AGAIN,
                 with_pictures(
                     &format!(
@@ -228,6 +239,7 @@ impl Describer {
             frame: frame.clone(),
             at_ms,
             asked: Instant::now(),
+            who: self.who.clone(),
             beside,
         });
         self.cost.asked += 1;
@@ -243,6 +255,7 @@ impl Describer {
             frame,
             at_ms,
             asked,
+            who,
             beside,
             ..
         } = self.running.take()?;
@@ -266,13 +279,14 @@ impl Describer {
                 _,
             ) => {
                 let at_us = frame.at_us;
-                self.places.retain(|(last, _)| !same_place(last, &frame));
+                self.places.retain(|(last, ..)| !same_place(last, &frame));
                 self.places.push((
                     Frame {
                         large: None,
                         ..frame
                     },
                     at_ms,
+                    who,
                 ));
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
@@ -315,6 +329,7 @@ impl Describer {
 mod tests {
     use super::*;
     use pai_mind::model::Piece;
+    use pai_msgs::head_settle::Pose;
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use tokio::sync::mpsc;
@@ -461,6 +476,37 @@ mod tests {
         assert!(shows(1, 2) && !shows(1, 1), "a new place is shown alone");
         assert!(shows(2, 1) && !shows(2, 2) && shows(2, 3));
         assert!(shows(3, 2) && !shows(3, 3) && shows(3, 4));
+    }
+
+    /// Who was in the older picture may leave, and join; once somebody else is there in their place it is let go.
+    #[tokio::test]
+    async fn nobodys_picture_goes_out_beside_anothers() {
+        let who = |people: serde_json::Value| Who::of(&json!({ "people": people }));
+        let (one, known) = (
+            json!([{"face": {"n": 4}, "person": null}]),
+            json!([{"face": {"n": 4}, "person": "ana"}]),
+        );
+        let (model, mut describer) = describer(&["seen: A cup.", "changed: no", "seen: A cup."]);
+        describer.in_view(who(one));
+        assert!(describer.show(&frame(0, 1), 0, 1));
+        ended(&mut describer).await;
+        for still in [
+            known,
+            json!([]),
+            json!([{"face": {"n": 4}}, {"face": {"n": 5}}]),
+        ] {
+            describer.in_view(who(still));
+        }
+        assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
+        ended(&mut describer).await;
+        describer.in_view(who(json!([{"face": {"n": 6}, "person": "ben"}])));
+        assert!(describer.show(&frame(40 * S, 3), 40 * S, 3));
+        ended(&mut describer).await;
+        let asked = model.asked.lock().unwrap();
+        let older: Vec<_> = (asked.iter())
+            .map(|asked| asked.contains(&frame(0, 1).data_url()))
+            .collect();
+        assert_eq!(older, [true, true, false]);
     }
 
     /// One at a time and no oftener than [`EVERY`]. The next is shown the picture last written
