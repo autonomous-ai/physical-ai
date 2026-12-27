@@ -1058,7 +1058,7 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         assert!(skill.permissions.said().contains("camera"), "{name}");
         assert_eq!(skill.permissions.refuses(&Call::Look), None, "{name}");
     }
-    // And the talk is told whose calls it answers with a picture (contract 0.490): those two, and no other.
+    // And the talk is told whose calls it answers with a picture (contract 0.499): those two, and no other.
     let named = ["desk-tutor", "point-light", "pose"];
     let mut skills: Vec<_> = (named.iter())
         .map(|name| load(&skills_root().join(name)).unwrap())

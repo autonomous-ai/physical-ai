@@ -12946,7 +12946,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     if !asks_then.is_empty() {
         file["asks_then"] = json!(asks_then);
     }
-    // Whose call the talk answers with a picture of what the skill looks at (contract 0.490).
+    // Whose call the talk answers with a picture of what the skill looks at (contract 0.499).
     if !looks.is_empty() {
         file["looks"] = json!(looks);
     }
