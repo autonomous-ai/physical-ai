@@ -2286,6 +2286,14 @@ pub struct MindDecision {
     /// Never of one that said nothing: that is over as it is told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<AnswerOver>,
+    /// Of a remark of the lamp's own, said or not: the earlier one it is about, by that one's ask on `says`, as the
+    /// talk's model judged it (contract 0.457). None when it is about none of them, or nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// Whether anybody answered that earlier one, or talked with the lamp about it. Only beside `about`; none when that
+    /// isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_up: Option<bool>,
 }
 
 /// How an answer that was said ended ([`MindDecision::over`]).
@@ -2302,6 +2310,9 @@ impl MindDecision {
     pub const TYPE: &str = "pai_msgs/MindDecision";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/decision";
+    /// What somebody answers to stays on the lamp, and what they leave open too.
+    pub const ABOUT: &str = "about";
+    pub const TAKEN_UP: &str = "taken_up";
     pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
 
     pub fn declaration() -> Declaration {
@@ -2339,6 +2350,14 @@ impl MindDecision {
         }
         if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
             return invalid("only an answer that was said is told as over".into());
+        }
+        if let Some(about) = &self.about {
+            check_id("about", about)?;
+            if self.cause != MindCause::Moment {
+                return invalid("only a remark of the lamp's own is about an earlier one".into());
+            }
+        } else if self.taken_up.is_some() {
+            return invalid("taken_up without what it is about".into());
         }
         Ok(())
     }

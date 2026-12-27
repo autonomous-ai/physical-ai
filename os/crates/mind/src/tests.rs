@@ -1732,6 +1732,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             quiet: None,
             withheld: None,
             over: None,
+            about: None,
         }
     );
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
@@ -5425,6 +5426,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         quiet: None,
         withheld: None,
         over: None,
+        about: None,
     };
     let said = bus_door::contract(&decision).unwrap();
     said.check().unwrap();
@@ -6242,6 +6244,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             quiet: None,
             withheld: None,
             over: None,
+            about: None,
         }]
     );
     bus_door::contract(&decision).unwrap().check().unwrap();
@@ -21237,6 +21240,17 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         let quiet = (!said).then_some(moment::quiet::ASKED_BEFORE);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
+        // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
+        let about = match what {
+            "left open" | "nobody said a word" | "something has changed" => Some(Some(false)),
+            "they took it up" | "somebody quotes the lamp" => Some(Some(true)),
+            "something new" | "a wrong line" | "somebody may be hurt" => None,
+            _ => decision.about.as_ref().map(|about| about.taken_up),
+        };
+        let told = decision.about.as_ref();
+        assert_eq!(told.map(|about| about.taken_up), about, "{what}");
+        assert!(told.is_none_or(|about| about.ask == "t-240"), "{what}");
+        bus_door::contract(&decision).unwrap().check().unwrap();
         let asks = model.asked();
         // A clear danger answer can cancel the subject before its follow-up questions.
         if what.contains("somebody may be hurt") {

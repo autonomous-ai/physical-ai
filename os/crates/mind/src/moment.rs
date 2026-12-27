@@ -747,6 +747,7 @@ impl Mind {
             quiet: quiet.map(str::to_owned),
             withheld: None,
             over: None,
+            about: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -995,6 +996,7 @@ impl Mind {
             quiet: quiet.map(str::to_owned),
             withheld: secret.get().copied(),
             over: None,
+            about: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -1432,8 +1434,12 @@ impl Mind {
             care,
         } = wording;
         let models = telling.by().clone();
+        // The earlier remark this one is about, once that is judged.
+        let about = Arc::new(std::sync::OnceLock::new());
+        let judged = about.clone();
         let decide = move |said: bool, quiet: Option<&str>| Decision {
             models: models.models(),
+            about: judged.get().cloned(),
             ..decide(said, quiet)
         };
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
@@ -1576,7 +1582,12 @@ impl Mind {
             match open.await {
                 // Give the check the whole ask, independent of the earlier wording cutoff.
                 // The voice still accepts nothing past the caller's deadline.
-                Ok(Some(open)) => self.nothing_new(&open, &own_words, by).await,
+                Ok(Some(open)) => {
+                    if let Some(earlier) = open.about.clone() {
+                        let _ = about.set(earlier);
+                    }
+                    self.nothing_new(&open, &own_words, by).await
+                }
                 _ => false,
             }
         };

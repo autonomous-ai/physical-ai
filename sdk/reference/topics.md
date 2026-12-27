@@ -7689,7 +7689,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindDecision` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`actor`, `verb`, a closed `setting`: one short code, and `looked_back` for one a look back at its own words asked for, 0.416; a tasks act (`prepare`, `run`, `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code and never its target, contract 0.6), `models` (the models that answered, by name, each once, absent when none was asked, 0.422), `said`, `says` (the `voice/say` asks that carry a moment's or a talk's words, in order, absent when there is none, 0.115), `quiet` (why it stayed quiet, never with `said`), `withheld` (why its own words may be in no record: `sign_in`, 0.235). No words
+What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`actor`, `verb`, a closed `setting`: one short code, and `looked_back` for one a look back at its own words asked for, 0.416; a tasks act (`prepare`, `run`, `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code and never its target, contract 0.6), `models` (the models that answered, by name, each once, absent when none was asked, 0.422), `said`, `says` (the `voice/say` asks that carry a moment's or a talk's words, in order, absent when there is none, 0.115), `quiet` (why it stayed quiet, never with `said`), `withheld` (why its own words may be in no record: `sign_in`, 0.235), and of a remark of the lamp's own `about` (the ask of the earlier remark it is about) and `taken_up` (whether anybody took that one up; both stay on the lamp, 0.457). No words
 
 Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7706,6 +7706,8 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
 | `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | Why its words must stay out of records and off paired computers. |
 | `over` | one of `whole`, `cut` (may be absent) | — | Its answer to a line is over, and how: told again with this once the last of its words were said (contract 0.359). |
+| `about` | string (may be absent) | — | Of a remark of the lamp's own, said or not: the earlier one it is about, by that one's ask on `says`, as the talk's model judged it (contract 0.457). |
+| `taken_up` | boolean (may be absent) | — | Whether anybody answered that earlier one, or talked with the lamp about it. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7734,7 +7736,9 @@ Example values (made up from the type, not from a lamp):
   ],
   "quiet": "example",
   "withheld": "care",
-  "over": "whole"
+  "over": "whole",
+  "about": "example",
+  "taken_up": true
 }
 ```
 

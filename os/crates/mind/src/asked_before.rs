@@ -212,8 +212,19 @@ pub(crate) struct Before {
     world: Option<Value>,
 }
 
+/// The earlier remark a new one is about, and what became of it, as it was judged ([`Mind::left_open`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    /// The voice's ask that carried it.
+    pub ask: String,
+    /// Whether anybody took it up since, where that is known.
+    pub taken_up: Option<bool>,
+}
+
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
+    /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
+    pub(crate) about: Option<About>,
     /// The last complete line when nothing has been heard or happened since.
     exact: Option<String>,
     /// A subject judged left open, with the lines as the questions have them.
@@ -362,6 +373,7 @@ impl Mind {
                     .is_empty()
         });
         let mut check = Open {
+            about: None,
             exact: exact.map(|line| line.text.clone()),
             subject: None,
         };
@@ -412,6 +424,16 @@ impl Mind {
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
         );
+        if about.as_deref() == Some("yes") {
+            check.about = line.of.last().map(|ask| About {
+                ask: ask.clone(),
+                taken_up: match taken.as_deref() {
+                    Some("yes") => Some(true),
+                    Some("no") => Some(false),
+                    _ => None,
+                },
+            });
+        }
         check.subject = open.then(|| (line.clone(), its));
         Some(check)
     }
