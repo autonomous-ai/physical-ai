@@ -967,6 +967,10 @@ pub trait Senses: Send + Sync + 'static {
     fn places(&self) -> Vec<String> {
         Vec::new()
     }
+    /// Destinations from the same lookup. Older sources know only computer names.
+    fn work_places(&self) -> (Vec<String>, Option<bool>) {
+        (self.places(), None)
+    }
     /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
     /// before one was read.
     fn agent(&self) -> Option<String> {
@@ -4793,12 +4797,12 @@ impl Mind {
     }
 
     /// Where work can be sent; nothing is asked of nobody.
-    async fn places(&self) -> Vec<String> {
+    async fn places(&self) -> (Vec<String>, Option<bool>) {
         if self.tasks.is_none() {
-            return Vec::new();
+            return Default::default();
         }
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.places())
+        tokio::task::spawn_blocking(move || senses.work_places())
             .await
             .unwrap_or_default()
     }

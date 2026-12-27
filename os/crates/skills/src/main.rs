@@ -4872,20 +4872,21 @@ fn tool_call(
 
 /// The skills' tools for the voice: `tools.json` written beside a
 /// `call.sock` in `dir`, which the voice finds in the actions part's
-/// directory (`docs/tools.md`). No tool, no file.
+/// directory (`docs/tools.md`). Even a page alone may need a picture or an arm.
 fn write_tools(dir: &Path, engine: &Engine) {
     let file = tools_file(engine.skills());
     let path = dir.join("tools.json");
-    let written = if file["tools"].as_array().is_some_and(Vec::is_empty) {
-        std::fs::remove_file(&path).or_else(|error| match error.kind() {
-            io::ErrorKind::NotFound => Ok(()),
-            _ => Err(error),
-        })
-    } else {
-        // Whole or not at all: the voice may read it as it is written.
-        let fresh = dir.join(".tools.json");
-        std::fs::write(&fresh, file.to_string()).and_then(|()| std::fs::rename(&fresh, &path))
-    };
+    let written =
+        if file["tools"].as_array().is_some_and(Vec::is_empty) && file.get("requires").is_none() {
+            std::fs::remove_file(&path).or_else(|error| match error.kind() {
+                io::ErrorKind::NotFound => Ok(()),
+                _ => Err(error),
+            })
+        } else {
+            // Whole or not at all: the voice may read it as it is written.
+            let fresh = dir.join(".tools.json");
+            std::fs::write(&fresh, file.to_string()).and_then(|()| std::fs::rename(&fresh, &path))
+        };
     if let Err(error) = written {
         eprintln!("pai-skills: {} not written: {error}", path.display());
     }
@@ -14483,6 +14484,22 @@ mod tests {
 
     /// The voice receives the full tool description. The shorter brief
     /// must keep the same warning, even when the examples no longer fit.
+    #[test]
+    fn a_page_alone_still_says_what_it_needs() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let mut page = pai_skills::load_with(&root.join("look-for-things"), true).unwrap();
+        page.enabled = true;
+        write_tools(dir.path(), &Engine::new(vec![page]));
+        let bytes = std::fs::read(dir.path().join("tools.json")).unwrap();
+        let file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(file["tools"], json!([]));
+        assert_eq!(
+            file["requires"]["look-for-things"],
+            json!(["body", "camera"])
+        );
+    }
+
     #[test]
     fn the_unplug_warning_survives_the_brief_limit() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");

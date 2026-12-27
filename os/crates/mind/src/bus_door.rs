@@ -1720,12 +1720,14 @@ impl Senses for BusSenses {
     }
 
     fn places(&self) -> Vec<String> {
-        // As the skills' list: late is answered without it.
+        self.work_places().0
+    }
+
+    fn work_places(&self) -> (Vec<String>, Option<bool>) {
         self.with_computers(BRIEF_LIMIT, |answer| {
-            answer.map_or_else(
-                |_| Vec::new(),
-                |answer| pai_msgs::places(&pai_msgs::computers(&answer)),
-            )
+            answer
+                .as_ref()
+                .map_or_else(|_| Default::default(), crate::begun::work_places)
         })
         .unwrap_or_default()
     }

@@ -24,6 +24,10 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+mod offer;
+use offer::Offer;
+pub(crate) use offer::work_places;
+
 /// What the talker reads before its first ask of the model.
 struct Read {
     speech: String,
@@ -38,6 +42,9 @@ struct Read {
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
+    lamp_agent: Option<bool>,
+    requires: Value,
+    camera_waits: Vec<String>,
     turnable: Vec<(String, String)>,
     skill_states: Vec<acts::SkillState>,
     pause_clock: Option<acts::PauseClock>,
@@ -58,7 +65,7 @@ pub(crate) struct First {
     pub settings: Vec<Value>,
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
-    /// Every page there is, whatever a care turn narrowed the offer to (the door's own check).
+    /// Every startable page, whatever a care turn narrowed the offer to (the door's own check).
     pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
@@ -686,8 +693,15 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
-            offered.0;
+        let (
+            offered,
+            catalog,
+            running,
+            (phrases, helps),
+            (listed, pause_clock),
+            search,
+            (places, lamp_agent),
+        ) = offered.0;
         let settings = rules::settings(&offered);
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
@@ -705,7 +719,10 @@ impl Mind {
             phrases,
             helps,
             paged: listed.paged,
+            camera_waits: listed.camera_waits,
             places,
+            lamp_agent,
+            requires: catalog["requires"].clone(),
             turnable: listed.turnable,
             skill_states: listed.states,
             pause_clock,
@@ -944,9 +961,11 @@ impl Mind {
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
     /// `care` ([`Self::care_for`]).
-    fn first(&self, line: &Line, read: Read, left: &Left, care: &str) -> First {
+    fn first(&self, line: &Line, mut read: Read, left: &Left, care: &str) -> First {
         // With those still to come told below, none has to be looked up first. How long is left
         // is counted on a clock that is set, or not at all.
+        let acts = self.senses.acts();
+        let offer = Offer::select(&mut read, &acts);
         let clock_set = (read.time.as_deref()).is_some_and(|time| time != crate::time::TOLD_UNSET);
         let timers = (read.world.as_ref().and_then(timers::of))
             .zip(clock::wall_ms())
@@ -962,7 +981,6 @@ impl Mind {
             read.recalled.lines.is_empty(),
         ];
         let world = read.world.as_ref();
-        let acts = self.senses.acts();
         let mut system = prompt_remembering(
             &acts,
             self.senses.character().as_deref(),
@@ -1153,11 +1171,13 @@ impl Mind {
                 tools.push(crate::set_up::tool());
                 system.push_str(crate::set_up::TOLD);
             }
-            tools.extend(crate::see::tool());
+            if offer.camera {
+                tools.extend(crate::see::tool());
+            }
             tools.extend(acts::turn_skills(&read.turnable));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
-            if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
+            if offer.camera && !(line.all_words().trim().is_empty() && left.open.is_empty()) {
                 system.push_str(crate::see::TOLD);
             }
         }
@@ -1214,6 +1234,7 @@ impl Mind {
                 tasks::offer_skills(&mut tools, &offer_pages);
             }
         }
+        offer.keep(&mut tools);
         let several = Several::of(line, &left.open, world, read.forgot_us);
         several.declared(&mut tools);
         // Somebody in need asks for themselves, and a program's note asks nothing.

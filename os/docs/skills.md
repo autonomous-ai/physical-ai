@@ -1216,7 +1216,7 @@ lamp): `tool = "check_my_work"` in `skill.toml`, described to the model with
 `SKILL.md`'s description, which says when to call it. With `--tools-dir DIR`
 (the units give `/run/pai-skills`, pai-skills' own `RuntimeDirectory`),
 `pai-skills` keeps `DIR/tools.json`, written whole at each load and
-removed when no skill has a tool, and answers on `DIR/call.sock` the way
+removed when it has neither tools nor requirements, and answers on `DIR/call.sock` the way
 the actions part does ([tools.md](tools.md#the-skills)); the voice's own
 calls come on the private `skills/call` instead (#10709, "The call socket
 tells its caller apart" below). At its start it

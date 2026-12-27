@@ -28873,6 +28873,168 @@ async fn one_yes_answers_both_questions_about_a_skill() {
 }
 
 #[tokio::test]
+async fn a_closed_camera_does_not_bring_back_generic_run_skill() {
+    struct Shut;
+    impl Senses for Shut {
+        fn world(&self) -> Option<Value> {
+            Some(json!({"signals":{"camera":false}}))
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+    }
+    let stage = Arc::new(Stage {
+        skills: json!({"tools":[{"name":"read_card"}],"skills":{"read_card":"card"},"requires":{"card":["camera"]}}),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![Turn::says(&["Hm."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Shut),
+        Arc::new(Kept::default()),
+        stage,
+    );
+    hear(&mind, line("l-21", "Read this")).await;
+    for name in ["read_card", acts::RUN_SKILL, crate::see::NAME] {
+        assert!(!model.asked()[0].tools.iter().any(|n| n == name));
+    }
+}
+
+#[tokio::test]
+async fn only_work_that_can_start_is_offered_before_the_question() {
+    use crate::tasks::{START_SKILL, START_TASK, STOP_TASK};
+    struct Here {
+        targets: Value,
+        body: bool,
+        camera: bool,
+    }
+    impl Senses for Here {
+        fn world(&self) -> Option<Value> {
+            Some(json!({"signals":{"camera":self.camera}}))
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn work_places(&self) -> (Vec<String>, Option<bool>) {
+            crate::begun::work_places(&self.targets)
+        }
+        fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+            Arc::new(pai_msgs::ActLibrary {
+                available: Some(pai_msgs::ActParts {
+                    body: self.body,
+                    light: true,
+                    voice: true,
+                }),
+                ..Default::default()
+            })
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills":[
+                {"skill":"mail","does":"Mail","page":true},
+                {"skill":"find","does":"Find","page":true},
+                {"skill":"waiting","does":"Needs permission","page":true,"camera_waits":true},
+                {"skill":"picture","does":"Photograph","camera_waits":true}
+            ]}))
+        }
+    }
+    struct Offered(Arc<Scripted>, Mutex<Vec<Value>>);
+    impl Model for Offered {
+        fn ask(&self, ask: model::Ask) -> tokio::sync::mpsc::Receiver<model::Piece> {
+            *self.1.lock().unwrap() = ask.tools.clone();
+            self.0.ask(ask)
+        }
+    }
+    let lamp = json!({"alias":"lamp","engine":"hermes"});
+    let pc = json!({"alias":"office","name":"Desk","engine":"codex"});
+    for (targets, body, camera, jobs, places, pages) in [
+        (json!([]), false, false, false, Value::Null, Value::Null),
+        (
+            json!([lamp]),
+            false,
+            true,
+            true,
+            Value::Null,
+            json!(["mail"]),
+        ),
+        (
+            json!([lamp]),
+            true,
+            false,
+            true,
+            Value::Null,
+            json!(["mail"]),
+        ),
+        (json!([pc]), true, true, true, json!(["Desk"]), Value::Null),
+        (
+            json!([lamp, pc]),
+            true,
+            true,
+            true,
+            json!(["robot", "Desk"]),
+            json!(["mail", "find"]),
+        ),
+    ] {
+        let senses = Arc::new(Here {
+            targets: json!({"targets":targets}),
+            body,
+            camera,
+        });
+        let model = Arc::new(Offered(
+            Scripted::new(vec![Turn::says(&["Hm."])]),
+            Mutex::default(),
+        ));
+        let stage = Arc::new(Stage {
+            skills: json!({
+                "tools":[{"name":"point_light"},{"name":"show_verdict"},{"name":"who_was_here"},
+                    {"name":"hand_over"},{"name":"photo_now"},
+                    {"name":"keep_watch","parameters":{"properties":{"turn":{"enum":["on","off"]}}}}],
+                "skills":{"point_light":"point-light","show_verdict":"marks","who_was_here":"history","keep_watch":"guard","hand_over":"agent-work","photo_now":"picture"},
+                "requires":{"point-light":["camera","body"],"marks":["body"],"guard":["watch"],"find":["body","camera"],"agent-work":["lamp_agent"]}}),
+            ..Stage::default()
+        });
+        let mind = Mind::with_tasks(
+            model.clone(),
+            senses,
+            Arc::new(Kept::default()),
+            stage,
+            Handed::answering(Ok(())),
+        );
+        hear(&mind, said_by("l-20", "Find my keys", Some(1))).await;
+        let tools = model.1.lock().unwrap();
+        let tool = |name: &str| tools.iter().find(|t| t["function"]["name"] == name);
+        let choices = |name, arg: &str| {
+            tool(name).map_or(Value::Null, |t| {
+                t["function"]["parameters"]["properties"][arg]["enum"].clone()
+            })
+        };
+        assert_eq!(tool(START_TASK).is_some(), jobs);
+        // Other choices (no preference, another computer) aren't destinations.
+        let offered = choices(START_TASK, "on");
+        for dest in [pai_msgs::ROBOT, "Desk"] {
+            let has = |list: &Value| list.as_array().is_some_and(|a| a.iter().any(|v| v == dest));
+            assert_eq!(has(&offered), has(&places), "{dest} in {offered}");
+        }
+        assert_eq!(tool("hand_over").is_some(), !pages.is_null());
+        assert!(tool("photo_now").is_none());
+        assert_eq!(choices(START_SKILL, "skill"), pages);
+        assert!(tool(STOP_TASK).is_some());
+        assert!(tool("who_was_here").is_some());
+        assert_eq!(tool("point_light").is_some(), camera && body);
+        assert_eq!(tool("show_verdict").is_some(), body);
+        assert_eq!(tool(crate::see::NAME).is_some(), camera);
+        assert_eq!(model.0.asked()[0].system.contains(crate::see::TOLD), camera);
+        assert_eq!(
+            choices("keep_watch", "turn"),
+            if camera {
+                json!(["on", "off"])
+            } else {
+                json!(["off"])
+            }
+        );
+    }
+}
+
+#[tokio::test]
 async fn the_library_with_a_missing_body_keeps_voice_and_light_and_no_move() {
     use pai_msgs::{ActPart::*, ActParts};
     struct Offered(library::Library);

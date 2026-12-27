@@ -59,6 +59,19 @@ label. The automatic lookup before a line or remark stays unchanged.
 
 ## What it asks
 
+Before the first question, `begun/offer.rs` selects what can start from the same reads
+used to answer the line. The installed list and the person's switches stay as they were.
+
+- `tools.json` carries `requires` by skill, including pages. A declared body need uses
+  `act/library.available.body`. A fresh picture needs an open camera and the skill's
+  permission in `skills/brief`. History remains available with the slide shut, and a
+  watch can still be stopped. Filtering out the last skill leaves no generic shortcut.
+- `tasks/targets` names the lamp and computers. A settled empty reply removes new
+  agent jobs. A failed read or a lamp still starting leaves availability unknown.
+  Computers keep their original names when an offline one drops out. A page or
+  `do.task` needs the lamp's agent. A `do.run` script runs independently. An existing
+  job can still be stopped and the person can still sign in.
+
 | Ask | Of | For | Carries |
 |---|---|---|---|
 | `act/ask`, kind `act` (private) | `pai-act`, which plays it | one of the lamp's acts by its name (contract 0.197), with the function `act`: when someone asks for one, the one they name or the nearest to it. Its names are those of `act/library`, `pai-act`'s own list, read as it changes (`library.rs`), so a file added on the lamp can be asked for in the next answer. The list stands once in the prompt, each name with what it shows, for the function and for the marks. Which acts there are is `pai-act`'s to say: a name it lacks is refused, `unknown_act`, and the model is told. An example of a mark is told only while the lamp has the act it marks. Before the list has come no act is offered, and nothing is said of marks | `{id, cause, asked_by, from: talk, action: {kind: act, what: name}}` |

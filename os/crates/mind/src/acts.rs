@@ -685,6 +685,8 @@ pub(crate) fn skill_note(states: &[SkillState], now_us: u64, here: Option<&Pause
 pub struct Listed {
     /// Those an agent does by their page.
     pub paged: Vec<crate::tasks::Paged>,
+    /// Direct picture skills waiting on their owner's permission.
+    pub(crate) camera_waits: Vec<String>,
     /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
     pub turnable: Vec<(String, String)>,
     pub(crate) states: Vec<SkillState>,
@@ -741,6 +743,11 @@ impl Listed {
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            camera_waits: listed
+                .iter()
+                .filter(|row| !row.page && row.camera_waits)
+                .map(|row| row.skill.clone())
+                .collect(),
             states: listed
                 .iter()
                 .filter_map(|row| {

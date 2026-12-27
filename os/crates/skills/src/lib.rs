@@ -12583,6 +12583,7 @@ fn minute_at((offset, clock_us, unix_ms): (i32, u64, u64), at_us: u64) -> u16 {
 /// never runs one, since a lamp that moves for a text nobody in the room sent
 /// looks wrong (#1673, the first builder, 19 Oct). A key of the file's own,
 /// not of each tool, which the voice's function declarations refuse.
+/// `requires` names what each skill needs to start, including pages with no tool of their own.
 /// `core` names the tools of core skills ([`SkillKind::Core`]), when any:
 /// at a session's bound of functions the voice never cuts one of them, and
 /// cuts others first (the owner's rule, on #2614). A core skill's `[stop]`
@@ -12622,6 +12623,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut whens = serde_json::Map::new();
     let mut asks = serde_json::Map::new();
     let mut made_asks = serde_json::Map::new();
+    let mut requires = BTreeMap::new();
     let mut tools: Vec<Value> = Vec::new();
     let mut moving: Vec<&str> = Vec::new();
     let mut core: Vec<&str> = Vec::new();
@@ -12631,6 +12633,24 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
+        }
+        // Which functions can start now, keyed by skill so pages and personal skills
+        // have the same evidence. Reading history needs no new camera picture.
+        let mut parts = Vec::new();
+        if skill.needs.iter().any(|part| part == "body") {
+            parts.push("body");
+        }
+        if skill.looks() {
+            parts.push("camera");
+        }
+        if skill.task_step().is_some_and(|task| !task.direct) {
+            parts.push("lamp_agent");
+        }
+        if skill.watch.is_some() {
+            parts.push("watch");
+        }
+        if !parts.is_empty() {
+            requires.entry(&skill.name).or_insert(parts);
         }
         if let Some(name) = &skill.tool
             && !tools.iter().any(|tool| tool["name"] == *name)
@@ -12897,6 +12917,9 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut file = json!({ "tools": tools });
     if !moving.is_empty() {
         file["body"] = json!(moving);
+    }
+    if !requires.is_empty() {
+        file["requires"] = json!(requires);
     }
     if !core.is_empty() {
         file["core"] = json!(core);
@@ -14264,6 +14287,27 @@ not a name!
             missing: Vec::new(),
             quiet_ms: 0,
         }
+    }
+
+    #[test]
+    fn the_talker_sees_what_needs_the_arm_or_a_new_picture_even_for_pages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let (mut all, errors) = load_all_with(&root, None);
+        assert!(errors.is_empty(), "{errors:?}");
+        for skill in &mut all {
+            skill.enabled = true;
+        }
+        let file = tools_file(&all);
+        let needs = &file["requires"];
+        assert_eq!(needs["act-it-out"], json!(["body"]));
+        assert_eq!(needs["look-for-things"], json!(["body", "camera"]));
+        assert_eq!(needs["point-light"], json!(["body", "camera"]));
+        assert_eq!(needs["desk-tutor"], json!(["body", "camera"]));
+        assert_eq!(needs["guard-mode"], json!(["watch"]));
+        assert!(needs.get("who-was-here").is_none());
+        assert!(needs.get("mail").is_none());
+        // The reader's existing bound, pai_mind::acts::MOST_SKILLS_BYTES.
+        assert!(file.to_string().len() <= 65_536);
     }
 
     #[test]
@@ -15652,6 +15696,9 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
         // A `do.task` is handed over as before.
         let booth = load(&task_skill(dir.path(), "photo-booth", PHOTO_BOOTH)).unwrap();
         assert!(!booth.task_step().unwrap().direct);
+        let file = tools_file(&[booth, skill]);
+        assert_eq!(file["requires"]["photo-booth"], json!(["lamp_agent"]));
+        assert!(file["requires"].get("daily-brief").is_none());
         let refused = |name: &str, toml: String, why: &str| {
             let folder = task_skill(dir.path(), name, &toml);
             let refused = load(&folder).unwrap_err();
