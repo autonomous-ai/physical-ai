@@ -1610,6 +1610,7 @@ impl Act {
         let told = ActTurn {
             id: request.id.clone(),
             cause: request.cause.clone(),
+            asked_by: turns::heard_line(request),
             from: request.from,
             kind: request.action.kind,
             turn: turn.into(),
@@ -5995,6 +5996,36 @@ mod tests {
                 ("9-6", "talk", "held"),
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Contract 0.443: an act's turn says which line it is for, one it answers too, so nobody has to
+    /// know whose its decision is; the lamp's own idea names none.
+    #[test]
+    fn a_turn_says_which_line_its_act_is_for() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-al-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::ActTurn::TOPIC, pai_msgs::ActTurn::TYPE);
+        let mut turns = bus.subscribe_typed(topic, "test", kind).unwrap();
+        for (id, asked_by, answers) in [
+            ("d-1-s1", None, Some("h-line-1")),
+            ("d-1-a1", Some("h-line-1"), None),
+            ("s-1-0", None, None),
+        ] {
+            let asked = json!({"id": id, "at_us": 5, "cause": "d-1", "from": "talk", "asked_by": asked_by,
+                "action": {"kind": "talk", "what": "Yes.", "answers": answers}});
+            let asked = serde_json::from_value(asked).unwrap();
+            act.taken(&asked, turns::Taken::Passed("busy"), 7);
+            let turn = turns.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let turn: pai_msgs::ActTurn = turn.parse().unwrap();
+            assert_eq!(
+                (turn.id.as_str(), turn.asked_by.as_deref()),
+                (id, asked_by.or(answers))
+            );
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

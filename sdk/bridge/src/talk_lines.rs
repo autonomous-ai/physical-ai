@@ -35,8 +35,8 @@ use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LineBy, LineSource,
-    MindCause, MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo,
-    VoiceNow, VoiceState, WorldEvent, WorldState,
+    MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow,
+    VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -224,9 +224,9 @@ pub struct Marks {
     /// The mind's decisions: the other lines an answer is to, and the answers
     /// it keeps back for care.
     decided: Subscriber,
-    /// What the mind takes up, what is asked of `pai-act` and what came of it:
-    /// the ids that grow from a marked line.
-    acts: [Subscriber; 4],
+    /// What is asked of `pai-act`, the turn it is given, and an app's calls: the ids that grow from
+    /// a marked line.
+    acts: [Subscriber; 3],
     grown: Ids,
     /// The lines that are over with no words in them. What the lamp does because of one is not told
     /// either: else a marked line would differ from it.
@@ -314,19 +314,18 @@ impl Marks {
                 part(
                     bus,
                     from,
-                    MindTurn::TOPIC,
-                    MindTurn::TYPE,
-                    MindTurn::WRITERS,
-                )?,
-                part(
-                    bus,
-                    from,
                     ActRequest::TOPIC,
                     ActRequest::TYPE,
                     ActRequest::WRITERS,
                 )?,
                 part(bus, from, ActTurn::TOPIC, ActTurn::TYPE, ActTurn::WRITERS)?,
-                part(bus, from, AppCall::TOPIC, AppCall::TYPE, MindTurn::WRITERS)?,
+                part(
+                    bus,
+                    from,
+                    AppCall::TOPIC,
+                    AppCall::TYPE,
+                    MindDecision::WRITERS,
+                )?,
             ],
             grown: Ids::default(),
             wordless: Ids::default(),
@@ -411,20 +410,12 @@ impl Marks {
         }
     }
 
-    /// Keeps the id of `body`, a turn of the mind's or an ask, if it is because of a marked line.
+    /// Keeps the id of `body`, an ask, its turn or an app's call, if it is because of a marked line.
     fn grows(&mut self, body: &Map<String, Value>) {
-        let lines = body.get("lines").and_then(Value::as_array);
-        let ids = || {
-            let lines = lines.into_iter().flatten();
-            lines.filter_map(|line| line.get("line").and_then(Value::as_str))
-        };
-        // One marked among several hides the answer to all; one with no words doesn't.
         // An app's call has an id of its own, by which its answer names it, and one line.
         let call = body.get("call");
         let asked_in = call.and(body.get("line")).and_then(Value::as_str);
-        let answers = ids().any(|line| self.marked.has(line) || self.unheard(line))
-            || ids().next().is_some() && ids().all(|line| self.untold(line))
-            || asked_in.is_some_and(|line| self.unheard(line));
+        let answers = asked_in.is_some_and(|line| self.unheard(line));
         let care = body.get("withheld").and_then(Value::as_str) == Some("care");
         if (answers || care || self.because("", body))
             && let Some(id) = body.get("id").or(call).and_then(Value::as_str)

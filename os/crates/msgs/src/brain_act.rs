@@ -42,6 +42,10 @@ pub struct ActTurn {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// The line it is asked in or answers, or the touch or app's ask, as on `act/progress` (contract 0.443). The `cause`
+    /// of an answer is its decision, which is told only later whose line it was of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     pub from: ActFrom,
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
@@ -119,6 +123,9 @@ impl ActTurn {
         check_id("id", &self.id)?;
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
+        }
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
         }
         if !Self::TURNS.contains(&self.turn.as_str()) {
             return invalid(format!(

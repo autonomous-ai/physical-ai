@@ -734,8 +734,8 @@ impl Drop for RealWorld {
 async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
         ActNow, ActProgress, ActRequest, ActTurn, AppCall, AppCalled, GateHold, HearingLine,
-        HearingTurn, MindDecision, MindTurn, SaidLine, SpeakerPlay, SpeakerPlayed, Speech,
-        VoiceNow, VoicePhrase, VoiceState, WorldEvent, WorldState,
+        HearingTurn, MindDecision, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow,
+        VoicePhrase, VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -761,7 +761,6 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         (VoiceState::TOPIC, VoiceState::declaration(), "speak"),
         (SaidLine::TOPIC, SaidLine::declaration(), "speak"),
         (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration(), "sound"),
-        (MindTurn::TOPIC, MindTurn::declaration(), "mind"),
         (MindDecision::TOPIC, MindDecision::declaration(), "mind"),
         (ActRequest::TOPIC, ActRequest::declaration(), "mind"),
         (ActTurn::TOPIC, ActTurn::declaration(), "act"),
@@ -834,10 +833,9 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             VoiceNow::TOPIC,
             json!({"answers": "l1", "owed": true, "at_us": 4}),
         );
-        let turn = json!({"id": "t1", "at_us": 4, "began_us": 4, "lines": [{"line": "l1"}]});
-        say(MindTurn::TOPIC, turn);
-        // The talk is asked in private: its turn is the first that names it.
-        let given = |id: &str, kind: &str| json!({"id": id, "cause": "t1", "from": "talk", "kind": kind, "turn": "given", "at_us": 5});
+        // The talk is asked in private: its turn is the first that names it. Whose line its decision is of is told
+        // only at the end.
+        let given = |id: &str, kind: &str| json!({"id": id, "cause": "t1", "asked_by": "l1", "from": "talk", "kind": kind, "turn": "given", "at_us": 5});
         say(ActTurn::TOPIC, given("t1-0", "talk"));
         let nod = json!({"id": "t1-1", "at_us": 5, "cause": "t1", "asked_by": "l1", "from": "talk",
             "action": {"kind": "body", "what": "nod"}});
