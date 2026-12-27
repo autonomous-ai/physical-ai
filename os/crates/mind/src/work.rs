@@ -447,12 +447,16 @@ fn line(
         (false, _) => String::new(),
     };
     let look = looks.and_then(|looks| looks.at(work)).unwrap_or_default();
+    let reach = match work.out_of_reach {
+        true => ", and its computer gives no answer now, so nobody knows how it stands",
+        false => "",
+    };
     let place = match theirs {
         true => where_done(work),
         false => String::new(),
     };
     format!(
-        "- {whose} (number {}), asked for {since}{place}: {stands}{look}{note}{more}",
+        "- {whose} (number {}), asked for {since}{place}: {stands}{reach}{look}{note}{more}",
         work.id
     )
 }
@@ -689,6 +693,12 @@ mod tests {
             status: status("working"),
             wall_ms,
         };
+        // The newest try got no answer (0.468): said before how it was found last.
+        one.out_of_reach = true;
+        let told = line(&one, true, 12 * MIN_US, None, false, Some(&looks));
+        let want = "under way, and its computer gives no answer now, so nobody knows how it \
+                    stands (its agent was last looked at";
+        assert!(told.contains(want), "{told}");
         one.stop_requested = true;
         assert!(looks.at(&one).is_none());
         let others: Vec<_> = work().into_iter().filter(|one| one.id != 13).collect();

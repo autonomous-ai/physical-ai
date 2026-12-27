@@ -3913,6 +3913,10 @@ fn owner<C: Clock>(
             now.since_us = Some(began_us);
             person_asks.tell(&mut now);
             engine.waits_at_its_agent(&mut now, crate::direct::lamp_queue);
+            for work in &mut now.tasks {
+                work.out_of_reach = work.status == pai_msgs::WorkStatus::Started
+                    && (tracker.as_ref()).is_some_and(|tracker| tracker.out_of_reach(work.id));
+            }
             // Said again as it stands: a reader that takes it from this part alone, and begins to listen
             // later, has it too.
             let said = work_said.as_ref();

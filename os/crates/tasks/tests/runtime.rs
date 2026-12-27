@@ -2068,6 +2068,21 @@ fn a_watched_task_whose_reads_fail_is_unread_not_gone_and_after_a_restart_too() 
     assert!(first.tasks.is_empty());
     let asked = s.ask(json!({"op":"get_progress","id":id}));
     assert_eq!(asked["error"], "not_read", "{asked}");
+    // Whoever reads the work hears that its computer gave no answer (0.468).
+    let reach = |wanted: bool| {
+        let begun = Instant::now();
+        loop {
+            let said = bus.latest(pai_msgs::TasksProgress::TOPIC).unwrap();
+            let said = said.map(|m| m.parse::<pai_msgs::TasksProgress>().unwrap());
+            let work = said.and_then(|said| said.tasks.into_iter().find(|work| work.id == id));
+            if work.is_some_and(|work| work.out_of_reach == wanted) {
+                break;
+            }
+            assert!(begun.elapsed() < Duration::from_secs(5), "not {wanted}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    reach(true);
     // Restarted, the store kept, reads still failing: unread again.
     s.stop();
     s.start();
@@ -2084,6 +2099,7 @@ fn a_watched_task_whose_reads_fail_is_unread_not_gone_and_after_a_restart_too() 
     };
     assert!(read.unread.is_empty());
     assert_eq!(read.tasks[0].task, id);
+    reach(false);
 }
 
 #[test]
