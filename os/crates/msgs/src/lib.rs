@@ -4211,6 +4211,7 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("voice/line", "private_read"),
                 ("schedule/due", "oldest.words"),
                 ("schedule/due", "skill.words"),
                 ("schedule/due", "yours.words"),
