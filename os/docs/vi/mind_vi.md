@@ -267,7 +267,7 @@ hỏi, theo những từ đã nghe được, liệu người ta đã nhận đư
 dù phải nhờ bao nhiêu lần, trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng. Chỉ viết lại khi điều cần nói đã khác: thêm hoặc bớt một việc,
 lời hay người có mặt đã đổi, đã nghe được một phần, hoặc lời chào trong đó đã được nói rồi. Lời đến sau khi hết lượt được giữ cho lượt sau,
 lượt ấy chờ nó; hẹn giờ và lời nhắc thì không chờ, được nói bằng câu đơn giản.
-Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay.
+Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay. Khi lời của mô hình không có âm thanh nào ("…") cũng vậy: chưa ai nghe được gì, nên việc ấy vẫn còn phải nói.
 Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
 tôi xong chưa?" có câu trả lời.
 

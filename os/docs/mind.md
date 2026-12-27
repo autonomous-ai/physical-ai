@@ -336,7 +336,8 @@ of are said at the next ask as they were written, however often that is, but not
 when what they tell is another: one more is due or one less, its words or the company have changed, some of it was heard, or a hello
 in them was said meanwhile. Words that come after their turn is over are kept for the next, which waits for them; a timer or a reminder
 doesn't wait, and is said in the plain ones. While the voice's own service is away
-(`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
+(`voice/link`), the plain words are said, which it has rendered already; so they are where the model's words had no sound in them
+("…"): the voice came to their end, and nobody heard a thing. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
 
 **When a wake-up call goes unanswered**, the speaker's completion time and the time the person set

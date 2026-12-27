@@ -31,8 +31,8 @@
 //! - Asked before a person wanted quiet, it ended by that: asked again after it, under a new id.
 //! - The end of work they asked for is owed them in the same way ([`Mind::work`]), and so is a no that
 //!   came after the talk had told them that it was asked ([`Mind::refused_since`]).
-//! - When the model had no words for it, or kept quiet, or the voice could make none of them, the next ask is said in
-//!   plain ones, made from the person's.
+//! - When the model had no words for it, or kept quiet, or its words had no sound in them, or the voice could make none of
+//!   them, the next ask is said in plain ones, made from the person's.
 //!   So it is while the internet is away (`robot/online`), in the lamp's language: the sound of how they begin is
 //!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
 //!   internet is back, knowing what they heard.
@@ -816,22 +816,28 @@ impl Owed {
     fn ended(&mut self, end: &RobotOutcome) {
         use crate::moment::quiet::{ALREADY_SAID, LATE, MODEL, NO_WORDS, UNSAID};
         let why = end.why.as_deref().unwrap_or_default();
-        let half = end.outcome == Went::Did && !self.sent_whole;
-        self.said = end.outcome == Went::Did && !half
+        // Its words had no sound in them, "…": the voice came to their end, and nobody heard a thing.
+        let silent = end.outcome == Went::Did && end.heard == Some(0);
+        let half = end.outcome == Went::Did && !silent && !self.sent_whole;
+        self.said = end.outcome == Went::Did && !half && !silent
             || end.stopped_by_a_person()
             || self.had
-            || (self.cut > 0 && self.heard.is_empty() && [ALREADY_SAID, UNSAID].contains(&why));
+            || (self.cut > 0
+                && self.heard.is_empty()
+                && (silent || [ALREADY_SAID, UNSAID].contains(&why)))
+            // A result that is itself no more than that has nothing to be heard.
+            || (silent && self.plain && self.uncut()["delivery"].is_string());
         let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
         let halfway = end.outcome == Went::Failed && end.heard.is_some_and(|heard| heard > 0);
         // A model that answered with nothing to say was reached: the plain ones can be said whole again.
-        let reached = [UNSAID, NO_WORDS].contains(&why);
+        let reached = silent || [UNSAID, NO_WORDS].contains(&why);
         self.plain_begun = !reached && (self.plain_begun || halfway && self.sent_plain);
         let cut = end.outcome == Went::Cut && !unheard || halfway || half;
         if cut {
             self.cut += 1;
         }
         let heard = match end.outcome {
-            Went::Did => Some(self.sent.as_str()),
+            Went::Did if !silent => Some(self.sent.as_str()),
             _ if cut => end.heard.map(|heard| split(&self.sent, heard).0),
             _ => None,
         };
@@ -843,7 +849,7 @@ impl Owed {
             with: self.sent_with.clone(),
         }));
         // Why the voice wouldn't take them is never the words: they stay as good as they were.
-        let no_words = [MODEL, UNSAID, NO_WORDS].contains(&why);
+        let no_words = silent || [MODEL, UNSAID, NO_WORDS].contains(&why);
         if !unheard || no_words {
             self.draft = None;
         }
@@ -5243,6 +5249,37 @@ mod tests {
         let said = room.said.lock().unwrap().last().unwrap().clone();
         assert!(said.contains("The night train is the cheapest."), "{said}");
         assert_eq!(model.asked().len(), 1);
+    }
+
+    /// The voice comes to the end of "…" with nothing heard. That told nobody anything: it stays owed, and the plain words
+    /// are next. Only a result that is no more than that itself is over.
+    #[tokio::test]
+    async fn what_made_no_sound_is_still_owed() {
+        for (note, silent) in [("Trains at 7 and 9.", false), ("…", true)] {
+            let (room, mind, _) = lamp(vec![Turn::says(&["…"])]);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].then = Some(pai_msgs::TaskAnswer::Verbatim);
+            now.tasks[0].note = Some(note.into());
+            mind.work(&now);
+            let first = room.asked.lock().unwrap()[0].clone();
+            worded(&mind, &first).await;
+            *room.heard.lock().unwrap() = Some(0);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.work(&now);
+            assert!(room.told.lock().unwrap().is_empty(), "nobody heard it");
+            *room.end.lock().unwrap() = None;
+            mind.work(&now);
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(next.id, first.id, "{note}");
+            worded(&mind, &next).await;
+            let said = room.said.lock().unwrap().last().cloned();
+            assert!(silent || said.as_deref() == Some(note), "{said:?}");
+            *room.heard.lock().unwrap() = Some(if silent { 0 } else { 14 });
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.work(&now);
+            assert_eq!(room.told.lock().unwrap().len(), 1, "{note}");
+        }
     }
 
     /// Its words were written with what memory recalled: after a forget, or once the lamp was shut,
