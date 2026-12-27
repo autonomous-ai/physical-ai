@@ -42,5 +42,6 @@ RETIRED = {
     "light/mark_drawn": "nobody says it once the old voice is gone",
     "mic2/sleep_audio": "nobody says it once the old voice is gone",
     "skills/ask": "nobody says it once the old voice is gone",
+    "camera/decoded": "no lamp program publishes it: the part that would say it isn't made yet",
     "skills/impulses": "no skill holds one any more: a skill's trigger raises nothing",
 }

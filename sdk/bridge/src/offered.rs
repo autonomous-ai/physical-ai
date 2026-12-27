@@ -41,7 +41,6 @@ pub const OFFERED: &[&str] = &[
     "body/unplug_cancel",
     "body/unplug_request",
     "body/unplug_state",
-    "camera/decoded",
     "camera/image",
     "camera/jpeg",
     "character/energy",
@@ -237,6 +236,8 @@ pub const ACTIONS: &[&str] = &["tasks/run", "voice/say"];
 pub const NOT_OFFERED: &[&str] = &[
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
+    // Declared for a part that isn't made yet: nothing on the lamp says it, and no released program knows it.
+    "camera/decoded",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
     "control/skill_yes",
     // Between the lamp's own parts: whether a person speaks in a sound, whether the lamp may say
@@ -853,10 +854,9 @@ mod tests {
         let unseen: Vec<_> = (OFFERED.iter())
             .filter(|topic| named_by(topic, &code).is_empty())
             .collect();
-        assert_eq!(
-            unseen,
-            [&"camera/decoded"],
-            "named by no part of the lamp, but for one that is declared alone"
+        assert!(
+            unseen.is_empty(),
+            "named by no part of the lamp: {unseen:?}"
         );
     }
 

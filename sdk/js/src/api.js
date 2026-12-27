@@ -88,8 +88,6 @@ export const topics = Object.freeze({
   body_unplug_request: new Topic("body/unplug_request"),
   /** body/unplug_state */
   body_unplug_state: new Topic("body/unplug_state"),
-  /** The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… */
-  camera_decoded: new Topic("camera/decoded"),
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
   camera_image: new Topic("camera/image"),
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */

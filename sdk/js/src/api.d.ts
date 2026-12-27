@@ -83,8 +83,6 @@ export declare const topics: {
   readonly body_unplug_request: Topic<"body/unplug_request", unknown>;
   /** body/unplug_state */
   readonly body_unplug_state: Topic<"body/unplug_state", unknown>;
-  /** The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… */
-  readonly camera_decoded: Topic<"camera/decoded", CameraDecoded>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
   readonly camera_image: Topic<"camera/image", ImageRef>;
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
@@ -655,9 +653,6 @@ export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; h
 export type BodyPosture = { stand: Stand; share: number; aim: Aim; moving: boolean; at_us: number; since_us?: number; asked?: AskedStand | null; by_hand?: boolean; waits_for_hand?: boolean };
 
 export type ButtonControlState = { name: string; pressed: boolean; armed: boolean; held_us?: number | null; tier: HoldTier };
-
-/** The decoded look the ring holds now (`camera/decoded`), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs (faces, speaking, gaze, who, hands, bodies,… */
-export type CameraDecoded = { gen: number; frame: number; look: number; at_us: number; at_unix_ms: number; width: number; height: number; filled: number; closed: boolean };
 
 /** One thing an act was about, as it was before and as it is after (contract 0.420): by it "put it back how it was" has something to go back to, whoever changed it. */
 export type Change = { thing: string; was: State; now: State; kept?: boolean | null };

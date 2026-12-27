@@ -90,8 +90,6 @@ class topics:
     """Not a program's to publish: on a real lamp the bridge refuses it."""
     body_unplug_state = Topic("body/unplug_state")
     """body/unplug_state"""
-    camera_decoded = Topic("camera/decoded")
-    """The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1…"""
     camera_image = Topic("camera/image")
     """The absolute path of the newest frame's file, its width, height and encoding, and when it was captured."""
     camera_jpeg = Topic("camera/jpeg")

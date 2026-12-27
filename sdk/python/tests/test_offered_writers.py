@@ -32,7 +32,6 @@ BY_HAND = {
 }
 # Offered, said by nobody on the robot, and in no release: nothing released waits on them.
 NEVER_RELEASED_AND_SILENT = {
-    "camera/decoded",  # declared, with no publisher
     "clock/local",  # the skills engine makes it for itself, not on the bus
     "hear2/turn",  # only a hearing part run by hand beside the old voice
 }

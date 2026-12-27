@@ -86,7 +86,6 @@ body/request:
 body/unplug_cancel:
 body/unplug_request:
 body/unplug_state:
-camera/decoded: gen frame look at_us at_unix_ms width height filled closed
 camera/image: path width height encoding stamp
 camera/jpeg:
 consent/state: face_expressions room_sounds seen_activity
