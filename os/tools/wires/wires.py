@@ -8,14 +8,16 @@ An end is a crate outside `pai-msgs` whose code names the field or topic, or its
 lamp (`sim`), `vision-eval` and the old voice (`voice`). Each naming is told as a write, a read or either, by how the line looks:
 `field: value` and `.field = ` write, `.field`, `["field"]` and "/…/field" read.
 
-**OPEN** is a field that nothing outside `pai-msgs` reads, or nothing writes. It is a place to look at, not a verdict: one program may hand
-a whole message on without naming its fields. An everyday name ("person", "at") is named by many who mean another: those are for the eye,
-and the tool says so. And two ends don't say that it is read rightly.
+Only uses that are new since HEAD left BASE count, as the same word may have stood there for something else.
+
+**OPEN** is a field that nothing outside `pai-msgs` reads, or nobody but its writer, or nothing writes. It is a place to look at, not a verdict: a program may hand a
+whole message on, or ask a function of `pai-msgs`, and never name the field. A new use of an everyday word ("at", "of") may still be
+another's, a function that reads it may be called by nobody, and two fields of one name in one head look like one: `was` of a face and of
+one who has gone (27 December). And two ends don't say that it is read rightly.
 Also told: contract numbers whose page has another title in one of the heads. Ends with 1 when something is open or a number is taken twice."""
-import collections, re, subprocess, sys
+import collections, concurrent.futures, re, subprocess, sys
 
 LEFT_OUT = ("sim", "vision-eval", "voice", "msgs")
-COMMON = 60  # a name that more lines than this have in BASE already says little
 
 
 def git(*words):
@@ -55,22 +57,28 @@ def wires(msgs):
     return fields, topics
 
 
-def named(name, source):
-    """How `name` is used in each crate: {crate: set of "writes", "reads"}."""
-    write = re.compile(rf"(?<![\w.]){name}: (?!&?(?:mut )?(?:Option|Vec|String|u\d|i\d|f\d|bool|str)\b)|\.{name} (?:[|&+]?)= |\.{name}\.(?:clone_from|push|insert|extend|get_or_insert)|\[\"{name}\"\] = |\"{name}\": |^\s*{name},$|&mut [\w.]+\.{name}\b", re.M)
-    read = re.compile(rf"\.{name}\b(?! = )(?!\.clone_from)|\[\"{name}\"\](?! = )|\"[\w/]*/{name}\"|\.get\(\"{name}\"\)")
+def uses(name, text):
+    """How often `name` is written and read in `text`."""
+    write = rf"(?<![\w.]){name}: (?!&?(?:mut )?(?:Option|Vec|String|u\d|i\d|f\d|bool|str)\b)|\.{name} (?:[|&+]?)= |\.{name}\.(?:clone_from|push|insert|extend|get_or_insert)|\[\"{name}\"\] = |\"{name}\": |^\s*{name},$|&mut [\w.]+\.{name}\b"
+    read = rf"\.{name}\b(?! = )(?!\.clone_from)|\[\"{name}\"\](?! = )|\"[\w/]*/{name}\"|\.get\(\"{name}\"\)|(?<=[{{,] ){name}(?=(?:, [\w.]+)* }})"
+    if name not in text:
+        return {}
+    # what is given away to be filled in isn't read there
+    given = re.sub(rf"&mut [\w.]+\.{name}\b", "", text)
+    counts = {"writes": len(re.findall(write, text, re.M)), "reads": len(re.findall(read, given)), "names": len(re.findall(rf"\b{name}\b", text))}
+    return {how: count for how, count in counts.items() if count}
+
+
+def named(name, source, before=None):
+    """{crate: {"writes", "reads"}}, by the uses that are new since `before`: the same word for another thing was there already."""
     ends = {}
     for crate, text in source.items():
-        if crate in LEFT_OUT or name not in text:
+        if crate in LEFT_OUT and crate != "msgs":
             continue
-        how = {"writes"} if write.search(text) else set()
-        # what is given away to be filled in isn't read there
-        if read.search(re.sub(rf"&mut [\w.]+\.{name}\b", "", text)):
-            how.add("reads")
-        if not how and re.search(rf"\b{name}\b", text):
-            how = {"names"}
-        if how:
-            ends[crate] = how
+        had = uses(name, (before or {}).get(crate, ""))
+        new = {how for how, count in uses(name, text).items() if count > had.get(how, 0)}
+        if new:
+            ends[crate] = new - {"names"} or new
     return ends
 
 
@@ -92,41 +100,49 @@ def titles(rev):
     return {n.split("/")[-1][:-3]: n for n in pages}
 
 
+def table(base, head):
+    """The table of one head, how many are open, and its contract pages that BASE hasn't: {number: title}."""
+    had_fields, had_topics = wires(sources(base)["msgs"])
+    source, forked = sources(head), sources(git("merge-base", head, base).strip())
+    fields, topics = wires(source["msgs"])
+    new = sorted(fields - had_fields, key=lambda f: (f[0], f[1]))
+    made = {t: c for t, c in topics.items() if t not in had_topics}
+    opened, told = 0, [f"\n## {git('log', '-1', '--format=%h %s', head).strip()[:90]}\n{len(new)} fields and {len(made)} topics new over {base[:10]}"]
+    if new or made:
+        told.append("\n| | writes | reads | |\n|---|---|---|---|")
+    for (own, name), ends in [(("topic", t), topic_ends(t, c, source)) for t, c in sorted(made.items())] + [(f, named(f[1], source, forked)) for f in new]:
+        def who(what):
+            return ", ".join(sorted(c for c, how in ends.items() if what in how))
+        # what pai-msgs itself does with it, as a function that all ask, is told and doesn't count as an end
+        inside = ends.pop("msgs", set()) - {"names"} if own != "topic" else set()
+        others = who("names")
+        lacks = not ends if own == "topic" else not (who("writes") and who("reads"))
+        word = "OPEN" if lacks and not (own == "topic" and others) else ""
+        writes, reads = ({c for c, how in ends.items() if what in how} for what in ("writes", "reads"))
+        if own != "topic" and not word and len(reads) == 1 and reads <= writes:
+            word = "OPEN: only who writes it reads it"
+        if inside and word:
+            word += f"; pai-msgs {' and '.join(sorted(inside))} it"
+        opened += word.startswith("OPEN")
+        told.append(f"| `{own}.{name}` | {who('writes') or '–'} | {who('reads') or '–'}{' · named: ' + others if others else ''} | {word} |")
+    old, pages = titles(base), {}
+    for number, page in titles(head).items():
+        if number not in old:
+            pages[number] = next((l for l in git("show", f"{head}:{page}").split("\n")[1:] if l.strip()), "")[:70]
+    return "\n".join(told), opened, pages
+
+
 def main(base, heads):
-    before = sources(base)
-    had_fields, had_topics = wires(before["msgs"])
-    all_before = "\n".join(text for crate, text in before.items() if crate not in LEFT_OUT)
-    opened, pages, old = 0, collections.defaultdict(dict), titles(base)
-    for head in heads:
-        source = sources(head)
-        fields, topics = wires(source["msgs"])
-        new = sorted(fields - had_fields, key=lambda f: (f[0], f[1]))
-        made = {t: c for t, c in topics.items() if t not in had_topics}
-        print(f"\n## {git('log', '-1', '--format=%h %s', head).strip()[:90]}\n{len(new)} fields and {len(made)} topics new over {base[:10]}")
-        if new or made:
-            print("\n| | writes | reads | |\n|---|---|---|---|")
-        for (own, name), ends in [((("topic", t)), topic_ends(t, c, source)) for t, c in sorted(made.items())] + [(f, named(f[1], source)) for f in new]:
-            who = lambda what: ", ".join(sorted(c for c, how in ends.items() if what in how))
-            others = who("names")
-            # what stands in pai-msgs itself may be the reader: a function that all ask
-            inside = len(re.findall(rf"self\.{name}\b", source["msgs"])) if own != "topic" else 0
-            common = own != "topic" and len(re.findall(rf"\b{name}\b", all_before)) > COMMON
-            lacks = not ends if own == "topic" else not (who("writes") and who("reads"))
-            word = "OPEN" if lacks and not (own == "topic" and others) else ""
-            if word == "OPEN" and inside:
-                word = f"OPEN outside; pai-msgs asks it {inside} times"
-            opened += word.startswith("OPEN") and not common
-            if common:  # half the lamp would stand here, and most of it means another
-                print(f"| `{own}.{name}` | | | an everyday name: by hand |")
-                continue
-            print(f"| `{own}.{name}` | {who('writes') or '–'} | {who('reads') or '–'}{' · named: ' + others if others else ''} | {word} |")
-        for number, page in titles(head).items():
-            if number not in old:
-                title = next((l for l in git("show", f"{head}:{page}").split("\n")[1:] if l.strip()), "")
-                pages[number].setdefault(title[:70], []).append(head[:40])
+    pages, opened = collections.defaultdict(lambda: collections.defaultdict(list)), 0
+    with concurrent.futures.ProcessPoolExecutor(max_workers=6) as pool:
+        for head, (told, some, mine) in zip(heads, pool.map(table, [base] * len(heads), heads)):
+            print(told, flush=True)
+            opened += some
+            for number, title in mine.items():
+                pages[number][title].append(head)
     twice = {n: t for n, t in pages.items() if len(t) > 1}
     print("\n## Contract numbers\n" + ("each new one has one page" if not twice else "\n".join(
-        f"- **{n}** has {len(t)}: " + " · ".join(f"\"{title}\" ({', '.join(h[:10] for h in hs)})" for title, hs in t.items()) for n, t in sorted(twice.items()))))
+        f"- **{n}** has {len(t)}: " + " · ".join(f"\"{title}\" ({', '.join(hs)})" for title, hs in t.items()) for n, t in sorted(twice.items()))))
     print(f"\n{opened} to look at.")
     return 1 if opened or twice else 0
 

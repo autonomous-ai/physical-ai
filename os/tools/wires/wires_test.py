@@ -27,6 +27,10 @@ for how, lines in ways.items():
     for line in lines:
         assert wires.named("stirred_us", {"world": line})["world"] == {how}, (how, line)
 assert wires.named("stirred_us", {"world": "    stirred_us: Option<u64>,", "sim": "x.stirred_us"}) == {"world": {"names"}}
+# the same word was there for another thing, and only one place more reads it
+had = {"memory": "pages.stirred_us.len(); pages.stirred_us = 1;", "mind": "it.stirred_us"}
+now = {"memory": had["memory"], "mind": "it.stirred_us; world.stirred_us"}
+assert wires.named("stirred_us", now, had) == {"mind": {"reads"}}
 assert wires.named("stirred_us", {"world": wires.code("// it reads now.stirred_us\n#[cfg(test)]\nmod tests { x.stirred_us }")}) == {}
 says = {"world": "bus.publisher_declared(Stir::TOPIC, &Stir::declaration(), NAME)", "mind": 'bus.latest("room/stir")'}
 assert wires.topic_ends("room/stir", "Stir::TOPIC", says) == {"world": {"writes"}, "mind": {"names"}}
