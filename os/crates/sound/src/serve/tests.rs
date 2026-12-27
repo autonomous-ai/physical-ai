@@ -113,6 +113,7 @@ impl Lamp {
 
     fn play(&mut self, of: Option<&str>, from: u64, samples: &[i16], last: bool, drop: bool) {
         let header = SpeakerPlay {
+            before: None,
             of: of.map(str::to_owned),
             from,
             last,
@@ -320,6 +321,8 @@ fn with_the_gate_shut_the_microphone_is_closed_and_the_speaker_plays() {
             .unwrap()
             .is_some()
     });
+    // Reports from before it opened say closed too.
+    while lamp.health.recv(Duration::ZERO).unwrap().is_some() {}
     lamp.gate(false);
     until("the microphone closes", || {
         let health = lamp.health.recv(Duration::from_millis(10)).unwrap();

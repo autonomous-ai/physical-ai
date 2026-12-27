@@ -3,28 +3,27 @@
 
 # Says something of a line, or of what the lamp does because of it: `talk_lines.rs` takes that out.
 act/now: head voice skills posture
-act/progress: id status kind what cause asked_by from task heard why by by_ask began undone at_us took_ms
-act/turns: id cause from kind turn why at_us
+act/progress: id status kind what cause asked_by from task heard effect changes why by by_ask began undone at_us took_ms
+act/turns: id cause asked_by of from kind turn why at_us
 apps/took: turn app
 apps/trigger: turn line app trigger phrase at_ms
 body/gesture: name state source why by mark
-body/now: ask reflex other since_us sits_since_us
+body/now: ask reflex other since_us sits_since_us stand_motion arm_seat
 gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
 light/request: claim light pattern fade_ms pixels drawn id cause
 light/show: person person_at_ms request taken_at_us
-mind/decision: id cause cause_id also acts said says quiet withheld over
+mind/decision: id cause cause_id also acts models said says quiet withheld over
 relay/near: read_us chat speech listening
-robot/outcome: ask cause who what outcome why by by_ask from at_us took_ms undone heard
 speaker/played: of from to start_us end_us level coming ended
 voice/activity: stamp session_id turn request speaking
 voice/decision: request kind tools task engine stage first_reply_ms host_request error
 voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
 voice/line: text by source app request cut scope ask own answers
-voice/now: answers at_us owed
+voice/now: answers at_us owed silent heard
 voice/phrase: of mark at_us ended
 voice/playout: stamp session_id turn request start_us end_us level
 voice/progress: stamp session_id turn request state accepting_input event first_audio_us audio_generation held face offline hidden tapped accent
@@ -77,7 +76,7 @@ skills/events: skill stage why allowed
 skills/tasks: skill stage run engine gate
 speaker/audio: sample_rate channels sample_format sequence
 speaker/state: stamp session_id mute_generation volume_raw muted
-speaker/volume: volume muted
+speaker/volume: at_floor volume muted
 tasks/status: store_id run tasks unread settled
 
 # Has nothing to do with a line.
@@ -164,7 +163,7 @@ robot/selftest: occasion started took verdict parts build lamp
 robot/shutdown_request: stamp source reason
 room/presence: someone someone_now nobody_s seen_empty by
 room/stood_up: sitting_s side
-schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest skill missed_skill
+schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest skill missed_skill yours
 seen/opt_in: on
 selftest/speaker: id verdict reason rise_db delay_ms cancelled_db cancelled_median_db cancelled_lower_bound turn_age_s
 selftest/speaker/request: id occasion
@@ -172,7 +171,7 @@ services/linked/reply: linked
 services/linked/request: line
 setup/language: language
 setup/meeting: began_ms ended_ms seen_ms face_ms petted_ms called_ms updating
-setup/voice: voice own
+setup/voice: speed voice own
 setup/zone: zone
 skills/changed: run n at_us
 skills/folder: folder fingerprint
@@ -182,7 +181,7 @@ skills/push_kept: folder sha256
 skills/run/reply: accepted why
 skills/run/request: id cause claim renews skill impulse args said_us
 skills/tools: file
-speaker/play: of from last drop
+speaker/play: of from before last drop
 speaker1/play: sample_rate channels sample_format sequence
 stop/heard: score ago_ms word_us word over
 tasks/engines: default engines
@@ -195,5 +194,5 @@ voice/link: state reason
 voice/mute: muted reason muted_by control hears_name
 voice/permission:
 voice/privacy: stamp session_id controller_boot microphone_generation observed_us expires_at_us permitted physical_muted no_slide
-voice/set/reply: value changed note
+voice/set/reply: value was changed note
 voice/set/request: line name value

@@ -1,12 +1,14 @@
 //! The fast model, called once a line: an OpenAI-compatible streamed chat ([`ChatModel`]), the
 //! one the voice's second route asks on a lamp, from the same settings file; or a script for
 //! tests ([`Scripted`]).
+use crate::door::Manner;
 use pai_ipc::near::{self, Near, RELAY_HOST};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -46,7 +48,19 @@ pub struct Call {
 pub struct Ask {
     pub messages: Vec<Value>,
     pub tools: Vec<Value>,
+    /// Which of the lamp's questions it is, for the journal: never anybody's words. Empty: its sizes alone say it.
+    pub what: &'static str,
+    /// The most tokens its answer can be, thinking included ([`Self::of`]). None: whoever asks gives it up by the clock.
+    pub most: Option<u32>,
 }
+
+/// The most tokens of an answer that is a word, with what may stand behind it.
+pub const A_WORD: u32 = 100;
+/// The most tokens of one of the talk's answers, what it gives its functions included.
+pub const A_TALK: u32 = 8_000;
+/// What a model may think before an answer, in tokens. It ends thinking that has no end, and nothing else: a question
+/// thought about at length takes some hundred.
+const THOUGHT_ABOUT: u32 = 4_000;
 
 impl Ask {
     /// The first request for a line: the system message and the person's words.
@@ -57,12 +71,56 @@ impl Ask {
                 json!({"role": "user", "content": words}),
             ],
             tools,
+            ..Self::default()
         }
+    }
+
+    /// It is the question `what`, and its answer has at most `most` tokens. Who asks knows both: some wait for their
+    /// answer without a clock, and nobody else would end one that never does.
+    pub fn of(mut self, what: &'static str, most: u32) -> Self {
+        self.what = what;
+        self.most = Some(THOUGHT_ABOUT + most);
+        self
     }
 }
 
-/// What is called when a service has taken a question ([`Model::ask_telling`]).
-pub type Taken = Arc<dyn Fn() + Send + Sync>;
+/// What is called when a service has taken a question ([`Model::ask_telling`]), with its model's name.
+pub type Taken = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Which models answered, by the names they took the questions of one answer under ([`Taken`]).
+#[derive(Clone, Default)]
+pub struct By(Arc<Mutex<Vec<String>>>);
+
+impl By {
+    /// To be called as a model takes one of the answer's questions.
+    pub fn taken(&self) -> Taken {
+        let by = self.clone();
+        Arc::new(move |model: &str| by.held().push(model.to_owned()))
+    }
+
+    /// Each once, in the order they first took one: more than one when one behind another had to.
+    pub fn models(&self) -> Vec<String> {
+        let mut models: Vec<String> = Vec::new();
+        for model in self.held().iter().filter(|model| !model.is_empty()) {
+            if !models.contains(model) {
+                models.push(model.clone());
+            }
+        }
+        models
+    }
+
+    /// The one that took the last question.
+    pub fn last(&self) -> Option<String> {
+        self.held()
+            .last()
+            .filter(|model| !model.is_empty())
+            .cloned()
+    }
+
+    fn held(&self) -> MutexGuard<'_, Vec<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// The model: asked once a round, the answer's text and calls out as they are written.
 pub trait Model: Send + Sync + 'static {
@@ -72,7 +130,7 @@ pub trait Model: Send + Sync + 'static {
     /// The same, and `taken` is called as the service says that it has the question, before a word of its answer: what
     /// tells a slow model from one that isn't there. One that can't say so has it as it is asked.
     fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
-        taken();
+        taken(&self.name());
         self.ask(ask)
     }
 
@@ -85,6 +143,11 @@ pub trait Model: Send + Sync + 'static {
     /// Whether that one is a person's own, by the key they gave.
     fn by_their_key(&self) -> bool {
         false
+    }
+
+    /// Whether the model called `by` is asked what its words left undone ([`Manner::no_look_back`]).
+    fn looks_back(&self, _by: &str) -> bool {
+        true
     }
 }
 
@@ -104,6 +167,13 @@ pub const WARM_AFTER: Duration = Duration::from_secs(20);
 pub const THERE_AFTER: Duration = Duration::from_secs(1);
 /// The most the ping's answer is waited for: then the connection is gone, whatever the model does.
 pub const THERE_WITHIN: Duration = Duration::from_secs(2);
+/// The most tokens DeepSeek's chat takes as an answer's length, as `pai-cloud` says it
+/// (`hermes_llm::messages::MOST_TOKENS`): it refuses a question that names more.
+const MOST_TAKEN: u32 = 8_192;
+/// The most bytes of one line of an answer's stream: past it, it is none that ends.
+const MOST_LINE_BYTES: usize = 1 << 20;
+/// What [`Piece::Failed`] says of an answer that was longer than it can be.
+pub const TOO_LONG: &str = "longer than it can be";
 /// The most bytes of a settings file, as the voice reads it.
 const MOST_SETTINGS_BYTES: u64 = 16_384;
 /// The model DeepSeek's route asks when the settings name none, as the voice's.
@@ -334,6 +404,21 @@ struct Nearer {
     chat: Option<(String, ChatModel)>,
 }
 
+/// Whether a service refuses to be asked at all ([`ChatModel::is_out`]).
+#[derive(Default)]
+struct Out {
+    now: AtomicBool,
+    /// Somebody is finding out whether it still does.
+    asked: AtomicBool,
+}
+
+/// Whether `status` is the service's word on being asked, by this lamp or now, and not on what was asked: the next question
+/// would have the same answer. A 429 isn't kept: it may be the usage limit, which each one who asks is told of
+/// ([`usage_limit`]).
+fn is_shut(status: u16) -> bool {
+    status == 402 || near::fails(status)
+}
+
 /// An answer's head, or why there is none.
 type Head = Result<reqwest::Response, &'static str>;
 
@@ -351,6 +436,16 @@ pub struct ChatModel {
     /// The most the answer's head is waited for.
     head_within: Duration,
     nearer: Arc<Mutex<Nearer>>,
+    /// Another model behind this one ([`Self::then`]).
+    next: Option<Arc<ChatModel>>,
+    /// Another model is asked where this one gives no answer, by [`Self::then`] or by whoever has it [`Self::alone`].
+    not_the_last: bool,
+    /// Every clone's own, at any temperature.
+    out: Arc<Out>,
+    /// What is different with it ([`Self::in_the_manner`]).
+    manner: Arc<Manner>,
+    /// [`Self::telling_the_most`]. Not a person's own: services differ in the field's name, and some refuse the other's.
+    told_the_most: bool,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -400,7 +495,7 @@ impl ChatModel {
     pub fn from_config_keyed(path: &Path, key_file: Option<&Path>) -> io::Result<Self> {
         let mut settings = Settings::read(path)?;
         let key = settings.key_in(key_file)?;
-        Self::new(settings.route()?, &key)
+        Ok(Self::new(settings.route()?, &key)?.telling_the_most())
     }
 
     pub fn new(route: Route, key: &str) -> io::Result<Self> {
@@ -424,7 +519,138 @@ impl ChatModel {
             refusals: false,
             head_within: FIRST_WITHIN,
             nearer: Arc::default(),
+            next: None,
+            not_the_last: false,
+            out: Arc::default(),
+            manner: Arc::default(),
+            told_the_most: false,
         })
+    }
+
+    /// The lamp's own service: it is told how long an answer can be (`max_tokens`), as well as held to it.
+    pub(crate) fn telling_the_most(mut self) -> Self {
+        self.told_the_most = true;
+        self
+    }
+
+    /// Asked as its line in the door says.
+    pub fn in_the_manner(mut self, manner: Manner) -> Self {
+        self.manner = Arc::new(manner);
+        self
+    }
+
+    /// `ask`'s messages and functions as this model's server takes them: a function that one keeps for itself has its
+    /// other name there, in every place that names it. On the relay's Qwen route a `web_search` never comes back as a
+    /// call: the server searches the web by itself (core-loop-m2 on #12992, 27 Dec). And behind the last thing said to it
+    /// stands what its line says there: our Qwen, its thinking off, wrote its thoughts as the answer in 21 of 40 deeds and
+    /// 14 of 42, and side by side with `/no_think` there in 0 and 2.
+    fn in_its_names(&self, ask: &Ask) -> (Vec<Value>, Vec<Value>) {
+        let (mut messages, mut tools) = (ask.messages.clone(), ask.tools.clone());
+        for (ours, theirs) in &self.manner.names {
+            let offered = |tool: &Value| tool["function"]["name"] == ours.as_str();
+            if tools.iter().any(offered) {
+                let all = messages.iter_mut().chain(&mut tools);
+                all.for_each(|one| rename(one, ours, theirs));
+            }
+        }
+        let said = (messages.iter_mut().rev()).find(|one| one["role"] == "user");
+        if let (Some(word), Some(said), false) = (&self.manner.behind, said, tools.is_empty()) {
+            let row = format!("\n{word}");
+            match &mut said["content"] {
+                Value::String(text) => text.push_str(&row),
+                // Words beside a picture.
+                Value::Array(parts) => parts.push(json!({"type": "text", "text": row})),
+                _ => {}
+            }
+        }
+        (messages, tools)
+    }
+
+    /// The calls it made, by our names.
+    fn in_our_names(&self, mut asked: Piece) -> Piece {
+        if let Piece::Calls(calls) = &mut asked {
+            for call in calls {
+                let mut names = self.manner.names.iter();
+                if let Some((ours, _)) = names.find(|(_, theirs)| **theirs == call.name) {
+                    call.name.clone_from(ours);
+                }
+            }
+        }
+        asked
+    }
+
+    /// `next` stands behind this one: a question this one gives no answer to is asked of it, at once and as it is
+    /// ([`Self::gives_way`]). Not the same model at the same address, which has nothing else to say.
+    pub fn then(mut self, next: Self) -> Self {
+        let same = next.route.url == self.route.url && next.route.model == self.route.model;
+        self.next = (!same).then(|| Arc::new(next));
+        self.not_the_last = !same;
+        self
+    }
+
+    /// This one with none behind it, for whoever asks the next one in words of its own.
+    pub fn alone(mut self) -> Self {
+        self.next = None;
+        self
+    }
+
+    /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
+    /// place. With none there, `why` is told. The next question is asked of this one first, unless it [`Self::is_out`].
+    async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
+        let Some(next) = &self.next else {
+            let _ = tx.send(Piece::Failed(why)).await;
+            return;
+        };
+        eprintln!(
+            "pai-mind: {} gave no answer ({why}): {} is asked the same",
+            self.told(),
+            next.told()
+        );
+        let mut answer = next.ask_telling(ask, taken);
+        loop {
+            let piece = tokio::select! {
+                piece = answer.recv() => piece,
+                () = tx.closed() => return,
+            };
+            let Some(piece) = piece else { return };
+            if tx.send(piece).await.is_err() {
+                return;
+            }
+        }
+    }
+
+    /// It refused the last question it was asked, whatever was asked ([`is_shut`]), and somebody else is there to answer. So
+    /// the next one isn't kept waiting for the same word: it goes past it at once. Silence is no refusal.
+    fn is_out(&self) -> bool {
+        self.not_the_last && self.out.now.load(Ordering::SeqCst)
+    }
+
+    /// Its word on being asked, in an answer's head.
+    fn said(&self, status: u16) {
+        let out = is_shut(status);
+        if self.out.now.swap(out, Ordering::SeqCst) != out && self.not_the_last {
+            let now = if out {
+                "refuses to be asked: the next questions go past it until it takes one again"
+            } else {
+                "takes questions again"
+            };
+            eprintln!("pai-mind: {} {now} (status {status})", self.told());
+        }
+    }
+
+    /// While it is out, a question that goes past it is asked of it all the same, beside the answer, one at a time. Nobody
+    /// reads what it says but the head.
+    fn asks_whether_it_is_back(&self, body: String) {
+        if self.out.asked.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let own = self.clone();
+        tokio::spawn(async move {
+            if let Some((_, Ok(head), _)) = own.answers(&body, || false).await {
+                own.said(head.status().as_u16());
+            }
+            own.out.asked.store(false, Ordering::SeqCst);
+        });
     }
 
     /// A refusal's reason is the status and the service's reason ([`refusal`]), for a program
@@ -440,8 +666,10 @@ impl ChatModel {
         Arc::ptr_eq(&self.route, &other.route)
     }
 
-    /// The same model on the same connections, asked at `temperature`.
+    /// The same model on the same connections, asked at `temperature`, and so the one behind it.
     pub fn at_temperature(mut self, temperature: f64) -> Self {
+        let next = self.next.take();
+        self.next = next.map(|next| Arc::new(ChatModel::clone(&next).at_temperature(temperature)));
         let mut route = Route::clone(&self.route);
         route.extra.insert("temperature".into(), json!(temperature));
         self.route = Arc::new(route);
@@ -467,13 +695,14 @@ impl ChatModel {
         )
     }
 
-    /// Whether it is asked at the relay's own address: only then may a nearer one take its place.
-    pub fn on_the_relay(&self) -> bool {
-        near::on_the_relay(&self.route.url)
+    /// Whether it is asked on the relay's route to the talk's model: only then does the nearer one take its place.
+    pub fn is_the_talks(&self) -> bool {
+        let base = self.route.url.strip_suffix("/chat/completions");
+        base.is_some_and(near::is_the_talks)
     }
 
-    /// From now on this model and every clone of it is asked at the server `near` names, while it
-    /// names one.
+    /// From now on this model and every clone of it is asked at the server `near` names, while it names one. The model
+    /// behind it has a route of its own, and stays there.
     pub fn follow(&self, near: Near) {
         self.nearest().near = near;
     }
@@ -626,8 +855,17 @@ impl ChatModel {
     /// matter; the connection (TLS included) is what is kept.
     /// Whether the model answers at all, asked once at start the way [`Self::warm`] asks: the
     /// HTTP status it gave, or why there was none. For the journal and the trial's check: never
-    /// the address or the key.
+    /// the address or the key. It goes where an ask goes: to the nearer server while one is named.
     pub async fn reach(&self) -> Result<u16, &'static str> {
+        self.nearer().as_ref().unwrap_or(self).reached().await
+    }
+
+    /// The model behind this one, when there is one.
+    pub fn behind(&self) -> Option<Arc<Self>> {
+        self.next.clone()
+    }
+
+    async fn reached(&self) -> Result<u16, &'static str> {
         let url = self
             .route
             .url
@@ -689,11 +927,27 @@ impl ChatModel {
         let mut body = self.route.extra.clone();
         body.insert("model".into(), json!(self.route.model));
         body.insert("stream".into(), json!(true));
-        body.insert("messages".into(), Value::Array(ask.messages.clone()));
-        if !ask.tools.is_empty() {
-            body.insert("tools".into(), Value::Array(ask.tools.clone()));
+        // A length past what a service takes at all is refused, with the question: such an answer is held to it here alone.
+        let most = ask.most.filter(|most| *most <= MOST_TAKEN);
+        if let (true, Some(most)) = (self.told_the_most, most) {
+            body.entry("max_tokens").or_insert(json!(most));
+        }
+        let (messages, tools) = self.in_its_names(ask);
+        body.insert("messages".into(), Value::Array(messages));
+        if !tools.is_empty() {
+            body.insert("tools".into(), Value::Array(tools));
         }
         Value::Object(body)
+    }
+}
+
+/// `ours` replaced by `theirs` in every text of `value`.
+fn rename(value: &mut Value, ours: &str, theirs: &str) {
+    match value {
+        Value::String(text) if text.contains(ours) => *text = text.replace(ours, theirs),
+        Value::Array(all) => all.iter_mut().for_each(|one| rename(one, ours, theirs)),
+        Value::Object(all) => all.values_mut().for_each(|one| rename(one, ours, theirs)),
+        _ => {}
     }
 }
 
@@ -813,8 +1067,13 @@ impl Words {
 fn sized(ask: &Ask) -> String {
     let bytes = |parts: &[Value]| -> usize { parts.iter().map(|one| one.to_string().len()).sum() };
     let (told, lines) = ask.messages.split_at(ask.messages.len().min(1));
+    let what = if ask.what.is_empty() {
+        String::new()
+    } else {
+        format!("{}, ", ask.what)
+    };
     format!(
-        "told {} bytes, functions {}, lines {}",
+        "{what}told {} bytes, functions {}, lines {}",
         bytes(told),
         bytes(&ask.tools),
         bytes(lines)
@@ -840,6 +1099,23 @@ fn counted(data: &str) -> Option<String> {
 pub fn stops(data: &str) -> bool {
     serde_json::from_str::<Value>(data)
         .is_ok_and(|chunk| chunk["choices"][0]["finish_reason"].is_string())
+}
+
+/// Whether it stopped because it may be no longer: what there is of it is no answer.
+fn ran_out(data: &str) -> bool {
+    serde_json::from_str::<Value>(data)
+        .is_ok_and(|chunk| chunk["choices"][0]["finish_reason"] == "length")
+}
+
+/// What a call was given, as an object: `{}` where the model sent nothing. None when it sent what is no object.
+fn given(arguments: &str) -> Option<Value> {
+    if arguments.trim().is_empty() {
+        return Some(json!({}));
+    }
+    match serde_json::from_str(arguments).ok()? {
+        Value::Null => Some(json!({})),
+        given => Some(given).filter(Value::is_object),
+    }
 }
 
 /// Tool calls as a stream gives them: in fragments keyed by `index`, handed out whole at the end.
@@ -893,11 +1169,12 @@ impl Calls {
                 } else {
                     id
                 },
+                args: given(&arguments).unwrap_or_else(|| {
+                    // Its name alone: what stood there may be somebody's words.
+                    eprintln!("pai-mind: {name} was called with arguments that can't be read, taken as none");
+                    json!({})
+                }),
                 name,
-                args: serde_json::from_str::<Value>(&arguments)
-                    .ok()
-                    .filter(Value::is_object)
-                    .unwrap_or_else(|| json!({})),
             })
             .collect();
         (!calls.is_empty()).then_some(Piece::Calls(calls))
@@ -906,11 +1183,21 @@ impl Calls {
 
 impl Model for ChatModel {
     fn name(&self) -> String {
+        if let (true, Some(next)) = (self.is_out(), &self.next) {
+            return next.name();
+        }
         self.route.model.clone()
     }
 
+    fn looks_back(&self, by: &str) -> bool {
+        if by == self.route.model {
+            return !self.manner.no_look_back;
+        }
+        self.next.as_ref().is_none_or(|next| next.looks_back(by))
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
-        self.ask_telling(ask, Arc::new(|| {}))
+        self.ask_telling(ask, Arc::new(|_: &str| {}))
     }
 
     fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
@@ -918,15 +1205,23 @@ impl Model for ChatModel {
         let own = self.clone();
         tokio::spawn(async move {
             let body = own.body(&ask).to_string();
+            if own.is_out() {
+                own.asks_whether_it_is_back(body);
+                return own.gives_way(ask, "refused before".into(), taken, tx).await;
+            }
             let sizes = sized(&ask);
+            let most = ask.most;
             let asked_at = std::time::Instant::now();
             let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
                 return;
             };
+            if let Ok(response) = &head {
+                own.said(response.status().as_u16());
+            }
             let response = match head {
                 Ok(response) if response.status().is_success() => {
                     model.used();
-                    taken();
+                    taken(&model.route.model);
                     response
                 }
                 Ok(response) => {
@@ -955,13 +1250,9 @@ impl Model for ChatModel {
                             why.push_str(&told);
                         }
                     }
-                    let _ = tx.send(Piece::Failed(why)).await;
-                    return;
+                    return own.gives_way(ask, why, taken, tx).await;
                 }
-                Err(why) => {
-                    let _ = tx.send(Piece::Failed(why.into())).await;
-                    return;
-                }
+                Err(why) => return own.gives_way(ask, why.into(), taken, tx).await,
             };
             let mut response = response;
             let heads_ms = asked_at.elapsed().as_millis();
@@ -976,26 +1267,66 @@ impl Model for ChatModel {
             let mut partial: Vec<u8> = Vec::new();
             let mut within = FIRST_WITHIN;
             let mut finished = false;
+            // A word of it was handed on: nobody else is asked the same any more.
+            let mut handed_on = false;
             let mut calls = Calls::default();
             let mut words = Words::default();
+            // Something of it has come: until then a service that says nothing is waited for, to be known as one.
+            let mut came = false;
+            // Since when nobody waits for the rest of an answer that has begun. It is most likely at its end, and read
+            // to it for its connection to be kept, but for no longer than that takes.
+            let mut left: Option<std::time::Instant> = None;
+            let mut pieces = 0_u32;
+            let mut too_long = false;
             loop {
-                let chunk = match tokio::time::timeout(within, response.chunk()).await {
+                if let Some(since) = left {
+                    within = BODY_END_WITHIN.saturating_sub(since.elapsed());
+                    if within.is_zero() {
+                        eprintln!(
+                            "pai-mind: an ask was given up, and its answer didn't end: {sizes}"
+                        );
+                        return;
+                    }
+                }
+                let read = tokio::select! {
+                    biased;
+                    () = tx.closed(), if came && left.is_none() => {
+                        if !handed_on {
+                            // The answer let go of here ends its own stream, and no other on the connection.
+                            let ms = asked_at.elapsed().as_millis();
+                            eprintln!("pai-mind: an ask was given up at {ms} ms, without a word yet: {sizes}");
+                            return;
+                        }
+                        left = Some(std::time::Instant::now());
+                        continue;
+                    }
+                    read = tokio::time::timeout(within, response.chunk()) => read,
+                };
+                let chunk = match read {
                     Ok(Ok(Some(chunk))) => chunk,
                     Ok(Ok(None)) => break,
                     Ok(Err(_)) => {
                         model.leave(nth);
                         own.hold(&model, "its answer broke off");
+                        if !handed_on {
+                            return own.gives_way(ask, "stream".into(), taken, tx).await;
+                        }
                         let _ = tx.send(Piece::Failed("stream".into())).await;
                         return;
                     }
+                    Err(_) if left.is_some() => continue,
                     Err(_) => {
                         model.leave(nth);
                         own.hold(&model, "its answer stood still");
+                        if !handed_on {
+                            return own.gives_way(ask, "stalled".into(), taken, tx).await;
+                        }
                         let _ = tx.send(Piece::Failed("stalled".into())).await;
                         return;
                     }
                 };
                 within = NEXT_WITHIN;
+                came = true;
                 partial.extend_from_slice(&chunk);
                 while let Some(end) = partial.iter().position(|&byte| byte == b'\n') {
                     let line: Vec<u8> = partial.drain(..=end).collect();
@@ -1003,6 +1334,11 @@ impl Model for ChatModel {
                     let Some(data) = line.trim_end().strip_prefix("data:") else {
                         continue;
                     };
+                    pieces = pieces.saturating_add(1);
+                    if ran_out(data.trim_start()) || most.is_some_and(|most| pieces > most) {
+                        too_long = true;
+                        break;
+                    }
                     calls.read(data.trim_start());
                     let text = || matches!(data_piece(data.trim_start()), Some(Piece::Text(_)));
                     if began_ms.is_none() && (!calls.pending.is_empty() || text()) {
@@ -1019,7 +1355,7 @@ impl Model for ChatModel {
                                 let _ = tx.send(rest).await;
                             }
                             if let Some(asked) = calls.take() {
-                                let _ = tx.send(asked).await;
+                                let _ = tx.send(model.in_our_names(asked)).await;
                             }
                             let _ = tx.send(Piece::Done).await;
                             tell(tokens.take(), began_ms);
@@ -1035,6 +1371,7 @@ impl Model for ChatModel {
                         Some(Piece::Done) => finished = true,
                         Some(Piece::Text(text)) => {
                             let (text, call) = words.push(&text);
+                            handed_on |= !text.is_empty();
                             if !text.is_empty() && tx.send(Piece::Text(text)).await.is_err() {
                                 return;
                             }
@@ -1051,6 +1388,17 @@ impl Model for ChatModel {
                         None => {}
                     }
                 }
+                if too_long || partial.len() > MOST_LINE_BYTES {
+                    tell(tokens.take(), began_ms);
+                    eprintln!("pai-mind: an ask's answer was {TOO_LONG}, and is none: {sizes}");
+                    // Closed before another is asked: it would go on beside that one's answer.
+                    drop(response);
+                    if !handed_on {
+                        return own.gives_way(ask, TOO_LONG.into(), taken, tx).await;
+                    }
+                    let _ = tx.send(Piece::Failed(TOO_LONG.into())).await;
+                    return;
+                }
             }
             tell(tokens, began_ms);
             // Ended without `[DONE]`: whole only if a chunk said why it stopped.
@@ -1059,11 +1407,14 @@ impl Model for ChatModel {
                     let _ = tx.send(rest).await;
                 }
                 if let Some(asked) = calls.take() {
-                    let _ = tx.send(asked).await;
+                    let _ = tx.send(model.in_our_names(asked)).await;
                 }
                 Piece::Done
             } else {
                 own.hold(&model, "its answer was cut");
+                if !handed_on {
+                    return own.gives_way(ask, "cut".into(), taken, tx).await;
+                }
                 Piece::Failed("cut".into())
             };
             let _ = tx.send(end).await;
@@ -1091,6 +1442,8 @@ pub struct Turn {
     pub calls: Vec<Call>,
     pub every: Duration,
     pub end: End,
+    /// It answers the ask that shows the model what its words left undone ([`crate::undone`]).
+    pub undone: bool,
 }
 
 impl Turn {
@@ -1101,7 +1454,13 @@ impl Turn {
             calls: Vec::new(),
             every: Duration::ZERO,
             end: End::Done,
+            undone: false,
         }
+    }
+    /// For the ask that shows it what its words left undone, or the one before it, whether they are counted on.
+    pub fn undone(mut self) -> Self {
+        self.undone = true;
+        self
     }
     pub fn every(mut self, every: Duration) -> Self {
         self.every = every;
@@ -1159,6 +1518,20 @@ impl Scripted {
 
 impl Model for Scripted {
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+        // Whether its words left anything undone ([`crate::undone`]): nothing, unless the script's next turn is for that.
+        // And whether they count on its words: they do.
+        let undone = crate::undone::is_shown(&ask);
+        let counted = crate::undone::is_counts_on(&ask);
+        let next_is =
+            (self.turns.lock()).is_ok_and(|turns| turns.front().is_some_and(|t| t.undone));
+        if (undone || counted) && !next_is {
+            let (tx, rx) = mpsc::channel(2);
+            if counted {
+                let _ = tx.try_send(Piece::Text("yes".into()));
+            }
+            let _ = tx.try_send(Piece::Done);
+            return rx;
+        }
         let text = |role: &str, last: bool| {
             let mut found = ask.messages.iter().filter(|m| m["role"] == role);
             let message = if last {
@@ -1305,13 +1678,7 @@ mod limit {
             "{told}"
         );
         assert!(!told.contains("desk") && !told.contains("Lamp"), "{told}");
-        assert_eq!(
-            sized(&Ask {
-                messages: vec![],
-                tools: vec![]
-            }),
-            "told 0 bytes, functions 0, lines 0"
-        );
+        assert_eq!(sized(&Ask::default()), "told 0 bytes, functions 0, lines 0");
         let last = |usage: Value| {
             json!({"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": usage}).to_string()
         };

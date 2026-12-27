@@ -39,8 +39,8 @@
     <input id="password" type="password" autocomplete="off">
     <div id="key-row">
       <label for="key">Voice key</label>
-      <input id="key" type="password" autocomplete="off">
-      <div class="hint">The key for the lamp's voice service.</div>
+      <input id="key" type="password" autocomplete="off" aria-describedby="key-hint">
+      <div class="hint" id="key-hint">Need a voice key? Connect your phone to the internet. Open your setup link again and sign in to your autonomous.ai account. Follow the steps to rejoin the lamp’s Wi-Fi. The link fills in the key for you.</div>
     </div>
     <label for="name">Your name</label>
     <input id="name" maxlength="64" autocomplete="given-name">
@@ -210,7 +210,9 @@ $("go").addEventListener("click", async () => {
       }),
     });
   } catch (e) {
-    $("form-error").textContent = e.message;
+    $("form-error").textContent = e.message === "the lamp needs its voice key"
+      ? $("key-hint").textContent
+      : e.message;
     return;
   }
   startedAt = lastHeard = Date.now();

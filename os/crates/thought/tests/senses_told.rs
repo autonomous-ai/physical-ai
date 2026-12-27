@@ -464,9 +464,12 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Mind
         | Input::Talk
         | Input::Decision => Err("what it says and thinks itself"),
-        Input::BodyNow | Input::Turns | Input::Progress | Input::Impulses | Input::GateHold => {
-            Err("what it does, or is held from")
-        }
+        Input::BodyNow
+        | Input::Turns
+        | Input::Progress
+        | Input::Impulses
+        | Input::GateHold
+        | Input::Stop => Err("what it does, or is held from"),
         Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
             Err("its own light")
         }
@@ -474,9 +477,12 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::Tasks | Input::Work | Input::SignIn | Input::Due | Input::Next => {
             Err("what it was asked for")
         }
-        Input::Mute | Input::Consent | Input::Forgot | Input::ForgotOne | Input::Verdict => {
-            Err("what may be taken in, and what is to be let go")
-        }
+        Input::Mute
+        | Input::Consent
+        | Input::Forgot
+        | Input::ForgotOne
+        | Input::Verdict
+        | Input::CallOpen => Err("what may be taken in, and what is to be let go"),
         Input::Zone | Input::Meeting | Input::Account => Err("what set-up and the app say"),
     }
 }
@@ -513,6 +519,8 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),
         until_us: None,
+        name_in_line: None,
+        words_before_name: false,
         since_name: false,
         another_voice: false,
         sound: None,
@@ -872,6 +880,7 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
 #[rustfmt::skip]
 const UNTOLD: &[(&str, &[&str])] = &[
     ("contract 0.390: for whoever waits until somebody has gone, a light, and for no model", &["room/presence seen_empty"]),
+    ("contract 0.265: the thinking reads the better words from hearing/line itself, beside this view", &["hearing/line again"]),
     ("whose message it is and when it was made: its readers match and order by it", &[
         "body/gesture source", "body/posture at_us", "controls/pet contact_id", "controls/pet observed_us",
         "controls/pet reader_session_id", "controls/pet session_id", "controls/pet stamp.at_us",
@@ -987,7 +996,6 @@ const THE_THINKING_ALONE: &[(&str, &[&str])] = &[
 /// What a model should be told and isn't yet, with who tells it and in which contract.
 #[rustfmt::skip]
 const NOT_YET: &[(&str, &[&str])] = &[
-    ("World: a second reading brought other words, and the thinking goes on with the first", &["hearing/line again"]),
     ("Sounds, 0.370: what was heard, by name", &[
         "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
         "ears/classes scores.footsteps",

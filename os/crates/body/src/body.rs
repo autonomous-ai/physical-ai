@@ -221,6 +221,10 @@ const CONTACT_STEPS: u8 = 3;
 /// hours of 25 Dec, the head on its way up 0.29 and its roll 0.29 in 31 minutes of 26 Dec. The lowest, so that no hand is
 /// taken for turning.
 const TURNING_COST: f32 = 0.25;
+/// What getting faster costs it on top, in load for each count a second it gains in a second: pitch, roll, base. A motor
+/// that starts something reads highest before it moves fast, and that was taken for a hand (#12964). The lower of two
+/// nights on lamp-dbda with nobody near, 25 and 26 Dec, over 27,000 reads.
+const STARTING_COST: [f32; 3] = [0.0175, 0.006, 0.0072];
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -822,23 +826,32 @@ fn note_turn(
     goal.abs_diff(position) + net <= goal.abs_diff(then)
 }
 
-/// What is left of a joint's `load` once what turning costs it is taken off: something other than its own motion.
-/// Read `now` and, two steps before, `then`. By how fast it really turned, not how fast it was asked to, so a hand that
-/// slows it leaves more over, not less; and only toward its `goal`: turned away from it, it is a hand that turns it.
-fn left_over(
-    load: u16,
-    goal: u16,
-    (now, position): (Duration, u16),
-    (then, earlier): (Duration, u16),
-) -> u16 {
-    let turned = if goal < position || (goal == position && position < earlier) {
-        earlier.saturating_sub(position)
-    } else {
-        position.saturating_sub(earlier)
-    };
+/// A joint read: when, and where it was.
+type Read = (Duration, u16);
+/// The reads a joint's own motion is worked out from: the newest first, each a step after the next.
+type Reads = [Read; 5];
+
+/// What is left of a joint's `load` once what its own motion costs it is taken off: something else than
+/// the move. `turns`: it pays for turning, too; the head's pitch on its way down is turned by its weight.
+///
+/// By how the joint really moved, never by what it was asked: a hand that slows it leaves more over, not
+/// less. And only toward its `goal`: turned away from it, it is a hand that turns it.
+fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, turns: bool) -> u16 {
+    let [now, _, then, _, before] = *reads;
     // A step that came late turned it farther, not faster.
-    let speed = f32::from(turned) / now.saturating_sub(then).max(TICK).as_secs_f32();
-    load.saturating_sub((speed * TURNING_COST) as u16)
+    let speed = |(at, new): Read, (from, old): Read| {
+        (f32::from(new) - f32::from(old)) / at.saturating_sub(from).max(TICK).as_secs_f32()
+    };
+    let way = match goal.cmp(&now.1) {
+        std::cmp::Ordering::Less => -1.0,
+        std::cmp::Ordering::Greater => 1.0,
+        std::cmp::Ordering::Equal => (f32::from(now.1) - f32::from(then.1)).signum(),
+    };
+    let toward = |new, old| (way * speed(new, old)).max(0.0);
+    let (is, was) = (toward(now, then), toward(then, before));
+    let faster = (is - was) / now.0.saturating_sub(then.0).max(TICK).as_secs_f32();
+    let turning = if turns { is * TURNING_COST } else { 0.0 };
+    load.saturating_sub((turning + faster.max(0.0) * starting) as u16)
 }
 
 /// The window a head or base goal must be inside for a joint whose servo
@@ -999,10 +1012,7 @@ fn ease_out_step(
     pace: [f32; 5],
     least: Duration,
 ) -> bool {
-    let least = least.as_secs_f32() / TICK.as_secs_f32();
-    let span = (0..5).fold(least, |span, index| {
-        span.max(1.5 * from[index].abs() / pace[index].max(EASE_LEAST))
-    });
+    let span = ease_span(from, pace, least);
     let t = (steps as f32 / span).min(1.0);
     // Hermite: from `from` at the speed it had to nothing at rest.
     let (stays, carries) = (
@@ -1019,6 +1029,30 @@ fn ease_out_step(
         return true;
     }
     false
+}
+
+/// How many steps an ease out takes: `least`, or as many as keep its curve's peak under `pace` ([`ease_out_step`]).
+fn ease_span(from: [f32; 5], pace: [f32; 5], least: Duration) -> f32 {
+    let least = least.as_secs_f32() / TICK.as_secs_f32();
+    (0..5).fold(least, |span, index| {
+        span.max(1.5 * from[index].abs() / pace[index].max(EASE_LEAST))
+    })
+}
+
+/// The next step of joints that moved `speed` in the last one and slow by `rates` a step.
+fn brake(speed: [f32; 5], rates: [f32; 5]) -> [f32; 5] {
+    std::array::from_fn(|index| {
+        speed[index].signum() * (speed[index].abs() - rates[index]).max(0.0)
+    })
+}
+
+/// By how much a step each joint slows as an ease out from `from` at `speed` begins ([`ease_out_step`]'s curve).
+fn first_brake(from: [f32; 5], speed: [f32; 5]) -> [f32; 5] {
+    let span = ease_span(from, GESTURE_STEP, EASE_OUT);
+    std::array::from_fn(|index| {
+        let way = speed[index].signum();
+        ((6.0 * way * from[index] / span + 4.0 * speed[index].abs()) / span).max(0.0)
+    })
 }
 
 /// While a gesture plays, and for half a second after, a joint of the head
@@ -1375,15 +1409,15 @@ impl Asked {
 pub const QUIET_HELD: &str = "held";
 
 /// What a gesture ended by a person's stop ([`Asked::stopped`]) is said:
-/// `robot/outcome` `cut`, why `stop`, by `person`.
+/// `act/progress` `cut`, why `stop`, by `person`.
 pub const STOPPED: &str = "ended: a person's stop";
 
 /// What a gesture still waiting, or asked, as a person's stop comes is
-/// said: `robot/outcome` `dropped`, why `stop`, by `person`.
+/// said: `act/progress` `dropped`, why `stop`, by `person`.
 pub const STOP_DROPPED: &str = "dropped: a person's stop";
 
 /// What a gesture ended because `pai-act` went ([`Asked::act_left`]) is said:
-/// `robot/outcome` `cut`, why `act_gone`, by nobody.
+/// `act/progress` `cut`, why `act_gone`, by nobody.
 pub const ACT_GONE: &str = "ended: pai-act is gone";
 
 /// The same for one still waiting, or asked: `dropped`, why `act_gone`.
@@ -1404,7 +1438,7 @@ fn held_by_gate(asked: &Asked, by: Priority, program: bool) -> bool {
 }
 
 /// What a gesture asked while the gate holds the motors
-/// ([`Asked::held_still`]) is said: `robot/outcome` `dropped`, why `held`.
+/// ([`Asked::held_still`]) is said: `act/progress` `dropped`, why `held`.
 pub const HELD_STILL: &str = "dropped: its moves are held";
 
 /// What a fill of the lamp's own dropped while it answers is said
@@ -2128,6 +2162,9 @@ pub struct Glimpse {
     /// body last wrote them, or else as found.
     pub stands: bool,
     pub stand: f32,
+    /// Motion of the stand alone, before the pose and the gesture.
+    #[serde(skip)]
+    pub stand_motion: Option<pai_msgs::StandMotion>,
     /// It has settled into one of its postures at rest (`crate::rest`) and
     /// still sits in it.
     pub sits: bool,
@@ -8538,6 +8575,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut told_to_stop = false;
     let mut halted: Option<(Duration, [f32; 5], [f32; 5])> = None;
     let mut gesture_moved = [0.0f32; 5];
+    // The most this move has changed each joint's speed by in a step, and what is left of a stop for a hand: by how much a
+    // step each joint slows ([`brake`]).
+    let mut gesture_changed = [0.0f32; 5];
+    let mut braking: Option<[f32; 5]> = None;
     // A gesture begun over one on its way home ([`crate::blend`]): the pose
     // it is laid over, from the ask until the gesture waiting begins, then
     // with the time it began.
@@ -8574,6 +8615,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut taken_over: Option<(Duration, [f32; 5])> = None;
     // How much of its arm the gesture playing has: less than all where the lamp would tip.
     let mut arm_share = 1.0f32;
+    // Whether what plays, or played last, goes from the stand where the lamp sits, and what of the arm's way down in its posture
+    // it has taken over, counts (`rest::taken_over`).
+    let (mut on_the_stand, mut arm_shared) = (false, [0.0f32; 2]);
     // Steps a played outside clip has wanted yaw of the base while none was commanded (said once).
     // The base's yaw was cut to its reach under a gesture, said once a gesture.
     let mut yaw_cut_said = false;
@@ -8718,7 +8762,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Each joint's steps off its track not following it (the tracking stop).
     let mut stuck = [0u8; 3];
     // When and where the base was read one and two steps ago ([`left_over`]).
-    let mut turned_from: [Option<[(Duration, u16); 2]>; 3] = [None; 3];
+    let mut turned_from: [Option<Reads>; 3] = [None; 3];
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -8738,9 +8782,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Where each held joint last moved more than `HAND_MOVED`, and steps
     // held since ([`HAND_STILL_STEPS`]).
     let mut held_still = [(0u16, 0u16); 3];
-    // What each joint read on its last step neither held, a hand nor over
-    // its bound: its own weight.
-    let mut rest_load = [0u16; 3];
+    // What each joint read on the last step it stood, neither held, a hand
+    // nor over its bound: its own weight, and where that was. A head weighs more
+    // held out than hanging, so elsewhere its weight isn't known.
+    let mut rest_load = [(0u16, 0u16); 3];
     // Where a joint first gave way, kept while it is held and across the
     // holds of one push (`last_held`): re-held where a hand has it each
     // second, `gave_at` follows the hand, and a hand that keeps a joint off
@@ -9407,8 +9452,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
         // or a hand comes on the lamp, and eases out as one ended for a
-        // higher ask does. One of the conversation's, a person's or
-        // safety's plays on; one such waiting to begin is dropped.
+        // higher ask does. One of the conversation's or a person's plays on
+        // as a conversation begins, and ends for a hand; safety's plays on.
         let talking = matches!(mood, Mood::Listening | Mood::Thinking | Mood::Speaking);
         let spoken_to = talking && !talked;
         talked = talking;
@@ -10285,7 +10330,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(("dropped: it is stopping", None))
             } else if slumped {
                 Some(("dropped: it let go and lies where it slumped", None))
-            } else if in_hand_now {
+            } else if in_hand_now || stalled_hand.iter().any(|steps| *steps > 0) {
+                // Also in the moment after a hand ended a move, while no joint is held yet.
                 Some((
                     if asked_now.replace {
                         crate::moves::PERSON_USING
@@ -11091,6 +11137,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        // A move that has the arm is drawn on a standing lamp, and where it goes down the way the lamp already sits, it goes from
+        // the stand (`rest::taken_over`): so with its rest after a stop, until that is gone. The body's own shifts are sags of
+        // the seat it has, and an app's move plays from the height it began at.
+        if let Some((clip, _)) = playing {
+            on_the_stand =
+                !idle::is_move(clip) && has_the_arm(clip) && !(playing_app && from_outside(clip));
+        }
         // V1's anti-tip rule (src/cog.rs, V1 `check_stable`): a gesture any
         // frame of which, laid over the pose the lamp is in, takes its
         // centre of gravity farther than 22 mm off the base's axis is
@@ -11123,6 +11176,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 || (playing_app && from_outside(clip))
                 || stalls[3..].iter().any(|stall| stall.hold.is_some());
             let leaves = !stays && !idle::is_move(clip) && has_the_arm(clip);
+            // How far down its way to the fold the arm is under the clip then, and how much of it the clip takes over.
+            let way: Option<[f32; 2]> = standing.map(|up| {
+                std::array::from_fn(|joint: usize| {
+                    f32::from(up.folded[joint]) - f32::from(up.pose[3 + joint])
+                })
+            });
+            let taken_over = |after: f32, offsets: [f32; 2]| -> [f32; 2] {
+                let Some(way) = way.filter(|_| on_the_stand) else {
+                    return [0.0; 2];
+                };
+                let after = if leaves { after } else { 0.0 };
+                let (down, under) = (rest.down_after(after), breath.under_after(after));
+                std::array::from_fn(|joint| {
+                    crate::rest::taken_over(way[joint] * (down[joint] + under), offsets[joint])
+                })
+            };
             // How far the arm has come back up this many seconds after the clip began.
             let back_up_after = |after: f32| -> [f32; 2] {
                 let Some(up) = standing.filter(|_| leaves) else {
@@ -11135,13 +11204,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     way * (now_down[joint] - then_down[joint] + breath_left)
                 })
             };
-            let back_up =
-                |frame: usize| back_up_after(frame as f32 * f32::from(clip.step_ms) / 1_000.0);
-            // The pose under the clip this many seconds after it began.
-            let under = |after: f32| -> [f32; 5] {
+            // The pose under the clip's `offsets` this many seconds after it began.
+            let under = |after: f32, offsets: [f32; 5]| -> [f32; 5] {
                 let mut then = pose.map(f32::from);
-                for (count, back) in then[3..].iter_mut().zip(back_up_after(after)) {
-                    *count += back;
+                let back = back_up_after(after);
+                let taken = taken_over(after, [offsets[3], offsets[4]]);
+                for (joint, count) in then[3..].iter_mut().enumerate() {
+                    *count += back[joint] + arm_shared[joint] - taken[joint];
                 }
                 then
             };
@@ -11163,7 +11232,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let (frame, mm) = cut.map_or_else(
                 || {
                     cog::worst_frame_from(frames, |frame| {
-                        under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
+                        let after = frame as f32 * f32::from(clip.step_ms) / 1_000.0;
+                        under(after, frames[frame].map(f32::from))
                     })
                 },
                 |(_, worst)| worst,
@@ -11183,11 +11253,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 })
                 .and_then(|map| {
                     let rooms = frames.iter().enumerate().filter_map(|(index, frame)| {
-                        let back = back_up(index);
+                        let after = index as f32 * f32::from(clip.step_ms) / 1_000.0;
+                        let under = under(after, frame.map(f32::from));
                         let arm = |joint: usize| {
-                            f64::from(pose[3 + joint])
-                                + f64::from(back[joint])
-                                + f64::from(frame[3 + joint])
+                            f64::from(under[3 + joint]) + f64::from(frame[3 + joint])
                         };
                         let nod = f64::from(frame[0]);
                         let (low, high) = map.pitch_room(crate::reach_map::Pose {
@@ -11605,6 +11674,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // own, which the gate's hold refuses: it ends the standing.
         told_to_stop &= playing.is_none() && easing_out.is_some() && pending.is_none();
         halted = halted.filter(|_| told_to_stop && asked_now.just_stopped);
+        braking = braking.filter(|_| playing.is_none() && easing_out.is_some());
         match easing_out.as_mut().filter(|_| playing.is_none()) {
             // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and
             // it goes on from where the lamp is.
@@ -11623,6 +11693,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         gesture_now[index].clamp(-gesture_low[index], gesture_high[index]);
                 }
                 *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
+            }
+            // Stopped by a hand: it stands first, as soon as the move's own changes of speed allow, and then goes home.
+            Some(ease) if let Some(rates) = braking => {
+                let moves = brake(gesture_moved, rates);
+                for (now_at, step) in gesture_now.iter_mut().zip(moves) {
+                    *now_at += step;
+                }
+                *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
+                braking = braking.filter(|_| moves != [0.0; 5]);
             }
             Some((steps, from, speed, pace, least)) => {
                 *steps += 1;
@@ -11652,7 +11731,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
-        gesture_moved = std::array::from_fn(|index| gesture_now[index] - before[index]);
+        let moved = std::array::from_fn(|index| gesture_now[index] - before[index]);
+        for index in 0..5 {
+            let changed = (moved[index] - gesture_moved[index]).abs();
+            gesture_changed[index] = match playing {
+                Some(_) => gesture_changed[index].max(changed),
+                None if easing_out.is_none() => 0.0,
+                None => gesture_changed[index],
+            };
+        }
+        gesture_moved = moved;
         arm_under = arm_goals.map(f32::from);
         let gesturing = playing.is_some() || gesture_now != [0.0; 5];
         yaw_cut_said &= gesturing;
@@ -11796,15 +11884,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let (under, down) = (breath.under(), rest.down());
             for (index, goal) in arm_goals.iter_mut().enumerate() {
                 let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
+                let sunk = (folded - stood) * (under + down[index]);
+                // Followed exactly while a move plays; as one of the other kind begins over it, no quicker than a gesture goes.
+                let taken = if on_the_stand {
+                    crate::rest::taken_over(sunk, gesture_now[3 + index])
+                } else {
+                    0.0
+                };
+                let most = GESTURE_STEP[3 + index];
+                arm_shared[index] += (taken - arm_shared[index]).clamp(-most, most);
                 let now_at = f32::from(*goal);
                 let (least, most) = (folded.min(stood).min(now_at), folded.max(stood).max(now_at));
-                *goal = (now_at + (folded - stood) * (under + down[index]))
+                *goal = (now_at + sunk - arm_shared[index])
                     .round()
                     .clamp(least, most) as u16;
             }
         } else {
             breath = crate::breath::Breath::default();
             rest.forget();
+            arm_shared = [0.0; 2];
             sat_at = smooth(stand);
         }
         // Speaking or reading, standing up and doing nothing else with its
@@ -13263,6 +13361,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stands: standing.is_some(),
             stand_ask: report.stand_ask,
             stand,
+            stand_motion: standing.map(|_| {
+                use pai_msgs::StandMotion;
+                if stand_velocity > 0.0 {
+                    StandMotion::Rising
+                } else if stand_velocity < 0.0 {
+                    StandMotion::Folding
+                } else {
+                    StandMotion::Still
+                }
+            }),
             sits: rest.posture().is_some(),
             arm_goals: arm_written,
             arm_led,
@@ -13773,30 +13881,38 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The pitch
             // lifts the head's weight on the way up; on the way down the weight does its work.
             let read = (read_at, is.position);
-            let [one, two] = turned_from[index].unwrap_or([read; 2]);
-            turned_from[index] = Some([read, one]);
-            if index != 0 || written[index] < is.position {
-                is.load = left_over(is.load, written[index], read, two);
-            }
+            let [one, two, three, four, _] = turned_from[index].unwrap_or([read; 5]);
+            let reads = [read, one, two, three, four];
+            turned_from[index] = Some(reads);
+            let turns = index != 0 || written[index] < is.position;
+            is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], turns);
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
             }
-            let (strained, astray) = if gesture_cooling > 0 {
-                (
-                    limits.load[index].max(GESTURE_LOAD),
-                    limits.tracking.max(GESTURE_TRACKING),
-                )
+            // A move lags, so it may be farther off. What it costs is taken off its load already, so the load is
+            // judged as at rest: a bound raised for the move was one no hand could reach (#12964).
+            let strained = if gesture_cooling > 0 && !in_a_hand {
+                limits.load[index].max(GESTURE_LOAD)
             } else {
-                (limits.load[index], limits.tracking)
+                limits.load[index]
+            };
+            let astray = if gesture_cooling > 0 {
+                limits.tracking.max(GESTURE_TRACKING)
+            } else {
+                limits.tracking
             };
             over_load[index] = if is.load > strained {
                 over_load[index].saturating_add(1)
             } else {
                 0
             };
-            if !held[index] && !felt[index] && is.load <= strained {
-                rest_load[index] = is.load;
+            // As it stands, not in a move: there its weight can't be told from what the move costs.
+            let stands = reads
+                .iter()
+                .all(|(_, at)| at.abs_diff(is.position) <= STOOD_JITTER);
+            if stands && !held[index] && !felt[index] && is.load <= strained {
+                rest_load[index] = (is.load, is.position);
             }
             over_full[index] = held[index] && (over_full[index] || is.load > strained);
             if held[index] {
@@ -13807,8 +13923,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // quarter of it over its own weight. A press at 300 easing to
             // 130 on a pitch bound 240 that read 25 is; one that read 130
             // before and reads 130 again is its weight.
-            let pressing =
-                is.load > strained / 2 && is.load > rest_load[index].saturating_add(strained / 4);
+            // Where its weight isn't known it may be all weight: only its full bound tells a hand there.
+            let (weighs, there) = rest_load[index];
+            let weighs = match there.abs_diff(is.position) <= HAND_MOVED {
+                true => weighs,
+                false => strained,
+            };
+            let pressing = is.load > strained / 2 && is.load > weighs.saturating_add(strained / 4);
             felt[index] = held[index]
                 && (moved
                     || is.load > strained
@@ -13836,10 +13957,61 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 0
             };
             let touched = limping && contact[index] >= CONTACT_STEPS;
+            let resisted = over_load[index] >= limits.load_steps.max(1);
+            // Something is in the way of a move: the move ends there, whoever asked for it, and the lamp eases back. A
+            // joint that gives way with no move playing does so below.
+            if in_a_hand
+                && resisted
+                && !held[index]
+                && playing_by.0 != Priority::Safety
+                && let Some((clip, _)) = playing
+            {
+                playing = None;
+                paused = None;
+                resumed = None;
+                yielding = true;
+                stalled_hand[index] = STALL_HAND_STEPS;
+                report.eased[index] = report.eased[index].saturating_add(1);
+                report.gestures_dropped += 1;
+                if from_outside(clip) {
+                    gesture_fates.push_told(
+                        (clip.name, crate::moves::ENDED_BY_HAND),
+                        Told {
+                            source: playing_by.1,
+                            by: None,
+                        },
+                    );
+                }
+                // Nor does one begin that waits for its turn after it.
+                if let Some((next, _)) = pending.filter(|_| pending_by.0 != Priority::Safety) {
+                    gesture_fates.push_told(
+                        (next.name, "dropped: held by a hand"),
+                        Told {
+                            source: pending_by.1,
+                            by: None,
+                        },
+                    );
+                    (pending, planning) = (None, None);
+                }
+                // The joint in the hand stays where that has it. The others, the arm above all, are in nobody's: they
+                // lag behind their goals, and slow down from there as at the end of any move.
+                let mut speed = gesture_moved;
+                gesture_now[index] = f32::from(is.position) - under_move[index];
+                speed[index] = 0.0;
+                gesture_moved = speed;
+                // As fast as this move has changed its speed before, and no slower than the way home begins.
+                let first = first_brake(gesture_now, speed);
+                braking = Some(std::array::from_fn(|slot| {
+                    gesture_changed[slot].max(first[slot])
+                }));
+                easing_out = Some((0, gesture_now, speed, GESTURE_STEP, EASE_OUT));
+                over_load[index] = 0;
+                off_track[index] = 0;
+                continue;
+            }
             if gesture_cooling > 0
                 && !touched
-                && (over_load[index] >= limits.load_steps.max(1)
-                    || off_track[index] >= limits.tracking_steps)
+                && (resisted && !in_a_hand || off_track[index] >= limits.tracking_steps)
             {
                 // The gesture asked more of this joint than it gave: the
                 // gesture is let go, and the lamp goes on as it was.
@@ -13964,13 +14136,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
-                    gave_at[index] = is.position;
+                    gave_at[index] = commanded[index].round() as u16;
                     if stay && moved {
                         // Left where it was put, inside the same reach and
                         // window as every goal, and later moods are laid
                         // from there.
                         kept[index] = commanded[index] - home_now[index] - offsets[index];
-                        held_from[index] = is.position;
+                        held_from[index] = commanded[index].round() as u16;
                         report.kept_where_put[index] =
                             report.kept_where_put[index].saturating_add(1);
                     }
@@ -14076,10 +14248,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         && !touched
                         && away <= STALL_SLACK
                         && is.load <= limits.load[index];
+                    // Where it is held now, which is where it is but for one a hand has outside its window: brought
+                    // back into that by the body itself, it was still said to be in a hand, for good (#12964).
                     gave_at[index] = if pushed && !alone {
                         written[index]
                     } else {
-                        is.position
+                        commanded[index].round() as u16
                     };
                     // Stopped short of its own goal where the goal left it,
                     // no hand having moved it: kept as a stop it cannot pass.
@@ -14122,7 +14296,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     held_from[index] = if pushed && !left_by_goal {
                         written[index]
                     } else {
-                        is.position
+                        commanded[index].round() as u16
                     };
                     if last_held[index].is_none_or(|at| report.steps - at > u64::from(EASE_STEPS)) {
                         gave_first[index] = gave_at[index];
@@ -14526,6 +14700,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // An ease back the slump cut short ends with it, or it would
             // replay the old gesture's offsets on the lamp just taken up.
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
+            braking = None;
             (face_target, face_look_waits) = (crate::gaze::FaceTarget::default(), false);
             thing_looked = None;
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);

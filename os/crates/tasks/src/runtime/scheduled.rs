@@ -132,6 +132,11 @@ fn offer(
         Sha256::digest(format!("schedule:{}:{id}:{delivery}", due.store_id))
     );
     let request = TasksRequest {
+        handover: pai_msgs::TaskHandover {
+            because: reply["work"]["because"].as_str().map(str::to_owned),
+            then: Some(pai_msgs::TaskAnswer::Summary),
+            ..Default::default()
+        },
         id: request_id.clone(),
         from: ActFrom::Talk,
         at_us: pai_bus::monotonic_us(),
@@ -241,6 +246,7 @@ mod tests {
             pending: 0,
             waiting_for_clock: 0,
             oldest: None,
+            yours: Vec::new(),
             missed_skill: false,
             skill: Some(pai_msgs::ScheduleNotice {
                 id: 2,
@@ -290,6 +296,7 @@ mod tests {
     fn scheduled_skill_code_retries_only_an_unanswered_call_and_remembers_acceptance() {
         let mut runs = LocalRuns::default();
         let mut work = TasksRequest {
+            handover: Default::default(),
             id: "first".into(),
             from: ActFrom::Talk,
             at_us: 1_000,

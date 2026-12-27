@@ -64,6 +64,7 @@ fn set(engine: &mut Engine<Disk>, at: &ClockSample, seconds: u64) -> Value {
     engine
         .answer(
             Request::Set {
+                wake: false,
                 person: None,
                 guard: guard(engine),
                 text: "Call Maria".into(),
@@ -78,6 +79,7 @@ fn create(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> Value {
     engine
         .answer(
             Request::Set {
+                wake: false,
                 person: None,
                 guard: guard(engine),
                 text: "Check the calendar".into(),
@@ -251,6 +253,7 @@ fn a_lost_create_reply_is_replayed_after_restart_without_a_second_timer() {
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -268,6 +271,7 @@ fn changing_the_payload_of_a_retried_guard_is_a_conflict() {
     let old = guard(&e);
     set(&mut e, &now(0), 10);
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: old,
         text: "Different".into(),
@@ -280,6 +284,7 @@ fn changing_the_payload_of_a_retried_guard_is_a_conflict() {
 fn an_old_retry_after_another_mutation_cannot_recreate_a_cancelled_timer() {
     let mut e = open(Disk::default(), &now(0));
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -299,6 +304,7 @@ fn an_old_retry_after_another_mutation_cannot_recreate_a_cancelled_timer() {
 fn automatic_due_updates_preserve_the_last_mutation_receipt() {
     let mut e = open(Disk::default(), &now(0));
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -307,6 +313,235 @@ fn automatic_due_updates_preserve_the_last_mutation_receipt() {
     let first = e.answer(r.clone(), &now(0)).unwrap();
     e.tick(&now(2000)).unwrap();
     assert_eq!(e.answer(r, &now(2000)).unwrap(), first);
+}
+
+fn skip(e: &Engine<Disk>, day: &str, through: Option<&str>, time: Option<&str>) -> Request {
+    Request::Skip {
+        restore: false,
+        guard: guard(e),
+        id: 1,
+        day: day.into(),
+        through: through.map(str::to_owned),
+        time: time.map(str::to_owned),
+        asker: None,
+    }
+}
+
+#[test]
+fn one_impossible_skip_is_kept_unread_and_another_timer_still_rings() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    set(&mut e, &now(0), 60);
+    drop(e);
+    let mut data: Value = serde_json::from_slice(&disk.load().unwrap().unwrap()).unwrap();
+    // There is no representable day after this valid calendar date.
+    data["items"][0]["skipped"] = json!([{"from":"2026-10-14","through":"9999-12-31"}]);
+    let original = data["items"][0].clone();
+    disk.0.lock().unwrap().bytes = Some(serde_json::to_vec(&data).unwrap());
+    let mut e = open(disk.clone(), &now(0));
+    assert_eq!(e.unread(), 1);
+    assert_eq!(e.next().items.len(), 1);
+    e.tick(&now(60_000)).unwrap();
+    assert_eq!(due(&e, &now(60_000)).oldest.unwrap().id, 2);
+    ack(&mut e, &now(60_000), 2, 1);
+    let saved: Value = serde_json::from_slice(&disk.load().unwrap().unwrap()).unwrap();
+    assert_eq!(saved["items"][0], original);
+}
+
+#[test]
+fn skip_tomorrow_keeps_today_survives_restart_and_resumes_after_the_gap() {
+    const H: u64 = 3_600_000;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    let request = skip(&e, "tomorrow", Some("friday"), None);
+    let saved = e.answer(request.clone(), &now(0)).unwrap();
+    assert_eq!(saved["delivery"], 1, "{saved}");
+    drop(e);
+    let mut e = open(disk.clone(), &now(0));
+    assert_eq!(e.answer(request, &now(0)).unwrap(), saved);
+    assert_eq!(
+        e.next().items[0].left_out,
+        ["Thursday 2026-10-15 through Friday 2026-10-16"]
+    );
+    e.tick(&now(H)).unwrap();
+    assert_eq!(due(&e, &now(H)).oldest.unwrap().delivery, 1);
+    ack(&mut e, &now(H), 1, 1);
+    drop(e);
+    let mut e = open(disk, &now(25 * H));
+    for hour in [25, 49, 72] {
+        e.tick(&now(hour * H)).unwrap();
+        assert!(due(&e, &now(hour * H)).oldest.is_none());
+    }
+    let sat = now(73 * H);
+    e.tick(&sat).unwrap();
+    assert_eq!(due(&e, &sat).oldest.unwrap().delivery, 2);
+    ack(&mut e, &sat, 1, 2);
+    let resumed = get(&mut e, &sat, 1);
+    assert!(resumed.get("skipped").is_none());
+    assert_eq!(resumed["due_unix_ms"], WALL + 97 * H as i64);
+}
+
+#[test]
+fn skip_next_during_a_delivery_retires_only_that_delivery_and_keeps_the_interval() {
+    let mut e = open(Disk::default(), &now(0));
+    e.allow_every(true);
+    create(
+        &mut e,
+        &now(0),
+        When::Every {
+            minutes: Some(30),
+            hours: None,
+            from: None,
+            to: None,
+            zone: None,
+        },
+    );
+    let first = now(1800000);
+    e.tick(&first).unwrap();
+    assert_eq!(due(&e, &first).oldest.unwrap().delivery, 1);
+    let req = skip(&e, "next", None, None);
+    let one = e.answer(req, &first).unwrap();
+    assert_eq!(one["skipped"][0]["time"], "08:30", "{one}");
+    assert_eq!(one["due_unix_ms"], WALL + 3600000);
+    assert!(due(&e, &first).oldest.is_none());
+    let req = skip(&e, "today", None, Some("09:30"));
+    e.answer(req, &first).unwrap();
+    let nine = now(3600000);
+    e.tick(&nine).unwrap();
+    assert_eq!(due(&e, &nine).oldest.unwrap().delivery, 2);
+    ack(&mut e, &nine, 1, 2);
+    assert_eq!(get(&mut e, &nine, 1)["due_unix_ms"], WALL + 7200000);
+}
+
+#[test]
+fn skip_during_a_long_absence_never_becomes_the_latest_due_reminder() {
+    const H: u64 = 3_600_000;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    let req = skip(&e, "tomorrow", Some("friday"), None);
+    e.answer(req, &now(0)).unwrap();
+    drop(e);
+    let friday = now(50 * H);
+    let mut e = open(disk, &friday);
+    e.tick(&friday).unwrap();
+    let pending = get(&mut e, &friday, 1);
+    assert_eq!(pending["due_unix_ms"], WALL + H as i64);
+    ack(&mut e, &friday, 1, 1);
+    assert_eq!(get(&mut e, &friday, 1)["due_unix_ms"], WALL + 73 * H as i64);
+}
+
+#[test]
+fn skip_today_takes_a_snooze_and_preserves_the_series_and_a_future_skip() {
+    const H: u64 = 3600000;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    e.tick(&now(H)).unwrap();
+    e.answer(
+        Request::Snooze {
+            asker: None,
+            guard: guard(&e),
+            id: 1,
+            delivery: 1,
+            seconds: 300,
+        },
+        &now(H),
+    )
+    .unwrap();
+    let at = now(H + 60000);
+    let tomorrow = skip(&e, "tomorrow", None, None);
+    let saved = e.answer(tomorrow, &at).unwrap();
+    assert_eq!(saved["delivery"], 2);
+    assert_eq!(saved["due_unix_ms"], WALL + 3900000);
+    let today = skip(&e, "today", None, None);
+    let saved = e.answer(today, &at).unwrap();
+    assert_eq!(saved["delivery"], 3);
+    assert_eq!(saved["due_unix_ms"], WALL + 49 * H as i64);
+    drop(e);
+    let mut e = open(disk, &now(H + 300000));
+    for ms in [H + 300000, 25 * H] {
+        e.tick(&now(ms)).unwrap();
+        assert!(due(&e, &now(ms)).oldest.is_none());
+    }
+    e.tick(&now(49 * H)).unwrap();
+    assert_eq!(due(&e, &now(49 * H)).oldest.unwrap().delivery, 3);
+}
+
+#[test]
+fn skip_week_and_longer_keeps_the_local_clock_and_cadence() {
+    let daily = When::Daily {
+        time: "09:00".into(),
+        zone: Some("America/New_York".into()),
+    };
+    for (when, day, through, expected) in [
+        (daily.clone(), "this_week", None, "2026-10-19T09:00"),
+        (daily, "today", Some("2026-11-01"), "2026-11-02T09:00"),
+        (
+            When::Every {
+                minutes: Some(17),
+                hours: None,
+                from: None,
+                to: None,
+                zone: None,
+            },
+            "today",
+            None,
+            "2026-10-15T00:09",
+        ),
+        (
+            When::Every {
+                minutes: Some(45),
+                hours: None,
+                from: Some("22:00".into()),
+                to: Some("02:00".into()),
+                zone: None,
+            },
+            "today",
+            None,
+            "2026-10-15T00:15",
+        ),
+    ] {
+        let mut e = open(Disk::default(), &now(0));
+        e.allow_every(true);
+        create(&mut e, &now(0), when);
+        let req = skip(&e, day, through, None);
+        let saved = e.answer(req, &now(0)).unwrap();
+        assert!(
+            saved["local"].as_str().unwrap().starts_with(expected),
+            "{saved}"
+        );
+    }
 }
 
 #[test]
@@ -373,6 +608,7 @@ fn a_commit_error_before_write_stops_the_owner_and_does_not_announce_the_candida
     let mut e = open(disk.clone(), &now(0));
     disk.0.lock().unwrap().fail = true;
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -390,6 +626,7 @@ fn a_commit_then_sync_error_recovers_the_receipt_without_duplicate_creation() {
     let mut e = open(disk.clone(), &now(0));
     disk.0.lock().unwrap().after_commit = true;
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -505,6 +742,7 @@ fn after_a_reboot_with_the_clock_a_day_behind_nothing_calendar_timed_acts_until_
     }
     let made = e.answer(
         Request::Set {
+            wake: false,
             person: None,
             guard: guard(&e),
             text: "Tea".into(),
@@ -638,6 +876,7 @@ fn a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one() {
     at.wall_trusted = false;
     let mut e = open(disk.clone(), &at);
     let ask = |e: &Engine<Disk>, when| Request::Set {
+        wake: false,
         person: None,
         guard: guard(e),
         text: "Tea".into(),
@@ -858,6 +1097,7 @@ fn capacity_refuses_new_work_without_evicting_a_due_reminder() {
     }
     e.tick(&now(2000)).unwrap();
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Extra".into(),
@@ -890,6 +1130,7 @@ fn wrong_store_or_invalid_request_identity_cannot_mutate() {
     ] {
         let mut e = open(Disk::default(), &now(0));
         let r = Request::Set {
+            wake: false,
             person: None,
             guard: bad,
             text: "Tea".into(),
@@ -904,6 +1145,7 @@ fn text_is_unicode_preserving_and_never_silently_truncated() {
     let mut e = open(Disk::default(), &now(0));
     let text = "Nhắc tôi gọi Maria";
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: text.into(),
@@ -913,6 +1155,7 @@ fn text_is_unicode_preserving_and_never_silently_truncated() {
     assert_eq!(get(&mut e, &now(0), 1)["text"], text);
     for text in [" ".into(), "a\nb".into(), "a\0b".into(), "é".repeat(151)] {
         let r = Request::Set {
+            wake: false,
             person: None,
             guard: guard(&e),
             text,
@@ -995,6 +1238,7 @@ fn maximum_text_and_repeat_metadata_fit_a_whole_list_reply() {
         let mut g = guard(&e);
         g.request_id = "x".repeat(64);
         let r = Request::Set {
+            wake: false,
             person: None,
             guard: g,
             text: "\"".repeat(300),
@@ -1320,6 +1564,7 @@ fn with_no_known_zone_or_offset_a_clock_time_is_refused_and_minutes_still_work()
             let refused = engine
                 .answer(
                     Request::Set {
+                        wake: false,
                         person: None,
                         guard: guard(&engine),
                         text: "Call Maria".into(),
@@ -1471,6 +1716,7 @@ fn set_when(
     engine
         .answer(
             Request::Set {
+                wake: false,
                 guard: guard(engine),
                 text: text.into(),
                 when,
@@ -1845,6 +2091,7 @@ fn a_store_from_before_setters_loads_with_every_item_no_persons_and_keeps_the_se
     let refused = e
         .answer(
             Request::Set {
+                wake: false,
                 guard: guard(&e),
                 text: "x".into(),
                 when: When::After { seconds: 60 },
@@ -1878,6 +2125,7 @@ fn every_is_refused_with_its_switch_off_and_cancelled_whole_with_it_on() {
     let refused = e
         .answer(
             Request::Set {
+                wake: false,
                 person: None,
                 guard: guard(&e),
                 text: "Drink some water".into(),
@@ -2438,6 +2686,21 @@ fn a_one_time_reminder_just_said_is_snoozed_again_within_its_window_across_a_res
 }
 
 #[test]
+fn a_later_announcement_and_restart_keep_the_first_timer_until_the_minds_let_it_go() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    let id = set(&mut e, &now(0), 60)["id"].as_u64().unwrap();
+    set(&mut e, &now(0), 240);
+    assert_eq!(ack_all(&mut e, &now(61_000)), 1);
+    assert_eq!(ack_all(&mut e, &now(241_000)), 1);
+    let at = now(61_000 + 599_999);
+    let mut e = open(disk, &at);
+    let snoozed = snooze_said(&mut e, &at, id, 1, None).unwrap();
+    assert_eq!(snoozed["due_unix_ms"], at.unix_ms + 300_000);
+    assert!(snooze_said(&mut e, &at, id, 1, None).is_err());
+}
+
+#[test]
 fn a_one_time_reminder_said_longer_ago_than_its_window_is_never_snoozed_or_cancelled() {
     use pai_schedule::engine::SAID_SNOOZABLE_MS;
     let disk = Disk::default();
@@ -2470,6 +2733,7 @@ fn a_one_time_reminder_just_said_is_cancelled_for_good_and_only_by_its_own_line(
     let id = e
         .answer(
             Request::Set {
+                wake: false,
                 person: Some(ANN.into()),
                 guard: guard(&e),
                 text: "Call the plumber".into(),
@@ -2528,6 +2792,7 @@ fn what_is_still_to_come_is_said_soonest_first_with_whose_it_is() {
     let ana = "p-0123456789abcdef";
     let mut one = |seconds: u64, person: Option<&str>| {
         let request = Request::Set {
+            wake: false,
             person: person.map(str::to_owned),
             guard: guard(&e),
             text: format!("in {seconds}"),
@@ -2678,6 +2943,32 @@ fn schedule_skill(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> u6
 }
 
 #[test]
+fn scheduled_skill_text_has_the_same_limit_and_reason_as_a_reminder() {
+    let mut engine = open(Disk::default(), &now(0));
+    let request = |engine: &Engine<Disk>, text: String| Request::SetSkill {
+        guard: guard(engine),
+        text,
+        skill: "agenda".into(),
+        cause: "line-42".into(),
+        person: None,
+        when: When::After { seconds: 60 },
+    };
+    let full = "茶".repeat(100);
+    let before = engine.revision();
+    for (text, reason) in [
+        (format!("{full}!"), "300 UTF-8 bytes"),
+        ("a\nb".into(), "control character"),
+    ] {
+        let error = engine.answer(request(&engine, text), &now(0)).unwrap_err();
+        assert_eq!(error.code, "bad_text");
+        assert!(error.message.contains(reason));
+        assert_eq!(engine.revision(), before);
+    }
+    let saved = engine.answer(request(&engine, full), &now(0)).unwrap();
+    assert_eq!(saved["id"], 1);
+}
+
+#[test]
 fn scheduled_skill_and_timer_due_together_are_collected_independently() {
     let disk = Disk::default();
     let mut engine = open(disk.clone(), &now(0));
@@ -2750,7 +3041,8 @@ fn scheduled_skill_and_timer_due_together_are_collected_independently() {
     let work = engine.answer(get(STORE, id, 1), &at).unwrap();
     assert_eq!(
         work["work"],
-        json!({"skill":"agenda","cause":"line-42","words":"Read my agenda"})
+        json!({"skill":"agenda","cause":"line-42","words":"Read my agenda",
+            "because":"A person scheduled this run for Wednesday 2026-10-14 at 08:00:01 (Etc/UTC)."})
     );
     assert_eq!(work["person"], "p-0123456789abcdef");
     engine
@@ -2765,6 +3057,54 @@ fn scheduled_skill_and_timer_due_together_are_collected_independently() {
         .unwrap();
     assert!(due(&engine, &at).skill.is_none());
     assert!(engine.answer(get(STORE, id, 1), &at).is_err());
+}
+
+#[test]
+fn scheduled_skill_explains_the_due_day_after_a_late_restart() {
+    let disk = Disk::default();
+    let mut engine = open(disk.clone(), &now(0));
+    let id = schedule_skill(
+        &mut engine,
+        &now(0),
+        When::Daily {
+            time: "08:30".into(),
+            zone: Some("Asia/Ho_Chi_Minh".into()),
+        },
+    );
+    drop(engine);
+    // Friday 07:00 UTC is Friday 14:00 in the scheduled zone.
+    let late = now(47 * 3_600_000);
+    let mut engine = open(disk, &late);
+    engine.tick(&late).unwrap();
+    let get = Request::GetSkill {
+        store_id: STORE.into(),
+        id,
+        delivery: 1,
+    };
+    let reply = engine.answer(get.clone(), &late).unwrap();
+    let why = &reply["work"]["because"];
+    assert_eq!(
+        why,
+        "A person scheduled this run for Friday 2026-10-16 at 08:30:00 (Asia/Ho_Chi_Minh)."
+    );
+    assert_eq!(engine.answer(get, &late).unwrap()["work"]["because"], *why);
+}
+
+#[test]
+fn scheduled_skill_without_a_known_clock_never_reports_a_guessed_day() {
+    let at = |ms| ClockSample {
+        wall_trusted: false,
+        ..now(ms)
+    };
+    let mut engine = open(Disk::default(), &at(0));
+    let id = schedule_skill(&mut engine, &at(0), When::After { seconds: 1 });
+    let get = Request::GetSkill {
+        store_id: STORE.into(),
+        id,
+        delivery: 1,
+    };
+    let reply = engine.answer(get, &at(1000)).unwrap();
+    assert_eq!(reply["work"]["because"], "A person scheduled this run.");
 }
 
 #[test]
@@ -2971,6 +3311,41 @@ fn scheduled_skill_timeout_at_seven_then_off_at_seven_oh_one_is_told_once() {
 }
 
 #[test]
+fn a_late_list_keeps_the_last_known_time_but_cannot_start_the_skill() {
+    use std::collections::BTreeMap;
+    let disk = Disk::default();
+    let pages = BTreeMap::from([(
+        "agenda".to_owned(),
+        pai_msgs::SkillTime::Weekdays {
+            time: "08:30".into(),
+        },
+    )]);
+    let mut e = open(disk.clone(), &now(0));
+    e.installed(Some(&pages), &now(0)).unwrap();
+    let set = e.next();
+    let id = set.items[0].id;
+    let mut e = open(disk, &now(100));
+    assert!(e.next().items.is_empty());
+    e.installed(Some(&pages), &now(100)).unwrap();
+    for ms in [200, 300, 400] {
+        e.installed(None, &now(ms)).unwrap();
+        assert_eq!(e.next(), set);
+    }
+    e.installed(Some(&BTreeMap::new()), &now(500)).unwrap();
+    assert!(e.next().items.is_empty());
+    e.installed(Some(&pages), &now(600)).unwrap();
+    let new = e.next().items[0].id;
+    assert_ne!(id, new);
+    e.installed(None, &now(700)).unwrap();
+    let at = now(1_800_000);
+    e.tick(&at).unwrap();
+    assert!(e.next().items.is_empty());
+    assert!(due(&e, &at).skill.is_none());
+    e.installed(Some(&pages), &at).unwrap();
+    assert_eq!(due(&e, &at).skill.unwrap().id, new);
+}
+
+#[test]
 fn installed_page_is_due_once_and_only_while_still_listed() {
     use std::collections::BTreeMap;
     let disk = Disk::default();
@@ -3001,6 +3376,10 @@ fn installed_page_is_due_once_and_only_while_still_listed() {
     assert!(e.answer(get.clone(), &at).is_err());
     e.installed(Some(&pages), &at).unwrap();
     let item = e.answer(get.clone(), &at).unwrap();
+    assert_eq!(
+        item["work"]["because"],
+        "The skill scheduled this run for Wednesday 2026-10-14 at 08:30:00 (Etc/UTC)."
+    );
     assert_eq!(item["work"]["skill"], "agenda");
     assert!(item["person"].is_null());
     e.installed(None, &at).unwrap();
@@ -3351,4 +3730,85 @@ fn installed_page_selected_days_are_checked_and_keep_local_time_across_dst() {
             .local
             .starts_with("2026-10-31T08:30")
     );
+}
+
+/// What the talk does itself at a time is offered beside what is only to be said, so neither waits for
+/// the other. It keeps who asked and when, over a restart, and whether the lamp was off at its time. An
+/// older reader still reads the store, and fails on that one item, so it never says its words.
+#[test]
+fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
+    const ANA: &str = "p-0123456789abcdef";
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    let schema = || {
+        let state = disk.0.lock().unwrap();
+        serde_json::from_slice::<Value>(state.bytes.as_ref().unwrap()).unwrap()["schema"].clone()
+    };
+    set(&mut e, &now(0), 60);
+    assert_eq!(schema(), 1);
+    let ask = Request::SetYours {
+        guard: guard(&e),
+        text: "Look up what's on at eight".into(),
+        when: When::After { seconds: 60 },
+        person: Some(ANA.into()),
+    };
+    let id = e.answer(ask, &now(0)).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(schema(), 1);
+    {
+        let state = disk.0.lock().unwrap();
+        let stored: Value = serde_json::from_slice(state.bytes.as_ref().unwrap()).unwrap();
+        assert!(stored["items"][0]["text"].is_string() && stored["items"][1]["text"].is_object());
+    }
+    let ahead = e.next().items;
+    let yours: Vec<bool> = ahead.iter().map(|item| item.yours).collect();
+    assert_eq!(yours, [false, true]);
+    let mut e = open(disk.clone(), &now(1));
+    let at = now(60_000);
+    e.tick(&at).unwrap();
+    let told = due(&e, &at);
+    told.check().unwrap();
+    assert_eq!(
+        (told.pending, told.yours.len(), told.yours[0].id),
+        (1, 1, id)
+    );
+    let said = told.oldest.unwrap().id;
+    assert_ne!(said, id);
+    let got = e.answer(Request::Get { id }, &at).unwrap();
+    assert_eq!(
+        (&got["person"], &got["item"]["you_do_it"]),
+        (&json!(ANA), &json!(true))
+    );
+    assert_eq!(
+        (&got["asked_ago_ms"], &got["due_ago_ms"]),
+        (&json!(60_000), &json!(0))
+    );
+    assert_eq!(got["missed"], false);
+    let other = e.answer(Request::Get { id: said }, &at).unwrap();
+    assert!(other.get("person").is_none() && other["item"].get("you_do_it").is_none());
+    ack(&mut e, &at, id, 1);
+    let told = due(&e, &at);
+    assert!(told.yours.is_empty() && told.oldest.is_some());
+    ack(&mut e, &at, said, 1);
+    assert!(e.next().items.is_empty());
+}
+
+/// What fell due while this part was off is told as missed: the talk then asks, and doesn't do it late.
+#[test]
+fn what_the_talk_does_itself_is_missed_when_it_fell_due_while_off() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    e.tick(&now(0)).unwrap();
+    let ask = Request::SetYours {
+        guard: guard(&e),
+        text: "Dim your light".into(),
+        when: When::After { seconds: 60 },
+        person: None,
+    };
+    let id = e.answer(ask, &now(0)).unwrap()["id"].as_u64().unwrap();
+    drop(e);
+    let at = now(90_000);
+    let mut e = open(disk, &at);
+    e.tick(&at).unwrap();
+    assert_eq!(due(&e, &at).yours[0].id, id);
+    assert_eq!(e.answer(Request::Get { id }, &at).unwrap()["missed"], true);
 }

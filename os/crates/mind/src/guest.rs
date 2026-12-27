@@ -5,7 +5,7 @@
 //! #12964). So it is asked here, once the words are there, of the room as it is by then, and by itself: a
 //! model that words a remark and judges at once whether to say it says it.
 use crate::for_me::{To, one_word, quoted};
-use crate::model::Ask;
+use crate::model::{A_WORD, Ask};
 use crate::{Mind, ago, clock, lately};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
@@ -61,8 +61,10 @@ fn told(
         }
         let words = heard.words.as_deref().filter(|_| !heard.care);
         let whom = whom(said_to);
-        // Until the judge has spoken, nobody says it wasn't to the lamp.
-        let judged = lately::said_to_it(entry, heard, &list).is_some();
+        // Until the judge has spoken, nobody says it wasn't to the lamp. It has once the model took it for somebody else's,
+        // though it is seen first whether they answer it.
+        let judged = said_to.is_some_and(To::for_others)
+            || lately::said_to_it(entry, heard, &list).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
             let since = Duration::from_micros(now_us.saturating_sub(entry.at_us));
             lines.push(format!("- {}, {whom}: {}", ago(since), quoted(words)));
@@ -82,6 +84,26 @@ impl Mind {
                 said.pop_front();
             }
         }
+    }
+
+    /// The words of `line` so far are for others, or are no longer: as `call/pause` tells it (contract 0.389).
+    pub(crate) fn words_are_for_others(&self, line: &str, others: bool) {
+        if let Ok(mut now) = self.for_others.lock() {
+            if others {
+                *now = Some(line.to_owned());
+            } else {
+                now.take_if(|of| of == line);
+            }
+        }
+    }
+
+    /// Whom `line` was said to, as far as that is known: its settled verdict, or else that its words so far are for others.
+    pub(crate) fn said_to_by_now(&self, line: &str) -> Option<crate::held::SaidTo> {
+        let others = || {
+            let now = self.for_others.lock().ok()?;
+            (now.as_deref() == Some(line)).then_some(crate::held::SaidTo::Others)
+        };
+        self.senses.said_to(line).or_else(others)
     }
 
     /// Whether the lamp's own `words` may be said now, known by `until`: they are left unsaid when a talk
@@ -139,7 +161,8 @@ impl Mind {
 
     /// The model's yes or no to one of a guest's two questions, or none by `until`.
     async fn guest_word(&self, question: &str, asked: String, until: Instant) -> Option<String> {
-        let ask = Ask::line(question.trim_end(), &asked, Vec::new());
+        let ask =
+            Ask::line(question.trim_end(), &asked, Vec::new()).of("whether a guest may", A_WORD);
         let word = tokio::time::timeout_at(until.into(), one_word(&*self.model, ask)).await;
         match word {
             Ok(Ok(word)) => ["yes", "no"]
@@ -198,7 +221,8 @@ mod tests {
                 heard(60, "l-0", "good morning", Some(false)),
                 heard(70, "l-9", "Hey Lamp, what time is it?", Some(true)),
                 heard(80, "l-1", "Say \"when\".", Some(false)),
-                heard(90, "l-2", "Is the window open?", Some(false)),
+                // Not settled: whether they answer it is still to be seen.
+                heard(90, "l-2", "Is the window open?", None),
                 heard(94, "l-3", "Hm hm.", Some(false)),
                 heard(96, "l-4", "I think so.", Some(false)),
                 heard(98, "l-5", "Can you close it?", None),

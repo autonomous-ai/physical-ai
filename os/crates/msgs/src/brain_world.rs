@@ -18,6 +18,15 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+/// Of a face somebody added from a photo: whether its person was asked if it may be kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoAsk {
+    ToAsk,
+    /// Asked, and they haven't said yes or no.
+    Asked,
+}
+
 /// One person the world view holds: states, and memory's id for one the eyes know, never a name. What they are
 /// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
 /// lamp, away from skills and the bridge, until the vision owner says how it
@@ -60,6 +69,11 @@ pub struct WorldPerson {
     /// only of one the eyes know, who was here before since `pai-world` began. None is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away_s: Option<u32>,
+    /// Somebody added their face from a photo, and they have not said yet whether it may be kept:
+    /// whether the lamp has asked them. Never the name it was added under. It stays on the lamp, and
+    /// no skill is given it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoAsk>,
 }
 
 /// One face, for as long as the eyes hold it: by their word alone, never by a guess.
@@ -85,7 +99,7 @@ pub struct SelfDoing {
 
 /// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
 /// something owed is confirmed from the kept state as well as from the
-/// `robot/outcome` event, so a lost event never makes the lamp say it
+/// `act/progress` event, so a lost event never makes the lamp say it
 /// twice, or not at all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastAct {
@@ -251,6 +265,10 @@ pub struct WorldLight {
     /// The ask it came of, when that had an id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
+    /// The line, touch or app's ask in which a person asked the lamp for it, as `act/turns` says. Absent: nobody is
+    /// known to have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     /// Since when it has been this light for this asker, on the lamp's
     /// monotonic clock; for the person's own, when they asked. Absent when
     /// that was before the lamp started, which isn't known.
@@ -282,10 +300,13 @@ pub enum LightOwner {
 
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
-    /// (`ActRequest::CALLED`): a sign over a light, for as long as a line is said and answered.
+    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`): a sign over a light, for as
+    /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
-        source.strip_prefix("expression-") == Some(crate::ActRequest::CALLED)
+        use crate::ActRequest;
+        let of = source.strip_prefix("expression-");
+        of.is_some_and(|cause| [ActRequest::CALLED, ActRequest::NOTICED].contains(&cause))
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads
@@ -338,6 +359,9 @@ impl WorldSelf {
             }
             if let Some(ask) = &light.ask {
                 check_id("self.light.ask", ask)?;
+            }
+            if let Some(by) = &light.asked_by {
+                check_id("self.light.asked_by", by)?;
             }
         }
         for last in self.last.iter().chain(&self.passed) {
@@ -678,6 +702,9 @@ impl WorldView {
     pub const PERSON: &str = "people.person";
     /// Whose very face each one's is (contract 0.270).
     pub const FACE: &str = "people.face";
+    /// Whose face somebody added from a photo, and hasn't said whether it may be kept
+    /// ([`WorldPerson::photo`]).
+    pub const PHOTO: &str = "people.photo";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const SIGNALS: &str = "signals";
@@ -701,6 +728,7 @@ impl WorldView {
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
+            Self::PHOTO,
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
@@ -920,8 +948,8 @@ impl WorldEventKind {
             Self::TaskEnded => "a task ended",
             Self::Muted => "you were muted",
             Self::Unmuted => "you were unmuted",
-            Self::SlideShut => "your microphone was shut",
-            Self::SlideOpen => "your microphone was opened",
+            Self::SlideShut => "your slide was shut",
+            Self::SlideOpen => "your slide was opened",
             Self::QuietHours => "quiet hours began",
             Self::QuietHoursOver => "quiet hours ended",
             Self::Outcome
@@ -1110,7 +1138,7 @@ impl GateSenses {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MaySay {
-    /// Not a sound: muted, or the slide closed, or neither is known yet.
+    /// Not a sound: muted, or the slide closed.
     Nothing,
     /// Only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning: put
     /// to sleep, or awake with senses that a fault shuts.
@@ -1551,8 +1579,8 @@ impl GateHold {
     /// A hold older than this holds nothing.
     pub const LASTS: Duration = Duration::from_secs(3);
     pub const SCOPES_MOST: usize = 16;
-    /// `why` while it holds `move` and `speak` because the lamp may have been
-    /// told to stop (contract 0.67): the stop model heard "stop" or "wait" and
+    /// `why` while it holds `move` because the lamp may have been
+    /// told to stop (contracts 0.67 and 0.403): the stop model heard "stop" or "wait" and
     /// the line isn't known yet for what it was.
     pub const MAYBE_STOP: &str = "maybe_stop";
 

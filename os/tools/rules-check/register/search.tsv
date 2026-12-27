@@ -1,2 +1,4 @@
+search/main.rs PAGES	plumbing	all the pages pai-cloud asks for and passes on, so none is thrown away
+search/main.rs PAGE_CHARS	plumbing	as much of a page as pai-cloud passes on
 search/main.rs READ_EVERY	plumbing	how often the loop looks for a new question while one is looked up; nothing is ended by it
 search/main.rs WAY_BACK	plumbing	kept free of the asker's own wait, so that "late" still reaches it before it stops listening

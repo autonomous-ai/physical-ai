@@ -53,8 +53,10 @@ pub fn chat(path: &Path, key_file: Option<&Path>, line: &Line) -> io::Result<(Ch
     let key = settings.key_in(key_file)?;
     let route = route(&settings, line)?;
     let told = told_path(&route.url);
-    let chat = ChatModel::new(route, &key)?.telling_refusals();
-    Ok((chat, told))
+    let chat = ChatModel::new(route, &key)?
+        .telling_refusals()
+        .telling_the_most();
+    Ok((chat.in_the_manner(line.manner.clone()), told))
 }
 
 /// The same model, thinking a little before it answers: for a question nobody waits on.
@@ -63,7 +65,10 @@ pub fn thinking_first(path: &Path, key_file: Option<&Path>, line: &Line) -> io::
     let key = settings.key_in(key_file)?;
     let mut route = route(&settings, line)?;
     route.extra.extend(effort("low"));
-    Ok(ChatModel::new(route, &key)?.telling_refusals())
+    let chat = ChatModel::new(route, &key)?
+        .telling_refusals()
+        .telling_the_most();
+    Ok(chat.in_the_manner(line.manner.clone()))
 }
 
 /// The path of `url`, its scheme and host left out.
@@ -80,6 +85,7 @@ pub fn first_ask() -> Ask {
             json!({"role": "system", "content": "Answer with one word."}),
             json!({"role": "user", "content": "Say ok."}),
         ],
-        tools: Vec::new(),
+        ..Ask::default()
     }
+    .of("the first ask", crate::model::A_WORD)
 }

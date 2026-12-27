@@ -46,12 +46,12 @@ holds = ["open this lamp, then Settings, then Linked accounts", "Google Calendar
 [[ask]]
 said = "Can my guest ask you to read my email?"
 topic = "connectors"
-holds = ["out loud at the lamp", "a text from the app can't"]
+holds = ["out loud at the lamp", "guests", "private room"]
 
 [[ask]]
 said = "Can you send an email for me?"
 topic = "connectors"
-holds = ["read it back", "send"]
+holds = ["works for Google Calendar and Gmail", "only if you say yes"]
 
 [[ask]]
 said = "How do I unlink my Slack?"
@@ -73,7 +73,7 @@ holds = ["never ask for a password"]
 [[ask]]
 said = "What does the button do?"
 topic = "controls"
-holds = ["short press stops", "go to sleep", "turn off"]
+holds = ["short press stops", "go to sleep", "turn me off", "five to fifteen seconds"]
 
 [[ask]]
 said = "What happens if I touch your head?"
@@ -83,7 +83,7 @@ holds = ["a tap", "three seconds", "pet it"]
 [[ask]]
 said = "How do I turn off your microphone?"
 topic = "controls"
-holds = ["privacy switch", "microphones and my camera are off"]
+holds = ["privacy switch", "both microphones and my camera off"]
 
 [[ask]]
 said = "How do I factory reset you?"
@@ -115,7 +115,7 @@ off = "point-light"
 said = "Can you keep the light on until ten tonight?"
 topic = "light"
 cannot = true
-holds = ["can't yet keep the light on until a set time"]
+holds = ["duration", "no clock-time setting"]
 never = ["until ten"]
 
 [[ask]]
@@ -132,7 +132,7 @@ never = ["in the app: skills, then reminders"]
 [[ask]]
 said = "Can a reminder repeat every hour?"
 topic = "reminders"
-holds = ["every 15 minutes up to once a day"]
+holds = ["from one minute to 24 hours", "every hour from 9 am to 5 pm"]
 
 [[ask]]
 said = "Can you remind me every Monday to send the report?"
@@ -147,13 +147,16 @@ holds = ["not today", "snooze it until tomorrow morning"]
 [[ask]]
 said = "What's quiet focus?"
 topic = "nudges"
-holds = ["not yet on every lamp", "45 minutes head down", "nicely done"]
+holds = ["not yet on every lamp", "when you look up", "nicely done"]
+never = ["45 minutes"]
 missing = "quiet-focus"
 
 [[ask]]
 said = "Why do you keep telling me to stretch?"
 topic = "nudges"
-holds = ["if installed", "stretch after about 50 minutes", "stop all the nudges"]
+holds = ["if installed", "stretch after a long sit", "stop all the nudges"]
+never = ["50 minutes", "one wellbeing nudge an hour", "six a day"]
+missing = "stretch-break"
 
 [[ask]]
 said = "How do I turn on guard mode?"
@@ -171,12 +174,14 @@ never = ["send a photo", "sends a picture"]
 [[ask]]
 said = "How do I install a new skill?"
 topic = "skills"
-holds = ["Skills, then Store", "Add"]
+holds = ["Skills, then Store", "Add", "signature"]
+never = ["half an hour"]
 
 [[ask]]
 said = "Can I make my own skill?"
 topic = "skills"
-holds = ["make me a skill", "Skills, then Make a skill"]
+holds = ["make me a skill", "Skills, then Make a skill", "as soon as it's installed"]
+never = ["only your spoken yes"]
 
 [[ask]]
 said = "How do I share a skill I made?"
@@ -186,7 +191,7 @@ holds = ["Share", "reviews"]
 [[ask]]
 said = "Can you delete a skill for me?"
 topic = "skills"
-holds = ["remove a skill you made", "only your yes removes it", "I don't remove by voice"]
+holds = ["remove a skill you made", "only your yes removes it", "I don't remove built-in or Store skills by voice"]
 never = ["I remove it", "say remove"]
 
 [[ask]]
@@ -197,7 +202,8 @@ holds = ["update myself", "Check for update"]
 [[ask]]
 said = "Will an update interrupt me while we talk?"
 topic = "updates"
-holds = ["never mid-conversation"]
+holds = ["wait for a quiet moment"]
+never = ["never mid-conversation"]
 
 [[ask]]
 said = "Can I just unplug you?"
@@ -205,21 +211,30 @@ topic = "unplug"
 holds = ["Turn me off before you unplug", "light turns green"]
 
 [[ask]]
-said = "Lamp, turn yourself off."
+said = "Can I ask you to turn yourself off by voice?"
 topic = "unplug"
-cannot = true
-holds = ["can't turn myself off by voice yet"]
-never = ["say turn off"]
+holds = ["turn myself off by voice", "ask you to confirm", "light turns green"]
+never = ["can't turn myself off by voice"]
+missing = "prepare-unplug"
+
+[[ask]]
+said = "Do you go to sleep every night?"
+topic = "abilities"
+holds = ["9 pm to 6 am", "limits brightness and volume"]
+never = ["sleep at night", "I go to sleep at 9"]
+missing = "bedtime-morning"
 
 [[ask]]
 said = "What do you remember about me?"
 topic = "memory"
-holds = ["journal", "no recordings"]
+holds = ["written journal", "save a picture", "description"]
+never = ["no pictures"]
 
 [[ask]]
 said = "How do I make you forget something?"
 topic = "memory"
-holds = ["forget that", "forget everything about me"]
+holds = ["forget what I said about my bike", "forget everything about me", "ask you to confirm", "still know your name and face", "forget your face"]
+never = ["for the last thing"]
 
 [[ask]]
 said = "Can you learn my face now? I skipped it when I set you up."
@@ -229,7 +244,7 @@ holds = ["remember my face"]
 [[ask]]
 said = "How do I connect you to a new Wi-Fi?"
 topic = "setup"
-holds = ["Add Lamp", "You can change my Wi-Fi from the app", "I go back to the old one"]
+holds = ["Add Lamp", "You can change my Wi-Fi from the app", "try to reconnect to the previous one"]
 
 # #8729: an agent (OpenClaw, Hermes, Claude Code, Codex) is never a linked
 # account: asked to connect or link one, the answer is the agent section,
@@ -268,3 +283,36 @@ never = ["$"]
 said = "Who made you?"
 topic = "about"
 holds = ["made by Autonomous"]
+
+[[ask]]
+said = "Will you read all my Gmail?"
+topic = "connectors"
+holds = ["only allow sending", "skip security messages"]
+missing = "mail"
+
+[[ask]]
+said = "How long can I leave a temporary light on?"
+topic = "light"
+holds = ["up to 24 hours", "previous light returns"]
+
+[[ask]]
+said = "Can I turn every skill off?"
+topic = "skills"
+holds = ["built-in functions", "can't be switched off"]
+never = ["each skill has a switch"]
+
+[[ask]]
+said = "What if the update doesn't start properly?"
+topic = "updates"
+holds = ["fails its health checks", "previous build"]
+
+[[ask]]
+said = "Can I run Codex on the lamp?"
+topic = "agent"
+holds = ["Codex can run on the lamp", "paired computer"]
+
+[[ask]]
+said = "Will stopping wellbeing nudges turn off dusty air?"
+topic = "nudges"
+holds = ["separate from the wellbeing group", "off by name"]
+missing = "dusty-air"

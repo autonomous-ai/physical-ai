@@ -46,10 +46,11 @@ const SETS: [&str; 5] = [
 
 /// The reminder calls that read who set each item (the Schedule's
 /// `Asker::may_see`).
-const READS: [&str; 5] = [
+const READS: [&str; 6] = [
     "list_reminders",
     "cancel_reminder",
     "snooze_reminder",
+    pai_schedule::tools::SKIP,
     pai_schedule::tools::MOVE,
     pai_schedule::tools::CHANGE_TIMER,
 ];
@@ -393,6 +394,15 @@ mod tests {
         let owners = [id("Ann")];
         let one_face = scope(ScopeSnapshot::of("Ann"), 31);
         assert!(one_face.lease().take_by_one_face());
+        assert_eq!(
+            caller_among(
+                Some(&one_face.lease()),
+                pai_schedule::tools::SKIP,
+                &owners,
+                true
+            ),
+            caller_among(Some(&one_face.lease()), "cancel_reminder", &owners, true)
+        );
         for name in READS {
             let told = caller_among(Some(&one_face.lease()), name, &owners, true);
             // A move sets the one moved again, as its mover's (#8840).

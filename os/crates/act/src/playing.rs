@@ -14,7 +14,7 @@ pub(crate) struct Playing {
     names: Vec<String>,
     /// The asks whose end hasn't come, by their ids.
     open: Vec<(String, ActionKind)>,
-    /// The moves and the sounds asked so far, by their ids, each with its name on `robot/outcome`.
+    /// The moves and the sounds asked so far, by their ids, each with its name on `act/progress`.
     asked: Vec<(String, String)>,
     /// Those that weren't done: a dance with its middle missing says so.
     undone: Vec<Undone>,
@@ -606,7 +606,7 @@ mod tests {
         root: PathBuf,
         act: Act,
         requests: pai_bus::Publisher,
-        ends: pai_bus::Subscriber,
+        ends: pai_ipc::act_ends::Ends,
         goes: pai_bus::Subscriber,
         lights: pai_bus::Subscriber,
         moves: Arc<Mutex<Vec<Value>>>,
@@ -665,7 +665,22 @@ mod tests {
             let script = format!(
                 r#"read first; case "$first" in *list*) echo '{{"acts": [{{"name": "{act_name}", "line": "It sways.", "digest": "{same}"}}]}}'; exit;; esac; {script}"#
             );
-            let mut act = Act::open(&bus, Box::new(|line| eprintln!("{line}"))).unwrap();
+            // The mind asks it here.
+            let door = Server::bind_private_for_test(
+                &bus,
+                pai_msgs::ActAskReply::SERVICE,
+                pai_msgs::ActAskReply::STEM,
+                crate::BUS_NAME,
+                &[pai_bus::Writer::new("pai-mind.service", "root")],
+                pai_bus::caller::Caller {
+                    pid: 1,
+                    uid: 0,
+                    unit: Some("pai-mind.service".into()),
+                },
+            )
+            .unwrap();
+            let note = Box::new(|line: String| eprintln!("{line}"));
+            let mut act = Act::open_with(&bus, &bus, door, note).unwrap();
             act.library(acts::Library::new(
                 acts::Runner::Command(vec!["sh".into(), "-c".into(), script]),
                 vec![root.join("lib")],
@@ -673,7 +688,7 @@ mod tests {
             let request = ActRequest::declaration();
             Self {
                 requests: (bus.publisher_declared(ActRequest::TOPIC, &request, "mind")).unwrap(),
-                ends: bus.subscribe(RobotOutcome::TOPIC, "test").unwrap(),
+                ends: pai_ipc::act_ends::ends(&bus, "test").unwrap(),
                 goes: bus.subscribe(ActProgress::TOPIC, "test").unwrap(),
                 lights: (bus.subscribe(pai_msgs::LightRequest::TOPIC, "test")).unwrap(),
                 root,
@@ -692,6 +707,8 @@ mod tests {
             let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
             self.act.may_say_at = Some((now, all));
             self.act.hold_at = Some((now, Vec::new()));
+            self.act.world_at = Some((now, Vec::new()));
+            self.act.world_seen = Some(json!({}));
             self.act.poll(now);
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
                 self.ended.push(message.parse().unwrap());
@@ -2026,7 +2043,10 @@ mod tests {
 
     /// The program that speaks and the speaker, over the lamp's bus: how much sound came out, and when
     /// the first of it did.
-    fn speaks(lamp: &Lamp) -> Arc<Mutex<(f64, Option<u64>)>> {
+    fn speaks(
+        lamp: &Lamp,
+        voices: Vec<pai_speak::service::Setting>,
+    ) -> Arc<Mutex<(f64, Option<u64>)>> {
         use pai_msgs::{SpeakerPlay, SpeakerPlayed};
         use pai_speak::serve::{Doors, NAME, Serve};
         let bus = Bus::new(lamp.root.join("bus")).unwrap();
@@ -2052,7 +2072,7 @@ mod tests {
         let (ready, is_ready) = mpsc::channel();
         std::thread::spawn(move || {
             let doors = Doors::for_a_test(&of, goals).unwrap();
-            let mut serve = Serve::on(&of, doors, Vec::new).unwrap();
+            let mut serve = Serve::on(&of, doors, move || voices.clone()).unwrap();
             ready.send(()).unwrap();
             while root.exists() && serve.step().is_ok() {}
         });
@@ -2101,7 +2121,7 @@ mod tests {
         for too_late in [false, true] {
             let name = if too_late { "h2" } else { "h1" };
             let mut lamp = Lamp::of(FALLING_ASLEEP, name, breathes);
-            let heard = speaks(&lamp);
+            let heard = speaks(&lamp, Vec::new());
             lamp.until("the list", |lamp| lamp.act.library.has(FALLING_ASLEEP));
             let bus = Bus::new(lamp.root.join("bus")).unwrap();
             let declared = GateMaySay::declaration();
@@ -2122,7 +2142,7 @@ mod tests {
                 if sleeps {
                     gate.muted(pai_gate::Mute::PutToSleep);
                 }
-                let told = gate.may_say(now);
+                let told = gate.may_say(now).unwrap();
                 says.publish_json(now, &told).unwrap();
                 let view = json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
                     "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
@@ -2141,6 +2161,8 @@ mod tests {
                 }
                 lamp.act.may_say_at = Some((now, told));
                 lamp.act.hold_at = Some((now, Vec::new()));
+                lamp.act.world_at = Some((now, Vec::new()));
+                lamp.act.world_seen = Some(json!({}));
                 lamp.act.poll(now);
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -2157,6 +2179,145 @@ mod tests {
             let share = came_out / sound_in(&breath[..had]);
             assert!(share > 0.99, "{share} of what {time_us} us have room for");
         }
+    }
+
+    /// A voice's service: a second and a half of sound for each ask.
+    fn voice_service() -> pai_speak::service::Setting {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let _ = stream.read(&mut [0; 4_096]);
+                let sound = [7, 0].repeat(36_000);
+                let head = format!(
+                    "HTTP/1.1 200 x\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    sound.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&sound);
+            }
+        });
+        pai_speak::service::Setting {
+            provider: pai_speak::service::Provider::ElevenLabs,
+            base_url,
+            key: "k".to_owned(),
+            voice: "Piper".to_owned(),
+            model: "m".to_owned(),
+            speed: 1.0,
+        }
+    }
+
+    impl Lamp {
+        /// What the mind asks at the door, and it is given.
+        fn mind(&mut self, asked: Value) {
+            let bus = Bus::new(self.root.join("bus")).unwrap();
+            let asker = std::thread::spawn(move || {
+                let (name, stem) = (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM);
+                let mut client =
+                    pai_bus::service::Client::new_private(&bus, name, stem, "mind").unwrap();
+                let id = asked["id"].as_str().unwrap();
+                client.call(id, &asked, Duration::from_secs(5)).unwrap()
+            });
+            self.until("the door's answer", |_| asker.is_finished());
+            let reply = asker.join().unwrap();
+            assert_eq!(reply["turn"], "given", "{reply}");
+        }
+
+        /// A piece of the talk `talk`, asked as `id`: an answer to `line`, or a remark.
+        fn piece(&mut self, id: &str, line: Option<&str>, piece: Value) {
+            let now = pai_ipc::monotonic_us();
+            self.mind(
+                json!({"id": id, "at_us": now, "cause": "d-1", "from": "talk", "piece": piece,
+                "action": {"kind": "talk", "what": "answer", "answers": line,
+                    "args": {"start_before_us": now + 9_000_000}}}),
+            );
+        }
+
+        /// The move or the light `id`, marked by that name in the words of the speech `of`.
+        fn marked(&mut self, id: &str, of: &str, (kind, what): (&str, &str)) {
+            let now = pai_ipc::monotonic_us();
+            let asked = json!({"id": id, "at_us": now, "cause": of, "from": "talk",
+                "action": {"kind": kind, "what": what}, "when": {"of": of, "mark": id}});
+            self.requests.publish_json(now, &asked).unwrap();
+        }
+    }
+
+    /// What the talk writes into its words goes with them, through the program that speaks and this one: a
+    /// light and a move of an answer, one of an answer cut in the middle and of the next to that same line,
+    /// one of a remark, and one of a line said as written, whose speech is its ask though it answers a line.
+    #[test]
+    fn what_is_marked_in_the_words_goes_as_the_voice_says_them() {
+        const MOVE: (&str, &str) = ("body", "look_up");
+        let mut lamp = Lamp::new("p1", SWAYS);
+        let _heard = speaks(&lamp, vec![voice_service()]);
+        let done = || vec![(Went::Did, None)];
+
+        // Its second mark comes with its second piece.
+        let first = json!({"talk": "t-1", "n": 1, "text": "It is one. ",
+            "marks": [{"id": "a-1-m1", "at": 0}]});
+        lamp.marked("a-1-m1", "l-1", ("light", "warm"));
+        lamp.piece("a-1", Some("l-1"), first);
+        lamp.marked("a-1-m2", "l-1", MOVE);
+        let rest = json!({"talk": "t-1", "n": 2, "text": "It is two.", "ended": "whole",
+            "marks": [{"id": "a-1-m2", "at": 11}]});
+        lamp.piece("a-1-2", Some("l-1"), rest);
+        lamp.until("its light", |lamp| lamp.lit.len() == 1);
+        assert_eq!(lamp.moves(), 0, "before its phrase");
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        assert_eq!(lamp.end_of("a-1"), [], "after its words");
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a-1").is_empty());
+        assert_eq!(lamp.end_of("a-1"), done());
+
+        // Cut in the middle: what was still to come goes no more.
+        let three = json!({"talk": "t-2", "n": 1, "text": "It is one. It is two. It is three.",
+            "ended": "whole", "marks": [{"id": "a-2-m1", "at": 11}, {"id": "a-2-m2", "at": 22}]});
+        lamp.marked("a-2-m1", "l-2", MOVE);
+        lamp.marked("a-2-m2", "l-2", MOVE);
+        lamp.piece("a-2", Some("l-2"), three);
+        lamp.until("the move before the cut", |lamp| lamp.moves() == 2);
+        lamp.moved(1);
+        lamp.mind(
+            json!({"id": "w-2", "at_us": pai_ipc::monotonic_us(), "from": "talk",
+            "action": {"kind": "withdraw", "what": "a-2"}}),
+        );
+        lamp.until("the cut", |lamp| !lamp.end_of("a-2-m2").is_empty());
+        let speech_over = (Went::Dropped, Some("speech_over".to_owned()));
+        assert_eq!(lamp.end_of("a-2-m2"), [speech_over]);
+        lamp.until("its end", |lamp| !lamp.end_of("a-2").is_empty());
+        assert_eq!(lamp.end_of("a-2")[0].0, Went::Cut);
+
+        // The next answer to that line, one more after that one was said to its end, then a remark. Nothing goes
+        // before the words it is marked in.
+        let next = [("a-3", Some("l-2")), ("a-4", Some("l-2")), ("a-5", None)];
+        for (nth, (id, line)) in (2..).zip(next) {
+            let words = json!({"talk": format!("t-{id}"), "n": 1, "text": "It is four.",
+                "ended": "whole", "marks": [{"id": format!("{id}-m1"), "at": 0}]});
+            lamp.marked(&format!("{id}-m1"), line.unwrap_or(id), MOVE);
+            for _ in 0..30 {
+                lamp.turn();
+            }
+            assert_eq!(lamp.moves(), nth, "{id}: before its words");
+            lamp.piece(id, line, words);
+            lamp.until("its move", |lamp| lamp.moves() == nth + 1);
+            lamp.moved(nth);
+            lamp.until("its end", |lamp| !lamp.end_of(id).is_empty());
+            assert_eq!(lamp.end_of(id), done(), "{id}");
+        }
+
+        // The mind has this one said itself.
+        let bus = Bus::new(lamp.root.join("bus")).unwrap();
+        let (name, stem) = (pai_msgs::SAY_ACTION, pai_msgs::SAY_TYPE);
+        let mut says = pai_bus::action::Client::asking_private(&bus, name, stem, "mind").unwrap();
+        let line = json!({"skill": "mind", "text": "It is five.", "exact": true, "cause": "d-5",
+            "answers_line": "l-5", "marks": [{"id": "d-5-s1-m1", "at": 0}],
+            "start_before_us": pai_ipc::monotonic_us() + 9_000_000});
+        lamp.marked("d-5-s1-m1", "d-5-s1", MOVE);
+        says.goal("d-5-s1", &line, Duration::from_secs(3))
+            .unwrap()
+            .unwrap();
+        lamp.until("its move", |lamp| lamp.moves() == 6);
     }
 
     /// The body looks to who called as the act begins: its first move waits for the look's end, and the

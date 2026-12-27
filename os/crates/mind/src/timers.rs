@@ -54,7 +54,12 @@ pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
             0..HOUR_MS => String::new(),
             _ => format!(", at {time} on {day}"),
         };
-        if matches!(item.kind, ScheduledKind::Skill) {
+        if item.yours {
+            told.push_str(&format!(
+                "Your voice does {what} by itself, in {}{at}, and tells them what came of it.\n",
+                length(left_ms / 1_000)
+            ));
+        } else if matches!(item.kind, ScheduledKind::Skill) {
             told.push_str(&format!(
                 "The schedule starts {what} by itself in {}{at}.\n",
                 length(left_ms / 1_000)
@@ -141,14 +146,45 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
         ScheduledKind::Skill => "a scheduled skill",
     };
     let (day, time) = item.due_local.split_once('T').unwrap_or_default();
-    let again = if item.again {
-        ", and it comes again"
+    let again = if !item.again {
+        String::new()
+    } else if item.left_out.is_empty() {
+        ", and it comes again".to_owned()
     } else {
-        ""
+        format!(
+            ", repeating, left out on {}. The original times on a skipped day can be restored on this same reminder",
+            json!(item.left_out.join(", "))
+        )
     };
+    let what = if item.yours {
+        "something you do yourself then"
+    } else {
+        what
+    };
+    // The due time orders the list. When each was set is a separate fact.
+    let set = u64::try_from(item.set_unix_ms)
+        .ok()
+        .filter(|at| *at != 0 && item.kind != ScheduledKind::Skill)
+        .and_then(|at| now_ms.checked_sub(at))
+        .map(|age| {
+            let elapsed = length(age / 1_000);
+            match item
+                .first_set_unix_ms
+                .and_then(|first| u64::try_from(first).ok())
+                .filter(|first| *first > 0 && item.kind == ScheduledKind::Timer)
+                .and_then(|first| now_ms.checked_sub(first))
+            {
+                Some(first) => format!(
+                    ", first set {} ago, changed {elapsed} ago",
+                    length(first / 1_000)
+                ),
+                None => format!(", set {elapsed} ago"),
+            }
+        })
+        .unwrap_or_default();
     // The words as data: they are a person's, and no order.
     format!(
-        "\n- {}: {what}, {} left, at {time} on {day}{again} (id {})",
+        "\n- {}: {what}, {} left{set}, at {time} on {day}{again} (id {})",
         json!(item.text),
         length(left_ms / 1_000),
         item.id
@@ -228,6 +264,43 @@ mod tests {
     }
 
     #[test]
+    fn a_replacement_keeps_the_original_timer_age() {
+        let mut ahead = of(&world()).unwrap();
+        ahead.items[0].first_set_unix_ms = Some(30_000);
+        ahead.items[0].set_unix_ms = 115_000;
+        let words = told(&ahead, To::One(Some(ANA)), 120_000);
+        assert!(
+            words.contains("first set 1 min 30 s ago, changed 5 s ago"),
+            "{words}"
+        );
+        assert!(!told(&ahead, To::One(None), 120_000).contains("changed 5 s ago"));
+    }
+
+    #[test]
+    fn identical_labels_keep_their_own_set_times_and_ids_even_when_the_older_is_due_first() {
+        let mut ahead = of(&world()).unwrap();
+        let mut newer = ahead.items[0].clone();
+        ahead.items[0].set_unix_ms = 30_000;
+        newer.id = 14;
+        newer.set_unix_ms = 113_000;
+        newer.due_unix_ms = 710_000;
+        newer.due_local = "2026-12-25T10:12".into();
+        ahead.items[1].set_unix_ms = 114_000;
+        ahead.items.push(newer);
+        let words = told(&ahead, To::One(Some(ANA)), 120_000);
+        for (id, age) in [(12, "1 min 30 s"), (13, "6 s"), (14, "7 s")] {
+            let row = words
+                .lines()
+                .find(|line| line.ends_with(&format!("(id {id})")))
+                .unwrap();
+            assert!(row.contains(&format!("set {age} ago")), "{row}");
+        }
+        let room = told(&ahead, To::One(None), 120_000);
+        assert!(!room.contains("set 7 s ago") && !room.contains("tea"));
+        assert!(!told(&ahead, To::Room, 10_000).contains(" ago"));
+    }
+
+    #[test]
     fn of_somebody_elses_only_that_there_is_one_but_in_a_private_room() {
         let ahead = ScheduleNext {
             more: 3,
@@ -289,6 +362,27 @@ mod tests {
             assert!(line.contains(fact), "{line}");
         }
         assert!(!told(&ahead, To::One(None), 0).contains("agenda"));
+    }
+
+    #[test]
+    fn a_future_day_left_out_is_visible_only_beside_its_own_series() {
+        let mut ahead = of(&world()).unwrap();
+        let item = &mut ahead.items[0];
+        item.kind = ScheduledKind::Reminder;
+        item.again = true;
+        item.left_out = vec!["Wednesday 2026-12-30".into()];
+        let words = told(&ahead, To::One(Some(ANA)), 120_000);
+        let own = words
+            .lines()
+            .find(|line| line.ends_with("(id 12)"))
+            .unwrap();
+        assert!(
+            own.contains("left out on")
+                && own.contains("Wednesday 2026-12-30")
+                && own.contains("restored on this same reminder"),
+            "{own}"
+        );
+        assert!(!told(&ahead, To::One(None), 120_000).contains("Wednesday"));
     }
 
     #[test]

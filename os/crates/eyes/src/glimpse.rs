@@ -17,15 +17,15 @@
 //!   [`camera_glimpse::FRESH`] is no picture.
 //! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
 //!   activity as `consent/state` holds it now, so taking that yes back ends the
-//!   thinking's pictures too. No yes heard is no, as for every reader of it.
+//!   thinking's pictures too. No yes heard is no, as for every reader of it. One picture needs none:
+//!   the one the talk asks because a person just asked what only a picture tells (contract 0.402).
 //! - **Only `pai-thought`, `pai-control` for an agent that asks to see, and `pai-mind` for the
 //!   talk, may ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
 //!   the picture goes to who asked alone, attached to the reply: never on a
-//!   topic, never in the journal, which says counts only. All of the above
-//!   holds for all alike.
+//!   topic, never in the journal, which says counts only.
 use crate::{camera_image, look_decode, permit::Permit};
 use pai_bus::{Bus, service::Server};
-use pai_msgs::camera_glimpse::{self, Glimpse, STREAM};
+use pai_msgs::camera_glimpse::{self, Glimpse, GlimpseAsk, STREAM, TALK};
 use std::{
     io,
     sync::{Arc, Mutex, PoisonError},
@@ -65,6 +65,12 @@ fn cells(rgb: &[u8], width: usize, height: usize) -> Cells {
 /// a lamp, where one user runs every part.
 fn is_the_stream(unit: Option<&str>) -> bool {
     unit.is_none_or(|unit| unit == STREAM.unit)
+}
+
+/// Whether the wish about being watched lets `ask` have a picture: `watches`, or the asking itself, when
+/// the talk says that a person just did. From another part that says nothing.
+fn wished(ask: GlimpseAsk, unit: Option<&str>, watches: bool) -> bool {
+    watches || ask.they_asked && unit.is_none_or(|unit| unit == TALK.unit)
 }
 
 /// How much changed between two pictures, in percent of the cells: any change at all is at
@@ -141,7 +147,7 @@ impl Shelf {
 /// Bind `camera/glimpse` on `bus` and answer it on a thread of its own from
 /// `shelf`, until the bus goes.
 /// Each answer is given under the camera's permission as `permit` holds it
-/// then, and only while the person's yes to being looked at holds.
+/// then, and by the person's yes to being looked at ([`wished`]).
 pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
     let consent = pai_msgs::ConsentFollow::start(bus, CONSENT_SUBSCRIBER)?;
     let mut server = Server::bind_private(
@@ -154,8 +160,8 @@ pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
     std::thread::Builder::new()
         .name("bus-glimpse".into())
         .spawn(move || {
-            serve(&mut server, &shelf, &|| {
-                may_look(&consent).then(|| permit.held()).flatten()
+            serve(&mut server, &shelf, &|| permit.held(), &|| {
+                may_look(&consent)
             })
         })?;
     Ok(())
@@ -176,8 +182,14 @@ struct Told {
 }
 
 /// Answer `camera/glimpse` from `shelf` until the bus goes, each frame only
-/// while `held()`, the camera's permission's hold now, is still its own.
-pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>) {
+/// while `held()`, the camera's permission's hold now, is still its own, and by whether the lamp
+/// `watches()`, as they wish.
+pub fn serve(
+    server: &mut Server,
+    shelf: &Shelf,
+    held: &dyn Fn() -> Option<u64>,
+    watches: &dyn Fn() -> bool,
+) {
     let mut told = Told::default();
     let mut told_at = Instant::now();
     // The picture the stream was given last, in cells, and when it was captured: never the
@@ -209,9 +221,12 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
         let Some(call) = call else { continue };
         let began = Instant::now();
         let stream = is_the_stream(call.caller.unit.as_deref());
-        let answer = camera_glimpse::longest_asked(&call.body)
+        let answer = camera_glimpse::asked(&call.body)
             .ok_or_else(|| "a size from 160 to 1280, or none".to_owned())
-            .and_then(|longest| {
+            .and_then(|ask| {
+                if !wished(ask, call.caller.unit.as_deref(), watches()) {
+                    return Err(camera_glimpse::NONE.to_owned());
+                }
                 let now_us = pai_ipc::monotonic_us();
                 let (jpeg, at_us) = shelf
                     .fresh(now_us, held())
@@ -220,7 +235,7 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map_or(0, |since| since.as_micros() as u64);
                 let at_unix_ms = (camera_image::stamp(at_us, now_us, now_unix_us) * 1_000.0) as u64;
-                let (mut said, picture, now) = glimpse(&jpeg, longest, at_us, at_unix_ms)?;
+                let (mut said, picture, now) = glimpse(&jpeg, ask.longest, at_us, at_unix_ms)?;
                 if stream {
                     let fresh = camera_glimpse::FRESH.as_micros() as u64;
                     said.changed_pct = before
@@ -358,6 +373,27 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Not watching, the one picture a person asked the talk for is given, and the thinking and the
+    /// agents have none, whatever they say of who asked.
+    #[test]
+    fn asked_not_to_watch_only_a_persons_own_question_has_a_picture() {
+        for caller in camera_glimpse::CALLERS {
+            for they_asked in [true, false] {
+                let ask = GlimpseAsk {
+                    longest: camera_glimpse::LONGEST,
+                    they_asked,
+                };
+                assert!(wished(ask, Some(caller.unit), true));
+                assert_eq!(
+                    wished(ask, Some(caller.unit), false),
+                    they_asked && *caller == TALK,
+                    "{} {they_asked}",
+                    caller.unit
+                );
+            }
+        }
+    }
+
     /// A JPEG of `width` by `height`, its left half red and its right half
     /// blue, as an encoder makes it.
     fn jpeg(width: u16, height: u16) -> Vec<u8> {
@@ -403,6 +439,26 @@ mod tests {
         );
         let (small, _, _) = glimpse(&jpeg(1280, 960), 320, 0, 0).unwrap();
         assert_eq!((small.width, small.height), (320, 240));
+    }
+
+    /// The whole frame at its own size, as the talk asks for it, is given whatever it shows: noise
+    /// takes the most bytes, and a dark room's picture is half made of it.
+    #[test]
+    fn a_whole_frame_of_noise_is_not_too_large() {
+        let mut seed = 1u32;
+        let noise: Vec<u8> = (0..1280 * 960 * 3)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        let mut frame = Vec::new();
+        jpeg_encoder::Encoder::new(&mut frame, 95)
+            .encode(&noise, 1280, 960, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        let (said, picture, _) = glimpse(&frame, camera_glimpse::MOST_SIDE, 0, 0).unwrap();
+        assert_eq!((said.width, said.height), (1280, 960));
+        assert!(picture.len() > 512 * 1024, "{}", picture.len());
     }
 
     #[test]

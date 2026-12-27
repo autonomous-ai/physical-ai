@@ -256,11 +256,14 @@ lamp also says once when the opt-in is turned off.
   - `--opt-in-folder`, which units from before pass, is taken and ignored,
     said once.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
-  seventh line with the lead's addition, 1b). When the opt-in turns on, and
+  seventh line with the lead's addition, 1b). On a spoken yes, `pai-seen` waits
+  while `voice/now` names a line owed or being answered. Only its own disclosure
+  permits the camera to start, even after a cut, a lost voice or a restart.
+  A spoken stop still closes the gate immediately. When the opt-in turns on, and
   again when it turns off, the lamp says one line, word for word. It is asked of `pai-act`, as every line of a part's is
   (`from: part`, `part:seen`, [act.md](act.md), contract 0.325; `said_back::ActSays`), may wait two minutes, and is
   asked on a thread of its own so the gate and the frames never wait. That it has begun comes on `act/progress`, and how
-  it ended otherwise on `robot/outcome`. `--say-socket`, which units from before pass, is taken and ignored, said once.
+  it ended otherwise on `act/progress`. `--say-socket`, which units from before pass, is taken and ignored, said once.
   The lines:
 
   > On: I'll look now and then to see if you're eating, drinking or

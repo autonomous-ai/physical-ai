@@ -15,7 +15,7 @@ which one its ring shows while the lamp rests. It draws the ring too
 | out | `light/command` | the person's new light, from `light/call` |
 | out | `light/show` | the person's light and the one request shown over it, for the ring |
 | out | `light/outranked` | a request held but not shown, and what is over it |
-| out | `robot/outcome` | how each request with an `id`, and each `light/call`, ended, once |
+| out | `act/progress` | how each request with an `id`, and each `light/call`, ended, once |
 | out | `act/progress` | the same end, by the same call; and before it `started`, once, as the ring first shows the light |
 
 It has no motor, camera, microphone or speaker of its own.
@@ -39,7 +39,7 @@ What it draws (`crates/light/src/ring.rs`):
 |---|---|---|
 | rests, listens or thinks | its own light, as settled below | `light/show`, read by the loop |
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
-| speaks | the speaking face, as loud as its voice sounds | `voice/state`, `speaker/played` |
+| speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
@@ -127,7 +127,7 @@ and each one holds 3 s:
 
 ## How an ask ends
 
-A `light/request` with an `id` ends with exactly one `robot/outcome`
+A `light/request` with an `id` ends with exactly one end on `act/progress`
 ([brain-v3-contract.md](brain-v3-contract.md), "What the ring of light
 shows"): `ask` is the `id`, `what` is `light.<colour>` (`light.off` for a light
 that is off), and `took_ms` runs from the first ask. The stream's lights
@@ -216,8 +216,8 @@ claim}`, and answers its asker with what comes back
   person's stop (`act/request` from `pai-gate`, read here itself) ends one the
   lamp asked for itself, or a skill or an agent did, in work a person asked for too (`cut`, `stop`,
   by `person`). One a person asked for (`said_us`, which `pai-act` sends along for those alone) stays, as their own light does, and so does a computer's.
-- **For while nobody is there, or for as long as they are** ([0.381](contract/0.381.md), [0.387](contract/0.387.md)):
-  with `until` beside its `seconds` a light ends sooner, by who is there. The thinking may say `someone`, a skill both.
+- **For while nobody is there, or for as long as they are** ([0.381](contract/0.381.md), [0.387](contract/0.387.md), [0.407](contract/0.407.md)):
+  with `until` a light ends by who is there: sooner than its `seconds`, or by that alone where it has none. The thinking may say `someone`, beside its `seconds`; a skill both, with or without.
   `someone`: as `world/state`'s `here` says that somebody is there, they have their own light at once, as it was. A
   world that is silent for its 3 s or can't tell ends it too, so no light stays out on somebody the lamp doesn't see.
   `off` goes out over 30 s, as something falling asleep does.
@@ -248,7 +248,7 @@ claim}`, and answers its asker with what comes back
   asked for anyway, which ends the other.
 - **The gate** is `pai-act`'s to weigh, once, as for every other act: a light
   the lamp asks by itself is held under `light`, a person's never.
-- **Its end** is on `robot/outcome` under the ask's `id`, `who: light`, `what`
+- **Its end** is on `act/progress` under the ask's `id`, `who: light`, `what`
   `light.` and the word asked (`light.blue`).
 
 ## When pai-light is not there
@@ -283,6 +283,6 @@ nothing changes on the ring. Requests come back as their askers renew them.
 
 In the virtual lamp the real `pai-light` runs beside `pai-sim`, and the
 stand-in ring draws its `light/show` ([brain-v3-try.md](brain-v3-try.md)).
-In a scene (`--clock-file FILE --boot-id ID`) only its `robot/outcome` is on the
+In a scene (`--clock-file FILE --boot-id ID`) only its end on `act/progress` is on the
 scene's clock, as `pai-body`'s is: every claim on a light stays on the host's.
 Nothing here has been measured on a lamp yet.

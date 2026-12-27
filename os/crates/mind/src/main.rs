@@ -1,4 +1,4 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or as `call/verdict` settles it; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
@@ -24,9 +24,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers] [--clock-file FILE --boot-id ID]\n\
          pai-mind type '{\"text\":…}'   a line typed on the lamp itself, for the mind that runs\n\
   --models      the owner's door (/etc/pai/models): the stream's model, asked whom a line was said to\n\
+  --judge       whose model is asked whom a line was said to, and after \"middle\" whether to wait on: the stream's (without this), or the talk's\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
@@ -39,6 +40,8 @@ struct Args {
     key_file: Option<PathBuf>,
     /// The owner's door: which model is asked whom a line was said to (`pai_mind::door`).
     models: PathBuf,
+    /// The talk's model is asked that in its place.
+    talk_judges: bool,
     /// The folder of the person's own keys (docs/own-keys.md): on a lamp, the unit's credentials.
     own_keys: Option<PathBuf>,
     /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
@@ -58,6 +61,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
     let mut login_callers = false;
+    let mut talk_judges = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -70,6 +74,13 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--skills-dir" => skills = PathBuf::from(value()?),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
+            "--judge" => {
+                talk_judges = match value()?.as_str() {
+                    "talk" => true,
+                    "stream" => false,
+                    other => return Err(format!("--judge {other}: stream or talk")),
+                }
+            }
             "--login-callers" => login_callers = true,
             _ => return Err(format!("unknown option {arg}")),
         }
@@ -99,6 +110,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         second_config,
         key_file,
         models,
+        talk_judges,
         own_keys,
         skills,
         clock,
@@ -142,10 +154,27 @@ fn run(args: Args) -> Result<(), String> {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal {signal}: {error}"))?;
     }
+    let stream = stream_model(&args);
+    // The stream's model stands behind the talk's: what the talk's gives no answer to is asked of it.
     let chat = args.second_config.as_deref().map(|path| {
         ChatModel::from_config_keyed(path, args.key_file.as_deref())
+            .map(|chat| match &stream {
+                Ok(next) => chat.then(next.clone()),
+                Err(_) => chat,
+            })
             .map_err(|error| error.to_string())
     });
+    let talks = match &chat {
+        Some(Ok(chat)) if args.talk_judges => {
+            eprintln!(
+                "pai-mind: {}, the talk's, is asked whom a line was said to (--judge talk)",
+                chat.told()
+            );
+            // Alone: when it gives no answer the judge's own model is asked, in the words counted for that one.
+            Some(Arc::new(chat.clone().alone().at_temperature(0.0)) as Arc<dyn Model>)
+        }
+        _ => None,
+    };
     let mut warmed = None;
     let model: Arc<dyn Model> = match chat {
         Some(Ok(chat)) => {
@@ -182,6 +211,8 @@ fn run(args: Args) -> Result<(), String> {
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
     let before = pai_mind::bus_door::talk_before(&bus);
+    let harm_lines =
+        pai_mind::aloud::harm_lines(&bus).map_err(|error| format!("hearing/line: {error}"))?;
     let decisions =
         Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
     {
@@ -200,7 +231,7 @@ fn run(args: Args) -> Result<(), String> {
     let scene = args.clock.is_some().then_some(&bus);
     for told_on in [Some(&asks), scene].into_iter().flatten() {
         if let Err(error) = pai_mind::outcomes::read(told_on, Arc::clone(&outcomes)) {
-            eprintln!("pai-mind: robot/outcome not read: {error}");
+            eprintln!("pai-mind: act/progress not read: {error}");
         }
         if let Err(error) = pai_mind::outcomes::read_works(told_on, Arc::clone(&outcomes)) {
             eprintln!("pai-mind: tasks/progress not read: {error}");
@@ -214,6 +245,7 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
     );
+    mind.waits_for.begin();
     if let Some(before) = before {
         mind.take_up(&before);
     }
@@ -236,11 +268,22 @@ fn run(args: Args) -> Result<(), String> {
         Ok(record) => mind.recording(record),
         Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
     }
-    let asking = match asked_model(&args) {
+    // Counted with the talk's model asked first, and not with the stream's alone, which takes nearly every line that
+    // nobody answered (Bench M2 (b) on #12992, 26 Dec).
+    let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
+    match thinks_first(&args) {
+        Ok(model) => mind.thinks_first_with(model),
+        Err(why) => eprintln!(
+            "pai-mind: nobody to ask what a line lets the lamp off or whether an answer is counted on: {why}"
+        ),
+    }
+    let asking = match stream {
         Ok(model) => Some(Asking {
-            model,
+            model: Arc::new(model.at_temperature(0.0)),
+            talks,
             runtime: runtime.handle().clone(),
             talk: Some(Arc::clone(&mind)),
+            answered_within,
         }),
         Err(why) => {
             eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
@@ -254,18 +297,21 @@ fn run(args: Args) -> Result<(), String> {
         stop,
     )?;
     if let Some((chat, first)) = warmed {
-        if chat.on_the_relay() {
+        if chat.is_the_talks() {
             chat.follow(Near::follow(&asks, "mind_near", Service::Chat));
         }
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
         runtime.spawn(async move {
-            match chat.reach().await {
-                Ok(status) if (200..300).contains(&status) => {
-                    eprintln!("pai-mind: its model answers (HTTP {status})");
+            let behind = chat.behind().map(|next| ("the model behind it", next));
+            for (which, chat) in [("its model", Arc::new(chat))].into_iter().chain(behind) {
+                match chat.reach().await {
+                    Ok(status) if (200..300).contains(&status) => {
+                        eprintln!("pai-mind: {which} answers (HTTP {status})");
+                    }
+                    Ok(status) => eprintln!("pai-mind: {which} can't be reached: HTTP {status}"),
+                    Err(why) => eprintln!("pai-mind: {which} can't be reached: {why}"),
                 }
-                Ok(status) => eprintln!("pai-mind: its model can't be reached: HTTP {status}"),
-                Err(why) => eprintln!("pai-mind: its model can't be reached: {why}"),
             }
         });
         if args.own_keys.is_some() {
@@ -303,12 +349,12 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("mind/hear thread: {error}"))?
     };
     let harm = {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        let (bus, mind, handle) = (bus.clone(), mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
             .name("mind-harm".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                pai_mind::aloud::serve_harm(&bus, mind, handle, &stop)
+                pai_mind::aloud::serve_harm(&bus, harm_lines, mind, handle, &stop)
             })
             .map_err(|error| format!("hearing/line thread: {error}"))?
     };
@@ -320,12 +366,12 @@ fn run(args: Args) -> Result<(), String> {
         );
     }
     {
-        let (mind, bus) = (mind.clone(), bus.clone());
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
             .name("mind-due".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::owed::serve(&bus, &mind, &stop) {
+                if let Err(error) = pai_mind::owed::serve(&bus, &mind, &handle, &stop) {
                     eprintln!("pai-mind: what is due is not said: {error}");
                 }
             })
@@ -405,19 +451,29 @@ async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
     }
 }
 
-/// The model asked whom a line was said to: the stream's own, by its line in the door, at
-/// temperature 0, as it was counted (`pai_mind::for_me`).
-fn asked_model(args: &Args) -> Result<Arc<dyn Model>, String> {
+/// The stream's own model, thinking a little before it answers.
+fn thinks_first(args: &Args) -> Result<Arc<dyn Model>, String> {
+    let settings = args.second_config.as_deref().ok_or("no --second-config")?;
+    let (line, _) = door::line(door::PROGRAM, &args.models)?
+        .ok_or_else(|| format!("no line for {} in the door", door::PROGRAM))?;
+    let chat = route::thinking_first(settings, args.key_file.as_deref(), &line)
+        .map_err(|error| error.to_string())?;
+    Ok(Arc::new(chat))
+}
+
+/// The stream's own model, by its line in the door: asked whom a line was said to, at temperature 0, as it was counted
+/// (`pai_mind::for_me`), and behind the talk's, as the talk's is.
+fn stream_model(args: &Args) -> Result<ChatModel, String> {
     let settings = args.second_config.as_deref().ok_or("no --second-config")?;
     let (line, from) = door::line(door::PROGRAM, &args.models)?
         .ok_or_else(|| format!("no line for {} in the door", door::PROGRAM))?;
     let (chat, path) = route::chat(settings, args.key_file.as_deref(), &line)
         .map_err(|error| error.to_string())?;
     eprintln!(
-        "pai-mind: {} on {path} is asked whom a line was said to ({from})",
+        "pai-mind: {} on {path} is asked whom a line was said to, and what the talk's gives no answer to ({from})",
         chat.told()
     );
-    Ok(Arc::new(chat.at_temperature(0.0)))
+    Ok(chat)
 }
 
 /// Starts the judge (`docs/call.md`) on a thread of its own, and gives how it ended, once it has:

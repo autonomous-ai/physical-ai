@@ -266,6 +266,9 @@ fn every_eval_question_is_answered_by_its_section() {
                 (skill, next, "is installed but off")
             }),
             ask.missing.as_ref().map(|skill| {
+                let installed = told_of(topic.clone(), &[skill], &[]);
+                let note = installed["next"].as_str().unwrap();
+                assert!(note.contains(&format!("{skill} is on")), "{note}");
                 let next = told_of(topic.clone(), &[], &[])["next"].take();
                 (skill, next, "is not on this lamp")
             }),
@@ -351,7 +354,7 @@ fn nudge_help_keeps_sit_back_and_omits_the_withdrawn_reactions() {
     let answer = told_of(json!({ "topic": "nudges" }), &["sit-back"], &[]);
     let text = answer["next"].as_str().unwrap();
     assert!(text.contains("sit-back is on"));
-    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
+    for name in ["seen-", "posture"] {
         assert!(!text.contains(name), "{name}");
     }
 }

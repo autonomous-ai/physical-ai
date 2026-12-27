@@ -7,8 +7,8 @@ What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
 with the eyes' `eyes/near` and a written request in `pai-gemini`): a
 look it said it would take, an ask again, a note given it by another part
 (the say service, below). **The hello to someone who comes back to the desk
-is the Welcome back skill's alone** ([skills.md](skills.md),
-`skills/welcome-back`).
+is the thinking's** ([thought.md](thought.md#what-happens-at-the-desk)): it is told who came and how long
+nobody was there. The Welcome back skill, which the next section tells of, went on 26 December 2026.
 
 ## One hello, from the skill (#2825)
 
@@ -877,10 +877,10 @@ shutdown is said from the cache even with no network then. The cache is
 made once per process and shared: the coordinator reads the sleep line
 from it once per conversation (`TtsCache::kept`), a file read only, never
 a render. With an owner's language other than English (#4473 (c),
-second-voice.md, "The fixed lines"), its thirty-four fixed lines in that language
+second-voice.md, "The fixed lines"), its thirty-two fixed lines in that language
 are warmed first, then these two, and a cached `text` that is one of them
 is played in the owner's words when kept, its English otherwise; a plain
-`text` that is one of them (the first stand's) is told to the model in the
+`text` that is one of them is told to the model in the
 owner's words. Every
 warmed line is tried each round, so one that can't be kept holds back no
 other.
@@ -993,7 +993,7 @@ of it, asked while its first words play, has 8 s to begin.
 A goal may also carry `cause` (an id, or null) and `claim`
 (`pai_msgs::Claim`: `source`, `priority`, `clock_id`, `until_us`). The ask's
 id is the goal's call id. A goal with neither is today's: it is taken,
-queued and told exactly as before, and nothing goes on `robot/outcome` for
+queued and told exactly as before, and nothing goes on `act/progress` for
 it. The voice checks a Brain v3 ask at the door, as `pai-body` checks
 `body/move`:
 
@@ -1039,14 +1039,14 @@ to a person's line goes by the chat door and the turn, never by this door,
 and no hold reaches it. The socket (`say.sock`) is left as it is: its callers
 can't be told apart by unit (`pai-skills` and the add-ons share a user). The
 lamp's own lines on it come from `pai-skills` and the add-ons it runs, which
-it weighs first; the rest are a person's or owed (setup's, the app's, a moved
-lamp's first stand, the opt-in said back).
+it weighs first; the rest are a person's or owed (setup's, the app's,
+the opt-in said back).
 The voice's own lines are a person's or owed (a language chosen in the app, a
 made skill's line, a run's name), except the body's plea for a hand, said
 once as the body lets go. It is said as today until the PM rules whether it
 is the lamp's own or a warning.
 
-A Brain v3 ask that is taken ends with exactly one `robot/outcome`
+A Brain v3 ask that is taken ends with exactly one end on `act/progress`
 (`who: voice`, `what: say`, its `ask` and `cause`), published as the
 voice. An outranked one is told once too, as the contract asks:
 

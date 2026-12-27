@@ -106,10 +106,13 @@ impl Files {
     }
 
     /// The lines whose sound is kept, in the lamp's language: what it says when it has no answer, what
-    /// set-up says with no Wi-Fi or as the lamp goes off, and the line with a place to turn.
+    /// set-up says with no Wi-Fi or as the lamp goes off, what is said word for word, and the line with a
+    /// place to turn.
     pub fn kept_lines(&self) -> Vec<String> {
         let language = line(&self.language).unwrap_or_else(|| "en".to_owned());
-        let lines = pai_msgs::trouble::all(&language).chain(pai_msgs::setup_lines::all(&language));
+        let lines = pai_msgs::trouble::all(&language)
+            .chain(pai_msgs::setup_lines::all(&language))
+            .chain(pai_msgs::word_for_word::all(&language));
         let lines = lines.map(str::to_owned);
         lines.chain([pai_care::line_here(&language)]).collect()
     }
@@ -184,7 +187,13 @@ impl Files {
                 .clone()
                 .or(given(config.tts_model))
                 .unwrap_or(model.to_owned()),
-            speed: self.speed,
+            speed: match line(&self.language.with_file_name(pai_msgs::SPEECH_SPEED_FILE)).as_deref()
+            {
+                Some("slow") => 0.8,
+                Some("normal") => 1.0,
+                Some("fast") => 1.2,
+                _ => self.speed,
+            },
         };
         if provider == Provider::ElevenLabs {
             let language = line(&self.language).unwrap_or_default();

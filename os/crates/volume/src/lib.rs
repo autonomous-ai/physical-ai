@@ -5,7 +5,7 @@
 //! established, in words the lamp can say. A command that was tried is finished: nothing is retried.
 //!
 //! `pai-voice` runs [`service`] on a thread of its own, the one writer of the speaker's control.
-//! Every change is asked through `pai-act` and ends on `robot/outcome`.
+//! Every change is asked through `pai-act` and ends on `act/progress`.
 pub mod caps;
 pub mod caps_service;
 pub mod kept_volume;
@@ -40,7 +40,7 @@ pub fn setting_asked(args: &Value) -> Option<(&'static str, Value)> {
     })
 }
 
-/// What the change's end is told as on `robot/outcome`: `set_setting.volume` when it was asked as a
+/// What the change's end is told as on `act/progress`: `set_setting.volume` when it was asked as a
 /// setting, as `pai-act` names the others, so that the record says which it was; else its own name.
 pub fn told_as(name: &str, args: &Value) -> String {
     (name == pai_msgs::SET_SETTING && setting_asked(args).is_some())
@@ -50,19 +50,30 @@ pub fn told_as(name: &str, args: &Value) -> String {
 }
 
 /// [`call`]'s answer to such a change, told as a setting's: the volume now, and `already` when it
-/// was that `before`, else what it `was`, so that it can be put back where it was.
+/// was that `before`; and what it was and is ([`change`]), so that it can be put back where it was.
 pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
     if reply["ok"] != true {
         return reply;
     }
     let now = &reply["result"]["level"]["volume"];
     let mut result = json!({"name": pai_msgs::VOLUME, "value": now});
-    match before {
-        Some(before) if *now == before => result["already"] = json!(true),
-        Some(before) => result["was"] = json!(before),
-        None => {}
+    if reply["result"]["already"] == true || before.is_some_and(|was| *now == was) {
+        result["already"] = json!(true);
+    }
+    if let (Some(before), Some(now)) = (before, now.as_u64()) {
+        change(before, now as u8).beside(&mut result);
     }
     json!({"ok": true, "result": result})
+}
+
+/// The volume before and after, 0 to 100, as its act's end tells it.
+pub fn change(was: u8, now: u8) -> pai_msgs::Change {
+    pai_msgs::Change {
+        thing: "your volume".to_owned(),
+        was: pai_msgs::State::Number(was.into()),
+        now: pai_msgs::State::Number(now.into()),
+        kept: None,
+    }
 }
 
 /// The functions the talker's model is told of.
@@ -126,18 +137,32 @@ pub fn call<M: Mixer>(sound: &mut Option<Volume<M>>, name: &str, args: &Value) -
             None => return refused("muted must be true or false"),
         },
         "volume_to" => match args["volume"].as_u64().filter(|share| *share <= 100) {
-            Some(share) => return numbers(volume.to_share(share as u8)),
+            Some(share) => {
+                let now = volume.to_share(share as u8);
+                let same = volume.measured().is_some_and(|(was, now)| was == now);
+                return marked(numbers(now), same);
+            }
             None => return refused("volume must be a whole number from 0 to 100"),
         },
         _ => return numbers(volume.level()),
     };
-    numbers(match outcome {
+    let already = matches!(outcome, Outcome::Already(_));
+    let level = match outcome {
         // Read back by the change itself, or by the look that found nothing to change.
         Outcome::Done(_) | Outcome::Already(_) => volume
             .heard()
             .ok_or_else(|| "I could not read my speaker's volume.".to_owned()),
         Outcome::Failed(why) => Err(why),
-    })
+    };
+    marked(numbers(level), already)
+}
+
+/// `reply`, saying so when all is as it was: its act's end takes it from there ([`pai_msgs::Effect::of_reply`]).
+fn marked(mut reply: Value, already: bool) -> Value {
+    if already && reply["ok"] == true {
+        reply["result"]["already"] = json!(true);
+    }
+    reply
 }
 
 fn numbers(level: Result<sound::Level, String>) -> Value {
@@ -163,6 +188,17 @@ mod tests {
             assert_eq!(changes(name), name != LEVEL, "{name}");
         }
         assert_eq!(pai_msgs::Actor::VOLUME_CALLS.len(), catalog().len() + 3);
+    }
+
+    #[test]
+    fn a_volume_step_is_distinct_from_its_target_level() {
+        let ask = |value: Value| setting_asked(&json!({"name":"volume","value":value})).unwrap();
+        assert_eq!(ask(json!("louder")), ("volume_step", json!({"step":"up"})));
+        assert_eq!(
+            ask(json!("quieter")),
+            ("volume_step", json!({"step":"down"}))
+        );
+        assert_eq!(ask(json!(10)), ("volume_to", json!({"volume":10})));
     }
 
     #[test]
@@ -208,6 +244,19 @@ mod tests {
             },
             100,
         ));
+        // An absolute write can say "already" only with a fresh baseline.
+        let dir = tempfile::Builder::new()
+            .prefix("vol")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = pai_bus::Bus::new(dir.path()).unwrap();
+        let reporter = pai_ipc::action_evidence::Reporter::new(
+            &bus,
+            pai_msgs::ActionServer::Actions,
+            &[pai_msgs::ActionCapability::Volume],
+        )
+        .unwrap();
+        sound = sound.map(|volume| volume.reporting(reporter));
         let mut ask = |name: &str, args: Value| call(&mut sound, name, &args);
         assert_eq!(ask("volume_up", json!({}))["result"]["say"], "Louder.");
         let level = |answer: Value| answer["result"]["level"]["volume"].clone();
@@ -216,6 +265,17 @@ mod tests {
         assert_eq!(level(ask("volume_step", json!({"step": "up"}))), 55);
         assert_eq!(level(ask("volume_muted", json!({"muted": true}))), 0);
         assert_eq!(level(ask("volume_muted", json!({"muted": false}))), 55);
+        // The same again changes nothing, and says so.
+        for (name, args) in [
+            ("volume_to", json!({"volume": 40})),
+            ("volume_muted", json!({"muted": true})),
+        ] {
+            for already in [Value::Null, json!(true)] {
+                let answer = ask(name, args.clone());
+                assert_eq!(answer["ok"], true, "{name}");
+                assert_eq!(answer["result"]["already"], already, "{name}");
+            }
+        }
         for (name, args) in [
             ("volume_up", json!({"by": 3})),
             ("volume_to", json!({"volume": 101})),
@@ -225,7 +285,9 @@ mod tests {
             assert_eq!(ask(name, args)["code"], "bad_request", "{name}");
         }
         assert_eq!(ask("light_on", json!({}))["code"], "unknown_operation");
-        assert_eq!(level(ask("volume_level", json!({}))), 55);
+        // The last valid requests set 40 and muted it. Neither may have changed.
+        assert_eq!(level(ask("volume_level", json!({}))), 0);
+        assert_eq!(level(ask("volume_muted", json!({"muted": false}))), 40);
         let mut none = None::<Volume<sound::tests::Fake>>;
         assert_eq!(
             call(&mut none, "volume_up", &json!({}))["code"],

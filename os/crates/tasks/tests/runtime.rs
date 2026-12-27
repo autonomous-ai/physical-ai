@@ -651,6 +651,7 @@ impl Running {
             progress,
             push_wait: false,
             close_told,
+            answer_ended: false,
             targets_newer: None,
             set_up_later: None,
             // Its report every 50 ms, not each second: a test reading it
@@ -3432,7 +3433,7 @@ fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_install
             "Hermes"
         };
         assert!(
-            guidance.contains(&format!("You are {who}, running on the lamp")),
+            guidance.contains(&format!("You are {who}, the worker running on the lamp")),
             "{chosen:?}: {guidance}"
         );
         let prepared = prepared_for(&s, "lamp", |answer| answer["ok"] == true);

@@ -108,6 +108,7 @@ mod tests {
 
     fn piece(talk: &str, n: u32, ended: bool) -> TalkPiece {
         TalkPiece {
+            unbroken: false,
             talk: talk.into(),
             n,
             text: "words ".into(),
@@ -116,6 +117,7 @@ mod tests {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         }
     }
 

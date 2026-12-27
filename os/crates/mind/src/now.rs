@@ -89,6 +89,10 @@ pub struct Now {
     pub desk: Option<pai_msgs::AtDesk>,
     /// Whether what its eyes see is dark, and since when (`seen.light`, contract 0.301).
     pub eyes: Option<pai_msgs::SeenLight>,
+    /// Why the lamp has no view now, and since when.
+    pub eyes_shut: Option<pai_msgs::EyesShut>,
+    /// The gate is open for the talk to ask for a picture (contract 0.402).
+    pub gate_open: bool,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -146,6 +150,14 @@ pub enum Chosen {
 }
 
 impl Now {
+    /// The same for whoever is told more of the touch beside it ([`touched`]), so that it is told once.
+    pub fn without_the_touch(mut self, world: &Value) -> Self {
+        if world["touch"]["source"].is_string() {
+            self.unseen = self.unseen.and_then(|_| crate::not_seen(world));
+        }
+        self
+    }
+
     /// From a `world/state` as `pai-world` says it.
     pub fn of(world: &Value) -> Self {
         let since = |value: &Value| value["since_us"].as_u64();
@@ -200,6 +212,8 @@ impl Now {
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
             desk: serde_json::from_value(world["signals"]["desk"].clone()).ok(),
             eyes: serde_json::from_value(world["seen"]["light"].clone()).ok(),
+            eyes_shut: serde_json::from_value(world["signals"]["eyes_shut"].clone()).ok(),
+            gate_open: world["signals"]["camera"] == true,
             hand,
             light: crate::light_of(world),
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
@@ -239,6 +253,11 @@ impl Now {
 
     /// In words, at `now_us`: a line for each that is known.
     pub fn words(&self, now_us: u64) -> String {
+        self.words_with_gate(now_us, self.gate_open)
+    }
+
+    /// The thinking also hears the gate directly. A newer close wins.
+    pub fn words_with_gate(&self, now_us: u64, open: bool) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
         if let Some(since) = self.here {
@@ -264,7 +283,37 @@ impl Now {
                 None => ".\n".to_owned(),
             });
         }
-        if let Some(light) = &self.eyes {
+        if let Some(shut) = self.eyes_shut {
+            use pai_msgs::EyesShutBy;
+            let why = match (shut.why, shut.since_us.map(long)) {
+                (EyesShutBy::Desk, duration) => {
+                    let ago = duration
+                        .map(|span| format!(" {span} ago"))
+                        .unwrap_or_default();
+                    format!(
+                        "You have no picture now: you stopped watching{ago}, at their request, and only their word begins it again, not you."
+                    )
+                }
+                (why, duration) => {
+                    let held = duration.map_or_else(
+                        || "are shut".to_owned(),
+                        |span| format!("have been shut for {span}"),
+                    );
+                    let reason = if why == EyesShutBy::Slide {
+                        "The privacy slide is closed."
+                    } else {
+                        "You are muted."
+                    };
+                    format!("Your eyes {held}. {reason}")
+                }
+            };
+            text.push_str(&why);
+            text.push_str(" What you remember seeing before is not a view of the room now.");
+            if shut.why == EyesShutBy::Desk && self.gate_open && open {
+                text.push_str(" When they ask about something to be seen, your voice takes that one picture and answers them.");
+            }
+            text.push('\n');
+        } else if let Some(light) = &self.eyes {
             text.push_str(&before_its_eyes(light, now_us));
         }
         if let Some(unseen) = &self.unseen {
@@ -357,6 +406,8 @@ impl Now {
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
         let unwell = self.unwell.iter().filter(|one| !its_own(one));
         let (off, down): (Vec<_>, Vec<_>) = unwell.partition(works);
+        // How it stands is told by nobody either: the body is gone, not only amiss.
+        let gone = self.posture.is_none() && down.iter().any(|one| one.part == "body");
         for (what, parts) in [
             ("Not working in you now", down),
             ("Working in you, but not as it should", off),
@@ -374,6 +425,13 @@ impl Now {
             if !parts.is_empty() {
                 text.push_str(&format!("{what}: {}.\n", parts.join("; ")));
             }
+        }
+        if gone {
+            // "Can you dance?" was answered "Yes! Want to see one?" with the body off: that it wasn't working was told, and
+            // beside it a long list of moves as its own (the lamp, 27 Dec).
+            text.push_str(
+                "Without your body none of your moves plays now, and your head doesn't turn.\n",
+            );
         }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));
@@ -472,15 +530,12 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         };
         text.push_str(&format!("You have not yet {list}.\n"));
     }
-    if met.updating {
-        text.push_str("You are being updated, and will start again when it is done.\n");
-    }
     text
 }
 
 /// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has
-/// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). For the talk
-/// alone, until the thinking's steps are counted with it.
+/// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). The thinking
+/// is told it its own way ([`hand_told`]).
 pub fn head(world: &Value, now_us: u64) -> Option<String> {
     let felt = world["signals"]["head"].clone();
     let felt: pai_msgs::HeadFelt = serde_json::from_value(felt).ok()?;
@@ -500,7 +555,7 @@ pub fn head(world: &Value, now_us: u64) -> Option<String> {
 
 /// The newest touch, in words: where, how, and how long ago (contract 0.371). Told only that it "was
 /// touched", the talk couldn't say where. Nothing while a hand is on its head, which is told by itself
-/// ([`head`]). For the talk alone, as that is.
+/// ([`head`]).
 pub fn touched(world: &Value) -> Option<String> {
     use pai_msgs::{TouchGesture, TouchSource};
     if world["signals"]["head"]["hand"].as_bool() == Some(true) {
@@ -519,6 +574,28 @@ pub fn touched(world: &Value) -> Option<String> {
     };
     let ago = crate::ago(std::time::Duration::from_millis(touch.ms_ago));
     Some(format!("Somebody last touched you {ago}: {how}."))
+}
+
+/// The hand on its head and the newest touch, a line each, as the thinking is told them (contract
+/// 0.404): it plays the acts, so it is told what one does while the hand is there, and that the hand
+/// has let go. Nothing of a head that no hand has touched, nor while nobody can say.
+pub fn hand_told(world: &Value, now_us: u64) -> String {
+    let felt = &world["signals"]["head"];
+    let hand = match (felt["hand"].as_bool(), felt["left_us"].as_u64()) {
+        (Some(true), _) => head(world, now_us).map(|told| {
+            format!("{told} Any act of yours now would push your head against that hand.")
+        }),
+        (Some(false), Some(left_us)) => {
+            let ago = crate::ago(std::time::Duration::from_micros(
+                now_us.saturating_sub(left_us),
+            ));
+            Some(format!("The hand on your head let go {ago}."))
+        }
+        _ => None,
+    };
+    (hand.into_iter().chain(touched(world)))
+        .map(|line| line + "\n")
+        .collect()
 }
 
 /// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks

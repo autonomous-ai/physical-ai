@@ -734,8 +734,8 @@ impl Drop for RealWorld {
 async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
         ActNow, ActProgress, ActRequest, ActTurn, AppCall, AppCalled, GateHold, HearingLine,
-        HearingTurn, MindDecision, MindTurn, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed,
-        Speech, VoiceNow, VoicePhrase, VoiceState, WorldEvent, WorldState,
+        HearingTurn, MindDecision, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow,
+        VoicePhrase, VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -761,13 +761,11 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         (VoiceState::TOPIC, VoiceState::declaration(), "speak"),
         (SaidLine::TOPIC, SaidLine::declaration(), "speak"),
         (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration(), "sound"),
-        (MindTurn::TOPIC, MindTurn::declaration(), "mind"),
         (MindDecision::TOPIC, MindDecision::declaration(), "mind"),
         (ActRequest::TOPIC, ActRequest::declaration(), "mind"),
         (ActTurn::TOPIC, ActTurn::declaration(), "act"),
         (ActProgress::TOPIC, ActProgress::declaration(), "act"),
         (ActNow::TOPIC, ActNow::declaration(), "act"),
-        (RobotOutcome::TOPIC, RobotOutcome::declaration(), "act"),
         (GateHold::TOPIC, GateHold::declaration(), "gate"),
     ] {
         if real && part == pai_world::PUBLISHER {
@@ -835,10 +833,9 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             VoiceNow::TOPIC,
             json!({"answers": "l1", "owed": true, "at_us": 4}),
         );
-        let turn = json!({"id": "t1", "at_us": 4, "began_us": 4, "lines": [{"line": "l1"}]});
-        say(MindTurn::TOPIC, turn);
-        // The talk is asked in private: its turn is the first that names it.
-        let given = |id: &str, kind: &str| json!({"id": id, "cause": "t1", "from": "talk", "kind": kind, "turn": "given", "at_us": 5});
+        // The talk is asked in private: its turn is the first that names it, and says whose it is. The decision comes
+        // only at the end.
+        let given = |id: &str, kind: &str| json!({"id": id, "cause": "t1", "of": "l1", "from": "talk", "kind": kind, "turn": "given", "at_us": 5});
         say(ActTurn::TOPIC, given("t1-0", "talk"));
         let nod = json!({"id": "t1-1", "at_us": 5, "cause": "t1", "asked_by": "l1", "from": "talk",
             "action": {"kind": "body", "what": "nod"}});
@@ -884,11 +881,6 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             (
                 ActProgress::TOPIC,
                 json!({"id": "t1-1", "status": "done", "kind": "body", "what": "nod", "at_us": 9}),
-            ),
-            (
-                RobotOutcome::TOPIC,
-                json!({"ask": "t1-0", "cause": "t1", "who": "voice", "what": "say", "outcome": "did",
-                    "at_us": 9, "took_ms": 5}),
             ),
             (
                 WorldEvent::TOPIC,
@@ -1020,7 +1012,6 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
         "apps/call",
         "apps/called",
         "mind/decision",
-        "robot/outcome",
         "speaker/played",
         "voice/line",
         "voice/phrase",
@@ -1176,7 +1167,9 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
         "start_us": 1, "words": "words of care", "care": true, "harm": true});
     let later = json!({"line": "l2", "final": true, "called": {"open": false},
         "start_us": 2, "words": "what is the time"});
-    for line in [&line, &later] {
+    let third = json!({"line": "l3", "final": true, "called": {"open": false},
+        "start_us": 3, "words": "what is the time"});
+    for line in [&line, &later, &third] {
         hearing.publish_json(pai_bus::monotonic_us(), line).unwrap();
     }
     let mut speaks = lamp
@@ -1195,16 +1188,18 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
     let said = |to: &str| json!({"text": to, "by": "lamp", "source": "reply", "answers": to});
     let cared = json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true});
     let decision = json!({"id": "d2", "cause": "line", "cause_id": "l2", "said": true,
+        "models": ["one"]});
+    let withheld = json!({"id": "d3", "cause": "line", "cause_id": "l3", "said": true,
         "withheld": "forgot"});
     let mut got = Vec::new();
     let until = Instant::now() + WAIT;
     while got.len() < 3 && Instant::now() < until {
-        for message in [said("l1"), said("voice-19b.7-1")] {
+        for message in [said("l1"), said("l3"), said("voice-19b.7-1")] {
             speaks
                 .publish_json(pai_bus::monotonic_us(), &message)
                 .unwrap();
         }
-        for decision in [&cared, &decision] {
+        for decision in [&withheld, &cared, &decision] {
             decides
                 .publish_json(pai_bus::monotonic_us(), decision)
                 .unwrap();
@@ -1216,7 +1211,10 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
         {
             let text = payload["text"].as_str().unwrap_or_default().to_owned();
             assert_ne!(text, "l1", "the answer of care");
-            assert!(payload.get("withheld").is_none(), "{payload}");
+            assert_ne!(payload["cause_id"], "l3", "a withheld decision");
+            for field in ["withheld", "models"] {
+                assert!(payload.get(field).is_none(), "{payload}");
+            }
             assert_ne!(payload["cause_id"], "l1", "the decision of care");
             if !got.contains(&subscription) {
                 got.push(subscription);
@@ -1661,6 +1659,57 @@ async fn no_client_publishes_on_the_gates_own_topics() {
     assert!(kept(GateHold::TOPIC).is_none());
 }
 
+/// What a private service answers goes to who asked it alone: a program gets the receipt of
+/// `skills/brief` and nothing its answer says, how each part of a skill's last run went among it.
+#[tokio::test]
+async fn a_private_services_answer_reaches_no_program() {
+    use pai_msgs::SkillsBriefRequest as Brief;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let listed = json!({"brief": null, "skills": [{"skill": "water", "does": "says to drink",
+        "did_ms": 42, "did_parts": [["spoke", "did"], ["moved", "cut"]]}]});
+    let answer = listed.clone();
+    let skills = pai_ipc::private_call::fake_server(
+        &lamp.root.join("bus"),
+        (Brief::SERVICE, Brief::STEM),
+        "pai-skills.service",
+        1,
+        move |_| Some(answer.clone()),
+    );
+    let mut client = Client::connect(&lamp).await;
+    for (id, end) in [(1, "request"), (2, "reply"), (3, "done")] {
+        client
+            .subscribe(id, &format!("{}/{end}", Brief::SERVICE))
+            .await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let bus = lamp.bus.clone();
+    let asked = tokio::task::spawn_blocking(move || {
+        let mut asks =
+            pai_bus::service::Client::new_private(&bus, Brief::SERVICE, Brief::STEM, "mind")
+                .unwrap();
+        asks.call(
+            &pai_bus::service::call_id("mind"),
+            &json!({"all": true}),
+            Duration::from_secs(2),
+        )
+        .unwrap()
+    });
+    assert_eq!(asked.await.unwrap(), listed, "who asked has it whole");
+    skills.join().unwrap();
+    let mut got = Vec::new();
+    while let Ok(event) = tokio::time::timeout(Duration::from_millis(500), client.next()).await {
+        if let Event::Data {
+            subscription,
+            payload,
+        } = event
+        {
+            assert!(!payload.to_string().contains("did_"), "{payload}");
+            got.push(subscription);
+        }
+    }
+    assert_eq!(got, [3], "the receipt alone");
+}
+
 /// What the lamp feels stays on the lamp though its state leaves it (#1671,
 /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`): a client subscribed to
 /// `expression/state` gets the kept value and a new one with every other field,
@@ -1948,7 +1997,7 @@ async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
     assert_eq!(asked().source(), Some("program:x"));
 
     // A program that leaves while its line waits: the line is taken back.
-    let mut ends = lamp.bus.subscribe("robot/outcome", "test").unwrap();
+    let mut ends = pai_ipc::act_ends::ends(&lamp.bus, "test").unwrap();
     let held = tokio::time::timeout(
         Duration::from_millis(400),
         client.call("voice/say", json!({"text": "Later"})),

@@ -178,6 +178,7 @@ impl Record {
                 at_unix_ms: self.at_unix_ms,
                 heard: self.heard.clone(),
                 said: self.said.clone(),
+                found: self.text.clone(),
             })),
             "kept" => Some(Entry::Kept(Kept {
                 id: self.id,
@@ -560,8 +561,8 @@ impl Days {
                                 person: person.as_str().into(),
                                 kind: "exchange".into(),
                                 at_unix_ms: e.at_unix_ms,
-                                heard: store::tidy(&e.heard, store::HEARD_BYTES),
-                                said: store::tidy(&e.said, store::SAID_BYTES),
+                                heard: store::whole(&e.heard),
+                                said: store::whole(&e.said),
                                 text: String::new(),
                                 category: None,
                                 source_ids: vec![],
@@ -795,8 +796,8 @@ impl Days {
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
-        let heard = store::tidy(heard, store::HEARD_BYTES);
-        let said = store::tidy(said, store::SAID_BYTES);
+        let heard = store::whole(heard);
+        let said = store::whole(said);
         if heard.is_empty() && said.is_empty() {
             return Err(Error::new("empty", "there is no exchange to remember"));
         }
@@ -814,11 +815,13 @@ impl Days {
                 agent_task: agent_task.map(|asks| {
                     asks.iter()
                         .map(|ask| AgentAsk {
-                            asked: store::tidy(&ask.asked, store::HEARD_BYTES),
+                            // The separate agent task label keeps its own contract.
+                            asked: store::tidy(&ask.asked, 600),
                             ..ask.clone()
                         })
                         .collect()
                 }),
+                takes: None,
             },
         )
     }
@@ -950,6 +953,48 @@ impl Days {
             on_said(on, speaker),
         )
         .map(|id| (id, false))
+    }
+
+    /// What somebody asked of the lamp from then on (`crate::asked`), `text` in their list `person`:
+    /// one there in these words already is that one ([`Self::remember_once_from`]), its id and `true`.
+    /// The one whose place it `takes`, in whosever list it stands, goes in the same write as this one
+    /// comes: failed, neither has changed. When it says that one again it stays. One that isn't there
+    /// any more was changed since they were told of it, and then nothing is
+    /// ([`pai_msgs::memory_asked::CHANGED_SINCE`]).
+    pub(crate) fn asked(
+        &mut self,
+        person: &Person,
+        at: u64,
+        text: &str,
+        takes: Option<(&Person, u64)>,
+    ) -> Result<(u64, bool)> {
+        // As before any forget, and before this one's write: it may fail too.
+        if takes.is_some() {
+            self.forget_set_aside()?;
+        }
+        let text = self.kept_text(person, text, &[])?;
+        if let Some(id) = self.kept_already(person, &text, None)? {
+            // It is there: only the other one's going is still to be written.
+            let kept = self.remember_on_by(person, at, &text, &[], true, None, None)?;
+            if let Some((whose, old)) = takes.filter(|old| *old != (person, id)) {
+                self.forget_linked(whose, old, false)?;
+            }
+            return Ok(kept);
+        }
+        if let Some((whose, old)) = takes
+            && self.record(whose, old)?.is_none()
+        {
+            return Err(Error::new(
+                pai_msgs::memory_asked::CHANGED_SINCE,
+                "what it takes the place of isn't there any more",
+            ));
+        }
+        let said = Said {
+            takes,
+            ..on_said(None, None)
+        };
+        let id = self.add(person, at, ("", "", &text), &[], &[], None, said)?;
+        Ok((id, false))
     }
 
     /// A correction (#2510, the voice's `PAI_MEMORY_REPLACES`): `text`
@@ -1196,6 +1241,7 @@ impl Days {
             speaker,
             keeper,
             agent_task,
+            takes,
         }: Said<'_>,
     ) -> Result<u64> {
         if Day::at(at, &self.local).is_none() {
@@ -1354,7 +1400,23 @@ impl Days {
         // exchange's own words too, when the backend takes exchanges.
         let meaning = if text.is_empty() { heard } else { text };
         crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
+        let went = match takes {
+            Some((whose, old)) => forget_in(
+                &tx,
+                whose,
+                old,
+                false,
+                self.unsent_asked,
+                &self.epoch,
+                false,
+            )?,
+            None => None,
+        };
         tx.commit()?;
+        if let Some((_, gone, unsent)) = went {
+            self.told(gone);
+            self.unsent = crate::history_unsent::joined(self.unsent, unsent);
+        }
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
     }
@@ -1474,7 +1536,9 @@ impl Days {
     /// in the whole store, as each scope counts its ids by itself. With a
     /// question, words, names and, with `fused`, meaning rank them together;
     /// with none, the newest first. What was kept on the days asked for is found
-    /// beside what the question finds ([`Self::kept_on`]). With `words_first`,
+    /// beside what the question finds ([`Self::kept_on`]), and after both what else
+    /// was said on them: the days say which lines, the question which come first
+    /// when they don't all fit. With `words_first`,
     /// words and names alone, and the question's meaning is begun for the next.
     /// Whether there was more.
     pub(crate) fn recall_with_room(
@@ -1483,6 +1547,7 @@ impl Days {
         ask: &Ask<'_>,
         wider: Wider,
         words_first: bool,
+        vector_wait: &mut Option<std::time::Duration>,
     ) -> Result<(Vec<Numbered>, bool)> {
         let room = Person::everyone();
         let mut scopes = vec![person];
@@ -1499,37 +1564,34 @@ impl Days {
                 let first = ask.day.map(|day| day.to_string());
                 let last = wider.last_day.or(ask.day).map(|day| day.to_string());
                 let days = first.as_deref().zip(last.as_deref());
-                self.meant_in(&scopes, query, days, ask.limit)
+                self.meant_in(&scopes, query, days, ask.limit, vector_wait)
             }
             _ => vec![Vec::new(); scopes.len()],
         };
+        // The same days with no question, which a guest's own lines aren't asked for with.
+        let days_alone = (query.is_some() && ask.day.is_some() && !wider.guest).then_some(Ask {
+            query: None,
+            ..*ask
+        });
         let mut any_more = false;
         let mut ranked = Vec::new();
         let mut all = BTreeMap::new();
+        let mut besides = Vec::new();
         for (scope, meant) in scopes.into_iter().zip(&meant) {
             let meant = wider.fused.then_some(meant.as_slice());
             let (found, more, _) =
                 self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
             any_more |= more;
-            let mut lines = Vec::new();
-            for record in found {
-                let number: u64 = self.db.query_row(
-                    "SELECT rid FROM entries WHERE person=?1 AND id=?2",
-                    params![scope.as_str(), record.id],
-                    |r| r.get(0),
-                )?;
-                if let Some(entry) = record.legacy() {
-                    lines.push(Numbered {
-                        number,
-                        scope: scope.clone(),
-                        entry,
-                        changed: false,
-                    });
-                }
-            }
+            let lines = self.numbered_lines(scope, found)?;
             for list in [lines, self.kept_on(scope, ask, wider)?] {
                 ranked.push(list.iter().map(|line| line.number).collect::<Vec<_>>());
                 all.extend(list.into_iter().map(|line| (line.number, line)));
+            }
+            if let Some(days) = &days_alone {
+                let (said, more, _) =
+                    self.find_more_fused(scope, days, &[], false, false, wider, None)?;
+                any_more |= more;
+                besides.extend(self.numbered_lines(scope, said)?);
             }
         }
         let order = if query.is_some() {
@@ -1541,11 +1603,34 @@ impl Days {
                 .sort_by_key(|number| std::cmp::Reverse((all[number].entry.at_unix_ms(), *number)));
             newest
         };
-        let found = order
+        let mut found: Vec<Numbered> = order
             .iter()
             .filter_map(|number| all.remove(number))
             .collect();
+        besides.retain(|line| !order.contains(&line.number));
+        besides.sort_by_key(|line| std::cmp::Reverse((line.entry.at_unix_ms(), line.number)));
+        found.append(&mut besides);
         Ok((found, any_more))
+    }
+
+    /// `found` of `scope`, each with its number. Corrections can have changed
+    /// their order or added records: the final ids are resolved in one read
+    /// within this scope, in their given order.
+    fn numbered_lines(&self, scope: &Person, found: Vec<Record>) -> Result<Vec<Numbered>> {
+        let ids: Vec<_> = found.iter().map(|r| r.id).collect();
+        let numbers = self.ranked_rows(scope, &ids, "e.rid", |r| r.get::<_, u64>(0))?;
+        let mut lines = Vec::with_capacity(found.len());
+        for (record, number) in found.into_iter().zip(numbers) {
+            if let Some(entry) = record.legacy() {
+                lines.push(Numbered {
+                    number,
+                    scope: scope.clone(),
+                    entry,
+                    changed: false,
+                });
+            }
+        }
+        Ok(lines)
     }
 
     /// What was kept in `person`'s scope on the days asked for, the newest first;
@@ -1595,16 +1680,97 @@ impl Days {
         Ok(kept.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Who is known to have said the room's line `number`; a guest is nobody.
-    pub(crate) fn speaker_of_line(&self, number: u64) -> Result<Option<String>> {
-        Ok(self
-            .db
-            .query_row(
-                "SELECT speaker FROM speakers WHERE rid=?1 AND speaker!=?2",
-                params![number, pai_msgs::known::GUEST_SPEAKER],
-                |r| r.get(0),
-            )
-            .optional()?)
+    /// How many things were kept in `person`'s scope on each of `days`, as [`Self::kept_on`] finds
+    /// them: what a question finds of a day can be a part of it, and this says of how many.
+    pub(crate) fn how_many_kept(
+        &self,
+        person: &Person,
+        days: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, u64>> {
+        let mut counted = self.db.prepare_cached(
+            "WITH RECURSIVE versions(newest,rid) AS (SELECT e.rid,e.rid FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND coalesce(e.category,'')!='talk' UNION SELECT v.newest,r.older FROM replacements r JOIN versions v ON r.newer=v.rid) \
+             SELECT o.day,count(DISTINCT v.newest) FROM versions v JOIN entries o ON o.rid=v.rid WHERE o.person=?1 AND o.day IN (SELECT value FROM json_each(?2)) GROUP BY o.day",
+        )?;
+        let days = serde_json::to_string(days).expect("days are JSON");
+        let counted = counted.query_map(params![person.as_str(), days], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        Ok(counted.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many exchanges `person`'s scope has on the days `ask` names, whatever its words: by the same
+    /// rules as the read of those days with no question. None when it names no day.
+    pub(crate) fn how_many_said(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        wider: Wider,
+    ) -> Result<Option<u64>> {
+        let Some(first) = ask.day else {
+            return Ok(None);
+        };
+        let last = wider.last_day.unwrap_or(first);
+        let mut counted = self.db.prepare_cached(
+            "SELECT count(*) FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND day BETWEEN ?2 AND ?3",
+        )?;
+        let days = params![person.as_str(), first.to_string(), last.to_string()];
+        Ok(Some(counted.query_row(days, |r| r.get(0))?))
+    }
+
+    /// Look up one scope's matching rows in one statement. Drive the indexed
+    /// lookup by the supplied ids, preserving rank and any repeated ids. The
+    /// column list is fixed by the caller; the values are bound parameters.
+    fn ranked_rows<T>(
+        &self,
+        person: &Person,
+        ids: &[u64],
+        columns: &'static str,
+        read: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.db.prepare_cached(&format!(
+            "SELECT {columns} FROM json_each(?2) i CROSS JOIN entries e
+             WHERE e.person=?1 AND e.id=i.value ORDER BY i.key"
+        ))?;
+        let rows = stmt
+            .query_map(
+                params![
+                    person.as_str(),
+                    serde_json::to_string(ids).expect("ids are JSON")
+                ],
+                read,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if rows.len() != ids.len() {
+            return Err(bad("a search record is missing"));
+        }
+        Ok(rows)
+    }
+
+    /// Room speakers by global row number. A guest is nobody and a missing
+    /// row stays unassigned. Only fetch the lines in this recall.
+    pub(crate) fn speakers_of_lines(&self, found: &[Numbered]) -> Result<BTreeMap<u64, String>> {
+        let ids: Vec<_> = found
+            .iter()
+            .filter(|line| line.scope.as_str() == Person::EVERYONE)
+            .map(|line| line.number)
+            .collect();
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let mut stmt = self.db.prepare_cached(
+            "SELECT rid,speaker FROM speakers WHERE rid IN (SELECT value FROM json_each(?1)) AND speaker!=?2",
+        )?;
+        let rows = stmt.query_map(
+            params![
+                serde_json::to_string(&ids).expect("ids are JSON"),
+                pai_msgs::known::GUEST_SPEAKER
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Whose scope the line `number` ([`Self::recall_with_room`]) is in, and
@@ -2267,25 +2433,27 @@ impl Days {
             // A spread day had more than it gives, whatever is left of it.
             more = ids.len() > limit || spreading;
         }
-        let records: Vec<Record> = ids
-            .into_iter()
-            .take(limit)
-            .map(|id| {
-                self.record(person, id)?
-                    .ok_or_else(|| bad("a search record is missing"))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        ids.truncate(limit);
+        let records = if observations {
+            // Search returns the full records, including sources and supersessions.
+            ids.into_iter()
+                .map(|id| {
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))
+                })
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            // Recall uses only the line itself. Its source links and previous
+            // versions are not part of the answer.
+            self.ranked_rows(person, &ids, RECORD_FIELDS, |r| record_fields(r, person))?
+        };
         let mut result = vec![];
         let mut room = ask.max_bytes;
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
-                // A spread day's older lines still fit after a long one
-                // (#9959): the day is not cut to its newest.
-                if spreading {
-                    continue;
-                }
-                break;
+                // A long story leaves the same room for shorter matches behind it.
+                continue;
             }
             room -= entry.bytes();
             result.push(entry);
@@ -2343,6 +2511,14 @@ impl Days {
             later.len(),
             started.elapsed().as_millis()
         );
+        // Compare the same pairs in scan order without parsing each
+        // later sentence once per hit. Keep the original scan bound.
+        let later: Vec<_> = later
+            .into_iter()
+            .filter_map(|(id, at, heard)| {
+                search::Correction::read(&heard).map(|change| (id, at, change))
+            })
+            .collect();
         if later.is_empty() {
             return Ok(false);
         }
@@ -2360,12 +2536,13 @@ impl Days {
             .into_iter()
             .enumerate()
             .map(|(rank, (at, line, words))| {
+                let topics = search::topic_words(words);
                 let ids = later
                     .iter()
-                    .filter(|(id, later_at, heard)| {
+                    .filter(|(id, later_at, change)| {
                         *later_at > at
                             && *later_at <= at.saturating_add(PULL_WITHIN_MS)
-                            && search::follows_up(words, heard)
+                            && change.follows(&topics)
                             && match found.get(id) {
                                 Some(&below) => below > rank && moved.insert(*id),
                                 None => taken.insert(*id),
@@ -2699,7 +2876,7 @@ impl Days {
     /// oldest first ([`Self::exchanges_forget`]).
     fn exchanges_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
-            "SELECT id,heard,said FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
+            "SELECT id,heard,said||' '||text FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
         )?;
         Ok(statement
             .query_map([person.as_str()], |r| {
@@ -4294,12 +4471,14 @@ impl Days {
 /// it is about (`event_days`), who said it (`speakers`, #2849), and, for a
 /// room line, the kept things of the one known person whose keep it was
 /// that it cites (`keeper`, [`Days::append_keeper`]), and, for an agent's
-/// task news, what the person asked for (`agent_task`, #10672).
+/// task news, what the person asked for (`agent_task`, #10672). And the kept
+/// thing whose place it `takes`, forgotten with it ([`Days::asked`]).
 struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
     agent_task: Option<Vec<AgentAsk>>,
+    takes: Option<(&'a Person, u64)>,
 }
 
 /// One task an agent's news tells (#10672, `append_linked`'s `asks`): the
@@ -4337,6 +4516,7 @@ fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
         speaker,
         keeper: None,
         agent_task: None,
+        takes: None,
     }
 }
 
@@ -4955,8 +5135,34 @@ fn person_lines(records: &[Record]) -> Vec<(u64, u64, &str)> {
 /// and the room's search a median 1.8 s on Kai (35 searches), past a
 /// recall's 1500 ms bound (#11525).
 const RECORD_SOURCE_IDS_SQL: &str = "SELECT p.id FROM entries c CROSS JOIN sources s ON s.child=c.rid CROSS JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=c.person ORDER BY p.id";
+
+const RECORD_FIELDS: &str = "e.id,e.kind,e.at_unix_ms,e.heard,e.said,e.text,e.category,e.active";
+
+fn record_fields(row: &rusqlite::Row<'_>, person: &Person) -> rusqlite::Result<Record> {
+    let category: Option<String> = row.get(6)?;
+    Ok(Record {
+        id: row.get(0)?,
+        person: person.as_str().into(),
+        kind: row.get(1)?,
+        at_unix_ms: row.get(2)?,
+        heard: row.get(3)?,
+        said: row.get(4)?,
+        text: row.get(5)?,
+        category: category.and_then(|c| category_from(&c)),
+        source_ids: vec![],
+        supersedes: None,
+        active: row.get(7)?,
+    })
+}
+
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {
-    let mut record=db.query_row("SELECT id,kind,at_unix_ms,heard,said,text,category,active FROM entries WHERE person=? AND id=?",params![person.as_str(),id],|r|{let category:Option<String>=r.get(6)?; Ok(Record{id:r.get(0)?,person:person.as_str().into(),kind:r.get(1)?,at_unix_ms:r.get(2)?,heard:r.get(3)?,said:r.get(4)?,text:r.get(5)?,category:category.and_then(|c|category_from(&c)),source_ids:vec![],supersedes:None,active:r.get(7)?})}).optional()?;
+    let mut record = db
+        .query_row(
+            &format!("SELECT {RECORD_FIELDS} FROM entries e WHERE e.person=? AND e.id=?"),
+            params![person.as_str(), id],
+            |row| record_fields(row, person),
+        )
+        .optional()?;
     if let Some(record) = &mut record {
         record.source_ids = db
             .prepare(RECORD_SOURCE_IDS_SQL)?
@@ -6494,6 +6700,28 @@ mod tests {
         )
         .unwrap();
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
+    }
+
+    #[test]
+    fn ranked_rows_keep_order_scope_and_repeated_ids() {
+        let (dir, mut store, person, now) = scratch("ranked-rows");
+        let room = Person::everyone();
+        let first = store.remember(&person, now, "one").unwrap();
+        let second = store.remember(&person, now + 1, "two").unwrap();
+        assert_eq!(store.remember(&room, now, "other scope").unwrap(), first);
+        let ids = [second, first, second];
+        let read = |ids: &[u64]| {
+            store.ranked_rows(&person, ids, RECORD_FIELDS, |r| record_fields(r, &person))
+        };
+        let expected: Vec<_> = ids
+            .iter()
+            .map(|&id| store.record(&person, id).unwrap().unwrap())
+            .collect();
+        assert_eq!(read(&ids).unwrap(), expected);
+        assert!(read(&[]).unwrap().is_empty());
+        assert!(read(&[first, second + 1]).is_err());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A record's source ids are read from its own `sources` rows, never by

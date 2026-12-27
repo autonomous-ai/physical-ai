@@ -313,9 +313,10 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// the voice's own hello is off in `lamp-voice.service`. Prepare-to-unplug is installed but hidden and
 /// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
 pub const PRODUCT_SKILLS: &[&str] = &[
-    "welcome-back",
     // Done by the agent, by its page alone, with the robot's own tools (#12831).
     "act-it-out",
+    "calendar",
+    "mail",
     "bedtime-morning",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
@@ -324,23 +325,10 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // The startle (#2822): Expression's glance at a sudden sound, its move
     // read from this skill's file when Expression starts.
     "startle",
-    // Watch you leave (#2834): a core skill on in the product, reading the
-    // eyes' activity (`LAMP_ACTIVITY=place` in lamp-eyes).
-    "watch-you-leave",
-    // Music sway (#2834): on in the product, reading the ears' sound
-    // classes (scored in lamp-ears since #5748, with the
-    // pinned YAMNet install places, #6232).
-    "music-sway",
     // Sit back (#3694, #5208): V1's posture reminder brought back, a core
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
     "sit-back",
-    // A pet on the head (#3997, Part of #4133): Head pat's line, now and
-    // then, and its wiggle at every pet, on `controls/pet`, which the
-    // product's lamp-controls says; the design owner's
-    // yes after the lamp check on lamp-06c1 (29 Oct).
-    "head-pat",
-    "head-pat-wiggle",
     // How to use the lamp (#5790): asked "how do I...", "what can you do",
     // it answers from its own product knowledge (`knowledge.md`), reached
     // through `use_skill`; it only tells, and changes nothing.
@@ -374,32 +362,12 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "The product stopped publishing humans/posture. Sit back uses local activity.",
     ),
     (
-        "seen-celebrate",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
-        "seen-drink",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
-        "seen-eat",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
-        "seen-tired",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
         "light-out",
         "A reader looking down could lose the light (#1677).",
     ),
     (
         "smoky-air",
         "Uncalibrated against steam, toast, candles and matches (#1684).",
-    ),
-    (
-        "feelings",
-        "Movement and light still need an observer trial (#3691).",
     ),
     (
         "room-temperature",
@@ -446,11 +414,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "an installable skill (#1685): its owner puts it on from the Skills Store; the product \
          has what it needs, `room/presence` (`LAMP_PRESENCE=on`) and its texts carried up as \
          unasked news with `LAMP_SKILL_MESSAGES=on` in `lamp-cloud` (#5752)",
-    ),
-    (
-        "laugh-glance",
-        "PARKED (#1669): dropped, the owner never asked to listen for other people laughing \
-         (the lead, #1711, 21 Oct); kept, and off by being listed here",
     ),
     // An installable skill (#1685): its owner puts it on; not in the
     // product's install until it has been tried on a lamp.
@@ -555,12 +518,13 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ),
     // The product skills ([`PRODUCT_SKILLS`]), every file but their tests,
     // which stay in the repository; `lamp-skills` reloads the folder by
-    // itself. Welcome back, the hello on arrival, came first (#811).
-    skill_file!("welcome-back", "skill.toml"),
-    skill_file!("welcome-back", "SKILL.md"),
-    skill_file!("welcome-back", "lights/warm_glow.toml"),
+    // itself.
     skill_file!("act-it-out", "SKILL.md"),
     skill_file!("act-it-out", "skill.toml"),
+    skill_file!("calendar", "SKILL.md"),
+    skill_file!("calendar", "skill.toml"),
+    skill_file!("mail", "SKILL.md"),
+    skill_file!("mail", "skill.toml"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
     skill_file!("not-feeling-well", "skill.toml"),
@@ -570,24 +534,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("prepare-unplug", "SKILL.md"),
     skill_file!("startle", "skill.toml"),
     skill_file!("startle", "SKILL.md"),
-    skill_file!("watch-you-leave", "skill.toml"),
-    skill_file!("watch-you-leave", "SKILL.md"),
-    skill_file!("watch-you-leave", "moves/watch-left.json"),
-    skill_file!("watch-you-leave", "moves/watch-right.json"),
     skill_file!("sit-back", "skill.toml"),
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),
     core_brief!("sit-back"),
-    skill_file!("head-pat", "skill.toml"),
-    skill_file!("head-pat", "SKILL.md"),
-    skill_file!("head-pat", "README.md"),
-    skill_file!("head-pat-wiggle", "skill.toml"),
-    skill_file!("head-pat-wiggle", "SKILL.md"),
-    skill_file!("head-pat-wiggle", "README.md"),
-    skill_file!("head-pat-wiggle", "moves/pat-wiggle.json"),
-    skill_file!("music-sway", "skill.toml"),
-    skill_file!("music-sway", "SKILL.md"),
-    skill_file!("music-sway", "moves/sway.json"),
     skill_file!("light-scenes", "skill.toml"),
     skill_file!("light-scenes", "SKILL.md"),
     skill_file!("point-light", "skill.toml"),
@@ -632,6 +582,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "05af0197c31944941232f48c8274d19baaa0df4f0861292095d453d80c7c819d", // the chosen speech speed
     "23cda5df48d7db3128446b86919031977b6aa0570db7c08fada333b5ef4157a2", // the lamp's own few lines as sound, /var/lib/pai-speak
     "c562c7d18c8d3ac5732fa08300eb33802a7a5a74029d9fff87e0758b7d939c18", // what a new lamp has met, /var/lib/pai-setup/meeting.json
     "cb95e6617bc64500dba654315f43bb94f657a216b36e2cf7c48dfae1dda03cac", // the acts somebody added on the lamp
@@ -4987,7 +4938,7 @@ mod tests {
 
     /// docs/skills.md's "Core and installable skills" has a row for every
     /// skill the product installs ([`PRODUCT_SKILLS`]), by its title (its
-    /// folder's name in words, "watch-you-leave" as "Watch you leave") or
+    /// folder's name in words, "bedtime-morning" as "Bedtime morning") or
     /// its folder's name in backticks, so a skill added there is said where
     /// a reader of the skills looks: Startle, Watch you leave and
     /// Music sway had no row.

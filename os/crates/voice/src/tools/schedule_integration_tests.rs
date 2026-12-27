@@ -111,6 +111,7 @@ impl Schedule {
             engine
                 .answer(
                     Request::Set {
+                        wake: false,
                         person: None,
                         guard,
                         text: text.into(),
@@ -228,7 +229,11 @@ fn every_voice_route_reaches_schedules_own_tools_and_returns_its_resolved_result
         VOLUME
             .into_iter()
             .chain(SCHEDULE_NAMES)
-            .chain([pai_schedule::tools::MOVE, pai_schedule::tools::CHANGE_TIMER])
+            .chain([
+                pai_schedule::tools::MOVE,
+                pai_schedule::tools::CHANGE_TIMER,
+                pai_schedule::tools::SKIP
+            ])
             .collect::<Vec<_>>()
     );
     assert!(declared.iter().all(|tool| tool.validate().is_ok()));
@@ -251,6 +256,11 @@ fn every_voice_route_reaches_schedules_own_tools_and_returns_its_resolved_result
     let (listed, received) = tools.call("list_reminders", json!({}));
     assert!(received && sendable(&listed));
     assert_eq!(listed["items"].as_array().unwrap().len(), 3);
+    let (skipped, received) = tools.call("skip_reminder", json!({"id":3,"day":"next"}));
+    assert!(received && sendable(&skipped), "{skipped}");
+    assert_eq!(skipped["status"], "committed");
+    assert_eq!(skipped["id"], 3);
+    assert_eq!(skipped["skipped"][0]["time"], "12:00");
     schedule.clock.store(1000, Ordering::Release);
     let (snoozed, received) = tools.call("snooze_reminder", json!({"id":1,"seconds":120}));
     assert!(received && sendable(&snoozed));
@@ -290,8 +300,8 @@ fn voice_off_declares_no_schedule_function_and_never_routes_schedule_calls() {
     let tools = Tools::new(&schedule);
     let off = tools.settings(false);
     assert!(declared(&off).iter().all(|tool| is_volume_tool(&tool.name)));
-    for name in SCHEDULE_NAMES {
-        assert_eq!(route(&off, name), Route::Nobody);
+    for tool in pai_schedule::tools::catalog() {
+        assert_eq!(route(&off, tool.name), Route::Nobody);
     }
     assert!(schedule.calls.lock().unwrap().is_empty());
 }

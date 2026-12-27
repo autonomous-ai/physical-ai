@@ -35,8 +35,8 @@ SIM = """#!/bin/sh
 case "$1" in
 scene-clock) echo "$*" > "$2/clock-args"; echo "1 2" > "$2/scene-clock"; exit 0 ;;
 run) echo "$*" > "$2/run-args"; env > "$2/run-env"
-     # A program of its own beside it, and the bus: what a cut has to end, and to put away.
-     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; sleep 600 & echo "$!" >> "$2/parts"; }
+     # A program of its own beside it, in a group of its own as `pai-sim` starts each, and the bus: what a cut has to end, and to put away.
+     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; python3 -c 'import os; os.setpgid(0, 0); os.execvp("sleep", ["sleep", "600"])' & echo "$!" >> "$2/parts"; }
      [ -n "$STUB_SIM_EXITS" ] && { echo "cannot listen on 127.0.0.1:7731: Address already in use" >&2; exit 1; }
      [ -n "$STUB_NO_LINE" ] || echo "pai-bus: built for the virtual lamp (sim-paths): a stand-in"
      exec sleep 600 ;;
@@ -73,7 +73,7 @@ def script(path, text):
 class Bench(unittest.TestCase):
     def setUp(self):
         # dir="/tmp": tempfile's own default root is long on a Mac (/var/folders/.../T/), long enough on
-        # its own to make the 39-byte folder cap (LONGEST_FOLDER) fail every test here, not just a real
+        # its own to make the folder cap (LONGEST_FOLDER) fail every test here, not just a real
         # socket's.
         self.temp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(self.temp.cleanup)
@@ -83,7 +83,9 @@ class Bench(unittest.TestCase):
         script(os.path.join(self.bin, "pai-bus"), BUS)
         self.check = os.path.join(self.temp.name, "check")
         script(self.check, CHECK)
-        self.root = os.path.join(self.temp.name, "r")
+        short = tempfile.TemporaryDirectory(dir="/tmp", prefix="")
+        self.addCleanup(short.cleanup)
+        self.root = short.name
         self.saved = dict(os.environ)
         self.addCleanup(self.restore)
 
@@ -285,6 +287,24 @@ class Runs(Bench):
         self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
         self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
 
+    def test_the_first_hearing_cannot_spend_a_made_skills_only_pick(self):
+        code, said = self.go("made-skills", "--seed", "1")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        turns = json.loads(slurp(os.path.join(folder, "made.thought.json")))["turns"]
+        cases = json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]
+        self.assertEqual(len(cases), 5)
+        # The program's own words for a line that was for another person: they changed, and the scene waited for the old ones.
+        stream = slurp(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "thought", "src", "stream.rs"))
+        told, = re.findall(r'SaidTo::Person => "([^"]+)"', stream)
+        for case in cases:
+            pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
+            self.assertFalse(pick.get("again"))
+            words = json.dumps(case["words"])
+            self.assertNotIn(pick["when"], "they said: " + words)
+            self.assertNotIn(pick["when"], "they said to you: " + words)
+            self.assertIn(pick["when"], f"{told}: " + words)
+
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2)
@@ -298,9 +318,9 @@ class Runs(Bench):
         folder = self.only_folder()
         self.assertLess(len(os.path.basename(folder)), 16)
         self.assertEqual(slurp(os.path.join(folder, "scene")).strip(), "company-answered")
-        # 8x5090's own default (home 12 bytes + /.lampsim) leaves the lamp's longest socket under 103 bytes.
-        longest = len("/home/system/.lampsim/") + len(os.path.basename(folder))
-        self.assertLessEqual(longest + len("/bus/humans/faces/tracked/subs/attention.4194304.99.sock"), 103)
+        # In CI's own home, and 8x5090's, the default root leaves the lamp's longest socket room.
+        for home in ("/home/runner", "/home/system"):
+            self.assertLessEqual(len(f"{home}/.p/{os.path.basename(folder)}"), runner.LONGEST_FOLDER)
 
     def test_each_run_has_its_own_private_folder(self):
         self.go("company-answered")

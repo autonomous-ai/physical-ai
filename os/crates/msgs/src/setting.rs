@@ -3,7 +3,7 @@
 //! and `pai-act` asks each one's own program; both read it here, so neither keeps a list.
 use crate::Invalid;
 use crate::chosen_voice::ELEVENLABS_VOICES;
-use crate::computers::{OFFICE, ROBOT, is_word};
+use crate::computers::{ROBOT, place_named};
 use pai_bus::{Declaration, Kind, Writer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -30,6 +30,8 @@ pub enum SettingOwner {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Setting {
     pub name: &'static str,
+    /// What it is about, as a model is told what it was and is ([`crate::Change`]).
+    pub thing: &'static str,
     pub owner: SettingOwner,
     /// The words it takes.
     pub words: &'static [&'static str],
@@ -85,18 +87,27 @@ const fn firsts<const N: usize>(of: &[(&'static str, &'static str)]) -> [&'stati
 const CODES: [&str; LANGUAGES.len()] = firsts(&LANGUAGES);
 const VOICES: [&str; ELEVENLABS_VOICES.len()] = firsts(ELEVENLABS_VOICES);
 
-pub const SETTINGS: [Setting; 7] = [
+/// Pace of synthesized answers. Kept beside the language, independent of the voice.
+pub const SPEECH_SPEED: &str = "speech_speed";
+pub const SPEECH_SPEED_FILE: &str = "speech-speed";
+pub const SPEECH_SPEEDS: [&str; 3] = ["slow", "normal", "fast"];
+
+pub const SETTINGS: [Setting; 8] = [
     Setting {
         name: VOLUME,
+        thing: "your volume",
         owner: SettingOwner::Volume,
         words: &["louder", "quieter", "mute", "unmute"],
         in_app: &[],
         level: true,
-        about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
-                alone, and turning the light up or down, are your light",
+        about: "how loud you speak. Louder and quieter go up and down one step. A number is the final \
+                level out of 100. For a change by an amount, go from your current level. With mute or \
+                level 0 nobody can hear you at all until somebody unmutes you. \"Softer\" alone, and \
+                turning the light up or down, are your light",
     },
     Setting {
         name: REPORTS,
+        thing: "your health and crash reports to Autonomous",
         owner: SettingOwner::Cloud,
         words: &["off"],
         in_app: &["on"],
@@ -107,16 +118,20 @@ pub const SETTINGS: [Setting; 7] = [
     },
     Setting {
         name: WATCHING_DESK,
+        thing: "your looking at the people here",
         owner: SettingOwner::Voice,
         words: &["on", "off"],
         in_app: &[],
         level: false,
-        about: "whether you look at the people here: \"off\" for \"stop looking at me\" or \"stop \
-                watching\", and you see no more pictures of the room until someone asks for \"on\". \
+        about: "whether you look at the people here by yourself: \"off\" for \"stop looking at me\" \
+                or \"stop watching\", and you take no pictures of your own until someone asks for \
+                \"on\". One that a person asks for, as with \"what is this?\", you still take. None \
+                at all are taken while the slide over your camera is shut or you are muted. \
                 Your head may still turn to a voice. Turning your head away is a move",
     },
     Setting {
         name: LANGUAGE,
+        thing: "the language you speak",
         owner: SettingOwner::Voice,
         words: &CODES,
         in_app: &[],
@@ -125,7 +140,17 @@ pub const SETTINGS: [Setting; 7] = [
                 another language, just say it",
     },
     Setting {
+        name: SPEECH_SPEED,
+        thing: "how fast you speak",
+        owner: SettingOwner::Voice,
+        words: &SPEECH_SPEEDS,
+        in_app: &[],
+        level: false,
+        about: "how fast you speak. For slower or faster speech set this before answering. Your words alone cannot change the pace",
+    },
+    Setting {
         name: VOICE,
+        thing: "the voice you speak in",
         owner: SettingOwner::Voice,
         words: &VOICES,
         in_app: &[],
@@ -135,6 +160,7 @@ pub const SETTINGS: [Setting; 7] = [
     },
     Setting {
         name: WORK_GOES_TO,
+        thing: "who does the work they hand over",
         owner: SettingOwner::Tasks,
         words: &[ROBOT],
         in_app: &[],
@@ -144,16 +170,24 @@ pub const SETTINGS: [Setting; 7] = [
     },
     Setting {
         name: TELL_OTHERS,
+        thing: "whether you may tell others that they came by",
         owner: SettingOwner::Eyes,
         words: &["yes", "no"],
         in_app: &[],
         level: false,
         about: "whether you may tell others that the person asking came by: \"no\" for \"don't tell \
-                anyone I was here\". It is theirs alone, never for somebody else",
+                anyone I was here\". It is theirs alone, never for somebody else, and only about their \
+                having been here: anything else they want kept from others is from_now_on",
     },
 ];
 
 impl Setting {
+    /// What the setting `name` was and is, in the words it takes.
+    pub fn change(name: &str, was: &str, now: &str) -> Option<crate::Change> {
+        let setting = SETTINGS.iter().find(|setting| setting.name == name)?;
+        Some(crate::Change::of(setting.thing, was, now))
+    }
+
     /// The setting that `args` (`{name, value}`) name, and the value as a word. None for one that
     /// isn't there, a value it doesn't take, or anything more.
     pub fn asked(args: &Value) -> Option<(&'static Self, String)> {
@@ -180,7 +214,7 @@ impl Setting {
         match word {
             Some(word) => Some((setting, word.to_owned())),
             None if setting.name == WORK_GOES_TO => {
-                GoesTo::said(&value).map(|to| (setting, to.to_string()))
+                place_named(&value).map(|place| (setting, place))
             }
             None => level().then_some((setting, value)),
         }
@@ -211,9 +245,8 @@ impl Setting {
             words.push("0 to 100".to_owned());
         }
         if self.name == WORK_GOES_TO {
-            words
-                .push("a computer as your status names it (\"office\", \"computer 2\")".to_owned());
-            words.push("one agent on it (\"claude on office\")".to_owned());
+            words.push("a computer as your status names it".to_owned());
+            words.push("one agent on it (\"claude on\" and its name)".to_owned());
         }
         words.join(", ")
     }
@@ -241,53 +274,6 @@ impl Setting {
                    "name": {"type": "string", "enum": names},
                    "value": {"type": "string"}},
                "required": ["name", "value"]})
-    }
-}
-
-/// A computer that work is to go to, by the name [`crate::computers()`] gives it, and the agent on it
-/// when one was named.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GoesTo {
-    pub agent: Option<String>,
-    pub computer: String,
-}
-
-impl GoesTo {
-    /// Where one piece of work was asked to go, as `status` names it: the robot itself, or one of
-    /// the computers. None when it names neither.
-    pub fn place(value: &str) -> Option<String> {
-        match value.trim().eq_ignore_ascii_case(crate::ROBOT) {
-            true => Some(crate::ROBOT.to_owned()),
-            false => Self::said(value).map(|to| to.to_string()),
-        }
-    }
-
-    /// `office`, `computer 2`, or either with an agent before it (`claude on office`).
-    pub fn said(value: &str) -> Option<Self> {
-        let value = value.trim().to_ascii_lowercase();
-        let (agent, computer) = match value.split_once(" on ") {
-            Some((agent, computer)) => (Some(agent), computer),
-            None => (None, value.as_str()),
-        };
-        let numbered = |computer: &str| {
-            let number = computer.strip_prefix("computer ");
-            number.is_some_and(|number| {
-                (1..=3).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
-            })
-        };
-        (agent.is_none_or(is_word) && (computer == OFFICE || numbered(computer))).then(|| Self {
-            agent: agent.map(str::to_owned),
-            computer: computer.to_owned(),
-        })
-    }
-}
-
-impl std::fmt::Display for GoesTo {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.agent {
-            Some(agent) => write!(out, "{agent} on {}", self.computer),
-            None => out.write_str(&self.computer),
-        }
     }
 }
 
@@ -334,6 +320,9 @@ impl VoiceSetRequest {
 pub struct VoiceSetReply {
     /// What it is now.
     pub value: String,
+    /// What it was, where its keeper knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<String>,
     /// False when it was so already.
     pub changed: bool,
     /// What more the person will notice, in fixed words for the model.
@@ -342,6 +331,25 @@ pub struct VoiceSetReply {
 }
 
 impl VoiceSetReply {
+    /// Facts for answering questions about desk watching and pictures.
+    pub const DESK_NOTE: &str = "You glance over now and then to notice meals, drinks, \
+        how they sit and their expression. With extra noticing on you can also notice \
+        breaks, yawns, stretches, celebrations and what they work on. You keep none of the pictures.";
+
+    /// What "off" leaves: whoever asks to be looked at no more is told what is still taken, and what shuts the eyes.
+    pub const DESK_OFF_NOTE: &str = "You take no pictures by yourself now. When a person asks \
+        about something to be seen, you still take that one. None at all are taken while the slide \
+        over your camera is shut or you are muted.";
+
+    /// What it does with pictures once its watching is `on`, or off.
+    pub fn desk_note(on: bool) -> &'static str {
+        if on {
+            Self::DESK_NOTE
+        } else {
+            Self::DESK_OFF_NOTE
+        }
+    }
+
     pub const TYPE: &str = "pai_msgs/VoiceSetReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/set/reply";
@@ -371,6 +379,14 @@ mod tests {
             ("language", json!("es"), SettingOwner::Voice, "es"),
             ("language", json!("Spanish"), SettingOwner::Voice, "es"),
             ("voice", json!("brian"), SettingOwner::Voice, "Brian"),
+            ("speech_speed", json!("slow"), SettingOwner::Voice, "slow"),
+            (
+                "speech_speed",
+                json!("normal"),
+                SettingOwner::Voice,
+                "normal",
+            ),
+            ("speech_speed", json!("fast"), SettingOwner::Voice, "fast"),
             ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
             (
                 "tell_others_i_was_here",
@@ -386,9 +402,9 @@ mod tests {
             ),
             (
                 "work_goes_to",
-                json!("Claude on computer 2"),
+                json!(" Claude on Ana's Mac"),
                 SettingOwner::Tasks,
-                "claude on computer 2",
+                "Claude on Ana's Mac",
             ),
         ] {
             assert_eq!(asked(name, value), Some((owner, word.to_owned())), "{name}");
@@ -404,10 +420,10 @@ mod tests {
             ("watching_desk", json!("40")),
             ("language", json!("Klingon")),
             ("voice", json!("a woman's")),
-            // A computer is never named by its own name, which status doesn't tell.
-            ("work_goes_to", json!("Ana's Mac")),
-            ("work_goes_to", json!("claude on robot")),
-            ("work_goes_to", json!("computer ")),
+            ("speech_speed", json!(100)),
+            ("speech_speed", json!("louder")),
+            // Which computers there are, `pai-tasks` says; this can be none's name.
+            ("work_goes_to", json!(" ")),
             ("tell_others_i_was_here", json!("off")),
             ("sleep", json!("on")),
         ] {

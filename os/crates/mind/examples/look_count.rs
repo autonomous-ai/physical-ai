@@ -41,6 +41,7 @@ struct Seen {
     /// What of itself it read, and what it was told.
     reads: Mutex<Vec<Value>>,
     begun: AtomicUsize,
+    looking: Mutex<Vec<pai_msgs::TalkLook>>,
     said: Mutex<Vec<(f64, String)>>,
     /// What the lamp says by itself while the web is asked, once it is said, and what it never got to
     /// say of it.
@@ -49,6 +50,7 @@ struct Seen {
 
 struct Eyes {
     bus: Arc<BusSenses>,
+    area: Option<String>,
     seen: Arc<Seen>,
     began: Instant,
 }
@@ -64,7 +66,7 @@ impl Senses for Eyes {
         Some(world)
     }
     fn area(&self) -> Option<String> {
-        std::env::var("PAI_LOOK_AREA").ok()
+        self.area.clone()
     }
     fn recall(&self, _: &str, _: &str) -> Vec<String> {
         Vec::new()
@@ -80,7 +82,6 @@ impl Senses for Eyes {
                 cut: !unheard.is_empty(),
                 as_is: false,
                 of: vec!["by-itself".to_owned()],
-                misnamed: false,
                 unheard: unheard.clone(),
             })
             .collect()
@@ -155,16 +156,19 @@ impl Actors for Hands {
     }
 }
 
-struct Nowhere;
-impl Decisions for Nowhere {
+impl Decisions for Seen {
     fn publish(&self, _: &Decision) {}
+    fn talk(&self, state: &pai_msgs::TalkState) {
+        self.looking.lock().unwrap().clone_from(&state.looking);
+    }
 }
 
 /// One question, asked of a lamp that has heard nothing before it, and says `meanwhile` by itself once
 /// it has answered that it looks.
 async fn asked(
     bus: &Bus,
-    model: &ChatModel,
+    model: Arc<dyn Model>,
+    area: Option<String>,
     n: usize,
     words: &str,
     meanwhile: Option<(&str, &str)>,
@@ -173,13 +177,14 @@ async fn asked(
     let (turns, mut turn) = mpsc::unbounded_channel();
     let ends = Ends::default();
     let mind = Mind::new(
-        Arc::new(model.clone()),
+        model.clone(),
         Arc::new(Eyes {
             bus: Arc::new(BusSenses::new(bus.clone())),
+            area,
             seen: seen.clone(),
             began,
         }),
-        Arc::new(Nowhere),
+        seen.clone(),
         Arc::new(Hands {
             seen: seen.clone(),
             ends: ends.clone(),
@@ -200,6 +205,7 @@ async fn asked(
         care: false,
         was: None,
         early: false,
+        voice: None,
     };
     let (out, mut pieces) = mpsc::channel(16);
     let said = seen.clone();
@@ -217,7 +223,14 @@ async fn asked(
     let telling = async {
         loop {
             tokio::time::sleep(SETTLED).await;
-            if seen.begun.load(Ordering::SeqCst) <= told {
+            // Asking which place is a turn too, even though nothing went to the web.
+            let pending = seen
+                .looking
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|look| look.ask.as_ref().is_none_or(|id| !had.contains(id)));
+            if !pending && seen.begun.load(Ordering::SeqCst) <= told {
                 return;
             }
             let Some(request) = turn.recv().await else {
@@ -240,7 +253,9 @@ async fn asked(
     // The lamp's own loop, which asks for the turn a few times a second.
     let stop = Arc::new(AtomicBool::new(false));
     let (on, its_bus, its_mind) = (stop.clone(), bus.clone(), mind.clone());
-    let asks = std::thread::spawn(move || pai_mind::owed::serve(&its_bus, &its_mind, &on));
+    let runtime = tokio::runtime::Handle::current();
+    let asks =
+        std::thread::spawn(move || pai_mind::owed::serve(&its_bus, &its_mind, &runtime, &on));
     let over = tokio::time::timeout(MOST, telling).await.is_ok();
     stop.store(true, Ordering::SeqCst);
     if let Ok(Err(error)) = asks.join() {
@@ -271,8 +286,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     table.started(std::process::id(), "pai-mind.service", "pai")?;
     table.started(search, "pai-search.service", "pai")?;
     let bus = Bus::new(root)?;
-    let model =
-        ChatModel::from_config_keyed(named("--second-config")?, Some(named("--key-file")?))?;
+    let model = Arc::new(ChatModel::from_config_keyed(
+        named("--second-config")?,
+        Some(named("--key-file")?),
+    )?);
+    let area = std::env::var("PAI_LOOK_AREA").ok();
     let questions: Vec<Value> = serde_json::from_slice(&std::fs::read(named("--questions")?)?)?;
     let mut out = std::fs::File::create(named("--out")?)?;
     eprintln!(
@@ -286,7 +304,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let began = Instant::now();
         let unheard = question["unheard"].as_str().unwrap_or_default();
         let meanwhile = question["meanwhile"].as_str().map(|text| (text, unheard));
-        let mut row = asked(&bus, &model, n + 1, words, meanwhile).await;
+        let mut row = asked(&bus, model.clone(), area.clone(), n + 1, words, meanwhile).await;
         row["kind"] = question["kind"].clone();
         row["meanwhile"] = question["meanwhile"].clone();
         writeln!(out, "{row}")?;
@@ -295,4 +313,48 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tokio::time::sleep_until((began + A_LOOK * looks as u32).into()).await;
     }
     Ok(())
+}
+
+#[tokio::test]
+async fn a_local_search_with_no_area_waits_for_the_question_about_place() {
+    use pai_mind::model::{Scripted, Turn};
+
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(
+            search::NAME,
+            json!({"query":"rain", "say":"One moment.", "here":true}),
+        ),
+        Turn::says(&["Which town?"]),
+    ]);
+    let row = asked(&bus, model, None, 1, "Will it rain here?", None).await;
+    assert_eq!(row["over"], true, "{row}");
+    assert_eq!(row["looks"], json!([]));
+    assert_eq!(row["turns_quiet"], json!([null]), "{row}");
+    assert!(
+        row["said"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|piece| piece["text"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("Which town")),
+        "{row}"
+    );
+}
+
+#[tokio::test]
+async fn a_direct_answer_has_no_follow_up_turn() {
+    use pai_mind::model::{Scripted, Turn};
+
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let model = Scripted::new(vec![Turn::says(&["Four."])]);
+    let row = asked(&bus, model, None, 1, "What's two plus two?", None).await;
+    assert_eq!(row["over"], true, "{row}");
+    assert_eq!(row["looks"], json!([]));
+    assert_eq!(row["turns_quiet"], json!([]), "{row}");
+    assert_eq!(row["said"][0]["text"], "Four.", "{row}");
 }

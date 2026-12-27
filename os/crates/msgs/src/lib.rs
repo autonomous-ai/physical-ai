@@ -54,15 +54,23 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_change;
 mod services_linked;
+mod services_read;
 pub mod status;
 pub mod timer_tool;
 /// What the lamp says when it has no answer to give.
 pub mod trouble;
+/// What it says as a person's Update now is about to start it again.
+pub mod update_line;
+pub mod word_for_word;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_change::*;
 pub use services_linked::*;
+pub use services_read::*;
 
 mod act_holds;
+pub mod address;
 pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;
@@ -115,8 +123,6 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
-mod brain_turn;
-pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
@@ -145,7 +151,7 @@ pub use memory_told::{
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// lamp (`call/verdict`, contract 0.53), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
 /// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
@@ -172,11 +178,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::BESIDE,
     HearingHeard::TOPIC,
     HearingWord::TOPIC,
-    ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     CallPause::TOPIC,
     StopSettled::TOPIC,
-    MindTurn::TOPIC,
+    CallOpen::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
     TasksProgress::TOPIC,
@@ -189,6 +194,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupCharacter::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
+    SkillsWaiting::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -205,6 +211,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
+    (WorldView::TOPIC, WorldView::PHOTO),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -332,7 +339,7 @@ mod own_face;
 mod setting;
 pub use computers::{
     Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers,
-    work_goes_to,
+    place_named, places, work_goes_to,
 };
 pub use own_face::*;
 pub use setting::*;
@@ -350,7 +357,9 @@ mod setup_language;
 pub mod setup_lines;
 pub use setup_language::*;
 mod setup_meeting;
+mod skill_yes;
 pub use setup_meeting::*;
+pub use skill_yes::*;
 mod setup_voice;
 pub use setup_voice::*;
 mod setup_character;
@@ -421,6 +430,8 @@ pub mod memory_person;
 pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
+/// `thought/found`: the pages of the thinking's own look-up, for the voice that tells them.
+pub mod thought_found;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
@@ -1588,7 +1599,7 @@ pub struct SaidLine {
     pub scope: Option<LineScope>,
     /// The Brain v3 ask this line says, when the voice took it as one
     /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
-    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// ends that ask with its own end on `act/progress`, so no reader tells
     /// another for the line. An id ([`is_id`]); absent for every other line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
@@ -2041,6 +2052,22 @@ impl Light {
         Self::COLOURS.contains(&name)
     }
 
+    /// It as a model is told it, before and after a change ([`Change`]): one that is off with the light it comes
+    /// on as.
+    pub fn in_words(&self) -> String {
+        let shows = format!(
+            "{} at level {} of {}",
+            self.colour,
+            self.level,
+            Self::BRIGHTEST
+        );
+        if self.on {
+            shows
+        } else {
+            format!("off, {shows} when it is on")
+        }
+    }
+
     /// The colour is one of the ten and the level from 1 to 5, whether the
     /// light is on or off: a light that is off still has the colour it
     /// would be.
@@ -2364,25 +2391,27 @@ impl NameHeard {
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
-    /// How sure `pai-name` is when a hearing is taken for the lamp's name by itself, whatever the
-    /// words say: by `pai-mind`, by `pai-act` with no mind there, and for a program outside the lamp.
+    /// How sure `pai-name` is when a hearing is taken for the lamp's name in the sound. The words
+    /// may still show a mention rather than a call. Both `pai-mind` and
+    /// `pai-act` when alone use this bar.
     pub const ITS_NAME: f32 = 0.9;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.
     pub const BEFORE_US: u64 = 1_500_000;
-    /// How far into a line a hearing of the name may begin and still be its
-    /// opening: for "Hey, … Lamp." with a pause in it (a played one was heard
-    /// 1.93 s in, 26 Nov).
-    pub const AT_THE_START_US: u64 = 2_500_000;
     /// How long before it was heard to begin the name can have been begun: "Hey".
     pub const SAID_BEFORE_US: u64 = 500_000;
 
-    /// Whether a name begun at `began_us` can open a line begun at `start_us`.
+    /// The sound is dated from this report's bus stamp. Queue time at a reader
+    /// must not move it into the next person's line.
+    pub fn began_us(&self, sent_us: u64) -> u64 {
+        sent_us.saturating_sub(u64::from(self.ago_ms) * 1_000)
+    }
+
+    /// Whether a name begun at `began_us` can belong to a line begun at `start_us`.
     /// One begun once the line was over can't: that is the reader's to know.
     pub fn opens(began_us: u64, start_us: u64) -> bool {
         began_us.saturating_add(Self::BEFORE_US) >= start_us
-            && began_us <= start_us.saturating_add(Self::AT_THE_START_US)
     }
 
     /// Each is told once and not kept. None is promised.
@@ -4024,11 +4053,10 @@ mod tests {
                 super::HearingLine::BESIDE,
                 super::HearingHeard::TOPIC,
                 super::HearingWord::TOPIC,
-                super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::CallPause::TOPIC,
                 super::StopSettled::TOPIC,
-                super::MindTurn::TOPIC,
+                super::CallOpen::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
                 super::TasksProgress::TOPIC,
@@ -4041,6 +4069,7 @@ mod tests {
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
+                super::SkillsWaiting::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -4052,10 +4081,8 @@ mod tests {
         assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::HearingLine::BESIDE, "hear2/line");
-        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::CallPause::TOPIC, "call/pause");
-        assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
@@ -4074,6 +4101,7 @@ mod tests {
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),
+                ("world/state", "people.photo"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),

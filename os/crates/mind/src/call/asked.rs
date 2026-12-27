@@ -2,6 +2,8 @@
 //! The backup for when no model heard it. A line that says anything more is
 //! none of these: "stop the timer" is a request, for the brain.
 use pai_msgs::CallKind;
+pub(crate) use pai_msgs::address::address;
+use pai_msgs::address::{GREETINGS, SOUNDS};
 use std::borrow::Cow;
 
 /// The words that stop, alone or among [`WITH_IT`].
@@ -21,11 +23,8 @@ const WITH_IT: &[&str] = &[
 /// it").
 const ASKS: &[&str] = &["is", "that's"];
 
-const GREETINGS: &[&str] = &["hey", "hi", "hello"];
 /// The name as speech-to-text writes it.
 const NAMES: &[&str] = &["lamp", "lamb", "lam"];
-/// Sounds before the name that say nothing.
-const SOUNDS: &[&str] = &["um", "uh", "oh", "ah", "okay", "ok"];
 
 fn plain(text: &str) -> Vec<String> {
     text.replace('\u{2019}', "'")
@@ -101,9 +100,16 @@ pub struct Opening {
     pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
+    /// Hearing "lamp" may mean an ordinary word in the sentence.
+    pub mention: bool,
 }
 
 pub fn opening(text: &str) -> Opening {
+    opening_at(text, false)
+}
+
+/// The reader may have timed words before the detector heard the name.
+pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()
@@ -114,7 +120,39 @@ pub fn opening(text: &str) -> Opening {
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
+        mention: pai_msgs::address::needs_judge_at(text, words_before_name),
     }
+}
+
+/// Where a greeting stands among the current words. Use the same address
+/// as the opening check. A mention alone locates nothing, nor do two possible calls.
+/// Only the greeting and name can go in the system note, never the surrounding speech.
+pub(crate) fn within(text: &str, heard_name: bool) -> Option<String> {
+    let words = plain(text);
+    let mut calls = words
+        .windows(2)
+        .filter(|pair| GREETINGS.contains(&pair[0].as_str()) && NAMES.contains(&pair[1].as_str()));
+    let pair = calls.next()?;
+    // Without a sound to support an alternate spelling, quote only the actual name.
+    (calls.next().is_none() && !opening(text).names && (heard_name || pair[1] == "lamp"))
+        .then(|| pair.join(" "))
+}
+
+/// `text` from `call` on, as [`within`] found it there: what was said to the lamp for certain. All of it, where
+/// nothing comes behind the call ("You can talk to me again, hey Lamp.").
+pub(crate) fn from_the_call<'a>(text: &'a str, call: &str) -> &'a str {
+    let in_word = |c: char| c.is_alphanumeric() || c == '\'' || c == '\u{2019}';
+    let mut before = false;
+    let mut begins = text.char_indices().filter_map(|(at, c)| {
+        let begins = in_word(c) && !before;
+        before = in_word(c);
+        begins.then_some(at)
+    });
+    let from = begins.find(|at| {
+        let words = plain(&text[*at..]);
+        words.len() > 2 && words[..2].join(" ") == call
+    });
+    from.map_or(text, |at| &text[at..])
 }
 
 /// Only a word explicitly identified by the judge stands for the name.
@@ -129,47 +167,6 @@ pub fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
     let mut words = text.to_owned();
     words.replace_range(range, "Lamp");
     words.into()
-}
-
-/// The word that could be an opening address, for the judge to identify or leave alone.
-pub(crate) fn address(text: &str) -> Option<std::ops::Range<usize>> {
-    let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’');
-    let mut rest = text;
-    let mut word = || {
-        rest = rest.trim_start_matches(separator);
-        let (word, after) = rest.split_at(rest.find(separator).unwrap_or(rest.len()));
-        rest = after;
-        word
-    };
-    let mut first = word();
-    while SOUNDS.contains(&first.to_lowercase().as_str()) {
-        first = word();
-    }
-    // Without a greeting a short reply may be everything that was written down.
-    if !GREETINGS.contains(&first.to_lowercase().as_str()) {
-        return None;
-    }
-    let name = word();
-    // A greeting followed straight by a sentence has no separate address.
-    if name.is_empty()
-        || name.eq_ignore_ascii_case("lamp")
-        || GREETINGS.contains(&name.to_lowercase().as_str())
-        || (!rest.trim().is_empty()
-            && !rest
-                .trim_start()
-                .starts_with([',', '.', '!', '?', '，', '。', '！', '？']))
-    {
-        return None;
-    }
-    let end = text.len() - rest.len();
-    Some(end - name.len()..end)
-}
-
-/// Whether one of `text`'s words is the lamp's name.
-pub fn has_the_name(text: &str) -> bool {
-    plain(text)
-        .iter()
-        .any(|word| NAMES.contains(&word.as_str()))
 }
 
 /// What kind of opening `text` has, for the journal: never a word of it.
@@ -199,6 +196,25 @@ pub fn opens_with(text: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_said_to_it_for_certain_begins_with_the_call() {
+        for (text, from) in [
+            (
+                "No need to whisper, love. Hey, Lamp! What time is it?",
+                "Hey, Lamp! What time is it?",
+            ),
+            (
+                "You can talk again, hey Lamp.",
+                "You can talk again, hey Lamp.",
+            ),
+            ("Ça va, Zoë ? Hey Lamp, louder.", "Hey Lamp, louder."),
+            ("Not now, sweetheart.Hey Lamp, louder.", "Hey Lamp, louder."),
+        ] {
+            let call = within(text, true).unwrap();
+            assert_eq!(from_the_call(text, &call), from);
+        }
+    }
 
     #[test]
     fn only_the_opening_address_changes() {
@@ -325,6 +341,7 @@ mod tests {
             let both = Opening {
                 nearly: true,
                 names: true,
+                mention: false,
             };
             assert_eq!(opening(text), both, "{text}");
         }
@@ -337,8 +354,8 @@ mod tests {
             ("Um, hey, Lap.", true),
             ("Hey", true),
         ] {
-            let names = false;
-            assert_eq!(opening(text), Opening { nearly, names }, "{text}");
+            let first = opening(text);
+            assert_eq!((first.nearly, first.names), (nearly, false), "{text}");
         }
     }
 }

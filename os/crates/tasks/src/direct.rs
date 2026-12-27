@@ -671,6 +671,13 @@ pub struct RunSeen {
     pub ended_unix_ms: Option<u64>,
 }
 
+/// An answer is progress even before the gateway reports the tool result.
+#[derive(Clone, Copy, Debug)]
+enum Question {
+    Waiting,
+    Returned(SystemTime),
+}
+
 #[derive(Clone, Debug)]
 struct Run {
     /// The engine whose session it is handed to.
@@ -679,6 +686,7 @@ struct Run {
     name: String,
     /// The task's number in the store, if it has one.
     work: Option<u64>,
+    question: Option<Question>,
     /// Its own agent id (a UUID), as the store follows it.
     agent: String,
     kind: TurnKind,
@@ -808,6 +816,10 @@ impl Inner {
     /// How many of these turns the agent has under way.
     fn going(&self) -> usize {
         self.runs.iter().filter(|run| run.in_flight()).count()
+    }
+    fn full(&self) -> bool {
+        self.full_at
+            .is_some_and(|full| full > 0 && self.going() >= full)
     }
     /// A turn whose stop is unresolved and not yet expired: its run may be
     /// going in the kept conversation, untracked.
@@ -1218,6 +1230,7 @@ impl Direct {
             sent_at: None,
             progress: None,
             end: Some(end),
+            question: None,
             stop_asked: false,
             stop_taken: false,
             sending: false,
@@ -1332,7 +1345,7 @@ impl Direct {
             }
             let next = {
                 let inner = self.lock();
-                let full = (inner.full_at).is_some_and(|full| full > 0 && inner.going() >= full);
+                let full = inner.full();
                 // Spoken tasks go ahead of skill runs and makes, as in the
                 // one session's queue; else the oldest first.
                 // One task's turns go in the order they were asked.
@@ -1386,7 +1399,8 @@ impl Direct {
             let mut session = self.session();
             let waited = session.wait(run, slice);
             let progress = session.progress(run);
-            let stuck = matches!(waited, Err(Error::TimedOut)) && self.is_stuck(progress.as_ref());
+            let stuck = matches!(waited, Err(Error::TimedOut))
+                && self.is_stuck(agent, progress.as_ref(), SystemTime::now());
             if stuck {
                 // Best effort: the run ends here whatever the abort.
                 let began = Instant::now();
@@ -1707,6 +1721,7 @@ impl Direct {
             sent_at: None,
             progress: None,
             end: None,
+            question: None,
             stop_asked: false,
             stop_taken: false,
             sending: false,
@@ -2209,10 +2224,22 @@ impl Direct {
         }
     }
 
-    /// Whether a run, its last event `progress`, is stuck: quiet past its
-    /// [`quiet_limit`] (V1's busyTTL).
-    fn is_stuck(&self, progress: Option<&Progress>) -> bool {
-        progress.is_some_and(|progress| quiet_past(self.stuck_after, progress, SystemTime::now()))
+    /// Waiting for a person isn't a silent agent. After the person answers,
+    /// count quiet from whichever happened last, their answer or a gateway event.
+    fn is_stuck(&self, agent: &str, progress: Option<&Progress>, now: SystemTime) -> bool {
+        let Some(progress) = progress else {
+            return false;
+        };
+        if !quiet_past(self.stuck_after, progress, now) {
+            return false;
+        }
+        match self.lock().find(agent).and_then(|run| run.question) {
+            Some(Question::Waiting) => false,
+            Some(Question::Returned(at)) => now
+                .duration_since(at)
+                .is_ok_and(|quiet| quiet >= quiet_limit(self.stuck_after, progress)),
+            None => true,
+        }
     }
 
     fn after_wait(&self, agent: &str, waited: Result<Outcome, Error>, progress: Option<Progress>) {
@@ -2727,7 +2754,23 @@ impl Direct {
     /// Whether `agent`'s turn is here and hasn't begun: another is before it, or the agent has no room.
     /// One whose hand-over may have reached the agent isn't: nobody can say that it didn't begin.
     pub fn waits(&self, agent: &str) -> bool {
-        self.lock().find(agent).is_some_and(Run::safely_queued)
+        self.queued_turn(agent).is_some()
+    }
+
+    fn queued_turn(&self, agent: &str) -> Option<Queued> {
+        let inner = self.lock();
+        let turn = inner.find(agent).filter(|run| run.safely_queued())?;
+        let full = !side_by_side(self.engine) || inner.full();
+        let blocked_by = inner.runs.iter().find_map(|run| {
+            (run.in_flight()
+                && run.work != turn.work
+                && !run.stop_asked
+                && matches!(run.question, Some(Question::Waiting))
+                && (full || run.name == turn.name))
+                .then_some(run.work)
+                .flatten()
+        });
+        Some(Queued { blocked_by })
     }
 
     /// Every turn here as `harness ps` rows.
@@ -3461,14 +3504,36 @@ pub fn harness_watched(watched: &[Watched]) -> Vec<Watched> {
         .collect()
 }
 
+/// The owner of the work reports when its agent asks the person or
+/// resumes. No inference from tool names or the age of the last event.
+pub(crate) fn waiting_for_person(id: u64, waiting: bool) {
+    for direct in lamps() {
+        let mut inner = direct.lock();
+        for run in &mut inner.runs {
+            if run.work == Some(id) && run.end.is_none() {
+                run.question = Some(if waiting {
+                    Question::Waiting
+                } else {
+                    Question::Returned(SystemTime::now())
+                });
+            }
+        }
+    }
+}
+
 /// The lamp's direct session whose turn `agent` is.
 pub fn lamp_owns(agent: &str) -> Option<Arc<Direct>> {
     lamps().into_iter().find(|direct| direct.owns(agent))
 }
 
-/// Whether the lamp's own agent has yet to begin with `agent`'s turn ([`Direct::waits`]).
-pub fn lamp_waits(agent: &str) -> bool {
-    lamp_owns(agent).is_some_and(|direct| direct.waits(agent))
+/// A turn the agent has not taken yet. Only a question occupying
+/// a place this turn needs can hold it up.
+pub(crate) struct Queued {
+    pub blocked_by: Option<u64>,
+}
+
+pub(crate) fn lamp_queue(agent: &str) -> Option<Queued> {
+    lamp_owns(agent)?.queued_turn(agent)
 }
 
 fn tokens_in(text: &str) -> u64 {
@@ -3660,6 +3725,7 @@ pub fn listed_of(
         sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        question: None,
         stop_asked: false,
         stop_taken: false,
         sending: false,
@@ -3717,6 +3783,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        question: None,
         stop_asked: false,
         stop_taken: false,
         sending: false,

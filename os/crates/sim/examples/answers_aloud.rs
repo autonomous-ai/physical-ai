@@ -518,7 +518,7 @@ fn main() -> io::Result<()> {
         "hearing/line",
         "hearing/turn",
         "call/verdict",
-        "robot/outcome",
+        "act/progress",
         "voice/now",
         "speaker/played",
     ] {
@@ -548,7 +548,7 @@ fn main() -> io::Result<()> {
         &bin,
         &bus_root,
         &dir,
-        &voice_settings,
+        &real_voice::Ready::on_the_relay(voice_settings.clone()),
         pai_sim::bus_speaker::DEVICE,
     )? {
         running.0.push(start(
@@ -649,7 +649,9 @@ fn main() -> io::Result<()> {
         // What the lamp said while they still spoke, or paused.
         let over_ms = (sound_us.load(Ordering::Relaxed) - sound_before) / 1_000;
         // Until every answer written has its end, and the speaker is quiet.
-        let says = |value: &Value| value["what"] == "say";
+        let says = |act: &Value| {
+            act["what"] == "say" && act["status"] != "waits" && act["status"] != "started"
+        };
         let mut quiet = (Instant::now(), sound_us.load(Ordering::Relaxed));
         loop {
             thread::sleep(Duration::from_millis(50));
@@ -659,7 +661,7 @@ fn main() -> io::Result<()> {
             }
             let answers = written(&mind, written_before).len();
             let ends = told
-                .since(from, "robot/outcome")
+                .since(from, "act/progress")
                 .iter()
                 .filter(|value| says(value))
                 .count();
@@ -673,16 +675,16 @@ fn main() -> io::Result<()> {
         let turns = written(&mind, written_before);
         let answers = turns.len();
         let ends: Vec<Value> = told
-            .since(from, "robot/outcome")
+            .since(from, "act/progress")
             .into_iter()
             .filter(says)
             .collect();
         let sound_ms = (sound_us.load(Ordering::Relaxed) - sound_before) / 1_000;
         // Spoken: its end says so and its sound was played. Else its end names who stopped it.
-        let spoken = ends.iter().filter(|end| end["outcome"] == "did").count();
+        let spoken = ends.iter().filter(|end| end["status"] == "done").count();
         let stopped = ends
             .iter()
-            .filter(|end| end["outcome"] != "did" && end["by"].is_string())
+            .filter(|end| end["status"] != "done" && end["by"].is_string())
             .count();
         // As long as its words take, or it was cut whatever its end says. A block of the speaker's is 10 ms.
         let words = turns.into_iter().flat_map(answer);
@@ -690,7 +692,7 @@ fn main() -> io::Result<()> {
         let played = spoken < answers || sound_ms as usize + 20 >= whole_ms;
         let is_lost = answers > spoken + stopped || !played;
         lost += usize::from(is_lost);
-        let whole = ends.last().is_some_and(|end| end["outcome"] == "did") && !is_lost;
+        let whole = ends.last().is_some_and(|end| end["status"] == "done") && !is_lost;
         answered += usize::from(whole);
         over += usize::from(over_ms > 0);
         written_all += answers;
@@ -707,8 +709,8 @@ fn main() -> io::Result<()> {
             number + 1,
             clip.kind,
             ends.iter()
-                .filter(|end| end["outcome"] != "did")
-                .map(|end| format!(" [{} why {} by {}]", end["outcome"], end["why"], end["by"]))
+                .filter(|end| end["status"] != "done")
+                .map(|end| format!(" [{} why {} by {}]", end["status"], end["why"], end["by"]))
                 .collect::<String>()
         );
     }

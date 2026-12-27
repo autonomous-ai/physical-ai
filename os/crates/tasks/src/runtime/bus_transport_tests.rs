@@ -56,7 +56,10 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         scheduled: None,
     };
     let current = Mutex::new(Report {
-        actions: BTreeMap::from([(3, ("question", Some(9))), (4, ("answered", Some(10)))]),
+        actions: BTreeMap::from([
+            (3, ("question", Some(9), None)),
+            (4, ("answered", Some(10), None)),
+        ]),
         updated: Instant::now(),
         summary: json!({"store_id":"store","revision":2}),
         requests: 0,
@@ -154,14 +157,20 @@ fn all_endpoints_bind_beside_the_existing_status_publisher() {
     let bridge = Bridge::bind(&bus, true, true, None).unwrap();
     assert_eq!(
         bridge.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + MIND_TELLS.len() + APP.len()
+        READS.len()
+            + VOICE_OPS.len()
+            + SIGN_IN.len()
+            + PERSON_ASK.len()
+            + MIND_TELLS.len()
+            + APP.len()
+            + 1
     );
     assert!(Bridge::bind(&bus, true, true, None).is_err());
     drop(bridge);
     let without_app = Bridge::bind(&bus, false, true, None).unwrap();
     assert_eq!(
         without_app.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + MIND_TELLS.len()
+        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + PERSON_ASK.len() + MIND_TELLS.len() + 1
     );
 }
 
@@ -240,13 +249,13 @@ fn delayed_confirmation(started: bool) {
     }
 }
 
-/// Each `tasks/run` ask ends with one `robot/outcome` whose `ask` is the
+/// Each `tasks/run` ask ends with one end on `act/progress` whose `ask` is the
 /// goal's call id: refused by the owner is `dropped` with its code (never
 /// its words); taken, it is `did`, `failed` or `cut` as the task ends.
 #[test]
 fn each_run_ask_ends_with_one_outcome() {
     let confirm = |id: u64| json!({"op":"confirm","id":id,"guard":{"store_id":"store","revision":1,"request_id":"r"},"prepared_digest":"digest","session_id":"private-session","cause":"l-7"});
-    let outcome = |outcomes: &mut pai_bus::Subscriber| {
+    let outcome = |outcomes: &mut pai_ipc::act_ends::Ends| {
         let message = outcomes.recv(WAIT).unwrap().expect("an outcome");
         let outcome: RobotOutcome = serde_json::from_value(message.json().unwrap()).unwrap();
         outcome.check().unwrap();
@@ -267,13 +276,11 @@ fn each_run_ask_ends_with_one_outcome() {
     ] {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(dir.path()).unwrap();
-        let mut outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-            .unwrap();
+        let mut outcomes = pai_ipc::act_ends::ends(&bus, "world").unwrap();
         let (mut bridge, current) = fixture(&bus);
         let mut report = current.lock().unwrap();
-        report.actions.insert(5, ("failed", None));
-        report.actions.insert(6, ("cancelled", None));
+        report.actions.insert(5, ("failed", None, None));
+        report.actions.insert(6, ("cancelled", None, None));
         drop(report);
         let (owner, rx) = mpsc::sync_channel(1);
         let client = thread::spawn(move || {
@@ -316,6 +323,10 @@ fn each_run_ask_ends_with_one_outcome() {
             ),
             ("mind-1-d-1-t0", Actor::Tasks, "run", went, why),
         );
+        assert_eq!(
+            told.effect,
+            (went == Went::Did).then_some(pai_msgs::Effect::Changed)
+        );
         // The confirm's cause, carried to its outcome.
         assert_eq!((told.cause.as_deref(), told.by), (Some("l-7"), None));
     }
@@ -343,16 +354,19 @@ fn work_from_before_a_restart_ends_its_ask() {
         task: 7,
         line_us: 5,
     }];
+    let received = left[1].at_us;
     bridge.take_up(open, left.into());
+    assert_eq!(bridge.asks["tasks/request/d-1"].began_us, received);
     let end: pai_msgs::ActProgress = acts.recv(WAIT).unwrap().unwrap().parse().unwrap();
     assert_eq!(
         (end.id.as_str(), end.status, end.why.as_deref()),
         ("d-0", pai_msgs::ActStatus::Failed, Some("not_known"))
     );
+    assert_eq!(end.effect, None);
     let never = end;
     let is = |state| {
         let mut report = current.lock().unwrap();
-        report.actions.insert(7, (state, None));
+        report.actions.insert(7, (state, None, None));
     };
     is("working");
     bridge.tick(&owner, &current);
@@ -366,6 +380,7 @@ fn work_from_before_a_restart_ends_its_ask() {
         ("d-1", Some("l-7"), Some(7), pai_msgs::ActStatus::Done)
     );
     assert!(acts.recv(Duration::from_millis(20)).unwrap().is_none());
+    assert_eq!(end.effect, Some(pai_msgs::Effect::Changed));
     // Asked again after its end, under its own number: it is told that end again, and nothing is begun.
     let mut around = Around::on(&bus);
     around.gate(&[]);
@@ -420,7 +435,7 @@ impl Around {
 
     fn ask(&mut self, id: &str, from: &str, cause: Option<&str>) {
         let ask = json!({"id": id, "at_us": 9, "from": from, "skill": "look-for-things",
-            "words": "Where are my keys?", "cause": cause});
+            "words": "Where are my keys?", "cause": cause, "because":"After lunch"});
         let sent = self.asks.publish_json(pai_bus::monotonic_us(), &ask);
         assert_eq!(sent.unwrap().delivered, 1);
     }
@@ -443,6 +458,7 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
         while let Ok(work) = rx.try_recv() {
             let Request::Start {
                 guard,
+                occasion,
                 skill,
                 cause,
                 line_us,
@@ -456,6 +472,9 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
                 (guard.store_id.as_str(), skill.as_deref()),
                 ("store", Some("look-for-things"))
             );
+            let prompt = occasion.unwrap().prompt("Find the keys", &[]);
+            assert_eq!(prompt.contains("A person at the lamp"), cause.is_some());
+            assert_eq!(prompt.contains("After lunch"), guard.request_id != "s-3");
             all.push((guard.request_id, cause, line_us));
         }
         all
@@ -482,9 +501,7 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
 fn a_hold_refuses_the_lamps_own_start_and_never_a_persons() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "world").unwrap();
     let (mut bridge, current) = fixture(&bus);
     let (owner, rx) = mpsc::sync_channel(8);
     let mut around = Around::on(&bus);
@@ -513,9 +530,7 @@ fn a_hold_refuses_the_lamps_own_start_and_never_a_persons() {
 fn a_skill_asked_for_ends_once_as_its_work_does() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "world").unwrap();
     let mut acts = pai_ipc::act_ends::subscribe(&bus, "test").unwrap();
     let mut end = |within: Duration| {
         let message = outcomes.recv(within).unwrap()?;
@@ -529,6 +544,14 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     around.ask("d-1", "talk", Some("l-1"));
     around.ask("d-2", "talk", Some("l-2"));
     bridge.tick(&owner, &current);
+    // Taken and recorded before the owner answers. A replay before
+    // confirmation, and one afterwards, both leave one run to follow.
+    let receipts = || pai_ipc::act_ends::held(&bus, "tasks").unwrap().unwrap();
+    let taken = receipts();
+    assert!(taken.has("d-1") && taken.has("d-2"));
+    around.ask("d-1", "talk", Some("l-1"));
+    bridge.tick(&owner, &current);
+    assert_eq!(receipts(), taken);
     let began = json!({"ok": true, "id": 12, "revision": 3});
     rx.recv().unwrap().response.send(Ok(began)).unwrap();
     let refused = EngineError {
@@ -542,10 +565,16 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     let skill_off = Some("skill_off".to_owned());
     assert_eq!(end(WAIT), Some(("d-2".into(), Went::Dropped, skill_off)));
     assert_eq!(bridge.active.len(), 1, "the report doesn't know it yet");
+    around.ask("d-1", "talk", Some("l-1"));
+    bridge.tick(&owner, &current);
+    assert!(rx.try_recv().is_err());
+    let now = receipts();
+    assert!(now.has("d-1") && !now.has("d-2"));
+    assert_eq!(now.end_of("d-2").unwrap().why.as_deref(), Some("skill_off"));
     {
         let mut report = current.lock().unwrap();
         report.summary["revision"] = json!(3);
-        report.actions.insert(12, ("answered", Some(1)));
+        report.actions.insert(12, ("answered", Some(1), None));
     }
     bridge.tick(&owner, &current);
     bridge.tick(&owner, &current);
@@ -558,6 +587,37 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     };
     assert_eq!(task(), ("d-2".to_owned(), None));
     assert_eq!(task(), ("d-1".to_owned(), Some(12)));
+
+    // The page went away after the step saw it. The launch refusal
+    // belongs on both outcomes, without the worker's private words.
+    around.ask("d-3", "talk", Some("l-3"));
+    bridge.tick(&owner, &current);
+    let taken = json!({"ok":true,"id":13,"revision":4});
+    rx.recv_timeout(WAIT)
+        .unwrap()
+        .response
+        .send(Ok(taken))
+        .unwrap();
+    {
+        let mut report = current.lock().unwrap();
+        report.summary["revision"] = json!(4);
+        report
+            .actions
+            .insert(13, ("failed", None, Some("no_skill".into())));
+    }
+    bridge.tick(&owner, &current);
+    assert_eq!(
+        end(WAIT),
+        Some(("d-3".into(), Went::Failed, Some("no_skill".into())))
+    );
+    let failed = acts
+        .recv(WAIT)
+        .unwrap()
+        .unwrap()
+        .parse::<pai_msgs::ActProgress>()
+        .unwrap();
+    assert_eq!(failed.why.as_deref(), Some("no_skill"));
+    assert_eq!(failed.task, Some(13));
 }
 
 #[test]

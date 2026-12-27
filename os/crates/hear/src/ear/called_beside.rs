@@ -1,6 +1,6 @@
 //! Somebody calls the lamp while a radio plays, or while others talk. The line is open since before that and grows quiet for
 //! nobody, so no pause ends the caller's words. What is known for certain is that somebody was speaking already as the name was
-//! said. From there on the better reader hears along ([`crate::since_name`]), and its words are told to the mind as they come.
+//! said. The better reader hears the line from its start ([`crate::since_name`]), and its words are told to the mind as they come.
 //! The mind reads which of them are the caller's (`call/pause`), and the line is cut where they were said: what came before is a
 //! line of its own, the caller's is over, and the rest belongs to a voice that goes on beside them (contract 0.331).
 use super::{Ear, monotonic_us};
@@ -9,7 +9,7 @@ use crate::{
     somebody::{self, Of},
     words::Word,
 };
-use pai_msgs::{CallPause, NameHeard, WhoseVoice};
+use pai_msgs::{CallPause, NameHeard, NameInLine, WhoseVoice};
 
 /// Whose voice called the lamp and whose speaks since, as passing numbers (`voices/whose`): that two are plainly another's
 /// is told to the mind beside the words, and decides nothing here.
@@ -17,6 +17,12 @@ use pai_msgs::{CallPause, NameHeard, WhoseVoice};
 pub(super) struct Voices {
     /// Where the call begins in the line's sound, in samples.
     from: usize,
+    /// Detector time, relative to the beginning of the whole recording.
+    name_us: u64,
+    /// Further reports of this hearing belong to this call. A different hearing may be in
+    /// the sound that remains after the mind finds the end of the caller's words.
+    hearing: u64,
+    later: Vec<(u64, u64)>,
     asked: bool,
     caller: Option<u64>,
     now: Option<u64>,
@@ -31,15 +37,17 @@ impl Voices {
         }
     }
 
-    fn another(&self) -> bool {
-        (self.caller.zip(self.now)).is_some_and(|(caller, now)| caller != now)
+    fn other(&self, voice: Option<u64>) -> Option<bool> {
+        self.caller
+            .zip(voice)
+            .map(|(caller, other)| caller != other)
     }
 }
 
 /// What the mind is asked about.
 pub(super) struct Asked {
     until_us: u64,
-    /// All words from the name on until then.
+    /// All words in the line until then.
     words: Vec<Word>,
     /// Which judges were there to read it.
     judges: Vec<String>,
@@ -52,36 +60,59 @@ fn said(words: &[Word]) -> String {
 
 impl Ear {
     /// The lamp's name was heard to begin at `began_us`.
-    pub(super) fn named(&mut self, began_us: u64) {
-        // Said twice, it is the same call: what is theirs began with the first. One said before this line began called in the
-        // line before it: a hearing is told again as it is over (contract 0.342), and theirs may be cut out by then.
-        let line_us = self
-            .lines
-            .start_us()
-            .filter(|&line_us| !self.called && began_us > line_us);
-        let Some(line_us) = line_us else {
+    pub(super) fn named(&mut self, hearing: u64, began_us: u64) {
+        if self.lines.start_us().is_none_or(|start| began_us <= start) {
             return;
-        };
+        }
+        if self.called {
+            // One report per hearing, in sound time. Older writers (id zero) report just once.
+            let voices = &mut self.voices;
+            if hearing == 0
+                || (hearing != voices.hearing && !voices.later.iter().any(|&(id, _)| id == hearing))
+            {
+                voices.later.push((hearing, began_us));
+            }
+            return;
+        }
         let beside = self.lines.is_beside();
         if beside && let Some(turn) = self.lines.beside(false, monotonic_us()) {
             self.say_turn(&turn);
         }
-        if beside || !NameHeard::opens(began_us, line_us) {
-            self.hears_since(began_us.saturating_sub(NameHeard::SAID_BEFORE_US));
+        // The ordinary reader may already have heard other words, even
+        // before its first settled transcript. Give the judge the whole line
+        // including those earlier words. Never correct the opening of that earlier speech.
+        let address = self
+            .addresses
+            .last()
+            .filter(|(id, _)| self.lines.open() == Some(id.as_str()))
+            .map(|(_, address)| address);
+        let first = address.is_some_and(|a| a.heard(began_us.saturating_sub(self.began_us)));
+        if beside || address.is_some_and(|a| a.words_before_name()) {
+            self.hears_whole(hearing, began_us);
+        } else if first
+            && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
+            && let Some(service) = self.services.talk.clone()
+        {
+            // The room reader gives no word times. Listen from the call on for the first following words.
+            let from = (began_us.saturating_sub(self.began_us) * 16 / 1_000) as usize;
+            self.give(Sound::Following { from, service });
         }
     }
 
-    /// From `from_us` on, words may be the caller's.
-    fn hears_since(&mut self, from_us: u64) {
+    /// Read the full line. Only the sample for comparing voices starts near the name.
+    fn hears_whole(&mut self, hearing: u64, name_us: u64) {
+        let from_us = name_us.saturating_sub(NameHeard::SAID_BEFORE_US);
         (self.called, self.asked_whose) = (true, None);
         let samples = from_us.saturating_sub(self.began_us) * 16 / 1_000;
         let from = usize::try_from(samples).unwrap_or(usize::MAX);
         self.voices = Voices {
             from,
+            hearing,
+            name_us: name_us.saturating_sub(self.began_us),
             ..Voices::default()
         };
         self.give(Sound::Beside {
-            from,
+            from: 0,
             service: (self.services.talk.as_ref())
                 .unwrap_or(&self.services.live)
                 .clone(),
@@ -102,7 +133,7 @@ impl Ear {
         let after = of == Of::Caller || from >= self.voices.from.saturating_add(length);
         let piece = sound.get(from..).and_then(|sound| sound.get(..length));
         let from_us = self.began_us + (from as u64).saturating_mul(1_000) / 16;
-        let alone = !self.plain.lamp_sounded_since(from_us);
+        let alone = self.lamp_us <= from_us;
         if let Some(piece) = piece.filter(|_| after && alone)
             && let Some(line) = self.lines.open()
         {
@@ -120,11 +151,15 @@ impl Ear {
         self.began_us + (seconds.max(0.0) * 1e6) as u64
     }
 
-    /// Every word of the open line since the lamp's name. The mind is asked about them once it has said what it was asked before.
+    /// The same timed words go to the judge and are used to cut its answer out.
     pub(super) fn since_name(&mut self, words: Vec<Word>) {
-        // Words of self-harm wait for nobody's judgement (contract 0.153).
-        if pai_care::said_harm(&said(&words)) {
-            self.cut(&words, 0, words.len());
+        let from = self.voices.from as f64 / 16_000.0;
+        let Some(first) = words.iter().position(|word| word.to > from) else {
+            return;
+        };
+        // Words of self-harm from the call on still wait for nobody (contract 0.153).
+        if pai_care::said_harm(&said(&words[first..])) {
+            self.cut(&words, first, words.len());
             return;
         }
         self.asks_who_speaks();
@@ -135,8 +170,20 @@ impl Ear {
         if waits || judges.is_empty() {
             return;
         }
-        let another = self.voices.another();
-        if let Some(line) = self.lines.since_name(until_us, &said(&words), another) {
+        let at = self.voices.name_us as f64 / 1_000_000.0;
+        let index = words
+            .iter()
+            .position(|word| word.to >= at)
+            .unwrap_or(words.len() - 1);
+        let Ok(word) = u16::try_from(index) else {
+            return;
+        };
+        let name = NameInLine {
+            word,
+            before_other: self.voices.other(self.lines.first_voice()),
+            after_other: self.voices.other(self.voices.now),
+        };
+        if let Some(line) = self.lines.since_name(until_us, &said(&words), name) {
             self.say_line(&line);
             self.asked_whose = Some(Asked {
                 until_us,
@@ -154,7 +201,8 @@ impl Ear {
         };
         if let Some((from, to)) = answer.theirs {
             let (from, to) = (usize::from(from), usize::from(to));
-            if to <= asked.words.len() {
+            // The judge saw both sides of the call, even when neither voice was known.
+            if from < to && to <= asked.words.len() {
                 self.cut(&asked.words, from, to);
             }
         }
@@ -174,14 +222,24 @@ impl Ear {
         let (begins, ends) = (at(from), at(to));
         let theirs = said(&words[from..to]);
         // What came before was heard by the room's reader together with theirs.
-        let first = begins.is_some_and(|at_us| self.another(at_us, None));
+        let first = from != 0 && begins.is_some_and(|at_us| self.another(at_us, None));
         if ends.is_some_and(|at_us| self.another(at_us, Some(theirs))) {
             if let Some(turn) = self.lines.beside(true, monotonic_us()) {
                 self.say_turn(&turn);
             }
+            // Only the remaining sound can start another call. A repeated name within the
+            // caller's words went with them, even if it was a separate hearing.
+            for (id, at) in std::mem::take(&mut self.voices.later) {
+                if at > self.began_us {
+                    self.begins_better();
+                    self.named(id, at);
+                }
+            }
         } else if first {
-            // Still theirs alone, from its beginning on.
-            self.hears_since(self.began_us);
+            // Only the prefix was cut. Keep later names until the caller's end is known.
+            let later = std::mem::take(&mut self.voices.later);
+            self.hears_whole(self.voices.hearing, self.began_us);
+            self.voices.later = later;
         }
     }
 
@@ -191,7 +249,6 @@ impl Ear {
         let Some(another) = self.turn.another(at_us) else {
             return false;
         };
-        self.plain.over();
         self.give(Sound::Another {
             spoke: another.spoke,
             words,

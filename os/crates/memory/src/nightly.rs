@@ -1334,7 +1334,9 @@ impl Days {
                 } else {
                     row["heard"] = json!(r.get::<_, String>(3)?);
                     row["said"] = json!(r.get::<_, String>(4)?);
-                    row["text"] = json!(r.get::<_, String>(5)?);
+                    // What was looked up for a line says nothing of who asked.
+                    let kept = row["kind"] == "kept";
+                    row["text"] = json!(if kept { r.get(5)? } else { String::new() });
                 }
                 Ok(row)
             })?

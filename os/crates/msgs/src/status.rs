@@ -59,7 +59,7 @@ pub fn none(why: &str) -> Value {
     json!({"ok": false, "why": why})
 }
 
-/// The linked accounts by name, and which have to be linked again.
+/// The linked accounts by name, which have to be linked again, and where nothing can be read or written.
 pub fn accounts(answer: Value) -> Value {
     let Ok(answer) = serde_json::from_value::<ServicesLinkedReply>(answer) else {
         return none(why::FAILED);
@@ -68,7 +68,16 @@ pub fn accounts(answer: Value) -> Value {
     let names = |of: Vec<crate::LinkedAccount>| -> Vec<String> {
         of.into_iter().map(|one| one.name).collect()
     };
+    let which = |cant: fn(&crate::LinkedAccount) -> bool| {
+        names(linked.iter().filter(|one| cant(one)).cloned().collect())
+    };
+    let (no_read, no_write) = (which(|one| one.cant_read), which(|one| one.cant_write));
     let mut told = json!({"ok": true, "linked": names(linked)});
+    for (of, cant) in [("you_cant_read", no_read), ("you_cant_write", no_write)] {
+        if !cant.is_empty() {
+            told[of] = json!(cant);
+        }
+    }
     if !ended.is_empty() {
         told["have_to_be_linked_again"] = json!(names(ended));
     }
@@ -120,6 +129,9 @@ pub fn settings(
     }
     match voice.filter(|voice| voice.check().is_ok()) {
         Some(voice) => {
+            if let Some(speed) = &voice.speed {
+                told[crate::SPEECH_SPEED] = json!(speed);
+            }
             told["voice"] = json!(match (&voice.voice, &voice.own) {
                 (Some(name), None) => name.clone(),
                 (Some(name), Some(own)) => format!("{name}, their own voice from {own}"),
@@ -180,6 +192,10 @@ mod tests {
             json!({"ok": true, "linked": ["Gmail"], "have_to_be_linked_again": ["Notion"]})
         );
         assert_eq!(
+            accounts(json!({"linked": [{"name": "Gmail", "cant_read": true}]})),
+            json!({"ok": true, "linked": ["Gmail"], "you_cant_read": ["Gmail"]})
+        );
+        assert_eq!(
             accounts(json!({"linked": []})),
             json!({"ok": true, "linked": []})
         );
@@ -211,6 +227,7 @@ mod tests {
     #[test]
     fn a_setting_nobody_says_is_told_as_not_known_and_the_rest_still_told() {
         let volume = SpeakerVolume {
+            at_floor: false,
             volume: 40,
             muted: false,
         };
@@ -218,6 +235,7 @@ mod tests {
             language: Some("vi".into()),
         };
         let voice = |voice: Option<&str>, own: Option<&str>| SetupVoice {
+            speed: None,
             voice: voice.map(str::to_owned),
             own: own.map(str::to_owned),
         };
@@ -252,6 +270,7 @@ mod tests {
         );
         // Not as the contract has it: not told.
         let odd = SpeakerVolume {
+            at_floor: false,
             volume: 0,
             muted: false,
         };
@@ -263,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn each_computer_is_told_and_never_by_its_name_or_what_is_made_of_it() {
+    fn each_computer_is_told_by_the_name_its_owner_gave_it() {
         let told = computer(&json!({"signed_in": "yes", "targets": [
             {"alias": "lamp", "engine": "hermes"},
             {"alias": "macbook-air", "engine": "claude", "name": "MacBook Air",
@@ -278,16 +297,12 @@ mod tests {
         assert_eq!(
             told,
             json!({"ok": true, "signed_in": "yes", "computers": [
-                {"computer": "office", "agents": ["codex"]},
-                {"computer": "computer 2", "agents": ["claude"], "online": false},
-                {"computer": "computer 3", "agents": ["claude", "opencode"], "online": true},
-                {"computer": "computer 4", "agents": ["claude"]},
+                {"computer": "Studio", "agents": ["codex"]},
+                {"computer": "MacBook Air", "agents": ["claude"], "online": false},
+                {"computer": "MacBook Air 2", "agents": ["claude", "opencode"], "online": true},
+                {"computer": "Sam's MacBook", "agents": ["claude"]},
             ], "work_goes_to": "robot"})
         );
-        let told = told.to_string().to_lowercase();
-        for name in ["sam", "macbook", "studio"] {
-            assert!(!told.contains(name), "{name}");
-        }
     }
 
     #[test]

@@ -42,6 +42,12 @@ pub struct ActTurn {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// [`crate::ActRequest::asked_by`]: the line, touch or app's ask in which a person asked for it (contract 0.429).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
+    /// The line it answers or was asked in, or the speech whose words it goes with (contract 0.443).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     pub from: ActFrom,
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
@@ -119,6 +125,12 @@ impl ActTurn {
         check_id("id", &self.id)?;
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
+        }
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
+        }
+        if let Some(of) = &self.of {
+            check_id("of", of)?;
         }
         if !Self::TURNS.contains(&self.turn.as_str()) {
             return invalid(format!(
@@ -348,7 +360,7 @@ impl ActHeld {
 /// What `act/ask` answers at once (stage 1, seam 1). The request is an
 /// [`crate::ActRequest`], as on `act/request`; the service is for an ask that
 /// answers a person, whose asker words its next line from the answer. How the
-/// act ended comes on `robot/outcome` under the request's id. Private: a
+/// act ended comes on `act/progress` under the request's id. Private: a
 /// part's answer may hold words.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActAskReply {
@@ -394,6 +406,8 @@ impl ActAskReply {
         pai_bus::Writer::new(Self::PARTS[2], "root"),
         pai_bus::Writer::new(Self::PARTS[3], "root"),
         pai_bus::Writer::new(Self::PARTS[4], "root"),
+        // As a person's Update now is about to start the lamp again.
+        pai_bus::Writer::new(Self::UPDATER, "root"),
         // The eyes' promise: what they look for, said before they look.
         pai_bus::Writer::new("pai-seen.service", "pai"),
     ];
@@ -405,6 +419,7 @@ impl ActAskReply {
         "pai-setup-wipe.service",
         "lamp-setup-shutdown.service",
     ];
+    pub const UPDATER: &str = "lamp-update.service";
     const TALKER: &str = "pai-mind.service";
     const SKILLS: &str = "pai-skills.service";
     const VOICE: &str = "pai-voice.service";
@@ -416,7 +431,7 @@ impl ActAskReply {
     /// the voice for what a person said, the app's for the app, `pai-control` for a computer, an
     /// agent, or the person at a computer (`app`, the volume), `pai-bridge` for a developer's program,
     /// or as the app for the volume, the timers and the light of the programs already out, and
-    /// `pai-tasks` for an agent, and set-up, the eyes and the app's page for themselves. No unit is named off a lamp, where one user runs them all.
+    /// `pai-tasks` for an agent, and set-up, the updater, the eyes and the app's page for themselves. No unit is named off a lamp, where one user runs them all.
     pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
         match unit {
             None => true,

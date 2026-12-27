@@ -24,11 +24,12 @@
 //!   stopped, and when (the PM's 8078240533, 4: a lamp told to stop in the evening
 //!   greeted nobody in the morning).
 //! - A stop word `pai-stop` hears over something to stop (`stop/heard`,
-//!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move` and
-//!   `speak` (why `maybe_stop`) at once, until `pai-mind` says what it was, by
+//!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move`
+//!   (why `maybe_stop`) at once, until `pai-mind` says what it was, by
 //!   the line's words or by the model that is asked about them, however long
-//!   that takes (`stop/settled`, contract 0.338). So the lamp is still already
-//!   if it was one, and doesn't begin a remark of its own over it. With no mind
+//!   that takes (`stop/settled`, contract 0.338). So the arm is still already
+//!   if it was one. What the lamp says goes on until it is known (contract
+//!   0.403): most such sounds are its own words. With no mind
 //!   there to say it, it was a stop: the first second of a stop waits for no
 //!   judgment.
 //!
@@ -326,6 +327,12 @@ impl Gate {
         self.slide_closed
     }
 
+    /// What the gate that ran before this one last let the lamp say (`gate/may_say`): a person who asked for
+    /// less then asked for it then, not as this one begins.
+    pub fn let_say_before(&mut self, may: &GateMaySay) {
+        self.wanted = Some((may.may, may.ends_before_us));
+    }
+
     /// The gate that ran before this one said last that the slide was closed.
     pub fn slide_was_closed(&mut self) {
         self.slide_closed = Some(true);
@@ -352,19 +359,19 @@ impl Gate {
 
     /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.
     fn wanted(&self) -> Option<MaySay> {
-        Some(match (self.slide_closed?, self.mute?) {
-            (true, _) | (_, Mute::Muted) => MaySay::Nothing,
-            (false, Mute::PutToSleep) => MaySay::Set,
-            (false, Mute::Open) => MaySay::All,
-        })
+        match (self.slide_closed, self.mute) {
+            (Some(true), _) | (_, Some(Mute::Muted)) => Some(MaySay::Nothing),
+            (Some(false), Some(Mute::PutToSleep)) => Some(MaySay::Set),
+            (Some(false), Some(Mute::Open)) => Some(MaySay::All),
+            _ => None,
+        }
     }
 
     /// `gate/may_say` at `now_us`. A fault that shuts the senses is nobody's wish for quiet: an alarm
-    /// still sounds, and no more than that, since the lamp hears nobody.
-    pub fn may_say(&mut self, now_us: u64) -> GateMaySay {
-        let Some(wanted) = self.wanted() else {
-            return GateMaySay::of(MaySay::Nothing);
-        };
+    /// still sounds, and no more than that, since the lamp hears nobody. None: not known yet, so there is
+    /// nothing to say of it, and what was said last stands for as long as it is good.
+    pub fn may_say(&mut self, now_us: u64) -> Option<GateMaySay> {
+        let wanted = self.wanted()?;
         let since = match self.wanted {
             _ if wanted == MaySay::All => None,
             Some((was, since)) if was <= wanted => since,
@@ -372,10 +379,10 @@ impl Gate {
         };
         self.wanted = Some((wanted, since));
         let deaf = wanted == MaySay::All && !self.senses(now_us).open;
-        GateMaySay {
+        Some(GateMaySay {
             may: if deaf { MaySay::Set } else { wanted },
             ends_before_us: since,
-        }
+        })
     }
 
     fn slide_senses(&self, now_us: u64) -> GateSenses {
@@ -407,9 +414,9 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` for [`GateStop::HOLDS`] after a stop, and
-    /// `move` and `speak` while a word heard may be one. Neither hides the other: a second "stop"
-    /// right after a first is still a word nobody knows yet, and what a person asked for between the
-    /// two stands still for it.
+    /// `move` while a word heard may be one. Neither hides the other: a second "stop" right after a
+    /// first is still a word nobody knows yet, and a move a person asked for between the two stands
+    /// still for it.
     pub fn hold(&self, now_us: u64) -> GateHold {
         let stopped = self.stop.as_ref().is_some_and(|stop| {
             now_us.saturating_sub(stop.said()) < GateStop::HOLDS.as_micros() as u64
@@ -417,7 +424,7 @@ impl Gate {
         let scopes: &[GateScope] = if stopped {
             &[GateScope::All]
         } else if self.word_us.is_some() {
-            &[GateScope::Move, GateScope::Speak]
+            &[GateScope::Move]
         } else {
             &[]
         };

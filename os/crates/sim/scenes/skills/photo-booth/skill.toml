@@ -1,0 +1,13 @@
+kind = "installable"
+version = "1.0.0"
+tool = "photo_booth"
+grants = ["camera", "light"]
+
+[permissions]
+light = true
+
+[[do]]
+light = { colour = "warm" }
+
+[[do]]
+task = { task = "Take a photo of whoever is there", run = "scripts/main.py" }

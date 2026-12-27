@@ -28,6 +28,57 @@ pub struct Heard {
     pub to: f64,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Alternative {
+    transcript: String,
+    #[serde(default)]
+    words: Vec<Said>,
+}
+#[derive(Deserialize)]
+struct Said {
+    word: String,
+    punctuated_word: Option<String>,
+    start: Option<f64>,
+    end: Option<f64>,
+}
+
+impl Alternative {
+    pub(crate) fn line(self) -> (String, Vec<Word>) {
+        let mut each = Vec::new();
+        for said in self.words {
+            // Parakeet says no time with them.
+            let (Some(from), Some(to)) = (said.start, said.end) else {
+                each.clear();
+                break;
+            };
+            // Nova may write one with a space in it ("10 AM"): whoever counts the words of a line counts two.
+            let written = said.punctuated_word.unwrap_or(said.word);
+            let words = written.split_whitespace().map(|word| Word {
+                word: word.to_owned(),
+                from,
+                to,
+            });
+            each.extend(words);
+        }
+
+        (self.transcript.trim().to_owned(), each)
+    }
+}
+
+impl Heard {
+    /// The same, its times counted from `from` seconds on.
+    pub(crate) fn since(mut self, from: f64) -> Self {
+        let since = |at: &mut f64| *at = (*at - from).max(0.0);
+        since(&mut self.from);
+        since(&mut self.to);
+        for word in &mut self.each {
+            since(&mut word.from);
+            since(&mut word.to);
+        }
+        self
+    }
+}
+
 /// None for a message that carries no words of a line (`Metadata`, `SpeechStarted`, `UtteranceEnd`).
 pub fn heard(message: &str) -> Option<Heard> {
     #[derive(Deserialize)]
@@ -48,42 +99,14 @@ pub fn heard(message: &str) -> Option<Heard> {
     struct Channel {
         alternatives: Vec<Alternative>,
     }
-    #[derive(Deserialize)]
-    struct Alternative {
-        transcript: String,
-        #[serde(default)]
-        words: Vec<Said>,
-    }
-    #[derive(Deserialize)]
-    struct Said {
-        word: String,
-        punctuated_word: Option<String>,
-        start: Option<f64>,
-        end: Option<f64>,
-    }
     let results: Results = serde_json::from_str(message).ok()?;
     if results.kind != "Results" {
         return None;
     }
     let best = results.channel?.alternatives.into_iter().next()?;
-    let mut each = Vec::new();
-    for said in best.words {
-        // Parakeet says no time with them.
-        let (Some(from), Some(to)) = (said.start, said.end) else {
-            each.clear();
-            break;
-        };
-        // Nova may write one with a space in it ("10 AM"): whoever counts the words of a line counts two.
-        let written = said.punctuated_word.unwrap_or(said.word);
-        let words = written.split_whitespace().map(|word| Word {
-            word: word.to_owned(),
-            from,
-            to,
-        });
-        each.extend(words);
-    }
+    let (words, each) = best.line();
     Some(Heard {
-        words: best.transcript.trim().to_owned(),
+        words,
         each,
         r#final: results.is_final,
         asked_for: results.from_finalize,

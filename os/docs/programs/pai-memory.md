@@ -34,7 +34,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `memory/ahead` | kept | `pai-mind`, `pai-thought` |
 | `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
-| `memory/pages` | kept | `pai-thought` |
+| `memory/pages` | kept | `pai-mind`, `pai-thought` |
 | `memory/today` | kept | `pai-mind` |
 | `memory/week` | kept | `pai-mind`, `pai-thought` |
 
@@ -47,7 +47,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `memory/note` | `pai-act` |
 | `memory/page` | `pai-thought` |
 | `memory/person` | `pai-skills` |
-| `memory/recall` | `pai-learn`, `pai-mind`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
+| `memory/recall` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
 | `memory/remember` | `pai-learn`, `pai-mind` |
 | `memory/routines` | `pai-tasks` |
 
@@ -61,7 +61,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-memory`
-- **Scenes that check a topic it writes:** `asked-from-then-on`, `forget-everything`, `seam-forget`
+- **Scenes that check a topic it writes:** `asked-from-then-on`, `come-back-told`, `forget-everything`, `seam-forget`
 
 <!-- /facts -->
 

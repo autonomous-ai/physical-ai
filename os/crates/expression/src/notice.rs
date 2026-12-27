@@ -44,6 +44,9 @@
 //! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
 //!
+//! **A touch** that opens its ear (contract 0.435) is answered in the same way, for as long as a line may begin
+//! that needs no name: `pai-mind` says so, and how long that is stays with it.
+//!
 //! **That it thinks** (contract 0.264) goes on from there: once the line is over and the voice says
 //! that the lamp thinks (`voice/state`), the point goes round in its amber, over every light, until
 //! the voice says something else. Its answer may have no turn of the voice's open yet, so nothing
@@ -73,7 +76,7 @@ const LIFTS_AT: u8 = 85;
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
-pub const CAUSE: &str = "notice";
+pub const CAUSE: &str = ActRequest::NOTICED;
 /// An arrival's lift holds this long, then the person's light comes back.
 pub const ARRIVAL_US: u64 = 1_500_000;
 /// A look's lift holds this long.
@@ -111,6 +114,8 @@ pub struct Said {
     pub line: Option<String>,
     /// The line that calls the lamp, while it is said ([`call`]).
     pub call: Option<String>,
+    /// Since when a line may begin that needs no name, as somebody has touched it (`signals.open`).
+    pub open: Option<u64>,
     /// When its name was last heard, or something that may be it, from the first sign on.
     pub name: Option<u64>,
     /// Whether the newest line is over, and nobody has said yet whom it was for ([`unjudged`]).
@@ -128,6 +133,9 @@ impl Said {
         Self {
             line: line_for_it(view).map(str::to_owned),
             call: call(view).map(str::to_owned),
+            open: (view.signals.as_ref())
+                .and_then(|now| now.open)
+                .map(|ear| ear.since_us),
             unjudged: unjudged(view),
             to_others: to_others(view),
             for_it: for_it(view).map(str::to_owned),
@@ -143,17 +151,25 @@ impl Said {
 }
 
 /// The line being said that calls the lamp, whoever says it and wherever they stand: the camera
-/// needn't see them. By its verdict it is called by its name, a hand or its words; or a conversation
-/// is open and the last line judged wasn't for somebody else.
+/// needn't see them. By its verdict it is called by its name, a hand or its words, or its words so far
+/// sound as if they were for the lamp ([`pai_msgs::CallVerdict::seems_for_it`], until it is settled); or it
+/// is of a talk with the lamp and the last line judged wasn't for somebody else.
+///
+/// Two people can begin in the same moment. The turn is the newest line's, and the verdict says which of them called:
+/// that one it is until it is settled, whoever else speaks.
 pub fn call(view: &WorldView) -> Option<&str> {
     let signals = view.signals.as_ref()?;
-    let turn = (signals.turn.as_ref()).filter(|turn| turn.may_ask())?;
-    let called = signals.verdict.as_ref().is_some_and(|verdict| {
+    let turn = (signals.turn.as_ref()).filter(|turn| turn.may_ask());
+    let said = turn.map(|turn| turn.line.as_str());
+    let called = signals.verdict.as_ref().filter(|verdict| {
         // One that only came in the window after its words was called by nothing.
         let by_itself = verdict.called.why != Some(CalledWhy::Window);
-        verdict.line == turn.line && verdict.called.open && by_itself
+        let another = (signals.turn.as_ref()).is_some_and(|turn| turn.line != verdict.line);
+        let being_said = said == Some(verdict.line.as_str()) || another && !verdict.settled;
+        being_said && (verdict.seems_for_it || verdict.called.open && by_itself)
     });
-    (called || view.state.conversation_open && !last_to_others(view)).then_some(turn.line.as_str())
+    let of_a_talk = view.turn.is_some_and(|turn| turn.of_a_talk) && !last_to_others(view);
+    (called.map(|verdict| verdict.line.as_str())).or(said.filter(|_| of_a_talk))
 }
 
 /// Whether the last line judged was for somebody else.
@@ -218,7 +234,7 @@ fn last_judged(happened: &WorldHappened) -> Option<bool> {
 }
 
 /// The ask for `light`, for `lasts_us` from now. It has an id, so the ring tells its one
-/// `robot/outcome` (`who: light`, `did` with how long it took, contract 0.23 and 0.28): the
+/// `act/progress` (`kind: light`, `done` with how long it took, contract 0.23 and 0.28): the
 /// measure of the first second, on a lamp and on the virtual lamp alike.
 fn lift(cause: &str, light: &Light, clock_id: &str, now_us: u64, lasts_us: u64) -> ActRequest {
     let id = glow::ask_id(cause, clock_id, now_us);
@@ -315,6 +331,8 @@ pub struct Notice {
     signed: Option<Option<u64>>,
     /// The line that calls it, answered.
     called: Option<String>,
+    /// The touch that opened its ear, answered.
+    opened: Option<u64>,
     /// The newest line judged to be for the lamp: what it thinks of.
     line: Option<String>,
     /// What the ring was last asked for a call.
@@ -367,7 +385,15 @@ fn point(clock_id: &str, now_us: u64) -> ActRequest {
         low: 1,
     };
     let id = glow::ask_id("thinks", clock_id, now_us);
-    glow::ask(id, CALLED, now_us, &light, Some(pattern), None, LOOK_US)
+    glow::ask(
+        id,
+        ActRequest::THINKS,
+        now_us,
+        &light,
+        Some(pattern),
+        None,
+        LOOK_US,
+    )
 }
 
 impl Notice {
@@ -412,7 +438,8 @@ impl Notice {
     }
 
     /// The lift for a call: at each first sign of the lamp's name, and as a line calls it that no
-    /// sign came for; asked on while that line is named. What was said before the world was first heard is over.
+    /// sign came for; asked on while that line is named. At a touch that opens its ear too, for as long as it is
+    /// open: nobody has said a word yet, and they see that it listens. What was said before the world was first heard is over.
     fn answers_a_call(
         &mut self,
         now_us: u64,
@@ -429,9 +456,12 @@ impl Notice {
         let its = line.or(said.line.as_deref());
         let calls = line.filter(|line| self.called.as_deref() != Some(*line));
         self.called = line.map(str::to_owned);
+        let touched = said.open.is_some() && self.opened != said.open;
+        self.opened = said.open;
         // What it thinks of is a line that is over.
         let thinks = self.thinking.is_some();
         let (line, calls) = (line.filter(|_| !thinks), calls.filter(|_| !thinks));
+        let (open, touched) = (said.open.is_some() && !thinks, touched && !thinks);
         self.named = (self.named.take()).filter(|ask| may && now_us < ask.at_us + LOOK_US);
         if !may {
             return None;
@@ -447,7 +477,7 @@ impl Notice {
             self.lifted_at = Some(now_us);
             return Some(up.clone());
         }
-        if self.named.is_none() && (sign.is_some() || calls.is_some()) {
+        if self.named.is_none() && (sign.is_some() || calls.is_some() || touched) {
             let first = at_first();
             // From the light one sees: over another's the person's own would ask for what is there already.
             let shows = said.light.as_ref().or(person);
@@ -459,7 +489,7 @@ impl Notice {
             self.lifted_at = Some(now_us);
             return self.named.clone();
         }
-        let ask = self.named.as_mut().filter(|_| line.is_some())?;
+        let ask = self.named.as_mut().filter(|_| line.is_some() || open)?;
         if now_us < ask.at_us + LOOK_US / 2 {
             return None;
         }
@@ -717,6 +747,33 @@ mod tests {
         }
     }
 
+    /// Somebody pats its head and says nothing yet: the ring lifts at once and stays so while its ear is open, one
+    /// ask renewed. Then the light goes back by itself, and another touch is answered again.
+    #[test]
+    fn the_light_stays_lifted_while_a_touch_holds_its_ear_open() {
+        let person = Light::new(true, "warm", 2).unwrap();
+        let mut notice = Notice::default();
+        assert!(named(&mut notice, (0, S), &Said::default(), &person).is_empty());
+        let touched = |since_us| Said {
+            open: Some(since_us),
+            ..Said::default()
+        };
+        let asks = named(&mut notice, (S, 5 * S), &touched(S), &person);
+        assert_eq!((asks[0].0, asks[0].1), (S, Why::Called), "at once");
+        assert_eq!(asks[0].2.action.args["level"], 3);
+        assert!(asks.iter().all(|(_, _, ask)| ask.id == asks[0].2.id));
+        assert!(asks.windows(2).all(|two| two[1].0 - two[0].0 < LOOK_US));
+        assert!(asks.last().unwrap().0 + LOOK_US > 5 * S, "to the end");
+        assert!(named(&mut notice, (5 * S, 8 * S), &Said::default(), &person).is_empty());
+        let again = named(
+            &mut notice,
+            (8 * S, 8 * S + 20 * MS),
+            &touched(8 * S),
+            &person,
+        );
+        assert_ne!(again[0].2.id, asks[0].2.id);
+    }
+
     /// A person looks up at a word like their name too, and not at every word.
     #[test]
     fn the_light_lifts_at_a_word_like_its_name_from_its_first_sign() {
@@ -949,6 +1006,9 @@ mod tests {
                     "ref": "l1", "heard": {"words": "Did you feed the cat?", "faced": false, "called": judged}}]},
                 "signals": {"turn": {"line": "now", "state": state, "since_us": 1}},
             });
+            if state != "ended" {
+                view["turn"] = json!({"state": state, "since_us": 1, "of_a_talk": open});
+            }
             if let Some(why) = why {
                 view["signals"]["verdict"] = json!({"line": "now", "waited_ms": 0, "at_us": 1,
                     "called": {"open": true, "why": why}});
@@ -971,6 +1031,42 @@ mod tests {
             assert!(!calls(true, true, Some("window"), state), "to each other");
         }
         assert!(!calls(true, false, Some("name"), "ended"));
+        // Two began in the same moment. The turn is the newer line's; the call is the one the verdict names, until that
+        // is settled, and never the other for the talk that this call has opened.
+        for (settled, of) in [(false, Some("hers")), (true, None)] {
+            let mut view = serde_json::to_value(company(1, "one", "arrived")).unwrap();
+            view["conversation_open"] = json!(true);
+            view["turn"] = json!({"state": "speaking", "since_us": 1});
+            view["signals"] = json!({"turn": {"line": "his", "state": "speaking", "since_us": 1},
+                "verdict": {"line": "hers", "waited_ms": 0, "at_us": 1, "settled": settled,
+                    "called": {"open": true, "why": "name"}}});
+            let view: WorldView = serde_json::from_value(view).unwrap();
+            assert_eq!(Said::of(&view).call.as_deref(), of);
+        }
+        // One that only seems for the lamp so far has the light as well, also among people who talk to each other,
+        // and until it is settled: that it was for somebody else ends it.
+        for (seems, state, lit) in [
+            (true, "speaking", true),
+            (true, "pausing", true),
+            (false, "speaking", false),
+        ] {
+            let mut view = json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": true, "talking_to": "unknown", "voices_recent": 0,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": 1, "seq": 1,
+                "signals": {"turn": {"line": "now", "state": state, "since_us": 1},
+                    "verdict": {"line": "now", "waited_ms": 0, "at_us": 1, "called": {"open": false}}},
+            });
+            let verdict = &mut view["signals"]["verdict"];
+            verdict[if seems { "seems_for_it" } else { "settled" }] = json!(true);
+            let view: WorldView = serde_json::from_value(view).unwrap();
+            view.check().unwrap();
+            let said = Said::of(&view);
+            assert_eq!(said.call.is_some(), lit, "{seems} {state}");
+            assert_eq!(said.for_it, None, "it thinks of nothing yet");
+        }
         // Which it thinks of, once that is judged: over or not, by its name, a hand or its words.
         for state in ["speaking", "ended"] {
             for (why, of) in [

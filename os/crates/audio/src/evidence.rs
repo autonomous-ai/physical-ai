@@ -38,6 +38,8 @@ pub const ANALYSIS_RATE: u32 = 4_000;
 const BLOCK: usize = 40;
 /// Samples compared: the last 120 ms of capture.
 const WINDOW: usize = 12 * BLOCK;
+/// The newest part of it, 60 ms, that [`EchoObserver::explains_the_newest`] compares by itself.
+const NEWEST: usize = 6 * BLOCK;
 /// Render history kept, a little over one second.
 const HISTORY: usize = 4_096;
 /// Longest delay searched from accepted render to its capture: 400 ms.
@@ -198,23 +200,32 @@ impl Window {
         self.samples.copy_within(BLOCK.., 0);
         self.samples[WINDOW - BLOCK..].copy_from_slice(&block);
     }
-    fn sum(&self) -> i64 {
-        self.samples.iter().map(|&sample| i64::from(sample)).sum()
+    /// Its newest `length` samples.
+    fn newest(&self, length: usize) -> &[i16] {
+        &self.samples[WINDOW - length..]
     }
     /// Energy about the mean, so a microphone offset is not counted as signal.
     fn energy(&self) -> f64 {
-        let squares: i64 = self
-            .samples
-            .iter()
-            .map(|&sample| i64::from(sample) * i64::from(sample))
-            .sum();
-        centred(squares, self.sum(), self.sum())
+        energy(&self.samples)
     }
 }
 
-/// `sum(a*b) - sum(a)*sum(b)/n` over one window: a covariance times `n`.
-fn centred(products: i64, a: i64, b: i64) -> f64 {
-    products as f64 - a as f64 * b as f64 / WINDOW as f64
+fn sum(samples: &[i16]) -> i64 {
+    samples.iter().map(|&sample| i64::from(sample)).sum()
+}
+
+/// Energy about the mean.
+fn energy(samples: &[i16]) -> f64 {
+    let squares = samples
+        .iter()
+        .map(|&sample| i64::from(sample) * i64::from(sample))
+        .sum();
+    centred(squares, sum(samples), sum(samples), samples.len())
+}
+
+/// `sum(a*b) - sum(a)*sum(b)/n` over `n` samples: a covariance times `n`.
+fn centred(products: i64, a: i64, b: i64, n: usize) -> f64 {
+    products as f64 - a as f64 * b as f64 / n as f64
 }
 
 struct Alignment {
@@ -285,6 +296,29 @@ struct Compared {
     /// Percent of the capture's energy the render explains.
     explained: u8,
 }
+impl Compared {
+    /// `capture`, with its energy about the mean, against as much render.
+    fn of(capture: &[i16], energy: f64, render: &[i16]) -> Self {
+        let (mut cross, mut squares, mut reference) = (0i64, 0i64, 0i64);
+        for (&sample, &render) in capture.iter().zip(render) {
+            let (sample, render) = (i32::from(sample), i32::from(render));
+            cross += i64::from(sample * render);
+            squares += i64::from(render * render);
+            reference += i64::from(render);
+        }
+        let length = capture.len();
+        let render = centred(squares, reference, reference, length);
+        let cross = centred(cross, sum(capture), reference, length);
+        let explained = if energy <= 0.0 || render <= 0.0 {
+            0
+        } else {
+            (cross * cross / (energy * render) * 100.0)
+                .round()
+                .clamp(0.0, 100.0) as u8
+        };
+        Self { render, explained }
+    }
+}
 
 /// The render around one alignment, factored once and fitted to as many
 /// capture windows as are compared with it.
@@ -350,6 +384,37 @@ impl EchoObserver {
     /// the microphone hears isn't the speaker's. A quiet speaker is so, or one far away.
     pub fn unheard(&self) -> bool {
         self.unheard
+    }
+
+    /// Percent of the newest 60 ms of the microphone, before cancellation, that the render explains at the delay where
+    /// it explains most of them, whichever delay that is. The evidence compares 120 ms at one delay. Where the echo has
+    /// just moved, neither the old place nor the new one explains those, and the canceller, which hasn't followed yet,
+    /// lets the lamp's voice through: what is left then looks like a person's. The sound after the move has one place
+    /// again, and this finds it at once. A person's voice has none.
+    ///
+    /// It searches every delay, so it is asked only where the evidence says that somebody else is there.
+    pub fn explains_the_newest(&self) -> u8 {
+        let capture = self.raw.newest(NEWEST);
+        let energy = energy(capture);
+        let least = (SILENT_RMS * SILENT_RMS * NEWEST as u64) as f64;
+        let Some((low, newest)) = self.offsets().filter(|_| energy >= least) else {
+            return 0;
+        };
+        // All of the render there is to compare with, `newest`'s last.
+        let mut render = [0; MAX_DELAY as usize + NEWEST];
+        let render = &mut render[..(newest - low) as usize + NEWEST];
+        self.read(newest, render);
+        (low..=newest)
+            .zip(render.windows(NEWEST))
+            .map(|(offset, render)| (offset, Compared::of(capture, energy, render)))
+            .filter(|(_, compared)| compared.render >= least)
+            .max_by_key(|(_, compared)| compared.explained)
+            .map_or(0, |(offset, compared)| {
+                self.taps(NEWEST, offset, low, newest)
+                    .map_or(compared.explained, |taps| {
+                        Self::share(&taps, capture, energy)
+                    })
+            })
     }
 
     /// How long after the newest render the echo of the alignment held
@@ -461,48 +526,43 @@ impl EchoObserver {
         (low <= newest).then_some((low, newest))
     }
 
-    /// Compare one capture window with the render at `offset`, which must be
-    /// inside [`Self::offsets`].
-    fn compare(&self, capture: &Window, energy: f64, offset: i64) -> Compared {
-        let first = (self.captured as i64 - WINDOW as i64 + offset) as u64;
-        let (mut cross, mut squares, mut sum) = (0i64, 0i64, 0i64);
-        for (index, &sample) in capture.samples.iter().enumerate() {
-            let reference = self.render.at(first + index as u64);
-            cross += i64::from(sample) * reference;
-            squares += reference * reference;
-            sum += reference;
-        }
-        let render = centred(squares, sum, sum);
-        let cross = centred(cross, capture.sum(), sum);
-        let explained = if energy <= 0.0 || render <= 0.0 {
-            0
-        } else {
-            (cross * cross / (energy * render) * 100.0)
-                .round()
-                .clamp(0.0, 100.0) as u8
-        };
-        Compared { render, explained }
+    /// Compare the newest capture samples with the render at `offset`, which
+    /// must be inside [`Self::offsets`].
+    fn compare(&self, capture: &[i16], energy: f64, offset: i64) -> Compared {
+        let mut render = [0; WINDOW];
+        let render = &mut render[..capture.len()];
+        self.read(offset, render);
+        Compared::of(capture, energy, render)
     }
 
-    /// The render around `offset` prepared for fitting: [`TAPS`] delayed
+    /// The render that lies at `offset` under the newest capture samples, as
+    /// many as `render` holds.
+    fn read(&self, offset: i64, render: &mut [i16]) {
+        let first = (self.captured as i64 - render.len() as i64 + offset) as u64;
+        for (index, sample) in render.iter_mut().enumerate() {
+            *sample = self.render.at(first + index as u64) as i16;
+        }
+    }
+
+    /// The render around `offset` prepared for fitting to the newest `length`
+    /// capture samples: [`TAPS`] delayed
     /// copies, [`EARLIER`] of them at a shorter delay, moved inward where the
     /// searched range ends. `None` where the range is narrower than that or
     /// the render there cannot be solved for.
-    fn taps(&self, offset: i64, low: i64, newest: i64) -> Option<Taps> {
+    fn taps(&self, length: usize, offset: i64, low: i64, newest: i64) -> Option<Taps> {
         let top = (offset + EARLIER).min(newest);
         let bottom = top - (TAPS as i64 - 1);
         if bottom < low || offset < bottom {
             return None;
         }
-        let first = (self.captured as i64 - WINDOW as i64 + bottom) as u64;
-        let span: [i16; SPAN] =
-            std::array::from_fn(|index| self.render.at(first + index as u64) as i16);
+        let mut span = [0; SPAN];
+        self.read(top, &mut span[..length + TAPS - 1]);
         let at = |index: usize| i64::from(span[index]);
         // Products of the window with itself at every pair of delays. The
         // first row is summed; each later entry follows from its diagonal
         // neighbour by dropping one product and adding one.
         let (mut sums, mut products) = ([0i64; TAPS], [[0i64; TAPS]; TAPS]);
-        for index in 0..WINDOW {
+        for index in 0..length {
             let sample = at(index);
             sums[0] += sample;
             for (column, product) in products[0].iter_mut().enumerate() {
@@ -510,18 +570,19 @@ impl EchoObserver {
             }
         }
         for row in 1..TAPS {
-            sums[row] = sums[row - 1] - at(row - 1) + at(WINDOW + row - 1);
+            sums[row] = sums[row - 1] - at(row - 1) + at(length + row - 1);
             for column in row..TAPS {
                 products[row][column] = products[row - 1][column - 1]
                     - at(row - 1) * at(column - 1)
-                    + at(WINDOW + row - 1) * at(WINDOW + column - 1);
+                    + at(length + row - 1) * at(length + column - 1);
             }
         }
         let mut render = [[0f64; TAPS]; TAPS];
         let mut trace = 0.0;
         for row in 0..TAPS {
             for column in row..TAPS {
-                render[row][column] = centred(products[row][column], sums[row], sums[column]);
+                render[row][column] =
+                    centred(products[row][column], sums[row], sums[column], length);
             }
             trace += render[row][row];
         }
@@ -555,24 +616,24 @@ impl EchoObserver {
 
     /// Percent of `capture`'s energy that the prepared render accounts for
     /// when its copies are fitted to it together by least squares.
-    fn share(taps: &Taps, capture: &Window, energy: f64) -> u8 {
+    fn share(taps: &Taps, capture: &[i16], energy: f64) -> u8 {
         if energy <= 0.0 {
             return 0;
         }
         let mut cross = [0i64; TAPS];
-        for (index, &sample) in capture.samples.iter().enumerate() {
+        for (index, &sample) in capture.iter().enumerate() {
             let sample = i64::from(sample);
             for (cross, &render) in cross.iter_mut().zip(&taps.span[index..]) {
                 *cross += sample * i64::from(render);
             }
         }
-        let capture_sum = capture.sum();
+        let capture_sum = sum(capture);
         // Forward substitution: |solve(lower, wanted)|^2 is the energy the
         // fit accounts for.
         let mut solved = [0f64; TAPS];
         let mut accounted = 0.0;
         for row in 0..TAPS {
-            let wanted = centred(cross[row], capture_sum, taps.sums[row]);
+            let wanted = centred(cross[row], capture_sum, taps.sums[row], capture.len());
             let sum: f64 = (0..row).map(|k| taps.lower[row][k] * solved[k]).sum();
             solved[row] = (wanted - sum) / taps.lower[row][row];
             accounted += solved[row] * solved[row];
@@ -583,18 +644,18 @@ impl EchoObserver {
     /// The raw capture against the render around `offset`: the fit of
     /// [`Self::taps`] where there is room for it, one copy where there is not.
     fn fitted(&self, energy: f64, offset: i64, low: i64, newest: i64) -> Fitted {
-        match self.taps(offset, low, newest) {
+        match self.taps(WINDOW, offset, low, newest) {
             Some(taps) => Fitted {
                 offset,
                 raw: Compared {
                     render: taps.energy,
-                    explained: Self::share(&taps, &self.raw, energy),
+                    explained: Self::share(&taps, &self.raw.samples, energy),
                 },
                 taps: Some(taps),
             },
             None => Fitted {
                 offset,
-                raw: self.compare(&self.raw, energy, offset),
+                raw: self.compare(&self.raw.samples, energy, offset),
                 taps: None,
             },
         }
@@ -603,7 +664,7 @@ impl EchoObserver {
     /// The best of `offsets` at which the render is not silent.
     fn best(&self, energy: f64, offsets: impl Iterator<Item = i64>) -> Option<(i64, u8)> {
         offsets
-            .map(|offset| (offset, self.compare(&self.raw, energy, offset)))
+            .map(|offset| (offset, self.compare(&self.raw.samples, energy, offset)))
             .filter(|(_, compared)| compared.render >= SILENT_ENERGY)
             .map(|(offset, compared)| (offset, compared.explained))
             .max_by_key(|&(_, explained)| explained)
@@ -773,8 +834,11 @@ impl EchoObserver {
         }
         let clean_energy = self.clean.energy();
         let residual_explained = match &fitted.taps {
-            Some(taps) => Self::share(taps, &self.clean, clean_energy),
-            None => self.compare(&self.clean, clean_energy, offset).explained,
+            Some(taps) => Self::share(taps, &self.clean.samples, clean_energy),
+            None => {
+                self.compare(&self.clean.samples, clean_energy, offset)
+                    .explained
+            }
         };
         let other = raw_energy * f64::from(100 - fitted.raw.explained) / 100.0;
         let residual_playback_floor = if clean_energy < SILENT_ENERGY {

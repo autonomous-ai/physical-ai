@@ -1,12 +1,12 @@
 //! The service as the voice starts it, with the lamp's `amixer` played by a script: what it sets
-//! back, what it reads, and one `robot/outcome` for each act. In a process of its own, whose
+//! back, what it reads, and one end on `act/progress` for each act. In a process of its own, whose
 //! environment is this test's and which tells its outcomes once.
 use pai_bus::{
     Bus,
     service::{Caller, Client, Server, Writer},
 };
 use pai_ipc::volume_call::{TYPE, VOLUME_CALL};
-use pai_msgs::{Actor, RobotOutcome, SpeakerVolume, Went};
+use pai_msgs::{Actor, Effect, RobotOutcome, SpeakerVolume, Went};
 use pai_volume::service::{Place, Speaker, serve};
 use serde_json::{Value, json};
 use std::{
@@ -123,9 +123,7 @@ fn the_start_sets_the_kept_level_back_and_each_act_ends_once() {
     let home = home(80);
     fs::write(home.path().join("kept/kept-volume"), "40\n").unwrap();
     let bus = Bus::new(home.path().join("bus")).unwrap();
-    let mut told = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut told = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     let _service = started(home.path());
     until("the level said", || said(&bus).is_some());
     assert_eq!(raw(home.path()), "40");
@@ -139,20 +137,28 @@ fn the_start_sets_the_kept_level_back_and_each_act_ends_once() {
     // A read is no act.
     let level = json!({"op":"call","name":"volume_level","args":{}});
     assert_eq!(ask(&bus, "two", level)["result"]["level"]["raw"], 60);
+    // Muted twice: the second changes nothing, and its end says so.
+    for id in ["ask-8", "ask-9"] {
+        let mute = json!({"op":"call","name":"volume_mute","args":{},"id":id});
+        assert_eq!(ask(&bus, id, mute)["ok"], true);
+    }
     let wrong = json!({"op":"call","name":"volume_to","args":{"volume":101}});
     assert_eq!(ask(&bus, "three", wrong)["ok"], false);
     let mut outcomes = Vec::new();
     while let Some(message) = told.recv(Duration::from_millis(500)).unwrap() {
         outcomes.push(message.parse::<RobotOutcome>().unwrap());
     }
-    assert_eq!(outcomes.len(), 2, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 4, "{outcomes:?}");
     let up = &outcomes[0];
     assert_eq!(up.ask, "ask-7");
     assert_eq!(up.cause.as_deref(), Some("line.3"));
     assert_eq!((up.who, up.outcome), (Actor::Voice, Went::Did));
     assert_eq!(up.what, "volume_up");
-    assert_eq!(outcomes[1].outcome, Went::Dropped);
-    assert_eq!(outcomes[1].why.as_deref(), Some("bad_request"));
+    let effects: Vec<_> = outcomes.iter().map(|end| end.effect).collect();
+    let (changed, already) = (Some(Effect::Changed), Some(Effect::Already));
+    assert_eq!(effects, [changed, changed, already, None], "{outcomes:?}");
+    assert_eq!(outcomes[3].outcome, Went::Dropped);
+    assert_eq!(outcomes[3].why.as_deref(), Some("bad_request"));
 }
 
 /// A person's mute is never undone by a restart, and their unmute gives back their level.

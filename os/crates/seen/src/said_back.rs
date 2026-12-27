@@ -3,6 +3,8 @@
 //! [`OFF_LINE`] when it turns off. It asks `pai-act`, as every part does
 //! that has something to say ([`ActSays`], contract 0.325).
 //!
+//! - On a spoken yes the talker answers first. Its answer never counts as
+//!   the disclosure. Only the on line below lets the camera start.
 //! - The on line is said when the opt-in goes from off to on: a kept yes
 //!   this part takes ([`crate::opt_in::OptIn::on`]) that was not said back.
 //! - The off line is said when it goes from on to off: the last thing said
@@ -51,6 +53,7 @@
 //!   while the opt-in is off ([`SaidBack::said_more`]).
 use crate::opt_in::{Said, Store};
 use pai_ipc::speak::{self, Line, Look, Says};
+use pai_msgs::VoiceNow;
 use pai_msgs::consent::Kept;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -148,6 +151,8 @@ pub enum Step {
 /// The said-back's state across steps.
 #[derive(Clone, Debug, Default)]
 pub struct SaidBack {
+    /// The voice reports this from the verdict until it answers or gives up.
+    answering: Option<VoiceNow>,
     /// What an ask out is saying.
     asking: Option<Said>,
     /// What was said back in this run, kept or not.
@@ -179,6 +184,10 @@ impl SaidBack {
         Self { more, ..self }
     }
 
+    pub fn answering(&mut self, now: VoiceNow) {
+        self.answering = Some(now);
+    }
+
     /// One step at `now_us`: `opted_in` as the gate takes it, `kept` as the
     /// store read it.
     pub fn step(
@@ -189,7 +198,15 @@ impl SaidBack {
         mouth: &mut impl Mouth,
         now_us: u64,
     ) -> Step {
-        let owed = self.owed(opted_in, kept, store);
+        // voice/now names the heard line from verdict through playback.
+        // A cut, a lost voice, or a restart still leaves our own line owed.
+        let pending = self.answering.as_ref().is_some_and(|voice| {
+            voice.answers.is_some()
+                && now_us.saturating_sub(voice.at_us) <= VoiceNow::GOOD_FOR.as_micros() as u64
+        });
+        let owed = self
+            .owed(opted_in, kept, store)
+            .filter(|_| !(pending && opted_in && voice_yes(kept)));
         if let Some(asked) = self.asking {
             return match mouth.heard() {
                 None if !self.withdrawn && owed != Some(asked) => {
@@ -299,6 +316,10 @@ fn default_yes(kept: &Kept) -> bool {
     kept.yes && kept.by_default
 }
 
+fn voice_yes(kept: &Kept) -> bool {
+    kept.yes && kept.by.as_deref() == Some(pai_msgs::consent::BY_VOICE)
+}
+
 /// A no kept by the voice (a spoken stop), whose answer already said it.
 fn said_by_the_voice(kept: &Kept) -> bool {
     kept.no && kept.by.as_deref() == Some(pai_msgs::consent::BY_VOICE)
@@ -334,6 +355,7 @@ fn asked(bus: &pai_bus::Bus, words: &str, withdrawn: &AtomicBool) -> Heard {
         waits: WAITS,
         first: false,
         voice: None,
+        only_if_here: false,
     };
     let until = Instant::now() + WAITS + ANSWERS_WITHIN;
     let look = |begun: bool| match (begun, withdrawn.load(Ordering::Acquire)) {
@@ -799,6 +821,75 @@ mod tests {
         // A person's own yes still hears the on line.
         say(&mut back, true, &yes(11), &store, &mut voice, 5, on(11));
         assert_eq!(voice.asked, [OFF_LINE, ON_LINE]);
+    }
+
+    #[test]
+    fn a_spoken_yes_waits_and_only_our_disclosure_opens_the_camera() {
+        let kept = Kept {
+            by: Some(pai_msgs::consent::BY_VOICE.into()),
+            ..yes(7)
+        };
+        let store = Memory::default();
+        let mut voice = Voice::default();
+        let mut back = SaidBack::default();
+        for (owed, silent) in [(true, false), (false, false), (false, true)] {
+            back.answering(VoiceNow {
+                answers: Some("l-1".into()),
+                at_us: 1,
+                owed,
+                silent,
+                heard: None,
+            });
+            assert_eq!(back.step(true, &kept, &store, &mut voice, 1), Step::Idle);
+            assert!(!back.said_on(&kept, &store));
+            assert!(voice.asked.is_empty());
+        }
+        back.answering(VoiceNow {
+            answers: None,
+            at_us: 2,
+            owed: false,
+            silent: false,
+            heard: None,
+        });
+        assert_eq!(
+            back.step(true, &kept, &store, &mut voice, 2),
+            Step::Asked(on(7))
+        );
+        assert!(!back.said_on(&kept, &store));
+        voice.next = Some(Heard::Begun);
+        assert_eq!(
+            back.step(true, &kept, &store, &mut voice, 3),
+            Step::Said(on(7), Ok(()))
+        );
+        assert!(back.said_on(&kept, &store));
+        assert_eq!(back.step(true, &kept, &store, &mut voice, 4), Step::Idle);
+        assert_eq!(voice.asked, [ON_LINE]);
+    }
+
+    #[test]
+    fn stale_voice_and_restart_still_owe_the_disclosure() {
+        let kept = Kept {
+            by: Some(pai_msgs::consent::BY_VOICE.into()),
+            ..yes(7)
+        };
+        let store = Memory::default();
+        let mut back = SaidBack::default();
+        back.answering(VoiceNow {
+            answers: Some("l-1".into()),
+            at_us: 1,
+            owed: true,
+            silent: false,
+            heard: None,
+        });
+        let late = VoiceNow::GOOD_FOR.as_micros() as u64 + 2;
+        for mut state in [back, SaidBack::default()] {
+            let mut voice = Voice::default();
+            assert_eq!(
+                state.step(true, &kept, &store, &mut voice, late),
+                Step::Asked(on(7))
+            );
+            assert!(!state.said_on(&kept, &store));
+        }
     }
 
     #[test]

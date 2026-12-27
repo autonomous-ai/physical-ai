@@ -135,7 +135,22 @@ fn one_answer_has_all_that_the_topics_keep() {
     assert!(after.person.unwrap().nothing_known());
     // Before its clock is set a lamp has no day.
     let early = now(&lamp.pages, &mut lamp.store, None, &Names::new(), 5).unwrap();
-    assert_eq!(early, MemoryTold::default());
+    let forgot = lamp.pages.forgot();
+    assert_eq!(
+        early.today,
+        MemoryToday {
+            forgot: forgot.clone(),
+            ..MemoryToday::default()
+        }
+    );
+    assert_eq!(
+        early.week,
+        MemoryWeek {
+            forgot,
+            ..MemoryWeek::default()
+        }
+    );
+    assert_eq!(early.person, None);
 }
 
 /// Somebody new, or who only asked something of the lamp, is on no list memory tells from. Once the
@@ -195,6 +210,35 @@ fn today_and_the_week_are_said_once_a_change_and_turn_with_the_day() {
         ["2026-12-22"],
         "seven days back, no more"
     );
+}
+
+/// The night's writing that fails once is still to tell: else the talk has the old day's page until
+/// something else of memory changes.
+#[test]
+fn a_day_that_could_not_be_told_at_midnight_is_told_at_the_next_look() {
+    let mut lamp = Lamp::new("midnight");
+    lamp.pages.note(NOW, "the first coffee").unwrap();
+    lamp.tell(NOW);
+    let next = NOW + DAY_MS;
+    // A page that can't be read, for the first look alone.
+    let days = lamp.dir.join("memory").join(crate::pages::DIR).join("days");
+    let page = days.join("2026-12-23.md");
+    fs::create_dir(&page).unwrap();
+    assert!(lamp.told.to_tell(&lamp.pages, next));
+    let told = lamp.told.tell(&lamp.pages, &mut lamp.store, next);
+    assert!(told.is_err());
+    assert_eq!(
+        lamp.said(MemoryToday::TOPIC).unwrap().1["day"],
+        "2026-12-22"
+    );
+    fs::remove_dir(&page).unwrap();
+    assert!(lamp.told.to_tell(&lamp.pages, next), "it is still owed");
+    lamp.tell(next);
+    assert_eq!(
+        lamp.said(MemoryToday::TOPIC).unwrap().1["day"],
+        "2026-12-23"
+    );
+    assert!(!lamp.told.to_tell(&lamp.pages, next), "and told once");
 }
 
 #[test]
@@ -297,11 +341,11 @@ fn every_topic_says_the_newest_forgets_mark() {
 #[test]
 fn a_clock_not_set_yet_has_no_day() {
     let mut lamp = Lamp::new("unset");
-    assert!(!lamp.told.day_turned(&lamp.pages, 1_000));
+    assert!(!lamp.told.to_tell(&lamp.pages, 1_000));
     lamp.tell(1_000);
     assert_eq!(lamp.said(MemoryToday::TOPIC), None);
     assert_eq!(lamp.said(MemoryWeek::TOPIC), None);
-    assert!(lamp.told.day_turned(&lamp.pages, NOW), "it is set now");
+    assert!(lamp.told.to_tell(&lamp.pages, NOW), "it is set now");
 }
 
 #[test]
@@ -429,6 +473,98 @@ fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
     assert_eq!(named(&json!({"people": ["Binh"]})), None);
 }
 
+/// Who set the lamp up (contract 0.366): whoever the eyes know by the typed name, also once they go by
+/// another; else who said that it was them. Until then everybody it knows may have been, but who said no.
+#[test]
+fn who_set_the_lamp_up_is_known_by_the_typed_name_or_by_their_own_word() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let lamp = Lamp::new("setup");
+    let mai = known::person_id("Mai");
+    let names = |of: &[(&str, &str)]| -> Names {
+        of.iter()
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .collect()
+    };
+    let owner = |names: &Names| {
+        let owner = owner_of(&lamp.pages, names).filter(|(id, _)| names.contains_key(id));
+        owner.map(|(id, name)| (id, name.unwrap()))
+    };
+    let may = |id: &str, names: &Names| may_have_set_up(id, &lamp.pages, names);
+    let two = names(&[(PERSON, "Binh"), (FRIEND, "Chi")]);
+    assert_eq!(owner(&two), None, "typed as nobody they know");
+    assert!(may(PERSON, &two) && may(FRIEND, &two));
+    assert!(!may(&mai, &two), "a face the eyes don't know");
+    assert!(!may(PERSON, &Names::new()), "the eyes haven't said");
+    lamp.pages.said_of_set_up(FRIEND, false).unwrap();
+    assert!(may(PERSON, &two) && !may(FRIEND, &two));
+    lamp.pages.said_of_set_up(PERSON, true).unwrap();
+    assert_eq!(owner(&two), Some((PERSON.into(), "Binh".into())));
+    assert!(!may(PERSON, &two) && !may(FRIEND, &two));
+    let kept = fs::read_to_string(
+        lamp.dir
+            .join("memory")
+            .join(crate::pages::DIR)
+            .join("set_up.json"),
+    )
+    .unwrap();
+    assert!(!kept.contains("Binh") && !kept.contains("Chi"), "{kept}");
+    // The one whose name was typed comes later, and stays the owner under a new name.
+    for name in ["mai", "Maya"] {
+        let three = names(&[(PERSON, "Binh"), (&mai, name)]);
+        let told = if name == "mai" { "Mai" } else { name };
+        assert_eq!(owner(&three), Some((mai.clone(), told.into())));
+        assert!(!may(PERSON, &three));
+    }
+}
+
+/// Another owner has other wishes: the thinking is told to ask for its page of them again, once.
+#[test]
+fn a_new_owner_changes_what_the_thinking_was_told_was_asked() {
+    let mut lamp = Lamp::new("new-owner");
+    lamp.tell(NOW);
+    let before = lamp.pages.counts().asked;
+    lamp.pages.said_of_set_up(PERSON, true).unwrap();
+    lamp.tell(NOW);
+    assert_eq!(lamp.pages.counts().asked, before + 1);
+    lamp.tell(NOW);
+    assert_eq!(lamp.pages.counts().asked, before + 1);
+}
+
+/// What somebody said of who set the lamp up goes with everything of theirs, with everybody's, and once
+/// the eyes don't know their face any more; the question may come again then.
+#[test]
+fn who_set_the_lamp_up_goes_with_whoever_said_so() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let said = json!({"people": ["Binh", "Chi"], "ids": [PERSON, FRIEND]});
+    let names = named(&said).unwrap();
+    type Forget<'a> = (&'a str, &'a dyn Fn(&mut Lamp));
+    let ways: [Forget; 3] = [
+        ("theirs", &|lamp| lamp.pages.forget_person(PERSON).unwrap()),
+        ("all", &|lamp| lamp.pages.forget_all().unwrap()),
+        ("face", &|lamp| {
+            lamp.pages.set_up_among(|id| id == FRIEND).unwrap()
+        }),
+    ];
+    for (way, forget) in ways {
+        let mut lamp = Lamp::new(way);
+        lamp.pages.said_of_set_up(FRIEND, false).unwrap();
+        lamp.pages.said_of_set_up(PERSON, true).unwrap();
+        lamp.pages.forget_person("p-00000000000000bb").unwrap();
+        assert_eq!(
+            lamp.pages.set_up().by.as_deref(),
+            Some(PERSON),
+            "somebody else's"
+        );
+        forget(&mut lamp);
+        assert_eq!(lamp.pages.set_up().by, None, "{way}");
+        assert_eq!(lamp.pages.set_up().not_by.is_empty(), way == "all", "{way}");
+        assert!(may_have_set_up(PERSON, &lamp.pages, &names), "{way}");
+        let told = now(&lamp.pages, &mut lamp.store, Some(PERSON), &names, NOW).unwrap();
+        let person = told.person.unwrap();
+        assert!(person.may_have_set_up && !person.owner && person.nothing_known());
+    }
+}
+
 /// The thinking has the one person it asked for, and neither the day nor the week.
 #[test]
 fn of_an_answer_the_thinking_has_the_one_person_alone() {
@@ -459,7 +595,7 @@ fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
     let mut lamp = Lamp::new("of-all");
     let mai = pai_msgs::known::person_id("Mai");
     let names = Names::from([(BEN.to_owned(), "Ben".to_owned())]);
-    let owner = (mai.clone(), "Mai".to_owned());
+    let owner = (mai.clone(), Some("Mai".to_owned()));
     let page = |lamp: &mut Lamp| {
         let page = crate::asked::page_of_all(&mut lamp.store, Some(&owner), &names, NOW).unwrap();
         assert!(page.check().is_ok());
@@ -481,6 +617,22 @@ fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
             "- somebody you have no name for: Hum.",
             "- the person you live with: Call me the person."
         ]
+    );
+    // Whose each is, by memory's id, for the moment they are there: never the owner's, who are told theirs.
+    let all = crate::asked::page_of_all(&mut lamp.store, Some(&owner), &names, NOW).unwrap();
+    let mut ids: Vec<_> = (all.each.iter())
+        .filter_map(|one| one.person.as_deref())
+        .collect();
+    ids.sort_unstable();
+    let mut theirs = [BEN, PERSON];
+    theirs.sort_unstable();
+    assert_eq!(ids, theirs);
+    // Whoever said that they set the lamp up may have no name yet (contract 0.366).
+    let unnamed = (mai.clone(), None);
+    let all = crate::asked::page_of_all(&mut lamp.store, Some(&unnamed), &names, NOW).unwrap();
+    assert!(
+        all.text
+            .contains("- the person you live with: Call me Mai.")
     );
     lamp.ask(json!({"op": "forget_person", "person": BEN}));
     assert_eq!(page(&mut lamp).len(), 3);
@@ -518,8 +670,8 @@ fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     wish(&mut lamp, None, Some(end));
     lamp.tell(NOW);
     assert!(page(&mut lamp, end - 1).contains("Keep the light on."));
-    assert!(!lamp.told.day_turned(&lamp.pages, end - 1));
-    assert!(lamp.told.day_turned(&lamp.pages, end));
+    assert!(!lamp.told.to_tell(&lamp.pages, end - 1));
+    assert!(lamp.told.to_tell(&lamp.pages, end));
     assert_eq!(page(&mut lamp, end), "");
 
     lamp.ask(

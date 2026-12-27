@@ -3,6 +3,7 @@ use crate::stand_in::Sound;
 
 fn piece(n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        unbroken: false,
         talk: "t-1".to_owned(),
         n,
         text: text.to_owned(),
@@ -11,6 +12,7 @@ fn piece(n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
         why: None,
         back_at: None,
         withheld: None,
+        own: None,
     }
 }
 

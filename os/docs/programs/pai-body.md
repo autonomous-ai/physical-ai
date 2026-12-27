@@ -32,18 +32,14 @@
 | `body/unplug_state` | – | – |
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `character/energy` | – | `pai-cloud` |
-| `controls/state` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
 | `expression/body` | – | `pai-expression`, `pai-selftest` |
-| `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `name/heard` (the design's; not seen in the code) | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
 | `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
@@ -60,7 +56,7 @@ From the hardware: the servos' own readings.
 | `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop` |
 | `body/limits` | – | `pai-posture`, `pai-skills`, `pai-voice` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-stop`, `pai-world` |
+| `body/now` | – | `pai-act`, `pai-posture`, `pai-stop`, `pai-world` |
 | `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
 
 To the hardware: the servos.
@@ -81,7 +77,7 @@ To the hardware: the servos.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-body`
-- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `living-heard`, `seam-looks-line`, `thought-finds-thing`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`
+- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `unplug-asks`
 
 <!-- /facts -->
 

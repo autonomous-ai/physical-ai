@@ -4,6 +4,7 @@
 //! own thread does a whole call at a time ([`crate::runtime`]), so nothing changes between its
 //! reads and its change. A change the store didn't confirm is unknown, and never asked again.
 use crate::{
+    engine::{text_error, valid_text},
     protocol::{Asker, Guard, Request, refusal},
     time::{
         Deadline, Fold, MAX_AFTER_SECONDS, MAX_EVERY_MINUTES, Repeat, Weekday, When, validate_zone,
@@ -27,12 +28,13 @@ pub struct Function {
 pub const MOVE: &str = "move_reminder";
 /// The tool [`with_move`] adds after that one.
 pub const CHANGE_TIMER: &str = "change_timer";
-/// Those [`with_move`] adds after [`NAMES`].
-const ADDED: [&str; 2] = [MOVE, CHANGE_TIMER];
+/// Leave out occurrences without ending their series.
+pub const SKIP: &str = "skip_reminder";
+const ADDED: [&str; 3] = [MOVE, CHANGE_TIMER, SKIP];
 /// The one tool that only reads.
 pub const LIST: &str = "list_reminders";
 
-/// `catalog` with `move_reminder` and `change_timer` after the six.
+/// The schedule tools that change an existing timer or reminder.
 pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     let time = json!({"type":"string","description":"The new local time in exact HH:MM, 00:00 through 23:59."});
     catalog.push(Function {
@@ -53,6 +55,43 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             "more_seconds":{"type":"integer","description":"So much longer than now, in whole seconds; less than 0 for shorter."},
             "left_seconds":{"type":"integer","minimum":1,"description":"So long from now, in whole seconds, whatever was left."}
         },"required":["id"]})),
+    });
+    catalog.push(Function {
+        name: SKIP,
+        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a day back ('I can make it after all, remind me then too'), give the existing series id, that day and restore=true. Its usual times are already set. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. If they are back on Friday, Thursday is the last day off. Name the last day off when confirming a pause.",
+        parameters: Some(json!({
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The series id from the list."
+            },
+            "text": {
+              "type": "string",
+              "description": "What the reminder is for, when its id is unknown."
+            },
+            "day": {
+              "type": "string",
+              "description": "First day to skip or the one day to restore: today, tomorrow, a lowercase weekday or YYYY-MM-DD. next skips one occurrence. this_week skips today through Sunday."
+            },
+            "restore": {
+              "type":"boolean",
+              "description":"True brings back the usual reminders on one skipped day, as in 'do remind me today after all'. Omit time and through. False leaves that day out."
+            },
+            "through": {
+              "type": "string",
+              "description": "Last day to skip, inclusive. For a pause through Saturday use day=today, through=saturday. To resume on Saturday use through=friday."
+            },
+            "time": {
+              "type": "string",
+              "description": "HH:MM only for one particular time on the specified day."
+            }
+          },
+          "required": [
+            "day"
+          ]
+        })),
     });
     catalog
 }
@@ -78,12 +117,12 @@ macro_rules! list_before {
 }
 macro_rules! list_asked {
     () => {
-        "Any question about their own reminders or timers at any point, in any wording or language, even one that sounds a word short, is answered only after calling this in that turn, not recall or lamp_help. set_day/set_clock say when each was set, as 'yesterday at 09:00'; if null, say you don't know when. Never list reminders unasked."
+        "Any question about their own reminders or timers at any point, in any wording or language, even one that sounds a word short, is answered only after calling this in that turn, not lamp_help. set_day/set_clock say when each was set, as 'yesterday at 09:00'; if null, say you don't know when. Never list reminders unasked."
     };
 }
 macro_rules! list_said {
     () => {
-        "said_recently: ones already said; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49 about the report', never none set."
+        "said_recently: said in the last 7 days; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49'. Older ones are in neither: ask recall."
     };
 }
 /// `list_reminders`' description before questions about reminders were
@@ -178,7 +217,7 @@ pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
 /// for, its words are fixed and name the timer, so the voice's reply lends
 /// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
 /// Reviewer-lead's P2 on #8274).
-const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.";
+const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.";
 
 /// `set_reminder`'s with the switch on: off's, and to ask for a time the
 /// words did not give, and what it is for in fixed words, as `set_timer`'s.
@@ -192,6 +231,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     // Not required, nor a reminder's time: what the call must have is made up when the person said
     // none ("Set a tea timer." set 3 minutes or 4, "Remind me to call my mum." ten o'clock). Without
     // it [`Failure::NoLength`] and [`Failure::NoTime`] answer.
+    let wake = json!({"type":"boolean","description":"True only when they ask you to wake them from sleep. Leave it out for ordinary timers and reminders."});
     let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long."});
     let their_time = json!({"type":"string","description":"The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time."});
     let time =
@@ -206,28 +246,28 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     vec![
         function(
             NAMES[0],
-            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.",
-            json!({"text":text,"seconds":theirs}),
+            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
+            json!({"text":text,"wake":wake,"seconds":theirs}),
             json!(["text"]),
         ),
         function(
             NAMES[1],
             "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. Ask for missing or ambiguous intent; never calculate a Unix timestamp.",
-            json!({"text":text,"time":their_time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
+            json!({"text":text,"wake":wake,"time":their_time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
             json!(["text"]),
         ),
         if every {
             function(
                 NAMES[2],
                 "Repeat a reminder daily or weekly at the requested local time, or every so many minutes or hours. Weekly needs a weekday; daily must omit it; both need time. For 'every hour', 'every 2 hours' or 'every 20 minutes', use every interval with whole minutes or whole hours, never both, from a minute to 24 hours, and no time; with a span such as 'from 8 to 6', add from and to as HH:MM (either order; one across midnight is fine): it comes at both ends too. 'Stop reminding me' cancels the whole series with cancel_reminder.",
-                json!({"text":text,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES},"hours":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES / 60},"from":time,"to":time,"zone":zone}),
+                json!({"text":text,"wake":wake,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES},"hours":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES / 60},"from":time,"to":time,"zone":zone}),
                 json!(["text", "every"]),
             )
         } else {
             function(
                 NAMES[2],
                 "Repeat a reminder daily or weekly at the requested local time. Weekly needs a weekday; daily must omit it.",
-                json!({"text":text,"time":time,"every":{"type":"string","enum":["daily","weekly"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"zone":zone}),
+                json!({"text":text,"wake":wake,"time":time,"every":{"type":"string","enum":["daily","weekly"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"zone":zone}),
                 json!(["text", "time", "every"]),
             )
         },
@@ -239,7 +279,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         ),
         function(
             NAMES[4],
-            "Cancel a timer or a whole reminder series the person set, only when asked: \"stop reminding me to drink water\", \"cancel my water reminder\", \"no more pasta timer\". Give its id from the current list (read without pending_only), or, with no id, its text: the words of what it reminds them of (\"drink water\"). By text, the one item whose text contains them is cancelled; if several do, or none, you are told which, and nothing is cancelled. For a timer, cancel only an item whose kind is timer; for a reminder, only one whose kind is reminder. A reminder the person set is never one of the lamp's own wellbeing nudges: never answer this with wellbeing_nudges.",
+            "Permanently cancel a timer or reminder the person set, only when asked. If the person names a break and wants the series to continue, use skip_reminder. For a permanent cancellation, as in \"cancel my water reminder\", give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
             json!({"id":id,"text":{"type":"string","description":"What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known."}}),
             json!([]),
         ),
@@ -259,11 +299,17 @@ pub struct Tools<'a> {
     /// The agent's work that asks (`agent:7`), when one does. What it sets keeps that in the id of its
     /// ask (`agent:7.` and the rest), which is stored with each item, and it changes no other.
     work: Option<&'a str>,
+    /// The line behind the act. A new act id can still answer the same line.
+    line: Option<&'a str>,
 }
 
 impl<'a> Tools<'a> {
     pub fn new(ask: &'a dyn Fn(&Request) -> Value) -> Self {
-        Self { ask, work: None }
+        Self {
+            ask,
+            work: None,
+            line: None,
+        }
     }
 
     /// `{"ok":true,"result":{…}}`, or `{"ok":false,"code","error"}`. Successful result objects fit
@@ -462,33 +508,69 @@ impl<'a> Tools<'a> {
             },
             _ => self.ask(&Request::Status {})?,
         };
-        // The same timer asked for again in a moment (29e7's ids 8 and 9):
-        // the one already set, and nothing new.
+        let (store_id, revision) = identity(&before)?;
+        let mut guard = guard(store_id, revision, self.work)?;
         if let (
             Call::Set {
                 text,
                 when: When::After { seconds },
+                wake,
                 changed: false,
             },
-            Some(_),
-        ) = (&call, &asker)
-            && let Some(set) = same_timer(&before, text, *seconds)
+            Some(line),
+            Some(caller),
+            None,
+        ) = (&call, self.line, caller, self.work)
         {
-            return Ok(set);
+            // Keep a stable id for this line's particular timer. An agent's
+            // own work keeps its existing ownership prefix.
+            guard.request_id = timer_request(store_id, line, caller, text, *seconds, *wake);
+            if let Some(set) = self.same_timer(&before, &guard.request_id, asker.as_ref())? {
+                return Ok(set);
+            }
         }
         let same = match &call {
             Call::Set { text, .. } => same_words_set(&before, text),
             _ => Vec::new(),
         };
-        let (store_id, revision) = identity(&before)?;
-        let guard = guard(store_id, revision, self.work)?;
         let request = match call {
-            Call::Set { text, when, .. } => Request::Set {
+            Call::Set {
+                text, when, wake, ..
+            } => Request::Set {
+                wake,
                 guard,
                 text,
                 when,
                 person: caller.and_then(|caller| caller.setter.clone()),
             },
+            Call::Skip(skip) => {
+                let id = match skip.id {
+                    Some(id) => id,
+                    None => {
+                        let text = skip.text.as_deref().ok_or(Failure::BadArguments)?;
+                        let matches = self.matching(|item| by_text(item, text), false, caller)?;
+                        match matches.as_slice() {
+                            [one] => one["id"].as_u64().ok_or(Failure::Unavailable)?,
+                            [] => return Err(Failure::NotFound),
+                            _ => {
+                                return Ok(
+                                    json!({"skipped":false, "next":"More than one matches. Ask which reminder to skip. Nothing changed."}),
+                                );
+                            }
+                        }
+                    }
+                };
+                self.its_own(id, caller)?;
+                Request::Skip {
+                    guard,
+                    id,
+                    restore: skip.restore,
+                    day: skip.day,
+                    through: skip.through,
+                    time: skip.time,
+                    asker,
+                }
+            }
             Call::Cancel { id } => Request::Cancel { guard, id, asker },
             Call::Snooze { id, seconds } => {
                 let delivery = match before["said_delivery"].as_u64() {
@@ -656,11 +738,23 @@ impl Tools<'_> {
         if self.work.is_some() && one["yours"] != true {
             return Err(Failure::NotYours);
         }
+        // A move replaces the item. Never discard exceptions by replacing a series.
+        if one.get("skipped").is_some() {
+            return Ok(
+                json!({"moved":false, "id":one["id"], "next":"This reminder has dates set aside. Its time stays the same until those dates pass."}),
+            );
+        }
         let not_by_clock = || {
             Ok(
-                json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is a timer, or a reminder every so many minutes or hours: it is not moved by clock. For a timer, change_timer gives it another end; else say so in a few words, and offer to cancel it and set a new one."}),
+                json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is a timer, or a reminder every so many minutes or hours: it is not moved by clock. For a timer, change_timer gives it another end; else say so in a few words, and offer a new one in its place: set that first, and cancel this one once it is set."}),
             )
         };
+        if one["you_do_it"] == true {
+            // Set again here it would only be said: whoever sets it for the talk is the talk.
+            return Ok(
+                json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is something you do yourself then. Set it anew for the new time, with yours, and cancel this one."}),
+            );
+        }
         if one["kind"] != "reminder" {
             return not_by_clock();
         }
@@ -793,6 +887,7 @@ impl Tools<'_> {
             Call::Set {
                 text: text.clone(),
                 when,
+                wake: one["wake"] == true,
                 changed: true,
             },
             room.as_ref().or(caller),
@@ -893,7 +988,7 @@ impl Carried {
 #[derive(Clone, Debug)]
 pub struct Ask {
     what: What,
-    /// The act's id and its cause, as the contract has them: what its `robot/outcome` names.
+    /// The act's id and its cause, as the contract has them: what its end on `act/progress` names.
     pub id: Option<String>,
     pub cause: Option<String>,
     /// The agent's work it is for, as its claim names it ([`pai_msgs::ActRequest::agents`]).
@@ -975,7 +1070,7 @@ impl Ask {
         })
     }
 
-    /// The act's name for its `robot/outcome`; none for a read, which is no act.
+    /// The act's name for its end on `act/progress`; none for a read, which is no act.
     pub fn act(&self) -> Option<&'static str> {
         match &self.what {
             What::Tool { name, .. } | What::Malformed(name) => changes(name).then_some(*name),
@@ -984,10 +1079,32 @@ impl Ask {
         }
     }
 
+    /// Only a change of timer length makes a replacement timer. The
+    /// tool authorizes the selected timer before asking for a new one.
+    pub(crate) fn replaced_timer(&self) -> Option<u64> {
+        match &self.what {
+            What::Tool {
+                name: CHANGE_TIMER,
+                args,
+                ..
+            } => args["id"].as_u64(),
+            _ => None,
+        }
+    }
+
+    /// Only a person's named change gets private before and after details.
+    pub(crate) fn changing_for(&self) -> Option<&Caller> {
+        match &self.what {
+            What::Tool { name, caller, .. } if changes(name) => Some(caller),
+            _ => None,
+        }
+    }
+
     /// Done on the store `ask` reaches.
     pub fn answer(&self, ask: &dyn Fn(&Request) -> Value) -> Value {
         let tools = Tools {
             ask,
+            line: self.cause.as_deref(),
             work: self.work.as_deref(),
         };
         match &self.what {
@@ -1036,53 +1153,112 @@ pub(crate) fn bad_arguments() -> Value {
     failure(Failure::BadArguments)
 }
 
-/// Whether the tool `name` changes what is set, so that it ends with a `robot/outcome`: every one
+/// A confirmed result, whether returned to a person or carried for a program.
+pub(crate) fn effect(result: &Value) -> Option<pai_msgs::Effect> {
+    use pai_msgs::Effect;
+    match result["status"].as_str() {
+        Some("committed") if result["old_kept"] == true => Some(Effect::Partly),
+        Some("committed") => Some(Effect::Changed),
+        Some("already_set") => Some(Effect::Already),
+        _ if ["cancelled", "changed", "moved", "skipped"]
+            .iter()
+            .any(|key| result[*key] == false) =>
+        {
+            Some(Effect::Nothing)
+        }
+        _ => None,
+    }
+}
+
+/// Whether the tool `name` changes what is set, so that it ends with an `act/progress`: every one
 /// but the list.
 pub fn changes(name: &str) -> bool {
     name != LIST
 }
 
-/// A line asking for the same timer again within this long of setting it,
-/// for the same length, gets the one already set (29e7, 2 Nov: two water
-/// timers 29 s apart).
-pub const SAME_SET_WITHIN_MS: i64 = 2 * 60_000;
+/// The store already keeps the setting request id with the timer. Fit even
+/// a full-length line id there, without copying private words or person ids
+/// into the public view. Separate two timers asked for in the same breath.
+fn timer_request(
+    store: &str,
+    line: &str,
+    caller: &Caller,
+    text: &str,
+    seconds: u64,
+    wake: bool,
+) -> String {
+    use sha2::{Digest, Sha256};
+    let key = json!([
+        "timer",
+        store,
+        line,
+        caller.setter,
+        words(text),
+        seconds,
+        wake
+    ]);
+    format!("{:x}", Sha256::digest(key.to_string()))
+}
 
-/// The timer in a `list_set` page (`page`) that is `text` for `seconds`,
-/// set within [`SAME_SET_WITHIN_MS`] before the page was read
-/// (`now_unix_ms`, Schedule's clock) and not yet due, snoozed or said, as a
-/// set's result: `already_set`. None in a reply without set times (an
-/// older Schedule).
-fn same_timer(page: &Value, text: &str, seconds: u64) -> Option<Value> {
-    let now_ms = page["now_unix_ms"].as_i64()?;
-    let length = i64::try_from(seconds.checked_mul(1_000)?).ok()?;
-    let item = page["items"].as_array()?.iter().find(|item| {
-        let (Some(set), Some(due)) = (item["set_unix_ms"].as_i64(), item["due_unix_ms"].as_i64())
-        else {
-            return false;
-        };
-        item["kind"] == "timer"
-            && item["state"] == "scheduled"
-            && item["snoozed"] == false
-            && item["delivery"] == 1
-            && (0..=SAME_SET_WITHIN_MS).contains(&now_ms.saturating_sub(set))
-            && due.saturating_sub(set) == length
-            && item["text"].as_str().is_some_and(|t| same_words(t, text))
-    })?;
-    let id = item["id"].as_u64().filter(|id| *id > 0)?;
-    let (due, local) = resolved(item).ok()?;
-    Some(
-        json!({"status":"already_set","id":id,"delivery":1,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"This exact timer was set a moment ago, so nothing new was set: there is one, not two.","say":SAY_CLOCK}),
-    )
+impl Tools<'_> {
+    /// Look through every visible page. A timer on a later page is still the
+    /// same timer after another request has been committed or the store reopened.
+    fn same_timer(
+        &self,
+        first: &Value,
+        request: &str,
+        asker: Option<&Asker>,
+    ) -> Result<Option<Value>, Failure> {
+        let mut page = first;
+        let mut following;
+        let mut after = 0;
+        loop {
+            if let Some(item) = page["items"].as_array().and_then(|items| {
+                items
+                    .iter()
+                    .find(|item| item["kind"] == "timer" && item["request_id"] == request)
+            }) {
+                let id = item["id"].as_u64().ok_or(Failure::Uncertain)?;
+                let delivery = item["delivery"].as_u64().ok_or(Failure::Uncertain)?;
+                let mut result = json!({"status":"already_set","id":id,"delivery":delivery,
+                    "message":"This request already set that timer. No new timer was added."});
+                if page["wall_trusted"] != false {
+                    let (due, local) = resolved(item)?;
+                    result["due_unix_ms"] = json!(due);
+                    result["local"] = json!(local);
+                    result["clock"] = json!(clock_of(local));
+                    result["say"] = json!(SAY_CLOCK);
+                }
+                return Ok(Some(result));
+            }
+            let Some(next) = page["next_after_id"].as_u64() else {
+                return Ok(None);
+            };
+            if next <= after {
+                return Err(Failure::Unavailable);
+            }
+            after = next;
+            following = self.ask(&Request::ListSet {
+                after_id: after,
+                limit: 8,
+                pending_only: false,
+                asker: asker.cloned(),
+            })?;
+            if identity(&following)? != identity(first)? {
+                return Err(Failure::Conflict);
+            }
+            page = &following;
+        }
+    }
 }
 
 /// The same words, as a person hears them: case and spacing aside.
 fn same_words(a: &str, b: &str) -> bool {
-    let words = |text: &str| {
-        text.split_whitespace()
-            .map(str::to_lowercase)
-            .collect::<Vec<_>>()
-    };
     words(a) == words(b)
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace().map(str::to_lowercase).collect()
 }
 
 /// Told beside a set when the line already has another timer or reminder
@@ -1131,6 +1307,7 @@ fn set_in(work: &str, request_id: Option<&str>) -> bool {
 #[derive(Clone, Copy, Debug)]
 enum Failure {
     BadArguments,
+    BadText(&'static str),
     /// A timer whose asker gave no length.
     NoLength,
     /// A reminder whose asker gave no time.
@@ -1141,6 +1318,8 @@ enum Failure {
     NotFound,
     /// An agent's work asked for one it did not set itself.
     NotYours,
+    SkipsFull,
+    NotSeries,
     NotPending,
     /// A one-time reminder said longer ago than it may be snoozed or
     /// cancelled ([`SAID_TOO_LONG_AGO`]).
@@ -1151,6 +1330,7 @@ enum Failure {
 
 fn failure(why: Failure) -> Value {
     let (code, text) = match why {
+        Failure::BadText(reason) => ("bad_text", reason),
         Failure::BadArguments => (
             "bad_arguments",
             "I need a valid reminder label, time and exact arguments before I can do that.",
@@ -1179,6 +1359,14 @@ fn failure(why: Failure) -> Value {
         Failure::NotYours => (
             "not_yours",
             "This work did not set that one. It changes only what it set itself, marked yours in the list; the person can change any of theirs by asking the robot.",
+        ),
+        Failure::SkipsFull => (
+            "skips_full",
+            "No more dates fit beside this reminder. The series and all its skips are unchanged.",
+        ),
+        Failure::NotSeries => (
+            "not_series",
+            "Choose a repeating reminder. Nothing changed.",
         ),
         Failure::NotPending => (
             "not_pending",
@@ -1209,10 +1397,15 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
     match reply["error"].as_str() {
         Some("conflict" | "bad_guard") => Failure::Conflict,
         Some("not_found") => Failure::NotFound,
+        Some("skips_full") => Failure::SkipsFull,
+        Some("not_series") => Failure::NotSeries,
         Some("stale_delivery") => Failure::NotPending,
         Some("bad_time") => Failure::BadTime,
         Some("full") => Failure::Full,
-        Some("bad_request" | "bad_text" | "too_long" | "incomplete" | "busy" | "unavailable") => {
+        Some("bad_text") => Failure::BadText(
+            "Nothing was scheduled. Use nonblank text up to 300 UTF-8 bytes without control characters.",
+        ),
+        Some("bad_request" | "too_long" | "incomplete" | "busy" | "unavailable") => {
             Failure::Unavailable
         }
         // In particular storage errors can occur after commit; timeout or an
@@ -1221,11 +1414,25 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Skip {
+    #[serde(default)]
+    restore: bool,
+    id: Option<u64>,
+    text: Option<String>,
+    day: String,
+    through: Option<String>,
+    time: Option<String>,
+}
+
 enum Call {
+    Skip(Skip),
     Set {
+        wake: bool,
         text: String,
         when: When,
-        /// In place of one that is changed: never taken for that one asked for again ([`same_timer`]).
+        /// In place of one that is changed: never taken for that one asked for again ([`Tools::same_timer`]).
         changed: bool,
     },
     List {
@@ -1285,12 +1492,16 @@ struct ChangedTimer {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Timer {
+    #[serde(default)]
+    wake: bool,
     text: String,
     seconds: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Reminder {
+    #[serde(default)]
+    wake: bool,
     text: String,
     time: Option<String>,
     day: Option<String>,
@@ -1308,6 +1519,8 @@ enum Every {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Repeating {
+    #[serde(default)]
+    wake: bool,
     text: String,
     #[serde(default)]
     time: Option<String>,
@@ -1368,9 +1581,6 @@ fn by_text(item: &Value, words: &str) -> bool {
             .is_some_and(|text| text.to_lowercase().contains(&words))
 }
 
-fn valid_text(text: &str) -> bool {
-    !text.trim().is_empty() && text.len() <= 300 && !text.chars().any(char::is_control)
-}
 fn seconds(value: u64) -> Result<(), Failure> {
     (1..=MAX_AFTER_SECONDS)
         .contains(&value)
@@ -1428,6 +1638,16 @@ fn calendar(time_of_day: &str, zone: Option<&str>) -> Result<(), Failure> {
     }
     Ok(())
 }
+/// The words and the time of a call that sets a timer or a reminder, for whoever keeps it as something
+/// else ([`Request::SetYours`]); else what the model is told of it, as these functions tell it.
+pub fn asked(name: &str, args: &Value) -> Result<(String, When), Value> {
+    match parse(name, args) {
+        Ok(Call::Set { text, when, .. }) => Ok((text, when)),
+        Ok(_) => Err(failure(Failure::BadArguments)),
+        Err(why) => Err(failure(why)),
+    }
+}
+
 fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
     let call = match name {
         "set_timer" => {
@@ -1435,6 +1655,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             let length = a.seconds.ok_or(Failure::NoLength)?;
             seconds(length)?;
             Call::Set {
+                wake: a.wake,
                 text: a.text,
                 when: When::After { seconds: length },
                 changed: false,
@@ -1448,6 +1669,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 return Err(Failure::BadArguments);
             }
             Call::Set {
+                wake: a.wake,
                 text: a.text,
                 when: When::At {
                     time,
@@ -1514,6 +1736,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 }
             };
             Call::Set {
+                wake: a.wake,
                 text: a.text,
                 when,
                 changed: false,
@@ -1536,6 +1759,18 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 (None, Some(text)) if valid_text(&text) => Call::CancelText { text },
                 (None, Some(_)) => return Err(Failure::BadArguments),
             }
+        }
+        SKIP => {
+            let a: Skip = decode(value)?;
+            match (a.id, &a.text) {
+                (Some(id), None) if id != 0 => {}
+                (None, Some(text)) if valid_text(text) => {}
+                _ => return Err(Failure::BadArguments),
+            }
+            if let Some(time) = &a.time {
+                calendar(time, None)?;
+            }
+            Call::Skip(a)
         }
         MOVE => {
             let a: Move = decode(value)?;
@@ -1585,8 +1820,10 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
         }
         _ => return Err(Failure::BadArguments),
     };
-    if matches!(&call, Call::Set { text, .. } if !valid_text(text)) {
-        return Err(Failure::BadArguments);
+    if let Call::Set { text, .. } = &call
+        && let Some(reason) = text_error(text)
+    {
+        return Err(Failure::BadText(reason));
     }
     Ok(call)
 }
@@ -1630,6 +1867,23 @@ fn resolved(reply: &Value) -> Result<(i64, &str), Failure> {
 fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
     let guard = request.guard().ok_or(Failure::Uncertain)?;
     let (store, revision) = identity(reply).map_err(|_| Failure::Uncertain)?;
+    if let Request::Skip { id, restore, .. } = request
+        && store == guard.store_id
+        && revision == guard.revision
+        && reply["id"] == *id
+        && reply["skipped"] == false
+    {
+        let (due, local) = resolved(reply)?;
+        let message = if *restore {
+            "No skipped times remain to put back that day. Nothing changed. Say when the next one is due."
+        } else {
+            "No reminders in this series are left in that period. Nothing changed. Say when the next one is due using local and clock."
+        };
+        return Ok(
+            json!({"status":"unchanged","id":id,"skipped":false,"local":local,"clock":clock_of(local),
+            "due_unix_ms":due,"message":message}),
+        );
+    }
     if store != guard.store_id || guard.revision.checked_add(1) != Some(revision) {
         return Err(Failure::Uncertain);
     }
@@ -1647,6 +1901,47 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
             Ok(
                 json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved.","say":SAY_CLOCK}),
             )
+        }
+        Request::Skip {
+            id: asked, restore, ..
+        } if *asked == id
+            && reply["restored"] == *restore
+            && reply["skipped"]
+                .as_array()
+                .is_some_and(|s| *restore || !s.is_empty()) =>
+        {
+            let (due, local) = resolved(reply)?;
+            let mut result = json!({"status":"committed","id":id,"delivery":delivery,"skipped":reply["skipped"],"restored":restore,"local":local,"clock":clock_of(local),"due_unix_ms":due});
+            if *restore {
+                result["message"] =
+                    json!("The remaining reminders for that day are back. The series continues.");
+            } else {
+                // Keep the pause in the message. The talk rewrites "say"
+                // when it puts the next due time into words.
+                // The store appends exactly this break. The next due time
+                // might precede it, and an older skip may be later still.
+                let added = reply["skipped"]
+                    .as_array()
+                    .and_then(|a| a.last())
+                    .ok_or(Failure::Uncertain)?;
+                let pause: crate::time::skips::Omission =
+                    serde_json::from_value(added.clone()).map_err(|_| Failure::Uncertain)?;
+                if !pause.valid() {
+                    return Err(Failure::Uncertain);
+                }
+                if let Some(last) = pause.last_silent_day() {
+                    result["last_silent_day"] = json!(last);
+                    result["message"] = json!(format!(
+                        "The last day off for this reminder is {last}. The series continues."
+                    ));
+                } else {
+                    result["message"] = json!(format!(
+                        "Only the occurrence on {} is skipped. The series continues.",
+                        pause.days()
+                    ));
+                }
+            }
+            Ok(result)
         }
         Request::Cancel { id: asked, .. } if *asked == id && reply["cancelled"] == true => Ok(
             json!({"status":"committed","id":id,"cancelled":true,"message":"The selected timer or whole reminder series is cancelled."}),
@@ -1667,6 +1962,8 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
 
 #[derive(Deserialize)]
 struct Item {
+    #[serde(default)]
+    wake: bool,
     id: u64,
     delivery: u64,
     text: String,
@@ -1686,6 +1983,9 @@ struct Item {
     /// Set by no one (`list_set`, #8840); absent from an older Schedule.
     #[serde(default)]
     set_by_room: Option<bool>,
+    /// The talk does it itself then ([`Request::SetYours`]).
+    #[serde(default)]
+    you_do_it: bool,
     /// The id of the ask that set it: whose work, when an agent's did.
     #[serde(default)]
     request_id: Option<String>,
@@ -1795,6 +2095,22 @@ fn page(
         }
         previous = i.id;
         let mut one = json!({"id":i.id,"kind":i.kind,"text":i.text,"state":i.state,"local":i.local,"clock":clock_of(&i.local),"due_unix_ms":i.due_unix_ms,"repeat":i.repeat,"snoozed":i.snoozed,"late":i.late});
+        if let Some(skipped) = value.get("skipped") {
+            one["skipped"] = skipped.clone();
+        }
+        if reply["wall_trusted"] != false
+            && let Some(set) = value["set_unix_ms"].as_i64()
+        {
+            if let Some(first) = value["first_set_unix_ms"].as_i64() {
+                one["first_set_unix_ms"] = json!(first);
+            }
+            one["set_unix_ms"] = json!(set);
+            if i.kind == "timer"
+                && let Some(end) = value["original_due_unix_ms"].as_i64()
+            {
+                one["seconds"] = json!(end.saturating_sub(set) / 1000);
+            }
+        }
         let (set_day, set_clock) = set_at(&i);
         one["set_day"] = json!(set_day);
         one["set_clock"] = json!(set_clock);
@@ -1808,8 +2124,14 @@ fn page(
             });
         }
         // Set by no one: a move keeps it the room's (#8840).
+        if i.wake {
+            one["wake"] = json!(true);
+        }
         if i.set_by_room == Some(true) {
             one["set_by_room"] = json!(true);
+        }
+        if i.you_do_it {
+            one["you_do_it"] = json!(true);
         }
         if let Some(work) = work {
             one["yours"] = json!(set_in(work, i.request_id.as_deref()));
@@ -1938,6 +2260,28 @@ mod tests {
     /// `PAI_TIMER_ASKS_HOW_LONG` (#8182): on, `set_timer` says to ask "For
     /// how long?" and `set_reminder` "What time?" when the words gave none,
     /// and never to choose one; off, the catalog is as it was, byte for byte.
+    #[test]
+    fn the_setter_says_whether_they_asked_to_be_woken() {
+        for (name, mut args) in [
+            ("set_timer", json!({"text":"Seven","seconds":60})),
+            ("set_reminder", json!({"text":"Seven","time":"07:00"})),
+            (
+                "repeat_reminder",
+                json!({"text":"Seven","time":"07:00","every":"daily"}),
+            ),
+        ] {
+            assert!(matches!(
+                parse(name, &args),
+                Ok(Call::Set { wake: false, .. })
+            ));
+            args["wake"] = json!(true);
+            assert!(matches!(
+                parse(name, &args),
+                Ok(Call::Set { wake: true, .. })
+            ));
+        }
+    }
+
     #[test]
     fn set_timer_and_set_reminder_say_to_ask_only_with_the_switch() {
         let off = asking_how_long(catalog_with(false), false);

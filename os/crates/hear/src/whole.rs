@@ -1,7 +1,7 @@
 //! A line that is over, read whole in one request: for a line whose live reading broke, and for the second reading of
 //! one that was called. The live way takes sound hardly faster than it was spoken; this one took 0.91 s for a line of
 //! 12 s (hear-m2 on #12831, 25 Dec).
-use crate::{net, stream::Service};
+use crate::{address::Address, net, stream::Service, words::Alternative};
 use reqwest::header::HeaderValue;
 use std::{io, time::Duration};
 
@@ -12,6 +12,7 @@ const STALL: Duration = Duration::from_secs(10);
 /// The connection, kept between lines.
 #[derive(Clone)]
 pub struct Whole {
+    pub(crate) address: Address,
     client: reqwest::Client,
     service: Service,
 }
@@ -30,6 +31,7 @@ impl Whole {
             .build()
             .map_err(|_| io::Error::other("speech to text: no web client"))?;
         Ok(Self {
+            address: Address::default(),
             client,
             service: service.clone(),
         })
@@ -68,13 +70,18 @@ impl Whole {
             .bytes()
             .await
             .map_err(|_| failed("the answer broke off"))?;
-        let answer: serde_json::Value =
+        let mut answer: serde_json::Value =
             serde_json::from_slice(&body).map_err(|_| failed("no answer it can read"))?;
-        let words = answer["results"]["channels"][0]["alternatives"][0]["transcript"]
-            .as_str()
-            .ok_or_else(|| failed("no answer it can read"))?
-            .trim();
-        Ok((!words.is_empty()).then(|| words.to_owned()))
+        let best: Alternative = serde_json::from_value(
+            answer
+                .pointer_mut("/results/channels/0/alternatives/0")
+                .ok_or_else(|| failed("no answer it can read"))?
+                .take(),
+        )
+        .map_err(|_| failed("no answer it can read"))?;
+        let (words, each) = best.line();
+        self.address.timed(&each);
+        Ok((!words.is_empty()).then(|| self.address.write(&words, &each)))
     }
 }
 

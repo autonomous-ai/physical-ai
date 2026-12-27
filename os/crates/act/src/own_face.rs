@@ -39,7 +39,6 @@ const NO_PHOTO: &str = "Nobody whose face came from a photo is in front of you n
      again.";
 const KNOWN_ALREADY: &str =
     "You already know this face, by another name, so the photo changed nothing.";
-const NOT_ASKED: &str = "You haven't asked them yet whether to remember the face from the photo.";
 
 const WHO_SPEAKS: &str = "You can't tell who is speaking, so you kept no face. Say so, and ask them to look at you and say it once \
      more.";
@@ -109,7 +108,15 @@ pub(crate) fn tell_others(
         wish,
         |answer| match answer["visits"].as_str() {
             Some(kept) if kept == value => {
-                did(json!({"name": pai_msgs::TELL_OTHERS, "value": kept}))
+                let mut result = json!({"name": pai_msgs::TELL_OTHERS, "value": kept});
+                if let Some(was @ ("yes" | "no")) = answer["was"].as_str()
+                    && let Some(change) =
+                        pai_msgs::Setting::change(pai_msgs::TELL_OTHERS, was, kept)
+                {
+                    change.beside(&mut result);
+                }
+                // Their permission stays in the answer to who asked.
+                did(result)
             }
             _ => not_done(answer),
         },
@@ -153,9 +160,6 @@ fn photo(bus: &Bus, eyes: &mut Option<Client>, id: &str, keep: bool) -> Replied 
             false => failed("not_here", Some(NO_PHOTO)),
         };
     };
-    if here["asked"] != true {
-        return failed("not_asked", Some(NOT_ASKED));
-    }
     let answer = match keep {
         true => json!({"photo_yes": name}),
         false => json!({"photo_no": name}),
@@ -352,6 +356,8 @@ mod tests {
                     json!({"photo_here": true}),
                     json!({"photo_here": "Generated Person", "asked": false}),
                 ),
+                // Said so soon that the eyes hadn't heard yet that they were asked.
+                (yes(), json!({"remembered": "Generated Person"})),
             ],
         );
         let mut client = None;
@@ -363,9 +369,10 @@ mod tests {
         assert_eq!(kept.ends, Some(Went::Did));
         assert_eq!(kept.result, Some(json!({"name": "Generated Person"})));
         assert_eq!(answer("s-2", false).ends, Some(Went::Did));
-        for (id, keep) in [("s-3", false), ("s-4", true), ("s-5", true), ("s-6", true)] {
+        for (id, keep) in [("s-3", false), ("s-4", true), ("s-5", true)] {
             assert_eq!(answer(id, keep).ends, Some(Went::Failed), "{id}");
         }
+        assert_eq!(answer("s-6", true).ends, Some(Went::Did));
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(root);
     }
@@ -551,6 +558,14 @@ mod tests {
             vec![
                 (
                     json!({"theirs": id, "do": "dont_tell"}),
+                    json!({"visits": "no", "was": "yes"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "dont_tell"}),
+                    json!({"visits": "no", "was": "no"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "dont_tell"}),
                     json!({"visits": "no"}),
                 ),
                 (
@@ -562,8 +577,22 @@ mod tests {
         let mut client = None;
         let mut tell =
             |ask: &str, value: &str| tell_others(&bus, &mut client, ask, value, Some(&id));
+        for (ask, was, effect) in [
+            ("s-1", "yes", pai_msgs::Effect::Changed),
+            ("s-same", "no", pai_msgs::Effect::Already),
+        ] {
+            let reply = tell(ask, "no");
+            assert_eq!(reply.effect(), Some(effect));
+            assert!(reply.changes.is_empty());
+            let mut expected = json!({"name": pai_msgs::TELL_OTHERS, "value": "no"});
+            pai_msgs::Setting::change(pai_msgs::TELL_OTHERS, was, "no")
+                .unwrap()
+                .beside(&mut expected);
+            assert_eq!(reply.result, Some(expected));
+        }
+        // Older eyes said only what is kept.
         assert_eq!(
-            tell("s-1", "no").result,
+            tell("s-old", "no").result,
             Some(json!({"name": "tell_others_i_was_here", "value": "no"}))
         );
         let not = tell("s-2", "yes");

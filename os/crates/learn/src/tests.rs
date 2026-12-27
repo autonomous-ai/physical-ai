@@ -1,52 +1,32 @@
 use super::*;
-use pai_msgs::Happened;
+use learner::{EVERY_US, due};
 
-/// `world/state` whose list goes up to `n` and still has `entries`.
-fn world(n: u64, entries: &[(u64, WorldEventKind)]) -> World {
-    let entries = entries.iter().map(|(n, kind)| Happened {
-        n: *n,
-        kind: *kind,
-        at_us: 1,
-        since_us: 1,
-        r#ref: None,
-        face: None,
-        heard: None,
-        judged: None,
-        said: None,
-        went: None,
-    });
-    World {
-        happened: Some(WorldHappened {
-            picture: None,
-            n,
-            entries: entries.collect(),
-            forgot_us: None,
-        }),
-    }
+#[test]
+fn only_a_fresh_closed_conversation_lets_learning_begin() {
+    let between = BetweenTalks::default();
+    let life = WorldState::LASTS.as_micros() as u64;
+    assert!(!due(0, &between, None), "nothing from the world yet");
+    between.update(1, Some(false));
+    assert!(due(1, &between, None));
+    between.update(2, Some(true));
+    assert!(!due(2, &between, None), "a talk opened");
+    between.update(3, Some(false));
+    assert!(due(3, &between, None), "the talk ended");
+    assert!(!due(3 + life, &between, None), "the world stopped");
+    between.update(4 + life, Some(false));
+    assert!(due(4 + life, &between, None), "the world came back");
+    between.update(5 + life, None);
+    assert!(!due(5 + life, &between, None), "unreadable picture");
 }
 
-/// A line counts once, and not one from before it started; nothing else in the list is a line.
 #[test]
-fn somebody_is_heard_once_for_each_new_line() {
-    use WorldEventKind::{Heard as Line, Left};
-    let mut heard = Heard::default();
-    assert!(!heard.hears(&World::default()), "a world with no list");
-    assert!(!heard.hears(&world(1, &[(1, Line)])), "from before");
-    assert!(heard.hears(&world(2, &[(1, Line), (2, Line)])));
-    assert!(!heard.hears(&world(2, &[(1, Line), (2, Line)])), "again");
-    assert!(!heard.hears(&world(3, &[(2, Line), (3, Left)])));
-    // The lamp started again, and the count with it.
-    assert!(heard.hears(&world(1, &[(1, Line)])));
-}
-
-/// A dropped picture costs no line if the next picture still carries it, even when
-/// the latest event in that picture is something else.
-#[test]
-fn a_line_in_a_skipped_picture_still_breaks_the_quiet_once() {
-    use WorldEventKind::{Heard as Line, Left};
-    let mut heard = Heard::default();
-    assert!(!heard.hears(&world(1, &[(1, Line)])));
-    let after_gap = world(3, &[(1, Line), (2, Line), (3, Left)]);
-    assert!(heard.hears(&after_gap));
-    assert!(!heard.hears(&after_gap));
+fn a_talk_takes_precedence_even_when_the_next_round_is_due() {
+    let between = BetweenTalks::default();
+    let tried = Some(1);
+    between.update(EVERY_US, Some(false));
+    assert!(!due(EVERY_US, &between, tried), "too soon");
+    between.update(EVERY_US + 1, Some(true));
+    assert!(!due(EVERY_US + 1, &between, tried));
+    between.update(EVERY_US + 2, Some(false));
+    assert!(due(EVERY_US + 2, &between, tried));
 }

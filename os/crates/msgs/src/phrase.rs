@@ -197,12 +197,23 @@ pub struct VoiceNow {
     /// comes only the mind knows. Absent once the voice has it, and from a writer that doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owed: bool,
+    /// That answer stands still, as somebody speaks (contract 0.405). Absent while it sounds, and from a writer that
+    /// doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
+    /// How many of its characters were heard until it stood still (contract 0.405). To the last whole word, spaces left
+    /// out, as `act/progress` tells it at the end. Absent when nobody heard any of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
 }
 
 impl VoiceNow {
     pub const TYPE: &str = "pai_msgs/VoiceNow";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/now";
+    /// Why the voice doesn't take a line of the mind's that answers nobody: somebody is owed an answer,
+    /// which goes first. The mind asks again after it.
+    pub const ANSWER_FIRST: &str = "answer_first";
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -217,6 +228,12 @@ impl VoiceNow {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
+        if self.silent && (self.answers.is_none() || self.owed) {
+            return invalid("only an answer the voice has stands still".to_owned());
+        }
+        if self.heard.is_some() && !self.silent {
+            return invalid("how much was heard is told where it stands still".to_owned());
+        }
         self.answers
             .as_deref()
             .map_or(Ok(()), |line| check_id("answers", line))
@@ -283,6 +300,8 @@ mod tests {
             answers: None,
             at_us: 9,
             owed: false,
+            silent: false,
+            heard: None,
         };
         assert_eq!(nobody.check(), Ok(()));
         assert_eq!(
@@ -292,6 +311,24 @@ mod tests {
         let owed: VoiceNow =
             serde_json::from_value(json!({"answers": "line-7", "at_us": 5, "owed": true})).unwrap();
         assert!(owed.owed && !answers.owed);
+        for (more, good) in [
+            (
+                json!({"answers": "line-7", "silent": true, "heard": 14}),
+                true,
+            ),
+            (json!({"answers": "line-7", "silent": true}), true),
+            (json!({"answers": "line-7", "heard": 3}), false),
+            (
+                json!({"answers": "line-7", "silent": true, "owed": true}),
+                false,
+            ),
+            (json!({"answers": null, "silent": true}), false),
+        ] {
+            let mut said = more.clone();
+            said["at_us"] = json!(5);
+            let now: VoiceNow = serde_json::from_value(said).unwrap();
+            assert_eq!(now.check().is_ok(), good, "{more}");
+        }
         let bad = VoiceNow {
             answers: Some("a line".into()),
             ..nobody

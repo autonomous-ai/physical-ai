@@ -5,8 +5,9 @@
 //!   number, so asked again it is the same work. The model is told that it has begun, or why it hasn't.
 //! - [`STOP_TASK`] stops work under way, by the action layer (`act/ask`, `crates/act/src/tasks.rs`), on the person's word alone. With several
 //!   going, the model is given them and asks which.
+use crate::asked_first::Reply;
 use crate::bus_door::SOURCE;
-use crate::outcomes::Began;
+use crate::outcomes::{Began, Report};
 use pai_bus::Bus;
 use pai_bus::service::Writer;
 use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, TasksRequest};
@@ -25,17 +26,23 @@ pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it i
 pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
                               has, it is among the work you are told of; if it can't, you are told \
                               that too.";
+/// Nothing new was started while an earlier request is unconfirmed.
+pub const UNCONFIRMED: &str = "start_unconfirmed";
 /// Why nothing was started: such work is going already. The model is given it.
 pub const UNDER_WAY: &str = "already_under_way";
 /// What the talk is told then. Whether they want it a second time, or mean other work, is the
 /// model's to say, and it says it by asking again ([`BESIDE`]).
-pub const WORK_UNDER_WAY: &str = "Nothing new was started: this is going already. If it is what they \
+pub const WORK_UNDER_WAY: &str = "Nothing new was started. Here is the earlier request. If it is what they \
                                   mean, tell them how it stands. If they want it once more, or this \
                                   is other work, call again with `beside` true.";
 /// The argument by which work is started beside what is going.
 pub const BESIDE: &str = "beside";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
+/// The lamp's own mail skill (Builder 2b, contract 0.328): in a care turn the one way left for a
+/// message to somebody the person names, read out and sent only on their yes. Never a made one of
+/// the same name (0.339).
+pub const MAIL_SKILL: &str = "mail";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
 /// beside the agent (the PM's test on the lamp, 25 Dec 17:21 to 17:48).
 pub const SKILL_BEGUN: &str = "Your agent is doing it now, as you. You are told when it is over, \
@@ -46,6 +53,60 @@ pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now 
                              light of yours hides its own";
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
+
+/// What the talk is told of work whose question they have just answered with `reply`
+/// ([`crate::asked_first`]), once the agent has it. None for one that answers nothing.
+pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
+    Some(match reply {
+        Reply::Yes => {
+            "they have just answered its question with a yes. Your agent has it and is doing it now: it \
+             isn't done yet, and you are told when it is"
+        }
+        Reply::No => {
+            "they have just answered its question with a no. Your agent has it and doesn't do it, and \
+             you are told when it is over"
+        }
+        Reply::Change => {
+            "they have just answered its question: they want it, but something about it different. Your \
+             agent has it and sees to that first: it isn't done yet, and you are told how it goes on"
+        }
+        Reply::Answer => {
+            "they have just answered its question. Your agent has it and goes on with it, and you are \
+             told when it is over"
+        }
+        Reply::Later => {
+            "they answered its question and they put it off. Your agent has their words and no go-ahead"
+        }
+        Reply::Conditional => {
+            "they answered its question and they gave a condition. Your agent has their words and no go-ahead"
+        }
+        Reply::TooSoon | Reply::Other => return None,
+    })
+}
+/// What the talk is told of a yes given before they had heard all of the agent's `question`, and which
+/// addresses of it they have to hear to the letter and haven't, `missing`.
+pub(crate) fn not_all_heard(question: &str, missing: &[String]) -> String {
+    let goes_to = match missing {
+        [] => String::new(),
+        _ => format!(
+            ", and that it goes to {}, exactly as that is written here",
+            json!(missing)
+        ),
+    };
+    format!(
+        "they said yes to its question, but they haven't heard yet all that is in it, so your agent \
+         waits and nothing is done. This is all of it: {}. Tell them what of that you had left \
+         out{goes_to}, and ask them again",
+        json!(question)
+    )
+}
+/// What the talk is told when that didn't get to the agent.
+pub(crate) const NOT_BROUGHT: &str = "they have just answered its question, and your agent couldn't be \
+given that. Tell them";
+
+/// So they are when the question had its answer before: "Yes." and then "Send it.", or "No, wait."
+pub(crate) const ANSWERED_BEFORE: &str = "they had already answered its question: your agent has that \
+first answer, and not what they say now";
 
 /// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
 /// picture or thought back, none does: the model is told [`ASK_FIRST`], and their yes is a line of its
@@ -109,8 +170,132 @@ fn beside() -> Value {
         and they want this as well. Leave it out otherwise."})
 }
 
-/// The task functions the model is offered, with the voice's names and wire.
-pub fn tools() -> Vec<Value> {
+/// Where work is to be done, as the model says it: one of `places` ([`pai_msgs::places`]), the person's
+/// computers that work can go to. What is on a computer of theirs can be found and shown only there; told
+/// nothing of that, it left the place out at "on my Mac" too, and the work went to the lamp (Bench M2's
+/// count, 26 Dec: 18 of 42 went right, with this 39). With none known, as `status` tells of them.
+fn on(places: &[String]) -> Value {
+    if places.is_empty() {
+        return json!({"type": "string", "description": "Only when they said where this work is to be \
+            done: \"robot\" for yourself, or a computer as your status names it. Leave it out otherwise."});
+    }
+    let computers: Vec<String> = (places.iter())
+        .filter(|place| {
+            !places
+                .iter()
+                .any(|on| place.ends_with(&format!(" on {on}")))
+        })
+        .map(|place| format!("\"{place}\""))
+        .collect();
+    let (whose, there) = match computers.len() {
+        1 => ("their computer", "it"),
+        _ => ("their computers", "one of them"),
+    };
+    // One computer can offer several agents. Only the computers have separate screens.
+    let choice = if computers.len() > 1 {
+        " Each computer has its own files and screen. List order tells you nothing about which one \
+         they mean. Ask which one if unclear. They hear only your reply, so name the computer you use."
+    } else {
+        ""
+    };
+    let description = format!(
+        "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
+         their files, windows or programs.{choice} Else only when they said where this work is to be done, \
+         \"robot\" for yourself. Leave it out otherwise.",
+        computers.join(", ")
+    );
+    let robot = std::iter::once(pai_msgs::ROBOT);
+    let all: Vec<&str> = robot.chain(places.iter().map(String::as_str)).collect();
+    json!({"type": "string", "enum": all, "description": description})
+}
+
+#[cfg(test)]
+#[test]
+fn the_computers_there_are_are_the_places_work_can_go_to() {
+    let start = |places: &[&str]| {
+        let places: Vec<String> = places.iter().map(|&place| place.to_owned()).collect();
+        let tools = tools(&places);
+        let start = tools
+            .into_iter()
+            .find(|tool| tool["function"]["name"] == START_TASK);
+        start.unwrap()["function"].take()
+    };
+    // With none known nothing is said of what is on one.
+    let none = start(&[]);
+    assert!(none["parameters"]["properties"]["on"]["enum"].is_null());
+    assert!(
+        !none["description"]
+            .as_str()
+            .unwrap()
+            .contains("their computer")
+    );
+    for (places, begins) in [
+        (
+            &["office"][..],
+            "\"office\", their computer, for whatever is on it or",
+        ),
+        (
+            &[
+                "office",
+                "computer 2",
+                "claude on office",
+                "codex on office",
+            ][..],
+            "\"office\", \"computer 2\", their computers, for whatever is on one of them or",
+        ),
+    ] {
+        let start = start(places);
+        let on = &start["parameters"]["properties"]["on"];
+        assert_eq!(on["enum"], json!([&["robot"][..], places].concat()));
+        assert!(
+            on["description"].as_str().unwrap().starts_with(begins),
+            "{on}"
+        );
+        assert_eq!(start["parameters"]["required"], json!(["task"]));
+        assert!(
+            start["description"]
+                .as_str()
+                .unwrap()
+                .contains("on their computer")
+        );
+        // Each is taken as it stands.
+        for place in places {
+            assert_eq!(pai_msgs::place_named(place).as_deref(), Some(*place));
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_choice_of_agents_is_not_a_choice_of_computers() {
+    let description = |names: &[&str]| {
+        let places: Vec<_> = names.iter().map(|name| name.to_string()).collect();
+        let parameter = on(&places);
+        parameter["description"].as_str().unwrap().to_owned()
+    };
+    let one = description(&["Studio"]);
+    assert_eq!(
+        one,
+        description(&["Studio", "claude on Studio", "codex on Studio"])
+    );
+    assert!(!one.contains("List order"));
+    for names in [
+        ["Studio", "Mira's MacBook Air"],
+        ["Mira's MacBook Air", "Studio"],
+    ] {
+        let told = description(&names);
+        assert!(told.contains("List order") && told.contains("name the computer you use"));
+        assert!(names.iter().all(|name| told.contains(name)));
+    }
+}
+
+/// The task functions the model is offered, with the voice's names and wire. `places` are those of the
+/// person's computers that work can go to ([`on`]).
+pub fn tools(places: &[String]) -> Vec<Value> {
+    let there = match places {
+        [] => "",
+        _ => "finding a file or opening a page on their computer, ",
+    };
     vec![
         function(
             MAKE_SKILL,
@@ -119,23 +304,24 @@ pub fn tools() -> Vec<Value> {
         ),
         function(
             REMOVE_SKILL,
-            "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead.",
-            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"},"yes":{"type":"boolean","description":"Only after the owner answered your removal question with a clear yes."}},"required":["skill"],"additionalProperties":false}),
+            "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead. Nothing is removed when you call it: you are told what to ask them. Once they say yes to that, it is done for you.",
+            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"}},"required":["skill"],"additionalProperties":false}),
         ),
         function(
             START_TASK,
-            "Start long work the person asks for (writing or changing code, research, making a \
+            &format!(
+                "Start long work the person asks for ({there}writing or changing code, research, making a \
          file or an app): the lamp's agent does it, and they are told when it is done. Call it \
          when they ask for such work, or say yes to it, with the work in their words, whole. Its \
          answer says whether the work began: tell them from that, in a few words, and say nothing of \
-         it before. If you aren't sure what they want, ask first. Never do the work yourself.",
+         it before. If you aren't sure what they want, ask first. Never do the work yourself."
+            ),
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
-                "on": {"type": "string", "description": "Only when they said where this work is to be \
-                    done: \"robot\" for yourself, or a computer as your status names it \
-                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."},
-                "tell": {"type": "boolean", "description": "True only when they asked to be told as \
-                    it ends (\"let me know when it's done\"). Leave it out otherwise."},
+                "on": on(places),
+                "tell": {"type": "boolean", "description": "They hear of the result either \
+                    way. True when they said they want to (\"let me know when it's done\"). Leave \
+                    it out otherwise."},
                 BESIDE: beside()},
                 "required": ["task"]}),
         ),
@@ -165,6 +351,9 @@ pub struct Paged {
     pub does: String,
     /// It needs the camera and has no yes for it (contract 0.206).
     pub camera_waits: bool,
+    /// Part of the robot itself, which nobody turns off (`turned` absent): never one made, bought
+    /// or pushed, whatever name it shares (0.339, a care turn's own door).
+    pub built_in: bool,
 }
 
 /// The skills of a `skills/brief` answer with `all` that are started as work.
@@ -180,6 +369,7 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
             (listed.page && (row["turned"].is_null() || row["turned"] == "on")).then_some(listed)
         })
         .map(|listed| Paged {
+            built_in: listed.turned.is_none(),
             skill: listed.skill,
             does: listed.does,
             camera_waits: listed.camera_waits,
@@ -201,7 +391,7 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
                 Some("set_reminder" | "repeat_reminder")
             ) && let Some(Value::String(description)) = function.get_mut("description")
             {
-                description.push_str(" It only says those words to them then. What you are to do for them at that time, such as read or find something, is start_skill with its when.");
+                description.push_str(" What one of your skills does is no reminder: that is start_skill with its when.");
             }
         }
     }
@@ -244,7 +434,7 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                         "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
                     }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words."},
+                    "description": "What they asked for, whole, in their words. For a scheduled start, the task must fit in 300 UTF-8 bytes and contain no control characters."},
                 BESIDE: beside()},
                 "required": ["skill", "task"]}),
         )
@@ -263,6 +453,7 @@ fn scheduled_skill_explains_start_time_only_when_there_is_work_to_offer() {
         skill: "trains".into(),
         does: "Find a train.".into(),
         camera_waits,
+        built_in: false,
     };
     let mut none = initial();
     offer_skills(&mut none, &[]);
@@ -319,8 +510,9 @@ pub fn every_tool() -> Vec<Value> {
         skill: String::new(),
         does: String::new(),
         camera_waits: false,
+        built_in: false,
     };
-    (tools().into_iter())
+    (tools(&[]).into_iter())
         .chain(skill_tool(&[any]))
         .chain([crate::sign_in::tool()])
         .collect()
@@ -369,17 +561,421 @@ pub fn schedule_skill(
 /// with), and today's claim: at a person's priority, they asked for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskAsk {
+    pub handover: pai_msgs::TaskHandover,
     pub id: String,
     pub cause: Option<String>,
     /// When that line ended, where it is known.
     pub line_us: Option<u64>,
     /// Memory's id of who asks ([`crate::person_of`]).
     pub person: Option<String>,
-    /// Where they said this work goes ([`pai_msgs::GoesTo::place`]); None when they named no place.
+    /// Where they said this work goes ([`pai_msgs::place_named`]); None when they named no place.
     pub on: Option<String>,
     /// They asked to be told as it ends.
     pub tell: bool,
     pub claim: Claim,
+}
+
+/// A job and the optional context sent with it have separate permissions.
+#[derive(Default)]
+pub(super) enum WorkPrivacy {
+    #[default]
+    Usual,
+    JobOnly,
+}
+
+impl WorkPrivacy {
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        use crate::acts::{BETWEEN_US, FORGET, FORGET_ME};
+        if calls
+            .iter()
+            .any(|c| c.args[BETWEEN_US] == true || matches!(c.name.as_str(), FORGET | FORGET_ME))
+        {
+            *self = Self::JobOnly;
+        }
+    }
+}
+
+/// A round names the wishes it was shown, even when a change follows the
+/// job. A later round can have new numbers. Keep confirmed changes by the
+/// identity memory uses to take back that wish, including its owner.
+#[derive(Default)]
+pub(super) struct WishChanges {
+    pending: Vec<u64>,
+    changed: Vec<pai_msgs::memory_asked::TakeBack>,
+}
+
+impl WishChanges {
+    fn number(call: &crate::model::Call) -> Option<u64> {
+        if crate::acts::is_a_wish(&call.name) {
+            call.args["number"].as_u64()
+        } else if call.name == crate::remembered::CORRECT {
+            call.args[crate::acts::CHANGES_WISH].as_u64()
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        self.pending.clear();
+        self.pending.extend(calls.iter().filter_map(Self::number));
+    }
+
+    pub(super) fn confirmed(
+        &mut self,
+        call: &crate::model::Call,
+        result: &Value,
+        wishes: &[crate::remembered::Wish],
+    ) {
+        // An unchanged wish, or one kept separately, has no previous text.
+        if result["ok"] == true
+            && result[crate::acts::WAS].is_string()
+            && let Some(wish) = Self::number(call).and_then(|n| numbered(wishes, n))
+        {
+            self.changed.push(wish.back.clone());
+        }
+    }
+
+    fn affects(&self, number: u64, wish: &crate::remembered::Wish) -> bool {
+        self.pending.contains(&number) || self.changed.contains(&wish.back)
+    }
+}
+
+fn numbered(wishes: &[crate::remembered::Wish], number: u64) -> Option<&crate::remembered::Wish> {
+    wishes.get(usize::try_from(number.checked_sub(1)?).ok()?)
+}
+
+#[test]
+fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
+    use crate::remembered::Wish;
+    use pai_msgs::memory_asked::TakeBack;
+
+    let wish = |id, text: &str| Wish {
+        back: TakeBack::of(None, id),
+        text: text.into(),
+        secret: false,
+        until_unix_ms: None,
+    };
+    let print = wish(7, "Large print.");
+    let binding = wish(9, "Hardcovers.");
+    let mut changes = WishChanges::default();
+    let drop_print = crate::model::Call {
+        id: "a".into(),
+        name: crate::acts::NOT_ANY_MORE.into(),
+        args: json!({"number":1}),
+    };
+    changes.observe(std::slice::from_ref(&drop_print));
+    changes.confirmed(
+        &drop_print,
+        &json!({"ok":true,"was":"Large print."}),
+        &[print.clone(), binding.clone()],
+    );
+    changes.observe(&[]);
+    let refreshed = [binding, wish(10, "Short answers.")];
+    assert!(!changes.affects(1, numbered(&refreshed, 1).unwrap()));
+    assert!(changes.affects(2, &print));
+    let other = Wish {
+        back: TakeBack::of(Some("p-0000000000000001"), 7),
+        ..print
+    };
+    assert!(!changes.affects(1, &other));
+}
+
+/// The listener and slot belong to this choice. Dropping the choice closes
+/// the stream and releases the slot together, even if the model never replies.
+async fn needed(mind: &crate::Mind, request: &str, job: &str, fact: String) -> Option<bool> {
+    let model = mind.thinks_first.get()?;
+    let _slot = mind.job_question.lock().await;
+    let text = format!(
+        include_str!("job-selection.md"),
+        request = json!(request),
+        job = json!(job),
+        fact = fact
+    );
+    let pieces = model.ask(
+        crate::model::Ask {
+            messages: vec![json!({"role":"user","content":text.trim_end()})],
+            ..crate::model::Ask::default()
+        }
+        .of("whether a fact goes with a job", crate::model::A_WORD),
+    );
+    choice(pieces).await
+}
+
+async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) -> Option<bool> {
+    use crate::model::Piece;
+    let mut text = String::new();
+    loop {
+        match pieces.recv().await? {
+            Piece::Text(more) => text.push_str(&more),
+            Piece::Done => {
+                return match text.trim().to_ascii_lowercase().as_str() {
+                    "yes" => Some(true),
+                    "no" => Some(false),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// Jobs that need context are visible to the next turn before the first
+/// question goes out. Never expose the source line or unselected facts here.
+#[derive(Default)]
+pub(super) struct Reservations {
+    preparing: Option<TasksRequest>,
+    refused: Vec<(TasksRequest, String)>,
+}
+
+impl TaskAsk {
+    pub(super) fn request(&self, skill: Option<&str>, task: &str) -> TasksRequest {
+        TasksRequest {
+            handover: self.handover.clone(),
+            id: self.id.clone(),
+            at_us: crate::clock::now_us().max(1),
+            from: ActFrom::Talk,
+            skill: skill.map(str::to_owned),
+            on: self.on.clone(),
+            words: task.to_owned(),
+            cause: self.cause.clone(),
+            line_us: self.line_us,
+            person: self.person.clone(),
+            tell: self.tell,
+        }
+    }
+}
+
+struct Context {
+    words: String,
+    before: Vec<pai_msgs::TaskExchange>,
+    wishes: Vec<(Option<usize>, crate::remembered::Wish)>,
+    let_off: Option<crate::let_off::Asking>,
+    forgot: u64,
+}
+
+/// Completed choices belong to the queued job, even when the next line
+/// ends an unfinished question. An unanswered fact never travels.
+#[derive(Default)]
+struct Selected {
+    before: Option<pai_msgs::TaskExchange>,
+    wishes: Vec<crate::remembered::Wish>,
+}
+
+fn live(wish: &crate::remembered::Wish) -> bool {
+    wish.until_unix_ms
+        .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
+}
+
+impl Selected {
+    fn finish(self) -> pai_msgs::TaskHandover {
+        let mut wishes = Vec::new();
+        for wish in self.wishes {
+            if live(&wish) && !wishes.contains(&wish.text) {
+                wishes.push(wish.text);
+            }
+        }
+        pai_msgs::TaskHandover {
+            before: self.before,
+            wishes,
+            ..Default::default()
+        }
+    }
+}
+
+impl Context {
+    async fn select(&self, mind: &crate::Mind, task: &str, selected: &mut Selected) -> Option<()> {
+        let ask = |fact| needed(mind, &self.words, task, fact);
+        if mind.senses.forgot_us() != self.forgot {
+            return None;
+        }
+        // The wire has room for one exchange. An aside need not hide the
+        // condition just before it, and a closer match ends the search.
+        for pair in &self.before {
+            if mind.senses.forgot_us() != self.forgot {
+                return None;
+            }
+            if ask(format!(
+                "They said: {} The lamp said: {}",
+                json!(pair.they),
+                json!(pair.you)
+            ))
+            .await?
+            {
+                selected.before = Some(pair.clone());
+                break;
+            }
+        }
+        // The wish numbers belong to the list shown to the withdrawal
+        // question. The talk can reorder its own list while that runs.
+        let over = match &self.let_off {
+            Some(question) if !self.wishes.is_empty() => question.removed().await,
+            _ => Vec::new(),
+        };
+        for (at, wish) in &self.wishes {
+            if at.is_some_and(|n| over.contains(&n)) {
+                continue;
+            }
+            if mind.senses.forgot_us() != self.forgot {
+                return None;
+            }
+            if live(wish)
+                && ask(format!("A wish of theirs that holds: {}", json!(wish.text))).await?
+            {
+                selected.wishes.push(wish.clone());
+            }
+        }
+        if mind.senses.forgot_us() != self.forgot {
+            return None;
+        }
+        Some(())
+    }
+}
+
+impl crate::Mind {
+    pub(super) fn preparing(&self) -> Option<TasksRequest> {
+        self.jobs.lock().ok()?.preparing.clone()
+    }
+
+    pub(super) fn early_refusals(&self, forgot: u64) -> Vec<(TasksRequest, String)> {
+        self.jobs
+            .lock()
+            .map(|mut jobs| {
+                jobs.refused
+                    .drain(..)
+                    .filter(|(r, _)| r.at_us > forgot)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn context(&self, line: &crate::Line, answer: &crate::Answer) -> Option<Context> {
+        self.thinks_first.get()?;
+        if line.care
+            || answer.forgot
+            || answer.telling.withheld().is_some()
+            || answer.context_forgot_us != self.senses.forgot_us()
+            || !matches!(answer.work_privacy, WorkPrivacy::Usual)
+        {
+            return None;
+        }
+        let person = self.still_known(answer);
+        let wishes: Vec<_> = answer
+            .wishes
+            .iter()
+            .enumerate()
+            .filter(|(at, wish)| {
+                !wish.secret
+                    && !answer.wish_changes.affects((*at + 1) as u64, wish)
+                    && (wish.back.person.is_none() || wish.back.person == person)
+                    && wish
+                        .until_unix_ms
+                        .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
+            })
+            .map(|(_, wish)| {
+                let at = answer.let_off.as_ref().and_then(|(_, numbered)| {
+                    numbered.iter().position(|one| one.back == wish.back)
+                });
+                (at, wish.clone())
+            })
+            .collect();
+        if wishes.is_empty() && answer.before.is_empty() {
+            return None;
+        }
+        Some(Context {
+            words: line.said().theirs().words(),
+            before: answer.before.clone(),
+            wishes,
+            let_off: answer
+                .let_off
+                .as_ref()
+                .map(|(question, _)| question.clone()),
+            forgot: answer.context_forgot_us,
+        })
+    }
+
+    /// The reservation lasts through start(), so there is no gap between
+    /// local preparation and the service's own pending or accepted work.
+    pub(super) fn reserve_job(
+        &self,
+        line: &crate::Line,
+        answer: &crate::Answer,
+        turn: u64,
+        ask: &TaskAsk,
+        skill: Option<&str>,
+        task: &str,
+    ) -> Option<()> {
+        let context = self.context(line, answer)?;
+        let mind = self.me.upgrade()?;
+        let tasks = self.tasks.clone()?;
+        let request = ask.request(skill, task);
+        {
+            let mut jobs = self.jobs.lock().ok()?;
+            if jobs.preparing.is_some() {
+                return None;
+            }
+            jobs.preparing = Some(request.clone());
+        }
+        let mut launch = ask.clone();
+        tokio::spawn(async move {
+            let turned = mind.turned.notified();
+            // Subscribe before comparing the generation in select(). A phone
+            // can forget while the very first question is still unanswered.
+            let forgot = mind.senses.on_forget().map(|n| n.notified_owned());
+            if mind.newest.load(std::sync::atomic::Ordering::SeqCst) == turn {
+                let mut selected = Selected::default();
+                let keep = tokio::select! {
+                    biased;
+                    () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => false,
+                    () = turned => true,
+                    facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words, &mut selected)) => matches!(facts, Ok(Some(()))),
+                };
+                if keep {
+                    launch.handover = selected.finish();
+                }
+            }
+            let skill = request.skill.clone();
+            let words = request.words.clone();
+            let sender = mind.clone();
+            let result = crate::blocking(move || {
+                sender.senses.take_in();
+                if sender.taken_back(turn) {
+                    return Ok(None);
+                }
+                if sender.senses.forgot_us() != context.forgot {
+                    // One thing forgotten: the person was promised an attempt,
+                    // so report that it never began, without the old words.
+                    // A full forget leaves no receipt at all.
+                    if sender.senses.forgot_all_us() <= context.forgot {
+                        let mut bare = launch.request(None, "");
+                        bare.handover = Default::default();
+                        bare.on = None;
+                        bare.person = None;
+                        bare.cause = None;
+                        bare.line_us = None;
+                        if let Ok(mut jobs) = sender.jobs.lock() {
+                            jobs.refused.push((bare, "forgotten_before_start".into()));
+                        }
+                    }
+                    return Ok(None);
+                }
+                tasks.start(&launch, skill.as_deref(), &words).map(Some)
+            })
+            .await;
+            if let Ok(mut jobs) = mind.jobs.lock() {
+                jobs.preparing = None;
+                match result {
+                    Err(why) => jobs.refused.push((request, why)),
+                    Ok(Some(Start::Reported(Report {
+                        why: Some(why),
+                        owed: Some(false),
+                        ..
+                    }))) => jobs.refused.push((request, why)),
+                    _ => {}
+                }
+            }
+        });
+        Some(())
+    }
 }
 
 /// Why no work was stopped, or isn't known to have been.
@@ -395,8 +991,14 @@ pub struct NotStopped {
 pub enum Start {
     /// It began, there, as `status` names the place.
     Begun(Option<String>),
-    /// `pai-tasks` has the ask and hasn't said yet what came of it.
+    /// Sent, with no confirmation of a start.
     Asked,
+    /// The service has recorded the request, but no start is confirmed.
+    Taken { asked_us: u64, taken_us: u64 },
+    /// The report or end reached the talk before the first reply.
+    Reported(Report),
+    /// A question on this job has to be answered before the next can begin.
+    Blocked(u64),
 }
 
 /// Where long work goes: the parts on the bus, or a test's list. Blocking: the mind calls it
@@ -405,6 +1007,11 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: a
     /// `skill`, or with none any other.
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String>;
+    /// The last report from the reader that answers starts.
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        None
+    }
+
     /// The asks that came to [`Start::Asked`] and of which `pai-tasks` has said nothing yet.
     fn unanswered(&self) -> Vec<TasksRequest> {
         Vec::new()
@@ -423,6 +1030,8 @@ pub trait Tasks: Send + Sync + 'static {
     /// The person's computer signed in ([`ActRequest::SIGN_IN`]): what `pai-tasks` says of it now, the
     /// code or the account with it, or a short code.
     fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String>;
+    /// What they said, `words`, to a question: `{task, word, yes}` ([`ActRequest::ANSWER`]).
+    fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String>;
 }
 
 /// The most bytes of a code the decision and the model are given, as a decision's setting holds.
@@ -441,6 +1050,29 @@ pub fn short_code(code: &str) -> String {
 
 /// `asked`, of which `pai-tasks` has said nothing yet, in words: its own only to whoever asked (`to`).
 pub fn not_known_yet(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u64) -> String {
+    pending_words(
+        asked,
+        to,
+        now_us,
+        "your agent hasn't said yet that it began",
+    )
+}
+
+pub(super) fn queued(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u64) -> String {
+    pending_words(
+        asked,
+        to,
+        now_us,
+        "queued here, the worker has not confirmed a start",
+    )
+}
+
+fn pending_words(
+    asked: &TasksRequest,
+    to: crate::timers::To<'_>,
+    now_us: u64,
+    status: &str,
+) -> String {
     let theirs = match to {
         crate::timers::To::Room => true,
         crate::timers::To::One(person) => person.is_some() && asked.person.as_deref() == person,
@@ -450,7 +1082,7 @@ pub fn not_known_yet(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u6
         false => "work somebody asked for, whose words are theirs alone".to_owned(),
     };
     let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
-    format!("- {what}, asked for {ago}: your agent hasn't said yet that it began")
+    format!("- {what}, asked for {ago}: {status}")
 }
 
 /// The longest one ask about work is waited for: a copy of `pai-act`'s `tasks::TASK_LIMIT`.
@@ -464,8 +1096,14 @@ pub struct ActTasks {
     outcomes: Arc<crate::outcomes::Kept>,
     /// `tasks/request`, kept from the first start on.
     starts: Mutex<Option<pai_bus::Publisher>>,
-    /// The asks the talk told as asked ([`Start::Asked`]), until what came of them is known.
-    asked: Mutex<Vec<TasksRequest>>,
+    /// Every delivered ask, including those whose first answer is still being awaited.
+    asked: Mutex<Vec<Pending>>,
+}
+
+struct Pending {
+    request: TasksRequest,
+    /// The caller owns a refusal until it hands the ask to the later reader.
+    in_call: bool,
 }
 
 impl ActTasks {
@@ -499,8 +1137,15 @@ impl ActTasks {
                     )?,
             ),
         };
-        let sent = publisher.publish_json(pai_bus::monotonic_us(), request)?;
-        Ok(sent.delivered > 0)
+        // As in pai-thought, only a delivery to the worker counts. A recorder can
+        // receive every request even while pai-tasks is down.
+        let before = publisher.subscribers();
+        publisher.publish_json(pai_bus::monotonic_us(), request)?;
+        Ok(publisher.subscribers().iter().any(|now| {
+            let was = before.iter().find(|was| was.socket == now.socket);
+            now.socket.split('.').next() == Some(TasksRequest::READER)
+                && now.delivered > was.map_or(0, |was| was.delivered)
+        }))
     }
 
     fn ask(&self, ask: &TaskAsk, mut request: Value) -> Result<ActAskReply, String> {
@@ -539,6 +1184,10 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        self.outcomes.progress()
+    }
+
     fn change_skill(&self, ask: &TaskAsk, what: &str, work: &str) -> Result<Value, String> {
         use std::io::{BufRead, BufReader, Read, Write};
         use std::os::unix::net::UnixStream;
@@ -593,48 +1242,80 @@ impl Tasks for ActTasks {
 
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
-        let mut request = TasksRequest {
-            id: ask.id.clone(),
-            at_us: 0,
-            from: ActFrom::Talk,
-            skill: skill.map(str::to_owned),
-            on: ask.on.clone(),
-            words: task.to_owned(),
-            cause: ask.cause.clone(),
-            line_us: ask.line_us,
-            person: ask.person.clone(),
-            tell: ask.tell,
-        };
+        let mut request = ask.request(skill, task);
         loop {
             request.at_us = crate::clock::now_us().max(1);
+            // A second line can arrive while the first waits. Publish and
+            // register under the same lock, then let the next line read it.
+            let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
             match self.send(&request) {
-                Ok(true) => {}
+                Ok(true) => pending.push(Pending {
+                    request: request.clone(),
+                    in_call: true,
+                }),
                 Ok(false) => return Err("not_there".to_owned()),
                 Err(error) => {
                     eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
                     return Err("bad_request".to_owned());
                 }
             }
-            match self.outcomes.began(&ask.id, request.at_us, until) {
+            drop(pending);
+            let reply = self
+                .outcomes
+                .reply_to(&ask.id, request.at_us, until, &self.bus);
+            let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
+            pending.retain_mut(|one| {
+                if one.request.id != ask.id {
+                    return true;
+                }
+                one.in_call = false;
+                matches!(
+                    reply,
+                    None | Some(Began::Blocked(_) | Began::AwaitingFailure)
+                )
+            });
+            drop(pending);
+            match reply {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
+                Some(Began::Reported(report)) => return Ok(Start::Reported(report)),
+                // Keep following the request until the report arrives or its publisher leaves.
+                Some(Began::AwaitingFailure) => {
+                    return Ok(Start::Reported(Report {
+                        status: pai_msgs::WorkStatus::Failed,
+                        why: None,
+                        owed: None,
+                    }));
+                }
                 // Under the same number: work that did begin is not begun a second time.
-                Some(Began::Lost) => {}
+                Some(Began::MissingAfterRestart) => {}
+                Some(Began::Blocked(id)) => return Ok(Start::Blocked(id)),
                 None => {
-                    if let Ok(mut asked) = self.asked.lock() {
-                        asked.push(request);
-                    }
-                    return Ok(Start::Asked);
+                    let list = pai_ipc::act_ends::held(&self.bus, "tasks").ok().flatten();
+                    let taken = list
+                        .as_ref()
+                        .and_then(|list| list.asks.iter().find(|one| one.id == ask.id));
+                    return Ok(match taken {
+                        Some(receipt) => Start::Taken {
+                            asked_us: request.at_us,
+                            taken_us: receipt.at_us,
+                        },
+                        None => Start::Asked,
+                    });
                 }
             }
         }
     }
 
     fn unanswered(&self) -> Vec<TasksRequest> {
-        let asked = self.asked.lock().map(|asked| asked.clone());
-        let mut asked = asked.unwrap_or_default();
-        asked.retain(|request| !self.outcomes.has(&request.id));
+        let Ok(asked) = self.asked.lock() else {
+            return Vec::new();
+        };
         asked
+            .iter()
+            .filter(|one| !self.outcomes.has(&one.request.id))
+            .map(|one| one.request.clone())
+            .collect()
     }
 
     fn refused_since(&self, forgot_us: u64) -> Vec<(TasksRequest, String)> {
@@ -642,32 +1323,35 @@ impl Tasks for ActTasks {
         let Ok(mut asked) = self.asked.lock() else {
             return refused;
         };
-        asked.retain_mut(|request| {
-            // Work `pai-tasks` has is told of from there, its end too.
-            if request.at_us <= forgot_us || self.outcomes.has(&request.id) {
+        asked.retain_mut(|pending| {
+            let request = &mut pending.request;
+            if request.at_us <= forgot_us {
                 return false;
+            }
+            if pending.in_call {
+                return true;
             }
             match self
                 .outcomes
-                .began(&request.id, request.at_us, Instant::now())
+                .reply_to(&request.id, request.at_us, Instant::now(), &self.bus)
             {
-                Some(Began::Begun(_)) => return false,
+                Some(Began::Begun(_) | Began::Reported(_)) => return false,
                 Some(Began::Not(why)) => {
                     refused.push((request.clone(), why));
                     return false;
                 }
-                Some(Began::Lost) => {
+                Some(Began::MissingAfterRestart) => {
                     let at_us = crate::clock::now_us().max(1);
                     let again = TasksRequest {
                         at_us,
                         ..request.clone()
                     };
-                    // Nobody there to take it: it stays lost, and is asked at the next look.
+                    // If nobody takes it, try the same request at the next look.
                     if self.send(&again).unwrap_or_default() {
                         *request = again;
                     }
                 }
-                None => {}
+                None | Some(Began::Blocked(_) | Began::AwaitingFailure) => {}
             }
             true
         });
@@ -681,6 +1365,18 @@ impl Tasks for ActTasks {
         let reply = self.ask(ask, json!({"action": action}))?;
         match reply.turn.as_str() {
             "given" => reply.result.ok_or_else(|| "no_answer".to_owned()),
+            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
+        }
+    }
+
+    fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String> {
+        let mut args = by(ask);
+        args[ActRequest::ANSWER] = to;
+        args[ActRequest::ANSWER]["words"] = json!(words);
+        let action = json!({"kind": "task", "what": "answer", "args": args});
+        let reply = self.ask(ask, json!({"action": action}))?;
+        match reply.turn.as_str() {
+            "given" => Ok(()),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }

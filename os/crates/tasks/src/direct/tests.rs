@@ -2510,6 +2510,74 @@ fn a_quiet_thinking_run_is_stuck_at_the_base_limit() {
     assert!(quiet_past(base, &progress, at + base));
 }
 
+#[test]
+fn a_question_blocks_only_a_turn_that_needs_its_place() {
+    for engine in [Engine::Openclaw, Engine::Hermes] {
+        let direct = Direct::new(Box::new(Fake::of(engine)), Arc::new(AtomicBool::new(false)));
+        let turn = |name, id| {
+            direct
+                .enqueue_in(name, Some(id), TurnKind::Spoken, "Go", None)
+                .unwrap()
+        };
+        let first = turn("lamp-x", 7);
+        let same = turn("lamp-x", 8);
+        let next = turn("lamp-y", 9);
+        let blocked = |agent: &str| direct.queued_turn(agent).unwrap().blocked_by;
+        direct.lock().find_mut(&first).unwrap().run = Some(RunId("run-1".into()));
+        assert_eq!(blocked(&next), None);
+        direct.lock().find_mut(&first).unwrap().question = Some(Question::Waiting);
+        assert_eq!(blocked(&same), Some(7));
+        assert_eq!(blocked(&next), (engine == Engine::Openclaw).then_some(7));
+        direct.lock().full_at = Some(1);
+        assert_eq!(blocked(&next), Some(7));
+        direct.lock().find_mut(&first).unwrap().question =
+            Some(Question::Returned(SystemTime::now()));
+        assert_eq!(blocked(&next), None);
+        assert_eq!(blocked(&same), None);
+    }
+}
+
+/// An open question is work in progress. Only its own turn can wait
+/// past the ordinary tool limit, and the answer starts the next quiet spell.
+#[test]
+fn a_question_keeps_only_its_own_run_alive_until_the_answer() {
+    let direct = Arc::new(Direct::new(
+        Box::new(Fake::of(Engine::Hermes)),
+        Arc::new(AtomicBool::new(false)),
+    ));
+    set_test_lamp(Some(direct.clone()));
+    let turn = |id| {
+        direct
+            .enqueue_in("lamp-x", Some(id), TurnKind::Spoken, "Find a train", None)
+            .unwrap()
+    };
+    let (agent, other) = (turn(7), turn(8));
+    let work = serde_json::from_value(serde_json::json!({
+        "store_id": "a".repeat(32), "tasks": [
+            {"id":7, "status":"started", "cause":"line-1", "line_us":1, "goal":"Find a train"}
+        ]
+    }))
+    .unwrap();
+    let mut asks = crate::person_asks::Asks::default();
+    asks.ask(&work, 7, ("Which train?", &[]), 100).unwrap();
+    let mut progress = mid_run(RunId("run-1".into()));
+    progress.last_tool.as_mut().unwrap().name = "ask_person".into();
+    let late = Duration::from_secs(31 * 60);
+    progress.updated_at = SystemTime::now() - late;
+    let stuck = |who: &str, now| direct.is_stuck(who, Some(&progress), now);
+    assert!(!stuck(&agent, SystemTime::now()));
+    assert!(stuck(&other, SystemTime::now()));
+    asks.answer((7, 100), ("The express", false), late.as_micros() as u64)
+        .unwrap();
+    assert_eq!(
+        asks.state(7, 100).unwrap()["answer"]["words"],
+        "The express"
+    );
+    assert!(!stuck(&agent, SystemTime::now()));
+    assert!(stuck(&agent, SystemTime::now() + late));
+    set_test_lamp(None);
+}
+
 /// A tool started with no result yet (a build, a `sleep`) is not stuck at
 /// the base limit, only at six times it.
 #[test]

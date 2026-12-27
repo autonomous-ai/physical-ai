@@ -47,8 +47,7 @@ def rewrite(path, line):
         if ((name.startswith("os/crates/update/src/") or name == "os/crates/tasks/src/direct/tests.rs")
                 and "#" in left and right.startswith(("/docs/install.md", "/docs/updates.md"))):
             return OLD
-        if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md",
-                     "skills/welcome-back/SKILL.md"}
+        if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md"}
                 and right.startswith(("/docs/", "/skills/"))):
             return OLD
         if (name in {"os/docs/control.schema.json", "os/tools/sim-control/src/control.schema.json",

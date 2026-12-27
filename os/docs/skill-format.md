@@ -57,8 +57,10 @@ what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
 model"); a longer one is left out with a journal line, and the skill loads as without it.
 In a skill without a function, `when` is the one sentence its moment is picked by, at most 300 bytes:
-the whole moment and what lets it wait, in words ("Once an evening, when somebody ..."). `pai-thought`
-is told it in place of the description and the triggers ([0.326](contract/0.326.md)).
+what it does and for whom that is good ("Suggests a sip of water in one short, friendly line, for somebody
+who hasn't drunk for a long while."). Write no hours or minutes in it: they are checked as thresholds, and
+the moment around them is missed. `pai-thought` is told it in place of the description and the triggers,
+with how long ago the skill was last done ([0.326](contract/0.326.md)).
 It can lean only on what that question is told: the day and the time, who is there, for how long and after how
 long away, sitting, their head down or leaned in, how they sat, seen drinking, eating or at a screen, just stood
 up, what was said, music, how the air feels, the lamp's own light and health, its day so far, and what they asked
@@ -296,12 +298,8 @@ Keys of a trigger:
 - `instead_of = "NAME"`: with `once_per_day`, this trigger's run takes the
   chance of a later trigger of the skill on the same topic, whose cooldown
   begins then: one run, not two (#5207, Welcome back's day's first hello).
-- `stands_in_for_group = true`: with `follows`, in a skill with a
-  `[budget]` group, this word stands in for the group's other nudges: while
-  it is still to come their due chances wait (never a `warning`), and their
-  cooldowns begin with the word. A window that closes without the word
-  holds nothing again until it runs (#5620, Quiet focus's until the owner,
-  27 Nov, when it left the `[budget]`: no shipped skill has it now).
+- `stands_in_for_group` is gone: no skill of the lamp's used it. A file that has it is refused, as for any
+  word the format doesn't know; take the line out.
 
 A `[[while]]` condition takes `topic`, `field`, `equals`, `not_equals`,
 `above`, `below`, `for`, `present = true` or `faces_at_most` (1 to 8) on
@@ -366,13 +364,12 @@ read = { service = "google_calendar", what = "events", day = "tomorrow" }
 ```
 
 - `service`: any linked service with a fixed read: `gmail`,
-  `google_calendar`, `google_drive`, `figma`, `figma-api`,
-  `github`, `linear`, `asana`, `facebook`; never `gmail-app`, which only
-  sends, nor the MCP services (Notion among them since #5308) or `ahrefs`,
+  `google_calendar`, `google_drive`, `figma`,
+  `github`, `linear`, `asana`, `facebook`; never the MCP services (Notion among them since #5308) or `ahrefs`,
   whose reads are all free-form.
 - `what`: one of the service's reads as `service_read` lists them, but one
   that gives a whole text (`gmail`'s `message`, `google_drive`'s `text`,
-  `figma`'s and `figma-api`'s `comments`) or a
+  `figma`'s `comments`) or a
   free-form one (`query`, `get`, `call`).
 - `day = "today"` or `"tomorrow"`: a calendar's `events` only, and needed
   there; `count` 1 to 10 for anything else (mail's `recent` 5 if left out);
@@ -496,7 +493,7 @@ Format 1 also has, beyond the protocol's six:
 - `output_limits`: private light and volume ceilings;
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
-- `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
+- `services`: a read step's linked service, as `"read"` ("Reading a linked service", above); for a skill the agent does by its `page`, the accounts its work reads in, or with `"write"` changes too, each change once the person said yes to it (contracts [0.311](contract/0.311.md) and [0.328](contract/0.328.md));
 - `core`: `own_move`, `prepare_unplug` and `startle`, for core skills only.
 
 ### The gaps

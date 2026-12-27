@@ -23,7 +23,7 @@ class topics:
     act_progress = Topic("act/progress")
     """How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`…"""
     act_turns = Topic("act/turns")
-    """What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a…"""
+    """What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (…"""
     actions_coverage = Topic("actions/coverage")
     """Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail."""
     actions_done = Topic("actions/done")
@@ -258,8 +258,6 @@ class topics:
     robot_online = Topic("robot/online")
     """`online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline"""
     lamp_online = robot_online
-    robot_outcome = Topic("robot/outcome")
-    """How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, ``…"""
     robot_pause = Topic("robot/pause")
     """Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, 'Named states and the pause')"""
     lamp_pause = robot_pause
@@ -278,7 +276,7 @@ class topics:
     room_stood_up = Topic("room/stood_up")
     """Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou…"""
     schedule_due = Topic("schedule/due")
-    """Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill."""
+    """Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`)."""
     seen_opt_in = Topic("seen/opt_in")
     """Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no."""
     selftest_speaker = Topic("selftest/speaker")
@@ -286,9 +284,9 @@ class topics:
     selftest_speaker_request = Topic("selftest/speaker/request")
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
     services_linked_reply = Topic("services/linked/reply")
-    """`{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again."""
+    """`{linked: [{name, ended?, cant_read?, cant_write?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again, `cant_read` and `cant_write` where t…"""
     services_linked_request = Topic("services/linked/request")
-    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}`"""
+    """Which accounts are linked (contract 0.191), asked by `pai-mind` for a person's line, by `pai-control` for an agent's work (0.207) and by `pai-thought` for a skill's moment (0.326): `{line}`"""
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
     setup_meeting = Topic("setup/meeting")
@@ -378,7 +376,7 @@ class topics:
     voice_sentence = Topic("voice/sentence")
     """Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`…"""
     voice_set_reply = Topic("voice/set/reply")
-    """What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
+    """What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
     voice_set_request = Topic("voice/set/request")
     """A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
     voice_sound = Topic("voice/sound")

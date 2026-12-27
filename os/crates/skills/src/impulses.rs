@@ -26,7 +26,7 @@ use crate::{Call, Run};
 use pai_msgs::{RobotOutcome, Undone, Went};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 /// `skills/impulses`: kept, renewed each second while any is raised.
 pub const TOPIC: &str = "skills/impulses";
@@ -117,10 +117,10 @@ pub fn words_expire_us(calls: &[Call]) -> Option<u64> {
 /// reflex (Laugh glance), a look or a change made for nobody (Watch you
 /// leave, Light out), and a warning (Smoky air). Each still carries a claim
 /// of its priority, obeys `gate/hold` (a warning apart) and ends with one
-/// `robot/outcome` whose cause is its own id.
+/// `act/progress` whose cause is its own id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Direct {
-    /// The act, as `robot/outcome`'s `what` names it.
+    /// The act, as `act/progress`'s `what` names it.
     pub what: &'static str,
     /// Its claim's priority: `skill`, or `safety` for a warning.
     pub priority: &'static str,
@@ -169,6 +169,8 @@ pub fn dropped_outcome(
         who: pai_msgs::Actor::Skills,
         what: what.to_owned(),
         outcome: pai_msgs::Went::Dropped,
+        effect: None,
+        changes: Vec::new(),
         why: Some(why.to_owned()),
         by: by.map(str::to_owned),
         by_ask: None,
@@ -242,10 +244,22 @@ pub const HELLO_EVERY_US: u64 = 3_600_000_000;
 /// at every arrival (Reviewer 1 on #11791). A memory's id is never this.
 pub const SOMEONE: &str = "someone";
 
+/// One side of the match on a mind decision id. An end can arrive first.
+#[derive(Debug)]
+enum Waiting {
+    Decision { impulse: String },
+    End { at_us: u64 },
+}
+
+/// The previous decision cache's bound, shared by both orders.
+const PENDING_SPEECH: usize = 64;
+
 /// Every impulse raised, at most one a skill.
 #[derive(Debug, Default)]
 pub struct Impulses {
     held: BTreeMap<String, Raised>,
+    /// Unmatched decisions and speech endings, oldest first. No words.
+    waiting: VecDeque<(String, Waiting)>,
     count: u64,
     /// When each person was last greeted, as the memory knows them.
     greeted: std::collections::HashMap<String, u64>,
@@ -413,12 +427,54 @@ impl Impulses {
         run
     }
 
+    /// A moment decision tells which impulse its words are for.
+    pub fn decided(&mut self, decision: &str, impulse: &str) {
+        if self.get(impulse).is_some() || self.greeting.contains_key(impulse) {
+            self.pair(
+                decision,
+                Waiting::Decision {
+                    impulse: impulse.to_owned(),
+                },
+            );
+        }
+    }
+
+    /// The speech ended. The voice names the impulse itself or a decision.
+    pub fn spoken(&mut self, cause: &str, at_us: u64) {
+        if self.get(cause).is_some() || self.greeting.contains_key(cause) {
+            self.said(cause, at_us);
+        } else if !self.held.is_empty() || !self.greeting.is_empty() {
+            self.pair(cause, Waiting::End { at_us });
+        }
+    }
+
+    fn pair(&mut self, decision: &str, part: Waiting) {
+        use Waiting::{Decision, End};
+        if let Some(i) = self.waiting.iter().position(|(id, _)| id == decision) {
+            let (impulse, at_us) = match (&self.waiting[i].1, &part) {
+                (Decision { impulse }, End { at_us }) | (End { at_us }, Decision { impulse }) => {
+                    (impulse.clone(), *at_us)
+                }
+                // A second copy of the same half proves nothing.
+                _ => return,
+            };
+            self.waiting.remove(i);
+            self.said(&impulse, at_us);
+        } else {
+            if self.waiting.len() == PENDING_SPEECH {
+                self.waiting.pop_front();
+            }
+            self.waiting.push_back((decision.to_owned(), part));
+        }
+    }
+
     /// The impulse `id` was said: it is let go.
     pub fn said(&mut self, id: &str, now_us: u64) {
         if let Some(person) = self.greeting.remove(id) {
             self.greeted.insert(person, now_us);
         }
         if let Some(key) = self.key_of(id) {
+            eprintln!("pai-skills: impulse {id} said: let go");
             if let Some(person) = self.held.remove(&key).and_then(|raised| raised.greets) {
                 self.greeted.insert(person, now_us);
             }
@@ -529,7 +585,7 @@ fn skill_greets(skill: &str) -> bool {
     skill == WELCOME_BACK
 }
 
-/// What ended a run before all of it was made, as `robot/outcome` tells it: `dropped` when nothing
+/// What ended a run before all of it was made, as `act/progress` tells it: `dropped` when nothing
 /// of it began, `cut` when some had, `failed` when it couldn't go on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunCut {
@@ -578,7 +634,7 @@ impl RunWent {
         self
     }
 
-    /// The whole run's end, with why and by whom, for `robot/outcome`. What cut the run is its end.
+    /// The whole run's end, with why and by whom, for `act/progress`. What cut the run is its end.
     /// Else a run whose say wasn't spoken ends as that say did, and one of which nothing was made
     /// ends as its first step did. Any other run is done, and [`RunWent::undone`] says what of it
     /// wasn't.
@@ -876,6 +932,45 @@ mod tests {
             let (told, code, _) = went.ended();
             assert_eq!((json!(told), code), (json!(outcome), why), "case {n}");
         }
+    }
+
+    #[test]
+    fn an_early_end_is_matched_once_at_its_own_time_even_after_the_run_was_taken() {
+        let mut impulses = Impulses::new();
+        let person = "p-0123456789abcdef";
+        let id = impulses
+            .raise_for(hello_run(), S, Some(person.into()))
+            .unwrap();
+        assert!(impulses.take_run(&id).is_some());
+        impulses.spoken("d-one", 2 * S);
+        impulses.spoken("d-one", 3 * S);
+        assert_eq!(impulses.waiting.len(), 1);
+        assert!(impulses.greeted.is_empty());
+        impulses.decided("d-one", &id);
+        assert_eq!(impulses.greeted.get(person), Some(&(2 * S)));
+        impulses.decided("d-one", &id);
+        impulses.spoken("d-one", 4 * S);
+        assert!(impulses.waiting.is_empty());
+        assert_eq!(impulses.greeted.get(person), Some(&(2 * S)));
+    }
+
+    #[test]
+    fn unrelated_speech_is_bounded_and_never_releases_a_replacement() {
+        let mut impulses = Impulses::new();
+        impulses.spoken("before", 1);
+        assert!(impulses.waiting.is_empty());
+        let old = impulses.raise(hello_run(), S).unwrap();
+        impulses.decided("d-old", &old);
+        impulses.withdraw_id(&old);
+        let new = impulses.raise(hello_run(), 2 * S).unwrap();
+        impulses.spoken("d-old", 3 * S);
+        assert!(impulses.get(&new).is_some());
+        for n in 0..=PENDING_SPEECH {
+            impulses.spoken(&format!("d-{n}"), 4 * S);
+        }
+        assert_eq!(impulses.waiting.len(), PENDING_SPEECH);
+        impulses.decided("d-1", &new);
+        assert!(impulses.get(&new).is_none());
     }
 
     #[test]

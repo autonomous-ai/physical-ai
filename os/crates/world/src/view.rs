@@ -18,8 +18,8 @@ use crate::{World, same};
 use pai_msgs::{
     AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces, HappenedFace,
     Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
-    LipsRead, MusicStyle, OpenedBy, SeenLight, SelfUnwell, SpeakingState, SuddenSound, TouchEvent,
-    Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState, SuddenSound,
+    TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -67,8 +67,7 @@ pub const CONSENT_US: u64 = 3_000_000;
 /// At most this many faces' tracks are remembered.
 const TRACKS_KEPT: usize = 16;
 /// A laughter score over this, in a window the lamp wasn't speaking in, is a
-/// laugh: the laugh-glance skill's `above` (`skills/laugh-glance/skill.toml`,
-/// `crates/ears/examples/score_wav.rs`).
+/// laugh (`crates/ears/examples/score_wav.rs`).
 pub const LAUGHTER_ABOVE: f32 = 0.05;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
@@ -76,10 +75,9 @@ pub const LAUGH_APART_US: u64 = 3_000_000;
 /// its rattle are one.
 pub const SUDDEN_APART_US: u64 = 3_000_000;
 /// A music score over this, in a window the lamp wasn't speaking in, is
-/// music: the music-sway skill's `above` (`skills/music-sway/skill.toml`).
+/// music.
 pub const MUSIC_ABOVE: f32 = 0.6;
-/// Music is over after this long without it, a quiet bar not ending it: the
-/// music-sway skill's `gap`.
+/// Music is over after this long without it, a quiet bar not ending it.
 pub const MUSIC_GAP_US: u64 = 5_000_000;
 /// Music not heard for this long, the windows since all perhaps the lamp's
 /// own sound, isn't known to play any more: longer than most answers.
@@ -274,6 +272,8 @@ pub(crate) struct Grown {
     doing_since: Option<(DoingNow, u64)>,
     /// The seen-activity yes, as the voice last said it, and when.
     seen_activity: Option<(u64, bool)>,
+    /// A kept no, as distinct from a missing or unreadable preference.
+    desk_off: Option<pai_msgs::EyesShut>,
     focus: Option<(u64, FocusSeen)>,
     /// When a laugh was last heard.
     laughed_at: Option<u64>,
@@ -289,6 +289,8 @@ pub(crate) struct Grown {
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
+    /// The latest change the eyes or touch attributed to somebody, even between two views.
+    stirred_at: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -358,6 +360,27 @@ impl Grown {
         since_us: u64,
         face: Option<HappenedFace>,
     ) {
+        use WorldEventKind as Event;
+        // A gesture of the lamp itself, a change of light and an anonymous sound are no
+        // evidence that somebody got up. A hand or a turn of a person is.
+        if matches!(
+            kind,
+            Event::Touch
+                | Event::HandOn
+                | Event::HandOff
+                | Event::HandRaised
+                | Event::Near
+                | Event::MovedBack
+                | Event::Facing
+                | Event::FacingAway
+                | Event::Arrived
+                | Event::Left
+                | Event::Talking
+                | Event::Called
+                | Event::Laughed
+        ) {
+            self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
+        }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
             self.news.push_back((kind, at_us));
@@ -415,6 +438,8 @@ impl Grown {
         if told.any(|act| act.ask == outcome.ask) {
             return;
         }
+        // The voice told its words even when the ask was one piece of a larger act.
+        self.happened.finish_say(outcome);
         // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
         let of_an_act = outcome.cause.as_ref();
         if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
@@ -456,6 +481,18 @@ impl Grown {
             outcome.at_us,
             Some(outcome.ask.clone()),
         );
+    }
+
+    /// `act` is an act of the library's: the ends already here of its pieces go, as [`Self::outcome`] lets none
+    /// of them in once it knows the act.
+    fn no_piece_of(&mut self, act: &str) {
+        let of_it = |cause: &Option<String>| cause.as_deref() == Some(act);
+        self.last.retain(|one| !of_it(&one.cause));
+        self.passed.retain(|one| !of_it(&one.cause));
+        for ask in self.happened.no_piece_of(act) {
+            self.events
+                .retain(|event| event.r#ref.as_ref() != Some(&ask));
+        }
     }
 
     /// The eyes had stopped looking: somebody may have been here since the last one left.
@@ -1258,7 +1295,33 @@ impl World {
 
     /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn work(&mut self, said: pai_msgs::TasksProgress) {
+        self.grown.happened.task_faces = said
+            .tasks
+            .iter()
+            .filter_map(|work| {
+                let line = work.cause.as_ref()?;
+                if work.person.is_some()
+                    || work.goal.is_none()
+                    || work.line_us <= self.grown.happened.forgot_us
+                {
+                    return None;
+                }
+                let face = self
+                    .grown
+                    .happened
+                    .task_faces
+                    .get(line)
+                    .copied()
+                    .or_else(|| self.whose_line(line).0)?;
+                Some((line.clone(), face))
+            })
+            .collect();
         self.grown.work = Some(said.tasks);
+    }
+
+    /// `pai-tasks` is gone: how its work stands nobody knows until it says so again.
+    pub fn tasks_gone(&mut self) {
+        self.grown.work = None;
     }
 
     /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
@@ -1285,6 +1348,13 @@ impl World {
     /// drops what the person is doing at once.
     pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
         let allowed = consents.allowed(consent::SEEN_ACTIVITY);
+        // A no already kept at startup may be weeks old.
+        self.grown.desk_off = consents.seen_activity.no.then(|| {
+            self.desk_off(at_us).unwrap_or_else(|| pai_msgs::EyesShut {
+                why: pai_msgs::EyesShutBy::Desk,
+                since_us: self.seen_activity(at_us).then_some(at_us),
+            })
+        });
         self.grown.seen_activity = Some((at_us, allowed));
         if !allowed {
             self.drop_doing();
@@ -1323,6 +1393,13 @@ impl World {
         self.grown
             .seen_activity
             .is_some_and(|(at, allowed)| allowed && now_us.saturating_sub(at) <= CONSENT_US)
+    }
+
+    fn desk_off(&self, now_us: u64) -> Option<pai_msgs::EyesShut> {
+        let (at, _) = self.grown.seen_activity?;
+        self.grown
+            .desk_off
+            .filter(|_| now_us.saturating_sub(at) <= CONSENT_US)
     }
 
     fn drop_doing(&mut self) {
@@ -1402,6 +1479,7 @@ impl World {
                 pattern: request.pattern.map(|pattern| pattern.kind),
                 whose: LightOwner::of(source),
                 skill: source.strip_prefix("skill:").and_then(to_code),
+                asked_by: (request.id.as_ref()).and_then(|id| self.grown.happened.asked_by(id)),
                 ask: request.id.clone(),
                 since_us: Some(at_us),
                 drawn: false,
@@ -1409,6 +1487,10 @@ impl World {
             // The same light of the same asker, asked for again, also under a
             // new id: since it began.
             if let Some((_, Some(was))) = &self.grown.light {
+                // Shown for longer than what the lamp did is kept.
+                if asked.ask == was.ask {
+                    asked.asked_by = was.asked_by.clone().or(asked.asked_by);
+                }
                 let same = WorldLight {
                     ask: was.ask.clone(),
                     since_us: was.since_us,
@@ -1428,6 +1510,7 @@ impl World {
                 whose: LightOwner::Person,
                 skill: None,
                 ask: None,
+                asked_by: None,
                 since_us: Some(since_us),
                 drawn: false,
             })
@@ -1550,6 +1633,12 @@ impl World {
     /// The moment for the programs that act, its open line with who the eyes see saying it.
     fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
+        // With the slide or mute lifted, a continuing desk preference still holds.
+        signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
+        let last = self.grown.stirred_at.max(self.grown.spoke_at);
+        signals.rang = signals
+            .rang
+            .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {
@@ -1609,6 +1698,15 @@ impl World {
         known.any(|known| known.person == whose).then_some(whose)
     }
 
+    /// Whether the person of `face` was asked about it, if it is the one from a photo.
+    fn photo_of(&self, face: &str) -> Option<PhotoAsk> {
+        let (one, ask) = self.photo_face.as_ref()?;
+        // The same person under another passing id, but by no guess: they are told of the photo and its name.
+        let sure = |id: &str| self.grown.kept(id).filter(|kept| !kept.guessed);
+        let same = || Some(sure(one)?.track == sure(face)?.track);
+        (one == face || same() == Some(true)).then_some(*ask)
+    }
+
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
         // One said again for the line's second reading: another line may have been judged since.
@@ -1666,13 +1764,26 @@ impl World {
 
     /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
     /// `follows` of that one and no more when it does begin.
+    ///
+    /// Of any other: in which line a person asked for it.
     pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if let Some(by) = &turn.asked_by {
+            self.grown.happened.asked(&turn.id, by);
+            // Its light may show already.
+            if let Some((_, Some(light))) = &mut self.grown.light
+                && light.ask.as_ref() == Some(&turn.id)
+            {
+                light.asked_by = Some(by.clone());
+            }
+        }
         if turn.kind != pai_msgs::ActionKind::Act
             || !matches!(turn.turn.as_str(), "given" | "follows")
             || self.grown.acts.contains(&turn.id)
         {
             return;
         }
+        // Told on another topic than its pieces' ends, so one of those may have come first.
+        self.grown.no_piece_of(&turn.id);
         // One act plays at a time, so an older one than those told has no piece left to end.
         self.grown.acts.push_back(turn.id.clone());
         while self.grown.acts.len() > WorldSelf::LAST_MOST {
@@ -1764,6 +1875,7 @@ impl World {
                         whose: LightOwner::Person,
                         skill: None,
                         ask: None,
+                        asked_by: None,
                         since_us: None,
                         drawn: false,
                     })
@@ -2053,6 +2165,7 @@ impl World {
                     // the eyes' read of it stays on the lamp (#10529).
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
+                    photo: self.photo_of(&face.id),
                 }
             })
             .collect()
@@ -2138,22 +2251,14 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told but to say who said it, or that nobody in view
-/// did. A forget that took none of them is a change too: whoever waits for it learns that it is known here.
+/// A second reading or a cut can change the words without changing the entry's number.
+/// A forget matters even when it took no entries. The camera clock alone is no news.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
-    let numbers = |list: Option<&WorldHappened>| {
-        let by = |told: &pai_msgs::Happened| {
-            let heard = told.heard.as_ref();
-            heard.map(|heard| (heard.face.is_some(), heard.unseen))
-        };
-        list.map(|list| {
-            (list.entries.iter())
-                .map(|told| (told.n, by(told)))
-                .collect::<Vec<_>>()
-        })
-    };
-    let forgot = |list: Option<&WorldHappened>| list.and_then(|list| list.forgot_us);
-    numbers(a) == numbers(b) && forgot(a) == forgot(b)
+    match (a, b) {
+        (Some(a), Some(b)) => a.entries == b.entries && a.forgot_us == b.forgot_us,
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in

@@ -1,7 +1,7 @@
 //! `volume/call`, served: one call at a time, since two changes to one control must not cross.
 //!
 //! A change comes from `pai-act` alone, which gave it its turn and weighed what holds the lamp, and
-//! ends with one `robot/outcome` under its ask's id. The level read and the night's limits
+//! ends with one end on `act/progress` under its ask's id. The level read and the night's limits
 //! ([`crate::caps_service`]) are no acts and have none.
 use crate::{
     caps_service, changes,
@@ -316,7 +316,7 @@ impl<M: Mixer> Speaker<M> {
         let _ = health.publish_json(pai_ipc::monotonic_us(), &said);
     }
 
-    /// One call: done, told on `robot/outcome` when it was an act, and answered.
+    /// One call: done, told on `act/progress` when it was an act, and answered.
     fn answer(&mut self, server: &mut Server, request: Request, now: &dyn Fn() -> Instant) {
         let began_us = pai_ipc::robot_outcome::now_us();
         let started = Instant::now();
@@ -360,7 +360,11 @@ impl<M: Mixer> Speaker<M> {
                 (_, Some(why @ ("bad_request" | "not_allowed"))) => (Went::Dropped, Some(why)),
                 (_, why) => (Went::Failed, Some(why.unwrap_or("uncertain"))),
             };
+            let (effect, changes) =
+                measured_end(&reply, self.sound.as_ref().and_then(Volume::measured));
             pai_ipc::robot_outcome::begin_at(&told_as, ask.as_deref(), cause.as_deref(), began_us)
+                .with_effect(effect)
+                .with_changes(changes)
                 .end(went, why, None);
             eprintln!(
                 "pai-volume: {name}: {} in {} ms",
@@ -382,9 +386,20 @@ impl<M: Mixer> Speaker<M> {
         let Some((name, args)) = crate::setting_asked(args) else {
             return json!({"ok": false, "code": "bad_request", "error": "I can't do that."});
         };
-        let before = (self.sound.as_mut()).and_then(|volume| volume.level().ok());
+        // Absolute settings already take a baseline. Steps and mute read their own.
+        let baseline = if name == "volume_to" {
+            self.sound.as_mut().and_then(|volume| volume.level().ok())
+        } else {
+            None
+        };
         let reply = self.named(name, &args, now);
-        crate::as_setting(reply, before.map(|level| level.volume))
+        let before = self
+            .sound
+            .as_ref()
+            .and_then(Volume::measured)
+            .map(|(was, _)| was)
+            .or_else(|| baseline.map(|level| level.volume));
+        crate::as_setting(reply, before)
     }
 
     fn named(&mut self, name: &str, args: &Value, now: &dyn Fn() -> Instant) -> Value {
@@ -425,5 +440,82 @@ impl<M: Mixer> Speaker<M> {
                 state.before_restriction();
             }
         })
+    }
+}
+
+/// The request can succeed with only a final reading. Leave its effect unknown in that case (0.420).
+fn measured_end(
+    reply: &Value,
+    measured: Option<(u8, u8)>,
+) -> (Option<pai_msgs::Effect>, Vec<pai_msgs::Change>) {
+    if reply["ok"] != true {
+        return (None, Vec::new());
+    }
+    let result = &reply["result"];
+    let mut changes = pai_msgs::Change::of_reply(result);
+    if changes.is_empty()
+        && let Some((was, now)) = measured
+    {
+        changes.push(crate::change(was, now));
+    }
+    (
+        pai_msgs::Effect::of_reply(result).or_else(|| pai_msgs::Effect::of(&changes)),
+        changes,
+    )
+}
+
+#[cfg(test)]
+mod measured_tests {
+    use super::*;
+    use pai_msgs::Effect;
+
+    #[test]
+    fn volume_only_says_changed_for_a_measured_difference() {
+        let ok = json!({"ok":true, "result":{"level":{"volume":40}}});
+        assert_eq!(measured_end(&ok, None), (None, vec![]));
+        for (was, expected) in [(40, Effect::Already), (20, Effect::Changed)] {
+            assert_eq!(
+                measured_end(&ok, Some((was, 40))),
+                (Some(expected), vec![crate::change(was, 40)])
+            );
+        }
+        let already = crate::as_setting(
+            json!({"ok":true,"result":{"already":true,"level":{"volume":0}}}),
+            None,
+        );
+        assert_eq!(
+            measured_end(&already, None),
+            (Some(Effect::Already), vec![])
+        );
+        assert_eq!(
+            measured_end(&json!({"ok":false}), Some((20, 40))),
+            (None, vec![])
+        );
+    }
+
+    #[test]
+    fn volume_with_no_baseline_cannot_borrow_one_from_the_last_operation() {
+        struct Control(u8);
+        impl Mixer for Control {
+            fn get(&mut self) -> io::Result<u8> {
+                Ok(self.0)
+            }
+            fn set(&mut self, raw: u8) -> io::Result<()> {
+                self.0 = raw;
+                Ok(())
+            }
+        }
+        let mut sound = Some(Volume::new(Control(30), 100));
+        for (name, args, expected) in [
+            ("volume_up", json!({}), Some(Effect::Changed)),
+            ("volume_to", json!({"volume":50}), None),
+            ("volume_to", json!({"volume":0}), None),
+            ("volume_down", json!({}), Some(Effect::Already)),
+        ] {
+            let reply = crate::call(&mut sound, name, &args);
+            assert_eq!(reply["ok"], true);
+            let pair = sound.as_ref().and_then(Volume::measured);
+            assert_eq!(measured_end(&reply, pair).0, expected);
+        }
     }
 }

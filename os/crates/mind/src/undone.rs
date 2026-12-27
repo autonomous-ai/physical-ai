@@ -1,0 +1,198 @@
+//! It says it and doesn't do it: "Okay, I'll remind you at nine", and no reminder was set (the lamp, 26 Dec, #12992).
+//! The model writes its words first, and nothing showed it that they had done nothing. So an answer that called no
+//! function goes on by one ask, as after any function: its own words, and behind them what was really done. Counted on
+//! `deepseek-flash` with a full day, the last exchange beside it as the talk it was: a reminder promised before, a
+//! standing wish, one taken back, a timer no longer wanted, its light right after small talk, work for the agent. Done
+//! in 21 of 60 without it, in 60 of 60 with it. In 60 lines that asked for nothing it called once, for what it had just
+//! said that it does. No function has a sentence of its own here.
+//!
+//! An answer that called something is shown that too, and one look follows another until it calls nothing: "Make your
+//! light warm, and turn your voice down too" was half done, and the other half, promised in the same breath, never came.
+//! Told what it had called, the look did that half in 20 of 20, and nothing twice (27 Dec).
+//!
+//! Before the first look somebody is asked whether the answer is counted on ([`counts_on`]), by the model that thinks
+//! first. Without that the look itself carried out 11 of 40 offers nobody had answered, and did something lasting after 12
+//! of 100 lines that asked for nothing; with it 0 of 40 and 5, and it still let 40 of 40 promises through and 12 of 12
+//! "Let me look". Of 20 let-offs that the look does it loses 4 (Qwen, Bench M2 (b), 27 Dec). It takes 0.7 s, 1.6 s nine
+//! times in ten, and nobody waits for it: the words are out.
+
+use crate::model::Ask;
+use serde_json::{Value, json};
+
+/// Whether they count on what the answer said, filled with their words and its own.
+const COUNTS_ON: &str = include_str!("counts_on.md");
+
+/// What the lamp has done with a line so far, where it called nothing and where it did: facts alone.
+const NOTHING: &str =
+    "What you have done with this so far: nothing. Your words have set, changed and ended nothing:";
+/// That it is done, and would be done twice, stands there since "There, my light's down", said after its call, was taken
+/// for words alone: dimmed a second time in 3 of 48 lights that the schedule brought up, with it in 0 of 60 (27 Dec).
+const THESE: &str = "What you have done with this so far is what you called above: it is done as its answer says, and \
+called again it would be done twice. Nothing else is done. Beyond it your words have set, changed and ended nothing:";
+const STILL: &str =
+    " what was set before still runs, and what they asked of you before still stands.";
+/// What a look back is for, behind those. Its last but one sentence: without it "What should I remind you about?" went
+/// out and the reminder was set as "Reminder", in 5 of 24 requests that lacked something; with it in none. "What you
+/// have just asked them for, you wait for" left an offer out: "Shall I remind you at ten?" was set with no yes, 41 of
+/// 60, and 1 of 60 as it stands (Bench M2 (b), 27 Dec).
+const LOOK: &str = " What they want done, or no longer want, and what you have just said you do, you do now, by its \
+function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it. If \
+there is nothing to do, answer: nothing.";
+
+/// What was done with a line whose answer `called` something, or nothing. Behind an exchange whose look back was ended
+/// it stands alone: with [`LOOK`] too, the next answer said no word, 12 times of 12 (27 Dec).
+pub(crate) fn fact(called: bool) -> String {
+    let what = if called { THESE } else { NOTHING };
+    format!("{what}{STILL}")
+}
+
+/// What a look back is shown: what it said and didn't call anything beside, `own`, where it did so last, and what was
+/// done.
+pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
+    // One that said nothing at all is shown that too.
+    let own = own.map(|said| match said.trim() {
+        "" => "[quiet]",
+        said => said,
+    });
+    (own.map(|said| json!({"role": "assistant", "content": said}))
+        .into_iter())
+    .chain([json!({"role": "user", "content": fact(called) + LOOK})])
+    .collect()
+}
+
+/// The question whether they who said `they` count on it, having heard `lamp`, that the lamp did or does something.
+pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
+    let quoted = |words: &str| {
+        let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
+        format!("\"{words}\"")
+    };
+    // Each place is filled once: words that look like one stay words.
+    let (before, after) = COUNTS_ON.split_once("{lamp}").unwrap_or((COUNTS_ON, ""));
+    let text = before.replacen("{they}", &quoted(they), 1) + &quoted(lamp) + after.trim_end();
+    Ask {
+        messages: vec![json!({"role": "user", "content": text})],
+        ..Ask::default()
+    }
+}
+
+/// Whether an ask is that question.
+pub fn is_counts_on(ask: &Ask) -> bool {
+    let end = COUNTS_ON.rsplit("{lamp}").next().unwrap_or_default();
+    let last = ask
+        .messages
+        .last()
+        .and_then(|last| last["content"].as_str());
+    last.is_some_and(|last| last.ends_with(end.trim_end()))
+}
+
+/// Whether an ask is a look back.
+pub fn is_shown(ask: &Ask) -> bool {
+    let last = ask
+        .messages
+        .last()
+        .and_then(|last| last["content"].as_str());
+    last.is_some_and(|last| last.ends_with(LOOK))
+}
+
+/// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
+/// one thing it also does by its own idea, a nod for yes, and that belongs beside its words: a second behind them it
+/// came after 10 of 100 plain lines, `listening` six times. One that was asked for goes with the first answer, 29 of
+/// 30, both of two in a row 8 of 10, and no promise in 276 lines was kept by one here (Qwen, Bench M2 (b), 27 Dec). So
+/// a dance that was only promised doesn't follow either. "Let me look." was said on the lamp and nothing was looked at,
+/// 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24 that had guessed, and in none of 24
+/// that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let me check. It's three twenty-four in
+/// the morning in New York", with no clock asked: it was half past eight in the evening there (the lamp, 27 Dec).
+pub(crate) fn may_follow(name: &str) -> bool {
+    ![crate::acts::STOP, crate::acts::ACT].contains(&name)
+}
+
+/// Whether a function sets, changes or ends something: what the next lines are told of ([`crate::Mind::deeds`]). The
+/// others tell something, or move for a moment.
+pub(crate) fn lasts(name: &str) -> bool {
+    use crate::acts::{ACT, LOOK, STOP};
+    !tells(name) && ![ACT, LOOK, STOP, "run_skill"].contains(&name)
+}
+
+/// Whether a function only brings something to be told: what it brought is still to be said.
+fn tells(name: &str) -> bool {
+    use crate::{app_phrases, remembered, see, status, time, work};
+    [
+        "list_reminders",
+        app_phrases::APP_HELP,
+        remembered::RECALL,
+        see::NAME,
+        status::NAME,
+        time::THERE,
+        time::CALENDAR,
+        work::READ,
+    ]
+    .contains(&name)
+}
+
+/// Whether what came of such a call leaves nothing to tell: it was taken and changed something, and nothing is to be
+/// asked or worded.
+pub(crate) fn is_done(name: &str, result: &Value) -> bool {
+    // A handoff can be waiting for its start, including behind an open question.
+    !tells(name)
+        && result["ok"] == true
+        && result["state"] != "asked"
+        && result["next"].is_null()
+        && result[crate::acts::CLOSEST].is_null()
+        && crate::acts::changed(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whatever_its_words_promised_may_follow_them_but_a_stop_and_a_gesture() {
+        for name in [
+            "light",
+            "set_reminder",
+            "not_any_more",
+            "set_pose",
+            "web_search",
+        ] {
+            assert!(may_follow(name) && lasts(name), "{name}");
+        }
+        for name in ["look", "run_skill"] {
+            assert!(may_follow(name) && !lasts(name), "{name}");
+        }
+        // What it only tells is still to be said.
+        for name in ["see", "recall", "list_reminders", "status", "the_time"] {
+            let brought = json!({"ok": true});
+            assert!(may_follow(name) && !lasts(name), "{name}");
+            assert!(!is_done(name, &brought) && is_done("light", &brought));
+        }
+        assert!(!may_follow("stop") && !may_follow("act"));
+    }
+
+    #[test]
+    fn it_is_asked_with_their_words_and_its_own_as_they_were_said() {
+        let ask = counts_on("Say \"{lamp}\"\nto me.", " Shall I? ");
+        let text = ask.messages[0]["content"].as_str().unwrap();
+        assert!(text.contains("They said: \"Say '{lamp}' to me.\"\n"));
+        assert!(text.contains("The lamp answered: \"Shall I?\"\n"));
+        assert!(text.ends_with("yes or no.") && !text.contains("{they}"));
+        assert!(is_counts_on(&ask) && !is_shown(&ask));
+    }
+
+    #[test]
+    fn it_is_shown_its_words_and_what_was_done() {
+        let own = json!({"role": "assistant", "content": "Okay, at nine."});
+        let look = |called| json!({"role": "user", "content": fact(called) + LOOK});
+        assert_eq!(shown(Some(" Okay, at nine. "), false), [own, look(false)]);
+        assert_eq!(shown(Some(""), false)[0]["content"], "[quiet]");
+        // Words that went with a call are in the talk already, with it.
+        assert_eq!(shown(None, true), [look(true)]);
+        assert!(!fact(true).contains("so far: nothing"));
+    }
+
+    #[test]
+    fn what_nobody_knows_the_end_of_is_not_done() {
+        assert!(is_done("light", &json!({"ok": true, "state": "done"})));
+        let taken = json!({"ok": true, "state": "started"});
+        assert!(!is_done("light", &crate::outcomes::not_known(taken)));
+    }
+}

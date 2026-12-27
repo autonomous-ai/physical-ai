@@ -4,7 +4,7 @@
 //! those facts have changed, never by a clock: how long somebody has sat is one of them, in whole
 //! minutes. The model thinks a little before it answers ([`pai_mind::route::thinking_first`]): told in
 //! the lamp's own words it named the right one in 16 of 18 moments so, and in 13 of 24 without.
-use crate::stream::{Call, STEP_WITHIN};
+use crate::stream::Call;
 use pai_mind::model::{Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
@@ -28,6 +28,18 @@ pub struct Skill {
     pub steps: Vec<String>,
     /// An agent does it by its page, so `pai-tasks` starts it.
     pub page: bool,
+    /// When it last ran, by the wall clock.
+    pub did_ms: Option<u64>,
+    pub did_parts: Vec<(pai_msgs::DidWhat, pai_msgs::Went)>,
+}
+
+/// Both ways the lamp can choose work use the engine's current list.
+/// A switch can stay on during a rest after unnoticed suggestions.
+/// The engine removes the rest at its deadline and publishes skills/changed.
+pub fn available(listed: &pai_msgs::SkillListed) -> bool {
+    !listed.camera_waits
+        && listed.rest.is_none()
+        && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
 }
 
 /// The skills the lamp may start by itself: those that are on and say when they are for (`when`), but
@@ -38,9 +50,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
     let listed = reply["skills"].as_array().into_iter().flatten();
     listed
         .filter_map(|listed| serde_json::from_value(listed.clone()).ok())
-        .filter(|listed: &pai_msgs::SkillListed| {
-            !listed.camera_waits && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
-        })
+        .filter(available)
         .filter_map(|listed| {
             Some(Skill {
                 name: listed.skill,
@@ -48,15 +58,172 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
                 does: listed.does,
                 steps: listed.on,
                 page: listed.page,
+                did_ms: listed.did_ms,
+                did_parts: listed.did_parts,
             })
         })
         .collect()
 }
 
-/// What the model is told before the moment: the skills, then `page`, what memory gives of the day.
-fn opening(skills: &[Skill], page: &str) -> String {
+/// A request is evidence of intent. Only the task list can tell us when
+/// we actually saw that page running or finished. Its line_us dates the ask.
+#[derive(Debug)]
+pub(crate) struct Request {
+    ask: String,
+    at_us: u64,
+    running_us: Option<u64>,
+    result: Option<(u64, String)>,
+}
+
+fn state(work: &pai_msgs::TaskWork) -> &'static str {
+    use pai_msgs::WorkStatus::*;
+    match work.status {
+        Started => match work.waits_for {
+            Some(pai_msgs::WaitsFor::Turn) => "waiting to start",
+            Some(pai_msgs::WaitsFor::Person) => "waiting for an answer",
+            None => "running",
+        },
+        Done => "completed",
+        Failed if work.why.is_some() => "could not start",
+        Failed => "failed",
+        Unsure => "start unconfirmed",
+        Stopped => "stopped",
+    }
+}
+
+impl Request {
+    pub fn new(ask: String, at_us: u64) -> Self {
+        Self {
+            ask,
+            at_us,
+            running_us: None,
+            result: None,
+        }
+    }
+
+    pub fn observe(
+        &mut self,
+        works: Option<&pai_msgs::TasksProgress>,
+        ends: &[crate::stream::Did],
+        now_us: u64,
+    ) {
+        if let Some(did) = ends.iter().find(|did| did.ask == self.ask) {
+            self.result
+                .get_or_insert_with(|| (did.at_us, did.went.clone()));
+        }
+        let Some(works) = works else { return };
+        let Some(work) = works
+            .tasks
+            .iter()
+            .find(|w| w.ask.as_ref() == Some(&self.ask))
+        else {
+            if works.since_us > Some(self.at_us) && self.running_us.is_none() {
+                self.result
+                    .get_or_insert_with(|| (now_us, "not found after restart".into()));
+            }
+            return;
+        };
+        use pai_msgs::WorkStatus::*;
+        match work.status {
+            Started if work.waits_for.is_none() => {
+                self.running_us.get_or_insert(now_us);
+            }
+            Done | Failed | Stopped => {
+                let status = state(work);
+                if self.result.as_ref().is_none_or(|(_, old)| old != status) {
+                    self.result = Some((now_us, status.into()));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Name the request and the observations separately. A newer failed
+/// request never gets the time or result of an earlier completed job.
+pub(crate) fn page_history(
+    name: &str,
+    request: Option<&Request>,
+    works: Option<&pai_msgs::TasksProgress>,
+    now_us: u64,
+) -> String {
+    let ago = |at| crate::stream::ago(now_us.saturating_sub(at));
+    let tasks = || {
+        works
+            .iter()
+            .flat_map(|list| &list.tasks)
+            .filter(|w| w.skill.as_deref() == Some(name))
+    };
+    let mut text = String::new();
+    if let Some(r) = request {
+        text.push_str(&format!("{name}: you asked to start it {}.", ago(r.at_us)));
+        if let Some(at) = r.running_us {
+            text.push_str(&format!(" First seen running {}.", ago(at)));
+        }
+        if let Some((at, what)) = &r.result {
+            text.push_str(&format!(" Reported {what} {}.", ago(*at)));
+        } else if let Some(work) = tasks().find(|w| w.ask.as_ref() == Some(&r.ask)) {
+            text.push_str(&format!(" Task status: {}.", state(work)));
+        } else {
+            text.push_str(" No end reported.");
+        }
+        text.push('\n');
+    }
+    if let Some(work) = tasks()
+        .filter(|w| request.is_none_or(|r| w.ask.as_ref() != Some(&r.ask)))
+        .max_by_key(|w| w.id)
+    {
+        let when = if work.line_us == 0 {
+            "before this boot".into()
+        } else {
+            ago(work.line_us)
+        };
+        text.push_str(&format!(
+            "{name}: task requested {when}, status {}.\n",
+            state(work)
+        ));
+    }
+    text
+}
+
+fn part((what, went): &(pai_msgs::DidWhat, pai_msgs::Went)) -> String {
+    use pai_msgs::{DidWhat, Went};
+    let name = match what {
+        DidWhat::Spoke => "speech",
+        DidWhat::Moved => "movement",
+        DidWhat::Lit => "light",
+        DidWhat::StartedTask => "handover",
+    };
+    let end = match went {
+        Went::Did => "completed",
+        Went::Dropped => "did not start",
+        Went::Failed => "failed",
+        Went::Cut => "was stopped",
+    };
+    format!("{name} {end}")
+}
+
+/// What the model is told before the moment: the skills, each with how long ago it was `last` done, then
+/// `page`, what memory gives of the day.
+pub fn opening(skills: &[Skill], last: impl Fn(&Skill) -> Option<String>, page: &str) -> String {
     let list: Vec<String> = (skills.iter())
-        .map(|skill| format!("- {}: {}", skill.name, skill.when))
+        .map(|skill| match last(skill) {
+            Some(ago) if skill.page => format!(
+                "- {}: {} You last asked to start it {ago}.",
+                skill.name, skill.when
+            ),
+            Some(ago) if !skill.did_parts.is_empty() => {
+                let parts = skill
+                    .did_parts
+                    .iter()
+                    .map(part)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("- {}: {} Last run {ago}, {parts}.", skill.name, skill.when)
+            }
+            Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
+            None => format!("- {}: {}", skill.name, skill.when),
+        })
         .collect();
     with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
 }
@@ -76,6 +243,18 @@ fn named<'a>(answer: &str, mut names: impl Iterator<Item = &'a str>) -> Option<&
     names.find(|name| *name == word)
 }
 
+/// Why now, as `answer` says it behind the name: one line, as long as any other of a skill's.
+fn why_of(answer: &str) -> Option<String> {
+    let (_, why) = answer.trim().lines().next()?.split_once(':')?;
+    let why = why.trim_matches(|c: char| c.is_whitespace() || c == '*' || c == '`');
+    let most = pai_msgs::SkillsBriefReply::BRIEF_MOST;
+    let cut = (0..=most.min(why.len()))
+        .rev()
+        .find(|at| why.is_char_boundary(*at))?;
+    let why = &why[..cut];
+    (!why.is_empty() && !why.contains(char::is_control)).then(|| why.to_owned())
+}
+
 /// One question under way.
 pub(crate) struct Fitting {
     /// Its number, for its id.
@@ -83,8 +262,11 @@ pub(crate) struct Fitting {
     /// The day and the facts it was told, for the question about the step.
     moment: String,
     page: String,
-    /// The skill picked, while its step is being asked.
-    of: Option<Skill>,
+    /// The skill picked and why, while its step is being asked.
+    of: Option<Box<Pick>>,
+    /// A page job is worded in a new conversation without the day or the picker's reply.
+    job: Option<Box<Pick>>,
+    public: String,
     call: Call,
 }
 
@@ -94,61 +276,109 @@ pub(crate) enum Fits {
     Waits,
     /// It asks which step of the skill it picked.
     Asks(Ask),
-    /// It ended: the skill and its step, or none; what the model wrote, or why it failed.
-    Ended(Option<(Skill, Option<String>)>, Result<String, String>),
+    /// It ended: what it picked, or none; what the model wrote, or why it failed.
+    Ended(Option<Box<Pick>>, Result<String, String>),
+}
+
+/// A skill picked for the moment.
+pub(crate) struct Pick {
+    pub skill: Skill,
+    pub job: serde_json::Value,
+    pub step: Option<String>,
+    /// Why now, in the model's own words, for the line it says ([`pai_msgs::MindTalk::WHY`]).
+    pub why: Option<String>,
 }
 
 impl Fitting {
     pub fn ask(
         model: &Arc<dyn Model>,
-        skills: &[Skill],
+        opening: &str,
         page: &str,
         moment: String,
+        public: String,
         n: u64,
     ) -> (Self, Ask) {
-        let ask = asked(&opening(skills, page), &moment);
+        let ask = asked(opening, &moment);
         let asking = Self {
             n,
             moment,
             page: page.to_owned(),
             of: None,
-            call: Call::start(model, ask.clone(), STEP_WITHIN),
+            job: None,
+            public,
+            call: Call::as_long_as_it_takes(model, ask.clone()),
         };
         (asking, ask)
     }
 
-    /// Its answer once it has come. A skill with several steps is asked about once more.
+    fn chosen(&mut self, model: &Arc<dyn Model>, mut pick: Box<Pick>, text: String) -> Fits {
+        if !pick.skill.page {
+            return Fits::Ended(Some(pick), Ok(text));
+        }
+        // Nothing from the private conversation may become instructions to the
+        // worker. Even a multi-step choice carries only an installed step name.
+        pick.why = None;
+        let step = pick.step.as_deref().unwrap_or_default();
+        let job = format!(
+            "You picked one of your skills, {}. {} {}",
+            pick.skill.name, pick.skill.does, step
+        );
+        let ask = asked(&job, &self.public);
+        self.call = Call::as_long_as_it_takes(model, ask.clone());
+        self.job = Some(pick);
+        Fits::Asks(ask)
+    }
+
     pub fn taken(&mut self, model: &Arc<dyn Model>, skills: &[Skill]) -> Fits {
-        let text = match self.call.taken() {
+        let result = match self.call.taken() {
             None => return Fits::Waits,
-            Some(Err(why)) => return Fits::Ended(None, Err(why)),
-            Some(Ok(text)) => text,
+            Some(result) => result,
         };
-        if let Some(skill) = self.of.take() {
-            let step = named(&text, skill.steps.iter().map(String::as_str)).map(str::to_owned);
-            // With no step named there is nothing to run.
-            return Fits::Ended(step.map(|step| (skill, Some(step))), Ok(text));
+        if let Some(mut pick) = self.job.take() {
+            if let Ok(text) = &result {
+                pick.job = serde_json::from_str(text.trim()).unwrap_or_default();
+                pick.why = pick.job["because"]
+                    .as_str()
+                    .and_then(crate::handover::brief)
+                    .map(str::to_owned);
+            }
+            return Fits::Ended(Some(pick), result);
+        }
+        let text = match result {
+            Err(why) => return Fits::Ended(None, Err(why)),
+            Ok(text) => text,
+        };
+        if let Some(mut pick) = self.of.take() {
+            let names = pick.skill.steps.iter().map(String::as_str);
+            let Some(step) = named(&text, names) else {
+                return Fits::Ended(None, Ok(text));
+            };
+            pick.step = Some(step.to_owned());
+            return self.chosen(model, pick, text);
         }
         let name = named(&text, skills.iter().map(|skill| skill.name.as_str()));
-        let picked = skills
+        let Some(skill) = skills
             .iter()
-            .find(|skill| Some(skill.name.as_str()) == name);
-        match picked {
-            Some(skill) if skill.steps.len() > 1 => {
-                let told = (STEP.trim())
-                    .replace("STEPS", &skill.steps.join(", "))
-                    .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
-                let ask = asked(&with_page(&told, &self.page), &self.moment);
-                self.call = Call::start(model, ask.clone(), STEP_WITHIN);
-                self.of = Some(skill.clone());
-                Fits::Asks(ask)
-            }
-            Some(skill) => Fits::Ended(
-                Some((skill.clone(), skill.steps.first().cloned())),
-                Ok(text),
-            ),
-            None => Fits::Ended(None, Ok(text)),
+            .find(|skill| Some(skill.name.as_str()) == name)
+        else {
+            return Fits::Ended(None, Ok(text));
+        };
+        let choice = Box::new(Pick {
+            skill: skill.clone(),
+            step: skill.steps.first().cloned(),
+            why: why_of(&text),
+            job: serde_json::Value::Null,
+        });
+        if skill.steps.len() > 1 {
+            let told = (STEP.trim())
+                .replace("STEPS", &skill.steps.join(", "))
+                .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
+            let ask = asked(&with_page(&told, &self.page), &self.moment);
+            self.call = Call::as_long_as_it_takes(model, ask.clone());
+            self.of = Some(choice);
+            return Fits::Asks(ask);
         }
+        self.chosen(model, choice, text)
     }
 }
 
@@ -158,8 +388,10 @@ fn asked(opening: &str, moment: &str) -> Ask {
             json!({"role": "system", "content": opening}),
             json!({"role": "user", "content": moment}),
         ],
-        tools: Vec::new(),
+        ..Ask::default()
     }
+    // Nobody gives it up by the clock.
+    .of("whether a skill fits", 1_000)
 }
 
 /// Whether an answer names nothing on purpose, not a skill that isn't there.
@@ -183,6 +415,40 @@ mod tests {
         }
         assert!(is_none("None."));
         assert!(!is_none("sip-of-tea"));
+        assert!(is_none("none: they've only just sat down."));
+    }
+
+    #[test]
+    fn why_it_was_picked_is_what_stands_behind_the_name() {
+        let why = |answer: &str| why_of(answer);
+        let eyes = Some("they rubbed their eyes a minute ago.".to_owned());
+        assert_eq!(
+            why("rest-your-eyes: they rubbed their eyes a minute ago."),
+            eyes
+        );
+        assert_eq!(
+            why("**rest-your-eyes:** they rubbed their eyes a minute ago.\nMore."),
+            eyes
+        );
+        for none in ["rest-your-eyes", "rest-your-eyes:", ""] {
+            assert_eq!(why(none), None, "{none}");
+        }
+        assert_eq!(why(&format!("a: {}", "é".repeat(400))).unwrap().len(), 300);
+    }
+
+    #[test]
+    fn what_was_said_and_what_was_stopped_stand_beside_the_same_time() {
+        let listed = serde_json::json!({"skills": [{
+            "skill": "water", "does": "Drink.", "when": "Thirsty.", "asked": false, "page": false,
+            "did_ms": 42, "did_parts": [["spoke","did"],["moved","cut"]]
+        }]});
+        let skills = skills(&listed);
+        let told = opening(&skills, |_| Some("3 min ago".into()), "");
+        assert!(
+            told.contains("Last run 3 min ago, speech completed, movement was stopped."),
+            "{told}"
+        );
+        assert!(!told.contains("You last did it"));
     }
 
     #[test]
@@ -210,8 +476,17 @@ mod tests {
         assert_eq!(names, ["sip-of-water", "posture", "morning-mail"]);
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
-        let told = opening(&skills, "What they asked of you:\n1. No water.");
-        assert!(told.contains("\n- sip-of-water: A hint to drink.\n- posture: "));
-        assert!(told.ends_with("or with: none\n\nWhat they asked of you:\n1. No water."));
+        let last = |skill: &Skill| (skill.name != "posture").then(|| "17 min ago".to_owned());
+        let told = opening(&skills, last, "What they asked of you:\n1. No water.");
+        assert!(told.contains(
+            "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
+        ));
+        assert!(told.contains("Once a morning. You last asked to start it 17 min ago."));
+        let without_page = opening(&skills, last, "");
+        assert!(without_page.contains("or with: none"));
+        assert_eq!(
+            told,
+            format!("{without_page}\n\nWhat they asked of you:\n1. No water.")
+        );
     }
 }

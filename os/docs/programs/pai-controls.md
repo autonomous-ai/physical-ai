@@ -38,8 +38,8 @@ From the hardware: touch pads, button, slide.
 | Topic | Kind | Read by |
 |---|---|---|
 | `controls/gesture` | – | `pai-voice`, `pai-world` |
-| `controls/pet` | – | `pai-skills`, `pai-world` |
-| `controls/state` | – | `pai-body`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
+| `controls/pet` | – | `pai-world` |
+| `controls/state` | – | `pai-gate`, `pai-selftest`, `pai-voice`, `pai-world` |
 | `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-voice`, `pai-world` |
 | `controls/touch_state` | – | `pai-body`, `pai-selftest`, `pai-voice`, `pai-world` |
 | `robot/shutdown_request` | – | `pai-setup` |
@@ -56,7 +56,7 @@ From the hardware: touch pads, button, slide.
 - **On a lamp:** `os/deploy/product/pai-controls.service`
 - **Tests:** beside the code and in `os/crates/controls/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-controls`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `seam-tap-stop`
 
 <!-- /facts -->
 

@@ -198,6 +198,11 @@ const OTHERWISE: &[(&str, &[&str], &str)] = &[
         "a free port, and a scripted model or none: no lamp's key is here",
     ),
     (
+        "pai-mind",
+        &["--judge"],
+        "the scripted judge is a model of its own (`DEFAULT_ASKED_SCRIPT`)",
+    ),
+    (
         "pai-body",
         &["--reach", "--speed", "--servo-acceleration", "--gaze-reach"],
         "the simulated arm's own reach and pace",
@@ -241,11 +246,6 @@ const OTHERWISE: &[(&str, &[&str], &str)] = &[
         "pai-ears",
         &["PAI_NOTICING_BY_DEFAULT"],
         "hearing the room's sounds waits for the microphone's own yes",
-    ),
-    (
-        "pai-ears",
-        &["PAI_BUS_AUDIO"],
-        "it reads `mic1/audio` here, so it must not say it too",
     ),
     (
         "pai-light",

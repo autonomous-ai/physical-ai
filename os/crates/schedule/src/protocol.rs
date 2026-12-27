@@ -71,6 +71,9 @@ pub enum Request {
     },
     /// `person`: who set it, a memory person id; none when nobody is sure.
     Set {
+        /// They asked the lamp to wake them. Older callers leave it out.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake: bool,
         guard: Guard,
         text: String,
         when: When,
@@ -84,6 +87,15 @@ pub enum Request {
         text: String,
         cause: String,
         when: When,
+        person: Option<String>,
+    },
+    /// What the talk is to do itself at a time, as a person asked it to. Only the talker can set it: from
+    /// anybody else these words would pass for a person's.
+    SetYours {
+        guard: Guard,
+        text: String,
+        when: When,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
     },
     /// Only pai-tasks can collect or acknowledge a due skill.
@@ -117,6 +129,20 @@ pub enum Request {
     Cancel {
         guard: Guard,
         id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asker: Option<Asker>,
+    },
+    /// Omit one time or a range of local days without replacing the series.
+    Skip {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        restore: bool,
+        guard: Guard,
+        id: u64,
+        day: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        through: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asker: Option<Asker>,
     },
@@ -160,8 +186,10 @@ impl Request {
         match self {
             Self::Set { guard, .. }
             | Self::SetSkill { guard, .. }
+            | Self::SetYours { guard, .. }
             | Self::AckSkill { guard, .. }
             | Self::Cancel { guard, .. }
+            | Self::Skip { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
             | Self::Ack { guard, .. } => Some(guard),
@@ -192,12 +220,14 @@ impl Request {
             Self::Get { .. } => "get",
             Self::Set { .. } => "set",
             Self::SetSkill { .. } => "set_skill",
+            Self::SetYours { .. } => "set_yours",
             Self::GetSkill { .. } => "get_skill",
             Self::SkillBlocked { .. } => "skill_blocked",
             Self::SkillNews { .. } => "skill_news",
             Self::SkillTold { .. } => "skill_told",
             Self::AckSkill { .. } => "ack_skill",
             Self::Cancel { .. } => "cancel",
+            Self::Skip { .. } => "skip",
             Self::Snooze { .. } => "snooze",
             Self::Forget { .. } => "forget",
             Self::Noticed {} => "noticed",

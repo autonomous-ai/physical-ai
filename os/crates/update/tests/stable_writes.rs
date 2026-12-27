@@ -359,7 +359,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("6eed401e425bbd0c7a527b887618e08c7d0c0fd18476f3c21f80b3d88df82544")
+            Some("b295e520f35f651b6ce8817a1550276ccf622b9ecd465b3b56c8b2d293daf092")
         }
         "product/pai-thought.service" => {
             Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
@@ -385,7 +385,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("0a7db5b3f5303fee90ebd3bbf77cf9618133d379d8d0541ec30385990fe5930d")
+            Some("ded8a8a9af5e04451375d49adfa7c3fc5a51930e950aa6e451b4c89ae630e2c7")
         }
         "product/pai-hear.service" => {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
@@ -448,10 +448,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The five switches of the rules that joined and held a line are out
         // (contract 0.255), and the session person is the eyes' alone. So are the four
         // of who a line was said to: `pai-call` says that.
+        // The question about a face from a photo is the brain's (0.300): `PAI_PHOTO_FACES` is out.
         // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "438b51dd11f674b5522df99abbf7b4083021990b4a3f112b75f0bdb215299fc9",
+            "cfbbad7a2a98e830a8659355fec4ea267cd1996a33f48aa8549df181e6c69fd5",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -492,14 +493,22 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
         // #12831: act-it-out, a skill the agent does by its page, is new.
+        // Contract 0.311: so is calendar.
         // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
+        // welcome-back, watch-you-leave, music-sway, head-pat and head-pat-wiggle are out: the thinking says
+        // hello, looks after somebody, sways and answers a hand by its own acts (contract 0.326).
+        // What a skill says holds no old trigger's condition any more; `did_ms` tells when it was last done.
         // 0.326: each skill says in one line (`when`) when it fits, and the thinking picks by it.
+        // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
+        // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
+        // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "b33255c9e54900e178ece875c372e9c4ab87357084379d94ad3ddac430800159",
+            "50f259e7bc67426ac2af5cef2606d6498b2d2203ac17c0d1b36b021682f3034d",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -535,9 +544,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
+        // Contract 0.383: each linked service by its one name.
+        // Contract 0.328: a skill done by its page may have `"write"` in an account.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "09ea5bfc6f70ef70ed1878aafa600537fa55e8644ffa7a1f99a3c1e97d73ef81",
+            "3b99dd832a80b740955efdd88f4e8dec7239ac61ae11118477f181503eaaba73",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -582,9 +593,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11312: the control schema names the grokbot service.
         // #12831: the door of an agent at its work.
         // One connection carries all of an agent's work.
+        // Contract 0.383: each linked service by its one name.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "bcfae859223b264a0f0e5ab96d50be01439bd7d10a2c74d865a15f41e6136e0c",
+            "ad361d99ee5a4d716ca6099a6b4886d2df2fdb995935f6ca18f79793b20087a9",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
@@ -650,14 +662,11 @@ const EDITED: &[(&str, &str, &str)] = &[
         " -/var/lib/pai/light -/var/lib/pai-peek\n",
         " -/var/lib/pai/light\n",
     ),
-    // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
+    // What the person says to the last word of an agent that ended goes to that agent (docs/switches.md, #12992).
     (
-        "product/pai-ears.service",
-        "# mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
-        "# mic1/audio on the bus for pai-hear (docs/pai-hear.md): a line said while the lamp is silent is read from it. As long as the\n\
-         # senses are open, as mic2/audio is, and never written down (the PM's yes on #12964, 26 Dec, 8078792052).\n\
-         Environment=PAI_BUS_AUDIO=on\n\
-         # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
+        "product/pai-tasks.service",
+        " --close-told --reply-named",
+        " --close-told --answer-ended --reply-named",
     ),
     // 0.174: two comments that named pai-actions for the volume and the recordings.
     (
@@ -703,7 +712,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "Environment=PAI_SKILL_SECRETS=on\n",
         "Environment=PAI_SKILL_SECRETS=on\n\
-         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
+         # Which accounts are linked, and a read in one for the lamp's agent, answered on the bus (docs/contract/0.191.md, 0.311.md).\n\
          # In the private room whoever asks is the owner, as in pai-voice.service.\n\
          Environment=PAI_PRIVATE_ROOM=on\n",
     ),
@@ -711,14 +720,14 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "ProtectSystem=strict\n",
         "ProtectSystem=strict\n\
-         # The bus, for services/linked alone.\n\
+         # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
-    // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.
+    // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
     (
         "product/pai-skills.service",
-        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\n",
-        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).\n",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\nEnvironment=PAI_DESK_TIME=on\n",
+        "",
     ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.

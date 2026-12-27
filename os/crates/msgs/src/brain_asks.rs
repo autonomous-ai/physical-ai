@@ -9,7 +9,7 @@
 //! cause and today's [`Claim`] (`arbitration.rs`, contract 0.1): its
 //! priority, lowest first `idle`, `skill`, `conversation`, `safety`,
 //! `person`, its source and until when on which clock. The actor that takes
-//! it ends it with exactly one `robot/outcome` whose `ask` is that id.
+//! it ends it with exactly one end on `act/progress` whose `ask` is that id.
 use crate::brain_v3::{
     Fact, Opening, check_code, check_facts, check_id, check_name, check_skill, is_code,
 };
@@ -142,9 +142,12 @@ pub enum AnswerEnd {
 
 /// One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own
 /// fields. The first piece's ask is the whole talk's: its
-/// `robot/outcome` is the talk's one, and to cancel it stops the talk.
+/// `act/progress` is the talk's one, and to cancel it stops the talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TalkPiece {
+    /// Keep this answer together, even when another line is ready between sentences.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unbroken: bool,
     /// The talk's id, the same on each of its pieces.
     pub talk: String,
     /// 1 for the first, then one more for each. One sent again is said once.
@@ -172,6 +175,10 @@ pub struct TalkPiece {
     /// of its memory and its summary. Absent when any may.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Which of the lamp's own fixed sentences the talk is, when no model wrote its words: with the
+    /// first piece. The voice says it on `voice/line` ([`crate::SaidLine::own`]). Absent for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<crate::OwnLine>,
 }
 
 impl TalkPiece {
@@ -179,6 +186,12 @@ impl TalkPiece {
     pub const USAGE_LIMIT: &str = "usage_limit";
     /// The most bytes one piece's words have, as any `voice/say`'s.
     pub const MOST_BYTES: usize = 900;
+
+    /// The words of the next piece, taken off `text`: as many as one has.
+    pub fn next_words(text: &mut String) -> String {
+        let rest = text.split_off(text.floor_char_boundary(Self::MOST_BYTES));
+        std::mem::replace(text, rest)
+    }
 
     /// Whether it is a whole answer with no words and no marks: its line gets none.
     pub fn has_nothing(&self) -> bool {
@@ -256,6 +269,10 @@ pub struct MindTalk {
 }
 
 impl MindTalk {
+    /// A step choosing to call again after a scheduled wake-up. Only the stream supplies
+    /// the playback receipt, and only the talk that made it can spend it.
+    pub const WAKE_AGAIN: &str = "wake_again";
+    pub const RANG_US: &str = "rang_us";
     /// The most bytes of `what`: as many as a skill's note may have, and more than a step writes
     /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk that may be asked is one the mind takes.
     pub const WHAT_MOST: usize = TalkPiece::MOST_BYTES;
@@ -268,9 +285,20 @@ impl MindTalk {
     /// When the step that chose it began, on this boot's clock (contract 0.233): what the lamp said
     /// since, the stream didn't know.
     pub const CHOSEN_US: &str = "chosen_us";
-    /// The line the step was about, by its `hearing/line` id, when it wasn't known to be said to the lamp. Judged said to
-    /// the lamp, the talk answers it, and this isn't said beside that.
+    /// Why the thinking picked the skill whose line this is, in its own words (contract 0.326). `pai-act`
+    /// keeps it from the pick, whose args have it, and never sends it to `skills/run`, which takes codes.
+    pub const WHY: &str = "why";
+    /// The line the step was about, by its `hearing/line` id, when it wasn't known to be said to the lamp, or was told
+    /// in an earlier moment. Judged said to the lamp, the talk answers it, and this isn't said beside that, unless the
+    /// talk came to nothing with it.
     pub const HEARD: &str = "heard";
+    /// The look-up of the thinking's own that this tells of (contract 0.423). In a record it is the words it was
+    /// looked up by; `pai-thought` puts the look-up's id there, and the voice reads its pages by it
+    /// ([`crate::thought_found`]).
+    pub const LOOKED_UP: &str = "looked_up";
+    /// What somebody asked the lamp to do once, and whose time has come, as this talk does it (contract 0.433): what
+    /// takes that wish back ([`crate::memory_asked::TakeBack`]), which the voice does once somebody heard it.
+    pub const ASKED: &str = "asked";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";
@@ -441,6 +469,10 @@ impl SkillsRunRequest {
     pub const TYPE: &str = "pai_msgs/SkillsRunRequest";
     pub const VERSION: u32 = 1;
     pub const SERVICE: &str = "skills/run";
+    /// In `args`: whether the person said yes to what the skill asks once it began (contract 0.320):
+    /// true, false for a no, and left out when nobody asked them. `pai-act` passes it on from the talk
+    /// alone, for a person's line.
+    pub const SAID_YES: &str = "said_yes";
     pub const STEM: &str = "pai_msgs/SkillsRun";
     pub const TOPIC: &str = "skills/run/request";
 
@@ -464,7 +496,7 @@ impl SkillsRunRequest {
 }
 
 /// Taken, or refused with a short code. How the run went is a
-/// `robot/outcome`.
+/// `act/progress`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsRunReply {
     pub accepted: bool,
@@ -703,7 +735,7 @@ impl BodyMoveEnd {
 }
 
 /// Taken, or refused with a short code. How the move went is a
-/// `robot/outcome`.
+/// `act/progress`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BodyMoveReply {
     pub accepted: bool,
@@ -789,6 +821,25 @@ pub enum SkillTime {
     Days { days: Vec<String>, time: String },
 }
 
+/// A temporary pause of a skill's own initiative. The deadline is fixed
+/// for the duration of the pause, even when the reader caches this list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillRest {
+    /// End on the lamp's monotonic clock, in microseconds.
+    pub until_us: u64,
+    pub reason: SkillRestReason,
+}
+
+/// Why the next suggestion is held back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillRestReason {
+    Snoozed,
+    /// The skill's stop.done value for what the person already did.
+    Done(String),
+    Unnoticed,
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
@@ -803,14 +854,21 @@ pub struct SkillListed {
     /// word or at its set time, and a small act of the robot's own is its thinking's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
-    /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
-    /// The others start by themselves. Absent is no.
+    /// A person can request it through its own function. The moment
+    /// picker uses `when` independently. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked: bool,
     /// An agent does it by its page (contract 0.200): it is started as work
     /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+    /// When it last ran, by the wall clock in milliseconds, whoever asked for it
+    /// (contract 0.326). Absent for one that hasn't, and for a page, whose work is `pai-tasks`'.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub did_ms: Option<u64>,
+    /// Outward parts of that run and how each went. Older lamps kept just the time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub did_parts: Vec<(crate::DidWhat, crate::Went)>,
     /// Its own time, while it is on. Absent for a skill without a set time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<SkillTime>,
@@ -821,6 +879,9 @@ pub struct SkillListed {
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,
+    /// Current pause, more precise than the switch alone. No pause on older lists is reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<SkillRest>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed
@@ -849,6 +910,24 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if let Some(rest) = &self.rest {
+            if rest.until_us == 0 || self.turned == Some(crate::SkillTurn::Off) {
+                return invalid("a resting skill needs a deadline and cannot be off".into());
+            }
+            if let SkillRestReason::Done(how) = &rest.reason
+                && (how.is_empty()
+                    || how.len() > 32
+                    || !how.as_bytes()[0].is_ascii_lowercase()
+                    || !how
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
+            {
+                return invalid("a done rest names its stop choice".into());
+            }
+        }
+        if !self.did_parts.is_empty() && self.did_ms.is_none() {
+            return invalid("a skill's last parts go with the time they were tried".into());
+        }
         if self.schedule.is_some() && self.turned.is_some_and(|t| t != crate::SkillTurn::On) {
             return invalid("only an enabled skill has its own schedule".into());
         }
@@ -1010,6 +1089,22 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (
             crate::ServicesLinkedReply::TOPIC,
             crate::ServicesLinkedReply::declaration(),
+        ),
+        (
+            crate::ServicesReadRequest::TOPIC,
+            crate::ServicesReadRequest::declaration(),
+        ),
+        (
+            crate::ServicesReadReply::TOPIC,
+            crate::ServicesReadReply::declaration(),
+        ),
+        (
+            crate::ServicesChangeRequest::TOPIC,
+            crate::ServicesChangeRequest::declaration(),
+        ),
+        (
+            crate::ServicesChangeReply::TOPIC,
+            crate::ServicesChangeReply::declaration(),
         ),
         (SkillsOpenRequest::TOPIC, SkillsOpenRequest::declaration()),
         (SkillsOpenReply::TOPIC, SkillsOpenReply::declaration()),

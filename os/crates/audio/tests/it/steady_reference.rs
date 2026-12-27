@@ -8,9 +8,9 @@
 //!   lamp-4ace, and accepts it in 240-frame packets with a fixed queue.
 //! - **The path** to the microphone: a direct sound and four reflections,
 //!   and a delay that slides and steps as the lamp's second microphone was
-//!   recorded doing on 2026-10-14 (docs/duplex-listening.md): 85.6 ms, then
-//!   eight steps of 5.4 ms to 128.8 ms between 10 and 37 s, then one step
-//!   back and forth every 3.5 s.
+//!   recorded doing (docs/duplex-listening.md, docs/steady-reference.md):
+//!   85.6 ms, from 10 s on one step of 5.3 ms later every 3.328 s, and from
+//!   40 s on two steps earlier every 5.785 s.
 //! - **The microphone** samples at 16 kHz on a clock 200 ppm slow, with a
 //!   noise floor at -63 dBFS. The lamp's echo reaches it at -14 dBFS.
 //! - **A person** speaks over the lamp six times, 1.5 s each, at a known
@@ -28,9 +28,10 @@
 use pai_audio::{
     CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, RENDER_SAMPLES, Reference, RenderBlock,
     drift::{Controller, Resampler, TARGET_FRAMES},
+    duplex::own_or_after,
     steady::{HOLD_FRAMES, SteadyReference},
 };
-use std::f64::consts::PI;
+use std::{collections::VecDeque, f64::consts::PI};
 
 const RENDER_RATE: f64 = 24_000.0;
 const CAPTURE_RATE: f64 = 16_000.0;
@@ -273,13 +274,9 @@ fn the_tabled_reader_reads_as_the_direct_one() {
 
 /// The echo's delay after the speaker plays a frame, in seconds, at `t`.
 fn moving_delay(t: f64) -> f64 {
-    const STEP: f64 = 0.0054;
-    let steps = [10.0, 13.9, 17.7, 21.6, 25.4, 29.3, 33.1, 37.0]
-        .iter()
-        .filter(|&&at| t >= at)
-        .count() as f64;
-    let back = t >= 40.0 && (((t - 40.0) / 3.5) as u64).is_multiple_of(2);
-    0.0856 + STEP * steps - if back { STEP } else { 0.0 }
+    const STEP: f64 = 256.0 / 48_000.0;
+    let beats = |from: f64, every: f64| ((t - from) / every + 1.0).floor().max(0.0);
+    0.0856 + STEP * (beats(10.0, 3.328) - 2.0 * beats(40.0, 5.785))
 }
 
 fn still_delay(_t: f64) -> f64 {
@@ -565,21 +562,28 @@ fn spread(seen: &[f64], centre: Option<f64>) -> (f64, f64, f64) {
 /// the warm-up, with the reference as given or through a steady reference
 /// alone: no canceller, so it runs quickly in a debug build.
 fn follow_only(scene: Scene) -> Vec<f64> {
+    follow_from(scene, WARM_UP)
+}
+
+/// The same from `from` seconds on.
+fn follow_from(scene: Scene, from: f64) -> Vec<f64> {
     let sound = Sound::new(&scene);
     let mut steady = (scene.reference == Reference::Steady).then(SteadyReference::new);
     let mut voice = VoiceSide::new();
     let mut seen = Vec::new();
+    // What is heard now was given to the canceller this many blocks ago.
+    let mut given = VecDeque::from(vec![0.0; (HOLD_FRAMES / RENDER_SAMPLES as f64) as usize]);
     for block in 0..sound.blocks() {
         let (render, end) = voice.next(&sound.lamp_pcm, block);
-        let delayed = match steady.as_mut() {
-            Some(steady) => {
-                steady.render(&render);
-                steady.capture(&sound.capture(block));
-                steady.steadiness().delay_ms
-            }
-            None => 0.0,
-        };
-        if end > WARM_UP && sound.lamp_talks(end) {
+        if let Some(steady) = steady.as_mut() {
+            steady.render(&render);
+            steady.capture(&sound.capture(block));
+            given.push_back(steady.steadiness().delay_ms);
+        } else {
+            given.push_back(0.0);
+        }
+        let delayed = given.pop_front().unwrap_or(0.0);
+        if end > from && sound.lamp_talks(end) {
             seen.push(voice.seen_ms(&scene, end, delayed));
         }
     }
@@ -610,9 +614,9 @@ fn as_given_the_echo_moves_as_it_did_on_the_lamp() {
     assert!(within < 0.2, "{within}");
 }
 
-/// The steady reference holds the same moving echo where the canceller first
-/// found it: 20 ms after the reference, within a millisecond for most of the
-/// time and never long more than one step away.
+/// The steady reference holds the same moving echo in one place, 20 ms after
+/// the reference: within a millisecond for most of the time, and hardly ever
+/// further away than the two steps the microphone takes at once.
 #[test]
 fn the_steady_reference_holds_a_moving_echo_in_one_place() {
     let seen = follow_only(Scene {
@@ -621,14 +625,133 @@ fn the_steady_reference_holds_a_moving_echo_in_one_place() {
     });
     let hold = HOLD_FRAMES / 24.0;
     let (_, _, within) = spread(&seen, Some(hold));
-    let near = seen.iter().filter(|&&d| (d - hold).abs() <= 6.0).count() as f64 / seen.len() as f64;
+    let near =
+        seen.iter().filter(|&&d| (d - hold).abs() <= 11.5).count() as f64 / seen.len() as f64;
     eprintln!(
-        "within 1 ms: {:.0}%, within one step: {:.0}%",
+        "within 1 ms: {:.0}%, within two steps: {:.0}%",
         within * 100.0,
         near * 100.0
     );
-    assert!(within > 0.7, "{within}");
+    assert!(within > 0.85, "{within}");
     assert!(near > 0.97, "{near}");
+}
+
+/// Once its beat is known, the reference jumps with the microphone: at the
+/// sound whose echo is the first after the jump, and at once. A move that
+/// began when the jump was heard, and took three blocks, left the lamp's own
+/// voice in the cleaned sound for 50 ms at each jump, and that opened lines
+/// nobody said.
+#[test]
+fn a_jump_that_is_known_is_taken_with_the_sound_it_comes_with() {
+    let seen = follow_from(
+        Scene {
+            seconds: 39.0,
+            ..scene(moving_delay, Reference::Steady)
+        },
+        20.0,
+    );
+    let (low, high, within) = spread(&seen, Some(HOLD_FRAMES / 24.0));
+    eprintln!("{low} to {high} ms, within 1 ms: {:.1}%", within * 100.0);
+    assert!(within > 0.985, "{within}");
+}
+
+/// Blocks said to be a person's while only the lamp speaks, of all such.
+fn taken_for_a_person(reference: Reference) -> (usize, usize) {
+    let scene = Scene {
+        seconds: 45.0,
+        ..scene(moving_delay, reference)
+    };
+    let sound = Sound::new(&scene);
+    let mut echo = EchoProcessor::with_reference(false, reference);
+    let mut voice = VoiceSide::new();
+    let (mut persons, mut all) = (0, 0);
+    for block in 0..sound.blocks() {
+        let (render, end) = voice.next(&sound.lamp_pcm, block);
+        echo.render(&render).unwrap();
+        echo.capture(&sound.capture(block), 5).unwrap();
+        let person = (0..5).any(|before| sound.person_talks(end - f64::from(before) * 0.1));
+        if end > WARM_UP && sound.lamp_talks(end) && !person {
+            all += 1;
+            persons += usize::from(echo.whose() == Some(false));
+        }
+    }
+    (persons, all)
+}
+
+/// Whose a sound is, is judged by what the speaker was given, as it was given.
+/// Judged by the reference that moves with the echo, each move looked like a
+/// person, and the lamp's own voice opened three times as many lines
+/// (docs/steady-reference.md).
+#[test]
+fn holding_the_echo_makes_no_more_of_the_lamp_a_person() {
+    let (as_given, of) = taken_for_a_person(Reference::AsGiven);
+    let (steady, _) = taken_for_a_person(Reference::Steady);
+    eprintln!("a person's: as given {as_given}, steady {steady}, of {of}");
+    assert!(steady <= as_given, "{steady} for {as_given} of {of}");
+}
+
+/// The echo jumps by 12 ms and back, as far as most of its jumps on the lamp's paired recording of 25 December.
+fn jumping_delay(t: f64) -> f64 {
+    0.0856
+        + if (t / 1.7) as u64 % 2 == 1 {
+            0.012
+        } else {
+            0.0
+        }
+}
+
+/// As its echo jumps, neither the old place nor the new one explains the lamp's voice. By the evidence at one place
+/// alone it was somebody else's then for as long as a line needs to begin, 60 ms, and the lamp heard scraps of itself
+/// as words. The person who does speak over it is still heard, each time.
+///
+/// Only sound louder than the room counts: in a pause of the lamp's what is heard is the room, and that isn't its own.
+#[test]
+fn a_jump_of_its_echo_makes_no_person_of_the_lamp() {
+    let scene = scene(jumping_delay, Reference::Steady);
+    let sound = Sound::new(&scene);
+    let mut echo = EchoProcessor::with_reference(false, scene.reference);
+    let mut voice = VoiceSide::new();
+    let (mut at_one_place, mut looked_for) = (Runs::default(), Runs::default());
+    let mut over = [0usize; OVERLAPS.len()];
+    for block in 0..sound.blocks() {
+        let (render, end) = voice.next(&sound.lamp_pcm, block);
+        let heard = sound.capture(block);
+        echo.render(&render).unwrap();
+        echo.capture(&heard, 5).unwrap();
+        let own = echo.whose();
+        let person = (0..5).any(|before| sound.person_talks(end - f64::from(before) * 0.1));
+        let power = heard.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / heard.len() as f64;
+        let loud = 10.0 * (power / 32_768f64.powi(2)).log10() > -50.0;
+        let alone = end > WARM_UP && sound.lamp_talks(end) && !person && loud;
+        let evidence = echo.evidence().unwrap();
+        at_one_place.add(alone && own_or_after(&evidence) == Some(false));
+        looked_for.add(alone && own == Some(false));
+        if let Some(at) = OVERLAPS
+            .iter()
+            .position(|&from| (from..from + OVERLAP_SECONDS).contains(&end))
+        {
+            over[at] += usize::from(own == Some(false));
+        }
+    }
+    eprintln!("at one place {at_one_place:?}, looked for {looked_for:?}, a person's {over:?}");
+    assert!(at_one_place.lines >= 8, "{at_one_place:?}");
+    assert!(looked_for.lines <= 2, "{looked_for:?}");
+    assert!(over.iter().all(|&blocks| blocks >= 30), "{over:?}");
+}
+
+/// For how many blocks something held, and how often for as many on end as begin a line.
+#[derive(Debug, Default)]
+struct Runs {
+    all: usize,
+    now: usize,
+    lines: usize,
+}
+impl Runs {
+    fn add(&mut self, holds: bool) {
+        self.all += usize::from(holds);
+        self.now = if holds { self.now + 1 } else { 0 };
+        self.lines += usize::from(self.now == 6);
+    }
 }
 
 /// What the steady reference costs per 10 ms block on this machine: its

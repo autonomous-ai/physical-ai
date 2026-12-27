@@ -80,6 +80,8 @@ pub const MEMORY_UNIT: &str = "pai-memory.service";
 pub const WORLD_UNIT: &str = "pai-world.service";
 /// The action layer's unit, run as `pai`.
 pub const ACT_UNIT: &str = "pai-act.service";
+/// The mind's unit, run as `pai`: the lamp's own question about a face from a photo.
+pub const MIND_UNIT: &str = "pai-mind.service";
 /// pai-memory's own user.
 pub const MEMORY_USER: &str = "pai-memory";
 
@@ -113,6 +115,7 @@ pub const ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
     pai_bus::Writer::new(KIT_UNIT, "pai"),
     pai_bus::Writer::new(ACT_UNIT, "pai"),
+    pai_bus::Writer::new(MIND_UNIT, "pai"),
     pai_bus::Writer::new(MEMORY_UNIT, MEMORY_USER),
     pai_bus::Writer::by_hand(),
 ];
@@ -154,6 +157,9 @@ pub enum Asker {
     World,
     /// [`ACT_UNIT`] as `pai`: a person's asks about their own face.
     Act,
+    /// [`MIND_UNIT`] as `pai`: the name a face from a photo was added under, to ask its person about
+    /// it, and that they were asked; nothing else.
+    Mind,
     /// Root in a login session: a person's own root shell.
     ByHand,
 }
@@ -185,6 +191,8 @@ pub fn asker_of(
         Some(Asker::World)
     } else if caller::is_unit_as(caller, pai, ACT_UNIT) {
         Some(Asker::Act)
+    } else if caller::is_unit_as(caller, pai, MIND_UNIT) {
+        Some(Asker::Mind)
     } else {
         caller
             .filter(|caller| in_session && caller.uid == 0 && caller.unit.is_none())
@@ -201,7 +209,7 @@ pub use pai_ipc::caller::{in_login_session, login_session};
 /// on a product lamp, and root by hand any. Every request is named here, so
 /// a new one is nobody's until it is placed.
 pub fn may(asker: Asker, ask: &Ask) -> bool {
-    use Asker::{Act, Cloud, Kit, Memory, Skills, Voice, World};
+    use Asker::{Act, Cloud, Kit, Memory, Mind, Skills, Voice, World};
     let askers: &[Asker] = match ask {
         // The kit's documented remember.
         Ask::Remember(_) => &[Kit],
@@ -213,9 +221,10 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         // The old file ask from pai-cloud: answered photos_off (#10152); a
         // photo comes on eyes/photo (PHOTO_ASKERS).
         Ask::RememberPhoto { .. } => &[Cloud],
-        // The voice asks the person at the lamp; their answer comes through `keep_photo_face`, asked of pai-act.
-        Ask::PhotoHere => &[Voice, Act],
-        Ask::PhotoAsked(_) => &[Voice],
+        // The mind asks the person at the lamp; their answer comes through `keep_photo_face`, asked
+        // of pai-act.
+        Ask::PhotoHere => &[Act, Mind],
+        Ask::PhotoAsked(_) | Ask::VisitSharing(_) => &[Mind],
         Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Act],
         // A visitor's own yes or no, said at the lamp.
         Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
@@ -276,6 +285,7 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::PhotoAsked(_)) => "photo asked",
         Some(Ask::PhotoYes(_)) => "photo yes",
         Some(Ask::PhotoNo(_)) => "photo no",
+        Some(Ask::VisitSharing(_)) => "visit sharing",
         Some(Ask::VisitsYes(_)) => "visits yes",
         Some(Ask::VisitsNo(_)) => "visits no",
         Some(Ask::Forget(_)) => "forget",
@@ -408,7 +418,7 @@ mod tests {
     /// Every legacy request on the wire, as its caller sends it, with the
     /// askers that may send it.
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
-        use Asker::{Act, Cloud, Kit, Memory, Skills, Voice, World};
+        use Asker::{Act, Cloud, Kit, Memory, Mind, Skills, Voice, World};
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Kit]),
             (
@@ -429,8 +439,9 @@ mod tests {
                 r#"{"remember":"Generated Person","photo":"app-7.jpg"}"#,
                 &[Cloud],
             ),
-            (r#"{"photo_here":true}"#, &[Voice, Act]),
-            (r#"{"photo_asked":"Generated Person"}"#, &[Voice]),
+            (r#"{"visit_sharing":"p-be9688998f085098"}"#, &[Mind]),
+            (r#"{"photo_here":true}"#, &[Act, Mind]),
+            (r#"{"photo_asked":"Generated Person"}"#, &[Mind]),
             (r#"{"photo_yes":"Generated Person"}"#, &[Act]),
             (r#"{"photo_no":"Generated Person"}"#, &[Act]),
             (r#"{"visits_yes":"Generated Person"}"#, &[Voice]),
@@ -457,6 +468,7 @@ mod tests {
             (Asker::Memory, caller(MEMORY, Some(MEMORY_UNIT)), false),
             (Asker::World, caller(LAMPOS, Some(WORLD_UNIT)), false),
             (Asker::Act, caller(LAMPOS, Some(ACT_UNIT)), false),
+            (Asker::Mind, caller(LAMPOS, Some(MIND_UNIT)), false),
             (Asker::ByHand, caller(0, None), true),
         ]
     }
@@ -599,14 +611,14 @@ mod tests {
         let lines = requests();
         // A person's ask of their own face is one kind, with a line for each of its three wishes, and so
         // is a remembering, of a face named or of whoever is there.
-        assert_eq!(lines.len(), 21, "every request kind");
+        assert_eq!(lines.len(), 22, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 18, "a line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 19, "a line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {

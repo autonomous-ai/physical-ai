@@ -176,6 +176,8 @@ struct Work {
     ask: Option<String>,
     /// They asked to be told as it ends.
     tell: bool,
+    then: Option<pai_msgs::TaskAnswer>,
+    for_person: Option<String>,
     agent: Agent,
     /// How the work stands that its agent has to end before it begins with this.
     before: Vec<Arc<AtomicU8>>,
@@ -203,11 +205,19 @@ impl Work {
         self.going() && self.before.iter().any(going)
     }
 
-    /// Whether it ended, somebody's line had asked for it, and they haven't been told.
+    /// Whether whoever asked for it is owed a word: only a successful answer takes the delivery mode.
+    /// Failures go to the caller even when no spoken answer was requested.
     fn owed(&self) -> bool {
-        [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire))
-            && self.cause.is_some()
-            && !self.heard.load(Ordering::Acquire)
+        if self.heard.load(Ordering::Acquire) {
+            return false;
+        }
+        match self.stands.load(Ordering::Acquire) {
+            ENDED => self.then.map_or(self.cause.is_some(), |mode| {
+                mode != pai_msgs::TaskAnswer::Silent
+            }),
+            FAILED => self.cause.is_some(),
+            _ => false,
+        }
     }
 
     /// Its agent's answer, whole, once it ended by itself.
@@ -228,6 +238,7 @@ impl Work {
                 _ => WorkStatus::Done,
             },
             waits_for: self.waits().then_some(WaitsFor::Turn),
+            blocked_by: None,
             ask: self.ask.clone(),
             line_us: self.line_us,
             cause: self.cause.clone(),
@@ -238,7 +249,11 @@ impl Work {
             note: self.answered().and_then(TaskWork::shown),
             why: None,
             untold: self.owed().then_some(LAST_WORD),
+            asks: None,
             tell: self.tell,
+            then: self.then,
+            for_person: self.for_person.clone(),
+            stop_requested: false,
         }
     }
 
@@ -259,7 +274,7 @@ const ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "pai");
 const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
-/// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
+/// mind's runs' `act/progress` on `outcomes` (the scene's clock's bus, when
 /// the lamp runs on one, else `bus` again).
 pub fn serve(folder: &Path, bus: &Bus, outcomes: &Bus, agent: Agent) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
@@ -446,13 +461,12 @@ fn answer(
 /// Where work asked for goes: `on` as `status` names the place, else where the person's work goes.
 fn place(store: &Mutex<Store>, on: Option<&str>) -> Result<String, &'static str> {
     let targets = reply(&json!({"op": "targets"}), true, store, |_, _| {});
-    let to = match on.map(str::to_owned).or(pai_msgs::work_goes_to(&targets)) {
+    match on.map(str::to_owned).or(pai_msgs::work_goes_to(&targets)) {
         Some(on) if on != pai_msgs::ROBOT => {
-            pai_msgs::GoesTo::said(&on).ok_or(pai_msgs::NO_COMPUTER)?
+            pai_msgs::computer_for(&targets, &on).map(|(computer, _)| computer.name)
         }
-        _ => return Ok(pai_msgs::ROBOT.to_owned()),
-    };
-    pai_msgs::computer_for(&targets, &to).map(|_| to.computer)
+        _ => Ok(pai_msgs::ROBOT.to_owned()),
+    }
 }
 
 /// One request's answer: pai-tasks' shapes, its route's rule (prepare and
@@ -540,7 +554,8 @@ fn reply(
                     let agents = |work: &&Work| work.skill.is_none() && work.going();
                     let waits = store.agent.in_turn && request["skill"].is_null();
                     let before = store.started.values().filter(|_| waits).filter(agents);
-                    let before = before.map(|work| Arc::clone(&work.stands)).collect();
+                    let before = before.map(|work| Arc::clone(&work.stands));
+                    let before = before.collect();
                     let work = Work {
                         text,
                         person,
@@ -550,6 +565,8 @@ fn reply(
                         on: named("on"),
                         ask: named("ask"),
                         tell: request["tell"] == true,
+                        then: serde_json::from_value(request["then"].clone()).ok(),
+                        for_person: named("for_person"),
                         agent: store.agent.clone(),
                         before,
                         stands: Arc::default(),
@@ -830,6 +847,23 @@ mod tests {
         store.tell_work();
         let now: Vec<_> = newest().iter().map(|work| work.status).collect();
         assert_eq!(now, [WorkStatus::Stopped, WorkStatus::Started]);
+        let mut chosen = store.started[&own.id].clone();
+        chosen.stands = Arc::new(AtomicU8::new(ENDED));
+        chosen.for_person = Some("p-1234567890abcdef".into());
+        chosen.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        let result = chosen.told(own.id);
+        assert_eq!(result.untold, Some(LAST_WORD));
+        assert_eq!(result.then, chosen.then);
+        assert_eq!(result.for_person, chosen.for_person);
+        chosen.for_person = None;
+        chosen.cause = Some("l-3".into());
+        chosen.then = Some(pai_msgs::TaskAnswer::Silent);
+        assert_eq!(chosen.told(own.id).untold, None);
+        chosen.stands.store(FAILED, Ordering::Release);
+        assert_eq!(chosen.told(own.id).untold, Some(LAST_WORD));
+        chosen.cause = None;
+        chosen.then = Some(pai_msgs::TaskAnswer::Summary);
+        assert_eq!(chosen.told(own.id).untold, None);
         // Nothing changed: nothing said again.
         store.tell_work();
         assert!(read.recv(Duration::from_millis(100)).unwrap().is_none());
@@ -872,6 +906,8 @@ mod tests {
             on: None,
             ask: None,
             tell: false,
+            then: None,
+            for_person: None,
             agent: Agent::default(),
             before: Vec::new(),
             stands: Arc::default(),
@@ -987,7 +1023,7 @@ mod tests {
         second.end(STOPPED);
         assert_eq!(waits(), [false, false, true, false]);
         first.end(ENDED);
-        assert_eq!(waits(), [false, false, false, false]);
+        assert_eq!(waits(), [false; 4]);
         assert_eq!(third.told(3).waits_for, None);
     }
 }

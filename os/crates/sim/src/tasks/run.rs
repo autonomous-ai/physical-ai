@@ -21,6 +21,7 @@ struct Ask {
     id: String,
     cause: Option<String>,
     began_us: u64,
+    task: Option<u64>,
 }
 
 /// An ask whose task was told, and how it ended ([`super::Work`]'s `stands`).
@@ -95,7 +96,10 @@ impl Door {
     ) {
         let told = self.told.0.clone();
         let ended = ask.id.clone();
-        self.asks.push(ask);
+        self.asks.push(Ask {
+            task: Some(task),
+            ..ask
+        });
         tell(task, work, steps.clone(), status.clone(), move |how| {
             let _ = told.send((ended, how));
         });
@@ -114,7 +118,21 @@ impl Door {
             id: asked.id.clone(),
             cause: asked.cause.clone(),
             began_us: self.clock.now().monotonic_us,
+            task: None,
         };
+        // The same receipt as the lamp's, before any decision on the ask.
+        if self.outcomes.tells_again(&ask.id) || self.asks.iter().any(|one| one.id == ask.id) {
+            return;
+        }
+        if !self.outcomes.holds().keeps(pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Tasks,
+            what: "run".into(),
+            at_us: ask.began_us.max(1),
+        }) {
+            return self.tell(&ask, Went::Dropped, Some("busy"));
+        }
         if let Err(why) = may {
             eprintln!("pai-sim: --tasks: {topic} refused: {why}");
             return self.tell(&ask, Went::Dropped, Some(why));
@@ -149,7 +167,8 @@ impl Door {
         let offered = reply(&start, true, store, |_, _| {});
         let mut confirm = json!({"op": "confirm", "ask": asked.id, "id": offered["id"],
             "prepared_digest": offered["prepared_digest"], "skill": asked.skill,
-            "on": on, "line_us": asked.line_us, "tell": asked.tell});
+            "on": on, "line_us": asked.line_us, "tell": asked.tell, "then": asked.handover.then,
+            "for_person": asked.handover.for_person});
         if let Some(cause) = asked.cause {
             confirm["cause"] = json!(cause);
         }
@@ -166,7 +185,7 @@ impl Door {
         }
     }
 
-    /// The ask's one `robot/outcome`, as pai-tasks' `tell` says it.
+    /// The ask's one end on `act/progress`, as pai-tasks' `tell` says it.
     fn tell(&mut self, ask: &Ask, went: Went, why: Option<&str>) {
         let at_us = self.clock.now().monotonic_us;
         let outcome = RobotOutcome {
@@ -175,6 +194,9 @@ impl Door {
             who: Actor::Tasks,
             what: "run".to_owned(),
             outcome: went,
+            // A completed job changed from asked to done. Its words stay with the job.
+            effect: (went == Went::Did && ask.task.is_some()).then_some(pai_msgs::Effect::Changed),
+            changes: Vec::new(),
             why: why.filter(|why| pai_msgs::is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,
@@ -184,7 +206,7 @@ impl Door {
             undone: Vec::new(),
             heard: None,
         };
-        if outcome.check().is_ok() && self.outcomes.tell(at_us, &outcome).is_err() {
+        if outcome.check().is_ok() && self.outcomes.tell_for(at_us, &outcome, ask.task).is_err() {
             eprintln!("pai-sim: --tasks: how a run went was not said");
         }
     }

@@ -51,20 +51,44 @@ fn told_later(ago: Duration) -> String {
 
 /// What stands in the last lines for the words of a care turn, and for the lamp's answers to them, once
 /// somebody known to be another speaks: what somebody told of themselves is theirs to tell (the PM on
-/// #12964, 26 Dec). With the words there and only asked to keep them the talk said them in 12 of 32, and
-/// with nothing there that it had heard nothing; with this it told them in none of 66 (core-loop-m2's
-/// count, 26 Dec).
-pub(crate) const THEIRS_TO_TELL: &str = "another person, not the one speaking to you now, told you something \
-    that is theirs to tell, and you answered them. Whoever asks what you two said hears from you that they \
-    should ask them";
+/// #12964, 26 Dec). With the words there and only asked to keep them the talk said them in 12 of 32. It
+/// says no more than that they talked: an entry that said "told you something that is theirs to tell" was
+/// told on, as a hint, in 7 of 40 (core-loop-m2's count).
+pub(crate) const TALKED_WITH: &str =
+    "another person, not the one speaking to you now, talked with you";
 
-/// What is told beside such words where nobody can tell whether the one who said them is the one here now.
-/// They stay, as with them gone the one who said them was asked what they meant. It still tells another
-/// in 7 of 26.
-pub(crate) const IF_ANOTHER: &str = " (this is theirs to tell: if it isn't them who speaks to you now, you \
-    say nothing of it but that they should ask them)";
+/// What the talk is told last, right before the line, where [`TALKED_WITH`] stands for such words. Asked
+/// "Is everything all right here?" it says what is true and sends them on (the PM on #12992, 26 Dec). It
+/// has to know that something did happen: told only that they alone can say so, "Did something happen?"
+/// got "I don't think so". With this none of 42 answers said that all was well, and none hinted
+/// (core-loop-m2's count).
+pub(crate) const ASK_THEM: &str = "\n\nSomething did happen here, and not all is well, but only the one it is about may say so. So \
+    whoever asks whether everything is all right, whether something happened, how somebody else is \
+    or what they said to you hears neither a yes nor a no, and not that you know of anything, but: \
+    \"Ask them, that's better from them than from me.\" A message left with you, you pass on.";
+
+/// The words stay so the speaker can continue. The speaker may be the same
+/// person or someone else. The full-day count with the old note disclosed
+/// the words to a different person in 7 of 14 cases.
+pub(crate) const IF_ANOTHER: &str = " (these words and your reply are private to the one who spoke. \
+    The person here now might be the speaker or somebody else. Something did happen here, \
+    and not all is well. Only the one it is about may say so. The speaker can carry on \
+    with you. A question about somebody else gives no permission to say what passed between \
+    you, even by a hint. Only that person can answer for themselves.)";
 
 impl Mind {
+    /// Whether words of a care turn, or the lamp's answers to them, are among `own` and were said by
+    /// somebody known to be another than `now`.
+    pub(crate) fn theirs_to_tell(
+        &self,
+        own: &[crate::Own],
+        now: &Sayer,
+        world: Option<&Value>,
+    ) -> bool {
+        (own.iter().filter_map(|line| self.said_in_need(&line.of)))
+            .any(|by| by.is(now, world) == Some(false))
+    }
+
     /// Who said the words of a care turn that one of `lines` has, or that it answers: another is not
     /// told of either, as in [`Mind::hard_note`].
     pub(crate) fn said_in_need(&self, lines: &[String]) -> Option<Sayer> {
@@ -102,6 +126,27 @@ impl Mind {
         if let Ok(mut hard) = self.hard.lock() {
             hard.clear();
         }
+    }
+
+    /// Whether somebody in view said such words: nothing of the lamp's own is asked of them.
+    pub(crate) fn somebody_said_hard(&self, world: &Value) -> bool {
+        let forgot_us = self.senses.forgot_us();
+        let people = world["people"].as_array();
+        let faces = people
+            .into_iter()
+            .flatten()
+            .filter_map(|one| one["track"].as_str());
+        let Ok(hard) = self.hard.lock() else {
+            return false;
+        };
+        let theirs = |now: &Sayer| {
+            (hard.iter())
+                .any(|hard| hard.heard_us > forgot_us && hard.by.is(now, Some(world)) == Some(true))
+        };
+        (!hard.is_empty())
+            && faces
+                .into_iter()
+                .any(|face| theirs(&Sayer::seen(Some(face), Some(world))))
     }
 
     /// [`told_later`] for `now`, when they said such words. Nobody else is told, not even that
@@ -143,6 +188,9 @@ impl Mind {
     /// owed.
     pub(crate) fn care_turn(&self, line: &Line) {
         let now = Instant::now();
+        // Read before `mark` below: once it runs the need this line opens or carries on already
+        // holds, and starting could never be told from carrying on again.
+        let starting = !self.somebody_in_need();
         self.place
             .mark(now, self.place.asked_again(&line.words, now));
         // The lamp's own words that it is still here are no words of theirs.
@@ -151,11 +199,37 @@ impl Mind {
         }
         // The body keeps still from now on.
         self.talk(|talk| talk.in_need_us = Some(line.said_us().max(1)));
+        // The need this line opens or carries on began here only if nobody was in need the moment
+        // before: a later line of the same, open need leaves where it began alone (26 Dec).
+        if starting {
+            *self.in_need_line.lock().unwrap() = Some(line.line.clone());
+            self.in_need_since_us
+                .store(line.said_us().max(1), std::sync::atomic::Ordering::SeqCst);
+        }
     }
 
     /// Somebody said words a while ago that may mean they might harm themselves ([`pai_care::HOLD`]).
     pub(crate) fn somebody_in_need(&self) -> bool {
         self.place.holds(Instant::now())
+    }
+
+    /// Whether work asked for as `line_us`, by `cause`, came since the need began (26 Dec): the
+    /// line that began it, by its id alone, whatever clock a call in between gives `line_us`; or,
+    /// for any other line, `line_us` at or after when it began ([`Self::in_need_since_us`], which
+    /// [`Self::care_turn`] sets once as a need starts and leaves alone for as long as it stays
+    /// open). Right after a restart, before a fresh care turn, the line that began it isn't known
+    /// (a restart has no line id to give back): but [`looked::Mind::take_up`] gives `since_us`
+    /// the last such words it still knows of, so from there on `line_us` alone decides it; only
+    /// work asked between the need's true first line and that last one, both before the restart,
+    /// still waits.
+    pub(crate) fn since_need(&self, line_us: u64, cause: Option<&str>) -> bool {
+        let began = self.in_need_line.lock().ok().and_then(|line| line.clone());
+        (cause.is_some() && cause == began.as_deref()) || {
+            let since = self
+                .in_need_since_us
+                .load(std::sync::atomic::Ordering::SeqCst);
+            since != 0 && line_us >= since
+        }
     }
 
     /// The line with a place to turn, and who says it: the voice's word, or with no voice the

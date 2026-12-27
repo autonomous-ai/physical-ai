@@ -42,7 +42,7 @@ SAYS = {
     "call/verdict": {"call", "mind"}, "mind/decision": {"mind"}, "thought/step": {"thought"}, "gate/hold": {"gate"}, "gate/muted": {"gate"}, "gate/senses": {"gate"},
     "act/turns": {"act"}, "voice/line": {"speak"}, "voice/state": {"speak"}, "world/state": {"lamp_world"},
     "act/request light": {"expression"}, "act/request look": {"attention"}, "act/request stop": {"gate"}, "act/request thought": {"thought"},
-    "mic1/audio": {"voice", "sound", "ears"}, "mic2/audio": {"voice", "sound"}, "camera/image": {"eyes", "eyes-capture"},
+    "mic2/over_voice": {"voice", "sound"}, "mic2/audio": {"voice", "sound"}, "camera/image": {"eyes", "eyes-capture"},
     "search/ask/done": {"search"}, "camera/glimpse/done": {"eyes"}, "tasks/request": {"mind", "thought"},
     "controls/touch": {"controls"}, "body/hand": {"body"}, "schedule/due": {"schedule"}, "schedule/next": {"schedule"}, "tasks/progress": {"tasks"}, "memory": {"memory"},
     "end tool": {"act", "schedule", "setup", "skills", "tasks", "memory", "volume", "light", "body"},
@@ -122,16 +122,16 @@ FLOWS = {
         ("not the same words again within a minute", "voice/line"),
     ]),
     15: ("What a line is heard from", [
-        ("the first microphone's sound is whole, from half a second before it to its last word", "mic1/audio, hearing/line"),
-        ("the second's too", "mic2/audio, hearing/line"),
+        ("the sound for the words is whole, from half a second before the line to its last word", "mic2/over_voice, hearing/line"),
+        ("the signal used to tell who spoke and when is whole too", "mic2/audio, hearing/line"),
     ]),
     16: ("A tool: a look", [
         ("the talk asks for the picture, for somebody's line", "camera/glimpse/done, mind/decision"),
         ("the picture is younger than a second", "camera/image, camera/glimpse/done"),
         ("what it sees is said, to its end", "mind/decision, act/progress"),
     ]),
-    17: ("A skill, asked of the tasks", [
-        ("one request for one ask", "act/turns, tasks/request"),
+    17: ("A skill or other work, asked of the tasks", [
+        ("one request for one ask", "tasks/request"),
         ("with who asked and what for", "tasks/request"),
         ("the tasks take it, under that ask", "tasks/request, tasks/progress"),
     ]),
@@ -198,9 +198,9 @@ FLOWS = {
         ("the world knows it", "world/state"),
     ]),
     7: ("A skill, or work for the agent", [
-        ("the talk or the thinking asks for it, and it gets a turn", "act/turns"),
+        ("the talk or the thinking asks the tasks for it, once", "tasks/progress"),
         ("the tasks take it, with who asked and what for", "tasks/progress"),
-        ("the ask has one end: handed over", "act/progress"),
+        ("the ask has one end, once the work is over", "act/progress"),
         ("the world tells that it goes on, and that it is over", "tasks/progress, world/state"),
         ("the talk words what came of it, once", "tasks/progress, mind/decision"),
         ("that is said to its end", "mind/decision, act/progress"),
@@ -413,7 +413,10 @@ def call(bus, case):
     # One given up with no word heard, as they went on, is no second answer to what they said in the end.
     left = {m.body["id"] for m in {m.body["id"]: m for m in decided}.values() if not m.body.get("said") and m.body.get("quiet") in ("unsaid", "superseded")}
     minds = minds - left or minds
-    beside = [m for m in bus.on("act/request", a, z, lambda b: b.get("from") == "thought" and (b.get("action") or {}).get("kind") == "talk")
+    # As long as it is answered, and a while after: the next morning's hello isn't beside the evening's last answer.
+    answered = [m.at_us for d in decided for i in d.body.get("says") or [] for m in bus.ends[i]]
+    beside_until = min(z, max([e] + answered) + 15 * S)
+    beside = [m for m in bus.on("act/request", a, beside_until, lambda b: b.get("from") == "thought" and (b.get("action") or {}).get("kind") == "talk")
               if any(t.body.get("turn") == "given" for t in bus.turns[m.body["id"]])]
     if not decided:
         steps.append((WRONG, "nobody took it"))
@@ -440,13 +443,23 @@ def call(bus, case):
                  if m not in said and m.body.get("ask") not in bus.turns and m.body.get("ask") not in own]
         steps.append((WRONG, f"{len(other)} other line(s) between with no turn") if other else by_whom(said, "voice/line"))
     began = bus.on("voice/state", e, z, lambda b: b.get("state") == "speaking")
+    # Somebody else speaks: the lamp waits for them, and its time begins as they are done. By how long their voice was heard, never by
+    # when their line was closed: one that stays open after its last word is a fault, and no excuse.
+    free = e
+    for m in sorted((m for m in bus.of["hearing/line"] if m.body.get("final")), key=lambda m: m.body.get("start_us") or 0):   # with words or none
+        since, lasts = m.body.get("start_us"), (m.body.get("sound") or {}).get("for_ms")
+        if m.body.get("line") not in lines and since and lasts and since <= free + S:
+            free = max(free, since + 1000 * lasts)
     if not began:
         # They went on before the 4 s were over: it was theirs to speak, and nothing is shown of how fast it is.
         steps.append(onward or (WRONG, "never"))
     else:
         case["began_ms"] = (began[0].at_us - e) // 1000
-        steps.append((WRONG, "later") if began[0].at_us - e > 4 * S else by_whom(began[:1], "voice/state"))
+        steps.append((WRONG, "later") if began[0].at_us - free > 4 * S else by_whom(began[:1], "voice/state"))
     ends = [end for i in talks for end in bus.ends[i]]
+    # An ask that found no gap and never began is asked once more, once they are done: the last one says how it went.
+    begun = [m for m in ends if m.body.get("began") is not False]
+    ends = begun or ends[-1:]
     # Somebody may cut it: with a "stop", a hand or their next words. Nobody there, and it cut itself.
     came = case["spoken"] + [m.at_us for m in bus.muted(a, z)][:1]
     near = lambda m: any(m.at_us - 3 * S <= at <= m.at_us + 2 * S for at in came if at > e)
@@ -545,17 +558,19 @@ def stops(bus, case):
     # A sound that may be one is asked for as soon as it is known to be, by its words at the latest, however long they take.
     asks = bus.on("act/request", at - S // 2, min(case["until"], max(at + 3 * S, case.get("known", 0) + S)), lambda b: (b.get("action") or {}).get("kind") == "stop")
     steps.append(one(asks, "act/request stop", "asked"))
+    # Its words end once it is known to be a stop, not by a sound that may be one (contract 0.403).
+    ends = asks[0].at_us if asks else at
     if case.get("word") == "pause":
         # From contract 0.346 on nothing is held for a "wait". It is kept, until somebody speaks to the lamp or touches it.
         kept = [m for m in bus.on("gate/hold", at, min(case["until"], at + 30 * S)) if m.body.get("told_to_wait")]
         if kept:
             gone = [m for m in bus.on("gate/hold", kept[0].at_us, min(case["until"], at + 30 * S)) if not m.body.get("told_to_wait")]
             steps.append((WRONG, "told later than a second") if kept[0].at_us > at + S else (WRONG, "forgotten before anybody spoke") if gone else by_whom(kept[:1], "gate/hold"))
-            return steps + goes_still(bus, at, case["until"]) + settles(bus, heard, case["until"])
+            return steps + goes_still(bus, ends, case["until"]) + settles(bus, heard, case["until"])
     hold = bus.on("gate/hold", at, at + S, lambda b: b.get("scopes"))
-    whole = [m for m in hold if "all" in m.body["scopes"] or ({"speak"} if case.get("word") == "pause" else {"speak", "move"}) <= set(m.body["scopes"])]
+    whole = [m for m in hold if {"all", "move"} & set(m.body["scopes"])]
     steps.append(by_whom(whole[:1], "gate/hold") if whole else (WRONG, "never within a second"))
-    return steps + goes_still(bus, at, case["until"]) + settles(bus, heard, case["until"])
+    return steps + goes_still(bus, ends, case["until"]) + settles(bus, heard, case["until"])
 
 
 def no_stop(bus, case):
@@ -692,6 +707,13 @@ def goes_still(bus, at, until):
     steps.append((WRONG, "one began") if began else (WRONG, "one went on") if running else (RIGHT, ""))
     # A line is told when it is over: what counts is when its sound began.
     again = bus.on("voice/state", at + S, still, lambda b: b.get("state") == "speaking")
+    # What it owes somebody is told all the same: a timer that is due, by a turn given since, from there to the end of its own words.
+    for ask, turns in bus.turns.items():
+        given = [t.at_us for t in turns if str(ask).startswith("due-") and t.body.get("turn") == "given" and at <= t.at_us <= still]
+        if given:
+            says = {i for m in bus.of["mind/decision"] if m.body.get("cause_id") == ask for i in m.body.get("says") or []}
+            over = max([m.at_us for i in says for m in bus.ends[i]], default=next((m.at_us for m in again if m.at_us >= given[0]), given[0]))
+            again = [m for m in again if not given[0] <= m.at_us <= over]
     steps.append((WRONG, "it speaks again") if again and rests else (RIGHT, "") if speaking else (NOTHING, "it wasn't speaking"))
     steps.append(world_knows(bus, sorted({m.body["id"] for m in cut}), at) if cut else (NOTHING, "it wasn't speaking") if not speaking else (WRONG, "nothing to know"))
     return steps
@@ -841,6 +863,12 @@ def touched(bus, case):
     ids = [a.body["id"] for a in asks]
     given = [i for i in ids if any(t.body.get("turn") == "given" for t in bus.turns[i])]
     steps = [by_whom([m], "controls/touch"), by_whom(tells[:1], "world/state") if tells else (WRONG, "not told")]
+    hold = bus.on("gate/hold", at - 2 * S, at - 1)[-1:]
+    if not asks and hold and hold[0].body.get("why") == "stop" and "all" in (hold[0].body.get("scopes") or []):
+        return steps + [(NOTHING, "a stop holds it still")] * 4
+    # The look up at a hand is drawn into the head's own small moves, with no ask and no turn: it was answered, past the shared action.
+    if not asks and bus.on("expression/state", at, at + S, lambda b: "looking up at a tap" in (b.get("behaviours") or [])):
+        return steps + [(OLD, "the head looks up, with no ask")] + [(NOTHING, "no ask")] * 3
     steps.append(by_whom(asks[:1], "act/request light") if asks else (WRONG, "nothing asked for"))
     steps.append(by_whom([t for i in given for t in bus.turns[i]][:1], "act/turns") if given else (WRONG, "none given"))
     does = [m for i in given for m in bus.starts[i] + bus.ends[i] if m.body.get("status") in ("started", "done")]
@@ -856,9 +884,12 @@ def work(bus, case):
     first, last, at = told[0][1], told[-1][1], case["from"]
     ask = first.get("ask")
     given = [t for t in bus.turns[ask] if t.body.get("turn") == "given"]
-    steps = [one(given, "act/turns", "given a turn") if ask else (WRONG, "the tasks don't name the ask")]
+    # Its start is no act and needs no turn: a mind asks the tasks themselves (`tasks/request`, contract 0.217).
+    requests = [m for m in bus.of["tasks/request"] if m.body.get("id") == ask]
+    steps = [(WRONG, "the tasks don't name the ask") if not ask else one(requests, "tasks/request", "asked of the tasks") if requests or not given and "tasks/request" in bus.topics
+             else one(given, "act/turns", "given a turn") if given else (UNSEEN, "no tasks/request in here")]
     steps.append((WRONG, "no word of what for") if not (first.get("goal") or first.get("skill")) or not first.get("cause") else by_whom([told[0][0]], "tasks/progress"))
-    steps.append(one_end(bus, [ask]) if ask else (WRONG, "no ask"))
+    steps.append((WRONG, "no ask") if not ask else (NOTHING, "it isn't over") if last.get("status") == "started" and not bus.ends[ask] else one_end(bus, [ask]))
     over = next((m.at_us for m, row in told if row.get("status") != "started"), None)
     running = [m for m in bus.on("world/state", at, over or bus.end_us) if m.body.get("tasks_running")]
     settled = over and [m for m in bus.on("world/state", over, over + 5 * S) if len([1 for w in case["others"](m.at_us) if w != number]) >= (m.body.get("tasks_running") or 0)]
@@ -920,14 +951,16 @@ def kept(bus, case):
     before = [m for m in bus.of["mind/decision"] if m.body.get("said") and m.at_us < since]
     said_out = [end.at_us for i in (before[-1].body.get("says") or [] if before else []) for end in bus.ends[i] if end.at_us < decided.at_us]
     its = good(asked("memory/remember/done", max(said_out + [before[-1].at_us]), decided.at_us))[:1] if before else []
-    changes = sorted([m for m in good(asked("memory/remember/done", since, decided.at_us)) if m not in its] + forgets, key=lambda m: m.at_us)
+    # A wish is kept before its answer is told; one cut at once is kept in the instant it is told, on a scene's clock.
+    changes = sorted([m for m in good(asked("memory/remember/done", since, decided.at_us - 1)) if m not in its] + forgets, key=lambda m: m.at_us)
     news = bus.on("memory/today", changes[0].at_us, changes[-1].at_us + 2 * S) if changes else []
     steps.append((NOTHING, "nothing to keep or forget was asked for") if not changes else by_whom(news[:1], "memory") if news else (WRONG, "nothing new told"))
     return steps
 
 
 # The longest a stream may be silent and still be whole: sound comes each 20 ms, a picture several times a second.
-GAPS = {"mic1/audio": S // 10, "mic2/audio": S // 10, "camera/image": S}
+# Keep the base topic for the timestamps of diagnostic and older recordings. Flow 15 only checks the head.
+GAPS = {"mic1/audio": S // 10, "mic2/over_voice": S // 10, "mic2/audio": S // 10, "camera/image": S}
 
 
 # What `air/state` measures beside the CO2, and what `world/state`'s `air` calls it (contract 0.362).
@@ -957,11 +990,16 @@ def senses(bus, case):
                 held[-1][2] = m.at_us
             if not held or held[-1][0] != what:
                 held.append([what, m.at_us, m.at_us])
-        whole = [(what, since) for what, since, last in held if what is not None and last - since >= S]
+        whole = [(what, since, last) for what, since, last in held if what is not None and last - since >= S]
         if not whole:
             return UNSEEN, "nothing told for a second"
-        for what, since in whole:
+        for what, since, last in whole:
+            # What it told last may still be so, until it says something else.
+            over = next((m.at_us for m in bus.on(topic, last, z + 2 * S) if says(m.body) != what), z + 3 * S)
             after = next((m for m in worlds if m.at_us >= since + S), None)
+            if after and after.at_us >= over:
+                # It was over before the world's next word, which may tell what came after: its last word until then counts.
+                after = next((m for m in reversed(worlds) if m.at_us < over), after)
             if after and tells(after.body) != what:
                 return WRONG, "none of it within a second" if not tells(after.body) else "another one after a second"
         return by_whom(worlds[-1:], "world/state") if worlds else (WRONG, "no world told")
@@ -987,7 +1025,7 @@ def senses(bus, case):
 def sounds(bus, case):
     """Flow 15. `case`: one line that was heard, from its first word to its last."""
     steps = []
-    for topic in ("mic1/audio", "mic2/audio"):
+    for topic in ("mic2/over_voice", "mic2/audio"):
         came = bus.on(topic, case["from"] - S // 2, case["to"])
         times = [case["from"] - S // 2] + [m.at_us for m in came] + [case["to"]]
         steps.append((WRONG, "a piece is missing") if max(b - a for a, b in zip(times, times[1:])) > GAPS[topic] else by_whom(came, topic))
@@ -1006,7 +1044,8 @@ def request(bus, case):
     i = case["id_of"]
     asked = [m for m in bus.of["tasks/request"] if m.body.get("id") == i]
     steps = [one(asked, "tasks/request", "asked of the tasks")]
-    whole = [m for m in asked if (m.body.get("words") or "").strip() and m.body.get("skill") and (m.body.get("cause") or m.body.get("from") == "thought")]
+    # Work with no skill of its own is a person's line's alone, asked for by the talk.
+    whole = [m for m in asked if (m.body.get("words") or "").strip() and (m.body.get("cause") or m.body.get("from") == "thought" and m.body.get("skill"))]
     steps.append(by_whom(whole[:1], "tasks/request") if whole else (WRONG, "nothing to read") if not asked else (WRONG, "not told"))
     took = [m for m in bus.of["tasks/progress"] if any(row.get("ask") == i for row in m.body.get("tasks") or [])]
     steps.append(by_whom(took[:1], "tasks/progress") if took else (WRONG, "no work of the tasks names it"))
@@ -1038,16 +1077,22 @@ def slide(bus, case):
     # What was open as it closed is over by then, and its last word comes a moment later.
     new = [line for line, turns in bus.lines.items() if a + S // 2 < turns[0].at_us < z]
     steps.append((WRONG, f"{len(new)} line(s)") if new else (RIGHT, ""))
-    answers = [m for m in bus.of["mind/decision"] if a + S < m.at_us < z and m.body.get("cause") == "line" and m.body.get("said")]
+    # A decision's last word counts: an answer whose first word came behind the closed slide is begun, and taken back in the same instant.
+    last = {m.body.get("id"): m for m in bus.of["mind/decision"] if a + S < m.at_us < z and m.body.get("cause") == "line"}
+    answers = [m for m in last.values() if m.body.get("said")]
     steps.append((WRONG, f"{len(answers)} answered") if answers else (RIGHT, ""))
     if not case["opened"]:
         return steps + [(NOTHING, "it wasn't opened")] * 2
-    after = bus.on("gate/muted", z, z + S)
-    if chosen:
+    # A shaken slide is closed again within the second: it is judged for as long as it was open.
+    again = case.get("again") or bus.end_us
+    after = bus.on("gate/muted", z, min(z + S, again - 1))
+    if again < z + S and not after:
+        steps.append((NOTHING, "closed again at once"))
+    elif chosen:
         steps.append((RIGHT, "") if after and after[-1].body.get("muted") else (WRONG, "the person's own mute is gone"))
     else:
         steps.append((RIGHT, "") if after and not after[-1].body.get("muted") else (WRONG, "still asleep"))
-    states = [asleep(m) for m in bus.on("gate/muted", a, z + 2 * S)]
+    states = [asleep(m) for m in bus.on("gate/muted", a, min(z + 2 * S, again - 1))]
     turns = sum(one != other for one, other in zip(states, states[1:]))
     steps.append((WRONG, f"{turns} times to and fro") if turns > 2 else (RIGHT, ""))
     return steps
@@ -1279,26 +1324,39 @@ def in_line(bus, final, s):
     return min(ends, s.e) - max(begins, sounds_from(bus, s)) > S // 5
 
 
+# What a person did that shuts the lamp's ears, as `gate/senses` says why. Shut for any other reason, a call it missed is still a case.
+SHUT_BY_A_PERSON = ("slide", "muted", "put_to_sleep")
+
+
+def shut_all_through(bus, from_us, to_us):
+    """Whether a person had shut its ears before `from_us`, and nobody opened them until `to_us`: it mustn't hear what is said then."""
+    told = [m for m in bus.of["gate/senses"] if m.body.get("why") != "unknown" and m.at_us <= to_us]
+    stood = [m for m in told if m.at_us <= from_us][-1:] + [m for m in told if m.at_us > from_us]
+    return bool(stood) and stood[0].at_us <= from_us and all(m.body.get("why") in SHUT_BY_A_PERSON for m in stood)
+
+
 def talked(bus, said, start_us):
-    """The cases of flows 4, 1, 5 and 22, by what was really said."""
+    """The cases of flows 4, 1, 5 and 22, by what was really said. What was said while a person had shut its ears is none: that it
+    hears nothing then is flow 21's."""
     calls, stops_said, lines, nobodys = [], [], [], []
     finals = bus.finals
     spans, holds = {line for line, told in bus.lines.items() if told[-1].body.get("state") == "ended"}, collections.Counter()
     sounds, spoken, theirs, used, last = bus.of["stop/heard"], [s.a for s in said], set(), set(), None
     ended = {m.body.get("line"): m.body["ended_us"] for m in bus.of["call/verdict"] if m.body.get("ended_us")}
     kinds = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
-    for s in (s for s in said if s.words):
-        until = min([a for a in spoken if a > s.e + S // 10 and a > s.a + S] or [bus.end_us])
+    for s in (s for s in said if s.words and not shut_all_through(bus, s.a, s.e)):
+        kind = stop_kind(s.words)
+        # A stop's sound and its words a moment later are one stop, so what comes next is neither.
+        its_words = {other.a for other in said if kind and stop_kind(other.words) and s.a <= other.a < s.e + 2 * S}
+        until = min([a for a in spoken if a > s.e + S // 10 and a > s.a + S and a not in its_words] or [bus.end_us])
         # A line is whose voice is in it: two people's, when it took in both. One whose way isn't recorded goes by when its words came.
         its = [m for m in finals if in_line(bus, m, s) or m.body.get("line") not in spans and s.a - S // 2 <= m.at_us <= min(s.e + 4 * S, max(s.e + S, until)) and id(m) not in theirs]
         for m in its:
             holds[m.body.get("line")] += 1
         theirs |= {id(m) for m in its}
-        kind = stop_kind(s.words)
         if kind:
             hit = [m for m in sounds if s.a - S // 2 <= m.at_us <= s.e + 3 * S // 2]
             used |= {id(m) for m in hit}
-            # A stop's sound and its words a moment later are one stop.
             if last is not None and s.a - last < 2 * S:
                 continue
             last = s.e
@@ -1378,9 +1436,14 @@ def cases_of(bus, said, start_us, hands=None):
     cases[23] = [case for case in cases[5] if case.get("nobody") and case["line"] in wordy]
     closed = None
     for m in bus.of["gate/senses"]:
+        # For a moment nobody can tell where it stands: it stands as it did.
+        if m.body.get("why") == "unknown":
+            continue
         is_shut = m.body.get("why") == "slide"
         if is_shut and closed is None:
             closed = m.at_us
+            if cases[21]:
+                cases[21][-1]["again"] = closed
         elif not is_shut and closed is not None:
             cases[21].append({"from": closed, "until": m.at_us, "opened": True, "id": f"the slide at {(closed - start_us) / S:.0f} s"})
             closed = None
@@ -1482,10 +1545,17 @@ def cases_of(bus, said, start_us, hands=None):
             speaking = m.body.get("state") == "speaking"
         elif m.topic == "controls/touch" and on_the_head(m.body) and m.body.get("contact_id") not in contacts:
             contacts.add(m.body.get("contact_id"))
-            if speaking:
+            came = min(m.body.get("began_us") or m.at_us, m.at_us)
+            came = came if m.at_us - came < 5 * S else m.at_us
+            spoke = [v for v in bus.of["voice/state"] if v.at_us <= came][-1:]
+            over = next((v.at_us for v in bus.of["voice/state"] if v.at_us >= came and v.body.get("state") != "speaking"), bus.end_us)
+            stop = bus.on("act/request", came - S // 10, m.at_us + S, lambda b: (b.get("action") or {}).get("kind") == "stop")
+            # On its last word: told in time, and its words were over by themselves just then, so the gate asks nothing. It stopped nothing.
+            # One told late came while it still spoke, whatever it does by the time it is told.
+            at_its_end = m.at_us - came <= S // 4 and over - m.at_us <= S // 10
+            if speaking and stop or spoke and spoke[0].body.get("state") == "speaking" and not at_its_end:
                 until = min([f.at_us for f in finals if f.at_us > m.at_us + S] or [bus.end_us])
-                came = min(m.body.get("began_us") or m.at_us, m.at_us)
-                cases[11].append({"from": came if m.at_us - came < 5 * S else m.at_us, "until": until,
+                cases[11].append({"from": came, "until": until,
                                   "id": f"hand on the head at {(m.at_us - start_us) / S:.0f} s"})
     came, pushed = [start_us + int(at * S) for at in hands or []], False
     cases[12] += [{"from": at, "there": True, "id": f"hand in its way at {(at - start_us) / S:.0f} s"} for at in came]

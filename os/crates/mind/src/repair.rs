@@ -113,6 +113,8 @@ mod tests {
             who,
             what: what.into(),
             outcome: went,
+            effect: None,
+            changes: Vec::new(),
             why: None,
             by: by.map(Into::into),
             by_ask: None,

@@ -188,7 +188,7 @@ fn every_tool_changes_or_reads_the_real_store() {
     let actions = schedule.actions();
     let names: Vec<_> = catalog().iter().map(|tool| tool.name).collect();
     let mut offered = NAMES.to_vec();
-    offered.extend(["move_reminder", "change_timer"]);
+    offered.extend(["move_reminder", "change_timer", "skip_reminder"]);
     assert_eq!(names, offered);
     let timer = actions.call("set_timer", json!({"text":"Check the pasta","seconds":600}));
     assert_eq!(timer["result"]["status"], "committed");
@@ -250,6 +250,8 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
             .unwrap()
     };
     let timer = description("set_timer");
+    // Another end is `change_timer`'s, which sets the new one first: told to cancel before it sets, the talk could lose both.
+    assert!(!timer.contains("cancel"), "{timer}");
     for guidance in [
         "relative reminder",
         "duration from now",
@@ -281,12 +283,200 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
 }
 
 #[test]
+fn private_timer_receipts_connect_both_ids_and_keep_list_order() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    let mine = |name: &str, args: Value| a.call_as(name, args, caller(Some(ANN), false));
+    let set_tea = |act: &str| {
+        a.raw(json!({
+            "op":"call","name":"set_timer","args":{"text":"Tea","seconds":300},
+            "id":act,"cause":"l-tea","caller":caller(Some(ANN),false)
+        }))
+    };
+    let set = set_tea("a-tea");
+    let first = &set["result"]["now"];
+    assert_eq!(set["result"]["effect"], "changed", "{set}");
+    assert_eq!(set["result"]["was"], "none");
+    assert_eq!(set["result"]["thing"], r#"the timer "Tea" (id 1)"#);
+    assert_eq!(
+        first, "5 min, 5 min left, set 2026-10-14 08:00:00, due 2026-10-14 08:05:00",
+        "{set}"
+    );
+    assert!(!set.to_string().contains(ANN));
+    let duplicate = set_tea("a-tea-retry");
+    assert_eq!(duplicate["result"]["effect"], "already");
+    assert_eq!(duplicate["result"]["was"], *first);
+    assert_eq!(duplicate["result"]["now"], *first);
+    mine("set_reminder", json!({"text":"Bins","time":"20:00"}));
+    *schedule.clock.0.lock().unwrap() = sample(60_000);
+    let changed = mine("change_timer", json!({"id":1,"left_seconds":480}));
+    let new = &changed["result"]["now"];
+    let was = changed["result"]["was"].as_str().unwrap();
+    assert!(
+        was.contains("(id 1)") && was.contains("5 min, 4 min left"),
+        "{changed}"
+    );
+    assert_eq!(changed["result"]["thing"], r#"the timer "Tea" (id 3)"#);
+    assert_eq!(
+        new,
+        "8 min, 8 min left, first set 2026-10-14 08:00:00, changed 2026-10-14 08:01:00, due 2026-10-14 08:09:00",
+        "{changed}"
+    );
+    let list = mine("list_reminders", json!({}));
+    assert_eq!(texts(&list), ["Bins", "Tea"]);
+    assert!(list["result"].get("effect").is_none());
+    let listed = &list["result"]["items"][1];
+    assert_eq!(listed["seconds"], 480);
+    assert_eq!(listed["set_unix_ms"], WALL + 60_000);
+    assert_eq!(listed["first_set_unix_ms"], WALL);
+    assert_eq!(listed["due_unix_ms"], WALL + 540_000);
+    let bo = a.call_as("cancel_reminder", json!({"id":3}), caller(Some(BO), false));
+    assert!(!bo.to_string().contains("Tea"));
+    assert!(bo["result"].get("was").is_none());
+    let no_match = mine("cancel_reminder", json!({"text":"coffee"}));
+    assert_eq!(no_match["result"]["effect"], "nothing", "{no_match}");
+    assert!(no_match["result"]["was"].is_null());
+    let cancel = mine("cancel_reminder", json!({"id":3}));
+    assert_eq!(cancel["result"]["was"], *new);
+    assert_eq!(cancel["result"]["now"], "cancelled");
+    assert_eq!(texts(&mine("list_reminders", json!({}))), ["Bins"]);
+}
+
+#[test]
+fn private_timer_receipt_without_a_wall_clock_knows_the_duration_only() {
+    let schedule = Schedule::new();
+    schedule.clock.0.lock().unwrap().wall_trusted = false;
+    let a = schedule.actions();
+    let set = a.call("set_timer", json!({"text":"Toast","seconds":120}));
+    let receipt = &set["result"]["now"];
+    assert_eq!(receipt, "2 min, 2 min left", "{set}");
+    let list = a.call("list_reminders", json!({}));
+    assert!(list["result"]["items"][0].get("set_unix_ms").is_none());
+}
+
+#[test]
+fn private_series_receipts_describe_which_day_changed() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    let set = a.call(
+        "repeat_reminder",
+        json!({"text":"Water","time":"10:00","every":"daily"}),
+    );
+    let skip = a.call("skip_reminder", json!({"id":1,"day":"today"}));
+    assert_eq!(skip["result"]["was"], set["result"]["now"]);
+    let now = skip["result"]["now"].as_str().unwrap();
+    assert!(
+        now.contains("skipping 2026-10-14") && now.contains("daily at 10:00"),
+        "{skip}"
+    );
+    let again = a.call("skip_reminder", json!({"id":1,"day":"today"}));
+    assert_eq!(again["result"]["effect"], "nothing");
+    assert_eq!(again["result"]["now"], skip["result"]["now"]);
+    let back = a.call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","restore":true}),
+    );
+    assert_eq!(back["result"]["was"], skip["result"]["now"]);
+    assert_eq!(back["result"]["now"], set["result"]["now"]);
+}
+
+#[test]
+fn skip_one_series_by_text_or_id_and_show_whats_left_out() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    for text in ["Drink water", "Vitamins"] {
+        a.call(
+            "repeat_reminder",
+            json!({"text":text,"time":"10:00","every":"daily"}),
+        );
+    }
+    a.call("set_timer", json!({"text":"Tea","seconds":180}));
+    let before = a.call("list_reminders", json!({}));
+    let skipped = a.call("skip_reminder", json!({"text":"water","day":"today"}));
+    assert_eq!(skipped["result"]["status"], "committed", "{skipped}");
+    assert_eq!(skipped["result"]["id"], 1);
+    assert_eq!(skipped["result"]["due_unix_ms"], WALL + 26 * 3600000);
+    let skipped = a.call(
+        "skip_reminder",
+        json!({"id":1,"day":"friday","through":"sunday"}),
+    );
+    assert_eq!(skipped["result"]["status"], "committed", "{skipped}");
+    let after = a.call("list_reminders", json!({}));
+    let items = &after["result"]["items"];
+    assert_eq!(items[0]["id"], 1);
+    assert_eq!(items[0]["repeat"]["kind"], "daily");
+    assert_eq!(
+        items[0]["skipped"],
+        json!([{"from":"2026-10-14","through":"2026-10-14"},{"from":"2026-10-16","through":"2026-10-18"}])
+    );
+    assert_eq!(items[0]["due_unix_ms"], WALL + 26 * 3600000);
+    assert_eq!(items[1], before["result"]["items"][1]);
+    assert_eq!(items[2], before["result"]["items"][2]);
+    for args in [
+        json!({"id":3,"day":"next"}),
+        json!({"id":2,"day":"yesterday"}),
+        json!({"id":2,"day":"today","time":"12:00"}),
+        json!({"id":2,"day":"tomorrow","through":"9999-12-31"}),
+        json!({"id":2,"day":"tomorrow","through":"today"}),
+        json!({"id":2,"text":"Water","day":"next"}),
+    ] {
+        let refused = a.call("skip_reminder", args);
+        assert_ne!(refused["result"]["status"], "committed", "{refused}");
+    }
+    assert_eq!(a.call("list_reminders", json!({})), after);
+}
+
+#[test]
+fn skip_requires_one_visible_series_and_a_move_cannot_drop_a_skip() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let bo = caller(Some(BO), false);
+    for text in ["Drink water", "Water plants"] {
+        let set = a.call_as(
+            "repeat_reminder",
+            json!({"text":text,"time":"10:00","every":"daily"}),
+            ann.clone(),
+        );
+        assert_eq!(set["ok"], true, "{set}");
+    }
+    let before = a.app("list_reminders", json!({}));
+    let ambiguous = a.call_as(
+        "skip_reminder",
+        json!({"text":"water","day":"today"}),
+        ann.clone(),
+    );
+    assert_eq!(ambiguous["result"]["skipped"], false, "{ambiguous}");
+    let hidden = a.call_as("skip_reminder", json!({"id":1,"day":"next"}), bo);
+    assert_eq!(hidden["ok"], false, "{hidden}");
+    assert_eq!(a.app("list_reminders", json!({})), before);
+    let saved = a.call_as(
+        "skip_reminder",
+        json!({"id":1,"day":"tomorrow"}),
+        ann.clone(),
+    );
+    assert_eq!(saved["result"]["status"], "committed", "{saved}");
+    let moved = a.call_as(
+        "move_reminder",
+        json!({"id":1,"day":"today","time":"11:00"}),
+        ann,
+    );
+    assert_eq!(moved["result"]["moved"], false, "{moved}");
+    let after = a.app("list_reminders", json!({}));
+    assert_eq!(
+        after["result"]["items"][0]["skipped"],
+        saved["result"]["skipped"]
+    );
+    assert_eq!(after["result"]["items"][1], before["result"]["items"][1]);
+}
+
+#[test]
 fn new_schemas_use_the_small_provider_vocabulary() {
     let tools = serde_json::to_value(catalog()).unwrap();
     let encoded = tools.to_string();
     assert!(!encoded.contains("additionalProperties"));
     assert!(!encoded.contains("maxLength"));
-    assert_eq!(tools.as_array().unwrap().len(), 8);
+    assert_eq!(tools.as_array().unwrap().len(), 9);
     for tool in tools.as_array().unwrap() {
         assert_eq!(tool["parameters"]["type"], "object");
         assert!(tool["parameters"]["properties"].is_object());
@@ -297,22 +487,18 @@ fn new_schemas_use_the_small_provider_vocabulary() {
     );
 }
 
-/// lamp-9adf, 2 Nov 19:13: "stop reminding me to drink water" was taken for
-/// the wellbeing nudges. cancel_reminder names that phrase, and its text, and
-/// says it is never the nudges.
+/// The same request can refer to a reminder the person set or a hint the lamp gives by itself.
 #[test]
-fn cancel_reminder_names_stop_reminding_me_and_is_never_the_nudges() {
+fn cancellation_is_for_the_persons_own_reminders() {
     let tools = serde_json::to_value(catalog()).unwrap();
     let cancel = &tools[4];
     assert_eq!(cancel["name"], "cancel_reminder");
     let said = cancel["description"].as_str().unwrap();
-    for phrase in [
-        "stop reminding me to drink water",
-        "cancel my water reminder",
-        "never answer this with wellbeing_nudges",
-    ] {
-        assert!(said.contains(phrase), "{phrase}: {said}");
-    }
+    assert!(said.contains("the person set"));
+    assert!(said.contains("only when asked"));
+    assert!(said.contains("cancel my water reminder"));
+    assert!(!said.contains("stop reminding me to drink water"));
+    assert!(!said.contains("wellbeing_nudges"));
     assert!(cancel["parameters"]["properties"]["text"].is_object());
     assert_eq!(cancel["parameters"]["required"], json!([]));
 }
@@ -444,6 +630,25 @@ fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
     assert_eq!(texts.iter().filter(|t| **t == "Call the bank").count(), 1);
 }
 
+#[test]
+fn moving_a_wake_up_call_keeps_its_purpose() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let call = |name: &str, args: Value| actions.call_as(name, args, ann.clone());
+    let set = call(
+        "set_reminder",
+        json!({"text":"Seven","wake":true,"time":"07:00","day":"tomorrow"}),
+    );
+    let moved = call(
+        "move_reminder",
+        json!({"id":set["result"]["id"],"time":"07:30"}),
+    );
+    assert_eq!(moved["result"]["moved"], true, "{set} {moved}");
+    let list = call("list_reminders", json!({}));
+    assert_eq!(list["result"]["items"][0]["wake"], true, "{list}");
+}
+
 /// "Two more minutes", "make it ten", "a minute less": the timer rings at its new end, once, with its words. By a minute more
 /// after a minute it has just the length it was set with, and that is no second wish for the same.
 #[test]
@@ -470,6 +675,8 @@ fn a_timer_that_runs_is_given_another_end() {
         assert_eq!(result["due_unix_ms"], WALL + due_ms, "{how}: {changed}");
         id = result["id"].clone();
         let list = call("list_reminders", json!({}));
+        assert_eq!(list["result"]["items"][1]["first_set_unix_ms"], WALL);
+        assert_eq!(list["result"]["items"][1]["set_clock"], "08:00");
         assert_eq!(texts(&list), ["Call Mom", "Pasta"], "never both: {list}");
     }
     // Less than nothing left, a reminder, and one that isn't there: told so, and nothing changes.
@@ -712,6 +919,33 @@ fn a_timer_without_a_length_or_a_reminder_without_a_time_is_not_set_and_asks_for
 }
 
 #[test]
+fn invalid_text_says_why_before_a_set_reaches_the_store() {
+    let script = Script::new(vec![]);
+    let actions = script.actions();
+    for (text, reason) in [
+        ("   ".to_owned(), "blank"),
+        ("private\ntext".to_owned(), "control character"),
+        (format!("{}!", "茶".repeat(100)), "300 UTF-8 bytes"),
+    ] {
+        for (name, args) in [
+            ("set_timer", json!({"text":text,"seconds":1})),
+            ("set_reminder", json!({"text":text,"time":"08:30"})),
+            (
+                "repeat_reminder",
+                json!({"text":text,"time":"08:30","every":"daily"}),
+            ),
+        ] {
+            let reply = actions.app(name, args.clone());
+            assert_eq!(reply["code"], "bad_text", "{reply}");
+            assert!(reply["error"].as_str().unwrap().contains(reason), "{reply}");
+            assert!(!reply["error"].as_str().unwrap().contains(&text));
+            assert_eq!(tools::asked(name, &args).unwrap_err(), reply);
+        }
+    }
+    assert!(script.finish().is_empty());
+}
+
+#[test]
 fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
     let actions = script.actions();
@@ -721,9 +955,6 @@ fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
         ("set_timer", json!({"text":"x","seconds":1.5})),
         ("set_timer", json!({"text":"x","seconds":-1})),
         ("set_timer", json!({"text":"x","seconds":1,"guard":{}})),
-        ("set_timer", json!({"text":"   ","seconds":1})),
-        ("set_timer", json!({"text":"private\ntext","seconds":1})),
-        ("set_timer", json!({"text":"é".repeat(151),"seconds":1})),
         ("set_reminder", json!({"text":"x","time":"24:00"})),
         ("set_reminder", json!({"text":"x","time":"9:00"})),
         ("set_reminder", json!({"text":"x","time":"12:60"})),
@@ -1315,7 +1546,7 @@ fn an_item_without_a_readable_set_time_lists_with_it_unknown() {
 
 /// `list_reminders`' description names questions about reminders, in any
 /// wording or language and even heard a word short, as answered only after
-/// it, not recall (#7987), says how the set time reads, and never lists
+/// it, refers older ones to recall, says how the set time reads, and never lists
 /// unasked (rule 8); it stays within a function's 1,024 bytes.
 #[test]
 fn list_reminders_is_described_for_questions_about_reminders() {
@@ -1326,7 +1557,9 @@ fn list_reminders_is_described_for_questions_about_reminders() {
     assert_eq!(listing.description, tools::LIST_DESCRIBED);
     assert!(listing.description.starts_with(tools::LIST_BEFORE));
     for words in [
-        "not recall",
+        "not lamp_help",
+        "said in the last 7 days",
+        "Older ones are in neither: ask recall",
         "in any wording or language, even one that sounds a word short",
         "is answered only after calling this in that turn",
         "set_day/set_clock",
@@ -1634,27 +1867,58 @@ fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
     assert_eq!(list["result"]["said_recently"], json!([]), "{list}");
 }
 
-/// 29e7, 2 Nov: one "remind me in 5 minutes" left two water timers. The
-/// same timer asked for again in a moment is the one already set; another
-/// length with the same words is set, and the model is told the first is
-/// still there.
 #[test]
-fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
+fn a_repeat_delivery_and_another_egg_timer_are_different_requests() {
+    let (mut retries, mut seconds) = (0, 0);
+    for (i, ms) in [0, 1, 350, 900, 1_000, 2_900, 9_999, 29_000, 65_000, 120_000]
+        .into_iter()
+        .enumerate()
+    {
+        let schedule = Schedule::new();
+        let actions = schedule.actions();
+        let ask = |act: &str, line: &str| {
+            actions.raw(json!({
+                "op":"call", "name":"set_timer", "id":format!("a-{i}-{act}"),
+                "cause":format!("line-{i}-{line}"),"caller":caller(Some(ANN),false),
+                "args":{"text":"Egg","seconds":300}
+            }))
+        };
+        let first = ask("first", "one");
+        assert_eq!(first["result"]["status"], "committed", "{first}");
+        *schedule.clock.0.lock().unwrap() = sample(ms);
+        let retry = ask("retry", "one");
+        let second = ask("another", "two");
+        let list = actions.call_as("list_reminders", json!({}), caller(Some(ANN), false));
+        retries += usize::from(
+            retry["result"]["status"] == "already_set"
+                && retry["result"]["id"] == first["result"]["id"],
+        );
+        seconds += usize::from(
+            second["result"]["status"] == "committed"
+                && second["result"]["id"] != first["result"]["id"]
+                && texts(&list).len() == 2,
+        );
+    }
+    assert_eq!((retries, seconds), (10, 10));
+}
+
+/// Retrying an act for a line reuses its timer. The line may have
+/// another length in it, and another person may ask the same thing.
+#[test]
+fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
     let schedule = Schedule::new();
     let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
-    let first = actions.call_as(
-        "set_timer",
-        json!({"text":"Drink water","seconds":300}),
-        ann.clone(),
-    );
+    let ask = |act: &str, text: &str, seconds: u64| {
+        actions.raw(json!({
+            "op":"call","name":"set_timer","cause":"l-1","caller":ann,"id":act,
+            "args":{"text":text,"seconds":seconds}
+        }))
+    };
+    let first = ask("a-1", "Drink water", 300);
     assert_eq!(first["result"]["status"], "committed", "{first}");
-    *schedule.clock.0.lock().unwrap() = sample(29_000);
-    let again = actions.call_as(
-        "set_timer",
-        json!({"text":"drink water","seconds":300}),
-        ann.clone(),
-    );
+    *schedule.clock.0.lock().unwrap() = sample(181_000);
+    let again = ask("a-2", "drink    water", 300);
     assert_eq!(again["result"]["status"], "already_set", "{again}");
     assert_eq!(again["result"]["id"], first["result"]["id"]);
     assert_eq!(again["result"]["clock"], first["result"]["clock"]);
@@ -1670,25 +1934,44 @@ fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
     );
     assert_eq!(bo["result"]["status"], "committed", "{bo}");
     // Another length: set, with the first named beside it.
-    let other = actions.call_as(
-        "set_timer",
-        json!({"text":"Drink water","seconds":120}),
-        ann.clone(),
-    );
+    let other = ask("a-3", "Drink water", 120);
     assert_eq!(other["result"]["status"], "committed", "{other}");
     assert_eq!(
         other["result"]["same_words_set"][0]["id"], first["result"]["id"],
         "{other}"
     );
     assert_eq!(other["result"]["note"], tools::SAME_WORDS);
-    // Past the window, the same again is a new one.
-    *schedule.clock.0.lock().unwrap() = sample(3 * 60_000);
+    // No cause means there is no evidence of a retry.
     let later = actions.call_as(
         "set_timer",
         json!({"text":"Drink water","seconds":300}),
         ann,
     );
     assert_eq!(later["result"]["status"], "committed", "{later}");
+}
+
+#[test]
+fn a_retried_timer_can_be_beyond_the_first_page() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    for n in 0..8 {
+        let set = actions.call(
+            "set_timer",
+            json!({"text":format!("tea {n}"),"seconds":600}),
+        );
+        assert_eq!(set["result"]["status"], "committed", "{set}");
+    }
+    let ask = |id: &str| {
+        actions.raw(json!({
+            "op":"call","id":id,"cause":"@".repeat(64),"name":"set_timer",
+            "args":{"text":"Egg","seconds":300}
+        }))
+    };
+    let first = ask("a-9");
+    let again = ask("a-10");
+    assert_eq!(first["result"]["id"], 9, "{first}");
+    assert_eq!(again["result"]["status"], "already_set", "{again}");
+    assert_eq!(again["result"]["id"], first["result"]["id"]);
 }
 
 /// The memory owner's option 2 (4 Nov, 29e7: "what reminders do I have?"
@@ -1739,7 +2022,7 @@ fn the_rooms_list_tells_only_how_many_belong_to_someone() {
 // said "Snoozing it for five minutes. Nothing is due right now, so there's
 // nothing to snooze."; the cancel after it found it "already gone". A
 // one-time reminder just said may be snoozed or cancelled by its own line
-// for two minutes after it was said.
+// while the minds still remember the announcement.
 
 /// Ann's "Call the plumber" set for 08:15, said at 08:15:01: its id, as
 /// `list_reminders` names it among those just said.
@@ -1778,6 +2061,19 @@ fn a_reminder_just_said_is_snoozed_and_set_again_n_minutes_later() {
     );
     assert_eq!(snoozed["result"]["status"], "committed", "{snoozed}");
     assert_eq!(snoozed["result"]["snoozed"], true);
+    assert!(
+        snoozed["result"]["thing"]
+            .as_str()
+            .unwrap()
+            .contains("Call the plumber")
+    );
+    assert!(snoozed["result"]["was"].as_str().unwrap().contains("due"));
+    assert!(
+        snoozed["result"]["now"]
+            .as_str()
+            .unwrap()
+            .contains("snoozed to")
+    );
     assert_eq!(snoozed["result"]["clock"], "08:25");
     let list = actions.call_as("list_reminders", json!({}), ann.clone());
     assert_eq!(texts(&list), ["Call the plumber"], "{list}");
@@ -1823,8 +2119,8 @@ fn a_snooze_after_the_window_does_nothing_and_says_so() {
     let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     let id = said_plumber(&schedule, &actions);
-    // Three minutes after it was said.
-    *schedule.clock.0.lock().unwrap() = sample(1_081_000);
+    // Exactly ten minutes after the announcement.
+    *schedule.clock.0.lock().unwrap() = sample(1_501_000);
     let list = actions.call_as("list_reminders", json!({}), ann.clone());
     assert!(
         list["result"]["said_recently"][0].get("id").is_none(),
@@ -1855,6 +2151,10 @@ fn another_persons_line_never_snoozes_or_cancels_a_reminder_just_said() {
     let schedule = Schedule::new();
     let actions = schedule.actions();
     let id = said_plumber(&schedule, &actions);
+    // The conversation went on for three minutes. Only Ann gets the id.
+    *schedule.clock.0.lock().unwrap() = sample(1_081_000);
+    let list = actions.call_as("list_reminders", json!({}), caller(Some(ANN), false));
+    assert_eq!(list["result"]["said_recently"][0]["id"], id, "{list}");
     for other in [caller(Some(BO), false), caller(None, false)] {
         let list = actions.call_as("list_reminders", json!({}), other.clone());
         assert_eq!(list["result"]["said_recently"], json!([]), "{list}");

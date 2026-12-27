@@ -159,9 +159,8 @@ independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 
 ## The feeling in the head and the ring
 
-What the lamp feels ([mood.md](mood.md))
-shows in both at once, from one planner (Brain v3's amygdala,
-[brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
+One planner shows [what the lamp feels](mood.md) through the head
+(`feeling.rs`) and the ring (`glow.rs`).
 
 Both read the feeling's dials ([mood.md](mood.md)) and never its name, as the
 body's breath does, so they rise and brighten, or sink and dim, together (the
@@ -191,12 +190,12 @@ colour of its words, so the bus says no more about a feeling than before.
 Calm is the lamp with nothing added. The sizes are in
 [expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.
 
-- **The ring is never alone.** It is first asked in the tick the head first
-  shows the feeling, and only at rest. Nothing is asked while the head may not
-  show it: in a hand, asleep, still for work, cut in, thinking, its joints
-  stale, paused, or the gate holding the lamp's own moves or its own light. If
-  that begins midway, the ring is asked no more and what it was asked runs out
-  within 2 s, the time the head takes to go back.
+- **The glow begins at rest.** With fresh joint readings it starts as the head
+  shows the feeling. Without them the head stays still and the ring can
+  show the feeling alone. The head joins the same glow when readings return.
+- **Both yield** when the lamp is held, asleep, still for work, interrupted,
+  thinking, paused or being put down to unplug. A gate hold on the lamp's own
+  moves or light also stops the glow. Its last request expires within 2 s.
 - **Nothing over a light they put out.** A colour they chose, any but white and
   warm, stays: there the brightness and, over a low light, the breath say it.
 - **Theirs comes first.** It asks on `act/request`, and `pai-act` gives it
@@ -249,6 +248,9 @@ the light answers first (`crates/expression/src/notice.rs`).
   work every half minute is answered about five times in ten minutes, not
   twenty. A look that comes sooner is passed over, never answered later. A
   glance away and back is no look.
+- **A touch that opens its ear** (contract 0.435): the ring lifts as for a call as soon as the hand has left, and stays so
+  for as long as a line may begin that needs no name. `pai-mind` says so (`call/open`), and the world passes it on
+  (`signals.open`). Then the light goes back by itself.
 - **A line heard,** "I heard you" (the living lamp, #12872): the moment someone
   begins to speak to the lamp, `world/state`'s `focus` names their `line`,
   before the head moves, and the ring lifts in the next tick. It stays
@@ -266,7 +268,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   `signals.name`), while it is still being said, for 1 s, and as soon at something so like the name that
   it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
   at that too. It stays up for as long as a line is said that calls it: by its verdict, or in an open
-  conversation unless the last line judged was for somebody else. The line is `signals.turn`'s and not a
+  conversation unless the last line judged was for somebody else. A line whose words so far sound as if they were for
+  the lamp (`seems_for_it`, contract [0.399](contract/0.399.md)) has it too, from then until it is settled, or the judge knows that it is for somebody else. The line is `signals.turn`'s and not a
   face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
   no hold on the lamp's own light is on it: the first call after a stop is answered. It goes from the light that
   shows (`self.light`, contract 0.279), a mark's or a skill's too, or it would ask for what is there already. One level up; at the two brightest, where one
@@ -275,8 +278,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   `pai-act` ranks it with the head's turn to who called, so it goes to the ring at `conversation` as
   `expression-called`.
 - **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
-  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
-  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
+  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked with
+  `cause: "thinks"` and in the place of the answer to the call. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
   some seconds after its answer the voice says so of every line: one that follows a line to somebody else
   shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
   still owed, goes on whatever they say to each other.
@@ -296,7 +299,7 @@ the light answers first (`crates/expression/src/notice.rs`).
   feeling's light can be asked for (`with_feeling_light`), on the same
   publisher.
 - **Measured:** each lift carries its own `id` (`notice-<boot>-<time>`), so
-  `pai-light` ends it with one `robot/outcome` (`who: light`, `did`, how long
+  `pai-light` ends it with one end on `act/progress` (`who: light`, `did`, how long
   it took): the virtual lamp's `first-arrival` and `first-look` read that.
   The journal also says `pai-expression: the light lifts for an arrival` (or
   `a look`) with its time.

@@ -2735,14 +2735,17 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
             section(unit, "Service").contains(&"Environment=PAI_OUTPUT_CAPS=on"),
             "{name} lacks PAI_OUTPUT_CAPS=on"
         );
+        assert!(
+            section(unit, "Service").contains(&"Environment=PAI_REQUESTED_AUDIO=on"),
+            "{name} lacks PAI_REQUESTED_AUDIO=on"
+        );
     }
 }
 
 /// A face from the app's photo is on in the product (#5750): pai-cloud
 /// sends the app's photo to the eyes in parts on the bus's eyes/photo
-/// (#10152), the eyes take its face, and the voice asks its person once at
-/// the lamp. Each needs
-/// the others, so all three are pinned together; the eyes' speaker id
+/// (#10152), the eyes take its face, and `pai-mind` asks its person once at
+/// the lamp (contract 0.300), with no switch of its own. The eyes' speaker id
 /// (`PAI_PHOTO_SPEAKER`) stays off until the voice's yes carries one.
 #[test]
 fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
@@ -3562,15 +3565,9 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
 
 /// Trial folders stay available to the development harness only.
 const PARKED: &[&str] = &[
-    "laugh-glance",
     "posture",
-    "seen-celebrate",
-    "seen-drink",
-    "seen-eat",
-    "seen-tired",
     "light-out",
     "smoky-air",
-    "feelings",
     "room-temperature",
     "room-humidity",
 ];
@@ -3685,16 +3682,6 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
             .iter()
             .any(|call| call.contains("pai-skills.service"))
     );
-    // A pet on the head is said in the product, and Head pat and its wiggle
-    // answer it (#4133's design owner's yes, 29 Oct).
-    for skill in ["head-pat", "head-pat-wiggle"] {
-        assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
-        assert!(
-            lamp.on(&format!("/var/lib/pai/skills/{skill}/skill.toml"))
-                .is_file(),
-            "{skill}"
-        );
-    }
     let skills = fs::read_to_string(lamp.on("/etc/systemd/system/pai-skills.service")).unwrap();
     assert!(skills.contains("--say-socket /run/pai-say/say.sock"));
     assert!(skills.contains("--dir /var/lib/pai/skills"));
@@ -3769,15 +3756,13 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 18);
+    assert_eq!(installed.len(), 15);
     assert!(
         installed
             .iter()
             .any(|skill| skill.name == "sit-back" && skill.enabled)
     );
-    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
-        assert!(!root.join(name).exists(), "{name}");
-    }
+    assert!(!root.join("posture").exists());
     let bedtime = installed
         .iter()
         .find(|skill| skill.name == "bedtime-morning")
@@ -3795,7 +3780,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 18);
+    assert_eq!(inventory.len(), 15);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -3819,7 +3804,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 18);
+    assert_eq!(live.len(), 15);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
@@ -4596,35 +4581,13 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     }
 }
 
-/// Music sway and watch you leave are core skills on in the product (#2834):
-/// installed on, and the eyes say `room/stood_up`
-/// (`PAI_ACTIVITY=place`, by place only), which watch you leave reads.
-/// Music sway reads the ears' sound classes, on in the product since #5748
-/// with the pinned YAMNet install places
-/// (`the_product_ears_score_room_sounds_for_music_sway`). Both stay quiet at
-/// night by their own `[quiet]`.
+/// The eyes say `room/stood_up` in the product, by place only: the unit passes `--recogniser`, and
+/// `on` would tell the sitter by face print, which waits for its privacy read (eyes.md).
 #[test]
-fn music_sway_and_watch_you_leave_are_on_in_the_product() {
-    let skills = ["music-sway", "watch-you-leave"];
-    for skill in skills {
-        assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
-        let toml = fs::read_to_string(skills_root().join(skill).join("skill.toml")).unwrap();
-        assert!(toml.contains("\n[quiet]"), "{skill} is quiet at night");
-    }
-    let mut lamp = Lamp::new(188, &[]);
-    lamp.install().unwrap();
-    for skill in skills {
-        assert_eq!(
-            fs::read(lamp.on(&format!("/var/lib/pai/skills/{skill}/skill.toml"))).unwrap(),
-            fs::read(skills_root().join(skill).join("skill.toml")).unwrap(),
-            "{skill} is installed as its own file, turned on"
-        );
-    }
+fn the_products_eyes_tell_who_stands_up_by_place_only() {
     let set = |unit: &str, line: &str| unit.lines().any(|each| each.trim() == line);
     let eyes = include_str!("../../../deploy/product/pai-eyes.service");
     assert!(set(eyes, "Environment=PAI_BUS=on"));
-    // By place only: the unit passes `--recogniser`, and `on` would tell
-    // the sitter by face print, which waits for its privacy read (eyes.md).
     assert!(set(eyes, "Environment=PAI_ACTIVITY=place"));
     assert!(eyes.contains("--recogniser"));
 }

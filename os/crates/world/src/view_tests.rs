@@ -128,7 +128,7 @@ fn touch_event(gesture: TouchGesture, enabled: bool) -> Value {
     .unwrap()
 }
 
-/// An outcome as an actor publishes it on `robot/outcome`.
+/// An outcome as an actor publishes it on `act/progress`.
 fn told(who: &str, ask: &str, cause: Option<&str>, what: &str, outcome: &str, at: u64) -> Value {
     json!({ "ask": ask, "cause": cause, "who": who, "what": what, "outcome": outcome,
             "why": if outcome == "failed" { Some("servo") } else { None }, "by": null,
@@ -316,8 +316,66 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
-/// That somebody is in need is passed on for as long as the talk says so and lives, and is no skill's to
-/// know (contract 0.339).
+#[test]
+fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
+    let rang = T0 + MS;
+    for hand in [true, false] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        let says = |run: &mut Replay, at| {
+            run.feed(
+                Input::Talk,
+                "mind",
+                at,
+                json!({"at_us":at,"rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64}}),
+            );
+        };
+        let unanswered =
+            |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().rang.is_some();
+        run.feed(
+            Input::Hand,
+            "body",
+            T0,
+            json!({"pushed":false, "since_us":T0}),
+        );
+        says(&mut run, rang);
+        run.gesture(
+            rang + MS,
+            json!({"name":"nod","state":"began","source":"skill:hello"}),
+        );
+        assert!(unanswered(&mut run, rang + MS));
+        let at = rang + 5 * MS;
+        if hand {
+            run.feed(
+                Input::Hand,
+                "body",
+                at,
+                json!({"pushed":true,"since_us":at}),
+            );
+        } else {
+            run.feed(
+                Input::HearingLine,
+                "voice",
+                at,
+                over("l-1", Some("I'm up."), at),
+            );
+        }
+        says(&mut run, at + MS);
+        assert!(!unanswered(&mut run, at + MS), "hand {hand}");
+        // The next call is independent of whoever moved or spoke before it.
+        run.feed(
+            Input::Talk,
+            "mind",
+            at + 2 * MS,
+            json!({"at_us":at+2*MS,"rang":{"at_us":at+2*MS,"due_unix_ms":1_798_354_900_000_i64}}),
+        );
+        assert!(unanswered(&mut run, at + 2 * MS));
+        assert!(!unanswered(&mut run, at + 5_000 * MS));
+    }
+}
+
+/// That somebody is in need is passed on until the talk says otherwise or the time is over, also while the mind
+/// begins again, and is no skill's to know (contract 0.339).
 #[test]
 fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     let mut run = Replay::new();
@@ -336,8 +394,12 @@ fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     assert!(!told(&mut run, T0));
     says(&mut run, T0, Some(5));
     assert!(told(&mut run, T0) && told(&mut run, T0 + 3 * s));
-    assert!(!told(&mut run, T0 + 3 * s + MS), "the mind is gone");
-    says(&mut run, T0 + 4 * s, Some(5));
+    assert!(
+        told(&mut run, T0 + 600 * s),
+        "the mind is gone, the need isn't"
+    );
+    let over = 5 + pai_care::HOLD.as_micros() as u64;
+    assert!(told(&mut run, over - 1) && !told(&mut run, over));
     let bytes = serde_json::to_vec(&run.world.view(T0 + 4 * s, false)).unwrap();
     let left = pai_msgs::WorldView::for_skills("world/state", &bytes);
     assert!(
@@ -349,13 +411,45 @@ fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     assert!(!told(&mut run, T0 + 5 * s));
 }
 
+/// What the talk waits for from somebody (contract 0.388) is told also while the voice answers nobody,
+/// for as long as the talk says so and lives.
+#[test]
+fn what_the_talk_waits_for_is_told_for_as_long_as_it_says_so() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let waits = json!({"what": "their next guess", "since_us": T0});
+    let says = |run: &mut Replay, at: u64, waits: &Value| {
+        let mut talk = json!({"at_us": at, "answers": "l-1", "said": "Higher!"});
+        if waits.is_object() {
+            talk["waits_for"] = waits.clone();
+        }
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        json!(view.signals.unwrap().waits_for)
+    };
+    says(&mut run, T0, &waits);
+    assert_eq!(told(&mut run, T0), waits);
+    assert_eq!(told(&mut run, T0 + 3 * s), waits);
+    assert_eq!(
+        told(&mut run, T0 + 3 * s + MS),
+        Value::Null,
+        "the talk is gone"
+    );
+    says(&mut run, T0 + 4 * s, &waits);
+    says(&mut run, T0 + 5 * s, &Value::Null);
+    assert_eq!(told(&mut run, T0 + 5 * s), Value::Null);
+}
+
 /// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
 /// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
 #[test]
 fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     let mut run = Replay::new();
     let s = 1_000 * MS;
-    let looks = json!([{"line": "l-1", "since_us": T0}]);
+    let looks = json!([{"line": "l-1", "since_us": T0, "what": ["gold price"]}]);
     let says = |run: &mut Replay, at: u64, looking: &Value| {
         let talk =
             json!({"at_us": at, "answers": "l-1", "said": "Let me look.", "looking": looking});
@@ -372,7 +466,9 @@ fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     assert_eq!(told(&mut run, T0), looks);
     run.feed(Input::Forgot, "memory", T0 + s, json!({}));
     says(&mut run, T0 + 2 * s, &looks);
-    assert_eq!(told(&mut run, T0 + 5 * s), looks);
+    // What it is for are words from before the forget; that something is looked up is none.
+    let bare = json!([{"line": "l-1", "since_us": T0}]);
+    assert_eq!(told(&mut run, T0 + 5 * s), bare);
     assert_eq!(told(&mut run, T0 + 5 * s + MS), json!([]));
     says(&mut run, T0 + 6 * s, &looks);
     says(&mut run, T0 + 7 * s, &json!([]));
@@ -432,11 +528,13 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
     let aware = |at: u64, what: &str| {
         json!({"at_us": at, "thinking": true, "since_us": T0, "aware": {"at_us": at, "what": what},
                "people": {"at_us": at, "what": "him, close to tears"},
+               "chose": [{"step": "r1-4", "at_us": at, "what": "He is low; I lean in"}],
                "withheld": {"at_us": at, "why": "care"}})
     };
     let mind = |run: &mut Replay, at: u64| {
         let mind = run.world.view(at, false).signals.unwrap().mind.unwrap();
         assert_eq!(mind.people.is_some(), mind.aware.is_some());
+        assert_eq!(mind.chose.is_empty(), mind.aware.is_none());
         (mind.aware.map(|aware| aware.what), mind.withheld.is_some())
     };
     let sad = aware(T0 + 3 * s, "He is low.");
@@ -461,6 +559,7 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
         on["aware"] =
             json!({"at_us": T0 + 4 * s + 5 * MS, "what": "He is low.", "forgot_us": knows});
         on["people"] = on["aware"].clone();
+        on["chose"][0]["forgot_us"] = json!(knows);
         run.feed(Input::Mind, "thought", T0 + 4 * s + 20 * MS, on);
         assert_eq!(mind(&mut run, T0 + 4 * s + 20 * MS).0.as_deref(), kept);
     }
@@ -697,6 +796,40 @@ fn a_parts_end_is_taken_and_words_where_a_code_goes_are_not() {
     assert_eq!(view.lamp.clone().unwrap().last[0].act, "sip_of_water");
 }
 
+/// Every nod in an answer was told as one a person had asked for, for both have the line as their cause (Mirror replay
+/// on #12992, 27 Dec 2026). `pai-act` says which is asked, on a topic of its own: before the act's end or behind it.
+#[test]
+fn an_act_is_kept_with_the_line_that_asked_for_it() {
+    let mut run = Replay::new();
+    let turn = |id: &str, asked_by: Option<&str>| json!({"id": id, "cause": "l-1", "asked_by": asked_by, "from": "talk", "kind": "body", "turn": "given", "at_us": T0});
+    let ends = |run: &mut Replay, id: &str, who: &str| {
+        run.ended(
+            who,
+            T0 + S,
+            told(who, id, Some("l-1"), "move.nod", "did", T0 + S),
+        );
+    };
+    run.feed(Input::Turns, "act", T0, turn("d-1-0", Some("l-1")));
+    ends(&mut run, "d-1-0", "body");
+    ends(&mut run, "d-1-1", "body");
+    // The nod marked in the answer.
+    run.feed(Input::Turns, "act", T0, turn("d-1-2", None));
+    ends(&mut run, "d-1-2", "body");
+    // Work's own request says it.
+    ends(&mut run, "d-1-3", "tasks");
+    let asked = |run: &mut Replay| -> Vec<Option<String>> {
+        let list = run.world.view(T0 + S, false).happened.unwrap().entries;
+        let went = list.into_iter().filter_map(|one| one.went);
+        went.map(|went| went.asked_by).collect()
+    };
+    let line = Some("l-1".to_owned());
+    assert_eq!(asked(&mut run), [line.clone(), None, None, line.clone()]);
+    // Told already, and `pai-act`'s word of it read only now.
+    run.feed(Input::Turns, "act", T0, turn("d-1-1", Some("l-1")));
+    assert_eq!(asked(&mut run), [line.clone(), line.clone(), None, line]);
+    assert_eq!(run.counts.unreadable, 0);
+}
+
 /// An act of the library's is one thing the lamp did: `tada`, a rise, a light and two sweeps, was
 /// told as four (contract 0.197). An ask that some other thing caused is told as before.
 #[test]
@@ -738,6 +871,51 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.tada", "move.nod", "move.nod"]);
     assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
+}
+
+/// An act's turn and its pieces' ends are told on two topics, so either may be read first: what the lamp did is
+/// the same, one act, and also when the pieces were told as acts already.
+#[test]
+fn a_piece_told_before_its_act_is_no_act_either() {
+    let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk", "kind": "act", "turn": "given", "at_us": T0});
+    let mut seen = Vec::new();
+    for (turn_first, told_already) in [(true, false), (false, false), (false, true)] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        run.kinds();
+        if turn_first {
+            run.feed(Input::Turns, "act", T0, turn.clone());
+        }
+        for (ask, what, went) in [
+            ("act-7-0", "move.custom", "did"),
+            ("act-7-1", "move.custom", "dropped"),
+        ] {
+            let end = told("body", ask, Some("d-1-0"), what, went, T0 + S);
+            run.ended("body", T0 + S, end);
+        }
+        let other = told("body", "x-1", Some("d-2-0"), "move.nod", "did", T0 + S);
+        run.ended("body", T0 + S, other);
+        if told_already {
+            assert_eq!(listed(&mut run).len(), 3);
+        }
+        if !turn_first {
+            run.feed(Input::Turns, "act", T0, turn.clone());
+        }
+        let end = told("body", "d-1-0", Some("l-1"), "act.tada", "did", T0 + 2 * S);
+        run.ended("body", T0 + 2 * S, end);
+        assert_eq!(run.counts.unreadable, 0);
+        let list: Vec<_> = listed(&mut run).into_iter().map(|one| one.2).collect();
+        let lamp = run.world.view(T0 + 2 * S, false).lamp.unwrap();
+        let last: Vec<_> = lamp.last.iter().map(|act| act.act.clone()).collect();
+        assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
+        let events: Vec<_> = (run.world.take_events().into_iter())
+            .filter(|event| event.kind == WorldEventKind::Outcome)
+            .map(|event| event.r#ref)
+            .collect();
+        seen.push((list, last, events));
+    }
+    assert_eq!(seen[0].1, ["move.nod", "act.tada"]);
+    assert!(seen.iter().all(|one| *one == seen[0]), "{seen:?}");
 }
 
 /// He asks for a nod as the lamp turns to him: it waits for the look, is told `follows`, and nothing
@@ -2193,6 +2371,45 @@ fn a_guess_does_not_cost_somebody_their_number_when_the_list_is_full() {
     assert!(people[0].here_s > 100, "{}", people[0].here_s);
 }
 
+/// Somebody whose face came from a photo is said so by their own face, whichever of its passing ids
+/// the eyes name, with whether they were asked: nobody else is, and nobody is known by it.
+#[test]
+fn a_face_from_a_photo_is_said_of_its_own_person_until_they_said() {
+    use pai_msgs::PhotoAsk::{Asked, ToAsk};
+    let mut run = Replay::new();
+    let (left, right) = (
+        |id: &str| face_json(id, 0.2, true, None),
+        face_json("f2", 0.3, true, None),
+    );
+    desk_second(&mut run, T0, 60, &[]);
+    seen_here(&mut run, T0 + S, &[left("f1"), right.clone()]);
+    run.world.photo_face(Some(("f1".into(), ToAsk)));
+    let said =
+        |run: &mut Replay, at: u64| -> Vec<(String, Option<pai_msgs::PhotoAsk>, Option<String>)> {
+            let people = run.world.view(at, false).people.into_iter();
+            let mut said: Vec<_> = people
+                .map(|one| (one.track, one.photo, one.person))
+                .collect();
+            said.sort_by(|a, b| a.0.cmp(&b.0));
+            said
+        };
+    let one = |track: &str, photo| (track.to_owned(), photo, None);
+    assert_eq!(
+        said(&mut run, T0 + S),
+        [one("f1", Some(ToAsk)), one("f2", None)]
+    );
+    run.world.photo_face(Some(("f1".into(), Asked)));
+    assert_eq!(
+        said(&mut run, T0 + S),
+        [one("f1", Some(Asked)), one("f2", None)]
+    );
+    // One the eyes named that is in view no more is nobody's.
+    run.world.photo_face(Some(("f9".into(), ToAsk)));
+    assert_eq!(said(&mut run, T0 + S), [one("f1", None), one("f2", None)]);
+    run.world.photo_face(None);
+    assert_eq!(said(&mut run, T0 + S), [one("f1", None), one("f2", None)]);
+}
+
 /// A print never makes two people one: not while the one it names is in view, and not once the eyes
 /// know the face by name. An id nobody has is nobody's.
 #[test]
@@ -2413,10 +2630,19 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
     says(&mut run, "l-1", T0 + 22 * S, T0 + 25 * S);
     assert!(!open(&mut run, T0 + 25 * S));
     assert!(!of_a_talk(&mut run, T0 + 25 * S));
-    run.world.name_heard(T0 + 25 * S);
+    run.world.name_heard("l-1", T0 + 25 * S);
     says(&mut run, "l-1", T0 + 25 * S, T0 + 45 * S);
     assert!(open(&mut run, T0 + 45 * S));
     assert!(of_a_talk(&mut run, T0 + 45 * S));
+
+    // Two begin in the same moment, and one of them calls it: what the other one says is of no talk (tests-9674 on
+    // #12992, 27 Dec: the ring stayed lit until they were done).
+    let mut run = talked();
+    at_the_line(&mut run, "hers", "speaking", T0 + 22 * S, T0 + 22 * S);
+    says(&mut run, "his", T0 + 22 * S, T0 + 23 * S);
+    run.world.name_heard("hers", T0 + 23 * S);
+    says(&mut run, "his", T0 + 23 * S, T0 + 30 * S);
+    assert!(!of_a_talk(&mut run, T0 + 30 * S));
 }
 
 /// A room where people talk among themselves, a line every 3 s: each line
@@ -3224,10 +3450,55 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     run.feed(Input::LightShow, "light", begun + 5 * S, person.clone());
     let back = light(&mut run, begun + 5 * S).unwrap();
     assert_eq!((back.whose, back.since_us), (own.whose, own.since_us));
+    // A light the lamp carries out for a person keeps in which line they asked, whichever is told first; its own idea
+    // names none.
+    let turn = |id: &str, by: Option<&str>| {
+        json!({"id": id, "cause": "l-1", "asked_by": by, "from": "talk", "kind": "light",
+            "turn": "given", "at_us": T0})
+    };
+    let at = begun + 5 * S;
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-1-0"), at),
+    );
+    assert_eq!(light(&mut run, at).unwrap().asked_by, None);
+    run.feed(Input::Turns, "act", at, turn("d-1-0", Some("l-1")));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-1-0"), at),
+    );
+    let asked = light(&mut run, at).unwrap();
+    assert_eq!(
+        (asked.whose, asked.asked_by.as_deref()),
+        (LightOwner::Lamp, Some("l-1"))
+    );
+    run.feed(Input::Turns, "act", at, turn("d-2-0", Some("l-2")));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-2-0"), at),
+    );
+    assert_eq!(
+        light(&mut run, at).unwrap().asked_by.as_deref(),
+        Some("l-2")
+    );
+    run.feed(Input::Turns, "act", at, turn("s-3-0", None));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("s-3-0"), at),
+    );
+    assert_eq!(light(&mut run, at).unwrap().asked_by, None);
     // Each asker by its name, in this one place.
     for (source, whose) in [
         ("pai-act", LightOwner::Lamp),
-        ("expression-notice", LightOwner::Mood),
+        ("expression-feeling", LightOwner::Mood),
         ("control:c_1", LightOwner::Computer),
         ("cloud", LightOwner::App),
         ("someone", LightOwner::Part),
@@ -3243,7 +3514,7 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     );
 }
 
-/// The light's answer to a call, and that it thinks, lie over a light and are nobody's: asked "what
+/// The light's answer to a call, that it thinks, and that it notices someone, lie over a light and are nobody's: asked "what
 /// colour is your light?", the talk is told the one under them, at each ask and however long the
 /// sign is up. A light set while it is up is told at once.
 #[test]
@@ -3258,7 +3529,10 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
         }
         show
     };
-    let sign = Some(("expression-called", "white"));
+    let signs = [
+        Some(("expression-called", "white")),
+        Some(("expression-notice", "white")),
+    ];
     let (first, then) = (1_899_999_940_000_u64, 1_899_999_990_000_u64);
     let skill = Some(("skill:calm", "green"));
     for (under, whose, colour) in [
@@ -3280,9 +3554,10 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
         };
         let before = told(under, ("blue", first));
         assert_eq!((before.0, before.1.as_str()), (whose, colour));
-        for _ in 0..6 {
+        for sign in signs.repeat(3) {
             assert_eq!(told(sign, ("blue", first)), before);
         }
+        let sign = signs[0];
         let set = told(sign, ("red", then));
         assert_eq!((set.0, set.1.as_str()), (LightOwner::Person, "red"));
         assert_eq!(told(sign, ("red", then)), set);
@@ -3306,6 +3581,31 @@ fn a_wait_the_gate_knows_of_is_told_while_the_gate_says_it() {
     run.feed(Input::GateHold, "gate", T0 + 6 * S, waits);
     run.feed(Input::GateHold, "gate", T0 + 7 * S, json!({"scopes": []}));
     assert_eq!(told(&mut run, T0 + 7 * S), None);
+}
+
+/// A touch opened its ear (`call/open`, contract 0.435): told while the mind says so, and no longer than it holds.
+#[test]
+fn an_ear_a_touch_opened_is_told_until_it_shuts() {
+    let mut run = Replay::new();
+    let told = |run: &mut Replay, at_us| {
+        let signals = run.world.view(at_us, false).signals.unwrap();
+        signals.open.map(|ear| ear.since_us)
+    };
+    let open =
+        |until_us: u64| json!({"open": {"why": "touch", "since_us": T0, "until_us": until_us}});
+    run.feed(Input::CallOpen, "call", T0, open(T0 + 2 * S));
+    assert_eq!(told(&mut run, T0 + S), Some(T0));
+    assert_eq!(
+        told(&mut run, T0 + 2 * S),
+        None,
+        "over, though nobody has said so yet"
+    );
+    run.feed(Input::CallOpen, "call", T0 + 2 * S, open(T0 + 9 * S));
+    assert_eq!(told(&mut run, T0 + 4 * S), Some(T0));
+    assert_eq!(told(&mut run, T0 + 6 * S), None, "not renewed for 3 s");
+    run.feed(Input::CallOpen, "call", T0 + 7 * S, open(T0 + 9 * S));
+    run.feed(Input::CallOpen, "call", T0 + 8 * S, json!({}));
+    assert_eq!(told(&mut run, T0 + 8 * S), None);
 }
 
 #[test]
@@ -4040,7 +4340,7 @@ fn what_it_sees_is_dark_and_since_when_is_told_only_when_the_eyes_saw_it_turn() 
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
-/// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
+/// the machine's clock. A fresh sample of air has just been published on the bus.
 #[test]
 fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let mut run = Replay::new();
@@ -4084,6 +4384,34 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     assert_eq!(lamp.hand.map(|hand| hand.since_us), Some(at));
     assert!(lamp.motors.is_some());
     assert!(view.air.is_some());
+}
+
+#[test]
+fn a_late_air_reading_keeps_the_time_it_was_sent() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Air,
+        "air",
+        T0,
+        json!({"co2_ppm": 550, "feel": "fresh"}),
+    );
+    let change = T0 + 5 * S;
+    let air = message(
+        Input::Air,
+        "air",
+        S,
+        json!({"co2_ppm": 1300, "feel": "stuffy"}),
+    );
+    let deliver = |run: &mut Replay, delay: u64| {
+        let clock = Clock {
+            now_us: change + delay,
+            now_unix_ms: air.header.at_unix_ms + delay / MS,
+        };
+        feed(&mut run.world, Input::Air, &air, clock, &mut run.counts);
+        run.world.view(clock.now_us, false).air
+    };
+    assert_eq!(deliver(&mut run, 4 * S).unwrap().since_us, Some(change));
+    assert!(deliver(&mut Replay::new(), AIR_US + MS).is_none());
 }
 
 /// Since when the air feels as it does is said once it was heard to turn, and not after a gap.
@@ -4280,7 +4608,7 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     .ended(
         "voice",
         T0 + 3 * S,
-        act("a-1", "say.mind", "did", T0 + 3 * S),
+        voice_end("a-1", "say.mind", "did", T0 + 3 * S),
     )
     .feed(
         Input::Line,
@@ -4348,7 +4676,10 @@ fn a_withheld_answer_is_marked_where_it_stands() {
     for (at, line, withheld, first) in [
         (0, "l-1", Some("sign_in"), true),
         (1, "l-2", Some("sign_in"), false),
-        (2, "l-3", None, true),
+        (2, "l-3", Some("care"), true),
+        (3, "l-4", Some("forgot"), false),
+        (4, "l-5", Some("between_us"), true),
+        (5, "l-6", None, true),
     ] {
         let at = T0 + at * S;
         if first {
@@ -4363,9 +4694,12 @@ fn a_withheld_answer_is_marked_where_it_stands() {
     assert_eq!(run.counts.unreadable, 0);
     let marked: Vec<_> = (run.world.happened().entries.iter())
         .filter_map(|entry| entry.said.as_ref())
-        .map(|said| said.withheld.is_some())
+        .map(|said| json!(said.withheld))
         .collect();
-    assert_eq!(marked, [true, true, false]);
+    assert_eq!(
+        json!(marked),
+        json!(["sign_in", "sign_in", "care", "forgot", "between_us", null])
+    );
 }
 
 /// A line speech to text failed on is not one with no word in it (contract 0.165).
@@ -4451,6 +4785,227 @@ fn a_line_does_not_wait_for_its_judgment() {
     assert!(heard.words.is_none());
 }
 
+#[test]
+fn the_changed_words_alone_publish_a_view_at_once_and_only_once() {
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut tell = |words, how| {
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0,
+            reread("l-1", Some(words), how),
+        );
+        cadence.take(run.world.view(T0, false), T0, false)
+    };
+    assert!(tell("First", "coming").is_some());
+    assert!(tell("Second", "better").is_some());
+    assert!(tell("Second", "better").is_none());
+}
+
+fn reread(line: &str, words: Option<&str>, how: &str) -> Value {
+    let mut heard = over(line, words, T0);
+    heard["again"] = json!(how);
+    heard
+}
+
+#[test]
+fn a_better_reading_corrects_the_same_line_before_or_after_it_was_told() {
+    for published in [false, true] {
+        let mut run = Replay::new();
+        let first = reread("l-1", Some("Add six"), "coming");
+        run.feed(Input::Verdict, "call", T0, verdict("l-1", true, true, T0))
+            .feed(Input::HearingLine, "hear", T0, first.clone());
+        if published {
+            assert_eq!(listed(&mut run), [named(1, WorldEventKind::Heard, "l-1")]);
+        }
+        let better = reread("l-1", Some("It is six"), "better");
+        run.feed(Input::HearingLine, "hear", T0 + S, better.clone())
+            .feed(Input::HearingLine, "hear", T0 + 2 * S, better)
+            .feed(Input::HearingLine, "hear", T0 + 3 * S, first);
+        let list = run.world.happened();
+        list.check().unwrap();
+        assert_eq!((list.n, list.entries.len()), (1, 1));
+        let told = &list.entries[0];
+        assert_eq!((told.n, told.at_us, told.since_us), (1, T0, T0 - S));
+        let heard = told.heard.as_ref().unwrap();
+        assert_eq!(heard.words.as_deref(), Some("It is six"));
+        assert!(heard.called.unwrap().open);
+        assert_eq!(run.counts.unreadable, 0);
+    }
+}
+
+#[test]
+fn a_second_reading_can_find_words_find_none_or_fail() {
+    for (first, how, second, want) in [
+        (None, "better", Some("Now"), Some("Now")),
+        (Some("Noise"), "none", None, None),
+        (Some("Hello"), "not_read", Some("Hello"), Some("Hello")),
+    ] {
+        let mut run = Replay::new();
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0,
+            reread("l-1", first, "coming"),
+        );
+        assert_eq!(listed(&mut run).len(), 1);
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0 + S,
+            reread("l-1", second, how),
+        );
+        let list = run.world.happened();
+        assert_eq!(list.entries.len(), 1);
+        let heard = list.entries[0].heard.as_ref().unwrap();
+        assert_eq!(heard.words.as_deref(), want);
+        assert!(!heard.words_unknown);
+        run.world.forget(T0 + 2 * S, T0 + 2 * S);
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0 + 3 * S,
+            reread("l-1", Some("Now"), "better"),
+        );
+        assert!(listed(&mut run).is_empty());
+    }
+}
+
+#[test]
+fn a_care_mark_in_the_second_reading_reaches_an_answer_already_told() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0,
+        reread("l-1", Some("Hello"), "coming"),
+    )
+    .feed(
+        Input::Line,
+        "voice",
+        T0 + S,
+        spoke("I'm here.", Some("l-1"), "a-1", false),
+    );
+    assert_eq!(listed(&mut run).len(), 2);
+    let mut better = reread("l-1", Some("Can you help?"), "better");
+    better["care"] = json!(true);
+    run.feed(Input::HearingLine, "hear", T0 + 2 * S, better);
+    let list = run.world.happened();
+    assert!(list.entries[0].heard.as_ref().unwrap().care);
+    assert!(list.entries[1].said.as_ref().unwrap().care);
+}
+
+fn announcement(ask: &str) -> Value {
+    json!({"text":"Cà phê  đã sẵn sàng.", "source":"exact", "by":"skill","app":"break","ask":ask})
+}
+
+fn interrupt(heard: u32) -> Value {
+    let mut end = cut_end("a-1", T0 + S);
+    end["what"] = json!("say");
+    end["heard"] = json!(heard);
+    end
+}
+
+#[test]
+fn a_cut_announcement_keeps_only_the_words_the_voice_played() {
+    for first in [false, true] {
+        for published in [false, true] {
+            let mut run = Replay::new();
+            if first {
+                run.ended("voice", T0 + S, interrupt(5));
+            } else {
+                run.feed(Input::Line, "voice", T0, announcement("a-1"));
+            }
+            if published {
+                assert_eq!(listed(&mut run).len(), 1);
+            }
+            if first {
+                run.feed(Input::Line, "voice", T0, announcement("a-1"));
+            } else {
+                run.ended("voice", T0 + S, interrupt(5));
+            }
+            let list = run.world.happened();
+            list.check().unwrap();
+            assert_eq!(list.entries.len(), if published && !first { 2 } else { 1 });
+            let entry = &list.entries[0];
+            assert_eq!((entry.since_us, entry.at_us), (T0, T0 + S));
+            let said = entry.said.as_ref().unwrap();
+            assert_eq!((said.text.as_str(), said.cut), ("Cà phê", true));
+            let ended = said.ended.as_ref().unwrap();
+            assert_eq!(
+                (ended.heard, ended.by.as_deref()),
+                (Some(5), Some("person"))
+            );
+            assert_eq!(said.app.as_deref(), Some("break"));
+            assert!(!serde_json::to_string(&list).unwrap().contains("sẵn"));
+            if published && !first {
+                assert_eq!(entry.n, 1);
+                assert_eq!(
+                    list.entries[1].went.as_ref().unwrap().outcome,
+                    pai_msgs::Went::Cut
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn no_word_played_leaves_only_the_cut_and_another_ask_is_untouched() {
+    for first in [false, true] {
+        let mut run = Replay::new();
+        run.feed(Input::Line, "voice", T0, announcement("a-2"));
+        if first {
+            run.ended("voice", T0 + S, interrupt(0));
+        }
+        run.feed(Input::Line, "voice", T0, announcement("a-1"));
+        if !first {
+            run.world.happened();
+            run.ended("voice", T0 + S, interrupt(0));
+        }
+        let list = run.world.happened();
+        list.check().unwrap();
+        assert_eq!(list.entries.len(), 2);
+        let other = list.entries[0].said.as_ref().unwrap();
+        assert!(!other.cut);
+        assert_eq!(other.text, "Cà phê  đã sẵn sàng.");
+        assert_eq!(list.entries[1].went.as_ref().unwrap().heard, Some(0));
+    }
+}
+
+#[test]
+fn a_cut_cannot_bring_an_announcement_back_across_a_forget() {
+    let mut run = Replay::new();
+    run.feed(Input::Line, "voice", T0, announcement("a-1"));
+    run.world.forget(T0 + MS, T0 + MS);
+    run.ended("voice", T0 + S, interrupt(5));
+    assert!(
+        run.world
+            .happened()
+            .entries
+            .iter()
+            .all(|told| told.said.is_none())
+    );
+}
+
+#[test]
+fn an_announcement_in_an_act_keeps_its_cut_without_a_second_act() {
+    let mut run = Replay::new();
+    let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk",
+        "kind": "act", "turn": "given", "at_us": T0});
+    let mut end = interrupt(5);
+    end["cause"] = json!("d-1-0");
+    run.feed(Input::Turns, "act", T0, turn)
+        .feed(Input::Line, "voice", T0, announcement("a-1"));
+    run.world.happened();
+    run.ended("voice", T0 + S, end);
+    assert_eq!(listed(&mut run), [named(1, WorldEventKind::Said, "a-1")]);
+    let list = run.world.happened();
+    let said = list.entries[0].said.as_ref().unwrap();
+    assert!(said.cut);
+    assert_eq!(said.text, "Cà phê");
+}
+
 /// An answer said in pieces has its end told as it is cut, and its words only once the other's line
 /// is over: the end gives way, so the answer is on the list once.
 #[test]
@@ -4471,9 +5026,35 @@ fn a_cut_answers_end_gives_way_to_its_words_when_they_come() {
     assert_cut_by_a_person(&run.world.happened().entries[0]);
 }
 
-fn cut_end(ask: &str, at: u64) -> Value {
-    let mut end = act(ask, "say.mind", "cut", at);
+fn voice_end(ask: &str, what: &str, went: &str, at: u64) -> Value {
+    let mut end = act(ask, what, went, at);
     end["who"] = json!("voice");
+    end
+}
+
+#[test]
+fn a_spoken_talk_gives_way_to_its_words_but_a_missed_talk_and_a_volume_change_stay() {
+    let mut run = Replay::new();
+    run.ended("act", T0, voice_end("a-1", "talk", "did", T0));
+    run.ended("act", T0 + S, voice_end("a-2", "talk", "dropped", T0 + S));
+    run.ended(
+        "voice",
+        T0 + 2 * S,
+        voice_end("a-3", "volume_down", "did", T0 + 2 * S),
+    );
+    let list = run.world.happened();
+    let ends: Vec<_> = list
+        .entries
+        .iter()
+        .filter_map(|e| e.went.as_ref())
+        .map(|w| w.what.as_str())
+        .collect();
+    assert_eq!(ends, ["talk", "volume_down"]);
+    assert_eq!(list.entries[0].r#ref.as_deref(), Some("a-2"));
+}
+
+fn cut_end(ask: &str, at: u64) -> Value {
+    let mut end = voice_end(ask, "say.mind", "cut", at);
     end["by"] = json!("person");
     end["heard"] = json!(12);
     end
@@ -4537,7 +5118,7 @@ fn a_say_that_was_not_said_is_an_outcome() {
     let mut at = T0;
     let mut end = |run: &mut Replay, ask: &str, went: &str| {
         at += S;
-        run.ended("voice", at, act(ask, "say", went, at));
+        run.ended("voice", at, voice_end(ask, "say", went, at));
     };
     end(&mut run, "a-1", "dropped");
     end(&mut run, "a-2", "cut");
@@ -4805,6 +5386,13 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         .feed(Input::NameHeard, "name", T0, name(0.625, 40, true))
         .feed(Input::Verdict, "call", T0, stop)
         .feed(
+            Input::Stop,
+            "gate",
+            T0,
+            json!({"id": "l-1", "at_us": T0, "from": "gate", "said_us": T0,
+                "action": {"kind": "stop", "what": "said"}}),
+        )
+        .feed(
             Input::StopHeard,
             "stop",
             T0,
@@ -4815,7 +5403,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             Input::BodyNow,
             "body",
             T0,
-            json!({"ask": null, "reflex": null, "other": false, "since_us": 3, "sits_since_us": 7}),
+            json!({"ask": null, "reflex": null, "other": false, "since_us": 3, "sits_since_us": 7,
+                "arm_seat":{"since_us":T0,"joint":"elbow","reason":"strained_until_hold","head_hold_us":1_000_000}}),
         )
         .feed(
             Input::OwnLight,
@@ -4849,6 +5438,15 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert!(signals.camera && signals.own_light.unwrap().on);
 
     assert_eq!(signals.sits_since_us, Some(7));
+    assert_eq!(
+        signals.arm_seat,
+        Some(pai_msgs::ArmSeat {
+            since_us: T0,
+            joint: pai_msgs::ArmJoint::Elbow,
+            head_hold_us: 1_000_000,
+            reason: pai_msgs::SeatReason::StrainedUntilHold
+        })
+    );
 
     let given = |payload: &[u8]| serde_json::from_slice::<Value>(payload).unwrap();
     assert!(given(&wire).get("signals").is_some() && given(&wire).get("happened").is_some());
@@ -4887,8 +5485,11 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
     let name = later.name.unwrap();
     assert_eq!((name.sure_percent, name.rising), (90, false));
+    // The later report is of the same sound, 90 ms older.
+    assert_eq!((name.began_us, name.at_us), (T0 - 40 * MS, T0 + 90 * MS));
     assert!(!later.camera, "a yes runs out");
     assert_eq!(later.sits_since_us, None, "so does the body's word");
+    assert_eq!(later.arm_seat, None);
     assert!(later.body.is_none(), "so do a body's points");
 }
 
@@ -4995,91 +5596,55 @@ fn an_open_line_is_told_with_its_words_so_far_until_it_is_over() {
     );
 }
 
-/// A press that says stop is told with when it began, and only from controls that act on it. The
-/// slide is told as the controls have it.
+/// The slide is told as the controls have it, while they say it.
 #[test]
-fn a_press_that_says_stop_is_told_with_when_it_began() {
+fn the_slide_is_told_while_the_controls_say_it() {
     let mut run = Replay::new();
-    let stamp = |at: u64| json!({"clock_id": "c", "at_us": at, "sequence": 3});
-    let state = |enabled: bool, at: u64| {
-        json!({"stamp": stamp(at + S), "session_id": "s", "enabled": enabled, "ready": true,
-            "buttons": [], "head_active": false, "base_ready": true, "base_tier": "none",
-            "latest_stop": {"stamp": stamp(at), "session_id": "s", "source": "base", "name": "base",
-                "gesture": "tap", "intent": "stop", "duration_us": 9, "released_us": at - 1,
-                "enabled": enabled},
-            "event_sequence": 3, "rejected_inputs": 0, "no_privacy_slide": true})
+    let state = json!({"stamp": {"clock_id": "c", "at_us": T0, "sequence": 3}, "session_id": "s",
+        "enabled": true, "ready": true, "buttons": [], "head_active": false, "base_ready": true,
+        "base_tier": "none", "event_sequence": 3, "rejected_inputs": 0, "no_privacy_slide": true});
+    run.feed(Input::Controls, "controls", T0, state);
+    assert_eq!(run.counts.unreadable, 0);
+    let mut slide = |at: u64| run.world.view(at, false).signals.unwrap().slide;
+    assert_eq!(slide(T0), Some(pai_msgs::SlideSaid::NotWired));
+    assert_eq!(slide(T0 + 2 * S), None);
+}
+
+/// The gate's stop stands, whoever asked it and however, and nothing else asked there is one. A hand on
+/// the head was missing: the world read the button and the words by itself (a play on the virtual lamp).
+#[test]
+fn the_newest_stop_is_the_one_the_gate_asked() {
+    let mut run = Replay::new();
+    let ask = |id: &str, from: &str, kind: &str, what: &str, at: u64| {
+        json!({"id": id, "at_us": at, "from": from, "said_us": at - 9,
+            "action": {"kind": kind, "what": what}})
     };
-    let mut said = |enabled: bool| {
-        run.feed(Input::Controls, "controls", T0 + S, state(enabled, T0));
-        run.world.view(T0 + S, false).signals.unwrap()
+    let mut told = |at: u64, body: Value| {
+        run.feed(Input::Stop, "gate", at, body);
+        assert_eq!(run.counts.unreadable, 0);
+        let stop = run.world.view(at, false).signals.unwrap().stop;
+        stop.map(|stop| (stop.id, stop.by, stop.said_us, stop.at_us))
     };
-    let shadow = said(false);
-    assert_eq!(shadow.slide, Some(pai_msgs::SlideSaid::NotWired));
-    assert!(shadow.stop.is_none(), "a shadow's");
-    let stop = said(true).stop.unwrap();
-    assert_eq!(stop.id, format!("touch-{T0}"));
-    assert_eq!((stop.said_us, stop.at_us), (T0 - 10, T0));
-    assert!(
-        run.world
-            .view(T0 + 2 * S, false)
-            .signals
-            .unwrap()
-            .slide
-            .is_none()
+    let mut act = ask("s-1", "thought", "body", "nod", T0);
+    act.as_object_mut().unwrap().remove("said_us");
+    assert_eq!(told(T0, act.clone()), None);
+    let hand = (
+        format!("touch-{}", T0 + S),
+        pai_msgs::StopBy::Touch,
+        T0 + S - 9,
+        T0 + S,
     );
-}
-
-/// A stop known only once its words were read is as old as its line's end, as `pai-gate` has it.
-#[test]
-fn a_stop_read_late_is_as_old_as_its_lines_end() {
-    let mut run = Replay::new();
-    let read = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 2_000, "at_us": T0,
-        "kind": "stop", "ended_us": T0 - S});
-    run.feed(Input::Verdict, "call", T0, read);
-    let stop = run.world.view(T0, false).signals.unwrap().stop.unwrap();
-    assert_eq!((stop.said_us, stop.at_us), (T0 - S, T0));
-}
-
-/// A stop is told once and the newest stands: an old press the controls say again never takes the
-/// place of a word, and a word settled later, now with its line's id, is no second stop.
-#[test]
-fn the_newest_stop_stands_and_each_is_told_once() {
-    let mut run = Replay::new();
-    let stamp = |at: u64| json!({"clock_id": "c", "at_us": at, "sequence": 3});
-    let press = |now: u64, at: u64| {
-        json!({"stamp": stamp(now), "session_id": "s", "enabled": true, "ready": true,
-            "buttons": [], "head_active": false, "base_ready": true, "base_tier": "none",
-            "latest_stop": {"stamp": stamp(at), "session_id": "s", "source": "base", "name": "base",
-                "gesture": "tap", "intent": "stop", "duration_us": 9, "released_us": at - 1,
-                "enabled": true},
-            "event_sequence": 3, "rejected_inputs": 0})
-    };
-    let said = |line: &str, at: u64, settled: bool| {
-        let mut said = json!({"called": {"open": true, "why": "window"}, "waited_ms": 9_000,
-            "at_us": at, "settled": settled, "kind": "stop"});
-        if !line.is_empty() {
-            said["line"] = json!(line);
-        }
-        said
-    };
-    let word = T0 + 10 * S;
-    let mut told = |input: Input, from: &str, at: u64, body: Value| {
-        run.feed(input, from, at, body);
-        run.world.view(at, false).signals.unwrap().stop.unwrap().id
-    };
-    let first = told(Input::Controls, "controls", T0 + MS, press(T0 + MS, T0));
-    assert_eq!(first, format!("touch-{T0}"));
-    let spoken = told(Input::Verdict, "call", word, said("", word, false));
-    assert_eq!(spoken, format!("said-{word}"));
-    let at = word + 100 * MS;
-    let again = told(Input::Controls, "controls", at, press(at, T0));
-    assert_eq!(again, spoken, "the old press");
-    let at = word + S;
-    let settled = told(Input::Verdict, "call", at, said("l-9", at, true));
-    assert_eq!(settled, spoken, "the same word");
-    let at = word + 2 * S;
-    let next = told(Input::Controls, "controls", at + MS, press(at + MS, at));
-    assert_eq!(next, format!("touch-{at}"));
+    let asked = ask(&hand.0, "gate", "stop", "touch", T0 + S);
+    assert_eq!(told(T0 + S, asked), Some(hand.clone()));
+    assert_eq!(told(T0 + 2 * S, act), Some(hand));
+    let word = (
+        "l-9".to_owned(),
+        pai_msgs::StopBy::Said,
+        T0 + 3 * S - 9,
+        T0 + 3 * S,
+    );
+    let asked = ask("l-9", "gate", "stop", "said", T0 + 3 * S);
+    assert_eq!(told(T0 + 3 * S, asked), Some(word));
 }
 
 /// What the voice and the controls no longer say, or no longer count, is gone: a mute after the
@@ -5133,6 +5698,10 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         let head = run.world.view(at, false).signals.unwrap().head.unwrap();
         (head.hand, head.since_us)
     };
+    let left = |run: &mut Replay, at: u64| {
+        let head = run.world.view(at, false).signals.unwrap().head.unwrap();
+        head.left_us
+    };
     // Nothing heard of the pads yet.
     assert_eq!(head(&mut run, T0), (None, None));
 
@@ -5141,6 +5710,8 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         run.feed(Input::Hands, "controls", T0 + ms * MS, free(T0 + ms * MS));
     }
     assert_eq!(head(&mut run, T0 + 9_900 * MS), (Some(false), Some(T0)));
+    // Free from the start is no hand that let go.
+    assert_eq!(left(&mut run, T0 + 9_900 * MS), None);
 
     // A hand comes, lifts for a moment in a pat, and goes.
     let on = T0 + 10 * S;
@@ -5159,9 +5730,11 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         pads(gap, true, true, Some(false), true),
     );
     assert_eq!(head(&mut run, gap), (Some(true), Some(on)));
+    assert_eq!(left(&mut run, gap), None);
     let off = on + 200 * MS;
     run.feed(Input::Hands, "controls", off, free(off));
     assert_eq!(head(&mut run, off), (Some(false), Some(off)));
+    assert_eq!(left(&mut run, off), Some(off));
 
     // Nobody can say: the body pushes its own head, the pads don't settle, can't be read, or touch
     // is switched off.
@@ -6596,6 +7169,9 @@ fn the_work_the_lamp_has_is_in_the_view_and_no_skill_is_given_it() {
     run.feed(Input::Work, "tasks", T0 + 61 * S, work("done"));
     let told = tasks(&mut run, T0 + 61 * S).unwrap();
     assert_eq!(told[0].status, pai_msgs::WorkStatus::Done);
+    // With `pai-tasks` gone its last word on it is nobody's.
+    crate::read::gone(&mut run.world, Input::Work, T0 + 62 * S);
+    assert_eq!(tasks(&mut run, T0 + 62 * S), None);
 }
 
 /// `self.timers` (contract 0.189): as `pai-schedule` said them last, none set told as none, and
@@ -6922,5 +7498,185 @@ fn a_place_seen_empty_is_told_as_the_eyes_say_it() {
         assert_eq!(run.counts.unreadable, 0);
         let here = run.world.view(at, false).here.unwrap();
         assert_eq!((here.someone, here.seen_empty), (false, empty), "{s}");
+    }
+}
+
+#[test]
+fn eyes_shut_tracks_the_wish_through_the_slide_and_mute() {
+    use pai_msgs::{
+        EyesShut,
+        EyesShutBy::{Desk, Mute, Slide},
+    };
+    let mut run = Replay::new();
+    let shut = |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().eyes_shut;
+    let gate = |run: &mut Replay, at, why: Option<&str>| {
+        run.feed(
+            Input::Camera,
+            "gate",
+            at,
+            json!({"open":why.is_none(), "why":why}),
+        );
+    };
+    let mut no = consents(false);
+    no["seen_activity"]["no"] = json!(true);
+    let desk = Some(EyesShut {
+        why: Desk,
+        since_us: Some(T0),
+    });
+    gate(&mut run, T0, None);
+    run.feed(Input::Consent, "voice", T0, consents(false));
+    assert_eq!(shut(&mut run, T0), None);
+    run.feed(Input::Consent, "voice", T0, consents(true));
+    run.feed(Input::Consent, "voice", T0, no.clone());
+    for n in 0..40 {
+        let now = T0 + n * S;
+        gate(&mut run, now, None);
+        run.feed(Input::Consent, "voice", now, no.clone());
+        let view = run.world.view(now, false);
+        let signals = view.signals.as_ref().unwrap();
+        assert!(signals.camera);
+        assert_eq!(signals.eyes_shut, desk);
+        let wire: Value = serde_json::from_slice(&wire(view).unwrap()).unwrap();
+        assert_eq!(
+            wire["signals"]["eyes_shut"],
+            json!({"why":"desk", "since_us":T0})
+        );
+    }
+    let at = T0 + 40 * S;
+    gate(&mut run, at, Some("slide"));
+    gate(&mut run, at + S, Some("slide"));
+    assert_eq!(
+        shut(&mut run, at + S),
+        Some(EyesShut {
+            why: Slide,
+            since_us: Some(at)
+        })
+    );
+    run.feed(Input::Consent, "voice", at + S, no);
+    gate(&mut run, at + S, Some("muted"));
+    assert_eq!(
+        shut(&mut run, at + S),
+        Some(EyesShut {
+            why: Mute,
+            since_us: None
+        })
+    );
+    gate(&mut run, at + 2 * S, None);
+    assert_eq!(shut(&mut run, at + 2 * S), desk);
+    run.feed(Input::Consent, "voice", at + 2 * S, consents(true));
+    assert_eq!(shut(&mut run, at + 2 * S), None);
+}
+
+#[test]
+fn eyes_shut_never_invents_a_wish_from_a_gap_or_a_fault() {
+    let mut run = Replay::new();
+    let shut = |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().eyes_shut;
+    let mut no = consents(false);
+    no["seen_activity"]["no"] = json!(true);
+    run.feed(Input::Consent, "voice", T0, no.clone());
+    assert_eq!(shut(&mut run, T0).unwrap().since_us, None);
+    run.feed(Input::Consent, "voice", T0 + S, no.clone());
+    assert_eq!(shut(&mut run, T0 + S).unwrap().since_us, None);
+    let later = T0 + S + CONSENT_US + 1;
+    assert_eq!(shut(&mut run, later), None);
+    run.feed(Input::Consent, "voice", later, no);
+    assert_eq!(shut(&mut run, later).unwrap().since_us, None);
+    run.feed(Input::Consent, "voice", later, consents(false));
+    let slide = json!({"open":false,"why":"slide"});
+    run.feed(Input::Camera, "gate", later, slide.clone());
+    let after = later + us(pai_msgs::GateSenses::LASTS) + 1;
+    assert_eq!(shut(&mut run, after), None);
+    run.feed(Input::Camera, "gate", after, slide);
+    assert_eq!(shut(&mut run, after).unwrap().since_us, None);
+    run.feed(
+        Input::Camera,
+        "gate",
+        after,
+        json!({"open":false,"why":"slide_fault"}),
+    );
+    assert_eq!(shut(&mut run, after), None);
+}
+
+#[test]
+fn the_face_that_asked_stays_with_the_job_until_forgotten() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({"faces": [face_json("f1", 0.3, true, None)]}),
+    );
+    let mut line = over("l-1", Some("Find the trains."), T0 + S);
+    line["face"] = json!("f1");
+    line["who"] = json!(1);
+    run.feed(Input::HearingLine, "voice", T0 + S, line);
+    let work = json!({"store_id":"a".repeat(32), "tasks":[{"id":1,"status":"started",
+        "line_us": T0 + S,"cause":"l-1","goal":"Find the trains"}]});
+    run.feed(Input::Work, "tasks", T0 + 2 * S, work.clone());
+    let first = run
+        .world
+        .view(T0 + 2 * S, false)
+        .happened
+        .unwrap()
+        .task_faces;
+    assert!(first.contains_key("l-1"));
+    for n in 3..45 {
+        let at = T0 + n * S;
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            at,
+            over(&format!("l-{n}"), Some("Another line."), at),
+        );
+    }
+    run.feed(Input::Work, "tasks", T0 + 45 * S, work.clone());
+    assert_eq!(
+        run.world
+            .view(T0 + 45 * S, false)
+            .happened
+            .unwrap()
+            .task_faces,
+        first
+    );
+    run.world.forget(T0 + 46 * S, T0 + 46 * S);
+    run.feed(Input::Work, "tasks", T0 + 47 * S, work);
+    assert!(
+        run.world
+            .view(T0 + 47 * S, false)
+            .happened
+            .unwrap()
+            .task_faces
+            .is_empty()
+    );
+}
+
+#[test]
+fn said_to_stays_beside_the_verdict_in_either_order() {
+    for order in ["before", "together", "after"] {
+        let mut run = Replay::new();
+        let mut no = verdict("line-1", false, true, T0 + S);
+        no["said_to"] = json!("phone");
+        if order == "before" {
+            run.feed(Input::Verdict, "call", T0 + S, no.clone());
+        }
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0,
+            over("line-1", Some("Are you there?"), T0),
+        );
+        if order == "after" {
+            listed(&mut run);
+        }
+        if order != "before" {
+            run.feed(Input::Verdict, "call", T0 + S, no);
+        }
+        listed(&mut run);
+        let list = run.world.happened();
+        assert_eq!(list.entries.len(), if order == "after" { 2 } else { 1 });
+        let entry = list.entries.last().unwrap();
+        assert_eq!(entry.said_to, Some(pai_msgs::SaidTo::Phone));
+        assert_eq!(entry.judged.is_some(), order == "after");
+        assert!(list.check().is_ok());
     }
 }

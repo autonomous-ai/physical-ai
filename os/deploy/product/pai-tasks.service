@@ -77,7 +77,7 @@ InaccessiblePaths=-/run/pai-apps
 # pai-cloud.service run as lampos (#5379).
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/tasks/current/pai-tasks serve --enable --watch --progress --push-wait --close-told --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/pai-tasks/app.sock --dir /var/lib/pai-tasks/store --socket /run/pai-tasks/request.sock --voice-socket /run/pai-tasks/voice.sock --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness
+ExecStart=/opt/pai/tasks/current/pai-tasks serve --enable --watch --progress --push-wait --close-told --answer-ended --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/pai-tasks/app.sock --dir /var/lib/pai-tasks/store --socket /run/pai-tasks/request.sock --voice-socket /run/pai-tasks/voice.sock --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

@@ -922,6 +922,17 @@ impl People {
                 });
     }
 
+    /// Private reply for one speaker. A missing record gives no answer either way.
+    pub fn visit_sharing(&self, id: &str) -> serde_json::Value {
+        let person = self
+            .called(id)
+            .and_then(|name| self.people.iter().find(|p| p.name == name));
+        match person {
+            Some(person) => serde_json::json!({"visits": person.tell_visits == Some(true)}),
+            None => serde_json::json!({"error":"not_known"}),
+        }
+    }
+
     /// The names of those who said yes to being named to others (#1997).
     pub fn tellable(&self) -> Vec<String> {
         self.people
@@ -934,14 +945,21 @@ impl People {
     /// Their yes (`true`) or no to being named to others, saved; whether
     /// they are someone the lamp remembers.
     pub fn tell_visits(&mut self, name: &str, yes: bool) -> Result<bool> {
+        Ok(self.set_visits(name, yes)?.is_some())
+    }
+
+    /// Save their answer and return the previous permission of that same
+    /// person. No remembered person means no change and no previous value.
+    pub fn set_visits(&mut self, name: &str, yes: bool) -> Result<Option<bool>> {
         let mut next = self.people.clone();
         let Some(person) = next.iter_mut().find(|person| same_name(&person.name, name)) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let was = person.tell_visits == Some(true);
         person.tell_visits = yes.then_some(true);
         self.save(&next)?;
         self.people = next;
-        Ok(true)
+        Ok(Some(was))
     }
 
     /// How alike this print is to the nearest of anyone's kept prints,
@@ -1737,6 +1755,8 @@ pub enum Ask {
     /// What the person who said a line asks of their own face (contract 0.202), by memory's id:
     /// [`People::called`] says whom the eyes keep under it.
     Theirs(pai_msgs::TheirFace),
+    /// Read the identified speaker's own permission to mention their visit.
+    VisitSharing(String),
     List,
     /// The names, and the faces from photos that wait
     /// for their person's yes: only pai-cloud asks this, for the owner's
@@ -1830,6 +1850,15 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             } => Some(Ask::VisitsNo(name)),
             _ => None,
         };
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct VisitSharing {
+        visit_sharing: String,
+    }
+    if let Ok(ask) = serde_json::from_slice::<VisitSharing>(line) {
+        return pai_msgs::known::is_person_id(&ask.visit_sharing)
+            .then_some(Ask::VisitSharing(ask.visit_sharing));
     }
     if let Some(ask) = pai_msgs::TheirFace::of(line) {
         return Some(Ask::Theirs(ask));
@@ -5769,6 +5798,24 @@ mod tests {
                 assert_eq!(ask(&beta, wish).of_theirs(&people), Ok(put));
             }
             let nobody = pai_msgs::known::person_id("Gamma");
+            let alpha = pai_msgs::known::person_id("Alpha");
+            people.set_visits("Alpha", true).unwrap();
+            let before = std::fs::read(&people.path).unwrap();
+            assert_eq!(
+                people.visit_sharing(&alpha),
+                serde_json::json!({"visits":true})
+            );
+            assert_eq!(
+                people.visit_sharing(&beta),
+                serde_json::json!({"visits":false})
+            );
+            assert_eq!(
+                people.visit_sharing(&nobody),
+                serde_json::json!({"error":"not_known"})
+            );
+            assert_eq!(std::fs::read(&people.path).unwrap(), before);
+            assert!(ask_of(br#"{"visit_sharing":"Alpha"}"#).is_none());
+            assert!(ask_of(br#"{"visit_sharing":"p-be9688998f085098","do":"tell"}"#).is_none());
             assert_eq!(
                 ask(&nobody, "forget").of_theirs(&people),
                 Err(serde_json::json!({"error": "not_known"}))
@@ -5798,6 +5845,23 @@ mod tests {
             people.listed(false),
             serde_json::json!({"people": ["Gamma"]})
         );
+    }
+
+    #[test]
+    fn the_previous_visit_permission_belongs_to_the_person_who_asked() {
+        let path = file("visit-change");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Alpha", vec![print(0.1)], 1).unwrap();
+        people.remember("Beta", vec![print(0.7)], 2).unwrap();
+        assert_eq!(people.set_visits("Alpha", true).unwrap(), Some(false));
+        assert_eq!(people.set_visits("Beta", false).unwrap(), Some(false));
+        assert_eq!(people.set_visits("Gamma", true).unwrap(), None);
+        let mut again = People::open(path.clone()).unwrap();
+        assert_eq!(again.set_visits("Alpha", true).unwrap(), Some(true));
+        assert_eq!(again.set_visits("Alpha", false).unwrap(), Some(true));
+        assert_eq!(again.set_visits("Alpha", false).unwrap(), Some(false));
+        assert!(again.tellable().is_empty());
+        let _ = std::fs::remove_file(path);
     }
 
     /// #1997, the lead's yes: a remembered person's yes to being named to

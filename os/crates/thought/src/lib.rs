@@ -10,13 +10,17 @@ pub mod feeling;
 pub mod find;
 pub mod fits;
 pub mod glimpse;
+pub mod handover;
+pub mod linked;
 pub mod lookup;
 pub mod moment;
+pub mod once;
 pub mod people;
 pub mod record;
 pub mod seen;
 pub mod stops;
 pub mod stream;
+mod taken;
 pub mod thinking;
 pub mod who;
 

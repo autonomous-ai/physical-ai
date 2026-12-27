@@ -263,6 +263,16 @@ pub fn router(shared: Arc<Shared>) -> Router {
 mod tests {
     use super::PAGE;
 
+    #[test]
+    fn the_phone_explains_where_to_get_a_missing_voice_key() {
+        assert!(PAGE.contains(r#"aria-describedby="key-hint""#));
+        assert!(PAGE.contains("Open your setup link again"));
+        assert!(PAGE.contains("autonomous.ai account"));
+        assert!(PAGE.contains(r#"e.message === "the lamp needs its voice key""#));
+        assert!(PAGE.contains(r#"? $("key-hint").textContent"#));
+        assert!(PAGE.contains(r#"if (params.get("llm_api_key")) $("key-row").hidden = true;"#));
+    }
+
     /// #2862, #8642: the lamp's own setup page asks about reports. The box
     /// starts ticked (reports are on by default, the product owner, 25 Nov
     /// 2026), then shows what the lamp kept, read from setup's status. It

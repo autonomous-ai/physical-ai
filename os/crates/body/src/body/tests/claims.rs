@@ -15,7 +15,7 @@ use std::{
 
 struct Fixture {
     client: Client,
-    outcomes: pai_bus::Subscriber,
+    outcomes: pai_ipc::act_ends::Ends,
     door: RefCell<Door>,
     _cleanup: Cleanup,
 }
@@ -48,9 +48,7 @@ impl Fixture {
         .unwrap();
         let door = RefCell::new(Door::start(&bus, server, false).unwrap());
         let client = Client::new(&bus, Request::SERVICE, Request::STEM, "mind").unwrap();
-        let outcomes = bus
-            .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)
-            .unwrap();
+        let outcomes = pai_ipc::act_ends::ends(&bus, "observer").unwrap();
         Self {
             _cleanup: Cleanup(bus),
             client,
@@ -748,7 +746,7 @@ fn shipped() -> Vec<(String, Value)> {
 #[test]
 fn every_move_the_shipped_skills_drew_is_taken() {
     let moves = shipped();
-    assert!(moves.len() >= 12, "{}", moves.len());
+    assert!(moves.len() >= 5, "{}", moves.len());
     // Eight asks may be open at once, and none of these is played here.
     for few in moves.chunks(8) {
         let mut f = Fixture::new("pai-act.service");
@@ -768,9 +766,9 @@ fn a_move_a_skill_drew_plays_and_ends_once_under_its_own_ask() {
     let mut f = Fixture::new("pai-act.service");
     let (_, drawn) = shipped()
         .into_iter()
-        .find(|(name, _)| name == "perk")
+        .find(|(name, _)| name == "head-up")
         .unwrap();
-    assert!(f.draw("run-7.a1", "perk", &drawn, json!({})).accepted);
+    assert!(f.draw("run-7.a1", "head-up", &drawn, json!({})).accepted);
     let (clip, priority, source) = f.door.borrow().take().unwrap();
     let (mut lamp, mut clock) = folded(Duration::from_secs(22));
     lamp.arm_moves = true;
@@ -801,7 +799,7 @@ fn a_move_a_skill_drew_plays_and_ends_once_under_its_own_ask() {
             )
         },
         |g| {
-            if g.gesture == Some("perk") {
+            if g.gesture == Some("head-up") {
                 pitch.push(g.goals[0]);
             }
             f.door.borrow_mut().step(g, &[]);
@@ -812,7 +810,7 @@ fn a_move_a_skill_drew_plays_and_ends_once_under_its_own_ask() {
     let end = f.next();
     assert_eq!(
         (end.ask.as_str(), end.what.as_str()),
-        ("run-7.a1", "move.perk")
+        ("run-7.a1", "move.head-up")
     );
     assert_eq!(
         (end.cause.as_deref(), end.outcome),

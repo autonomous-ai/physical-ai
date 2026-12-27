@@ -372,7 +372,7 @@ impl Lamp {
             let mut ends = match acts.ends() {
                 Ok(ends) => ends,
                 Err(error) => {
-                    eprintln!("pai-control: robot/outcome not read: {error}");
+                    eprintln!("pai-control: act/progress not read: {error}");
                     return tell("dropped", Some("away"));
                 }
             };
@@ -974,6 +974,7 @@ impl Lamp {
                 None
             }
             Talks::Words(words) => Some(TalkPiece {
+                unbroken: false,
                 talk: id.clone(),
                 n: 1,
                 text: words.to_owned(),
@@ -982,6 +983,7 @@ impl Lamp {
                 why: None,
                 back_at: None,
                 withheld: None,
+                own: None,
             }),
         };
         let (from, kind) = (ActFrom::Computer, ActionKind::Talk);

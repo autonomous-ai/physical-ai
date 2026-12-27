@@ -13,9 +13,9 @@
 //!
 //! Where work goes is set here too (`set_setting`'s `work_goes_to`).
 use crate::BUS_NAME;
-use crate::turns::{SignIn, Which};
+use crate::turns::{AnswerTo, SignIn, Which};
 use pai_bus::{Bus, Writer};
-use pai_msgs::{AgentState, GoesTo};
+use pai_msgs::AgentState;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -40,6 +40,8 @@ const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "pai")];
 pub struct TaskAsk {
     pub id: String,
     pub cause: Option<String>,
+    /// When that line ended, on the bus's clock.
+    pub line_us: Option<u64>,
     /// Memory's id of who asks, when the talk knows them.
     pub person: Option<String>,
 }
@@ -193,16 +195,28 @@ impl Work {
         Ok(told)
     }
 
+    /// What the person said to the question their work waits with (`ask_person`, contract 0.312).
+    pub fn answer(&self, ask: &TaskAsk, to: &AnswerTo) -> Result<Value, String> {
+        let line_us = ask.line_us.ok_or_else(|| "no_yes".to_owned())?;
+        let said = json!({"id": to.task, "word": to.word, "words": to.words, "yes": to.yes,
+            "line_us": line_us});
+        let mut told = self.ask(Instant::now() + TASK_LIMIT, &ask.id, "answer_ask", &said)?;
+        if let Some(told) = told.as_object_mut() {
+            told.remove("ok");
+        }
+        Ok(told)
+    }
+
     /// Where new work goes from now on (`work_goes_to`), and where it is then, as pai-tasks says:
     /// the robot itself, or one of the computers with the agent named, else that computer's own.
     pub fn goes_to(&self, id: &str, value: &str) -> Result<Value, String> {
         let until = Instant::now() + TASK_LIMIT;
         let before = self.computers(until, id)?;
-        let kept = match GoesTo::said(value) {
-            None => self.ask(until, id, "remote_default_clear", &json!({}))?,
-            Some(to) => {
-                let (alias, agent) = pai_msgs::computer_for(&before, &to)?;
-                let set = json!({"computer": alias, "agent": agent});
+        let kept = match value {
+            pai_msgs::ROBOT => self.ask(until, id, "remote_default_clear", &json!({}))?,
+            place => {
+                let (computer, agent) = pai_msgs::computer_for(&before, place)?;
+                let set = json!({"computer": computer.alias, "agent": agent});
                 self.ask(until, id, "remote_default", &set)?
             }
         };
@@ -213,6 +227,11 @@ impl Work {
         let mut told = json!({"name": pai_msgs::WORK_GOES_TO, "value": now});
         if was.as_ref() == Some(&now) {
             told["already"] = json!(true);
+        }
+        if let Some(was) = was
+            && let Some(change) = pai_msgs::Setting::change(pai_msgs::WORK_GOES_TO, &was, &now)
+        {
+            change.beside(&mut told);
         }
         Ok(told)
     }
@@ -408,6 +427,7 @@ mod tests {
         TaskAsk {
             id: id.to_owned(),
             cause: Some(line.to_owned()),
+            line_us: Some(5),
             person: Some(ANA.to_owned()),
         }
     }
@@ -548,8 +568,7 @@ mod tests {
             works(what, id, ["working", "working", "working"])
         });
         let mut act = crate::Act::open(&agent.bus, Box::new(|_| {})).unwrap();
-        let (topic, kind) = (pai_msgs::RobotOutcome::TOPIC, pai_msgs::RobotOutcome::TYPE);
-        let mut ends = agent.bus.subscribe_typed(topic, "world", kind).unwrap();
+        let mut ends = pai_ipc::act_ends::ends(&agent.bus, "world").unwrap();
         let now = pai_ipc::monotonic_us();
         let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
         (act.may_say_at, act.hold_at) = (Some((now, all)), Some((now, Vec::new())));
@@ -648,7 +667,11 @@ mod tests {
         let work = Work::new(agent.bus.clone());
         assert_eq!(
             work.goes_to("s-1", "claude on computer 2"),
-            Ok(json!({"name": "work_goes_to", "value": "claude on computer 2"}))
+            Ok(
+                json!({"name": "work_goes_to", "value": "claude on computer 2",
+                "thing": "who does the work they hand over",
+                "was": "robot", "now": "claude on computer 2"})
+            )
         );
         let seen = agent.seen();
         assert_eq!(seen[0].0, "s-1");
@@ -663,7 +686,10 @@ mod tests {
         assert_eq!(agent.seen().len(), 1, "nothing asked");
         assert_eq!(
             work.goes_to("s-3", "robot"),
-            Ok(json!({"name": "work_goes_to", "value": "robot", "already": true}))
+            Ok(
+                json!({"name": "work_goes_to", "value": "robot", "already": true,
+                "thing": "who does the work they hand over", "was": "robot", "now": "robot"})
+            )
         );
     }
 }

@@ -2,8 +2,8 @@
 //! (`pai-setup settings`), and `pai-cloud`'s end of `reports/request` with its `reports/state`. `pai-act` asks them as it does on a lamp (`docs/act.md`, contract
 //! 0.167) and the mind reads from them which settings are on. What is asked for is kept here and said, for the run alone.
 //!
-//! A language or a voice is refused as `not_kept`, as when setup can't write its folder, so a scene also shows a setting
-//! that could not be changed. With `--setup-helper` both are kept, and said as setup says them.
+//! A language, voice or speech speed is refused as `not_kept`, as when setup can't write its folder, so a scene also shows a setting
+//! that could not be changed. With `--setup-helper` the speech settings are kept for this run.
 //!
 //! They stand on the host's clock, where `pai-act` asks. A scene's mind reads on the scene's, so what is kept is said with no
 //! lifespan: a reader on either clock has it.
@@ -27,12 +27,14 @@ const SAY_EVERY: Duration = ConsentState::EVERY;
 struct Speech {
     language: &'static str,
     voice: &'static str,
+    speed: &'static str,
 }
 
 /// The settings as they are, the first two on at first, as on a lamp nobody has said no to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Kept {
     watching: bool,
+    by_voice: bool,
     reports: bool,
     /// None where they can't be kept.
     speech: Option<Speech>,
@@ -41,6 +43,7 @@ struct Kept {
 impl Kept {
     const FIRST: Self = Self {
         watching: true,
+        by_voice: false,
         reports: true,
         speech: None,
     };
@@ -51,6 +54,7 @@ impl Kept {
             speech: helper.then_some(Speech {
                 language: "en",
                 voice: pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0,
+                speed: "normal",
             }),
             ..Self::FIRST
         }
@@ -62,11 +66,29 @@ impl Kept {
             .ok()
             .filter(|ask| ask.check().is_ok())
             .ok_or("bad_request")?;
-        let (changed, note) = if ask.name == pai_msgs::WATCHING_DESK {
+        let (was, note) = if ask.name == pai_msgs::WATCHING_DESK {
             let on = ask.value == "on";
-            (std::mem::replace(&mut self.watching, on) != on, None)
+            let was = std::mem::replace(&mut self.watching, on);
+            self.by_voice |= !on || !was;
+            (
+                if was { "on" } else { "off" },
+                Some(VoiceSetReply::desk_note(on).to_owned()),
+            )
         } else {
             let speech = self.speech.as_mut().ok_or("not_kept")?;
+            if ask.name == pai_msgs::SPEECH_SPEED {
+                let speed = pai_msgs::SPEECH_SPEEDS
+                    .into_iter()
+                    .find(|&s| s == ask.value)
+                    .ok_or("bad_request")?;
+                let was = std::mem::replace(&mut speech.speed, speed);
+                return Ok(json!(VoiceSetReply {
+                    value: ask.value,
+                    was: Some(was.to_owned()),
+                    changed: was != speed,
+                    note: None
+                }));
+            }
             let (kept, known) = if ask.name == pai_msgs::LANGUAGE {
                 (&mut speech.language, &pai_msgs::LANGUAGES[..])
             } else {
@@ -76,14 +98,15 @@ impl Kept {
                 .iter()
                 .find(|(name, _)| *name == ask.value)
                 .ok_or("not_kept")?;
-            let changed = std::mem::replace(kept, now) != now;
+            let was = std::mem::replace(kept, now);
             // As setup says it.
             let note = "you begin with it in a few seconds, once you have finished speaking";
-            (changed, changed.then(|| note.to_owned()))
+            (was, (was != now).then(|| note.to_owned()))
         };
         Ok(json!(VoiceSetReply {
+            changed: was != ask.value,
+            was: Some(was.to_owned()),
             value: ask.value,
-            changed,
             note,
         }))
     }
@@ -97,7 +120,7 @@ impl Kept {
         let seen_activity = Consent {
             allowed: self.watching,
             no: !self.watching,
-            by: Some(if self.watching { "app" } else { "voice" }.into()),
+            by: Some(if self.by_voice { "voice" } else { "app" }.into()),
             ..Consent::default()
         };
         ConsentState {
@@ -174,6 +197,7 @@ pub fn serve(bus: &Bus, helper: bool) -> io::Result<()> {
             voice.publish_json(
                 now_us,
                 &SetupVoice {
+                    speed: Some(now.speed.to_owned()),
                     voice: Some(now.voice.to_owned()),
                     own: None,
                 },
@@ -215,18 +239,36 @@ mod tests {
     }
 
     #[test]
+    fn setting_the_pace_does_not_select_another_voice() {
+        let mut kept = Kept::first(true);
+        let first = kept.speech.unwrap();
+        for speed in ["slow", "fast", "normal"] {
+            let value = ask(pai_msgs::SPEECH_SPEED, speed);
+            assert_eq!(kept.set(&value).unwrap()["changed"], true);
+            assert_eq!(kept.set(&value).unwrap()["changed"], false);
+            assert_eq!(kept.speech, Some(Speech { speed, ..first }));
+        }
+    }
+
+    #[test]
     fn what_is_asked_for_is_kept_and_said() {
         let mut kept = Kept::FIRST;
         assert!(kept.consents().seen_activity.allowed && kept.sends().share);
         let off = ask(pai_msgs::WATCHING_DESK, "off");
-        assert_eq!(kept.set(&off), Ok(json!({"value": "off", "changed": true})));
-        assert_eq!(
-            kept.set(&off),
-            Ok(json!({"value": "off", "changed": false}))
-        );
+        for (was, changed) in [("on", true), ("off", false)] {
+            let note = VoiceSetReply::DESK_OFF_NOTE;
+            let told = json!({"value": "off", "was": was, "changed": changed, "note": note});
+            assert_eq!(kept.set(&off), Ok(told));
+        }
         let consents = kept.consents();
         assert!(!consents.seen_activity.allowed && consents.seen_activity.no);
         consents.check().unwrap();
+        for was in ["off", "on"] {
+            let reply = kept.set(&ask(pai_msgs::WATCHING_DESK, "on")).unwrap();
+            assert_eq!(reply["was"], was);
+            assert_eq!(reply["note"], VoiceSetReply::DESK_NOTE);
+            assert_eq!(kept.consents().seen_activity.by.as_deref(), Some("voice"));
+        }
         kept.asked(&ReportsRequest::default());
         assert!(!kept.sends().share);
         // The bus never starts them again.
@@ -263,7 +305,7 @@ mod tests {
         );
         assert_eq!(
             kept.set(&ask(pai_msgs::LANGUAGE, "es")),
-            Ok(json!({"value": "es", "changed": false}))
+            Ok(json!({"value": "es", "was": "es", "changed": false}))
         );
         assert_eq!(kept.speech.unwrap().voice, first.voice);
         kept.set(&ask(pai_msgs::VOICE, "Brian")).unwrap();
@@ -271,6 +313,7 @@ mod tests {
             kept.speech,
             Some(Speech {
                 language: "es",
+                speed: "normal",
                 voice: "Brian"
             })
         );

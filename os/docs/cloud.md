@@ -873,14 +873,16 @@ the app's Update now takes a build that waits for a quiet moment at once.
   `a round is running`.
 - **What the round does.** Everything as any round (the lock, the signature
   and refusals, the room on the disk, the reset and boot holds, the minute's
-  watch and its put-back), but no quiet moment: it gives the voice up to
-  10 s for 3 s of quiet (`round.waiting` `give_way`), then switches, quiet
-  or not. With someone near, the voice ends its own reply and says once, in
-  the owner's language, "I'm updating now. I'll be back in a minute." (vi
-  "Mình cập nhật phần mềm nhé, một phút nữa mình quay lại."); a line heard
-  meanwhile goes to the mind as any other does. Nobody near, or
-  the lamp asleep or muted: nothing is said, and it switches as soon as the
-  voice is quiet (at once when muted).
+  watch and its put-back), but no quiet moment: it gives the lamp up to
+  10 s to say so (`round.waiting` `give_way`), then switches, said or not. It
+  asks `pai-act` to have it said, as set-up asks for its lines (`act/ask`,
+  `from: "part"`, 0.307), before the other lines that wait, in the lamp's
+  language: "I'm updating now. I'll be back in a minute." (vi "Mình cập nhật
+  phần mềm nhé, một phút nữa mình quay lại."). `act/progress` tells the
+  updater when it was said: it switches then. A line heard meanwhile goes to
+  the mind as any other does. The lamp asleep or muted, or its slide closed:
+  nothing is said, and it switches after 3 s of quiet (at once when muted), as
+  it does for Auto update.
 - **What the app reads.** `update.status`'s `round` gains `waiting`
   (`quiet` while it waits for a quiet moment with the build installed
   beside, `give_way` during the voice's moment, absent otherwise) and
@@ -904,7 +906,10 @@ Tests: pai-cloud's
 `update_now::tests` (`a_now_check_counts_only_within_five_seconds_of_lamp_clouds_mark_and_once`,
 `a_bare_now_from_anywhere_else_is_a_plain_check`) and the round's
 `update_now_takes_over_a_wait_for_quiet_and_switches_within_ten_seconds_while_someone_talks`,
-`update_now_from_the_start_waits_only_for_the_voices_moment` and
+`update_now_from_the_start_waits_only_for_the_voices_moment`,
+`update_now_waits_for_the_lamp_to_have_said_so`,
+`update_now_goes_on_when_the_talk_was_let_go`,
+`update_now_takes_back_a_talk_that_comes_too_late` and
 `without_update_now_a_talking_room_is_still_waited_for`; pai-voice's
 `coordinator::give_way::tests`.
 
@@ -2357,23 +2362,20 @@ words or files, nor a made skill's SHA-256.
 | `day.on`, `day.kept_off` | skills on at the day's last reading, and kept on the lamp but not on (turned off, shipped off, an add-on with add-ons off, or one that does not load), by source | the skills folder as `pai-skills` loads it, each skill's source said there (asked on `skills/catalog`, #10709), and its off file (asked on `skills/state`), as the skills page reads them; a made skill's maker from its own card. A reading at which the skills or the off file are not known (pai-skills not answering, or its folder or the file unreadable) counts none on or off: the day keeps its own earlier reading's, or with none that day the last reading before it that knew, and with no such reading ever both fields are left out, never sent as zeros |
 | `day.runs` | runs that day (the lamp's local day), by source | `pai-skills`' running totals, `runs.json` in its `--state-dir` (`skills.md`, "Runs, counted"), asked on its `skills/state` (#10709), never read from the folder; made skills' by the maker on each card |
 | `day.store`, `day.store_rest` | the Store's runs that day by package SHA-256 (`installed_from`), the 50 most run, the rest summed | the same totals |
-| `day.made_by_voice`, `day.made_by_app` | asks to make a skill that day, by voice and from the owner's app: `kept` (a made skill kept), `on` (put on, at once since #5977), `refused` (made nothing), `left_off` (kept and couldn't be put on, or asked about before #5977 and not put on) | the voice's running totals per maker (`counts.json` beside the made skills), asked on its app-make socket with `{"counts": {}}`, within 1 s; a voice from before it counted the app's says only `made_by_voice` |
+| `day.made_by_voice`, `day.made_by_app` | Completed requests to write a personal skill, split by talk and app. `kept` counts pages installed on or off. `on` counts those enabled at install, `left_off` those installed off and `refused` those that made nothing. | The manage helper answers `page_counts` from `page-counts.json` in the skills state folder. |
 
-- **Sources** are map keys: `core`, `store` (the Skills Store), `made_voice`
+- **Sources** are map keys. `core`, `store` (the Skills Store), `made_voice`
   and `made_app` (made on this lamp, asked for by voice or in the owner's
   app), `made_unknown` (made on this lamp before the maker was written on
   its card), `pushed` (by a paired computer) and `other` (put on from a
   folder or a file). A key not there is 0, so a later source (`uploaded`)
   is a new key under the same schema. So are the outcomes.
-- **A made skill's maker is on its own card:** the voice writes `made_by:
-  voice` or `made_by: app` beside `made: here` in its `SKILL.md` when it
-  packs it, inside the package, so the SHA-256 it is put on by covers it
-  (`pai_voice::made_skill::Maker`); a skill written in the app (`written:
-  app`) is the app's too. `pai-skills` counts each run by the card it
-  loaded, and the report reads the same card, so neither asks the voice
-  and a skill's runs never move from one maker to the other. One made
-  before the marker says neither: `made_unknown`, never guessed. A shared
-  skill's package has the marker taken out with `made: here`.
+- **Requests and runs are counted separately.** After answering a make
+  request ([0.298](contract/0.298.md)), `pai-tasks` sends the helper a
+  `count_page` with just the caller's origin and the final state. A retry
+  that reads an existing receipt adds nothing. An interrupted count can
+  lose one outcome and never repeats an install. Legacy installed skills
+  still use the maker on their card for runs.
 - **A day** is the change in the running totals between two readings, one
   at each health report, put on the lamp's local day of the later one, in
   the system's zone (`/etc/localtime`, read at each reading through
@@ -2400,8 +2402,8 @@ words or files, nor a made skill's SHA-256.
   next reading with the clock set counts the change since the last one
   (`a_clock_not_set_counts_no_skills`).
 - **A no** deletes the days with everything else, and asks the manage
-  helper (`{"forget_counts": {}}`, root's, which owns both files) to
-  delete `pai-skills`' `runs.json` and the voice's `counts.json`, each
+  helper (`{"forget_counts": {}}`, root's) to
+  delete `runs.json`, `page-counts.json` and the old voice's `counts.json`, each
   under its writers' lock. It is asked at once and, while not done,
   again after 20 s, 40 s, 80 s and so on, doubling up to 10 minutes
   (`FORGET_MOST`) between asks, until it says done
@@ -2439,6 +2441,27 @@ words or files, nor a made skill's SHA-256.
   file and fields in the voice's answer, and finds none in the report,
   while the counts are there. A pushed skill lives in the developer
   folder, which the report never reads; its runs count by source alone.
+
+### Timing a spoken answer locally (#12992)
+
+Run `pai-cloud answer-times --bus-root /absolute/path/to/bus` before speaking.
+It prints one integer per answer on standard output. Stop it with Ctrl-C.
+The command opens no broker connection and adds nothing to health reports.
+It keeps only recent ids and times in memory. It skips the words on the bus.
+
+- A nonnegative number is the wait in whole milliseconds. It runs from the
+  person's last speech (`hearing/line`, final `start_us + sound.for_ms × 1000`)
+  to the first block of the answer at the speaker (`speaker/played.start_us`).
+- `-1` counts one loss. The answer never sounded or evidence for its first
+  sound was missing. A first sample dated before the end of speech also
+  counts as lost. Keep losses separate when computing typical waits.
+- A deliberate silence, a typed line or the lamp's own remark has no wait.
+
+The reader follows the line through `mind/decision.cause_id`, the decision
+through `act/progress.cause` and the speech request through `speaker/played.of`.
+A second reading of the same line or a second part of the answer adds no
+count. An answer cut after it began keeps its first sound. The mind's end
+of the answer closes a missing measurement, even if no sound was reported.
 
 ### Report counters (#6256 F8)
 

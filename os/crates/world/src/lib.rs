@@ -40,8 +40,8 @@ use std::collections::VecDeque;
 
 use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
-    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
-    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
+    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, PhotoAsk, ReadAgain,
+    RoomPresence, SaidLine, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
     TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
@@ -63,8 +63,6 @@ pub const SEEN_US: u64 = 5_000_000;
 pub const SLIDE_US: u64 = pai_msgs::GateSenses::LASTS.as_micros() as u64;
 /// At most this many lines wait to be judged.
 const PENDING_MOST: usize = 16;
-/// A reminder due this recently makes the lamp's next words a reminder.
-pub const DUE_US: u64 = 60_000_000;
 /// A speech score this high in a fresh window is someone talking.
 pub const SPEECH_SCORE: f32 = 0.6;
 /// The lamp's own sound is still in the room this long after its words:
@@ -81,6 +79,15 @@ pub const PRESENCE_US: u64 = 3_000_000;
 /// not known, and not read as muted.
 pub const MUTE_US: u64 = 3_000_000;
 
+/// Playback and words come on different topics in either order. An ask with
+/// sound alone (a breath, for instance) never gets a line. Keep no text here.
+#[derive(Debug)]
+struct Playback {
+    ask: String,
+    words: bool,
+    played_at: Option<u64>,
+}
+
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
@@ -91,6 +98,8 @@ pub struct World {
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
     known_faces: Vec<known::KnownFace>,
+    /// The face from a photo in view, by its passing id, and whether its person was asked about it.
+    photo_face: Option<(String, PhotoAsk)>,
     /// When the eyes last said whom they see, and since when nobody has been at the lamp: neither seen
     /// nor heard.
     presence: Option<(u64, Option<u64>)>,
@@ -116,6 +125,7 @@ pub struct World {
     /// When the voice was last gone, or began again: the window it kept
     /// went with it.
     voice_gone_at: Option<u64>,
+    playback: VecDeque<Playback>,
     words_end_at: Option<u64>,
     words_kind: Option<SpokeKind>,
     called_at: Option<u64>,
@@ -138,7 +148,6 @@ pub struct World {
     /// The voice's mute, and when it said it.
     mute: Option<(u64, bool)>,
     tasks_running: u16,
-    due_at: Option<u64>,
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
     signals: signals::Signals,
@@ -202,6 +211,12 @@ impl World {
             self.grown.knows(&one.face, &one.person);
         }
         self.known_faces = known;
+    }
+
+    /// The face in view that somebody added from a photo, while its person has not said whether it
+    /// may be kept: its passing id and whether they were asked, as the eyes say ([`known`]).
+    pub fn photo_face(&mut self, face: Option<(String, PhotoAsk)>) {
+        self.photo_face = face;
     }
 
     /// Whom the eyes see (`room/presence`). Nobody at the lamp for a while clears who was talking to
@@ -289,13 +304,13 @@ impl World {
             && verdict.called.why == Some(CalledWhy::Name);
         if by_name && self.called_line.as_ref() != Some(&verdict.line) {
             self.called_line = Some(verdict.line.clone());
-            self.name_heard(at_us);
+            self.name_heard(&verdict.line, at_us);
         }
     }
 
-    fn name_heard(&mut self, at_us: u64) {
+    fn name_heard(&mut self, line: &str, at_us: u64) {
         self.called_at = Some(at_us);
-        self.open_lines.called(at_us);
+        self.open_lines.called(line);
         self.grown.called(at_us);
     }
 
@@ -313,6 +328,7 @@ impl World {
     /// itself is not known, and the window it kept went with it: a voice
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
+        self.playback.clear();
         self.grown.under_way.voice_gone();
         self.signals.lines_over(at_us);
         self.signals.voice_gone();
@@ -444,6 +460,15 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.happened.said(line, at_us);
+        if let Some(ask) = &line.ask
+            && !line.text.trim().is_empty()
+        {
+            let playback = self.playback_of(ask);
+            playback.words = true;
+            if let Some(played_at) = playback.played_at {
+                self.words_end(played_at, None);
+            }
+        }
         // It only says that the care line followed the answer before it.
         if line.own == Some(pai_msgs::OwnLine::Care) {
             return;
@@ -453,7 +478,7 @@ impl World {
             && (line.request.is_some() || line.answers.is_some())
         {
             SpokeKind::Answer
-        } else if line.request.is_none() && self.within(self.due_at, DUE_US, at_us) {
+        } else if line.own == Some(pai_msgs::OwnLine::Reminder) {
             SpokeKind::Reminder
         } else {
             SpokeKind::Other
@@ -469,11 +494,34 @@ impl World {
         self.words_end(at_us, None);
     }
 
-    /// The same without the old voice: what was heard of the lamp's sound. An end tells of none.
+    /// Sound extends the conversation only for the ask whose words the voice told.
+    /// A reply's line comes at the end. While it speaks, voice/state keeps the window open.
     pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
-        if played.to > played.from {
-            self.words_end(at_us, None);
+        if played.to > played.from
+            && let Some(ask) = &played.of
+        {
+            let playback = self.playback_of(ask);
+            playback.played_at = playback.played_at.max(Some(at_us));
+            if playback.words {
+                self.words_end(at_us, None);
+            }
         }
+    }
+
+    fn playback_of(&mut self, ask: &str) -> &mut Playback {
+        let at = self.playback.iter().rposition(|known| known.ask == ask);
+        let at = at.unwrap_or_else(|| {
+            if self.playback.len() == pai_msgs::WorldHappened::ENTRIES_MOST {
+                self.playback.pop_front();
+            }
+            self.playback.push_back(Playback {
+                ask: ask.to_owned(),
+                words: false,
+                played_at: None,
+            });
+            self.playback.len() - 1
+        });
+        &mut self.playback[at]
     }
 
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
@@ -499,13 +547,6 @@ impl World {
             })
             .count();
         self.tasks_running = u16::try_from(running).unwrap_or(u16::MAX);
-    }
-
-    /// A reminder or timer waiting to be said.
-    pub fn due(&mut self, due: &ScheduleDue, at_us: u64) {
-        if due.pending > 0 {
-            self.due_at = Some(at_us);
-        }
     }
 
     /// The ears' speech score in a fresh window: someone talking. A window
@@ -619,11 +660,6 @@ impl World {
             at_ms: now_us / 1_000,
             seq: 1,
         }
-    }
-
-    /// Whether `at` is set and within `span` before `now_us`.
-    fn within(&self, at: Option<u64>, span: u64, now_us: u64) -> bool {
-        at.is_some_and(|at| now_us.saturating_sub(at) <= span)
     }
 
     /// The lamp's words reached at least `at_us`; a kind, if one is told.

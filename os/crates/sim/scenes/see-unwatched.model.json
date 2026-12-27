@@ -1,0 +1,12 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "stop watching my desk", "first_ms": 400, "calls": [{"name": "set_setting", "arguments": {"name": "watching_desk", "value": "off"}}]},
+    {"role": "tool", "when": "\"state\":\"done\"", "first_ms": 400, "say": "I don't watch it now."},
+    {"when": "is my mouse black or white", "first_ms": 400, "calls": [{"name": "see", "arguments": {"say": "Let me look."}}]},
+    {"role": "tool", "when": "after they said it", "first_ms": 2500, "say": "Your mouse is black."},
+    {"when": "what colour is my cup", "first_ms": 400, "calls": [{"name": "see", "arguments": {"say": "Just a look."}}]},
+    {"role": "tool", "when": "camera_closed", "first_ms": 400, "say": "My eyes are shut."},
+    {"role": "tool", "again": true, "first_ms": 400, "say": "I couldn't look."}
+  ]
+}

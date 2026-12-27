@@ -1250,6 +1250,7 @@ mod tests {
                 request_id: format!("{:r>64}", engine.revision()),
             };
             let request = Request::Set {
+                wake: false,
                 guard,
                 text,
                 person: Some(format!("p-{}", "0".repeat(16))),

@@ -404,6 +404,7 @@ impl Net {
     #[cfg(test)]
     pub(super) fn words_come(&self, talk: &str, line: &str) {
         let piece = pai_msgs::TalkPiece {
+            unbroken: false,
             talk: talk.into(),
             n: 1,
             text: "It's ".into(),
@@ -412,6 +413,7 @@ impl Net {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         };
         self.agent.0.take(piece, Some(line), None, 1).unwrap();
     }

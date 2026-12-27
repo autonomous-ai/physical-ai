@@ -63,7 +63,7 @@ after it, so the agent need not open the page itself. A skill that may not run
 ends `failed` with nothing handed over, its reason in the task's `code`
 (`skills_away` when pai-skills doesn't answer).
 
-Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
+Each `tasks/run` goal ends with exactly one end on `act/progress` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
 `cause` the confirm's, when it carries one. The work it began carries the same
 `ask` on `tasks/progress` for as long as it is told there (0.217). A
@@ -81,31 +81,57 @@ line that asked: the asking is the yes ([0.269](contract/0.269.md)). It goes
 where the person set such work to go (`work_goes_to`), or to `on` when they said
 where. `tell` is that they asked to be told as it ends ([0.363](contract/0.363.md)):
 it is kept with the work and told with it on `tasks/progress`. The ask's id is
-the work's number: the same ask again is the same work,
+carried as `ask` on the work. Its number belongs to one `store_id`. The same ask again is the same work,
 after a restart too (`Request::Start`). One is handed over at a time; the next
 `waits_for` its `turn`, over a restart of pai-tasks too. The task stays
 queued while the worker checks the agent's readiness. The person can still
 stop it. The owner checks that the same task is first before committing
 the handover. A readiness answer for a stopped task cannot start the next one.
-Work its agent has and hasn't begun `waits_for` its `turn` as well, for as long
-as other work is before it there (`Direct::waits`): OpenClaw, Codex and Claude
-Code do one at a time.
+Work its agent has and hasn't begun waits for its `turn` too, for as long as other work is before it there
+(`Direct::waits`): OpenClaw, Codex and Claude Code do one at a time.
 The thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
 where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
-on `robot/outcome` as a goal's is.
+on `act/progress` as a goal's is.
+
+To follow one request, match its id at each step. All four times use the bus clock.
+
+| What is known | Where to look |
+| --- | --- |
+| Asked | `tasks/request.at_us` when the talk sent the request |
+| Taken by pai-tasks | `act/holds/tasks` records the id and `at_us` before dispatch |
+| Agent start confirmed | First `tasks/progress` publication with that `ask`, `status: started` and no wait for a turn. Its timestamp is when confirmation was reported. |
+| Ended or refused | `act/progress.at_us`, also kept with the end in `act/holds/tasks` |
+
+The private reply to `start_agent_task` keeps the original request in
+`was` and the first report in `now`. Both say whether the person asked to
+be told (`tell`). If they named a computer, `was.on` holds that request.
+`now.on` comes from the agent's report. A request alone cannot establish
+where a job runs. The talk matches the ask to `tasks/progress` when it
+reads the exchange again. Waiting for a turn still counts as asked.
+
+A completed job carries `effect: changed` on its end (contract 0.420).
+This describes the job's completion. A failed, refused or stopped job
+keeps its own outcome without an effect. The end carries neither the
+private snapshots nor the person's words.
+
+While a launch is in flight or being checked, the owner is still waiting
+for the agent to confirm a start. A creation key alone gives no agent to
+follow. That handoff ends as `uncertain`, with `status: unsure` for the
+person. The job may be running remotely.
 
 pai-act may ask `tasks/status`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`,
 `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route: a person's
-stop, an agent's sign-in and where their work goes. It starts nothing. pai-mind may read
-`tasks/targets` and nothing else, for its `status`. The voice holds the yes before a confirm of
+stop, an agent's sign-in, their answer to its question (`answer_ask`, [0.312](contract/0.312.md)) and where their work goes. It starts nothing. pai-mind may read
+`tasks/targets`, for its `status`, `tasks/read`, the whole words of one piece of work, and
+`tasks/get_observation`, what an agent asks, to the letter. The voice holds the yes before a confirm of
 its own. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
 On the request socket, `work`, `confirm`, `cancel` and `stop` are acts too
-(`TASK_ACTS`), each ending with one `robot/outcome` of its own: `did` when
+(`TASK_ACTS`), each ending with one end on `act/progress` of its own: `did` when
 answered `ok`, `dropped` when refused, `failed` otherwise. A person's stop
 whose answer no thread could be started to wait for still ends, `failed`
 with `uncertain`, since the stop is with its engine already
@@ -3826,8 +3852,7 @@ for each run, and is answered once the run ends
   pai-control's own (`CONTROL_GRANTS`: `body`, `light`, `speak`, `look`,
   `hear`, `sound`, `air`, `device`, `camera`, `microphone`, `notes`,
   `speech`; never `skills`), or a linked service's `<code>-read` or
-  `<code>-write` (#6432, `SERVICE_GRANTS`: pai-services' catalog codes,
-  `gmail-app` told as `gmail` and `figma-api` as `figma`, so `gmail-read`,
+  `<code>-write` (#6432, `SERVICE_GRANTS`: pai-services' one name for each service, so `gmail-read`,
   `google_calendar-write`). A test holds `SERVICE_GRANTS` to the catalog.
   Anything else is `bad_request`, and no token is asked for.
 - **The answer:** `{"ok":true,"id":N}` once the run ended, or
@@ -5149,15 +5174,15 @@ pai-tasks, the hand-over socket also takes a made skill's fixed write
 
 - **The line:** `{"op":"skill_write","skill","folder","grants","write"}`,
   every field needed and no other taken. `skill` and `folder` are checked
-  as a task's; `grants` is exactly one, the write's own service's `-write`
-  (`gmail-app` and `figma-api` as `gmail` and `figma`); `write` is an
+  as a task's; `grants` is exactly one, a service's `-write` (`pai-control`
+  mints it only as the owner's yes to the skill's own file has it); `write` is an
   object with a `service` and an `action`, at most 8 KiB as JSON. Anything
   else is `bad_request`, and no token is asked for.
 - **The run** is a task's (`run_on_token`, the same mint, grant check, end
   and runner): pai-control mints its token for that one grant
   (docs/control.md), and Hermes is told, with the skill's name and the
   run's id, to call `pai-services`' `service_write` once naming only the
-  write's service and action (`{"service":"gmail-app","action":"send_mail"}`),
+  write's service and action (`{"service":"gmail","action":"send_mail"}`),
   never again whatever it answers. pai-control gives that call the
   skill's write by the run's token (`runs::FixedWrite`), and pai-services
   sends it only as the owner's kept yes has it, once a run
@@ -8172,6 +8197,22 @@ used only to say it.
   back (`tasks/work_told`) once they heard it. Its harness is then
   [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
   Who is told, and what a cut does, is in [0.261](contract/0.261.md).
+- **What an agent asks the person** (`ask_person`, contract [0.312](contract/0.312.md)).
+  `person_asks.rs` keeps the question, in memory: `tasks/ask_person` and
+  `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On
+  `tasks/progress` the work then waits for the person, with the question as its
+  `note` and its number in `asks`, so it is told as above. The question waits
+  until the person answers or the work ends, stops or is forgotten.
+  When that question holds up a later job at the same agent,
+  the waiting job carries `waits_for: turn` and `blocked_by` on
+  `tasks/progress`. The latter is the number of the job with the open
+  question. The talk sees the number in the reply to its request and
+  in later reports. The question stays with the job that asked it.
+  An agent that can start the next job alongside it reports no such link.
+  The direct session counts the answer as progress. It checks for stalls on
+  all other runs while this one waits. The robot's Hermes entry leaves that
+  decision to the session owner, who knows which job asked the person.
+  What of it they have to hear as it stands comes in `say` ([0.328](contract/0.328.md)).
 - **Work typed in the app** is answered there. A thread of the voice
   (`crates/voice/src/task_news.rs`) reads `list`, `get_task` and
   `get_observation` every 10 s while such work is open, and gives what came of
@@ -10708,9 +10749,12 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **Before the hand-over.** Work is told in the pass that starts it, before
   its launch leaves the store's thread, so whoever takes an act of it knows
   the work by then. A publish that failed is tried again at the next pass.
-- **A person's stop** of work under way says `stopped` as it is asked, not
-  once its engine has ended the run: from then on none of its acts holds the
-  robot.
+- **A person's stop** sets `stop_requested: true` while the agent may still be
+  working. The job loses its turns on the robot, its tools and its right to
+  ask a question at once. Until the engine confirms an end, the lamp can
+  say it asked for a stop. If the job finishes first its result still counts.
+  A confirmed stop or cancellation says `stopped`. The direct service keeps
+  the request in memory. A stop on a computer is kept with the job.
 - **Kept.** It is in the store with the task, so a restart of pai-tasks tells
   it again. Work of an earlier start of the lamp is left out, but for what
   whoever asked aloud is still owed (contract 0.261): its `line_us` is 0, as

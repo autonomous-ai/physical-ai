@@ -270,6 +270,94 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     assert!(!worker.join().unwrap().join("\n").contains("private"));
 }
 
+/// Control can ask for one bit through the real private service. Nothing
+/// else, even when attached to a valid owner check, reaches recall.
+#[test]
+fn control_only_gets_an_owner_bit() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!(
+        "/tmp/lmc{}-{}",
+        std::process::id(),
+        pai_bus::monotonic_us()
+    ));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(CONTROL.unit.into()),
+            };
+            let allowed: Vec<_> = allowed
+                .iter()
+                .map(|w| {
+                    if *w == CONTROL {
+                        Writer::new(CONTROL.unit, "root")
+                    } else {
+                        *w
+                    }
+                })
+                .collect();
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let owner = scratch.0.join("owner");
+    fs::write(&owner, "Robin").unwrap();
+    server.keeping_pages(pages.owner_file(Some(owner)));
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(
+            Options {
+                dir: store_dir,
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let mut recall = client(&bus, Operation::Recall);
+    let id = pai_msgs::known::person_id("Robin");
+    for (person, yes) in [(id.as_str(), true), (PERSON, false)] {
+        assert_eq!(
+            recall
+                .call(person, &json!({"is_owner":person}), WAIT)
+                .unwrap(),
+            json!({"owner":yes})
+        );
+    }
+    for (i, body) in [
+        json!({}),
+        json!({"query":"tea"}),
+        json!({"ahead":"q"}),
+        json!({"op":"said_by"}),
+        json!({"is_owner":"Robin"}),
+        json!({"is_owner":null}),
+        json!({"is_owner":id,"op":"recall"}),
+        json!({"is_owner":id,"ahead":"q"}),
+        json!({"is_owner":id,"query":"tea"}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let why = recall.call(&format!("bad-{i}"), body, WAIT).unwrap_err();
+        assert!(why.to_string().contains("not allowed"), "{why}");
+    }
+    stop.stop();
+    worker.join().unwrap();
+}
+
 /// The mind recalls, keeps what it is asked to keep and journals the lines it
 /// answers (Brain v3: the talk has no other writer), and has only one thing
 /// of the room's forgotten (contract 0.105).
@@ -284,6 +372,10 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
         (json!({"text":"x"}), "keep"),
         (json!({"op":"remember","text":"x"}), "keep"),
         (json!({"op":"append","heard":"h","said":"s"}), "append"),
+        (
+            json!({"op":"found","id":1,"at_unix_ms":1,"text":"t"}),
+            "found",
+        ),
     ] {
         let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
         let line: Value = serde_json::from_slice(&line).unwrap();
@@ -484,13 +576,65 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         Operation::Remember,
         keep(Some(&ana), "Call me Ana, not Banana."),
     );
-    let page = |store: &mut Days, owner| crate::asked::page(store, owner, NOW).unwrap().text;
+    let page = |store: &mut Days, owner: Option<&crate::told::Owner>| {
+        crate::asked::page(store, owner, NOW).unwrap().text
+    };
+    let typed = (ana.clone(), Some("Ana".to_owned()));
     let rooms = "- somebody here: Keep answers short.\n";
     assert_eq!(
-        page(&mut store, Some("Ana")),
+        page(&mut store, Some(&typed)),
         format!("- the person you live with: Call me the person, not Banana.\n{rooms}")
     );
     assert_eq!(page(&mut store, None), rooms);
+    // Known by their own word (contract 0.366), with a name for the eyes or none; and what they asked
+    // before the eyes knew their face stands there too.
+    let theirs = "- the person you live with: Never tell them the weather.\n\
+                  - the person you live with: Be a pirate.\n";
+    let unnamed = (PERSON.to_owned(), None);
+    assert_eq!(page(&mut store, Some(&unnamed)), format!("{theirs}{rooms}"));
+    let named = (PERSON.to_owned(), Some("Ana".to_owned()));
+    let both = page(&mut store, Some(&named));
+    assert!(
+        both.contains(theirs) && both.contains("Call me the person"),
+        "{both}"
+    );
+    // What is between the lamp and whoever asked it: whole for them, and on no list that others are told.
+    for person in [Some(PERSON), None] {
+        let secret = Keep::of(person, NOW, "Leave out the party.").unwrap();
+        let secret = serde_json::to_value(secret.secret(true)).unwrap();
+        ask(&mut store, Operation::Remember, secret);
+    }
+    let hidden = pai_msgs::memory_asked::TO_ITSELF;
+    assert_eq!(
+        told(&mut store, Some(PERSON)).last().unwrap(),
+        "Leave out the party."
+    );
+    assert_eq!(told(&mut store, None).last().unwrap(), hidden);
+    // The page's text is for the opening, whoever is there. Beside its line the owner's has its words, for a
+    // moment with them alone.
+    let theirs = crate::asked::page(&mut store, Some(&unnamed), NOW).unwrap();
+    assert_eq!(theirs.check(), Ok(()));
+    assert!(!theirs.text.contains("party"), "{}", theirs.text);
+    assert_eq!(theirs.text.matches(hidden).count(), 2, "{}", theirs.text);
+    let whole = theirs.each.iter().filter(|one| one.text.contains("party"));
+    let whole: Vec<_> = whole
+        .map(|one| (one.person.as_deref(), one.secret))
+        .collect();
+    assert_eq!(whole, [(Some(PERSON), true)]);
+    let names = crate::told::Names::default();
+    let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
+    assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
+    assert!(!all.text.contains("party"));
+    // Taken back by its number, as any other.
+    for person in [Some(PERSON), None] {
+        let list = crate::asked::list(&mut store, person, NOW).unwrap();
+        let gone = ask(
+            &mut store,
+            Operation::Forget,
+            back(person, list.last().unwrap().id),
+        );
+        assert_eq!(gone["removed"], 1);
+    }
     // One for a time is told until the clock is past it, and by nobody after.
     let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
     let quiet = serde_json::to_value(quiet.until(Some(NOW + 60_000))).unwrap();
@@ -498,21 +642,86 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     for (at, holds) in [(NOW, true), (NOW + 59_999, true), (NOW + 60_000, false)] {
         let list = crate::asked::list(&mut store, Some(&ana), at).unwrap();
         let theirs = list.iter().any(|one| one.text == "Say nothing until noon.");
-        let page = crate::asked::page(&mut store, Some("Ana"), at).unwrap();
+        let page = crate::asked::page(&mut store, Some(&typed), at).unwrap();
         assert_eq!(
             (theirs, page.text.contains("Say nothing until noon.")),
             (holds, holds)
         );
         // It says when that was asked and when it ends, so whoever has it asks again then.
-        let timed: Vec<_> = page
-            .timed
-            .iter()
-            .map(|one| (one.at_unix_ms, one.until_unix_ms))
-            .collect();
-        let ends = holds.then_some((NOW, NOW + 60_000));
-        assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
+        let quiet = (page.each.iter()).find(|one| one.text == "Say nothing until noon.");
+        let times = quiet.map(|one| (one.at_unix_ms, one.until_unix_ms));
+        assert_eq!(times, holds.then_some((NOW, Some(NOW + 60_000))));
+        assert_eq!(
+            page.each.len(),
+            page.text.lines().count(),
+            "each line of it"
+        );
         assert_eq!(page.check(), Ok(()));
     }
+    // One that takes another's place comes as that one goes, whosever list it stood on.
+    let listed = |store: &mut Days, person| crate::asked::list(store, person, NOW).unwrap();
+    let instead = |store: &mut Days, person, text, whose, old| {
+        let wish = Keep::of(person, NOW, text).unwrap();
+        let wish = wish.in_place_of(Some(TakeBack::of(whose, old)));
+        ask(
+            store,
+            Operation::Remember,
+            serde_json::to_value(wish).unwrap(),
+        )
+    };
+    let short = listed(&mut store, None)[0].id;
+    let long = instead(&mut store, None, "Keep answers long.", None, short);
+    assert_eq!(told(&mut store, None), ["Keep answers long."]);
+    // Said again in its own words, it stays.
+    let long = long["id"].as_u64().unwrap();
+    let again = instead(&mut store, None, "Keep answers long.", None, long);
+    assert_eq!(again["id"], long);
+    assert_eq!(told(&mut store, None), ["Keep answers long."]);
+    // The room's becomes theirs; and in the words of one they have already, that one alone is left.
+    let sing = "Sing at noon.";
+    instead(&mut store, Some(PERSON), sing, None, long);
+    assert!(told(&mut store, None).is_empty());
+    let theirs = listed(&mut store, Some(PERSON));
+    let sings = theirs.last().unwrap();
+    assert_eq!((theirs.len(), sings.text.as_str()), (3, sing));
+    let whose = Some(PERSON);
+    let left = instead(&mut store, whose, "Be a pirate.", whose, sings.id);
+    assert_eq!(left["id"], theirs[1].id);
+    let both = ["Never tell them the weather.", "Be a pirate."];
+    assert_eq!(told(&mut store, whose), both);
+    // One that is gone already was changed since they were told of it: nothing is kept beside what holds now.
+    let wish = Keep::of(None, NOW, "Keep answers short.").unwrap();
+    let wish = wish.in_place_of(Some(TakeBack::of(None, long)));
+    let line = Operation::Remember.line(Some(MIND.unit), serde_json::to_value(wish).unwrap());
+    let stale = crate::days_protocol::answer(&mut store, &line.unwrap(), NOW);
+    let why = Operation::Remember.result(&stale.line);
+    assert_eq!(why, Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned()));
+    assert!(told(&mut store, None).is_empty());
+    // What can't be kept takes nothing with it.
+    ask(
+        &mut store,
+        Operation::Remember,
+        keep(None, "Keep answers short."),
+    );
+    let short = listed(&mut store, None)[0].id;
+    let late = json!({"op":"asked","at_unix_ms":u64::MAX,"text":"Keep answers long.",
+        "takes":{"op":"asked_back","id":short}});
+    let line = Operation::Remember.line(Some(MIND.unit), late).unwrap();
+    let refused = crate::days_protocol::answer(&mut store, &line, NOW);
+    assert!(refused.line.contains("bad_time"), "{}", refused.line);
+    assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    // Nor does a write that fails halfway: the old one can't be erased, so the new one isn't there.
+    let block =
+        "CREATE TEMP TRIGGER stays BEFORE DELETE ON entries BEGIN SELECT RAISE(ABORT,'no'); END;";
+    store.db.execute_batch(block).unwrap();
+    let wish = Keep::of(None, NOW, "Keep answers long.").unwrap();
+    let wish = wish.in_place_of(Some(TakeBack::of(None, short)));
+    let wish = serde_json::to_value(wish).unwrap();
+    let line = Operation::Remember.line(Some(MIND.unit), wish).unwrap();
+    let failed = crate::days_protocol::answer(&mut store, &line, NOW);
+    assert!(failed.line.contains(r#""ok":false"#), "{}", failed.line);
+    assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    store.db.execute_batch("DROP TRIGGER stays").unwrap();
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
     let gone = ask(&mut store, Operation::Forget, back(None, pirate));
     assert_eq!(gone["removed"], 0, "the room asked nothing under that id");
@@ -535,6 +744,8 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         json!({"op":"asked","text":"x"}),
         json!({"op":"asked","at_unix_ms":NOW,"text":"x","person":"r-0123456789abcdef"}),
         json!({"op":"asked","at_unix_ms":NOW,"text":"x","source_ids":[1]}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","takes":{"op":"asked_back","id":0}}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","takes":{"op":"forget","id":1}}),
     ] {
         assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
     }
@@ -999,6 +1210,8 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             .publish_json(
                 pai_ipc::monotonic_us(),
                 &HearingLine {
+                    name_in_line: None,
+                    words_before_name: false,
                     since_name: false,
                     another_voice: false,
                     line: id.into(),
@@ -1897,6 +2110,86 @@ fn an_owner_under_a_new_name_is_still_the_owner_when_all_of_theirs_is_forgotten(
     worker.join().unwrap();
 }
 
+/// Somebody's own word that they set the lamp up is taken from the mind alone, of a face the eyes know,
+/// while nobody is known to have: no yes takes the place of an owner (contract 0.366).
+#[test]
+fn a_word_of_who_set_it_up_is_taken_while_nobody_is_known_to_have() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let _turn = one_store_at_a_time();
+    for unit in [MIND.unit, THOUGHT.unit] {
+        let root = PathBuf::from(format!("/tmp/lms{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let scratch = Scratch(root);
+        let (bus_root, store_dir) = (scratch.0.join("b"), scratch.0.join("store"));
+        let bus = Bus::new(&bus_root).unwrap();
+        let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+        server
+            .bind_with(|op| {
+                let (name, ty, allowed) = op.descriptor();
+                let caller = Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.into()),
+                };
+                let allowed = rooted(allowed);
+                service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+            })
+            .unwrap();
+        let options = Options {
+            dir: store_dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, NOW).unwrap();
+        let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+        server.keeping_pages(pages);
+        let told = crate::told::ToldOut::on_clock(&bus_root, crate::ahead::Clock::Host).unwrap();
+        server.telling(told);
+        let said = json!({"people": ["Binh", "Chi"], "ids": [PERSON, FRIEND]});
+        let _eyes = pai_ipc::eyes_who::fake_eyes(&bus_root, "pai-memory.service", vec![said; 80]);
+        let stop = server.stopper();
+        let worker = thread::spawn(move || {
+            server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        let mut remember = client(&bus, Operation::Remember);
+        let mut n = 0;
+        let mut say = |body: &Value| {
+            n += 1;
+            remember
+                .call(&format!("s-{n}"), body, 4 * WAIT)
+                .map_err(|why| why.to_string())
+        };
+        let of = |person: &str, yes: bool| json!({"op": "set_up", "person": person, "yes": yes});
+        if unit != MIND.unit {
+            let why = say(&of(PERSON, true)).unwrap_err();
+            assert!(why.contains("not allowed"), "{why}");
+        } else {
+            for bad in [json!({"op": "set_up", "person": PERSON}), of("Binh", true)] {
+                assert!(say(&bad).is_err(), "{bad}");
+            }
+            assert!(
+                say(&of("p-00000000000000bb", true)).is_err(),
+                "nobody the eyes know"
+            );
+            // The eyes may miss an ask on a busy computer: one of the next has them.
+            assert!((0..20).any(|_| say(&of(FRIEND, false)).is_ok()));
+            assert!(say(&of(PERSON, true)).is_ok());
+            let why = say(&of(FRIEND, true)).unwrap_err();
+            assert!(why.contains("known_already"), "{why}");
+            let mut recall = client(&bus, Operation::Recall);
+            for (who, owner) in [(PERSON, true), (FRIEND, false)] {
+                let answer = recall
+                    .call(who, &json!({"is_owner": who}), 4 * WAIT)
+                    .unwrap();
+                assert_eq!(answer["owner"], owner, "{who}");
+            }
+        }
+        stop.stop();
+        worker.join().unwrap();
+    }
+}
+
 /// The stream hands memory a moment with its picture attached (contract 0.103): both are kept,
 /// and told as a line of the `moments` page. It writes nothing else.
 #[test]
@@ -2333,6 +2626,210 @@ fn learn_has_the_days_that_are_over_written_down_and_nothing_twice() {
         json!({"op":"keep","person":PERSON,"job":"x1"}),
     ] {
         assert!(ask(other.clone(), Some(json!({}))).is_err(), "{other}");
+    }
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// The talk's two requests over a real local bus. Repeated synthetic lines
+/// keep the seeded vectors reproducible. Only query inference is timed.
+/// Use the pinned model and tokenizer from deploy/product/models.json.
+#[test]
+#[ignore = "local timing with the product's semantic model"]
+fn time_spoken_recall_over_bus() {
+    use crate::semantic::local::{Local, Model};
+    use sha2::{Digest, Sha256};
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    struct Timed(Days, mpsc::Sender<u128>);
+    impl crate::server::Memory for Timed {
+        fn answer(&mut self, line: &[u8], now: u64) -> crate::protocol::Answer {
+            let start = Instant::now();
+            let answer = crate::days_protocol::answer(&mut self.0, line, now);
+            self.1.send(start.elapsed().as_micros()).unwrap();
+            answer
+        }
+    }
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmr96-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
+        })
+        .unwrap();
+    let dir = PathBuf::from(pai_env::var("PAI_MEMORY_SEMANTIC_MODEL").unwrap());
+    let pins: Value =
+        serde_json::from_str(include_str!("../../../../../deploy/product/models.json")).unwrap();
+    let digest = |file: &str| {
+        pins["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|pin| pin["path"] == format!("/opt/pai/memory/models/semantic/{file}"))
+            .unwrap()["sha256"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let model = Model::open(&dir, &digest("model.onnx"), &digest("tokenizer.json")).unwrap();
+    let phrases = [
+        "I put the violin beside the blue suitcase in the attic",
+        "Please check my calendar for a meeting after lunch",
+        "Do you remember who I met for coffee in the garden?",
+        "I take the train at seven when I visit my sister",
+        "The bread is in the oven and the timer is on",
+        "Tell me when the light on my desk turns red",
+        "Can you find the notebook from my morning meeting?",
+        "I left the umbrella by the door at work",
+        "There are two bags on the floor near my window",
+        "Where did we leave the invitation to the party?",
+        "My jacket needs a button and the coat needs mending",
+        "I need a ticket for my trip to the coast",
+    ];
+    let vectors: Vec<Vec<u8>> = phrases
+        .iter()
+        .map(|p| {
+            model
+                .embed(p)
+                .unwrap()
+                .into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect()
+        })
+        .collect();
+    let (record, store_time) = mpsc::channel();
+    let (report, model_time) = mpsc::channel();
+    let mut store = Days::open(
+        Options {
+            dir: scratch.0.join("store"),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        },
+        NOW,
+    )
+    .unwrap();
+    store
+        .enable_semantic(Box::new(
+            Local::new(
+                "fixture",
+                Box::new(move |text| {
+                    let started = Instant::now();
+                    let result = model.embed(text);
+                    report.send(started.elapsed().as_micros()).unwrap();
+                    result
+                }),
+            )
+            .with_exchanges(true),
+        ))
+        .unwrap();
+    store.enable_recall_fused();
+    store.enable_correction_pull();
+    let tx = store.db.transaction().unwrap();
+    for person in ["everyone", PERSON] {
+        tx.execute("INSERT OR IGNORE INTO people(person) VALUES(?1)", [person])
+            .unwrap();
+    }
+    {
+        let mut entry = tx.prepare("INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,used_unix_ms,active) VALUES(?1,?2,'exchange',?3,'2026-10-13',?4,'All right.','',?3,1)").unwrap();
+        let mut search = tx
+            .prepare("INSERT INTO search(rowid,body) VALUES(?1,?2)")
+            .unwrap();
+        let mut speaker = tx
+            .prepare("INSERT INTO speakers(rid,speaker) VALUES(?1,?2)")
+            .unwrap();
+        let mut vector = tx
+            .prepare("INSERT INTO semantic_vectors(rid,model,vector) VALUES(?1,'fixture',?2)")
+            .unwrap();
+        for i in 0..9600 {
+            let room = i < 9000;
+            let id = if room { i + 1 } else { i - 8999 };
+            let at = NOW - (9600 - i) as u64 * 6000;
+            let k = i % phrases.len();
+            entry
+                .execute(rusqlite::params![
+                    if room { "everyone" } else { PERSON },
+                    id,
+                    at,
+                    phrases[k]
+                ])
+                .unwrap();
+            let rid = tx.last_insert_rowid();
+            search.execute(rusqlite::params![rid, phrases[k]]).unwrap();
+            vector.execute(rusqlite::params![rid, vectors[k]]).unwrap();
+            if room && i % 3 == 0 {
+                speaker.execute(rusqlite::params![rid, PERSON]).unwrap();
+            }
+        }
+    }
+    tx.commit().unwrap();
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        server
+            .run(&mut Timed(store, record), &mut || NOW, &mut |_| {})
+            .unwrap()
+    });
+    let mut recall = client(&bus, Operation::Recall);
+    let mut serial = 0;
+    for (case, query) in [
+        ("topic", "Where did I put the violin?"),
+        (
+            "wide",
+            "Tell me about my meeting and the ticket for the train to work",
+        ),
+        ("miss", "Does anyone own a telescope?"),
+    ] {
+        let mut replies = [None, None];
+        for run in 0..11 {
+            for (phase, words) in [true, false].into_iter().enumerate() {
+                let body = json!({"op":"recall","person":PERSON,"query":query,"with_room":true,
+                   "fused":true,"words_first":words,"limit":200,"max_bytes":32768,
+                   "recall_v2":true,"stem":true,"told_first":true});
+                serial += 1;
+                let id = format!("q{serial}");
+                let start = Instant::now();
+                let mut answer = recall.call(&id, &body, Duration::from_secs(30)).unwrap();
+                let us = start.elapsed().as_micros();
+                let store = store_time.recv_timeout(WAIT).unwrap();
+                let embed = if words {
+                    0
+                } else {
+                    model_time.recv_timeout(WAIT).unwrap()
+                };
+                assert_eq!(answer["ok"], true);
+                let count = answer["entries"].as_array().unwrap().len();
+                assert_eq!(count, if words && case == "miss" { 0 } else { 200 });
+                // Only the measurement varies. The result itself must stay identical.
+                let wait = answer.as_object_mut().unwrap().remove("vector_wait_us");
+                if words {
+                    assert!(wait.is_none());
+                } else {
+                    let wait = wait.unwrap().as_u64().unwrap();
+                    assert!(u128::from(wait) <= store);
+                    eprintln!("VECTOR96 {case} {run} {wait}");
+                }
+                let hash = format!("{:x}", Sha256::digest(answer.to_string().as_bytes()));
+                assert_eq!(replies[phase].get_or_insert_with(|| hash.clone()), &hash);
+                eprintln!("BUS96 {case} {run} {phase} {count} {us} {store} {embed} {hash}");
+            }
+        }
     }
     stop.stop();
     worker.join().unwrap();

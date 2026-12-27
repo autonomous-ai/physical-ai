@@ -1426,6 +1426,8 @@ pub fn begins(bus: &Bus) -> io::Result<()> {
         answers: None,
         at_us: pai_ipc::monotonic_us(),
         owed: false,
+        silent: false,
+        heard: None,
     };
     say_now(&*now_on(bus)?, &nobody);
     Ok(())
@@ -1797,6 +1799,8 @@ impl BusOut {
             answers,
             at_us: now_us,
             owed: false,
+            silent: false,
+            heard: None,
         };
         say_now(&self.now, &now);
         self.last_now = Some(now);
@@ -2495,6 +2499,7 @@ mod tests {
                         pending,
                         waiting_for_clock: 0,
                         skill: None,
+                        yours: Vec::new(),
                         missed_skill: false,
                         oldest: (pending > 0).then_some(ScheduleNotice {
                             id: 1,

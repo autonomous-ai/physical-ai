@@ -7,7 +7,7 @@ use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     AirFeel, AirState, ClockStamp, ControlGesture, HandTrack, HeadPet, OwnVoiceEvidence,
     SoundClasses, SoundScores, SoundWindow, Speech, TouchEvent, TouchGesture, TouchIntent,
-    TouchSource,
+    TouchSource, TouchSourceState, TouchState,
 };
 use serde_json::{Value, json};
 use std::{
@@ -289,6 +289,54 @@ pub(crate) fn let_go(laid: &TouchEvent, sequence: u64, now_us: u64) -> TouchEven
     }
 }
 
+/// The hand laid on as `contact` strokes the head, at its `nth` telling, or has `ended`.
+pub(crate) fn stroked(contact: u64, nth: u64, began_us: u64, now_us: u64, ended: bool) -> HeadPet {
+    let swaps = 3 + u32::try_from(nth).unwrap_or(0);
+    let long_s = now_us.saturating_sub(began_us).max(1) as f32 / 1_000_000.0;
+    HeadPet {
+        stamp: stamp(nth + 1, now_us),
+        began_us,
+        petted_us: now_us.min(began_us + 800_000),
+        swaps,
+        swaps_per_second: swaps as f32 / long_s,
+        resting: ended,
+        ended,
+        ..pet(contact, now_us)
+    }
+}
+
+/// What the pads on the head say at their `nth` telling, with the `hand` (its contact, and since when) that
+/// strokes them, or free. A hand that strokes counts as none held, as with the real controls.
+pub(crate) fn pads(hand: Option<(u64, u64)>, nth: u64, now_us: u64) -> TouchState {
+    TouchState {
+        stamp: stamp(nth + 1, now_us),
+        session_id: CONTROLS.to_owned(),
+        enabled: true,
+        sources: vec![TouchSourceState {
+            source: TouchSource::Head,
+            name: "head".to_owned(),
+            reader_session_id: Some(CONTROLS.to_owned()),
+            ready: true,
+            fault: None,
+            observed_us: Some(now_us),
+            armed: true,
+            active: Some(hand.is_some()),
+            contact_id: hand.map(|(contact, _)| contact),
+            began_us: hand.map(|(_, began_us)| began_us),
+            held_us: None,
+            active_mask: Some(u16::from(hand.is_some())),
+            active_names: hand.map(|_| "head".to_owned()).into_iter().collect(),
+            position: None,
+            toward_pad: None,
+            distance: 0.0,
+            speed: 0.0,
+        }],
+        latest: Vec::new(),
+        event_sequence: 0,
+        rejected_inputs: 0,
+    }
+}
+
 /// A pet just told apart: three swaps in its first 800 ms.
 fn pet(contact: u64, now_us: u64) -> HeadPet {
     HeadPet {
@@ -467,6 +515,9 @@ mod tests {
         stimuli.step().unwrap();
         let said: HeadPet = pet.recv(wait).unwrap().unwrap().parse().unwrap();
         said.check().unwrap();
+        for hand in [None, Some((7, 1_000_000))] {
+            pads(hand, 3, 2_000_000).check().unwrap();
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -314,6 +314,7 @@ impl Talks {
         let now_us = pai_ipc::monotonic_us();
         let stall_us = u64::try_from(net::STALL.as_micros()).unwrap_or(u64::MAX);
         let failed = TalkPiece {
+            unbroken: false,
             talk: lost_of(line),
             n: 1,
             text: String::new(),
@@ -322,6 +323,7 @@ impl Talks {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         };
         let _ = self.take(failed, Some(line), Some(now_us + stall_us), now_us);
     }

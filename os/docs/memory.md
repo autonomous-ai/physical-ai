@@ -48,9 +48,11 @@ notifications. Callers that still use sockets need no changes.
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
 | `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default; `too_long` over 300 bytes, and then nothing is kept), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept`, `inactive` or `too_long`, and then nothing is written |
-| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, and of 300 bytes with its marks, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?, secret?, when?, takes?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, and of 300 bytes with its marks, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. With `when` ("when I'm back") it is to be done once, when that has happened, and `text` begins with it (contract [0.433](contract/0.433.md)). With `secret` its words are told in that person's own talk and on the owner's own lines alone; the room's list says only that there is such a one. `takes`, an `asked_back` as below, is the one whose place it takes: gone in the same write, or neither is changed. Never in a recall. Gone with a forget of the person |
+| `memory/remember` | same | pai-mind.service as pai (contract [0.366](contract/0.366.md)) | `{op: set_up, person, yes}`: that person said that it was them who set the lamp up, or that it wasn't. Only their id is kept, in the pages' `set_up.json`, never the store. Refused `known_already` while the eyes know the owner, after an earlier no, and for a face they don't know. Gone with a forget of that person, of everybody, and once the eyes don't know the face any more |
+| `memory/recall` | same | pai-control.service as pai | Only `{"is_owner": id}` with a valid person ID. Memory returns just `{"owner": true}` or `{"owner": false}`. Extra fields and all other requests from control on this service are refused before dispatch. Without a yes the model reply stays private. |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
-| `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. With days asked, what was kept on them comes too, whatever the words, also when it was put right since (`changed: true`, in the words it has now), and meaning looks among the lines of those days alone. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows, with their `name` when the eyes have one, or the owner's), or absent (nobody knows, or a guest); never an id |
+| `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. With days asked, what was kept on them comes too, whatever the words, also when it was put right since (`changed: true`, in the words it has now), and meaning looks among the lines of those days alone; what else was said on them comes after what the words find, as far as it fits. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `kept_that_day`, on a kept one, is how many were kept that day in all, theirs and the room's, as what a question finds of a day can be a part of it. `said_those_days`, beside the entries when days are asked and nothing is left out by `guest` or `not_ids`, is how many exchanges those days have in all, told or not. `speaker` is `this` (the `person` asked for), `other` (another one memory knows, with their `name` when the eyes have one, or the owner's), or absent (nobody knows, or a guest); never an id |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]], speaker?}`, `speaker` who asked it when the lamp knows: the room's talk, kept things, page lines and what the night wrote from the room's lines, with all of a subject's words ([0.105](contract/0.105.md), [0.278](contract/0.278.md)) |
 | `memory/forget` | same | pai-mind.service as pai (contract [0.297](contract/0.297.md)) | Only `{op: forget_person, person, said: true}`, once that person said yes to its question: with their own entries, the room's lines they were seen saying. The answer's `owner` says whether they are who set the lamp up, and `unseen` whether the room has words with nobody beside them, which stay |
@@ -86,6 +88,42 @@ bus also says `speaker`, where `pai-mind` reads it. Every request is for one per
 answer is one person's: `"this"` when the ask names a person (every entry is theirs), `"unknown"`
 when it names none, `everyone` or every person (`null`), since the room's lines carry no speaker.
 A recall `with_room` says it of each line instead, as the table above has it (contract 0.239). The socket's answers are unchanged.
+
+### Reading memories during conversation
+
+For a spoken recall, the store reads the ranked rows within each scope in one
+query, then looks up their global numbers in the final order after corrections.
+Room speaker IDs come from one query on those global numbers. A search that
+returns full records still reads their source and replacement links. No recall
+result is cached by this optimization. To time the pair of requests against
+synthetic history, run `cargo test -p pai-memory --lib time_room_recall -- --ignored --nocapture`
+from `os/`. This measures the memory protocol including JSON, without the bus
+or an embedding model.
+
+When looking for corrections, memory reads the words of each candidate
+once, before comparing it to earlier lines. This does not change which
+later exchanges can qualify, how many are pulled or their order. The
+parsed words last only through this lookup.
+
+For the same pair over the local bus with the product model, set
+`PAI_MEMORY_SEMANTIC_MODEL` to a directory containing `model.onnx` and
+`tokenizer.json` matching the pins in `deploy/product/models.json`.
+From `os/` run
+
+```sh
+cargo test --release --locked -p pai-memory --lib time_spoken_recall_over_bus -- --ignored --nocapture
+```
+
+The test seeds 9,000 room exchanges and 600 personal ones from twelve
+repeated synthetic sentences. It uses a real local client and server in
+one process, with the caller's service identity supplied by the test.
+Each `BUS96` row gives the query group, repetition (0 is the first),
+phase (0 for words, 1 for the fused reply), result count, round trip,
+time in the store, model time and reply digest. All times are microseconds.
+The model starts with the first request and its duration is reported on
+the second. It can overlap the first lookup. Subtracting store time from
+the round trip gives bus and service overhead, including JSON handling.
+Startup and loading the history are outside the measurement.
 
 ### The owner's name
 
@@ -215,7 +253,9 @@ here reads it back.
 - **Any forget takes all of it, before the store forgets,** whatever the store
   then finds. A file that can't go is tried again each minute, and no row is
   written until it has.
-- **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
+- **`withheld` on a row** says why it has no words. The reasons include
+  `care`, `between_us` (a request made in confidence or a change to one),
+  `sign_in` (an account or sign-in code), `forgot` (it began
   before the last forget, or was told from what didn't know of it yet: its
   `forgot_us`, [0.238](contract/0.238.md)) or `restart` (it began before this process did).
 - **Written on a thread of its own,** so no other caller waits for the disk.
@@ -430,6 +470,10 @@ With `--bus-root`, memory says what it holds for the mind to have before it
 wrote it, and what they asked). Everything longer stays in memory, and
 `memory/recall` finds it.
 
+Every part of a `memory/page` reply for `told` carries the same `forgot`
+mark, including the empty day and week when the clock is unset. Marks are
+compared for equality. They do not give a time or an order.
+
 - **`about`** holds their routines whole, then the notes, in 60 lines and 2 KiB.
   When that is too long, the oldest notes give way. Who they are is `pai-learn`'s
   list alone (contract [0.287](contract/0.287.md)), so nobody is told it twice,
@@ -455,8 +499,10 @@ wrote it, and what they asked). Everything longer stays in memory, and
   one reply, read at the ask, to `pai-mind` alone (contract 0.239). `pai-thought` has of it only the one
   person it names, and neither the day nor the week (0.245).
 - **A lamp whose clock isn't set** says no day.
-- **A bus that can't be written to:** the journal says "what is remembered could
-  not all be told on the bus", and it is tried again at the next look.
+- **A page that can't be read, or a bus that can't be written to:** the journal
+  says "what is remembered could not all be told on the bus". It is still to
+  tell, so it is tried again at the next look: after the next ask, or within a
+  minute. At midnight too, or the talk would keep the old day's page.
 
 ## Forgets told on the bus (`memory/forgot`)
 
@@ -1713,6 +1759,13 @@ sends, which has no voice lookup line, can be scored strict. Ids only, never
 a word (`days_protocol::tests::a_lookup_log_line_names_its_entry_ids_and_no_words`).
 The legacy store's line (`… entries=N bytes=B`) is unchanged.
 
+For a fused recall, the local model's wait also appears as `vector_wait_us=N`
+in that line and the private reply. It runs from asking for the query vector
+to its return or failure, excluding work already completed during the words
+pass and the subsequent search over stored vectors. Memory records this even
+when the caller has stopped waiting. A missing field means there was no
+measurement. A measured zero is valid.
+
 The told drop trace (`told drop id=… rule=…`) stays tests only. Tested in
 `remember::tests::a_lookup_is_logged_with_ids_and_no_entry_text` and the
 exact-line asserts beside `told_ids_text`, `note_ids_line` and
@@ -1878,8 +1931,11 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
 ## Limits, and what happens at each
 
 - A request line over 64 KiB: `too_long`; the next line is read as usual.
-- `heard` 600 bytes, `said` 800, `text` 300: cut at a character, never refused.
-  Whitespace and control characters become single spaces first; an entry with
+- An accepted journal exchange keeps both sides in full (`heard` and `said`),
+  including later words spoken from a lookup (`found` in the Days store).
+  A reader's byte budget applies to that read alone. It never shortens a stored turn.
+  A separate kept fact (`text`) still has its own 300-byte limit.
+  Whitespace and control characters become single spaces. An entry with
   nothing left is refused (`empty`).
 - 200 kept things for a person: the oldest is dropped as the next arrives.
   With `--memory-days` there is no such number: nothing is dropped and no
@@ -1889,8 +1945,10 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
   of a new local day. Kept things have no age. With `--memory-days` this holds
   only for what a guest said: the talk stays until it is forgotten.
 - `recall`: `limit` 8 unless given, at most 50; `max_bytes` 4096 unless given,
-  at most 16384; more is lowered, not refused. Bytes are of text; the first
-  entry that does not fit whole ends the answer. A query's words are those of
+  at most 16384. A larger value is lowered. The reader skips a turn that
+  does not fit and keeps looking for shorter matches in the remaining
+  text budget. The Days store reports omitted matches with `more`.
+  A query's words are those of
   two characters or more, the first 16. `kept`: 4096 bytes unless given.
   The Days memory also takes `day_from`/`day_to` and `recall_v2` here
   (#2176, memory-days.md); this legacy store refuses them as unknown fields.

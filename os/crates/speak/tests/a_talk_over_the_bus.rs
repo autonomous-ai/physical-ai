@@ -181,7 +181,7 @@ struct Lamp {
     bus: Bus,
     heard: Heard,
     client: Client,
-    outcomes: Subscriber,
+    outcomes: pai_ipc::act_ends::Ends,
     lines: Subscriber,
     states: Subscriber,
     phrases: Subscriber,
@@ -220,7 +220,7 @@ impl Lamp {
         let is = Arc::new(Mutex::new(Diagnostic::ok(NAME)));
         let mut lamp = Self {
             client: Client::asking_private(&bus, SAY, "pai_msgs/Say", "act").unwrap(),
-            outcomes: bus.subscribe(RobotOutcome::TOPIC, "test").unwrap(),
+            outcomes: pai_ipc::act_ends::ends(&bus, "test").unwrap(),
             lines: bus.subscribe(SaidLine::TOPIC, "test").unwrap(),
             states: bus.subscribe(VoiceState::TOPIC, "test").unwrap(),
             phrases: bus.subscribe(VoicePhrase::TOPIC, "test").unwrap(),
@@ -360,6 +360,7 @@ const BEFORE_A_SERVICE: Duration = Duration::from_secs(4);
 /// The lamp's own lines, for one in English.
 fn own_lines() -> Vec<String> {
     let lines = pai_msgs::trouble::all("en").map(str::to_owned);
+    let lines = lines.chain(pai_msgs::word_for_word::all("en").map(str::to_owned));
     lines.chain([pai_care::line_here("en")]).collect()
 }
 
@@ -376,16 +377,16 @@ fn talk(n: u32, text: &str, more: Value) -> Value {
 }
 
 /// A talk's words come in pieces, are heard once each and in order, and end with one outcome; a
-/// phrase of it is told, and the phrases' end.
+/// phrase of it is told under the line it answers, in whichever piece its mark came, and the phrases' end.
 #[test]
 fn a_talk_is_heard_and_ends_once() {
     let mut lamp = Lamp::new();
     let mut handed = lamp.bus.subscribe(SpeakerPlay::TOPIC, "test").unwrap();
-    let mark = json!({"marks": [{"id": "m-1", "at": 9}]});
-    lamp.goal("c-1", talk(1, "Hello. I", mark)).unwrap();
+    let line = json!({"answers_line": "l-2"});
+    lamp.goal("c-1", talk(1, "Hello. I", line)).unwrap();
     // Asked twice: it is one talk.
-    lamp.goal("c-2", talk(2, " am here.", json!({"ended": "whole"})))
-        .unwrap();
+    let mark = json!({"ended": "whole", "marks": [{"id": "m-1", "at": 9}]});
+    lamp.goal("c-2", talk(2, " am here.", mark)).unwrap();
     assert_eq!(
         lamp.goal("c-3", talk(3, "x", json!({}))),
         Err("cut".to_owned())
@@ -409,7 +410,7 @@ fn a_talk_is_heard_and_ends_once() {
     let mut phrases = Vec::new();
     while let Some(message) = lamp.phrases.recv(Duration::from_millis(200)).unwrap() {
         let phrase: VoicePhrase = message.parse().unwrap();
-        assert_eq!(phrase.of, "c-1");
+        assert_eq!(phrase.of, "l-2");
         phrases.push(phrase.mark);
     }
     assert_eq!(phrases, [Some("m-1".to_owned()), None]);
@@ -475,6 +476,48 @@ fn a_sound_of_its_own_is_heard_and_is_no_speech() {
         let state = message.parse::<VoiceState>().unwrap().state;
         assert_eq!(state, Voice::Resting);
     }
+    assert!(lamp.line().is_none());
+}
+
+/// Each request gets a distinct sound from the test service. A silent part
+/// keeps its place in the line without becoming another request.
+#[test]
+fn a_wordless_part_between_sentences_never_goes_to_the_service() {
+    let mut lamp = Lamp::new();
+    let text = "Time to stretch. ... 再见。 …";
+    lamp.goal("c-1", talk(1, text, json!({"ended": "whole"})))
+        .unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+    let line = lamp.line().unwrap();
+    assert_eq!((line.text.as_str(), line.cut), (text, false));
+}
+
+/// No character was heard before the first sound, even if a silent
+/// opening part finished before the voice refused the next one.
+#[test]
+fn nothing_was_heard_when_the_first_words_were_refused() {
+    let mut lamp = Lamp::speaking_at(vec![refuses()]);
+    lamp.goal(
+        "c-1",
+        talk(1, "... Time to stretch.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Failed);
+    assert_eq!(end.heard, Some(0));
+    assert!(lamp.line().is_none());
+}
+
+#[test]
+fn punctuation_alone_finishes_without_a_spoken_line() {
+    let mut lamp = Lamp::new();
+    lamp.goal("c-1", talk(1, "…", json!({"ended": "whole"})))
+        .unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(end.heard, Some(0));
     assert!(lamp.line().is_none());
 }
 
@@ -637,6 +680,48 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     lamp.goal("c-5", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
+}
+
+/// Muted, no recording and no sound of its own begins either, not for one look: their sound is there as they are
+/// asked, and what words sound like comes only later.
+#[test]
+fn what_has_its_sound_at_once_is_silent_under_a_mute() {
+    let mut lamp = Lamp::new();
+    let folder = lamp._dir.path().to_owned();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 24_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut file = hound::WavWriter::create(folder.join("ring.wav"), spec).unwrap();
+    for _ in 0..3_000 {
+        file.write_sample(7_i16).unwrap();
+    }
+    file.finalize().unwrap();
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
+        .unwrap();
+    let now = monotonic_us();
+    let muted = GateMaySay {
+        may: MaySay::Nothing,
+        ends_before_us: Some(now),
+    };
+    gate.publish_json(now, &muted).unwrap();
+    // The service has read the mute.
+    thread::sleep(Duration::from_millis(200));
+    for n in 0..10 {
+        let body = if n % 2 == 0 {
+            json!({"file": folder.join("ring.wav"), "expires_in_ms": 5_000})
+        } else {
+            json!({"sound": "hm", "expires_in_ms": 5_000})
+        };
+        lamp.goal(&format!("c-{n}"), body).unwrap();
+        let end = lamp.outcome();
+        assert_eq!(end.outcome, pai_msgs::Went::Dropped, "{n}");
+        assert_eq!(end.why.as_deref(), Some("shut"), "{n}");
+    }
+    assert!(lamp.heard.lock().unwrap().is_empty());
 }
 
 /// A recording sounds as it is in its file; one that isn't there fails.
@@ -835,6 +920,23 @@ fn the_lamps_own_lines_are_heard_with_no_voice_to_make_them() {
     assert_eq!(lamp.outcome().outcome, Went::Did);
 }
 
+/// With no internet a timer is told by its beginning, whose sound is kept; the person's own word for it can't be made.
+#[test]
+fn a_timer_is_told_with_no_voice_to_make_its_words() {
+    let kept = tempfile::tempdir().unwrap();
+    let status = Arc::new(AtomicU16::new(200));
+    let mut lamp = Lamp::keeping(vec![service_of(status.clone())], Some(kept.path().into()));
+    all_kept(kept.path());
+    status.store(503, Ordering::Relaxed);
+    let line = json!({"skill": "mind", "text": "Your timer is done. pasta", "exact": true,
+        "expires_in_ms": 9_000});
+    lamp.goal("c-timer", line).unwrap();
+    lamp.soon(|heard| !heard.is_empty());
+    let end = lamp.outcome();
+    // Heard to there and no further, and so it is told: the mind knows that the rest wasn't said.
+    assert_eq!((end.outcome, end.heard), (pai_msgs::Went::Failed, Some(16)));
+}
+
 /// A voice that died tells no end of what it had. The next one says that it is there before anything
 /// is asked of it, so whoever waits for that end knows (`pai-act`).
 #[test]
@@ -852,6 +954,20 @@ fn one_that_starts_again_says_so_before_its_first_ask() {
     lamp.starts();
     let said = now.recv(Duration::ZERO).unwrap();
     assert_ne!(said.expect("before its first step").header.boot, first);
+}
+
+/// An answer given up before its first word has no phrase, so no end of one is told either: that would
+/// end what the next answer to that line has marked.
+#[test]
+fn an_answer_nobody_heard_tells_no_end_of_its_phrases() {
+    let mut lamp = Lamp::new();
+    let unsaid = json!({"answers_line": "l-1", "marks": [{"id": "m-1", "at": 0}],
+        "start_before_us": monotonic_us() + 300_000});
+    lamp.goal("c-1", talk(1, "He", unsaid)).unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Dropped);
+    let told = lamp.phrases.recv(Duration::from_millis(200)).unwrap();
+    assert!(told.is_none());
 }
 
 /// While an answer isn't over it says whose line that answers, again and again: without it the mind

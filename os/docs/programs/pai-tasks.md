@@ -26,7 +26,6 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | Topic | Kind | Written by |
 |---|---|---|
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
-| `gate/hold` | kept | `pai-gate` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `schedule/due` | – | `pai-schedule` |
@@ -65,7 +64,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-tasks`
-- **Scenes that check a topic it writes:** `act-two-marks`, `task-long`, `thought-skill-twice`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `task-long`, `thought-gave-way`, `thought-skill-twice`
 
 <!-- /facts -->
 

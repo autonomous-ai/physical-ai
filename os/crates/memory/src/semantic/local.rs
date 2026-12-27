@@ -397,8 +397,13 @@ impl Semantic for Local {
         query: &str,
         days: Option<(&str, &str)>,
         k: usize,
+        vector_wait: &mut Option<std::time::Duration>,
     ) -> Result<Vec<Vec<(u64, f32)>>> {
-        let asked = self.vector(query)?;
+        // Work already done alongside the word search costs no wait here.
+        let began = std::time::Instant::now();
+        let asked = self.vector(query);
+        *vector_wait = Some(began.elapsed());
+        let asked = asked?;
         (scopes.iter())
             .map(|scope| self.closest(db, scope, &asked, days, k, true))
             .collect()

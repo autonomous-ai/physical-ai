@@ -1,5 +1,5 @@
 //! The real `pai-light` on a bus of its own: what is asked comes out on
-//! `light/show`, a loser is told, an ask ends with one `robot/outcome`, and
+//! `light/show`, a loser is told, an ask ends with one end on `act/progress`, and
 //! killed and started again it goes on with the person's light
 //! (`docs/light.md`).
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
@@ -140,7 +140,7 @@ fn what_is_asked_is_settled_and_a_killed_one_goes_on_with_the_persons_light() {
     assert_eq!(show.request, None);
 }
 
-/// An ask with an `id` ends with one `robot/outcome`: done once its light
+/// An ask with an `id` ends with one end on `act/progress`: done once its light
 /// was drawn and lapsed, on time and unasked, and told as the program stops.
 #[test]
 fn an_ask_ends_with_one_outcome_that_says_how_it_went() {
@@ -155,7 +155,7 @@ fn an_ask_ends_with_one_outcome_that_says_how_it_went() {
     let mut ring = bus
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
         .unwrap();
-    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
     let mut program = Program::start(root.path());
     shown(&bus, |_| true);
     let mut next = || -> RobotOutcome {
@@ -245,10 +245,8 @@ fn on_a_scene_the_outcome_is_the_scenes_and_the_claim_the_hosts() {
         .unwrap();
     // Read on the scene's clock: to the host's, its stamps are another boot's.
     let scene = pai_light::SceneClock::new(&file, "pai-sim-scene").unwrap();
-    let mut outcomes = scene
-        .bus(Bus::new(&bus_root).unwrap())
-        .subscribe(RobotOutcome::TOPIC, "test")
-        .unwrap();
+    let read = scene.bus(Bus::new(&bus_root).unwrap());
+    let mut outcomes = pai_ipc::act_ends::ends(&read, "test").unwrap();
     let _program = Program::start_with(
         &bus_root,
         &[&flags[..], &["pai-sim-scene".as_ref()]].concat(),
@@ -291,7 +289,7 @@ fn a_light_asked_for_by_name_is_answered_when_the_ring_shows_it() {
         .unwrap();
     ring.publish_json(1, &Light::new(true, "warm", 2).unwrap())
         .unwrap();
-    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
     let mut shows = bus.subscribe(LightShow::TOPIC, "ring").unwrap();
     let _program = Program::start(root.path());
     shown(&bus, |_| true);

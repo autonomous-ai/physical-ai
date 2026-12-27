@@ -89,6 +89,46 @@ impl Drop for StopReply {
 /// a person's stop waits for its engine's confirmation
 /// ([`STOP_REQUEST_DEADLINE`]); every other op its usual
 /// [`REQUEST_DEADLINE`].
+/// What `work` asks of the questions agents have for the person: none when it is of none, and then
+/// the engine's.
+fn asked_of_person(
+    asks: &mut crate::person_asks::Asks,
+    work: &Work,
+    now: impl FnOnce() -> io::Result<TasksProgress>,
+) -> io::Result<Option<Result<Value, &'static str>>> {
+    // Whose question it is and whose answer, the route says (`bus_tasks`).
+    let trusted = work.route == Route::Voice;
+    Ok(match &work.request {
+        Request::AskPerson { .. } | Request::Asked { .. } | Request::AnswerAsk { .. }
+            if !trusted =>
+        {
+            Some(Err("untrusted"))
+        }
+        Request::AskPerson { id, question, say } => {
+            Some(asks.ask(&now()?, *id, (question, say), pai_bus::monotonic_us()))
+        }
+        Request::Asked { id, word } => {
+            asks.follow(&now()?);
+            Some(asks.state(*id, *word))
+        }
+        Request::AnswerAsk {
+            id,
+            word,
+            words,
+            yes,
+            line_us,
+        } => {
+            asks.follow(&now()?);
+            Some(asks.answer((*id, *word), (words, *yes), *line_us))
+        }
+        Request::WorkTold { id, word, .. } if trusted => {
+            (asks.told(*id, *word)).then(|| Ok(json!({"id": id, "word": word, "told": true})))
+        }
+        Request::GetObservation { id, observation_id } => asks.whole(*id, *observation_id).map(Ok),
+        _ => None,
+    })
+}
+
 fn request_bound(request: &Request) -> Duration {
     if matches!(request, Request::Stop { .. }) {
         STOP_REQUEST_DEADLINE
@@ -217,6 +257,9 @@ pub struct Config {
     /// read just before finds it idle on that turn (`serve --close-told`,
     /// #1390). Off unless set.
     pub close_told: bool,
+    /// What the person says to the last word of ended work on a computer goes to its agent, which is
+    /// kept open a while for it (`serve --answer-ended`).
+    pub answer_ended: bool,
     /// The task targets were written for a newer build, with this
     /// `version` ([`read_targets_or_newer`]): the part runs with hand-overs
     /// off and says so, rather than stopping and saying nothing (#1505).
@@ -1591,7 +1634,7 @@ impl Adapter for Cli {
         }
     }
     fn launch(&self, launch: &Launch) -> LaunchOutcome {
-        Cli::launch(self, launch)
+        Cli::launch_prepared(self, launch)
     }
     fn openclaw_gateway(&self) -> Option<crate::gateway::Gateway> {
         Cli::openclaw_gateway(self)
@@ -1737,7 +1780,7 @@ impl Adapter for Production {
             Self::Cli(cli) => crate::one_session::LAMP
                 .get()
                 .and_then(|one| crate::one_session::spoken_launch(one, &**cli, launch))
-                .unwrap_or_else(|| cli.launch(launch)),
+                .unwrap_or_else(|| cli.launch_prepared(launch)),
             Self::Absent => LaunchOutcome::NotSent {
                 code: "no_harness".into(),
             },
@@ -2137,7 +2180,7 @@ impl Work {
 
 #[derive(Clone)]
 struct Report {
-    actions: BTreeMap<u64, (&'static str, Option<u64>)>,
+    actions: BTreeMap<u64, crate::engine::ActionState>,
     updated: Instant,
     summary: Value,
     requests: u64,
@@ -2224,6 +2267,7 @@ impl Drop for OwnerGate {
 /// queued and stoppable. Only this owner can commit a dispatch attempt.
 fn launch_after_check(
     engine: &mut Engine<Store>,
+    forgotten: Option<&crate::works::Forgotten>,
     now: &ClockSample,
     checked: Option<(u64, Option<LaunchOutcome>)>,
 ) -> Result<Option<Job>, EngineError> {
@@ -2234,7 +2278,7 @@ fn launch_after_check(
     let Some((_, refusal)) = checked.filter(|(checked, _)| *checked == id) else {
         return Ok(Some(Job::CheckAgent(id, launch.clone())));
     };
-    let Some(job) = engine.begin_launch(now)? else {
+    let Some(job) = engine.begin_launch_with(now, forgotten)? else {
         return Ok(None);
     };
     if let Some(refused) = refusal {
@@ -2587,8 +2631,9 @@ fn owner<C: Clock>(
     let mut looks = Looks::new(session_lane);
     let mut work_said: Option<(TasksProgress, Instant)> = None;
     let began_us = pai_bus::monotonic_us();
-    // The work a person stopped, by number: over from the ask, whatever its
-    // engine still makes of it.
+    // What agents at their work ask the person.
+    let mut person_asks = crate::person_asks::Asks::default();
+    // A direct job loses permission to act at the ask. Its engine says when it ends.
     let mut stop_asked: BTreeSet<u64> = BTreeSet::new();
     let mut stops_awaited: Vec<StopAwaited> = Vec::new();
     let mut work_errors = 0u64;
@@ -3567,6 +3612,33 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
+                } else if let Request::AnswerAsk {
+                    id,
+                    word,
+                    words,
+                    line_us,
+                    ..
+                } = &work.request
+                    && work.route == Route::Voice
+                    && !person_asks.has(*id, *word)
+                {
+                    // The last word of work that ended, whose agent can still be answered.
+                    moved = true;
+                    let answer =
+                        engine.answer_ended((*id, *word), words, *line_us, &clock.sample()?);
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
+                } else if let Some(said) = asked_of_person(&mut person_asks, &work, || {
+                    Ok(engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref()))
+                })? {
+                    let answer = said
+                        .map_err(|code| EngineError {
+                            code,
+                            message: "The question to the person was not taken.",
+                        })
+                        .and_then(|body| engine.identified(body));
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
                 } else if let Request::Session {
                     look,
                     target,
@@ -3738,8 +3810,9 @@ fn owner<C: Clock>(
         }
         if let Some(out) = work_out.as_mut() {
             let mut now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
-            engine.waits_at_its_agent(&mut now, crate::direct::lamp_waits);
             now.since_us = Some(began_us);
+            person_asks.tell(&mut now);
+            engine.waits_at_its_agent(&mut now, crate::direct::lamp_queue);
             // Said again as it stands: a reader that takes it from this part alone, and begins to listen
             // later, has it too.
             let said = work_said.as_ref();
@@ -3879,9 +3952,8 @@ fn owner<C: Clock>(
                 {
                     None
                 }
-                None => {
-                    launch_after_check(&mut engine, &now, readiness).map_err(io::Error::other)?
-                }
+                None => launch_after_check(&mut engine, forgotten.as_ref(), &now, readiness)
+                    .map_err(io::Error::other)?,
             };
             let next = match launch {
                 Some(job) => Some(job),
@@ -5585,7 +5657,7 @@ fn works_refresh(
     }
 }
 
-fn unix_ms() -> u64 {
+pub(crate) fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
@@ -5820,7 +5892,7 @@ fn stop_in_flight(mut body: Value) -> Value {
 }
 
 /// The requests that are acts (Brain v3: each ends with one
-/// `robot/outcome`): starting work, confirming it, cancelling and stopping a
+/// `act/progress`): starting work, confirming it, cancelling and stopping a
 /// task. The outcome is the ask's own: a `work` that was taken is `did`;
 /// how the task itself goes is its news on `tasks/status`.
 pub const TASK_ACTS: [&str; 4] = ["work", "confirm", "cancel", "stop"];
@@ -5935,7 +6007,7 @@ fn take_parked(parked: &Parked) -> Option<(Call, Option<pai_ipc::robot_outcome::
 }
 
 /// A stop the owner took whose answer no thread could wait for: its
-/// receipt and its `robot/outcome` end `failed`, `uncertain`, as a stop
+/// receipt and its end on `act/progress` end `failed`, `uncertain`, as a stop
 /// whose answer did not come in time does (Brain v3: every act ends with one
 /// outcome).
 fn stop_unanswered(call: Call, act: Option<pai_ipc::robot_outcome::Act>) {
@@ -5959,7 +6031,7 @@ fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -
 
 /// Writes `reply` on `stream` as one bounded line, by `write_by`, and
 /// finishes `call` with its outcome, and `act`, if the request was one,
-/// with its `robot/outcome`.
+/// with its end on `act/progress`.
 fn write_reply(
     stream: &mut UnixStream,
     reply: &Value,
@@ -6671,6 +6743,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     )
     .map_err(io::Error::other)?;
     engine.close_told(config.close_told);
+    engine.answers_ended(config.answer_ended);
     // #7600, as `serve` opened it.
     engine.keep_untold(crate::one_session::LAMP.get().is_some());
     engine.hermes_on_lamp(
@@ -6764,9 +6837,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
         .inspect_err(|error| eprintln!("tasks: what was asked before isn't known: {error}"))
         .ok();
     // Brain v3: each act asked of the tasks ends with this actor's own
-    // robot/outcome (`serve_client`, `TASK_ACTS`).
+    // act/progress (`serve_client`, `TASK_ACTS`).
     if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Tasks, "tasks") {
-        eprintln!("tasks: robot/outcome is not said: {error}");
+        eprintln!("tasks: act/progress is not said: {error}");
     }
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
@@ -6826,8 +6899,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
             // Only while lamp-update asks, that is with its switch on
             // (Twelve's P1 on #8223): with it off, no `ps` is ever run.
             let mut panes_last: Option<Instant> = None;
-            while !cli_stop.load(Ordering::Acquire) {
-                if crate::gateway::panes_due(panes_last) {
+            // The store owner is the sole sender. Stop can come between
+            // its durable write and the handoff. Keep receiving until the
+            // owner drops the sender, including that last committed job.
+            loop {
+                if !cli_stop.load(Ordering::Acquire) && crate::gateway::panes_due(panes_last) {
                     panes_last = Some(Instant::now());
                     if let Some(lamp) = lamp_panes() {
                         // pai-tasks' own kept pane is not a person's: idle,
@@ -8338,6 +8414,7 @@ mod tests {
             progress: false,
             push_wait: false,
             close_told: false,
+            answer_ended: false,
             targets_newer: None,
             set_up_later: None,
             sign_in_by_code: false,
@@ -10762,7 +10839,7 @@ mod tests {
         let (mut engine, ids) = queued_many_for_the_lamp(root.path(), 2);
         let (first, second) = (ids[0], ids[1]);
         assert!(
-            matches!(launch_after_check(&mut engine,&boot(1),None).unwrap(),
+            matches!(launch_after_check(&mut engine,None,&boot(1),None).unwrap(),
             Some(Job::CheckAgent(id,_)) if id==first)
         );
         let progress = engine.progress(&boot(2), &BTreeSet::new(), None);
@@ -10789,21 +10866,22 @@ mod tests {
         );
         // A late answer neither revives the first job nor releases the second.
         assert!(
-            matches!(launch_after_check(&mut engine,&boot(4),Some((first,None))).unwrap(),
+            matches!(launch_after_check(&mut engine,None,&boot(4),Some((first,None))).unwrap(),
             Some(Job::CheckAgent(id,_)) if id==second)
         );
         assert_eq!(dispatch_of(&mut engine, first, 4).0, "cancelled");
         assert_eq!(dispatch_of(&mut engine, second, 4).0, "queued");
         assert!(
-            matches!(launch_after_check(&mut engine,&boot(5),Some((second,None))).unwrap(),
+            matches!(launch_after_check(&mut engine,None,&boot(5),Some((second,None))).unwrap(),
             Some(Job::Launch(job)) if job.task_id==second)
         );
         let progress = engine.progress(&boot(6), &BTreeSet::new(), None);
         progress.check().unwrap();
+        // Handed over, it still waits: its agent alone confirms the start.
         let started = progress.tasks.iter().find(|t| t.id == second).unwrap();
         assert_eq!(
             (started.status, started.waits_for),
-            (WorkStatus::Started, None)
+            (WorkStatus::Started, Some(WaitsFor::Turn))
         );
     }
 
@@ -10812,14 +10890,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (mut engine, id) = queued_for_the_lamp(root.path());
         assert!(matches!(
-            launch_after_check(&mut engine, &boot(1), None).unwrap(),
+            launch_after_check(&mut engine, None, &boot(1), None).unwrap(),
             Some(Job::CheckAgent(..))
         ));
         let refused = LaunchOutcome::NotSent {
             code: crate::gateway::NOT_READY.into(),
         };
         assert!(
-            launch_after_check(&mut engine, &boot(2), Some((id, Some(refused))))
+            launch_after_check(&mut engine, None, &boot(2), Some((id, Some(refused))))
                 .unwrap()
                 .is_none()
         );

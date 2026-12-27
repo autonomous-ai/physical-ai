@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 170] = [
+pub const OFFERED: [&str; 169] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -115,7 +115,6 @@ pub const OFFERED: [&str; 170] = [
     "ring/unplug_state",
     "robot/health",
     "robot/online",
-    "robot/outcome",
     "robot/pause",
     "robot/selftest",
     "robot/shutdown_request",
@@ -180,7 +179,7 @@ pub const OFFERED: [&str; 170] = [
 
 /// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
 /// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
-pub const SERVICES: [&str; 71] = [
+pub const SERVICES: [&str; 72] = [
     "act/ask",
     "actions/call",
     "body/move",
@@ -249,6 +248,7 @@ pub const SERVICES: [&str; 71] = [
     "tasks/work",
     "tasks/work_list",
     "tasks/work_told",
+    "thought/found",
     "voice/set",
     "voice/talk",
     "volume/call",
@@ -259,20 +259,27 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 10] = [
+pub const NOT_OFFERED: [&str; 15] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
+    // What an installed skill's owner is asked by the lamp, and their yes or no.
+    "control/skill_yes",
     // Between the lamp's own parts: whether a person speaks in a sound, whether the lamp may say
     // something, up to where the hearing has decided and the line that is open, the next line for a
     // paired computer, what people said on days that are over, where the lamp's own services are asked,
-    // the lamp's words before they are said, the words of a piece of work, and whose voice a sound is.
+    // the lamp's words before they are said, what an agent reads or changes in somebody's account, what it
+    // asks them and what they said, the words of a piece of work, and whose voice a sound is.
     "ears/somebody",
     "gate/may_say",
     "hearing/heard",
     "hearing/open",
     "memory/night",
     "relay/near",
+    "services/change",
+    "services/read",
     "speak/say",
+    "tasks/ask_person",
+    "tasks/asked",
     "tasks/read",
     "voices/whose",
 ];
@@ -577,7 +584,7 @@ mod tests {
                 let name = name.as_str();
                 !is_offered(name)
                     && !is_a_service(name)
-                    && !NOT_OFFERED.contains(&name)
+                    && !not_offered(name)
                     && !never_offered(name)
             })
             .collect();

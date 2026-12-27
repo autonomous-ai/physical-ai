@@ -13,6 +13,25 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// Why the minds have no running view of the room. A desk preference does
+/// not close the physical slide or decide permission for a single picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EyesShutBy {
+    Desk,
+    Slide,
+    Mute,
+}
+
+/// A reason World knows, for as long as the same source keeps saying it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EyesShut {
+    pub why: EyesShutBy,
+    /// On the monotonic clock, only if World saw the change from open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
@@ -35,6 +54,9 @@ pub struct WorldSignals {
     /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
+    /// A line begun now is for the lamp without its name (`call/open`, contract 0.435). Absent while it isn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<crate::EarOpen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopAsked>,
     /// The lamp was told to wait, and nobody has spoken to it or touched it since (`gate/hold`,
@@ -68,12 +90,18 @@ pub struct WorldSignals {
     /// The camera may be open now: only while the gate says so (`gate/senses`).
     #[serde(default)]
     pub camera: bool,
+    /// The reason for no view, when known. Absence never grants a look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eyes_shut: Option<EyesShut>,
     /// The light a person set (`light/command`), also while a feeling or a skill has the ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_light: Option<Light>,
     /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sits_since_us: Option<u64>,
+    /// Why the strain guard seated the arm and how it can rise again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm_seat: Option<crate::ArmSeat>,
     /// What the person at the lamp's face shows, against how they sat down (`room/activity`):
     /// leaning in, say. Absent once the eyes no longer say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -97,6 +125,13 @@ pub struct WorldSignals {
     /// Somebody here is in need, since when (`talk/state`'s `in_need_us`, contract 0.339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
+    /// The last complete scheduled call, on this boot's clock. No words or identity.
+    /// World leaves it out after a person stirs or speaks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang: Option<crate::Rang>,
+    /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<crate::TalkWait>,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
@@ -193,6 +228,10 @@ pub struct HeadFelt {
     /// nobody can say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    /// With none there, when the last one let go (contract 0.404). None when none was felt since
+    /// `pai-world` began: that the pads are read from now on is no hand that left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_us: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -298,6 +337,12 @@ pub struct PatNow {
 
 impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
+        if self
+            .arm_seat
+            .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
+        {
+            return invalid("signals.arm_seat start or hold is 0".into());
+        }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
         }
@@ -317,6 +362,7 @@ impl WorldSignals {
             check_id("signals.talk.line", &talk.line)?;
         }
         self.looking.iter().try_for_each(crate::TalkLook::check)?;
+        (self.waits_for.as_ref()).map_or(Ok(()), crate::TalkWait::check)?;
         Ok(())
     }
 }

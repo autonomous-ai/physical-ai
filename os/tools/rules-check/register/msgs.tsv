@@ -18,6 +18,7 @@ msgs/brain_asks.rs BodyMoveRequest::FELT	plumbing	The names of the moves drawn f
 msgs/brain_asks.rs BodyMoveRequest::WORDS	plumbing	The words a step may ask the body for in its own way, moved here from pai-act, which reads them: a look by such a word is a move of the body, not an act that can be stopped.
 msgs/brain_asks.rs SkillListed::WHEN_MOST	plumbing	The bound of one line on the bus: what a skill does and its triggers in words, each whole.
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
+msgs/brain_happened.rs OWN_KEEPS	plumbing	The minds' existing ten-minute retention for their own words and deeds, moved from mind/lib.rs so Schedule keeps the changeable delivery for the same interval instead of a separate two minutes.
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
 msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
@@ -35,6 +36,8 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_v3.rs CallOpen::EVERY	plumbing	how often it is said again with nothing new, so that one lost message leaves the ring dark no longer than this
+msgs/brain_v3.rs CallOpen::LASTS	plumbing	three periods: with a mind that is gone nothing is known to be open
 msgs/brain_v3.rs CallPause::EVERY	plumbing	how often it is said again that the question is being asked
 msgs/brain_v3.rs CallPause::LASTS	plumbing	three periods: a mind that hangs says it no more
 msgs/brain_v3.rs HearingHeard::EVERY	plumbing	how often the topic is said
@@ -50,6 +53,7 @@ msgs/brain_world.rs WorldSelf::SAYS_MOST	plumbing	a bound on the message's size:
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
+msgs/computers.rs PLACE_MOST	plumbing	the longest a place for work can be named, from the 64 bytes pai-tasks keeps of an agent's and of a computer's name: longer names none of them
 msgs/eyes_light.rs EyesLight::LASTS	plumbing	the lifespan `eyes/light` has always been declared with, by name, so that the reader and the writer have one
 msgs/faced.rs FACED_BEFORE_US	plumbing	looks are 250 to 600 ms apart, so a short line still has one; moved from pai-world's view.rs
 msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from pai-world's view.rs
@@ -90,6 +94,7 @@ msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good 
 msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest
 msgs/setting.rs CODES	plumbing	the codes of LANGUAGES, for the settings' table
 msgs/setting.rs LANGUAGES	plumbing	the languages the lamp speaks, setup's own codes: what a setting may be, never matched against a person's words
+msgs/setting.rs SPEECH_SPEEDS	plumbing	the three values of speech_speed on voice/set. The model chooses the setting and its value. No comparison with speech.
 msgs/setting.rs VOICES	plumbing	the names of the lamp's voices, for the settings' table
 msgs/setup_lines.rs LANGUAGES	plumbing	the languages the lamp speaks, naming the columns of LINES; never matched against a person's words
 msgs/setup_lines.rs LINES	plumbing	set-up's own words for when there may be no internet, in each language the lamp speaks: said, never matched; they were pai-voice's
@@ -105,3 +110,7 @@ msgs/tasks.rs TaskWork::BEFORE_THIS_START	plumbing	the `line_us` of work from be
 msgs/tasks.rs TaskWork::NEVER_BEGAN	plumbing	the number `untold` has for work that never began and so has no last word
 msgs/trouble.rs LANGUAGES	plumbing	the languages the lamp speaks, naming the columns of LINES; never matched against a person's words
 msgs/trouble.rs LINES	plumbing	the lamp's own words for when no model can word anything, in each language it speaks: said, never matched; they were pai-voice's
+msgs/update_line.rs WORDS	plumbing	one sentence in the eight languages the lamp speaks, picked by the language it is set to; it decides nothing
+msgs/word_for_word.rs BEGINNINGS	signal	Wording: what a timer and a reminder begin with when no model answers, in each language; the person's own words follow. Nothing is decided by it.
+msgs/word_for_word.rs LANGUAGES	plumbing	The order of the two tables' columns, as in trouble.rs.
+msgs/word_for_word.rs LINES	signal	Wording: lines whose askers have them in English alone, in each language the lamp speaks. A line that isn't here is said as it comes.

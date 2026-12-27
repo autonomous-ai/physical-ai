@@ -7,7 +7,6 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
 - **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
 - **What it wants to know:** a `search` on the web, which it asks for itself. What came is told to a later step.
-- **Whether a line it heard was meant for the lamp,** as the model reads it, on `thought/listening`.
 - **The name of what the lamp feels,** asked as an act, `feel`. `pai-expression` holds it.
 - **Its own notes of what it saw today,** in words, kept for one day.
 
@@ -39,6 +38,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `mind/decision` | event | `pai-mind` |
 | `robot/online` | – | – |
 | `setup/character` | – | `pai-setup` |
+| `setup/language` | – | `pai-setup` |
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
@@ -50,13 +50,16 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-voice`, `pai-world` |
 | `mind/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
-| `thought/listening` | – | no program |
 | `thought/step` | event | by the design, not seen in the code: `pai-mind` |
 
 ## Asks
+
+| It answers | Asked by |
+|---|---|
+| `thought/found` | `pai-mind` |
 
 | It asks | Answered by |
 |---|---|
@@ -65,6 +68,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `memory/page` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `search/ask` | `pai-search` |
+| `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 
 ## Its code and tests
@@ -73,7 +77,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/full_log.rs`, `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`, `os/crates/thought/tests/senses_told.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-thought`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `living-heard`, `model-gone`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `model-gone`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-skill-twice`, `thought-tools`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->
 

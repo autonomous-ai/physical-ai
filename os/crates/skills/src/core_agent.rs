@@ -91,7 +91,7 @@ pub const PILOTS: [Pilot; 11] = [
         fire: "someone has leaned in toward the desk a while",
         says: THIS_TASKS_LINE,
         tasks: &[Task {
-            on: Some("leaned_in"),
+            on: None,
             task: "One short, kind line, the way a friend would, that it might be a good \
                        moment to sit back for a bit; nothing about their body, back, neck or \
                        looks, and nothing about health.",
@@ -183,7 +183,7 @@ pub const PILOTS: [Pilot; 11] = [
                their focus and it is nicely done; ask nothing, suggest nothing, and nothing about \
                their body or looks, the time, or health",
         tasks: &[Task {
-            on: Some("looked_up"),
+            on: None,
             task: "One short, warm line of a few words, the way a friend would, that you noticed \
                    their focus and it is nicely done; ask nothing, suggest nothing, and nothing \
                    about their body or looks, the time, or health.",

@@ -228,6 +228,9 @@ impl StepAction {
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
         let most = if self.kind == ActionKind::Call && self.what == crate::Actor::SCHEDULE_CHANGE {
             crate::Actor::SCHEDULE_CHANGE_MOST
+        } else if self.kind == ActionKind::Task && self.args.contains_key(ActRequest::ANSWER) {
+            // All they said to it, as long as a line can be: a mail told anew is one.
+            ThoughtStep::ARGS_BYTES_MOST + crate::HearingLine::WORDS_MOST
         } else {
             ThoughtStep::ARGS_BYTES_MOST
         };
@@ -310,7 +313,7 @@ pub struct ThoughtStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_saw: Option<StepSaw>,
     /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
-    /// step whose `mood` names none leaves the one before.
+    /// step whose `mood` names none, `still` above all, has the one `pai-expression` holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
     /// What it attends to after this step, and since when (0.143). Absent until a step names one,
@@ -419,55 +422,6 @@ impl ThoughtStep {
     }
 }
 
-/// Whether the stream took a line as said to the lamp (`thought/listening`):
-/// one answer, yes or no, for every line `pai-thought` was given, said just
-/// before the record of the step that was told it. A yes for the line that
-/// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThoughtListening {
-    /// The step that says so (`thought/step`'s `id`). None when no step
-    /// judged the line, and `for_me` is then false: no step will see it (heard
-    /// asleep, or let go by a forget or as too many waited), or the one that
-    /// was told it and others said nothing of it. That is no yes, and not the
-    /// model's no.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step: Option<String>,
-    /// The line (`hearing/line`'s `line`).
-    pub line: String,
-    /// The step's `listening` answer says it was said to the lamp: the only
-    /// line it was told, one it names, or one its `talk` answers.
-    pub for_me: bool,
-    pub at_us: u64,
-}
-
-impl ThoughtListening {
-    pub const TYPE: &str = "pai_msgs/ThoughtListening";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "thought/listening";
-    /// The one unit a reader takes it from, as [`ThoughtStep::WRITERS`]: it
-    /// decides that a line is answered.
-    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        match &self.step {
-            Some(step) => check_id("step", step)?,
-            None if self.for_me => {
-                return invalid("only a step says a line was for the lamp".into());
-            }
-            None => {}
-        }
-        check_id("line", &self.line)?;
-        if self.at_us == 0 {
-            return invalid("at_us is 0".into());
-        }
-        Ok(())
-    }
-}
-
 /// What the lamp attends to when nothing asks for its head (contract 0.143): kept until a step names
 /// another. [`MindState`] carries it. No words: what the thing is stays on `thought/step`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -532,6 +486,15 @@ pub struct MindNotice {
     pub forgot_us: Option<u64>,
 }
 
+/// Why a step asked for the acts it asked for: what it thought, and why it chose them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindReason {
+    /// The step's id: the `cause` of each of its acts, and of a feeling's.
+    pub step: String,
+    #[serde(flatten)]
+    pub notice: MindNotice,
+}
+
 /// The newest step that was told of words the record may not have (0.124).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindWithheld {
@@ -574,6 +537,10 @@ pub struct MindState {
     /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<MindNotice>,
+    /// Why its newest steps that asked for an act did, the newest last, as many as the world keeps last acts
+    /// ([`crate::WorldSelf::LAST_MOST`]). None of a step told of words the record may not have. They go as `saw` does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chose: Vec<MindReason>,
     /// The newest step told of words the record may not have (0.162): what the thinking says since
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -628,6 +595,7 @@ impl MindState {
             aware: None,
             saw: None,
             people: None,
+            chose: Vec::new(),
             withheld: None,
         }
     }
@@ -640,11 +608,20 @@ impl MindState {
         if self.since_us == 0 || self.since_us > self.at_us {
             return invalid("since_us is 0 or after at_us".into());
         }
-        for (what, notice) in [
+        if self.chose.len() > crate::WorldSelf::LAST_MOST {
+            return invalid("chose has more steps than the world keeps acts".into());
+        }
+        for reason in &self.chose {
+            check_id("chose.step", &reason.step)?;
+        }
+        let one = [
             ("aware", &self.aware),
             ("saw", &self.saw),
             ("people", &self.people),
-        ] {
+        ];
+        let one = one.map(|(what, notice)| (what, notice.as_ref()));
+        let reasons = self.chose.iter().map(|why| ("chose", Some(&why.notice)));
+        for (what, notice) in one.into_iter().chain(reasons) {
             if let Some(notice) = notice {
                 if notice.at_us == 0 || notice.at_us > self.at_us {
                     return invalid(format!("{what} is at 0 or after at_us"));
@@ -707,6 +684,41 @@ pub struct TalkState {
     /// The body makes no move of its own then, and the thinking knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
+    /// The last complete wake-up call, on this boot's clock. No words or identity.
+    /// World leaves it out after a person stirs or speaks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang: Option<crate::Rang>,
+    /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
+    /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<TalkWait>,
+}
+
+/// The wake-up time they set and when the speaker finished the call on this boot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rang {
+    /// When the timer or reminder was due, in Unix milliseconds.
+    pub due_unix_ms: i64,
+    /// The speaker's playback completion time on this boot, in microseconds.
+    pub at_us: u64,
+}
+
+/// What the talk waits for from somebody.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkWait {
+    /// In a few words, as they go on from "You are waiting for".
+    pub what: String,
+    /// Since when, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl TalkWait {
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.since_us == 0 {
+            return invalid("it waits since 0".into());
+        }
+        check_text("waits_for.what", &self.what, ThoughtStep::TEXT_MOST, false)
+    }
 }
 
 /// A look on the web that the talk owes somebody the end of.
@@ -715,6 +727,10 @@ pub struct TalkLook {
     pub line: String,
     /// Since when, on the host's monotonic clock. Another look for the same line goes on from the first.
     pub since_us: u64,
+    /// What it looks up for that line, each look's words as the model asked for them (contract 0.417): two questions in one
+    /// line are two looks. Absent of a line in a care turn, whose words are kept nowhere.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub what: Vec<String>,
     /// The ask of `pai-act` to tell what came, once there is one: by it a mind that starts again finds
     /// whether they have heard it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -726,6 +742,11 @@ impl TalkLook {
         check_id("looking.line", &self.line)?;
         if self.since_us == 0 {
             return invalid("it looks something up since 0".into());
+        }
+        for what in &self.what {
+            if crate::memory_note::one_line(what).as_deref() != Some(what.as_str()) {
+                return invalid("looking.what has words that aren't one line".into());
+            }
         }
         self.ask
             .as_ref()
@@ -775,7 +796,14 @@ impl TalkState {
         if self.said.len() > Self::SAID_MOST {
             return invalid(format!("said is over {} bytes", Self::SAID_MOST));
         }
+        if self
+            .rang
+            .is_some_and(|rang| rang.at_us == 0 || rang.at_us > self.at_us)
+        {
+            return invalid("rang.at_us is outside the talk's clock".into());
+        }
         self.looking.iter().try_for_each(TalkLook::check)?;
+        (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
         match &self.answers {
             Some(line) => check_id("answers", line),
             None if self.at_it || !self.said.is_empty() => invalid("it answers no line".into()),
@@ -836,7 +864,7 @@ pub enum ActFrom {
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
 /// `pai-act` alone reads it, gives each device one turn at a time by its fixed rank, and is
-/// the one writer of the part topics; it reports done or cut on `robot/outcome` by [`Self::id`].
+/// the one writer of the part topics; it reports done or cut on `act/progress` by [`Self::id`].
 /// It carries the step's own action (`what` may be words: a talk, a note), so it stays on the
 /// lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -997,6 +1025,9 @@ impl ActRequest {
     pub const FILE_MOST: usize = 512;
     /// [`Self::voice`]'s place in the args.
     pub const VOICE: &str = "voice";
+    /// `true` on a part's words that are for whoever is there: with nobody there they aren't said
+    /// ([`Self::only_if_here`]).
+    pub const ONLY_IF_HERE: &str = "only_if_here";
 
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
@@ -1009,6 +1040,9 @@ impl ActRequest {
     /// for the code to say, `"state"` for how far it is and the account to ask about, or
     /// `{id, answer: "yes"|"no"}` for what they answered, by their line.
     pub const SIGN_IN: &str = "sign_in";
+    /// The key that brings what the person said to the question their work waits with (contract
+    /// 0.312): `{task, word, yes, words}`, the question's number, whether it was a yes, and their words.
+    pub const ANSWER: &str = "answer";
     /// The arg of a step's task that names a skill on the robot. It is asked for on
     /// [`crate::TasksRequest`] (contract 0.217).
     pub const SKILL: &str = "skill";
@@ -1065,19 +1099,35 @@ impl ActRequest {
     /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
     /// conversation with it (contract 0.258).
     pub const CALLED: &str = "called";
+    /// The `cause` of the point that goes round while the lamp thinks of what it was told: it shows as the answer to a
+    /// call does ([`Self::answers_a_call`]), and its end says what it was for (contract 0.436).
+    pub const THINKS: &str = "thinks";
+    /// The `cause` of the light's lift as the lamp notices someone: who comes, looks at it, or says a line that may
+    /// be for it (contract 0.163).
+    pub const NOTICED: &str = "notice";
 
-    /// Whether this is the light answering a call. It goes with the head's turn to who called, so
-    /// over a dance's light and a skill's, and is over with the line.
+    /// Whether this is the light answering a call, or that it thinks of what was said. It goes with the head's turn
+    /// to who called, so over a dance's light and a skill's, and is over with the line.
     pub fn answers_a_call(&self) -> bool {
         self.from == ActFrom::Expression
             && self.action.kind == ActionKind::Light
-            && self.cause.as_deref() == Some(Self::CALLED)
+            && matches!(self.cause.as_deref(), Some(Self::CALLED | Self::THINKS))
     }
 
     /// Whether it sounds on a sleeping lamp too ([`Self::RINGS`]).
     pub fn rings(&self) -> bool {
         let its_to_say = match self.from {
             ActFrom::Talk => self.asked_by.is_some(),
+            ActFrom::Thought => {
+                self.action.what == crate::MindTalk::WAKE_AGAIN
+                    && self.action.answers.is_none()
+                    && self
+                        .action
+                        .args
+                        .get(crate::MindTalk::RANG_US)
+                        .and_then(serde_json::Value::as_u64)
+                        .is_some_and(|us| us > 0)
+            }
             from => from == ActFrom::Skill,
         };
         its_to_say
@@ -1183,6 +1233,12 @@ impl ActRequest {
     /// one before they choose it.
     pub fn voice(&self) -> Option<&str> {
         self.action.args.get(Self::VOICE)?.as_str()
+    }
+
+    /// Whether these words are for whoever is there, and for nobody else: "I'm updating now" to an empty room says
+    /// nothing to anybody. A reminder is no such line, as somebody may hear it from the next room.
+    pub fn only_if_here(&self) -> bool {
+        self.action.args.contains_key(Self::ONLY_IF_HERE)
     }
 
     /// The end of the work `task`, as its own door asks it: all it has under way goes back.
@@ -1293,6 +1349,11 @@ impl ActRequest {
             {
                 return invalid("a part's own words are said in a voice of the lamp's".into());
             }
+        }
+        if let Some(here) = self.action.args.get(Self::ONLY_IF_HERE)
+            && (self.from != ActFrom::Part || self.action.kind != ActionKind::Talk || *here != true)
+        {
+            return invalid("args.only_if_here is true, on what a part has to say".into());
         }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
@@ -1405,16 +1466,17 @@ impl ActRequest {
                 return invalid("args.stop is a work's number, or true".into());
             }
             // One door for each: work begins on `tasks/request` alone.
-            if stop.is_none() && !self.action.args.contains_key(Self::SIGN_IN) {
+            let answer = self.action.args.contains_key(Self::ANSWER);
+            if stop.is_none() && !answer && !self.action.args.contains_key(Self::SIGN_IN) {
                 return invalid("work and a skill are asked for on tasks/request".into());
             }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
                 return invalid("args.person is memory's id of a person".into());
             }
-            // Both are a person's line's: the thinking has neither.
-            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
-                return invalid("only the talk stops work or says who asks".into());
+            // All are a person's line's: the thinking has none.
+            if (stop.is_some() || answer || person.is_some()) && self.from != ActFrom::Talk {
+                return invalid("only the talk stops work, answers it or says who asks".into());
             }
         }
         if let Some(piece) = &self.piece {
@@ -1446,7 +1508,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
-        (ThoughtListening::TOPIC, ThoughtListening::declaration()),
         (MindState::TOPIC, MindState::declaration()),
         (TalkState::TOPIC, TalkState::declaration()),
     ]
@@ -1455,6 +1516,36 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// To "Shall I send it?" somebody may dictate the whole mail anew: what they said goes as long as a line can
+    /// be, and any other act's settings stay as small as they were.
+    #[test]
+    fn what_they_answer_an_agent_may_be_as_long_as_a_line() {
+        let act = |what: &str, args: serde_json::Value| {
+            serde_json::from_value::<StepAction>(
+                serde_json::json!({"kind": "task", "what": what, "args": args}),
+            )
+            .unwrap()
+        };
+        let answer = |long: usize| {
+            let words = "n".repeat(long);
+            act(
+                "answer",
+                serde_json::json!({"answer": {"task": 7, "word": 5, "yes": false, "words": words}}),
+            )
+        };
+        assert_eq!(answer(crate::HearingLine::WORDS_MOST).check(), Ok(()));
+        let more = crate::HearingLine::WORDS_MOST + ThoughtStep::ARGS_BYTES_MOST;
+        assert!(answer(more).check().is_err());
+        assert!(
+            act(
+                "stop",
+                serde_json::json!({"stop": 7, "note": "n".repeat(1_100)})
+            )
+            .check()
+            .is_err()
+        );
+    }
 
     /// A part of the lamp says something, a recording too, and does nothing else.
     #[test]
@@ -1491,6 +1582,7 @@ mod tests {
             the_minds,
             act("part", "body", lost.clone()),
             act("talk", "talk", lost),
+            act("talk", "talk", serde_json::json!({"only_if_here": true})),
             act("part", "talk", serde_json::json!({"source": "skill:tea"})),
             act(
                 "part",
@@ -1505,9 +1597,11 @@ mod tests {
         ] {
             assert!(wrong.check().is_err(), "{wrong:?}");
         }
-        for unit in
-            (crate::ActAskReply::PARTS.into_iter()).chain(["pai-seen.service", "pai-cloud.service"])
-        {
+        for unit in (crate::ActAskReply::PARTS.into_iter()).chain([
+            crate::ActAskReply::UPDATER,
+            "pai-seen.service",
+            "pai-cloud.service",
+        ]) {
             assert!(crate::ActAskReply::may_ask(Some(unit), ActFrom::Part));
             assert!(!crate::ActAskReply::may_ask(Some(unit), ActFrom::Agent));
         }

@@ -51,16 +51,16 @@ From the hardware: the camera.
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
 | `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/light` | – | `pai-world` |
-| `eyes/near` | – | `pai-body`, `pai-voice` |
+| `eyes/near` | – | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
 | `humans/faces/tracked` | – | `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | no program |
-| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
+| `room/activity` | – | `pai-seen`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-seen`, `pai-skills`, `pai-world` |
+| `room/stood_up` | – | `pai-seen`, `pai-world` |
 
 ## Asks
 
@@ -71,7 +71,7 @@ From the hardware: the camera.
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
 | `eyes/known` | no program |
 | `eyes/photo` | no program |
-| `eyes/who` | `pai-act`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
+| `eyes/who` | `pai-act`, `pai-mind`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory` |
 
 | It asks | Answered by |
 |---|---|

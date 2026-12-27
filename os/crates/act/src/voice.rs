@@ -10,13 +10,14 @@ use pai_ipc::act_ends::VOICE;
 use serde_json::{Value, json};
 use std::io;
 
-/// The client, and the talk the voice took last. That one is known longer than any client: a call
+/// The client, the last talk and the line it may pause for. That one is known longer than any client: a call
 /// that failed leaves the client in doubt, not the talk. The sounds of the act that made the last one
 /// are kept too, each ask with its goal.
 #[derive(Default)]
 pub(crate) struct Voice {
     client: Option<Client>,
     talk: Option<Talk>,
+    between: Option<Talk>,
     sounds: Vec<(String, String)>,
     sounds_of: Option<String>,
 }
@@ -34,7 +35,7 @@ impl Voice {
     fn client(&mut self, bus: &Bus) -> io::Result<&mut Client> {
         let client = match self.client.take() {
             Some(client) => client,
-            // How a talk went comes on `robot/outcome`: what the goals say of it isn't listened to.
+            // How a talk went comes on `act/progress`: what the goals say of it isn't listened to.
             None => {
                 Client::asking_private(bus, pai_msgs::SAY_ACTION, pai_msgs::SAY_TYPE, BUS_NAME)?
             }
@@ -76,7 +77,11 @@ impl Voice {
 pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
     match ask {
         turns::Ask::Hush { id, of } => {
-            let talk = voice.talk.iter().map(|talk| (&talk.ask, &talk.goal));
+            let talk = voice
+                .talk
+                .iter()
+                .chain(&voice.between)
+                .map(|talk| (&talk.ask, &talk.goal));
             let sounds = voice.sounds.iter().map(|(ask, goal)| (ask, goal));
             let Some((_, goal)) = talk.chain(sounds).find(|(ask, _)| **ask == of) else {
                 return Replied::refused("over");
@@ -92,7 +97,11 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             Ok(Ok(_)) => Replied::taken(),
             Ok(Err(why)) => Replied::refused(&why),
             Err(error) => {
-                let open = voice.talk.as_ref().filter(|talk| talk.talk == piece.talk);
+                let open = voice
+                    .talk
+                    .iter()
+                    .chain(&voice.between)
+                    .find(|talk| talk.talk == piece.talk);
                 if let Some(goal) = open.map(|talk| talk.goal.clone()) {
                     voice.take_back(bus, &id, &goal);
                 }
@@ -103,6 +112,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             id,
             cause,
             answers,
+            between,
             piece,
             begins_by_us,
             priority,
@@ -140,6 +150,9 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     line
                 }
             };
+            if between {
+                body["between"] = json!(true);
+            }
             body["cause"] = json!(cause);
             body["claim"] = json!(claim_for(priority, holds_us));
             if let Some(line) = answers {
@@ -152,7 +165,12 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                 Ok(Ok(goal)) => {
                     // One with nothing to say is never the talk under way.
                     if !piece.has_nothing() {
-                        voice.talk = Some(Talk {
+                        let slot = if between {
+                            &mut voice.between
+                        } else {
+                            &mut voice.talk
+                        };
+                        *slot = Some(Talk {
                             talk: piece.talk,
                             ask: id,
                             goal,
@@ -231,6 +249,7 @@ mod tests {
             id: "p1".into(),
             cause: None,
             answers: Some("l1".into()),
+            between: false,
             piece: piece(1),
             begins_by_us: Some(pai_ipc::monotonic_us() + 9_000_000),
             priority: pai_msgs::Priority::Person,
@@ -295,6 +314,26 @@ mod tests {
         let heard = speaks.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         (said, heard)
+    }
+
+    #[test]
+    fn a_story_break_keeps_the_storys_cancellation_goal() {
+        let mut other = first();
+        if let turns::Ask::Say {
+            id, between, piece, ..
+        } = &mut other
+        {
+            *id = "other".into();
+            *between = true;
+            piece.talk = "other".into();
+        }
+        let stop = turns::Ask::Hush {
+            id: "stop".into(),
+            of: "p1".into(),
+        };
+        let (said, heard) = with_a_voice_slow_on("neither", true, vec![first(), other, stop]);
+        assert_eq!(said, ["", "", ""]);
+        assert_eq!(heard, ["p1", "other", "stopped"]);
     }
 
     /// The voice had the piece after all: it isn't left with a talk whose rest never comes.

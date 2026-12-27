@@ -8,14 +8,16 @@
 //! `withheld`) sends none: what a person said in need, or asked to be forgotten, may be in them. The
 //! words are never journaled, only that it looked and whether anything came.
 use pai_bus::Bus;
-use pai_bus::service::Client;
+use pai_bus::service::{Client, Server};
 use pai_mind::search;
+use pai_msgs::thought_found::{self, GONE};
 use pai_msgs::{ActionKind, ThoughtStep};
 use serde_json::{Value, json};
 use std::io;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// One thing a step asks to know.
 #[derive(Clone, PartialEq, Eq)]
@@ -79,7 +81,12 @@ impl std::fmt::Debug for Found {
 impl Found {
     /// As a moment tells it: what a web page says is told as a page's, never as somebody's words.
     pub fn told(&self) -> String {
-        let looked = format!("you looked up \"{}\" on the web", flat(&self.ask.words));
+        // One that never left the lamp was wished for, not looked up.
+        let did = match self.came {
+            Err(why::STAYS | why::MANY | why::BUSY | why::AWAY) => "wanted to look up",
+            _ => "looked up",
+        };
+        let looked = format!("you {did} \"{}\" on the web", flat(&self.ask.words));
         match &self.came {
             Err(why) => format!("{looked}: {why}"),
             Ok(lines) => format!("{looked}. {}", lines.join(". ")),
@@ -101,6 +108,11 @@ fn flat(words: &str) -> String {
     words.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
+/// The pages of a look-up the thinking is told, and how much of each: they stand in its history for the rest
+/// of the day, where the talk's go with one answer. `pai-search` has more of both.
+const PAGES: usize = 3;
+const PAGE_CHARS: usize = 500;
+
 /// `search/ask`'s answer: each page's words under its own address.
 pub fn pages(reply: &Value) -> Came {
     if reply["why"] == "busy" {
@@ -114,13 +126,16 @@ pub fn pages(reply: &Value) -> Came {
             _ => why::AWAY,
         });
     };
-    let part = |result: &Value, name: &str| flat(result[name].as_str().unwrap_or_default());
-    Ok((results.iter())
+    let part = |result: &Value, name: &str| {
+        let words = result[name].as_str().unwrap_or_default();
+        flat(&words.chars().take(PAGE_CHARS).collect::<String>())
+    };
+    Ok((results.iter().take(PAGES))
         .map(|result| {
             let url = part(result, "url");
             let site = url.split('/').nth(2).unwrap_or(&url).to_owned();
             let of = match part(result, "date") {
-                date if date.is_empty() => site,
+                date if date == search::NO_DATE => format!("{site}, its date isn't known"),
                 date => format!("{site}, {date}"),
             };
             format!(
@@ -163,10 +178,78 @@ fn failed(error: &io::Error) -> &'static str {
     }
 }
 
+/// How long the answering thread sleeps when nobody asks. An ask wakes it at once.
+const SERVE_WAIT: Duration = Duration::from_secs(1);
+
+/// The pages of what was found in this conversation, by the look-up's id, for the voice to tell
+/// ([`thought_found`]): the thinking says that it wants to tell them, and one program words what the web
+/// said, its own finds and these. A forget empties it.
+#[derive(Clone, Default)]
+pub struct Shelf(Arc<Mutex<Vec<(String, Instant, Value)>>>);
+
+impl Shelf {
+    fn put(&self, ask: &Ask, results: Value) {
+        if let Ok(mut kept) = self.0.lock() {
+            let told = json!({"query": ask.words, "results": results});
+            kept.push((ask.id.clone(), Instant::now(), told));
+        }
+    }
+
+    fn clear(&self) {
+        if let Ok(mut kept) = self.0.lock() {
+            kept.clear();
+        }
+    }
+
+    /// The answer to one ask, with how long ago it was found: a talk may wait until somebody turns to it.
+    pub fn answer(&self, body: &Value) -> Result<Value, String> {
+        let id = body["id"].as_str().unwrap_or_default();
+        let kept = self.0.lock().map_err(|_| GONE.to_owned())?;
+        let (_, came, found) = (kept.iter().find(|(of, ..)| of == id)).ok_or(GONE)?;
+        let mut found = found.clone();
+        found["found_s_ago"] = json!(came.elapsed().as_secs());
+        Ok(found)
+    }
+
+    /// Answers `pai-mind` on a thread of its own, until the bus goes.
+    pub fn serve(self, bus: &Bus, source: &str) -> io::Result<()> {
+        let mut server = Server::bind_private(
+            bus,
+            thought_found::SERVICE,
+            thought_found::TYPE,
+            source,
+            thought_found::CALLERS,
+        )?;
+        std::thread::Builder::new()
+            .name("found".into())
+            .spawn(move || {
+                loop {
+                    match server.recv(SERVE_WAIT) {
+                        Ok(Some(request)) => {
+                            let said = self.answer(&request.body);
+                            let _ = server.reply(request, said);
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            eprintln!(
+                                "pai-thought: {}: the bus gave an error ({error}); no pages are given until this program starts again",
+                                thought_found::SERVICE
+                            );
+                            return;
+                        }
+                    }
+                }
+            })?;
+        Ok(())
+    }
+}
+
 /// The asking side, held by the step loop.
 pub struct Lookups {
     want: SyncSender<(u64, Ask)>,
-    came: Receiver<(u64, Ask, Came)>,
+    came: Receiver<(u64, Ask, Came, Value)>,
+    /// The pages of those that found some.
+    pub shelf: Shelf,
     /// Those never asked, and why: told as the others are.
     unasked: Vec<(Ask, &'static str)>,
     /// How often something was forgotten: what was asked before is asked no more, and its answer is
@@ -178,17 +261,23 @@ impl Lookups {
     /// Asks on a thread of its own, on `bus`, as `source`.
     pub fn start(bus: Bus, source: &'static str) -> Self {
         let mut client = None;
-        Self::start_with(move |ask| {
+        Self::start_whole(move |ask| {
             let query = search::query_of(&json!({"query": ask.words})).map(|query| query.words);
             let query = query.unwrap_or_default();
-            asked_of(&bus, source, &mut client, &ask.id, &search::ask_of(&query))
-                .map_err(|error| failed(&error))
-                .and_then(|reply| pages(&reply))
+            match asked_of(&bus, source, &mut client, &ask.id, &search::ask_of(&query)) {
+                Ok(reply) => (pages(&reply), search::told(&reply)["results"].take()),
+                Err(error) => (Err(failed(&error)), Value::Null),
+            }
         })
     }
 
     /// [`Self::start`] with the asking given: a test stands in for the services.
     pub fn start_with(mut one: impl FnMut(&Ask) -> Came + Send + 'static) -> Self {
+        Self::start_whole(move |ask| (one(ask), Value::Null))
+    }
+
+    /// `one` gives what the thinking is told, and the pages as the voice is.
+    fn start_whole(mut one: impl FnMut(&Ask) -> (Came, Value) + Send + 'static) -> Self {
         // One step's worth waits at most; past it the stream is told so.
         let (want, wanted) = mpsc::sync_channel::<(u64, Ask)>(ThoughtStep::ACTIONS_MOST);
         let (give, came) = mpsc::channel();
@@ -203,8 +292,8 @@ impl Lookups {
                     if since != now.load(Ordering::Acquire) {
                         continue;
                     }
-                    let answer = one(&ask);
-                    if give.send((since, ask, answer)).is_err() {
+                    let (came, results) = one(&ask);
+                    if give.send((since, ask, came, results)).is_err() {
                         return;
                     }
                 }
@@ -212,6 +301,7 @@ impl Lookups {
         Self {
             want,
             came,
+            shelf: Shelf::default(),
             unasked: Vec::new(),
             since,
         }
@@ -238,6 +328,7 @@ impl Lookups {
     pub fn forget(&mut self) {
         self.since.fetch_add(1, Ordering::AcqRel);
         self.unasked.clear();
+        self.shelf.clear();
     }
 
     /// What came since the last look, at `now_us`.
@@ -253,7 +344,12 @@ impl Lookups {
             .collect();
         loop {
             match self.came.try_recv() {
-                Ok((since, ask, came)) if since == now => all.push(found(ask, came)),
+                Ok((since, ask, came, results)) if since == now => {
+                    if came.is_ok() {
+                        self.shelf.put(&ask, results);
+                    }
+                    all.push(found(ask, came));
+                }
                 Ok(_) => {}
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => return all,
             }
@@ -264,7 +360,6 @@ impl Lookups {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
 
     fn ask(words: &str) -> Ask {
         Ask {
@@ -300,7 +395,7 @@ mod tests {
         assert_eq!(
             found.told(),
             "you looked up \"small blue 'bird'\" on the web. A web page (birds.example, 2026-11-20) says: \
-             \"Kingfisher: Blue, said 'loud'.\". A web page (other.example) says: \"Two: Small.\""
+             \"Kingfisher: Blue, said 'loud'.\". A web page (other.example, its date isn't known) says: \"Two: Small.\""
         );
         // Neither the journal's line nor a print holds any of it.
         for shown in [found.journal(), format!("{found:?}")] {
@@ -330,6 +425,53 @@ mod tests {
             found.told(),
             "you looked up \"comets\" on the web: no answer in time"
         );
+        // What was never asked isn't told as looked up.
+        let found = Found {
+            came: Err(why::STAYS),
+            ..found
+        };
+        assert_eq!(
+            found.told(),
+            "you wanted to look up \"comets\" on the web: not asked: what was said here stays here"
+        );
+    }
+
+    /// The voice is given a look-up's pages by its id, as it is told its own finds, until a forget.
+    #[test]
+    fn a_finds_pages_are_given_by_its_id_until_a_forget() {
+        let reply = json!({"results": [
+            {"title": "Gold", "url": "https://gold.example/now", "text": "3,645 dollars.", "date": "2026-12-26"},
+        ]});
+        let told = search::told(&reply)["results"].clone();
+        let mut lookups =
+            Lookups::start_whole(move |_| (pages(&reply), search::told(&reply)["results"].take()));
+        lookups.ask(ask("gold price"));
+        assert!(next(&mut lookups)[0].came.is_ok());
+        let asked = json!({"id": "1-0"});
+        let given = lookups.shelf.answer(&asked).unwrap();
+        assert_eq!(given["query"], "gold price");
+        assert_eq!(given["results"], told);
+        assert!(given["found_s_ago"].as_u64().is_some_and(|ago| ago < 20));
+        for none in [json!({"id": "1-1"}), json!({})] {
+            assert_eq!(lookups.shelf.answer(&none), Err(GONE.to_owned()), "{none}");
+        }
+        // Neither those there nor one still on its way when it was forgotten.
+        lookups.ask(Ask {
+            id: "2-0".into(),
+            ..ask("silver price")
+        });
+        lookups.forget();
+        lookups.ask(Ask {
+            id: "3-0".into(),
+            ..ask("tin price")
+        });
+        while lookups.shelf.answer(&json!({"id": "3-0"})).is_err() {
+            assert!(!next(&mut lookups).is_empty());
+        }
+        for gone in ["1-0", "2-0"] {
+            let asked = json!({"id": gone});
+            assert_eq!(lookups.shelf.answer(&asked), Err(GONE.to_owned()));
+        }
     }
 
     /// The words of a step that may be kept nowhere never reach the asking side, and the stream is

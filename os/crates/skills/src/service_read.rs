@@ -502,7 +502,7 @@ impl Closed {
         }
     }
 
-    /// For `robot/outcome`.
+    /// For `act/progress`.
     fn code(self) -> &'static str {
         match self {
             Self::NoOwner => "no_owner",
@@ -2128,7 +2128,7 @@ mod tests {
         assert_eq!(lamp.now, 1_000);
     }
 
-    /// Each read says how it ended as a fact, for `robot/outcome` (contract 0.115).
+    /// Each read says how it ended as a fact, for `act/progress` (contract 0.115).
     #[test]
     fn a_read_says_how_it_ended() {
         let two = || Seen {
