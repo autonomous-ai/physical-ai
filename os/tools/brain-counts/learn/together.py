@@ -29,9 +29,9 @@ WHAT = """- `there`: what somebody else said to the lamp while the person was th
   it, and "I" in it is them. The person knows what was said there.
 """
 HOW_AT = "- What is repeated, or said with strong feeling"
-HOW = """- From `there` comes what the two of them share: a plan, a thing or an event that is the person's too. Write it from the
-  person's side and with who shares it ("Is painting the fence with Ana"). Everything else in `there` is news about the one
-  who said it, and is on that one's own list already.
+HOW = """- Read each line of `there` by itself: is the person in it, by name or in a "we"? Then it tells of something the two share: a plan,
+  a thing or an event that is the person's too. Write that from the person's side and with who shares it ("Is painting the
+  fence with Ana"). A line in which whoever said it speaks only of themselves leaves this list exactly as it is.
 """
 MOST_OUT, FIRST_S, WITHIN_S = 1500, 60, 20
 USED = {"calls": 0, "in": 0, "out": 0}
