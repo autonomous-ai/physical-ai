@@ -4219,7 +4219,9 @@ impl Mind {
     /// What they were `asked` waits for nobody any more.
     fn answered_first(&self, asked: &Asked) {
         if let Ok(mut open) = self.asked_first.lock() {
-            open.retain(|one| one.at_us > asked.at_us || !one.same_request(asked));
+            // The same permission can be asked by the lamp and by the skill's own call.
+            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
+            open.retain(|one| one.at_us > asked.at_us || !same(one));
         }
     }
 
