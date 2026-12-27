@@ -352,7 +352,7 @@ impl Gate {
         match self.mute {
             None => shut("unknown"),
             Some(Mute::Muted) => shut("muted"),
-            Some(Mute::PutToSleep) => shut("put_to_sleep"),
+            Some(Mute::PutToSleep) => shut(GateSenses::PUT_TO_SLEEP),
             Some(Mute::Open) => senses,
         }
     }

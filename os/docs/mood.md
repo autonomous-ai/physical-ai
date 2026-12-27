@@ -29,11 +29,22 @@ needs no model and no network once it is named.
 when its pace changes. A reader moves it on to its own now (`MoodBreath::phase_at`), so the
 head, the ring and the arm breathe as one with nothing said for each breath.
 
-**How long it lasts.** 90 s after it was last named (`FELT_HOLD_US`). Another takes its
-place, or `calm` ends it, only once it has stayed 5 s (`FELT_STAYS_US`). A step with nothing
-new to feel says `still`, which asks for nothing: what is held goes on. Asked sooner, the answer is
-`too_soon`, which `pai-act` puts in its journal, and the ask waits: the newest one is taken when the 5 s are over, as a
-step names a change only once.
+**How long it lasts** goes by what is around it, and by no clock of its own (contract 0.466):
+
+- **While the lamp thinks of an answer or says it, what it feels stays.** The feeling a line is said with is the voice's
+  too, so what the thinking names meanwhile waits until that has gone (`too_soon`; the newest one waits).
+- **After the last word it goes in one breath**, at the feeling's own pace: 4 s for a lively one, 12 s for the quietest,
+  10 s for sad and shy. Words that begin within that breath take it on.
+- **One that the thinking names with no words around it** is one breath too, and 5 s at the least (`FELT_STAYS_US`), the
+  time of its move. Before those 5 s neither another nor `calm` takes its place.
+- **Somebody who begins to speak to the lamp ends it.** The lamp listens. One the world tells
+  late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.
+- **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
+  after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.
+
+**Words said calmly are calm in the ring too:** a line's `calm` ends whatever the lamp felt, and until its last word the
+thinking's own waits. The thinking's `calm` ends what the thinking felt, and nothing a line is said with (`held_by_other`). A step with nothing new to
+feel says `still`, which asks for nothing. Each code goes to `pai-act`'s journal.
 
 The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it
 never leaves the lamp, and the numbers do, so `sad`, `scared`, `shy`, `sleepy`
@@ -48,7 +59,7 @@ that someone is low.
 | `dials` | What it is made of: `energy` 0 to 1, `warmth` -1 (cold) to 1 (warm), `direction` -1 (away) to 1 (toward), and how it `comes`: `around` for curious and playful, `in_bursts` for amused, and left out for the others, which are steady ([0.327](contract/0.327.md)). Each name has its own (`FeltKind::dials`, authored from the living lamp's table, #12872) |
 | `strength` | `small`, `medium` or `big`: how much shows, as the step said it after the name ("happy, big"); a name alone is `small`. Named again stronger, the feeling begins anew at that (`since_us`); weaker, it stays as it began |
 | `since_us`, `step` | When it began, and the step that named it first. A later step that names it again changes neither |
-| `until_us` | When it ends |
+| `until_us` | When it ends. 2^53 - 1 while the words it is felt with go on: nobody knows yet |
 
 The head ([expression.md](expression.md#the-feeling-in-the-head-brain-v3)), the
 ring ([alive.md](alive.md)) and the breath ([body.md](body.md)) read the dials and

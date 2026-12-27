@@ -77,6 +77,8 @@ pub(crate) struct AskedFor {
     said_us: u64,
     /// Memory's id of who asked, when the lamp knows.
     person: Option<String>,
+    /// The turn that tells it may ask the clock for a time on its pages.
+    pub(crate) by_clock: bool,
     /// Asked in a care turn: its words are kept nowhere.
     pub(crate) care: bool,
     /// Each look before, and what the person was told of it.
@@ -110,6 +112,10 @@ pub(crate) struct Looked {
     query: String,
     /// What came, as the model is told it, once it has.
     found: Option<Value>,
+    /// What the turn that asked the clock had told them.
+    told_before: String,
+    /// What its own clock said of times on these pages ([`crate::time::THERE`]).
+    clock: Vec<Value>,
     /// The ask for a turn to tell it.
     request: Option<ActRequest>,
     /// The last line whose answer was made knowing of it, until that answer is over.
@@ -121,6 +127,8 @@ pub(crate) struct Looked {
     knew: Vec<String>,
     /// Who was in view then ([`in_view`]).
     before_whom: Vec<String>,
+    /// What came is kept for whoever asked, who has gone ([`Mind::waits_for_them`]).
+    kept: bool,
 }
 
 /// What the next turn that tells it does.
@@ -186,7 +194,10 @@ impl Looked {
         let before = self.asked.before.iter();
         let told: Vec<&str> = before
             .map(|look| (Some(&look.found), look.said.as_str()))
-            .chain([(self.found.as_ref(), heard)])
+            .chain([
+                (self.found.as_ref(), self.told_before.as_str()),
+                (self.found.as_ref(), heard),
+            ])
             .filter(|(found, _)| found.is_some_and(|found| found["ok"] == true))
             .map(|(_, said)| said.trim())
             .filter(|said| !said.is_empty())
@@ -243,6 +254,20 @@ impl Looked {
                 came(found)
             );
         }
+        // Told only that `the_time` says when a time on a page is here, the model asked it in 2 of 9, and with this in 9 of 9,
+        // 8 told right, and in none of 3 that were from here (Qwen, 27 Dec).
+        let times = match self.clock.as_slice() {
+            [] if self.reached() => format!(
+                "\nThey live by the clock here, and a time on a page is that of its own place. Is that another than \
+                 here, you say nothing yet: first call {} with that place and that time.",
+                crate::time::THERE
+            ),
+            [] => String::new(),
+            clock => format!(
+                "\nThe times on them are here, by your clock, which is how you tell them: {}",
+                json!(clock)
+            ),
+        };
         let heard = (self.asked.before.iter()).any(|look| !look.said.is_empty());
         let again = if self.reached() && heard {
             " They have heard what you told them, so you say only what is new. If the answer isn't in \
@@ -263,7 +288,7 @@ impl Looked {
             String::new()
         };
         format!(
-            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}\nTell them \
+            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}{times}\nTell them \
              now, in one short spoken turn, in your own voice. {}{again}",
             json!(self.query),
             came(found),
@@ -297,6 +322,19 @@ pub(crate) fn of_its_own(found: &Value) -> String {
     )
 }
 
+/// How every ask of one more find begins.
+fn new_begins() -> String {
+    static LOOKS: AtomicU64 = AtomicU64::new(0);
+    let look = LOOKS.fetch_add(1, Ordering::SeqCst);
+    format!("found-{}-{look}-", crate::start_tag())
+}
+
+/// Whether memory's `person` is in view.
+fn is_in_view(person: &str, world: &Value) -> bool {
+    let people = world["people"].as_array();
+    people.is_some_and(|people| people.iter().any(|one| one["person"] == person))
+}
+
 /// What came of a look, as the model is told it.
 fn came(found: &Value) -> String {
     if found["ok"] == true {
@@ -322,14 +360,14 @@ impl Mind {
     /// A `web_search` the model called at `line`: begun, and what the model is told of it.
     pub(crate) async fn look_up(&self, line: &Line, query: search::Query, heard: &str) -> Value {
         let world = self.world().await;
+        let person = (self.asked_before(&line.line)).or_else(|| person_of(line, world.as_ref()));
         let asked = AskedFor {
+            by_clock: false,
             line: line.line.clone(),
             looks_us: clock::now_us().max(1),
             began_us: line.start_us,
             said_us: line.said_us(),
-            person: self
-                .asked_before(&line.line)
-                .or_else(|| person_of(line, world.as_ref())),
+            person,
             care: line.care,
             before: Vec::new(),
             written: Written::default(),
@@ -383,6 +421,7 @@ impl Mind {
                     line: one.asked.line.clone(),
                     since_us: one.asked.looks_us,
                     what: Vec::new(),
+                    kept: true,
                     ask: one.request.as_ref().map(|request| request.id.clone()),
                 });
                 looking.len() - 1
@@ -390,6 +429,8 @@ impl Mind {
             // One the message can't carry would keep all of `talk/state` from being said.
             let what = pai_msgs::memory_note::one_line(&one.words);
             looking[at].what.extend(what.filter(|_| !one.asked.care));
+            // While one of a line's looks isn't kept, something goes on for that line.
+            looking[at].kept &= one.kept;
         }
         let told = |talk: &pai_msgs::TalkState| talk.looking == looking;
         if !self.talk.lock().is_ok_and(|talk| told(&talk)) {
@@ -437,6 +478,10 @@ impl Mind {
                 .flatten();
             let heard = happened.find(|one| one["kind"] == "heard" && one["ref"] == *look.line);
             let heard = heard.map_or(&Value::Null, |one| &one["heard"]);
+            // It waited for somebody who had gone, and nobody knows any more who that was.
+            if look.kept && heard["person"].is_null() {
+                continue;
+            }
             // Its last ask, as it was made: what its id begins with, and when.
             let last = look.ask.as_deref().and_then(|ask| {
                 let (begins, at_us) = ask.rsplit_once('-')?;
@@ -455,6 +500,7 @@ impl Mind {
                     said_us: look.since_us,
                     person: heard["person"].as_str().map(str::to_owned),
                     care: heard["care"] == true,
+                    by_clock: false,
                     before: Vec::new(),
                     written: Written::default(),
                 },
@@ -464,10 +510,13 @@ impl Mind {
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
                 told_in: None,
+                clock: Vec::new(),
+                told_before: String::new(),
                 next: Next::Lost,
                 said: String::new(),
                 knew: Vec::new(),
                 before_whom: Vec::new(),
+                kept: look.kept,
             });
         }
         self.tell_looking(looked);
@@ -475,9 +524,7 @@ impl Mind {
 
     /// Begins to look `query` up: whether it did.
     pub(crate) fn look(&self, asked: AskedFor, query: search::Query) -> bool {
-        static LOOKS: AtomicU64 = AtomicU64::new(0);
-        let look = LOOKS.fetch_add(1, Ordering::SeqCst);
-        let begins = format!("found-{}-{look}-", crate::start_tag());
+        let begins = new_begins();
         let id = asked.line.clone();
         // Another look belongs behind no answer: the turn that began it was the lamp's own.
         let told_in = asked.before.is_empty().then(|| asked.line.clone());
@@ -488,12 +535,15 @@ impl Mind {
             here: query.here,
             query: query.words.clone(),
             found: None,
+            clock: Vec::new(),
+            told_before: String::new(),
             request: None,
             told_in,
             next: Next::Word,
             said: String::new(),
             knew: Vec::new(),
             before_whom: Vec::new(),
+            kept: false,
         };
         let Ok(mut looked) = self.looked.lock() else {
             return false;
@@ -525,25 +575,7 @@ impl Mind {
                 one.query = searched.unwrap_or(query.words);
             }
             mind.tell_found();
-            // It waits behind "let me look": the words are written meanwhile, not only once that is over.
-            // On the test lamp the find was there after 0.8 s, and told 5 to 16 s after it (26 Dec).
-            // Behind other words of the lamp's too, nobody knows yet what it will have said by then.
-            let saying = mind.last_say.lock().is_ok_and(|say| say.is_some());
-            let waits = |one: &Looked| !saying && one.told_in.is_some() && one.request.is_none();
-            let begins = mind.looked.lock().ok().and_then(|mut looked| {
-                let one = looked.iter_mut().find(|one| one.begins == begins)?;
-                (waits(one) && one.next == Next::Word).then(|| {
-                    one.next = Next::Writing;
-                    begins
-                })
-            });
-            if let Some(begins) = begins {
-                on.spawn(async move {
-                    if !mind.word_ahead(&begins).await {
-                        mind.found_next(&[begins], Next::Word);
-                    }
-                });
-            }
+            mind.write_ahead(&begins, &on);
         });
         true
     }
@@ -556,6 +588,30 @@ impl Mind {
                 mind.tell_found();
             }
         });
+    }
+
+    /// Has the words of a find that has just come written while it waits.
+    fn write_ahead(self: &Arc<Self>, begins: &str, on: &tokio::runtime::Handle) {
+        // It waits behind "let me look": the words are written meanwhile, not only once that is over.
+        // On the test lamp the find was there after 0.8 s, and told 5 to 16 s after it (26 Dec).
+        // Behind other words of the lamp's too, nobody knows yet what it will have said by then.
+        let saying = self.last_say.lock().is_ok_and(|say| say.is_some());
+        let waits = |one: &Looked| !saying && one.told_in.is_some() && one.request.is_none();
+        let begins = self.looked.lock().ok().and_then(|mut looked| {
+            let one = looked.iter_mut().find(|one| one.begins == begins)?;
+            (waits(one) && one.next == Next::Word).then(|| {
+                one.next = Next::Writing;
+                one.begins.clone()
+            })
+        });
+        if let Some(begins) = begins {
+            let mind = self.clone();
+            on.spawn(async move {
+                if !mind.word_ahead(&begins).await {
+                    mind.found_next(&[begins], Next::Word);
+                }
+            });
+        }
     }
 
     /// The turn `ids`, which tells what was looked up for `asked`, called `calls`: another look, with
@@ -573,6 +629,14 @@ impl Mind {
         let Some(mut asked) = asked.filter(|asked| !self.ended_by_them(asked)) else {
             return;
         };
+        let times: Vec<Value> = (calls.iter())
+            .filter(|call| asked.by_clock && call.name == crate::time::THERE)
+            .map(|call| call.args.clone())
+            .collect();
+        if !times.is_empty() && !calls.iter().any(|call| call.name == search::NAME) {
+            self.read_the_clock(ids, times, said);
+            return;
+        }
         if let Some(look) = asked.before.last_mut() {
             look.said = said.to_owned();
         }
@@ -585,6 +649,42 @@ impl Mind {
             }
             self.look(asked.clone(), query);
         }
+    }
+
+    /// The turn `ids`, which tells a find, asked when `times` on its pages are here: that find has a turn of its own
+    /// once more, which is told what the clock says, and has no clock to ask: that round is the only one. `said` is what they
+    /// were told beside that call.
+    fn read_the_clock(&self, ids: &[String], times: Vec<Value>, said: &str) {
+        let begins = new_begins();
+        let Ok(mut looked) = self.looked.lock() else {
+            return;
+        };
+        let Some(one) = looked.iter_mut().find(|one| one.tells_one_of(ids)) else {
+            return;
+        };
+        // Its asks so far are over; what is said of it from here on is another turn's.
+        one.begins.clone_from(&begins);
+        (one.request, one.next) = (None, Next::Word);
+        one.said.clear();
+        one.told_before.push_str(said);
+        let found = one.found.take();
+        drop(looked);
+        let mind = self.me.clone();
+        let on = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let now = crate::time::zone_now();
+            let clock = times.iter().map(|at| crate::time::there(at, now.as_ref()));
+            let clock: Vec<Value> = clock.collect();
+            let Some(mind) = mind.upgrade() else { return };
+            if let Ok(mut looked) = mind.looked.lock()
+                && let Some(one) = looked.iter_mut().find(|one| one.begins == begins)
+            {
+                one.clock.extend(clock);
+                one.found = found;
+            }
+            mind.tell_found();
+            mind.write_ahead(&begins, &on);
+        });
     }
 
     /// What the turn `ids` has given to the voice until now, if it tells what was looked up.
@@ -660,30 +760,45 @@ impl Mind {
 
     /// Whether `one` is to be told to nobody any more.
     fn let_go_of(&self, one: &Looked, world: &Value) -> bool {
-        self.ended_by_them(&one.asked) || world["here"]["someone"] == false && one.found.is_some()
+        let nobody = world["here"]["someone"] == false && one.found.is_some();
+        self.ended_by_them(&one.asked)
+            || nobody && one.asked.person.is_none() && !self.senses.private_room()
     }
 
-    /// Whether the known person who asked is out of view while somebody else is there, who is not to
-    /// hear it: it waits for them. Not in a private room, where everybody may hear everything.
-    fn out_of_view(&self, one: &Looked, world: &Value) -> bool {
-        let (Some(who), Some(people)) = (one.asked.person.as_deref(), world["people"].as_array())
-        else {
+    /// Whether what is looked up waits for whoever asked, who has gone: nobody is there, or somebody else, who is
+    /// not to hear it. Who fetches a coffee meanwhile wants it as they are back. Once it waits, it does until the
+    /// known person who asked is in view: whoever else is there first, heard or not recognised yet, may be another.
+    /// In a private room everybody may hear everything, so there it waits only while nobody is there.
+    fn waits_for_them(&self, one: &Looked, world: &Value) -> bool {
+        let nobody = world["here"]["someone"] == false;
+        if self.senses.private_room() {
+            return nobody;
+        }
+        let Some(who) = one.asked.person.as_deref() else {
             return false;
         };
-        let here = people.iter().any(|one| one["person"] == who);
-        !people.is_empty() && !here && !self.senses.private_room()
+        let others = world["people"]
+            .as_array()
+            .is_some_and(|them| !them.is_empty());
+        !is_in_view(who, world) && (nobody || one.kept || others)
     }
 
-    /// Whether `one` is not to be told now: whoever asked is out of view, an answer goes first, its
+    /// Whether what the turn `id` tells is kept: that turn says nothing, and there is another once they are back.
+    pub(crate) fn is_kept(&self, id: &str) -> bool {
+        let looked = self.looked.lock();
+        looked.is_ok_and(|looked| looked.iter().any(|one| one.tells(id) && one.kept))
+    }
+
+    /// Whether `one` is not to be told now: whoever asked has gone, an answer goes first, its
     /// words are still being written, or the voice's service is away, without which nobody hears them.
     /// Or the voice still has other words of the lamp's: whether they were the answer, and were heard,
     /// is known at their end.
-    fn found_waits_for(&self, one: &mut Looked, world: &Value) -> bool {
+    fn found_waits_for(&self, one: &mut Looked) -> bool {
         let saying = || self.last_say.lock().is_ok_and(|say| say.is_some());
         one.next == Next::Writing
             || saying()
             || self.senses.voice_away()
-            || self.out_of_view(one, world)
+            || one.kept
             || self.answer_first(one.told_in.as_ref())
     }
 
@@ -705,6 +820,11 @@ impl Mind {
             if one.found.is_none() {
                 return true;
             }
+            one.kept = self.waits_for_them(one, &world);
+            if one.kept && matches!(one.next, Next::Say(_)) {
+                // Words for the moment it came: as they are back, it is told how long ago they asked.
+                one.next = Next::Word;
+            }
             if let Some(ask) = one.request.as_ref().map(|request| request.id.clone()) {
                 let end = self.actors.outcome(&ask, Instant::now());
                 if let Some(end) = end.or_else(|| end_of(&world, &one.begins, &ask))
@@ -716,7 +836,7 @@ impl Mind {
                     return false;
                 }
             }
-            if self.senses.may_say().lets(false) && !self.found_waits_for(one, &world) {
+            if self.senses.may_say().lets(false) && !self.found_waits_for(one) {
                 let request = one
                     .request
                     .get_or_insert_with(|| request_for(&one.begins, WHAT));
@@ -777,6 +897,10 @@ impl Mind {
         if self.let_go_of(one, world) {
             return None;
         }
+        one.kept = self.waits_for_them(one, world);
+        if one.kept {
+            return None;
+        }
         let care = one.asked.care;
         let since = one.said_since(own);
         let said = match &one.next {
@@ -803,6 +927,7 @@ impl Mind {
         let words = self.line_words(&one.asked.line);
         let again = one.reached().then(|| {
             let mut again = one.asked.clone();
+            again.by_clock = one.clock.is_empty();
             let found = one.found.clone().unwrap_or_default();
             again.before.push(Before {
                 query: one.query.clone(),
@@ -830,7 +955,10 @@ impl Mind {
         let world = self.world().await.unwrap_or_default();
         self.looked.lock().is_ok_and(|mut looked| {
             let one = looked.iter_mut().find(|one| one.tells_one_of(ids));
-            one.is_some_and(|one| self.found_waits_for(one, &world))
+            one.is_some_and(|one| {
+                one.kept = self.waits_for_them(one, &world);
+                self.found_waits_for(one)
+            })
         })
     }
 
@@ -838,7 +966,10 @@ impl Mind {
     /// you find it?" is asked just then. Its words only to whoever asked.
     pub(crate) fn looked_note(&self, line: &str, to: To) -> Option<String> {
         let mut looked = self.looked.lock().ok()?;
+        // What waits for somebody who has gone isn't told after this answer, nor soon.
+        let kept = looked.iter().filter(|one| one.kept).count();
         let lines: Vec<String> = (looked.iter_mut())
+            .filter(|one| !one.kept)
             .map(|one| {
                 one.told_in = Some(line.to_owned());
                 let theirs = match to {
@@ -848,7 +979,8 @@ impl Mind {
                     }
                 };
                 let what = match theirs {
-                    true => json!(one.query).to_string(),
+                    // Not as it was searched: that may name the area, which only the turn that tells it is told.
+                    true => json!(one.words).to_string(),
                     false => "something somebody asked for".to_owned(),
                 };
                 let stands = match one.found {
@@ -861,13 +993,22 @@ impl Mind {
                 format!("\n- {what}: {stands}")
             })
             .collect();
-        (!lines.is_empty()).then(|| {
-            format!(
+        let mut told = Vec::new();
+        if !lines.is_empty() {
+            told.push(format!(
                 "What you are looking up on the web. You tell them each yourself, in a line of its \
                  own, right after this answer or as soon as it is there:{}",
                 lines.concat()
-            )
-        })
+            ));
+        }
+        if kept > 0 {
+            told.push(
+                "You looked something up for somebody who has gone since. The answer is there, and waits until you see them \
+                 again."
+                    .to_owned(),
+            );
+        }
+        (!told.is_empty()).then(|| told.join("\n\n"))
     }
 }
 
@@ -1068,7 +1209,11 @@ mod tests {
             _: Duration,
         ) -> Result<String, String> {
             if text != REMARK {
-                let due = acts::SaidFor::Due { rings: false };
+                let due = acts::SaidFor::Due {
+                    rings: false,
+                    ring: None,
+                    asks: false,
+                };
                 assert_eq!(to, due, "a person asked for it, and set no time for it");
             }
             self.0.said.lock().unwrap().push(text.to_owned());
@@ -1477,6 +1622,71 @@ mod tests {
         }
     }
 
+    /// While it waits for Ana with Ben there, nothing but her being seen again ends that: no line of hers, whenever it was
+    /// begun, as a line is known to be hers by a face alone, and that may have gone since. Ben is promised nothing.
+    #[tokio::test]
+    async fn it_waits_until_she_is_seen_whatever_is_said_meanwhile() {
+        let (room, web, mind, _) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["You asked about Hue: rain until six."]),
+        ]);
+        let ana = room.world.lock().unwrap().clone();
+        let ben = json!({"here": {"someone": true}, "people": [{"track": "t-2",
+            "person": "p-fedcba9876543210", "face": {"n": 2, "ids": ["t-2"]}}]});
+        let line = |line: &str, who: &str| mind.looked_note(line, To::One(Some(who))).unwrap();
+        asked(&mind).await;
+        assert!(line("l-2", ANA).contains("nothing yet"));
+        room.world.lock().unwrap().clone_from(&ben);
+        mind.looked_answered("l-2");
+        web.send(Ok(rain())).unwrap();
+        for _ in 0..200 {
+            mind.tell_found();
+            if mind.looked.lock().unwrap()[0].kept {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // "Be right back", said while she was in view: its answer is made only now.
+        for (id, who) in [("l-3", ANA), ("l-4", "p-fedcba9876543210")] {
+            let note = line(id, who);
+            assert!(note.contains("for somebody who has gone") && !note.contains("Hue"));
+            assert!(!note.contains("right after this answer"));
+            mind.looked_answered(id);
+            mind.tell_found();
+            assert!(room.asked.lock().unwrap().is_empty(), "not told to Ben");
+        }
+        then_asked(&room, &mind, &ana, 0).await;
+        assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+    }
+
+    /// What was kept for somebody who had gone as the mind started again: whoever is known to have asked is told that there is
+    /// no answer once they are back, and nobody is told when nobody knows any more who it was.
+    #[tokio::test]
+    async fn what_was_kept_as_it_started_again_is_for_who_asked_alone() {
+        for known in [true, false] {
+            let since_us = clock::now_us() - 1_000;
+            let before = json!({"at_us": since_us, "at_it": false,
+                "looking": [{"line": "l-1", "since_us": since_us, "kept": true}]});
+            let (room, _web, mind, _) = lamp(vec![]);
+            let ana = room.world.lock().unwrap().clone();
+            let mut other = json!({"here": {"someone": true}, "people": [{"track": "t-2",
+                "person": "p-fedcba9876543210", "face": {"n": 2, "ids": ["t-2"]}}]});
+            let heard = json!([{"kind": "heard", "ref": "l-1", "heard": {"person": ANA}}]);
+            if known {
+                other["happened"] = json!({"entries": heard});
+            }
+            *room.world.lock().unwrap() = other;
+            mind.take_up(&serde_json::from_value(before).unwrap());
+            mind.tell_found();
+            assert!(room.asked.lock().unwrap().is_empty());
+            assert_eq!(mind.looked.lock().unwrap().len(), usize::from(known));
+            if known {
+                then_asked(&room, &mind, &ana, 0).await;
+            }
+        }
+    }
+
     /// Somebody in need stays so when the mind starts again, since when it was and no longer; the line with
     /// a place to turn is not owed anew by it.
     #[tokio::test]
@@ -1620,6 +1830,144 @@ mod tests {
         }
     }
 
+    /// Whoever asked has gone and somebody else is there: what came is kept for them, and the world is told so, until they
+    /// are back and hear it. Not before it came, and not of somebody who still sits there.
+    #[tokio::test]
+    async fn the_world_is_told_that_what_came_is_kept_for_who_has_gone() {
+        let (room, web, mind, _) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["Rain until six."]),
+        ]);
+        let there = |person: &str| {
+            json!({"here": {"someone": true}, "people": [
+                {"track": "t-1", "person": person, "face": {"n": 2, "ids": ["t-1"]}}]})
+        };
+        let hers = room.world.lock().unwrap().clone();
+        let kept = || {
+            mind.tell_found();
+            let talk = mind.talk.lock().unwrap();
+            talk.looking
+                .iter()
+                .map(|look| look.kept)
+                .collect::<Vec<_>>()
+        };
+        asked(&mind).await;
+        *room.world.lock().unwrap() = there("p-fedcba9876543210");
+        assert_eq!(kept(), [false], "nothing came yet");
+        web.send(Ok(rain())).unwrap();
+        for _ in 0..200 {
+            if kept() == [true] {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(kept(), [true]);
+        assert!(
+            room.asked.lock().unwrap().is_empty(),
+            "told to somebody else"
+        );
+        *room.world.lock().unwrap() = hers;
+        assert_eq!(kept(), [false], "they are back");
+        turn_asked(&room, 1).await;
+    }
+
+    /// A time on a page is another place's: the turn that tells it asks the clock, says nothing, and the next one has
+    /// what the clock says beside the same pages. The web isn't asked again.
+    #[tokio::test]
+    async fn a_time_on_a_page_is_told_by_the_clock_as_it_is_here() {
+        let at = json!({"place": "Asia/Tokyo", "at": "2026-12-28T02:00"});
+        for ahead in [true, false] {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&[]).calling(crate::time::THERE, at.clone()),
+                Turn::says(&["At midnight."]),
+            ]);
+            asked(&mind).await;
+            if ahead {
+                // Worded as it comes, while the voice is at the answer: no turn asks the clock.
+                mind.aloud.store(1, Ordering::SeqCst);
+            }
+            web.send(Ok(rain())).unwrap();
+            if ahead {
+                for _ in 0..500 {
+                    let written = |one: &Looked| matches!(&one.next, Next::Say(words) if words == "At midnight.");
+                    if mind.looked.lock().unwrap().iter().any(written) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                assert!(room.asked.lock().unwrap().is_empty());
+                assert_eq!(model.asked().len(), 4, "both written meanwhile");
+                mind.aloud.store(0, Ordering::SeqCst);
+                mind.looked_answered("l-1");
+                mind.tell_found();
+            }
+            let mut said = false;
+            for n in 1..6 {
+                let ask = turn_asked(&room, n).await;
+                let decision = worded(&mind, &ask).await;
+                if decision.said {
+                    said = true;
+                    ends(&room, "did", None, None);
+                    break;
+                }
+                ends(&room, "dropped", decision.quiet.as_deref(), None);
+                let world = room.world.lock().unwrap().clone();
+                then_asked(&room, &mind, &world, n).await;
+            }
+            assert!(said);
+            let asks = model.asked();
+            let words = &asks.last().unwrap().words;
+            assert!(words.contains("The times on them are here, by your clock"));
+            assert!(words.contains("Monday 28 December 2026") && words.contains("Rain until six."));
+            let tools = &asks[asks.len() - 2].tools;
+            assert!(tools.iter().any(|name| name == crate::time::THERE));
+            mind.tell_found();
+            assert!(mind.looked.lock().unwrap().is_empty(), "told once");
+            assert_eq!(room.queries.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// The clock is asked in one round, also when it can't read the time and the model would ask for ever; and what was said
+    /// beside that call goes to memory with the rest.
+    #[tokio::test]
+    async fn the_clock_is_asked_once_and_what_was_said_beside_it_is_kept() {
+        let ask = json!({"place": "Asia/Tokyo", "at": "two o'clock"});
+        let (room, web, mind, model) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["It's at two there."]).calling(crate::time::THERE, ask.clone()),
+            Turn::says(&["I can't tell when that is here."]).calling(crate::time::THERE, ask),
+        ]);
+        asked(&mind).await;
+        web.send(Ok(rain())).unwrap();
+        assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+        ends(&room, "did", None, None);
+        let world = room.world.lock().unwrap().clone();
+        then_asked(&room, &mind, &world, 1).await;
+        assert!(worded(&mind, &turn_asked(&room, 2).await).await.said);
+        let last = model.asked().last().unwrap().clone();
+        assert_eq!(last.tools[..], [search::NAME], "no clock any more");
+        assert!(last.words.contains("no_such_time"));
+        ends(&room, "did", None, None);
+        mind.tell_found();
+        assert!(mind.looked.lock().unwrap().is_empty(), "over");
+        // One ask may be sent more than once.
+        let mut turns: Vec<String> = (room.asked.lock().unwrap().iter())
+            .map(|ask| ask.id.clone())
+            .collect();
+        turns.dedup();
+        assert_eq!(turns.len(), 2);
+        let kept = room.journalled.lock().unwrap();
+        let kept = kept.iter().find(|one| one["op"] == "found").unwrap();
+        assert_eq!(
+            kept["text"],
+            "It's at two there. I can't tell when that is here."
+        );
+    }
+
     /// Two questions in one line are two looks (contract 0.417): the world is told what each is for, and the turn that
     /// tells the one knows of the other.
     #[tokio::test]
@@ -1752,7 +2100,11 @@ mod tests {
             let decision = worded(&mind, &first).await;
             assert_eq!(decision.said, !words.is_empty());
             let offered = &model.asked()[2].tools;
-            assert_eq!(offered[..], [search::NAME], "it may look, and nothing else");
+            assert_eq!(
+                offered[..],
+                [search::NAME, crate::time::THERE],
+                "it may look, or ask the clock, and nothing else"
+            );
             let end = if decision.said { "did" } else { "dropped" };
             ends(&room, end, decision.quiet.as_deref(), None);
             mind.tell_found();
@@ -1891,6 +2243,8 @@ mod tests {
                 looks(),
                 Turn::says(&["Let me look."]),
                 Turn::says(&[REMARK]),
+                // Whether that is a warning.
+                Turn::says(&["no"]),
                 Turn::says(&[last]),
             ]);
             asked(&mind).await;
@@ -1925,7 +2279,8 @@ mod tests {
             }
             let asks = room.asked.lock().unwrap().len();
             assert_eq!(asks, usize::from(turn_first), "it waits");
-            assert_eq!(model.asked().len(), 3);
+            // And whether its remark is a warning.
+            assert_eq!(model.asked().len(), 4);
             if heard {
                 room.own.lock().unwrap().push(own(REMARK, &say));
             }
@@ -1936,7 +2291,7 @@ mod tests {
             mind.tell_found();
             let ask = turn_asked(&room, asks + 1).await;
             assert_eq!(worded(&mind, &ask).await.said, !heard);
-            let told = model.asked()[3].messages.last().unwrap().to_string();
+            let told = model.asked()[4].messages.last().unwrap().to_string();
             assert_eq!(told.contains(REMARK), heard, "{told}");
         }
     }
@@ -2277,8 +2632,91 @@ mod tests {
         assert!(worded(&mind, &asked_again(&room, &mind).await).await.said);
     }
 
-    /// Stopped, muted or forgotten since, or with nobody there any more, it is told to nobody, also
-    /// when its turn was asked for before.
+    /// The room is `world` now, and one more turn is asked for than `before`, once words begun ahead are let go of.
+    async fn then_asked(room: &Room, mind: &Mind, world: &Value, before: usize) {
+        room.world.lock().unwrap().clone_from(world);
+        for _ in 0..900 {
+            mind.tell_found();
+            let asks = room.asked.lock().unwrap().clone();
+            if let Some(first) = asks.get(before) {
+                // The same ask may be sent more than once: it is one.
+                assert!(asks[before..].iter().all(|ask| ask.id == first.id));
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("not asked for: {world}");
+    }
+
+    /// They fetch a coffee while it looks, or as its turn is asked for: it is told as they are back, once, worded then.
+    /// Neither to an empty room, nor to who comes in before them, seen or only heard; in a private room to whoever comes.
+    #[tokio::test]
+    async fn who_fetches_a_coffee_is_told_as_they_are_back() {
+        let nobody = json!({"here": {"someone": false}, "people": []});
+        let heard = json!({"here": {"someone": true, "heard_us": 5}, "people": []});
+        let ben = json!({"here": {"someone": true}, "people": [
+            {"track": "t-2", "person": "p-fedcba9876543210", "face": {"n": 2, "ids": ["t-2"]}}]});
+        for (asked_before, private) in [(false, false), (true, false), (false, true)] {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["Rain until six."]),
+                Turn::says(&["You asked about Hue: rain until six."]),
+            ]);
+            room.private.store(private, Ordering::SeqCst);
+            let ana = room.world.lock().unwrap().clone();
+            let is = |world: &Value| {
+                room.world.lock().unwrap().clone_from(world);
+                mind.tell_found();
+            };
+            asked(&mind).await;
+            if asked_before {
+                web.send(Ok(rain())).unwrap();
+                let ask = turn_asked(&room, 1).await;
+                *room.world.lock().unwrap() = nobody.clone();
+                let decision = worded(&mind, &ask).await;
+                assert_eq!(decision.quiet.as_deref(), Some(quiet::SUPERSEDED));
+                ends(&room, "dropped", decision.quiet.as_deref(), None);
+            } else {
+                is(&nobody);
+                web.send(Ok(rain())).unwrap();
+            }
+            for _ in 0..200 {
+                is(&nobody);
+                if mind.looked.lock().unwrap()[0].kept {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let asks = || room.asked.lock().unwrap().len();
+            let before = asks();
+            assert_eq!(before, usize::from(asked_before), "told to nobody");
+            if private {
+                then_asked(&room, &mind, &heard, before).await;
+                continue;
+            }
+            for other in [&heard, &ben, &nobody, &heard] {
+                is(other);
+                assert_eq!(asks(), before, "{other}");
+                assert!(mind.talk.lock().unwrap().looking[0].kept);
+            }
+            then_asked(&room, &mind, &ana, before).await;
+            assert!(
+                worded(&mind, &turn_asked(&room, before + 1).await)
+                    .await
+                    .said
+            );
+            let told = model.asked().last().unwrap().words.clone();
+            assert!(told.contains("They had asked"), "{told}");
+            ends(&room, "did", None, None);
+            mind.tell_found();
+            assert!(mind.looked.lock().unwrap().is_empty(), "once");
+            assert_eq!(room.queries.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// Stopped, muted or forgotten since, or with nobody there any more and nobody knows who asked, it is told to
+    /// nobody, also when its turn was asked for before.
     #[tokio::test]
     async fn it_is_let_go_as_its_line_is() {
         let nobody = json!({"here": {"someone": false}, "people": []});
@@ -2292,6 +2730,7 @@ mod tests {
         ];
         for then in cases {
             let (room, web, mind, model) = lamp(vec![looks(), Turn::says(&["One moment."])]);
+            room.world.lock().unwrap()["people"][0]["person"] = Value::Null;
             asked(&mind).await;
             web.send(Ok(rain())).unwrap();
             let ask = turn_asked(&room, 1).await;

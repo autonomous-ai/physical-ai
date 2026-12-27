@@ -373,7 +373,11 @@ fn speak(
     // What a person asked to be told of, as a due reminder, starts in a pause of the talk.
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
     let quiet = its_moment(ask, voices);
-    let ready = || !own || late() || quiet();
+    // A skill's lets whoever says a line finish, as `pai-speak` does.
+    let skills = body["skill"] != "mind";
+    let answers = body["answers_line"].as_str().unwrap_or_default();
+    let over_them = || skills && anothers_line(&voices.bus, answers);
+    let ready = || late() || (!own || quiet()) && !over_them();
     let between = comes_between(body, ask).then_some(voices);
     let Some(_turn) = its_turn(&turn, cancelled, ready, between) else {
         return not_begun("cancelled", None);

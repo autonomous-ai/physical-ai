@@ -32,7 +32,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning. What was asked before `ends_before_us` ends (`shut`), whoever's words they are. For as long as it stands, all that is kept silent is so by `person`; without it, in a fault, by `pai-gate`; words the mind takes back for a "stop" or a "wait" are that person's too, when that is here before the gate's stop; in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise, also for what is asked after it: a recording or a sound of its own never begins either |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
-| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
+| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.476](contract/0.476.md)) |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
 | `relay/near`, from `pai-cloud` alone | Where the relay has a nearer server for the voice (contract 0.309, below) |
@@ -47,13 +47,24 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
 | `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 
+**What a person set rings before its words** ([0.468](contract/0.468.md); `own_sound.rs`, `ring` of `speak/say`: `timer` or `wake_up`, asked by
+`pai-mind` beside `rings`). The ring is the first part of the talk and has no words: what ends words ends it, it has no end
+of its own on `act/progress`, and none of it counts as heard. The words are made into sound meanwhile. A timer, an alarm
+and a reminder ring once, 0.8 s. A wake-up call begins at -42 dBFS and grows to the lamp's own sounds, -20, in half a
+minute. Once somebody says a word in a line they began over it (`hearing/turn`) its words follow as the telling that sounds is over, and
+if nobody does they follow at its end. Of what they heard some of already, only the rest is said, with no ring.
+Another sound is another `telling` there.
+
 **A timer during a story** ([0.401](contract/0.401.md)). When a scheduled call has sound ready,
 `pai-speak` lets the current sentence finish. The call's first block names the answer in
 `speaker/play.before`. The player keeps the answer's sample position while the call sounds,
 then continues the answer. Each ask reports its own words and ends once.
+It is the same over the news of a job and a skill's line: what somebody set to sound at its time comes after the sentence,
+and the rest follows. A remark of the lamp's own ends with that sentence (`outranked`): nobody waits for the rest of it. A
+timer lets in no other, and news only what was set, never other news.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
-end names which. **What only silences them:** a noise, or a word to somebody else. It goes on from the sample where it stopped. After a noise it does so at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
+end names which. **What only silences them:** a noise, or a word to somebody else. After a noise it goes on from the sample where it stopped. After somebody's words (`hearing/turn`'s `words: true`) it begins the sentence that was broken off once more, as nobody has its first half in their ear any more ([0.476](contract/0.476.md)); between two sentences nothing is said twice. A remark of the lamp's own that words came into is over; a warning (`warns: true`) goes on. While somebody has called in a line and it isn't settled whom it was for, it stays silent, also when that line was parted and a newer one has begun. It knows a noise at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
 that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
@@ -88,6 +99,19 @@ a voice was given up. One that breaks off loses that sentence, as at any address
 at the relay's own. A server that failed is left alone until the relay has been asked again; a refusal of the ask
 itself, such as a 429, is no failure of the server. A voice of the person's own never goes there
 (`setting::with_nearer`).
+
+**Asked too much at once** (429), a voice's service isn't given up. The sentence waits as long as the service says
+(`retry-after`), or, where it doesn't say, until the other sentence that is being made there is done, and is then asked of
+the same voice again. If it hasn't sounded in the time a first sound may take, counted from when it was first asked, the
+next voice says this one sentence, and the one after it is asked of the first voice again. A sentence that comes meanwhile
+waits behind nobody. At the relay's nearer server nobody waits: its own address is asked.
+
+**What each sentence took** stands in the journal (`took.rs`), one line for each request as it is over, however it ends:
+`pai-speak: 23 letters from elevenlabs: connected 0 ms, answered 180 ms, first sound 12 ms, whole 201 ms; 393 ms in all`.
+Each part is counted from the end of the one before. `connected` is next to nothing on a connection that was kept, and the
+opening of a new one otherwise. `nearer` and `again` say which address and which try, `never` that a part wasn't reached, and
+why it ended stands before the parts (`Refused(503)`, `Busy(Some(2))`, `given up` where nobody waited for it any longer). No words, address
+or key are in it.
 
 ### When there is no answer
 

@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakerPlayed,
-    SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying, VoiceState,
-    WordMark, WorldView,
+    Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine, HearingTurn, Level,
+    LineBy, LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
+    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
+    VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -578,6 +578,23 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// `robot/health` of a lamp whose ear for its name is at work. No other part is told of here.
+fn its_name_is_heard() -> Health {
+    let name = HealthItem {
+        name: "name".to_owned(),
+        level: Level::Ok,
+        message: String::new(),
+        age_ms: 0,
+    };
+    Health {
+        level: Level::Ok,
+        message: String::new(),
+        items: vec![name],
+        missing: Vec::new(),
+        quiet_ms: 0,
+    }
+}
+
 /// The stand-in voice's hearing, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT DIR`,
 /// the page's phrase, a scene's `say` when `bus` is on the scene's clock) is said on `hearing/turn` and `hearing/line` as the real
 /// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs until the bus goes.
@@ -592,6 +609,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut listened =
         bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
     listened.stamp_monotonic_clock();
+    // The ear for its name, played with this one (`name/heard`), is at work, as `pai-health` says it on a lamp.
+    let mut health = bus.publisher_declared(Health::TOPIC, &Health::declaration(), "health")?;
+    health.stamp_monotonic_clock();
+    let mut health_said: Option<Instant> = None;
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
     let mut controls =
         bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
@@ -675,6 +696,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             }),
         };
         listened.publish_json(now_us, &decided)?;
+        if health_said.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
+            health_said = Some(Instant::now());
+            health.publish_json(now_us, &its_name_is_heard())?;
+        }
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);

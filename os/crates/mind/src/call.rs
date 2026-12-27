@@ -186,7 +186,11 @@ struct Pause {
     /// When the model was asked, each time it said that they were in the middle of it, at the pauses before this one too
     /// while the words are the same: a sound without a word is no answer to what they were waited for. Counted anew at each,
     /// the model read "0.46 s" up to 55 times, and nobody closed the line for 41 s (the PM on #12992, 27 Dec).
+    /// Only what was said of the words as they are read now: with others for the same sound, a garbled line that was put
+    /// right was told as judged already, and stayed open for 7 s (core-loop-m2 on #13006, 27 Dec).
     waited_us: Vec<u64>,
+    /// The line as it stood when the model was asked last.
+    asked_of: Option<HearingLine>,
     /// It said so of this pause.
     middle: bool,
     /// Somebody has spoken since, in the same line.
@@ -373,6 +377,8 @@ struct Line {
     so_far_asked: bool,
     /// Its words so far sounded as if they were for the lamp.
     seems: bool,
+    /// At the last look `pai-hear` had told all of it, and its last message wasn't here ([`Call::never_told`]).
+    missed: bool,
 }
 
 /// A stop word heard over something to stop, until it is known what it was.
@@ -523,6 +529,7 @@ impl Call {
             so_far: None,
             so_far_asked: false,
             seems: false,
+            missed: false,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -604,6 +611,7 @@ impl Call {
             }
             let first = !pause.middle && !pause.asked;
             pause.asked = true;
+            pause.asked_of = Some(pause.heard.clone());
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
@@ -661,6 +669,7 @@ impl Call {
                 // With another word than at the pause before, the silence is this one's alone.
                 if !pause.says_the_same(heard) {
                     pause.since_us = until_us;
+                    pause.waited_us.clear();
                     pause.done = false;
                 }
                 pause.better_comes = false;
@@ -705,6 +714,7 @@ impl Call {
             readings,
             since_us,
             waited_us,
+            asked_of: None,
             middle: false,
             over: false,
             asked: false,
@@ -810,7 +820,10 @@ impl Call {
             said => said,
         };
         if finished == Finished::No {
-            pause.waited_us.push(asked_us);
+            let of_these = |asked: &HearingLine| no_word_since(asked, &pause.heard);
+            if pause.asked_of.as_ref().is_none_or(of_these) {
+                pause.waited_us.push(asked_us);
+            }
             pause.middle = true;
             if !pause.over {
                 to_ask_at(&mut self.pauses, &line.id);
@@ -1222,6 +1235,23 @@ impl Call {
         self.words
             .retain(|word| word.line.is_some() || word.asked || word.at_us > until_us);
         self.before_a_line.take_if(|heard| heard.at_us <= until_us);
+    }
+
+    /// The oldest line whose last message `pai-hear` has still to tell began at `untold_us`, as it says itself (`hearing/heard`);
+    /// none if it has told them all, up to `until_us`. Gives the lines before that of which that message never came here, each
+    /// with when it began: it was lost on the way, and would be waited for without an end. Ask at every look, after
+    /// `hearing/line` was read: one told between the two is there at the next look.
+    pub fn never_told(&mut self, untold_us: Option<u64>, until_us: u64) -> Vec<(String, u64)> {
+        let told_us = untold_us.map_or(until_us, |untold_us| untold_us.min(until_us));
+        let mut lost = Vec::new();
+        for line in &mut self.lines {
+            if line.heard || line.start_us >= told_us {
+                line.missed = false;
+            } else if std::mem::replace(&mut line.missed, true) {
+                lost.push((line.id.clone(), line.start_us));
+            }
+        }
+        lost
     }
 
     /// `pai-hear` is gone, or began again, read at `now_us`: no words will come for a stop word heard

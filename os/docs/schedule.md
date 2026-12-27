@@ -1359,6 +1359,11 @@ The line and setter stay out of the list shown to the model.
 - Schedule checks every visible page for that request id. A retry while
   the timer is still there gets `status: "already_set"` and the same timer
   id. The elapsed time between requests plays no part.
+- A reminder by a time is known again the same way.
+- The mind names the line a deed was *first* asked in. When a new line cuts
+  the answer and the talk asks for the same thing over again, it is still the
+  first line's ask, and nothing new is set. "2", the lamp's own "two minutes"
+  heard as a line, had set the same reminder a second time (27 Dec).
 - With no line id, there is no evidence of a retry. An agent's own work
   keeps its existing request id prefix.
 - A different duration on the same line can set another timer. The first

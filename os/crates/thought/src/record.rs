@@ -18,8 +18,8 @@ use serde_json::{Map, Value};
 pub struct Record {
     pub answers: Answers,
     pub actions: Vec<Action>,
-    /// Actions left out, each as the model wrote it and why: no move of the body's, or a timer with
-    /// no whole seconds. The rest of the record stands, and the model is told of these.
+    /// Actions left out, each as the model wrote it and why: no move of the body's, or a light
+    /// or a time that is none. The rest of the record stands, and the model is told of these.
     pub dropped: Vec<(String, &'static str)>,
     /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
     /// Which line asked is the stream's to say, as it knows what the step was told.
@@ -224,10 +224,12 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         args,
         answers: None,
     };
-    action.check().map_err(|_| match kind {
-        Kind::Timer => Refused(NOT_A_TIMER),
-        _ => Refused("an action the contract refuses"),
-    })?;
+    // A timer goes nowhere from here: it is the talk's, whatever it says (`stream::its_own`).
+    if kind != Kind::Timer {
+        action
+            .check()
+            .map_err(|_| Refused("an action the contract refuses"))?;
+    }
     Ok(Some(action))
 }
 
@@ -333,10 +335,6 @@ pub fn light_call(to: &str, args: &std::collections::BTreeMap<String, Value>) ->
     Value::Object(call)
 }
 
-/// Why a timer is left out: it has no whole `seconds` the contract takes. Only that action goes,
-/// as a loose move does; the record stands.
-const NOT_A_TIMER: &str = "a timer without its seconds";
-
 /// The body's own move `text` names, and where it aims. One of the body's own names exactly
 /// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
 /// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
@@ -434,7 +432,7 @@ fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result
 
 /// Whether only the action goes for `why`, and the record stands.
 fn left_out(why: &str) -> bool {
-    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, NOT_A_TIMER, OLD_PROFILE].contains(&why)
+    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, OLD_PROFILE].contains(&why)
 }
 
 /// An action the record goes on without, with the code its ask ends with.

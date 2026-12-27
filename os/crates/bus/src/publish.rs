@@ -907,6 +907,16 @@ impl Publisher {
         }
     }
 
+    /// Whether anybody listens now, looked at as before a message: whoever came before this moment is found.
+    /// One that was killed counts until the next message finds nobody there.
+    pub(crate) fn listened_to(&mut self) -> bool {
+        let now = (self.cadence_now)();
+        if self.looks(now) {
+            self.scan(now);
+        }
+        !self.links.is_empty()
+    }
+
     /// Whether to look at `subs/` before this message: when somebody has come or gone since the last
     /// look, which the folder's own time says, so that a new subscriber is sent the very next message;
     /// and every `rescan_every` in any case, for a folder put in another's place.

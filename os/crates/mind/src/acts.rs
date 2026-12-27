@@ -31,8 +31,8 @@ use pai_bus::service::Writer;
 use pai_msgs::memory_asked::{CHANGED_SINCE, Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
-    StepAction, TaskWords,
+    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, Ring,
+    RobotOutcome, StepAction, TaskWords,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -62,12 +62,19 @@ pub enum SaidFor<'a> {
     Line(&'a str),
     /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
     /// talk whose end tells how much of it was heard (0.209). `rings`: they set it to sound at its
-    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't.
-    Due { rings: bool },
+    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't. `ring`: what sounds
+    /// before the words. `asks`: they are a question, which stays whole.
+    Due {
+        rings: bool,
+        ring: Option<Ring>,
+        asks: bool,
+    },
     /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
-    Ring,
+    Ring(Option<Ring>),
     /// Nobody asked: the lamp's own words.
     Own,
+    /// Nobody asked, and it is a warning, as somebody may be hurt: unlike a remark it isn't over when somebody talks into it.
+    Danger,
 }
 
 impl<'a> SaidFor<'a> {
@@ -79,7 +86,14 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. } | Self::Ring | Self::Own => None,
+            Self::Due { .. } | Self::Ring(_) | Self::Own | Self::Danger => None,
+        }
+    }
+    /// What sounds before them.
+    pub fn ring(self) -> Option<Ring> {
+        match self {
+            Self::Due { ring, .. } | Self::Ring(ring) => ring,
+            Self::Line(_) | Self::Own | Self::Danger => None,
         }
     }
 }
@@ -87,7 +101,7 @@ impl<'a> SaidFor<'a> {
 /// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2`
 /// (`Mind::say`). What a person waits for has an answer's time to find a pause.
 pub(crate) fn start_within_us(call_id: &str, to: SaidFor) -> u64 {
-    if to != SaidFor::Own {
+    if !matches!(to, SaidFor::Own | SaidFor::Danger) {
         ANSWER_START_WITHIN_US
     } else if call_id.ends_with("-s1") {
         SAY_START_WITHIN_US
@@ -389,13 +403,15 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// One piece of a talk, asked of the action layer as it is written (`act/ask`, contract 0.160).
     /// The first piece's ask is the whole talk's, caused by `cause`: `answers` is the line it
-    /// answers. Refused, by a short code: nobody hears it, nor any more of the talk.
+    /// answers, and `may_tell` names what its model was told of as due. Refused, by a short code: nobody
+    /// hears it, nor any more of the talk.
     fn say_piece(
         &self,
         _call_id: &str,
         _cause: &str,
         _piece: &pai_msgs::TalkPiece,
         _answers: &str,
+        _may_tell: &[String],
     ) -> Result<(), String> {
         Err("not_there".to_owned())
     }
@@ -1238,6 +1254,14 @@ pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
 }
 
+/// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the
+/// function does by itself.
+pub(crate) fn unreadable() -> Value {
+    let mut told = not_taken("arguments_unreadable");
+    told["next"] = "Nothing was done: what you wrote for it was cut off or no object. Call it once more, whole.".into();
+    told
+}
+
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {
@@ -1417,7 +1441,7 @@ pub(crate) fn act_with_reader(
             drawn: None,
             piece: None,
             said_us: None,
-            caller: None,
+            caller: reader.clone().filter(|_| what == FORGET_FACE),
             task: None,
         }))
     };
@@ -1669,7 +1693,7 @@ pub(crate) fn act_with_reader(
             let act = Act::new(who, name, set);
             if name == pai_schedule::tools::LIST {
                 let mut body = json!({"op": "call", "name": name, "args": args});
-                if let Some(reader) = reader {
+                if let Some(reader) = &reader {
                     body["caller"] = json!(reader);
                 }
                 return (Some(act), told(actors.ask(SCHEDULE_CALL, ask, &body)));
@@ -1756,7 +1780,12 @@ pub(crate) fn servers(service: Service) -> &'static [Writer] {
 }
 
 /// The talk `id` of `text`, all written: its pieces, each with the marks in its words.
-fn whole_talk(id: &str, text: &str, marks: &[pai_msgs::WordMark]) -> Vec<pai_msgs::TalkPiece> {
+fn whole_talk(
+    id: &str,
+    text: &str,
+    marks: &[pai_msgs::WordMark],
+    unbroken: bool,
+) -> Vec<pai_msgs::TalkPiece> {
     let (mut left, mut marks) = (text.to_owned(), marks.iter().peekable());
     let (mut pieces, mut chars) = (Vec::new(), 0);
     for n in 1.. {
@@ -1765,7 +1794,7 @@ fn whole_talk(id: &str, text: &str, marks: &[pai_msgs::WordMark]) -> Vec<pai_msg
         chars += words.chars().count();
         let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
         pieces.push(pai_msgs::TalkPiece {
-            unbroken: false,
+            unbroken,
             talk: id.to_owned(),
             n,
             text: words,
@@ -2057,7 +2086,7 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring) {
+            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring(_)) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -2070,8 +2099,8 @@ impl Actors for BusActors {
             "cause": cause, "claim": claim});
         // In pieces, as an answer goes: a result put into one was refused for its length, each time it was asked.
         let mut pieces = Vec::new().into_iter();
-        if matches!(to, SaidFor::Due { .. }) {
-            pieces = whole_talk(call_id, text, marks).into_iter();
+        if let SaidFor::Due { asks, .. } = to {
+            pieces = whole_talk(call_id, text, marks, asks).into_iter();
             asked = json!(pieces.next());
             // The voice lets an answer go first by this (Arena on #12992: left out, it didn't).
             asked["answers"] = json!(false);
@@ -2084,8 +2113,14 @@ impl Actors for BusActors {
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
-        if matches!(to, SaidFor::Due { rings: true } | SaidFor::Ring) {
+        if matches!(to, SaidFor::Due { rings: true, .. } | SaidFor::Ring(_)) {
             asked[ActRequest::RINGS] = json!(true);
+        }
+        if let Some(ring) = to.ring() {
+            asked[Ring::ARG] = json!(ring);
+        }
+        if to == SaidFor::Danger {
+            asked[ActRequest::WARNS] = json!(true);
         }
         let goal = self.ask_voice(call_id, &asked, within)?;
         for piece in pieces {
@@ -2106,6 +2141,7 @@ impl Actors for BusActors {
         cause: &str,
         piece: &pai_msgs::TalkPiece,
         answers: &str,
+        may_tell: &[String],
     ) -> Result<(), String> {
         let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
         asked.cause = Some(cause.to_owned());
@@ -2115,6 +2151,13 @@ impl Actors for BusActors {
             let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
             asked.action.answers = Some(answers.to_owned());
             (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
+            if !may_tell.is_empty() {
+                (asked.action.args).insert(ActRequest::MAY_TELL.to_owned(), json!(may_tell));
+                // More names than an ask may carry: it goes without them.
+                if asked.action.check().is_err() {
+                    asked.action.args.remove(ActRequest::MAY_TELL);
+                }
+            }
         }
         asked.piece = Some(piece.clone());
         let reply = self.ask_talk(&asked)?;
