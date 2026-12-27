@@ -6826,6 +6826,10 @@ def scene_made_room(messages, report, args, requests):
             bad += [] if len(starts) == 1 else [f"the ring started {len(starts)} times"]
             bad += [] if drawn else ["the ring shows no start"]
             asks += [f"the ring goes to {m.payload['request']['light']['level']}, {(m.recv_us - told.recv_us) / 1e3:.0f} ms after the event" for m in drawn[:1]]
+        if kind == "sudden_sound":
+            heard = next((m for m in messages if m.topic == "ears/sudden" and m.recv_us >= told.recv_us - 1_000_000), None)
+            report.warn(f"case-{name}", f"{asks}; heard {(heard.recv_us - told.recv_us) / 1e3:.0f} ms from the event, asked "
+                        f"{(starts[0].recv_us - told.recv_us) / 1e3:.0f}, drawn {(drawn[0].recv_us - told.recv_us) / 1e3:.0f}" if heard and drawn else "?")
         one_case(report, name, bad,
                  f"told at {told.at_us / 1e6:.1f} s" + (f", {(told.at_us - gone.at_us) / 1e6:.0f} s after the face went" if gone else "")
                  + f"; by itself: acts {sorted(set(asks))}, looks {sorted(set(looks))}")
