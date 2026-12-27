@@ -22,10 +22,12 @@ struct Took {
     began: Instant,
     /// A connection was there, and the sound began to go out.
     connected: OnceLock<Duration>,
-    /// The connection took the last piece. Up to half a second of sound may still wait in the system's own buffer.
+    /// The last piece was handed to the connection. How much of it all still waits on the way out isn't known.
     sent: OnceLock<Duration>,
     /// The service began to answer.
     answered: OnceLock<Duration>,
+    /// Its answer was read: words, or that there are none.
+    read: OnceLock<Duration>,
 }
 
 impl Took {
@@ -35,6 +37,7 @@ impl Took {
             connected: OnceLock::new(),
             sent: OnceLock::new(),
             answered: OnceLock::new(),
+            read: OnceLock::new(),
         }
     }
 
@@ -52,13 +55,36 @@ impl Took {
                 |took| format!("{name} {} ms", took.as_millis()),
             )
         };
-        [
+        let parts = [
             part("connected", self.connected.get().copied()),
             part("sent", self.sent.get().copied()),
             part("answered", self.answered.get().copied()),
-            part("read", Some(self.began.elapsed())),
-        ]
-        .join(", ")
+            part("read", self.read.get().copied()),
+        ];
+        let all = self.began.elapsed().as_millis();
+        format!("{}; {all} ms in all", parts.join(", "))
+    }
+}
+
+/// One request, told to the journal as it is over: also one that nobody waits for any longer, which are the slowest.
+struct Attempt {
+    took: Arc<Took>,
+    lasts: Duration,
+    /// How it ended, unless it was read.
+    ended: &'static str,
+}
+
+impl Drop for Attempt {
+    fn drop(&mut self) {
+        let line = format!(
+            "a whole line of {:.1} s{}: {}",
+            self.lasts.as_secs_f64(),
+            self.ended,
+            self.took.told()
+        );
+        log(&line);
+        #[cfg(test)]
+        tests::JOURNAL.with(|journal| journal.borrow_mut().push(line));
     }
 }
 
@@ -125,15 +151,16 @@ impl Whole {
     }
 
     async fn read_at(&self, service: &Service, sound: &[i16]) -> io::Result<Option<String>> {
-        let took = Arc::new(Took::new());
-        let read = self.asked(service, sound, &took).await;
-        let lasts = Duration::from_micros(sound.len() as u64 * 1_000 / 16);
-        log(&format!(
-            "a whole line of {:.1} s{}: {}",
-            lasts.as_secs_f64(),
-            if read.is_ok() { "" } else { ", not read" },
-            took.told()
-        ));
+        let mut attempt = Attempt {
+            took: Arc::new(Took::new()),
+            lasts: Duration::from_micros(sound.len() as u64 * 1_000 / 16),
+            ended: ", given up",
+        };
+        let read = self.asked(service, sound, &attempt.took).await;
+        if read.is_ok() {
+            attempt.took.now(&attempt.took.read);
+        }
+        attempt.ended = if read.is_ok() { "" } else { ", not read" };
         read
     }
 
@@ -221,11 +248,17 @@ fn wav(sound: &[i16]) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
         task::JoinHandle,
     };
+
+    thread_local! {
+        /// What went to the journal of one test.
+        pub static JOURNAL: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
 
     /// Answers one request with `answer`; what it was sent comes back.
     async fn service(answer: String) -> (Service, JoinHandle<Vec<u8>>) {
@@ -295,7 +328,7 @@ mod tests {
         took.sent.set(ms(430)).unwrap();
         let told = took.told();
         assert!(
-            told.starts_with("connected 400 ms, sent 30 ms, answered never, read "),
+            told.starts_with("connected 400 ms, sent 30 ms, answered never, read never; "),
             "{told}"
         );
 
@@ -316,17 +349,36 @@ mod tests {
             );
             socket.write_all(answer.as_bytes()).await.unwrap();
         });
-        let took = Arc::new(Took::new());
         let whole = Whole::new(&service).unwrap();
-        let read = whole.asked(&service, &[5; 48_000], &took).await;
+        let read = whole.read(&[5; 48_000]).await;
         assert_eq!(read.unwrap().as_deref(), Some("a"));
-        let at = |part: &OnceLock<Duration>| *part.get().unwrap();
-        assert!(at(&took.connected) <= at(&took.sent));
+        let journal = JOURNAL.with(RefCell::take);
+        let [line] = &journal[..] else {
+            panic!("{journal:?}");
+        };
         assert!(
-            at(&took.answered) - at(&took.sent) >= ms(150),
-            "{}",
-            took.told()
+            line.starts_with("a whole line of 3.0 s: connected "),
+            "{line}"
         );
+        assert!(!line.contains("never"), "{line}");
+        let answered = line.split("answered ").nth(1).unwrap();
+        let answered: u64 = answered.split(' ').next().unwrap().parse().unwrap();
+        assert!(answered >= 150, "{line}");
+
+        // One that takes the line and says nothing: whoever waited goes on without it, and it has its line all the same.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        service.address = format!("http://{}/listen", listener.local_addr().unwrap());
+        let waits = tokio::time::timeout(ms(300), whole.read_at(&service, &[5; 48_000]));
+        assert!(waits.await.is_err());
+        let journal = JOURNAL.with(RefCell::take);
+        let [line] = &journal[..] else {
+            panic!("{journal:?}");
+        };
+        assert!(
+            line.starts_with("a whole line of 3.0 s, given up: connected "),
+            "{line}"
+        );
+        assert!(line.contains(", answered never, read never; "), "{line}");
     }
 
     #[tokio::test]
