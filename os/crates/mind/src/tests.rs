@@ -7247,7 +7247,7 @@ async fn a_missed_job_gets_the_same_look_behind_its_words() {
             claim.contains(if dim { "dimmed it now" } else { "Shall I dim" }),
             "{claim}"
         );
-        assert_eq!(shown.last(), undone::shown(None, false).last());
+        assert_eq!(shown.last(), undone::shown(None, false, None).last());
         assert!(asks[1].tools.iter().any(|tool| tool == "light"));
         let calls = stage.asked();
         let ack = calls
@@ -20953,7 +20953,7 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         assert_eq!(asked.len(), asks);
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
-        assert_eq!(shown[1], undone::shown(None, false)[0]);
+        assert_eq!(shown[1], undone::shown(None, false, None)[0]);
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
@@ -21221,7 +21221,7 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
         assert_eq!(names, [ACT_CALL.name, acts::MEMORY_REMEMBER.name]);
         let asked = model.asked();
         let last = |at: usize| asked[at].messages.last().unwrap().clone();
-        let fact = undone::shown(None, true)[0].clone();
+        let fact = undone::shown(None, true, None)[0].clone();
         assert_eq!((asked.len(), last(1)), (3, fact.clone()));
         assert_eq!(last(2) == fact, !fails);
         // Each call stands once in the talk, and the look's own fact only at its end.
@@ -21236,6 +21236,53 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
             .collect();
         assert_eq!(told[1..], [3, if fails { 2 } else { 3 }]);
     }
+}
+
+/// "2", its own "two minutes" heard as a line, got the reminder's sentence again and no call. The look back at it is told
+/// what the answer had done that "2" cut, and one that asks for the same all the same asks it as the first line's.
+#[tokio::test]
+async fn a_look_back_is_told_what_the_answer_it_cut_had_done() {
+    let args = || json!({"text": "Call their mother", "seconds": 120});
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("set_timer", args()),
+            Turn::says(&["Two minutes, then I'll tell you."]),
+            Turn::says(&["Two minutes, then I'll tell you."]),
+            Turn::says(&["nothing"])
+                .calling("set_timer", args())
+                .undone(),
+        ],
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))),
+    );
+    hear(
+        &mind,
+        line("l-1", "remind me in two minutes to call my mother"),
+    )
+    .await;
+    let over = Line {
+        cut: Some(CutHeard {
+            line: "l-1".into(),
+            heard: 3,
+            unheard: false,
+        }),
+        ..line("l-2", "2")
+    };
+    hear(&mind, over).await;
+    let asked = model.asked();
+    let look = json!(asked.last().unwrap().messages.last().unwrap()).to_string();
+    assert!(
+        look.contains("You have already asked for set_timer"),
+        "{look}"
+    );
+    assert!(look.contains("Call their mother"), "{look}");
+    let whose: Vec<_> = (stage.asked().iter())
+        .map(|asked| asked.2["asked_by"].clone())
+        .collect();
+    assert_eq!(whose, ["l-1", "l-1"]);
 }
 
 /// "Remember where the key hangs, and turn your voice down": it kept the one with its words and not the other. What was

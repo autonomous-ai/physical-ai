@@ -3103,7 +3103,9 @@ impl Mind {
         if let Some(system) = ask.messages.first_mut() {
             lately::renew(system, &self.deeds(&now, world.as_ref()));
         }
-        ask.messages.extend(undone::shown(own, answer.called > 0));
+        let cut = line.cut.as_ref().map(|cut| cut.line.as_str());
+        let before = self.held.done_before(&line.line, cut);
+        (ask.messages).extend(undone::shown(own, answer.called > 0, before.as_deref()));
         let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         answer.telling.goes_on_from(talk);

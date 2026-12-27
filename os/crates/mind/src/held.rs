@@ -420,6 +420,13 @@ struct Asked {
     unheard: bool,
 }
 
+impl Asked {
+    /// Whether whoever said this is known to be another than who said `newer`.
+    fn is_anothers(&self, newer: &Self) -> bool {
+        self.whose.by.is(&newer.whose.by, None) == Some(false)
+    }
+}
+
 /// The lines [`Held::answering`] keeps: the one answered now, and the few before it.
 const ASKED_KEPT: usize = 4;
 
@@ -570,7 +577,7 @@ impl Held {
 
     /// The line in which the act of the call `id`, asked in the answer to `line`, was asked for first: an older one, if
     /// `line` cut the answer to that or is answered together with it, and that asked for the same already. It was theirs
-    /// then and is one ask still, so whoever does it can tell that it is done. "Remind me in two minutes" was set again
+    /// then and is one ask still, so whoever does it can tell that it is done. One of somebody known to be another is their own. "Remind me in two minutes" was set again
     /// as "2" came over its answer (the PM on #13006, 27 Dec).
     pub fn first_asked_in(&self, line: &str, id: &str, cut: Option<&str>) -> String {
         let itself = || line.to_owned();
@@ -587,6 +594,9 @@ impl Held {
         let before = (asked[now].beside.iter().map(|one| one.id.as_str())).chain(cut);
         let first = before.filter(|_| act.is_a_deed()).find_map(|older| {
             let older = asked.iter().rfind(|asked| asked.line == older)?;
+            if older.is_anothers(&asked[now]) {
+                return None;
+            }
             let same = older.acts.iter().rfind(|one| {
                 one.not_done.is_none() && crate::aloud::same_words(&one.act, &act.act)
             })?;
@@ -594,6 +604,22 @@ impl Held {
         });
         asked[now].acts[at].first_in.clone_from(&first);
         first.unwrap_or_else(itself)
+    }
+
+    /// What the answers asked for that `line` cut, or is answered together with, and that would be done twice if it were
+    /// asked again. Nothing of somebody known to be another.
+    pub fn done_before(&self, line: &str, cut: Option<&str>) -> Option<String> {
+        let asked = self.asked.lock().ok()?;
+        let now = asked.iter().rfind(|asked| asked.line == line)?;
+        let before = (now.beside.iter().map(|one| one.id.as_str())).chain(cut);
+        let done: Vec<_> = before
+            .filter_map(|line| asked.iter().rfind(|asked| asked.line == line))
+            .filter(|asked| !asked.is_anothers(now))
+            .flat_map(|asked| &asked.acts)
+            .filter(|act| act.is_a_deed() && act.not_done.is_none())
+            .map(|act| act.act.as_str())
+            .collect();
+        (!done.is_empty()).then(|| done.join("; "))
     }
 
     /// The act the answer to `line` asked for by the call `id` was not done, and `why`, with its
@@ -1613,6 +1639,35 @@ mod tests {
             assert_eq!(last.ended_us, Some(23));
             assert_eq!(last.words, "Set a timer.");
             assert!(last.asked_for.contains("set_timer"));
+        }
+    }
+
+    /// What the answer that was cut had asked for is that line's still, but for somebody known to be another.
+    #[test]
+    fn a_deed_of_the_answer_that_was_cut_is_known_to_all_but_another() {
+        let set = |text: &str| format!("set_timer {{\"seconds\":120,\"text\":\"{text}\"}}");
+        for (who, known) in [(Some("ana"), true), (None, true), (Some("ben"), false)] {
+            let held = Held::default();
+            let first = LineKept {
+                by: says(Some("ana")).by,
+                ..kept("l-1", "Remind me.", 10)
+            };
+            held.answering(first, Vec::new());
+            held.acted("l-1", ("c-1", "a-1".into()), set("Bread"));
+            held.acted("l-1", ("c-2", "a-2".into()), "look_at {}".to_owned());
+            let second = LineKept {
+                by: says(who).by,
+                ..kept("l-2", "2", 20)
+            };
+            held.answering(second, Vec::new());
+            let done = held.done_before("l-2", Some("l-1"));
+            assert_eq!(done, known.then(|| set("Bread")), "{who:?}");
+            assert_eq!(held.done_before("l-2", None), None);
+            held.acted("l-2", ("c-1", "b-1".into()), set("bread"));
+            held.acted("l-2", ("c-2", "b-2".into()), set("Tea"));
+            let of = |id: &str| held.first_asked_in("l-2", id, Some("l-1"));
+            assert_eq!(of("c-1"), if known { "l-1" } else { "l-2" }, "{who:?}");
+            assert_eq!(of("c-2"), "l-2");
         }
     }
 

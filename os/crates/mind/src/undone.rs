@@ -46,9 +46,20 @@ pub(crate) fn fact(called: bool) -> String {
     format!("{what}{STILL}")
 }
 
+/// What the answer that this line cut, or one to a line answered together with it, had `done`. Without it "2", the lamp's
+/// own "two minutes" heard as a line, got the same sentence again, the look was told that nothing was done, and the
+/// reminder was set a second time (the lamp, 27 Dec).
+fn done_before(done: &str) -> String {
+    format!(
+        " Your answer right before this one was cut off. You have already asked for {done} with it; asked again, it would \
+be done twice."
+    )
+}
+
 /// What a look back is shown: what it said and didn't call anything beside, `own`, where it did so last, and what was
-/// done.
-pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
+/// done, `before` by the answer that was cut.
+pub(crate) fn shown(own: Option<&str>, called: bool, before: Option<&str>) -> Vec<Value> {
+    let before = before.map(done_before).unwrap_or_default();
     // One that said nothing at all is shown that too.
     let own = own.map(|said| match said.trim() {
         "" => "[quiet]",
@@ -56,7 +67,7 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     });
     (own.map(|said| json!({"role": "assistant", "content": said}))
         .into_iter())
-    .chain([json!({"role": "user", "content": fact(called) + LOOK})])
+    .chain([json!({"role": "user", "content": fact(called) + &before + LOOK})])
     .collect()
 }
 
@@ -185,10 +196,13 @@ mod tests {
     fn it_is_shown_its_words_and_what_was_done() {
         let own = json!({"role": "assistant", "content": "Okay, at nine."});
         let look = |called| json!({"role": "user", "content": fact(called) + LOOK});
-        assert_eq!(shown(Some(" Okay, at nine. "), false), [own, look(false)]);
-        assert_eq!(shown(Some(""), false)[0]["content"], "[quiet]");
+        assert_eq!(
+            shown(Some(" Okay, at nine. "), false, None),
+            [own, look(false)]
+        );
+        assert_eq!(shown(Some(""), false, None)[0]["content"], "[quiet]");
         // Words that went with a call are in the talk already, with it.
-        assert_eq!(shown(None, true), [look(true)]);
+        assert_eq!(shown(None, true, None), [look(true)]);
         assert!(!fact(true).contains("so far: nothing"));
     }
 
