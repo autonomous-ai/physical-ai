@@ -450,7 +450,11 @@ pub fn all_told(will: &[String], told: &str) -> Ask {
 /// What their yes is, by the pieces of [`all_told`], and the parts of what `will` be done that they weren't
 /// told. With no word to one of the parts nobody can say.
 pub async fn yes_to_all(pieces: mpsc::Receiver<Piece>, will: &[String]) -> (Reply, Vec<String>) {
-    let said = whole_of(pieces).await.unwrap_or_default();
+    let mut said = whole_of(pieces).await.unwrap_or_default();
+    // Of one part alone it often says the word without its number.
+    if will.len() == 1 && !said.contains('1') {
+        said.insert_str(0, "1 ");
+    }
     let mut words = said
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty());
@@ -461,9 +465,9 @@ pub async fn yes_to_all(pieces: mpsc::Receiver<Piece>, will: &[String]) -> (Repl
             continue;
         };
         *part = match words.next().map(str::to_ascii_lowercase).as_deref() {
-            Some("told") => Some(true),
-            // They were told of it that it doesn't go.
-            Some("missing" | "stays") => Some(false),
+            Some("done") => Some(true),
+            // "kept": they were told of it that it doesn't go.
+            Some("missing" | "kept") => Some(false),
             _ => None,
         };
     }
@@ -1245,19 +1249,29 @@ mod tests {
         let (none, timers) = will.split_at(1);
         let none = &none[1..];
         for (says, was, left_out) in [
-            (vec!["1 told\n2", " told"], Reply::Yes, none),
-            (vec!["**1.** Told.\n**2.** Told."], Reply::Yes, none),
-            (vec!["1 told\n2 missing"], Reply::TooSoon, timers),
-            (vec!["1 told\n2 stays"], Reply::TooSoon, timers),
-            (vec!["1 told"], Reply::Other, none),
-            (vec!["1 told\n2 hm"], Reply::Other, none),
-            (vec!["told"], Reply::Other, none),
+            (vec!["1 done\n2", " done"], Reply::Yes, none),
+            (vec!["**1.** Done.\n**2.** Done."], Reply::Yes, none),
+            (vec!["1 done\n2 missing"], Reply::TooSoon, timers),
+            (vec!["1 done\n2 kept"], Reply::TooSoon, timers),
+            (vec!["1 done"], Reply::Other, none),
+            (vec!["1 done\n2 hm"], Reply::Other, none),
+            (vec!["done"], Reply::Other, none),
             (vec![], Reply::Other, none),
         ] {
             let model = crate::model::Scripted::new(vec![crate::model::Turn::says(&says)]);
             let ask = all_told(&will, "Your talks go.");
             let (reply, left) = yes_to_all(crate::Model::ask(&*model, ask), &will).await;
             assert_eq!((reply, left.as_slice()), (was, left_out), "{says:?}");
+        }
+        for (says, was) in [
+            ("Done.", Reply::Yes),
+            ("missing", Reply::TooSoon),
+            ("It is done.", Reply::Other),
+        ] {
+            let model = crate::model::Scripted::new(vec![crate::model::Turn::says(&[says])]);
+            let ask = all_told(&will[..1], "Your talks go.");
+            let (reply, _) = yes_to_all(crate::Model::ask(&*model, ask), &will[..1]).await;
+            assert_eq!(reply, was, "{says}");
         }
     }
 

@@ -9,7 +9,7 @@
     {"when": "start the photo booth", "first_ms": 400, "calls": [{"name": "photo_booth", "arguments": {}}]},
     {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "It uses my camera and changes my light. May it?"},
     {"when": "they said next: \"hey lamp, yes, that is fine", "again": true, "first_ms": 300, "say": "yes"},
-    {"when": "the parts:", "again": true, "first_ms": 300, "say": "1 told"},
+    {"when": "the parts:", "again": true, "first_ms": 300, "say": "1 done"},
     {"when": "yes, that is fine", "first_ms": 400, "every_ms": 20, "say": "Okay."},
     {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "Smile!"},
     {"when": "one more photo please", "first_ms": 400, "calls": [{"name": "photo_booth", "arguments": {}}]},
