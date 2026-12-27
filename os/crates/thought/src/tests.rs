@@ -2844,6 +2844,76 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     assert!(!words.contains("you said"), "{words}");
 }
 
+/// An answer too long to be told whole is told by its beginning and its end once it is over: by its first characters
+/// alone it looked broken off, and the thinking told its end once more. While its voice says it, it is told as before,
+/// and so are one that fits and one that was cut.
+#[tokio::test]
+async fn a_long_answer_is_told_by_its_beginning_and_its_end() {
+    use crate::stream::{SAID_CHARS, Said, Talk};
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let begins = format!(
+        "The stove is still on. Once there was a boat{}. {}",
+        " far out".repeat(16),
+        "It sailed on. ".repeat(30)
+    );
+    let story = format!(
+        "{begins}It came home to the \"old\" harbour{} at last. The end.",
+        " far off".repeat(12)
+    );
+    let fits = "y".repeat(SAID_CHARS);
+    let unread = format!("{}end", "z".repeat(SAID_CHARS));
+    let said = |at_us: u64, text: &str, cut: bool| Said {
+        at_us,
+        text: text.into(),
+        cut,
+        heard: None,
+        ask: None,
+        own: true,
+    };
+    let fresh = Fresh {
+        said: vec![
+            said(31_000_000, &story, false),
+            said(32_000_000, &fits, false),
+            said(33_000_000, &unread, false),
+            said(34_000_000, &story, true),
+        ],
+        ..Fresh::default()
+    };
+    let talking = View {
+        talk: Some(Talk {
+            words: "tell me a story".into(),
+            said: story.clone(),
+            withheld: None,
+            forgot_us: None,
+        }),
+        ..awake()
+    };
+    stream.poll(151_000_000, &talking, fresh);
+    until_said(&mut stream, 640_000_000, &talking).await;
+    let words = model.asked()[0].words.clone();
+    let ends = format!(
+        "\"The stove is still on. […] It came home to the 'old' harbour{} at last. The end.\"",
+        " far off".repeat(12)
+    );
+    for told in [
+        " It has said so far: \"The stove is still on. Once there".to_owned(),
+        format!("you said: {ends}\n"),
+        format!("you said: \"{fits}\"\n"),
+        format!(
+            "you said: \"{} […] {}end\"\n",
+            "z".repeat(SAID_CHARS / 2),
+            "z".repeat(SAID_CHARS / 2 - 3)
+        ),
+    ] {
+        assert!(words.contains(&told), "{told}\n{words}");
+    }
+    let cut = words
+        .matches("you said: \"The stove is still on. Once there")
+        .count();
+    assert_eq!(cut, 1, "the cut one alone, by its beginning: {words}");
+}
+
 /// The feeling its steps name is said with every step, since the first of them (seam 4): named
 /// again it goes on, an answer that names none leaves it, another takes its place, and calm ends
 /// it. The stream itself is never told it: it then named its own word again, and a small sadness
