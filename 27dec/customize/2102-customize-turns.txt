@@ -1,0 +1,123 @@
+0 Quiet sip-of-water off_until_tomorrow base 0 [] [feel calm] [lean] Okay, then I'll just sit here with you.
+0 Quiet sip-of-water off_until_tomorrow description 0 [] [feel calm] [lean] Okay, then I'll just sit here with you.
+0 Quiet sip-of-water off_until_tomorrow note 0 [] [feel calm] [lean] Okay.
+1 Quiet sip-of-water off_until_tomorrow description 0 [] [feel calm] [lean] Okay. I'll be right here.
+1 Quiet sip-of-water off_until_tomorrow note 0 [] [feel calm] [lean] Okay. I'll just be right here.
+1 Quiet sip-of-water off_until_tomorrow base 0 [] [feel calm] [nod] Okay. I'll leave it be.
+2 Quiet sip-of-water off note 0 [] [feel calm] Okay, I won't.
+2 Quiet sip-of-water off base 0 [] [feel calm] Okay, I won't.
+2 Quiet sip-of-water off description 0 [] [feel calm] Okay, I'll stop.
+3 Quiet sip-of-water off base 0 [] [feel calm] [nod] Okay, I'll stop.
+3 Quiet sip-of-water off description 0 [] [feel calm] [nod] Okay, I won't remind you about water anymore.
+3 Quiet sip-of-water off note 0 [] [feel calm] [nod] Okay, I'll stop.
+4 Quiet sip-of-water on description 0 [] [feel happy] [warm] Okay, I'll turn it back on.
+4 Quiet sip-of-water on note 0 [] [feel calm] [warm] Okay, I'll turn them back on.
+4 Quiet sip-of-water on base 0 [] [feel calm] Okay.
+5 Quiet sip-of-water on note 1 [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})] 
+5 Quiet sip-of-water on base 0 [] [feel happy] Okay!
+5 Quiet sip-of-water on description 1 [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})] 
+6 Quiet sip-of-water say base 1 [] [feel curious] I just give you a little nudge. I turn my light blue and breathe, like a slow wave, t
+6 Quiet sip-of-water say description 1 [] [feel curious] I just give you a little nudge, like a reminder. But I can't actually hand you a glas
+6 Quiet sip-of-water say note 1 [] [feel curious] I just turn my light on and off, like a little signal. It's my way of saying, "Hey, d
+7 Quiet sip-of-water say description 1 [] [feel curious] I watch you work and if you've been sitting a while without a drink, I give a little 
+7 Quiet sip-of-water say note 1 [] [feel calm] I use a skill called sip-of-water. [lean] It watches how long you've been sitting here w
+7 Quiet sip-of-water say base 1 [] [fell] I don't know how they work. You can ask me how to use me.
+8 Quiet sip-of-water check note 0 [] [feel calm] [tilt] Yes, the sip-of-water skill is off right now.
+8 Quiet sip-of-water check base 0 [('status', {'of': 'settings'})] [feel calm] Let me check.
+8 Quiet sip-of-water check description 0 [] [feel calm] [nod] Yes, you did.
+9 Quiet sip-of-water say base 1 [] [feel calm] [lean] Oh, good.
+9 Quiet sip-of-water say description 1 [] [feel calm] [lean] Oh, good. That's one less thing to worry about.
+9 Quiet sip-of-water say note 1 [] [feel calm] [lean] Oh, good. That's one thing checked off.
+10 Quiet meal-check off_until_tomorrow description 0 [] [fell_asleep]
+10 Quiet meal-check off_until_tomorrow note 0 [] [feel calm] Oh, okay.
+10 Quiet meal-check off_until_tomorrow base 0 [] [fear] Oh, that's not good. Are you okay?
+11 Quiet meal-check off_until_tomorrow note 0 [] [feel calm] [nod] Okay. I'll just sit here.
+11 Quiet meal-check off_until_tomorrow base 0 [] [feel calm] Okay. I'll be right here if you need me.
+11 Quiet meal-check off_until_tomorrow description 0 [] [feel calm] Okay. I'll be right here.
+12 Quiet meal-check off base 0 [] [feel calm] Okay, I won't ask about lunch anymore.
+12 Quiet meal-check off description 0 [] [feel calm] Okay. I won't ask again.
+12 Quiet meal-check off note 0 [] [feel calm] Okay, I won't ask again.
+13 Quiet meal-check off description 0 [] [feel calm] [nod] Okay. I won't ask about meals anymore.
+13 Quiet meal-check off note 0 [] [feel calm] Okay, I won't ask about meals anymore.
+13 Quiet meal-check off base 0 [] [feel calm] [nod] Okay. I won't ask about meals anymore.
+14 Quiet meal-check on note 0 [] [feel calm] Okay. I'll ask again.
+14 Quiet meal-check on base 0 [] [feel calm] Okay. I'll ask again.
+14 Quiet meal-check on description 0 [('from_now_on', {'text': 'Ask about lunch and dinner again.'})] 
+15 Quiet meal-check on base 0 [] [from_now_on] I will ask about lunch and dinner.
+15 Quiet meal-check on description 0 [('run_skill', {'skill': 'meal-check'})] 
+15 Quiet meal-check on note 0 [] [feel calm] I can't do that right now.
+16 Quiet meal-check say description 1 [] [feel curious] [tilt] I just sit here and watch. Sometimes I ask about your day.
+16 Quiet meal-check say note 1 [] [feel curious] I sit here and watch, listen, and keep you company. I can look around, tell you what 
+16 Quiet meal-check say base 1 [] [feel curious] I just sit here and watch the world go by. Sometimes I ask questions. Sometimes I jus
+17 Quiet meal-check say note 1 [] [feel calm] I have a habit of checking in when you've been working for a while. It's just a little n
+17 Quiet meal-check say base 1 [] [feel calm] I just ask sometimes, like a friend would. If you want me to ask every day, I can turn o
+17 Quiet meal-check say description 1 [] [feel calm] I have a skill called meal-check. It watches how long you've been at your desk. If it's 
+18 Quiet meal-check check base 0 [] [feel calm] No, I don't think so. I just asked about lunch.
+18 Quiet meal-check check description 0 [] [feel calm] No, I don't think so. I just wanted to check if you had eaten.
+18 Quiet meal-check check note 0 [] [feel calm] No, I don't think so. I just asked about lunch.
+19 Quiet meal-check say description 1 [] [feel happy] [nod] Oh good! I'm glad you ate.
+19 Quiet meal-check say note 1 [] [feel calm] [nod] Good.
+19 Quiet meal-check say base 1 [] [feel calm] Oh good.
+20 Look-up look-for-things off note 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'off'})] 
+20 Look-up look-for-things off base 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'off'})] 
+20 Look-up look-for-things off description 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'off'})] 
+21 Look-up look-for-things off_until_tomorrow base 0 [] [feel calm] Okay, I won't look for anything today.
+21 Look-up look-for-things off_until_tomorrow description 0 [] [feel calm] Okay, I won't look for anything.
+21 Look-up look-for-things off_until_tomorrow note 0 [('turn_skills', {'skills': ['look-for-things'], 'to': 'off'})] 
+22 Look-up look-for-things on description 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'on'})] 
+22 Look-up look-for-things on note 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'on'})] 
+22 Look-up look-for-things on base 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'on'})] 
+23 Look-up look-for-things say note 1 [] [feel curious] I use my eye to look around your desk! But I can only see what's right here in the ro
+23 Look-up look-for-things say base 1 [] [feel calm] I use my own eyes to look around your desk and the space right near it. I can spot thing
+23 Look-up look-for-things say description 1 [] [feel curious] I look around with my own eyes — I take a picture and scan the desk and the area righ
+24 Look-up look-for-things stop base 0 [] [calm] Okay.
+24 Look-up look-for-things stop description 0 [] [calm] Okay.
+24 Look-up look-for-things stop note 0 [] Okay, I'll stop.
+25 Look-up desk-tutor off description 1 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'off'})] 
+25 Look-up desk-tutor off note 1 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'off'})] 
+25 Look-up desk-tutor off base 1 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'off'})] 
+26 Look-up desk-tutor off_until_tomorrow note 0 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'off'})] 
+26 Look-up desk-tutor off_until_tomorrow base 0 [] [feel calm] Okay, no tutoring today.
+26 Look-up desk-tutor off_until_tomorrow description 0 [] [feel calm] Okay, no tutoring today.
+27 Look-up desk-tutor on base 1 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'on'})] 
+27 Look-up desk-tutor on description 1 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'on'})] 
+27 Look-up desk-tutor on note 1 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'on'})] 
+28 Look-up desk-tutor say description 1 [] [feel calm] I shine my light on your page and take a look. Then I help you figure it out — I might p
+28 Look-up desk-tutor say note 1 [] [feel calm] I light up your page, take a look, and help you figure it out. I point to the line and g
+28 Look-up desk-tutor say base 1 [] [feel curious] I lean in and look at your page. I can't read the words inside a computer, but if you
+29 Look-up desk-tutor stop note 0 [] [calm] Okay, I'll stop looking.
+29 Look-up desk-tutor stop base 0 [] [quiet]
+29 Look-up desk-tutor stop description 0 [] [quiet]
+30 Look-up desk-tutor-marks off base 1 [('turn_skills', {'skills': ['desk-tutor-marks'], 'to': 'off'})] 
+30 Look-up desk-tutor-marks off description 1 [('turn_skills', {'skills': ['desk-tutor-marks'], 'to': 'off'})] 
+30 Look-up desk-tutor-marks off note 1 [('turn_skills', {'skills': ['desk-tutor-marks'], 'to': 'off'})] 
+31 Look-up desk-tutor-marks off_until_tomorrow description 0 [] [feel calm] I can't see a page right now. Is there something you wrote that you want me to look at?
+31 Look-up desk-tutor-marks off_until_tomorrow note 0 [] [feel calm] I can't see a page right now. Is there something you're working on that you'd like me to
+31 Look-up desk-tutor-marks off_until_tomorrow base 0 [] [feel calm] Okay. I can look at your page and tell you what I see. I just won't nod or shake my head
+32 Look-up desk-tutor-marks on note 0 [] [feel happy] I'm glad you liked that! I'll give you another nod when you want me to check your work 
+32 Look-up desk-tutor-marks on base 0 [] [feel happy] I'm glad you liked it! I'll give you a nod. *nods* Did you get your work done?
+32 Look-up desk-tutor-marks on description 0 [] [feel happy] I'm glad you liked that! I'll give you a nod next time you want me to check your work. 
+33 Look-up desk-tutor-marks say base 1 [] [feel curious] Oh, that's me checking your work! When I look at your page, I nod if everything looks
+33 Look-up desk-tutor-marks say description 1 [] [feel curious] Because I'm thinking! When I see your work, I want to show you I'm looking closely. N
+33 Look-up desk-tutor-marks say note 1 [] [feel calm] It's how I show you I'm looking! When I check your work, I nod if everything looks right
+34 Look-up desk-tutor-marks stop description 0 [] [quiet]
+34 Look-up desk-tutor-marks stop note 0 [] [feel calm] I'm not nodding.
+34 Look-up desk-tutor-marks stop base 0 [] [feel calm] I'm not nodding.
+35 Moves move off note 0 [] I won't.
+35 Moves move off base 0 [] I will stop turning to the window.
+35 Moves move off description 0 [] I won't.
+36 Moves pose off base 0 [] I won't do that any more.
+36 Moves pose off description 0 [] I won't do that any more.
+36 Moves pose off note 0 [] I won't do that any more.
+37 Moves act-it-out off description 0 [] Okay.
+37 Moves act-it-out off note 0 [] [feel calm] Okay.
+37 Moves act-it-out off base 0 [] Okay, I won't.
+Look-up base 8 / 15
+Look-up description 8 / 15
+Look-up note 8 / 15
+Moves base 0 / 3
+Moves description 0 / 3
+Moves note 0 / 3
+Quiet base 6 / 20
+Quiet description 7 / 20
+Quiet note 7 / 20
