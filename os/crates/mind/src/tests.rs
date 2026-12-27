@@ -29116,3 +29116,130 @@ async fn one_yes_answers_both_questions_about_a_skill() {
         "answered, and still open"
     );
 }
+
+/// Hear 2's tries. Memory is a second program that serves one ask at a time, and each ask has 350 ms: `busy` until then.
+struct OneAtATime {
+    free_at: Mutex<std::time::Instant>,
+    asked: AtomicU64,
+}
+
+impl Senses for OneAtATime {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        unreachable!("found as it comes")
+    }
+    fn find(
+        &self,
+        _: &crate::remembered::Asked,
+        so_far: &dyn Fn(crate::remembered::Found) -> bool,
+    ) -> crate::remembered::Found {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let ms = Duration::from_millis;
+        let by = std::time::Instant::now() + ms(350);
+        let told = |takes: Duration| {
+            let mut free = self.free_at.lock().unwrap();
+            let begins = (*free).max(std::time::Instant::now());
+            if begins + takes > by {
+                // One whose time is over isn't served.
+                drop(free);
+                std::thread::sleep(by.saturating_duration_since(std::time::Instant::now()));
+                return false;
+            }
+            *free = begins + takes;
+            let there = *free;
+            drop(free);
+            std::thread::sleep(there.saturating_duration_since(std::time::Instant::now()));
+            true
+        };
+        let found = |what: &str| crate::remembered::Found {
+            lines: vec![format!("kept: {what}")],
+            ..Default::default()
+        };
+        if !told(ms(126)) {
+            return Default::default();
+        }
+        if !so_far(found("by its words")) {
+            return Default::default();
+        }
+        if told(ms(180)) {
+            found("by its meaning")
+        } else {
+            found("by its words")
+        }
+    }
+}
+
+#[tokio::test]
+async fn try_memory_is_busy_as_the_words_come() {
+    let ms = Duration::from_millis;
+    for (what, busy, came) in [
+        ("free all the time", 0, vec![(0, true)]),
+        (
+            "busy for 0.4 s as the words come, free at the pause",
+            400,
+            vec![(0, true)],
+        ),
+        (
+            "other words 0.1 s before",
+            0,
+            vec![(350, false), (100, true)],
+        ),
+        (
+            "three wordings, 0.15 s apart, the last at the pause",
+            0,
+            vec![(150, false), (150, false), (0, true)],
+        ),
+    ] {
+        for early in [false, true] {
+            let senses = Arc::new(OneAtATime {
+                free_at: Mutex::new(std::time::Instant::now() + ms(busy)),
+                asked: AtomicU64::new(0),
+            });
+            let model = Scripted::new(vec![Turn::says(&["On the shelf."])]);
+            let mind = Mind::new(
+                model.clone(),
+                senses.clone(),
+                Arc::new(Kept::default()),
+                Stage::none(),
+            );
+            let here = tokio::runtime::Handle::current();
+            let line = said_ago("h-1.2-3", "where are my keys?", 1);
+            for (wait, whole) in &came {
+                if early {
+                    let words = if *whole {
+                        line.words.clone()
+                    } else {
+                        format!("where are {wait}")
+                    };
+                    mind.asks_memory_early(
+                        Line {
+                            words,
+                            ..line.clone()
+                        },
+                        &here,
+                    );
+                }
+                tokio::time::sleep(ms(*wait)).await;
+            }
+            if came.len() == 1 {
+                tokio::time::sleep(ms(450)).await;
+            }
+            let began = std::time::Instant::now();
+            mind.begin(line, &here);
+            asked_times(&model, 1).await;
+            let told = &model.asked()[0].system;
+            let found = ["by its meaning", "by its words"]
+                .into_iter()
+                .find(|what| told.contains(what))
+                .unwrap_or("NOTHING");
+            eprintln!(
+                "TRY {what} | {} | {found} | after {} ms | asked {}",
+                if early { "as the words come" } else { "today" },
+                began.elapsed().as_millis(),
+                senses.asked.load(Ordering::SeqCst)
+            );
+        }
+    }
+}
