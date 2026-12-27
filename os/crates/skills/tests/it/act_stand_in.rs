@@ -354,6 +354,5 @@ fn light(ask: &ActRequest) -> LightRequest {
         drawn: None,
         id: Some(ask.id.clone()),
         cause: ask.cause.clone(),
-        gone: None,
     }
 }
