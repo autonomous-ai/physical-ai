@@ -3774,7 +3774,8 @@ impl Stream {
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
-            .filter_map(|skill| can_be(skill).then(|| skill.clone()))
+            .filter(|&skill| can_be(skill))
+            .cloned()
             .collect();
         if offered.is_empty() {
             return;
