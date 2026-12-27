@@ -603,7 +603,7 @@ fn the_words_the_line_will_have_are_told_at_its_pause() {
     });
     world.publish_json(monotonic_us(), &talk).unwrap();
     thread::sleep(Duration::from_millis(300));
-    let mut at_a_pause = |room: &mut Room, again: Option<ReadAgain>| loop {
+    let at_a_pause = |room: &mut Room, again: Option<ReadAgain>| loop {
         let line = room.line().expect("the words at the pause");
         assert!(!line.r#final, "{line:?}");
         if line.until_us.is_some() && line.again == again {
