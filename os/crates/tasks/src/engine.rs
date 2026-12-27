@@ -4003,6 +4003,20 @@ impl<P: Persistence> Engine<P> {
         {
             let related = self.related_work(task, now, forgotten);
             job.launch.prompt = occasion.prompt(&job.launch.prompt, &related);
+            // A computer discovered by Harness gets a common starting folder.
+            // Project names the person gave are words, never launch arguments.
+            let launch = &mut job.launch;
+            if launch.session.is_none()
+                && launch.target.project == crate::runtime::MACHINES_PROJECT
+                && !launch.target.engine.cloud()
+            {
+                launch.prompt.insert_str(
+                    0,
+                    "This is a shared starting folder. Before changing an existing project, \
+                    check which project the person meant and any branch or file they specified. \
+                    If you can't identify it uniquely, ask which one before making changes.\n\n",
+                );
+            }
         }
         self.save(next)?;
         Ok(Some(job))
@@ -6601,6 +6615,38 @@ mod tests {
             let mut other = job.clone();
             other.person = person;
             assert!(engine.related_work(&other, &clock(1100), None).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_computers_starting_folder_does_not_choose_a_project() {
+        for project in [crate::runtime::MACHINES_PROJECT, "review-project"] {
+            let (mut engine, _) = opened();
+            let mut computers = targets();
+            computers.get_mut("desk").unwrap().project = project.into();
+            engine.set_targets(computers).unwrap();
+            let words = "Fix login in Orchard, branch spring, in login.html.";
+            let mut ask = start(&engine, "a-1", words, Some("computer 1"));
+            let request = serde_json::from_value(json!({
+                "id":"a-1","at_us":7,"from":"talk","cause":"line-1","words":words,
+                "said":"Orchard, on spring."
+            }))
+            .unwrap();
+            if let Request::Start { occasion, .. } = &mut ask {
+                *occasion = Some(Box::new(crate::handover::Occasion::new(&request, false)));
+            }
+            engine.handle(&ask, &clock(1000), true).unwrap();
+            let job = engine.begin_launch(&clock(1100)).unwrap().unwrap();
+            assert_eq!(job.launch.target.project, project);
+            assert_eq!(
+                job.launch
+                    .prompt
+                    .contains("ask which one before making changes"),
+                project == crate::runtime::MACHINES_PROJECT
+            );
+            assert!(job.launch.prompt.contains(words));
+            assert!(job.launch.prompt.contains("Orchard, on spring."));
+            assert_eq!(engine.state.tasks[0].launch.prompt, words);
         }
     }
 

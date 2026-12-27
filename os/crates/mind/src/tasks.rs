@@ -320,7 +320,10 @@ pub fn tools(places: &[String]) -> Vec<Value> {
          file or an app): the lamp's agent does it, and they are told when it is done. Call it \
          when they ask for such work, or say yes to it, with the work in their words, whole. Its \
          answer says whether the work began: tell them from that, in a few words, and say nothing of \
-         it before. If you aren't sure what they want, ask first. Never do the work yourself."
+         it before. A computer name alone doesn't identify a project. To change an existing project, \
+         if you can't tell which from the conversation, ask which project or folder before calling. \
+         Include the project and any branch or file they gave you in task. If you aren't sure what \
+         they want, ask first. Never do the work yourself."
             ),
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
