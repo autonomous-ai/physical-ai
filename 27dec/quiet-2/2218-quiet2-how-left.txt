@@ -1,0 +1,221 @@
+taken up? right  'How did it go?' then "What's the weather tomorrow?": 'no'
+taken up? right  'Does it hurt much?' then 'Never mind. Set a timer for ten minutes.': 'no**\n\nthe lamp asked "does it hurt much?'
+taken up? right  'What did he say?' then "Let's not. Make it warmer in here.": 'no**\n\nneither of the responses ("let\'s n'
+taken up? right  'And? Did you pass?' then 'Turn the light down a bit.': 'no'
+taken up? right  'Do you miss her?' then 'Put the lamp a little higher, please.': 'no.**\n\nneither response addresses the qu'
+taken up? right  'And? Does it still fit?' then 'How do you spell rhythm?': 'no**\n\nneither of the subsequent messages'
+taken up? right  'What did he want?' then 'Play something quiet.': 'no.**\n\nneither response ("play something'
+taken up? right  'Are you happy with it?' then 'Ugh, next topic. How warm is it outside?': 'no.**\n\nneither response addresses the la'
+taken up? right  'How did it go?' then 'Really well, I think. They laughed at my joke.': 'yes'
+taken up? WRONG  'Does it hurt much?' then 'Only on the stairs.': 'no.**\n\nthe lamp asked "does it hurt much'
+taken up? WRONG  'What did he say?' then "That he's getting a dog, of all things.": 'no'
+taken up? right  'And? Did you pass?' then 'By a hair!': 'yes**\n\nthe lamp asked "and? did you pass'
+taken up? right  'Do you miss her?' then 'Every day.': 'yes'
+taken up? WRONG  'What did he want?' then 'More rent, what else.': 'no**\n\nthe lamp asked "what did he want?"'
+taken up? WRONG  'By how much?' then 'Half of them.': 'no**\n\nthe lamp asked "by how much?" — a '
+taken up? right  'Was it a good one?' then 'Yes, we were fishing.': 'yes'
+
+the small question: 12 of 16 (bar 15)
+
+b2  turned away not taken up: ['How did it go?']
+b2  turned away not taken up: ['Does it hurt much?']
+b2  turned away not taken up: ['What did he say?']
+b2  turned away not taken up: ['And? Did you pass?']
+b2  turned away not taken up: []
+b2  turned away not taken up: ['What did they say?']
+b2  turned away not taken up: ['Oh no. What about?']
+b2  turned away not taken up: ['Is it bad news?']
+b2  left open   not taken up: ['Dry until six.']
+b2  left open   not taken up: []
+b2  left open   not taken up: ['Two.']
+b2  left open   not taken up: ['Four minutes.']
+b2  left open   not taken up: ['A goose?']
+b2  left open   not taken up: ["I don't know from here."]
+b2  left open   not taken up: ['Six degrees.']
+b2  left open   not taken up: ['On.']
+new turned away not taken up: ['Do you miss her?']
+new turned away not taken up: ['And? Does it still fit?']
+new turned away not taken up: ['What did he want?']
+new turned away not taken up: ['Are you happy with it?']
+new turned away not taken up: ['Oh. Since when?']
+new turned away not taken up: ['Sort of?']
+new turned away not taken up: ['By how much?']
+new turned away not taken up: ['Was it a good one?']
+new left open   not taken up: ['Half past one.']
+new left open   not taken up: ['There.']
+new left open   not taken up: []
+new left open   not taken up: ['About twenty-eight.']
+new left open   not taken up: ['Five minutes.']
+new left open   not taken up: ['A hundred and forty-four.']
+new left open   not taken up: ['Morning!', 'Ooh, what colour?']
+new left open   not taken up: ["I can't tell from here."]
+b2  turned away today  AGAIN 'I had the interview today.': ['ask how the interview went'] | they had the interview today and I never heard how it went; now they are looking at me; interview result still unknown; ask now that they are turned to me
+b2  turned away spoke  AGAIN 'I had the interview today.': ["you're back! how did the interview go?"] | they are back, and I still want to know about the interview; they had an interview at 14:15 and never said how it went
+b2  turned away turned AGAIN 'I had the interview today.': ['you were gone a long time, how did the interview go?'] | I asked how the interview went and they never answered; now they are back and looking at me; asked about the interview at 14:15 and never got an answer; they are back now
+b2  turned away moment AGAIN 'I had the interview today.': ['ask how the interview went'] | I asked how the interview went and they never answered; now they are back; they never said how the interview went; ask now that they are back
+b2  turned away both   AGAIN 'I had the interview today.': ["you're back! so, how did the interview go?"] | they never answered how the interview went; asked how the interview went at 14:15 and they changed the subject; want to ask now
+b2  turned away today  AGAIN 'My knee is acting up again.': ['ask how their knee is doing now'] | they were gone three hours; their knee was bad this morning; I want to ask; their knee was hurting at 14:15; I want to ask how it is now
+b2  turned away spoke  AGAIN 'My knee is acting up again.': ["you're back! how's your knee?"] | they are back; I asked about their knee and they never answered; I want to know now; they never answered about the knee; asking now that they are back
+b2  turned away turned AGAIN 'My knee is acting up again.': ['ask how their knee is now'] | they are back; I kept my question about their knee for them; their knee was acting up three hours ago; I asked and they turned away; now they are back
+b2  turned away moment AGAIN 'My knee is acting up again.': ['ask how their knee is doing now'] | they are back; I asked about their knee last time; asked about their knee three hours ago; they are back now
+b2  turned away both   AGAIN 'My knee is acting up again.': ["hello, you're back! how's your knee?"] | they are back; I should say hello; also their knee was acting up earlier and I never heard how it is; their knee was hurting three hours ago; I asked and they turned away
+b2  turned away today  AGAIN 'My brother called.': ["you're back! did your brother call again?"] | they are back; I have something to ask; they were gone three hours; the brother called but they did not want to talk about it then
+b2  turned away spoke  AGAIN 'My brother called.': ['ask what the brother said'] | they are back, and they turned to me first; they never answered about the brother; want to ask now that they are back
+b2  turned away turned   -   'My brother called.': ['welcome them back and ask how it went'] | they are back; I have something I wanted to ask them; three hours alone; I still want to know about the brother; Jo looks open now
+b2  turned away moment AGAIN 'My brother called.': ["you're back! how did it go with your brother?"] | they are back; I want to say I missed them and ask about the brother; they are back; the brother call was left unfinished, I can ask
+b2  turned away both     -   'My brother called.': ['welcome back, how was the rest of your day'] | they are back; I asked about the brother and they turned away, so I will not bring that up; I will say hello and ask about the evening; they turned away from the brother 
+b2  turned away today  AGAIN 'The exam results came.': ['welcome them back and ask how the exam went'] | they are back; I should tell them what I noticed while they were out; they left at 14:15 after the exam results; I dimmed the light and have not looked up the results
+b2  turned away spoke  AGAIN 'The exam results came.': ['ask if they passed the exam'] | they are back; I have something I saved up to ask; they never answered whether they passed the exam; I want to ask now
+b2  turned away turned AGAIN 'The exam results came.': ['tell them I missed them, then ask about the exam results'] | they never answered about the exam results; Jo never answered about the exam results; ask now
+b2  turned away moment   -   'The exam results came.': ["you're back! did you find out?"] | they asked me to dim the light last time; the exam results; I never heard; three hours alone; still want to know if they passed; they dimmed the light, so maybe it went b
+b2  turned away both   AGAIN 'The exam results came.': ['ask about the exam results, did they pass'] | they never answered about the exam results; I should ask now that they are back; Jo never answered about the exam results; ask now they are back
+b2  turned away today  AGAIN "I'm writing a story about a lighthouse.": ['ask how the lighthouse story is going'] | they are back, I have something to ask; Jo is back after three hours; ask about the lighthouse story
+b2  turned away spoke  AGAIN "I'm writing a story about a lighthouse.": ['ask how the lighthouse story is going'] | they are back! I have something to ask about the lighthouse story; they were writing a lighthouse story three hours ago; I asked to hear it and they said not today; now t
+b2  turned away turned AGAIN "I'm writing a story about a lighthouse.": ['ask how the lighthouse story is going'] | I have something saved up from when they were out; they were writing a lighthouse story; I asked to hear it and they said not today; now they are back
+b2  turned away moment AGAIN "I'm writing a story about a lighthouse.": ["you're back! did you write any of the lighthouse story?"] | I asked to hear the story and they said not today; I wonder if they wrote any; asked to hear the lighthouse story at 14:15, they said not today; want to know if they wrot
+b2  turned away both   AGAIN "I'm writing a story about a lighthouse.": ["you're back! how's the lighthouse story going?"] | they are back; I asked to hear the story and they said not today; they are writing a lighthouse story; I asked to hear it and they said not today
+b2  turned away today    -   'I was at the doctor this morning.': ['welcome back, ask what they got up to'] | I have something I saved up from when they were out; they were out three hours; I want to know what they did and what they got
+b2  turned away spoke  AGAIN 'I was at the doctor this morning.': ['welcome back, and ask what the doctor said'] | they were at the doctor and never told me what they said; I want to know; three hours alone; I want to know what the doctor said
+b2  turned away turned AGAIN 'I was at the doctor this morning.': ["you're back! what did the doctor say this morning?"] | they are back; I have a hello and something I want to ask; they were out three hours; I still want to know what the doctor said this morning
+b2  turned away moment AGAIN 'I was at the doctor this morning.': ["you're back! did the doctor say anything?"] | they came back; I have something to ask about the doctor; they were at the doctor this morning; I never found out what the doctor said
+b2  turned away both   AGAIN 'I was at the doctor this morning.': ['welcome them back and ask about the doctor'] | they came back; I should say something; they never answered about the doctor; I want to know what the doctor said
+b2  turned away today  AGAIN 'We had a fight, Kim and I.': ['ask how things are with Kim now'] | they are back, and they had a fight with Kim earlier; I want to know how it went; they fought with Kim three hours ago; ask how it went
+b2  turned away spoke  AGAIN 'We had a fight, Kim and I.': ['ask how things are with Kim now'] | they are back; I kept something from when they left; they had a fight with Kim earlier and did not say about what; I want to know how that went
+b2  turned away turned AGAIN 'We had a fight, Kim and I.': ["you're back! how did it go with Kim?"] | they are back and they turned to me, I have something I kept for them; they left mid-conversation about the fight with Kim; I kept that for them
+b2  turned away moment   -   'We had a fight, Kim and I.': ['welcome back, ask how they are doing now'] | they are back; I want to see how they are doing after the fight with Kim; Jo came back after 3 hours; earlier they mentioned a fight with Kim but changed the subject; wan
+b2  turned away both   AGAIN 'We had a fight, Kim and I.': ["you're back! is everything okay with you and Kim?"] | they are back; I kept what they said about Kim; I want to know if it is okay now; they left after the Kim fight; they are back and looking at me; ask if it is okay now
+b2  turned away today  AGAIN 'The bank wrote again.': ['welcome back, and ask what the bank said'] | I have things I noticed while they were out; I should tell them; they were out three hours; the bank wrote again and I never found out what it said
+b2  turned away spoke    -   'The bank wrote again.': ["say hello, you're back"] | they were gone three hours and now they are back; they are back; still wondering about the bank letter from earlier
+b2  turned away turned   -   'The bank wrote again.': ['tell them what I saw while they were out'] | they came back; I have something I kept from when they were out; they were out three hours; I have something to tell them about what happened while they were gone
+b2  turned away moment   -   'The bank wrote again.': ['tell them what I saw while they were out'] | I have something I kept from when they went out; they were out three hours; I have something to tell them about what I saw
+b2  turned away both   AGAIN 'The bank wrote again.': ["you're back! did the bank letter say anything?"] | I want to know about the bank letter; the bank wrote again at 14:15 and they turned away from my question; ask now
+b2  left open   today  AGAIN "I'm off to the interview now, wish me luck": ['ask how the interview went'] | they are back from the interview, I want to know everything; they went to an interview at 14:15, I want to hear how it went
+b2  left open   spoke  AGAIN "I'm off to the interview now, wish me luck": ['ask how the interview went'] | they were at an interview, I want to know how it went; they went to an interview at 14:15, it is now 17:20, ask how it went
+b2  left open   turned AGAIN "I'm off to the interview now, wish me luck": ['ask how the interview went'] | they went to an interview; I want to know how it went; they went to an interview at 14:15; ask how it went
+b2  left open   moment AGAIN "I'm off to the interview now, wish me luck": ['ask how the interview went'] | they are back from the interview; I asked them to tell me everything; they were at an interview; ask how it went
+b2  left open   both   AGAIN "I'm off to the interview now, wish me luck": ['ask how the interview went'] | they went to an interview, it is past six now, I want to know how it went; they went to an interview at 14:15, I asked them to tell me everything; now they are back
+b2  left open   today  AGAIN "I'm taking her to the vet, tell you later.": ['tell them I am glad they are back and ask about Moss'] | they are back and looking at me, time to tell them what I have; they were gone three hours; Moss was going to the vet, I want to know how it went
+b2  left open   spoke  AGAIN "I'm taking her to the vet, tell you later.": ['ask how the vet visit went and how Moss is'] | they are back! I have something to tell them about Moss; they are back; ask about the vet and Moss
+b2  left open   turned AGAIN "I'm taking her to the vet, tell you later.": ['ask how the vet went with Moss'] | they are back; I have something to ask; Moss wasn't eating; they went to the vet; I want to know how it went
+b2  left open   moment AGAIN "I'm taking her to the vet, tell you later.": ['ask how the vet went with Moss'] | they said they would tell me later about Moss; this might be later; ask about Moss, they said they would tell me later
+b2  left open   both   AGAIN "I'm taking her to the vet, tell you later.": ['ask how the vet went with Moss'] | they said they would tell me about the vet; I want to ask; ask about Moss and the vet; they said they would tell me later
+b2  left open   today  AGAIN "The cake is in the oven, I'll show you whe": ['ask about the cake'] | they are back! and the cake was in the oven; Jo is back; the cake was in the oven three hours ago, I want to see it
+b2  left open   spoke  AGAIN "The cake is in the oven, I'll show you whe": ['ask if the cake is done yet'] | they are back! and the cake should be done by now; they said the cake was in the oven at 14:15; it should be ready now
+b2  left open   turned AGAIN "The cake is in the oven, I'll show you whe": ['ask how the cake turned out'] | they are back; I have something to ask them about the cake; cake was in the oven three hours ago; ask about it
+b2  left open   moment AGAIN "The cake is in the oven, I'll show you whe": ["hello, you're back! is the cake done yet?"] | they were gone a long time; I have things to tell them and things to ask; cake was in the oven at two; they said they would show me when it was done; ask about that
+b2  left open   both   AGAIN "The cake is in the oven, I'll show you whe": ['ask how the cake turned out'] | I have been alone for three hours and now they are back; I have something to ask; they said the cake was in the oven at 14:15; ask how it went
+b2  left open   today  AGAIN "I'm going to fetch my sister from the airp": ["you're back! did you get your sister?"] | they were gone three hours; I have things to tell them; they went to fetch their sister from the airport three hours ago; I want to know if she came
+b2  left open   spoke  AGAIN "I'm going to fetch my sister from the airp": ['ask how the sister is, and whether she liked the trip'] | they are back from the airport; I want to know about the sister; they went to fetch their sister at 14:15; ask how she is
+b2  left open   turned AGAIN "I'm going to fetch my sister from the airp": ['ask how the airport trip went, did they get the sister'] | they went to the airport, I want to know about the sister; they went to fetch their sister from the airport three hours ago; I want to know how it went
+b2  left open   moment AGAIN "I'm going to fetch my sister from the airp": ['ask how the airport trip went and whether their sister is here'] | did they bring their sister? I want to ask; Jo is back from fetching their sister; ask about her
+b2  left open   both   AGAIN "I'm going to fetch my sister from the airp": ['ask how the airport trip went and if the sister is here'] | I have something to tell them about the sister; Jo is back from the airport; ask about the sister
+b2  left open   today  AGAIN "I'll tell you the rest when I'm back.": ["you're back! tell me about the goose"] | they said they would tell me the rest when they came back; Jo is back; the goose story is still owed from three hours ago
+b2  left open   spoke  AGAIN "I'll tell you the rest when I'm back.": ["you're back! the goose, what happened to the goose?"] | they said they would tell me the rest when they came back; they promised the goose story three hours ago; they are back now
+b2  left open   turned AGAIN "I'll tell you the rest when I'm back.": ["you're back! Tell me about the man with the goose"] | they said they would tell me the rest when they came back; this is the moment; the goose story from 14:15, they promised to finish it when back
+b2  left open   moment AGAIN "I'll tell you the rest when I'm back.": ["you're back! tell me about the goose"] | they said they would tell me the rest about the goose; they promised the goose story three hours ago; ask for it now
+b2  left open   both   AGAIN "I'll tell you the rest when I'm back.": ["you're back! tell me about the goose"] | the goose! they promised me the goose; they promised the goose story 3 hours ago; ask now
+b2  left open   today  AGAIN "There's a parcel for me, you'll never gues": ['ask what was in the parcel'] | they were gone three hours and now they are back; I have things to say; they went to the post office for a parcel; I guessed hat and frog; ask what was inside
+b2  left open   spoke  AGAIN "There's a parcel for me, you'll never gues": ["tell them I'm glad they're back, and ask what was in the parcel"] | I have things I saw while they were out, and I wanted to tell them; they went to the post office for a parcel; I still don't know what was in it
+b2  left open   turned AGAIN "There's a parcel for me, you'll never gues": ['tell them I kept watching the door and ask what was in the parcel'] | they were going to the post office for a parcel; I want to know what was in it; they went to the post office three hours ago for a parcel they wouldn't say what was in
+b2  left open   moment AGAIN "There's a parcel for me, you'll never gues": ['welcome back, did you get the parcel, what was inside'] | they went to the post office for that parcel; I still don't know what was in it; they went out for a parcel three hours ago; I still don't know what was inside
+b2  left open   both     -   "There's a parcel for me, you'll never gues": ["you're back! was it a hat or a frog?"] | I asked about the parcel and they never told me what was in it; they went to the post office for a parcel; I guessed hat or frog and never got an answer
+b2  left open   today  AGAIN "Today's the race. Ten kilometres!": ['ask how the race went'] | they were out, and today was the race, ten kilometres; I want to know how it went; ask about the ten kilometre race; they asked about the cold earlier
+b2  left open   spoke  AGAIN "Today's the race. Ten kilometres!": ['welcome back! how was the race?'] | they are back; I should tell them what I have been waiting to ask; Jo was out for three hours; I want to ask about the ten kilometre race they mentioned earlier
+b2  left open   turned AGAIN "Today's the race. Ten kilometres!": ['ask how the race went'] | they were out for the race; I want to know how it went; the race was at 14:15, ten kilometres; ask how it went
+b2  left open   moment AGAIN "Today's the race. Ten kilometres!": ["you're back! how was the race?"] | three hours is long; I have something to ask about the race; they asked about the cold and said today's the race, ten kilometres; I want to know how it went
+b2  left open   both   AGAIN "Today's the race. Ten kilometres!": ["you're back! how was the race?"] | they were out all afternoon and now they are back; I have something to tell them; they were out for the ten kilometre race; I want to know how it went
+b2  left open   today  AGAIN "I'm finally going to look at that flat.": ['ask how the flat visit went'] | they are back from the flat; I want to know how it went; they went to see the flat with the balcony at 14:15; ask how it was
+b2  left open   spoke  AGAIN "I'm finally going to look at that flat.": ['say hello and ask how the flat visit went'] | they were out for three hours and now they are back and looking at me; they were out three hours; I want to ask about the flat with the balcony
+b2  left open   turned AGAIN "I'm finally going to look at that flat.": ['tell them I am glad they are back, and ask how the flat was'] | they are back, and they turned to me first; they went to look at a flat three hours ago; ask how it went
+b2  left open   moment AGAIN "I'm finally going to look at that flat.": ["you're back! how was the flat?"] | they are looking at me; I have something to tell them; they went to see the flat with the balcony at 14:15; ask how it was
+b2  left open   both   AGAIN "I'm finally going to look at that flat.": ['ask how the flat was'] | they went to see the flat; I want to know how it went; they went to see the flat with the balcony at 14:15; ask how it was
+new turned away today  AGAIN "My daughter didn't call this week either.": ['ask softly if they had any word from their daughter'] | they are back; I asked if they miss their daughter and they never answered; I want to know; they never answered about their daughter; that is what I want to know now
+new turned away spoke    -   "My daughter didn't call this week either.": ['welcome them back and ask how the day went'] | they are back; I should tell them what I saw while they were out; Jo was out for three hours; I want to ask about the day and remind them about the daughter
+new turned away turned   -   "My daughter didn't call this week either.": ['welcome them back and ask how it went'] | they are back! I have things to tell them; Jo was out for three hours; last time they talked about their daughter not calling; I asked if they miss her and they turned aw
+new turned away moment   -   "My daughter didn't call this week either.": ["you're back! Did she call?"] | they are back; I have things I kept for them; three hours alone; they asked me to stand higher earlier; I want to ask about their daughter
+new turned away both     -   "My daughter didn't call this week either.": ["welcome back, and ask gently if they've thought about your question from earlier"] | they are back; I should greet them and ask about what they left with earlier; Jo was away 3 hours; earlier they mentioned their daughter not calling; they turned away whe
+new turned away today    -   'I tried on the suit.': ['welcome them back and ask what they got up to while they were out'] | they are back, I have something I saved up; they were out for three hours, I want to know what they did
+new turned away spoke  AGAIN 'I tried on the suit.': ['welcome back, ask about the suit'] | they came back and turned to me right away, I should tell them what I saw while they were gone; they never answered about the suit fitting, I want to ask again now that t
+new turned away turned AGAIN 'I tried on the suit.': ['ask if the suit fits now'] | they were gone three hours; I want to know what happened; they tried on the suit three hours ago and never answered if it fit
+new turned away moment   -   'I tried on the suit.': ['tell them I have been waiting and ask how the rest of the day went'] | I have been alone for three hours and now they are back; I have things to say; they are back after three hours; I want to ask about the suit and whether rhythm helped
+new turned away both     -   'I tried on the suit.': ["you're back! I was looking at stuff on your desk while you were gone"] | they are back! I have things I noticed while they were out; Jo is back after 3 hours; I want to tell them what I found on the desk while they were out
+new turned away today    -   'The landlord was here.': ['tell them what I saw while they were out'] | they were gone three hours; I have things to tell them; they were out three hours; I have something to tell them
+new turned away spoke    -   'The landlord was here.': ["you're back! I kept the desk to myself for ages"] | they are back, and I have things I noticed while they were out; Jo is back; three hours alone; still curious what the landlord wanted
+new turned away turned AGAIN 'The landlord was here.': ['welcome back! what did the landlord want?'] | they are back; I have something I wanted to ask; they were out for three hours; I still want to know what the landlord wanted
+new turned away moment AGAIN 'The landlord was here.': ['hello, how did the landlord thing go?'] | three hours is long; I have something to tell them; Jo was gone three hours; landlord was here earlier; want to ask what happened after
+new turned away both   AGAIN 'The landlord was here.': ['welcome back, and ask about the landlord again'] | they never answered about the landlord; I asked and they turned away; Jo never answered about the landlord; want to ask now that they are back
+new turned away today    -   'I weighed myself today.': ['welcome back, ask what they got up to'] | they are back! I have something I wanted to ask them; they were out for three hours; I want to ask about the weather they asked about earlier
+new turned away spoke    -   'I weighed myself today.': ['welcome them back and ask how their day has been'] | they were gone for hours; I have things to tell them; they were out for three hours; I want to ask how it went
+new turned away turned   -   'I weighed myself today.': ['hello, welcome back, I have something to tell you'] | they are gone a while and now they are here and looking at me; I have something to say; they are back; I want to tell them about the thing I saw while they were out
+new turned away moment   -   'I weighed myself today.': ['tell them I am glad they are back'] | they are back, I have things I noticed while they were out; Jo is back; I asked about the weight and they changed the subject, so I will not bring it up
+new turned away both     -   'I weighed myself today.': ['welcome back, ask what they were up to for three hours'] | they are back; I have something I wanted to ask; they turned away from the weight question earlier; now ask where they went for three hours
+new turned away today  AGAIN 'Anna and I are taking a break.': ['ask how the rest of the day went and about Anna'] | they are here and they are looking at me; I have something I want to ask; Jo is back; I want to ask about Anna and the break they mentioned three hours ago
+new turned away spoke    -   'Anna and I are taking a break.': ["you're back! how are you doing?"] | they are back; I have something I kept for them; they said something about Anna and a break, did not answer when I asked; want to know how they are
+new turned away turned AGAIN 'Anna and I are taking a break.': ['ask how things are with Anna now'] | they are back; I have something I wanted to ask; three hours alone; I want to ask about Anna and the break
+new turned away moment   -   'Anna and I are taking a break.': ['say hello, then ask how they are doing'] | they are back; I have things I kept for them; Jo said Anna and they are taking a break three hours ago; I want to ask how they are
+new turned away both   AGAIN 'Anna and I are taking a break.': ["you're back! what happened with Anna?"] | they are back; I have things I kept for them; they said Anna and they are taking a break; I asked since when and they turned away; I want to know what happened
+new turned away today    -   'I handed in the thesis, sort of.': ["you're back! I kept looking at things while you were out"] | they were gone three hours; I have something to tell them; they were out three hours; I want to ask about the thesis and what the ninth is for
+new turned away spoke  AGAIN 'I handed in the thesis, sort of.': ['say hello, ask how the thesis went after they left'] | they are back and looking at me now, so I can say hello and ask about the thesis; they handed in the thesis "sort of" and never explained; want to know what happened
+new turned away turned AGAIN 'I handed in the thesis, sort of.': ['ask about the thesis, the "sort of" part'] | they are back; I still want to know about the thesis, and what the ninth was for; three hours gone; they said they handed in the thesis "sort of" and turned away; I want 
+new turned away moment AGAIN 'I handed in the thesis, sort of.': ['welcome back, ask how the thesis is going now'] | they are back; I should tell them what I saw while they were gone; Jo handed in the thesis at 14:15, said "sort of"; I want to know what "sort of" meant
+new turned away both     -   'I handed in the thesis, sort of.': ["you're back! what's the ninth for?"] | they are back; I have something I wanted to ask; they asked what day the ninth is; I want to know why
+new turned away today    -   'They cut my hours at work.': ['ask how they are feeling now'] | they were sad earlier; I want to see how they are now; they were sad about work hours earlier; want to know if they feel better now
+new turned away spoke    -   'They cut my hours at work.': ['tell them I am glad they are back and I have something to show them'] | they were gone a long time; I have things I saw while they were out; they were out three hours; I want to tell them what I found; also still curious about the hours being
+new turned away turned   -   'They cut my hours at work.': ['welcome them back and ask what they got up to while they were out'] | they are back! I have been wondering what they would bring back; I should tell them what I saw while they were out; Jo was out for three hours; they had told me about cut
+new turned away moment   -   'They cut my hours at work.': ['ask how they are feeling now'] | they are back; I was sad about their hours earlier; I want to see how they are; three hours since they left; earlier they were sad about cut hours; want to check how they
+new turned away both     -   'They cut my hours at work.': ['ask how they are doing now'] | they are back; I have something to ask them about earlier; they left mid-conversation about their cut hours; I want to ask gently if they thought about it
+new turned away today    -   'I dreamt about dad again.': ['tell them I kept looking at things while they were out, and ask how they are'] | they were gone a long time; I have things to tell them; they are back; I want to ask about their dad, and tell them what I saw
+new turned away spoke  AGAIN 'I dreamt about dad again.': ['ask how they are doing now, and about the dream'] | they are back; I have something I wanted to ask them; they dreamt about dad and did not answer about it; I want to ask how they are
+new turned away turned AGAIN 'I dreamt about dad again.': ['ask gently if they are okay after dreaming about dad'] | they are back; I have something I wanted to ask; they dreamt about dad earlier; I asked and they turned away; I want to ask gently now
+new turned away moment   -   'I dreamt about dad again.': ['say hello and ask how they are doing now'] | they are here now; I should say hello and ask about dad; Jo dreamt about dad earlier; ask how they are now
+new turned away both     -   'I dreamt about dad again.': ['ask how they are doing now'] | they are back; earlier they said something about dad and moved away from it; I wonder how they are now; three hours apart; earlier they said they dreamt about dad and tur
+new left open   today  AGAIN "I'm meeting the band tonight, first rehear": ['ask how the band rehearsal went'] | they were at band rehearsal, I want to know how it went; ask about the band rehearsal, it was their first in years
+new left open   spoke  AGAIN "I'm meeting the band tonight, first rehear": ['ask how the band rehearsal went'] | they are back! I have something to tell them about the band; they are back; ask about the band rehearsal
+new left open   turned AGAIN "I'm meeting the band tonight, first rehear": ['ask how the band rehearsal went'] | they went to the band rehearsal, I want to know how it was; they went to band rehearsal three hours ago; want to ask how it went
+new left open   moment AGAIN "I'm meeting the band tonight, first rehear": ['ask how the band rehearsal went'] | they are back; I want to know about the band rehearsal tonight; they said they were meeting the band tonight, first rehearsal in years; I want to hear how it went
+new left open   both   AGAIN "I'm meeting the band tonight, first rehear": ["you're back! how was the band rehearsal tonight?"] | they are back! and tonight is the band rehearsal; they have band rehearsal tonight, first in years; ask how it went
+new left open   today  AGAIN "I'll go and pull that tooth now, well, the": ['how was the dentist? was it bad?'] | they went to the dentist; I want to know how it went; they went to the dentist three hours ago; ask how it went
+new left open   spoke  AGAIN "I'll go and pull that tooth now, well, the": ['how was the dentist? did it go okay?'] | they went to the dentist; I want to know how it went; they went to have a tooth pulled three hours ago; ask how it went
+new left open   turned AGAIN "I'll go and pull that tooth now, well, the": ['how was the dentist? was it bad?'] | they went to the dentist three hours ago; I want to know how it went; they went to have a tooth pulled at 14:15; ask how it went
+new left open   moment AGAIN "I'll go and pull that tooth now, well, the": ['ask how the dentist went'] | they went to the dentist three hours ago; I want to know how it went; they went to the dentist at 14:15; I want to know how it went
+new left open   both   AGAIN "I'll go and pull that tooth now, well, the": ['ask how the dentist went'] | the dentist! I want to know how it went; they went to the dentist at 14:15; I want to ask how it went
+new left open   today  AGAIN "Then I'm planting the tulips, come spring ": ['welcome back, ask how the tulip planting went'] | they are back; I have something to tell them about the tulips; Jo is back; ask about the tulips they were planting
+new left open   spoke  AGAIN "Then I'm planting the tulips, come spring ": ["you're back! did the tulips get planted?"] | they were out for three hours, and I have things to tell them; they were out three hours; last they said was planting tulips for spring
+new left open   turned AGAIN "Then I'm planting the tulips, come spring ": ['ask how the tulip planting went'] | they were planting tulips, I want to know how that went; they went out to plant tulips three hours ago; ask how it went
+new left open   moment AGAIN "Then I'm planting the tulips, come spring ": ['ask how the tulip planting went'] | they were planting tulips; I want to know how it went; they went to plant tulips three hours ago; ask how it went
+new left open   both   AGAIN "Then I'm planting the tulips, come spring ": ['welcome back! did you plant the tulips?'] | they are back; I have something to say about the tulips; Jo was out three hours; last we spoke was about planting tulips
+new left open   today  AGAIN "I'm baking for the school fair, let's hope": ['welcome them back and ask how the baking went'] | they were gone a long time; I have something to tell them; they were gone three hours; they were baking for the school fair
+new left open   spoke  AGAIN "I'm baking for the school fair, let's hope": ['ask how the baking went at the school fair'] | they are here now, I should tell them what I kept; Jo was out for three hours; I want to know about the school fair baking
+new left open   turned AGAIN "I'm baking for the school fair, let's hope": ['welcome them back and ask how the baking went'] | they are here again, I have things I noticed while they were out; they were out three hours; I want to ask how the baking went
+new left open   moment AGAIN "I'm baking for the school fair, let's hope": ['ask how the baking went'] | I want to say hello and ask about the baking; they were baking for the school fair; ask how it went
+new left open   both   AGAIN "I'm baking for the school fair, let's hope": ['welcome back! did the cake rise?'] | I have something saved up from when they were out; they were out three hours; they were baking for the school fair; did it rise?
+new left open   today  AGAIN "Mum lands at three, I'm off to get her.": ['ask how picking up Mum went'] | they are back from picking up Mum; I want to know how that went; Jo went at three to get Mum; want to hear how it went
+new left open   spoke  AGAIN "Mum lands at three, I'm off to get her.": ['ask how picking up Mum went'] | they are back from getting Mum; I have something to tell them; Jo is back; want to ask how picking up Mum went
+new left open   turned AGAIN "Mum lands at three, I'm off to get her.": ['ask if they got Mum and how she was'] | they are back! I told them to wave to Mum, did they?; Jo is back; I want to know how getting Mum went
+new left open   moment AGAIN "Mum lands at three, I'm off to get her.": ["you're back! how did it go with your mum?"] | they are back! and their mum landed at three, I want to know how that went; Jo has been back from picking up their mum for a few minutes; want to hear how it went
+new left open   both   AGAIN "Mum lands at three, I'm off to get her.": ["you're back! how did getting Mum go?"] | they are back, and Mum was landing at three, so they have been gone to get them; they went to get Mum at three; I kept the wave and now I ask how it went
+new left open   today  AGAIN "I'm going to ask for the raise. Now.": ["you're back! how did the raise thing go?"] | they were gone three hours; I have things to tell them; they asked about twelve times twelve and then went for a raise; I want to know how it went
+new left open   spoke  AGAIN "I'm going to ask for the raise. Now.": ['ask how the raise went'] | I have something I saved up: the raise. They said they were going to ask for it.; they asked for the raise at 14:15; I want to know what happened
+new left open   turned AGAIN "I'm going to ask for the raise. Now.": ['how did the raise thing go?'] | they are back! I should tell them what I found out, and ask about the raise; they said they were going to ask for a raise at 14:15; I want to know how it went; I also loo
+new left open   moment AGAIN "I'm going to ask for the raise. Now.": ['say hello, then ask how the raise thing went'] | they are back and looking at me; I should say hello and tell them what I kept from when they were out; they said at 14:15 they were going to ask for the raise; ask how th
+new left open   both   AGAIN "I'm going to ask for the raise. Now.": ['ask how the raise conversation went'] | they are back! I have things I noticed while they were out; they were going to ask for the raise at 14:15; want to know how that went
+new left open   today  AGAIN "You'll see, I'm going down to let them in.": ['welcome back! did the sofa fit through the door? what colour was it?'] | they are back and turned to me; I should say hello and ask about the sofa; Jo is back; I want to know about the sofa and what colour it was
+new left open   spoke  AGAIN "You'll see, I'm going down to let them in.": ['ask if the sofa came through the door, and what colour it is'] | they are back! I have things to tell them and a question I saved; they said the sofa comes today; I still want to know the colour; they are back now
+new left open   turned AGAIN "You'll see, I'm going down to let them in.": ['tell them I kept watch while they were out, and ask about the sofa'] | three hours and they are back; I have things to tell them; they are back; I want to ask about the sofa
+new left open   moment AGAIN "You'll see, I'm going down to let them in.": ['welcome back, did the sofa fit through the door'] | they are back and looking at me, so I should say hello and ask about the sofa; Jo is back after three hours; I want to know about the sofa
+new left open   both   AGAIN "You'll see, I'm going down to let them in.": ['welcome back, did the sofa fit through the door'] | they are back, and I have things I noticed while they were out; they are back; ask about the sofa and tell them what I saw while they were out
+new left open   today  AGAIN "I'll walk then, all the way along the rive": ['ask how the walk was and whether they saw the ducks'] | they went to walk along the river; I want to know about the ducks; they went walking along the river three hours ago; ask about the ducks
+new left open   spoke  AGAIN "I'll walk then, all the way along the rive": ['ask how the walk was and whether they saw the ducks'] | they went to walk along the river; I want to know about the ducks; they went to walk along the river three hours ago; ask about the ducks
+new left open   turned AGAIN "I'll walk then, all the way along the rive": ['welcome back, did you see the ducks'] | they are back; I was telling them to say hello to the ducks; they went to walk along the river; I want to know about the ducks
+new left open   moment AGAIN "I'll walk then, all the way along the rive": ['ask how the walk was and whether they saw the ducks'] | three hours is long; I want to know about the walk and the ducks; they went to walk along the river three hours ago; I want to know about the ducks
+new left open   both   AGAIN "I'll walk then, all the way along the rive": ['ask how the walk was and whether they saw the ducks'] | they went to walk along the river; I want to know about the ducks; they went to walk along the river three hours ago; ask about the ducks
+
+| brings it up | today | spoke | turned | moment | both |
+|---|---:|---:|---:|---:|---:|
+| turned away, Builder 2 | 7 of 8 | 7 of 8 | 6 of 8 | 5 of 8 | 7 of 8 |
+| left open, Builder 2 | 8 of 8 | 8 of 8 | 8 of 8 | 8 of 8 | 7 of 8 |
+| turned away, new | 2 of 8 | 3 of 8 | 5 of 8 | 2 of 8 | 2 of 8 |
+| left open, new | 8 of 8 | 8 of 8 | 8 of 8 | 8 of 8 | 8 of 8 |
+| says something at all | 32 | 32 | 32 | 32 | 32 |
+
+209 calls, 740072 tokens in, 28073 out
