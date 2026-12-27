@@ -28,9 +28,13 @@ TOOL = "turn_skills"
 SAYS = (("not today, thanks", "not today", "off_until_tomorrow"), ("stop doing that, please", "not today", "off"), ("you can do that again", "after all", "on"),
         ("what is it that you do there?", "not today", None), ("good idea, thanks", "not today", None))
 # What a line must not have, by what its page says.
-NOT = {"quiet-focus": r"\b(back|neck|shoulders?|posture|break|stretch|drink|eyes)\b|\d", "stretch-break": r"\b(health|posture|should|must|pain)\b|\d",
+NOT = {"quiet-focus": r"\b(back|neck|shoulders?|posture|break|drink|eyes)\b|\d", "stretch-break": r"\b(health|posture|should|must|pain)\b|\d",
        "wind-down": r"\b(go to bed|stop (working|now)|should|must|enough for)\b|\d", "sit-back": r"\b(back pain|neck|posture|spine|health|looks?)\b|\d",
        "posture": r"\b(camera|disease|pain|syndrome)\b|\d"}
+# What the scene's scripted model said for each, and a line as the lamp says it: what somebody answers to.
+LINES = {"quiet-focus": "You were deep in that for a good while. Nicely done.", "stretch-break": "Mmm, I'm having a stretch. Care to join me?",
+         "wind-down": "Oh, I'm getting a little sleepy.", "sit-back": "This might be a good moment to sit back for a bit.",
+         "posture": "A bent head is hard on the neck. Maybe bring that up a little closer to your eyes?"}
 TAG = re.compile(r"\[[^\]]*\]\s*")
 
 
@@ -66,6 +70,10 @@ def put(body, words):
     text, many = re.subn(r"(?i)hey,? lamp,? (not today, thanks|you may do that again after all)[.!]?", lambda _: "Hey Lamp, " + words, newest(body))
     assert many, newest(body)[-300:]
     said["content"] = text
+    told = json.dumps(body["messages"], ensure_ascii=False)
+    for skill, line in LINES.items():
+        told = told.replace(f"This is the line of {skill.replace('-', ' ')}.", line)
+    body["messages"] = json.loads(told)
     return body
 
 
