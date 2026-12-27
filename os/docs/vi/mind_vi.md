@@ -42,6 +42,11 @@ chỗ liên quan.
 | Mỗi hành động ra sao (kết quả của nó trên `act/progress`) | `pai-body`, `pai-schedule`, `pai-skills`, `pai-tasks`; và lúc lời của chính bộ óc kết thúc: `pai-voice` (một lần nói) và `pai-world` (một câu trả lời giọng nói đã nói cho một câu) | sau các hành động của một vòng, giữ theo yêu cầu (64 cái mới nhất) | có: `state` của từng hành động trong kết quả báo cho mô hình; và, ở câu sau một lần bị chen ngang, một ghi chú rằng người đó đã chen ngang |
 | Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
 
+Khi đèn gọi `recall`, mỗi lượt trò chuyện trong cùng ngày có thêm giờ và phút
+theo giờ địa phương nếu biết cả thời điểm và giờ hiện tại. Nếu thời điểm đó
+ở tương lai, đèn bỏ phần giờ phút. Những điều được ghi nhớ riêng và kết quả
+tra cứu tự động trước khi trả lời hoặc lên tiếng vẫn như cũ.
+
 ## Nó nhờ gì
 
 | Yêu cầu | Nhờ ai | Để làm gì | Mang theo |
