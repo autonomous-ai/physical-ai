@@ -1100,7 +1100,7 @@ impl ActRequest {
     /// conversation with it (contract 0.258).
     pub const CALLED: &str = "called";
     /// The `cause` of the point that goes round while the lamp thinks of what it was told: it shows as the answer to a
-    /// call does ([`Self::answers_a_call`]), and its end says what it was for.
+    /// call does ([`Self::answers_a_call`]), and its end says what it was for (contract 0.436).
     pub const THINKS: &str = "thinks";
     /// The `cause` of the light's lift as the lamp notices someone: who comes, looks at it, or says a line that may
     /// be for it (contract 0.163).
