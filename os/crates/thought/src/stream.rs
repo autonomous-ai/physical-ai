@@ -1715,7 +1715,7 @@ pub struct Stream {
     said_to: Vec<(String, pai_msgs::SaidTo)>,
     /// Last world entry read for an addressee. Numbers grow across world restarts.
     said_to_through: Option<u64>,
-    /// What it has asked about today, and found out ([`crate::curious`]).
+    /// What it has brought up by itself, and what came of it ([`crate::curious`]).
     curious: crate::curious::Curiosities,
     /// The person's own light as it last showed: the lamp's glow may lie over it now.
     persons_light: Option<pai_msgs::WorldLight>,
@@ -2206,9 +2206,9 @@ impl Stream {
         self.last_withheld = None;
     }
 
-    /// `mind/decision` on a wish of its own.
-    pub fn decided(&mut self, decision: &pai_msgs::MindDecision) {
-        self.curious.decided(decision);
+    /// Each `mind/decision`; which earlier wish of its own that one is about, where that was judged.
+    pub fn decided(&mut self, decision: &pai_msgs::MindDecision) -> Option<crate::curious::Again> {
+        self.curious.decided(decision)
     }
 
     /// When each line was said that came by `until_us` and is still told.
@@ -4198,7 +4198,7 @@ impl Stream {
                     // Its history shows none of them either, or it writes them again.
                     let text = record::without(&text, &theirs);
                     match record {
-                        Ok(mut record) => {
+                        Ok(record) => {
                             if !record.dropped.is_empty() {
                                 out.push(Out::Dropped(running.id, record.dropped.len()));
                             }
@@ -4273,14 +4273,6 @@ impl Stream {
                                 };
                                 self.keep_act(now_us, dropped);
                             }
-                            // Which of its curiosities a talk is about is the stream's own to know.
-                            let about: Vec<Option<String>> = (record.actions.iter_mut())
-                                .map(|action| match action.kind {
-                                    record::Kind::Talk => action.args.remove(crate::curious::ABOUT),
-                                    _ => None,
-                                })
-                                .map(|about| about?.as_str().map(str::to_owned))
-                                .collect();
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
@@ -4353,16 +4345,6 @@ impl Stream {
                                 while self.notes.len() > NOTES_MOST {
                                     self.notes.pop_front();
                                 }
-                            }
-                            if step.withheld.is_none() && step.check().is_ok() {
-                                for (n, name) in about.iter().enumerate() {
-                                    if let Some(name) = name {
-                                        self.curious.wished(&format!("{}-{n}", step.id), name);
-                                    }
-                                }
-                                let looks_at = self.attends.as_ref();
-                                let looks_at = looks_at.and_then(|(_, which)| which.as_deref());
-                                self.curious.learned(&step.answers.learning, looks_at);
                             }
                             let jobs = skill_requests(&step, now_us, &running.seen, view);
                             for (n, action) in step.actions.iter().enumerate() {

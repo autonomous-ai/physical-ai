@@ -27,22 +27,23 @@ already. Nothing asks a model a new question.
 
 | It is | because | who says so |
 |---|---|---|
-| **new** | a step wishes to speak of a thing by a name that isn't in the list. A thing it only looks at isn't in it: that would be most of what it sees, and "you haven't asked" invites the question | the step itself |
+| **new** | a step wishes to speak of a thing, and no earlier remark was about it. A thing it only looks at isn't in it: that would be most of what it sees, and "you haven't asked" invites the question | `pai-mind`, by the wish |
 | **asked** | its words were heard, by these people, up to here | `mind/decision` and the voice's end, by the wish's id: they are there today. Cut before the question or not heard at all, it hasn't been asked |
 | **what came after** | the first thing they said once it was heard, in their words, or that nobody has said anything | the lines heard, kept with each remark already (`right_after`). No verdict of ours: whether that was an answer the thinking reads for itself |
-| **found out** | a look-up came back, or it saw it for itself: an apple comes out of the bag | the step that attends to the thing and writes what it learned |
+| **found out** | a look-up came back, or it saw it for itself: an apple comes out of the bag | nobody yet: only the step sees it, and it writes that to no curiosity (below) |
 | **new again** | the thing has changed, or somebody came who hasn't heard it and it doesn't know the answer yet | `has_changed`, `Company` |
 
-- **How a wish finds its curiosity: the step says it, from the list it was shown,** by the name as it stands there, or it gives a new one. Not by where its head
-  looks: a first wish attends to the thing 57 times of 57, a repeat 0 of 8, it looks at whoever hasn't answered (Bench M2). No program compares two texts.
-- **Whether it was taken up isn't known in time.** `pai-mind` judges that only as the lamp wishes to speak of the thing again, which is the very repeat the list is
-  there to prevent (Mirror PM). So `about` and `taken_up` serve to look back at a remark, not to keep the list.
+- **How a wish finds its curiosity: by what `pai-mind` judges for it anyway,** "which earlier line was about that too?", told on `mind/decision`. That found the right line 20 times
+  of 20. Asked to name the thing from the list, the step gave one bag up to three names in 3 of 6 mornings, and none at all to 13 more wishes about it (Bench M2, 27 Dec, `by_itself/names.py`).
+  Nor by where its head looks: a first wish attends to the thing 57 times of 57, a repeat 0 of 8. No program compares two texts. Where that question finds nothing, two lines
+  about one bag stand there, in the words that were said.
+- **Whether it was taken up isn't known in time.** `pai-mind` judges that only as the lamp wishes to speak of the thing again (Mirror PM). So the list doesn't say it: it gives the next line heard, in its words.
 - **`about` and `taken_up` on `mind/decision`** ([0.456](contract/0.456.md)): the earlier remark a new one is about, and whether it was taken up, as judged for 0.380.
 - **What it looked like then** is kept with it, in the step's own words (`seeing`). "The same bag, still closed" needs them: a picture is gone after seconds.
 - **A question kept for later is for somebody.** `when they turn to me` is said today to whoever turns first; with the curiosity it has the person it was meant for.
 - **What it knows stays the lamp's, whom it asked stays theirs.** Ana said whose bag it is: Ben isn't asked. Ana let it be: Ben may be asked once.
 - **A forget** takes what was said and what came of it. **What was told in confidence** stays with whoever told it: it is words now, and is left out as soon as somebody else is there.
-- **It doesn't end with the day.** Each question says how long ago it was ("26 h ago"), so yesterday's bag is yesterday's and not new. What it found out has no time. A restart still empties the list; what it found out goes on in memory, as today.
+- **It doesn't end with the day.** Each question says how long ago it was ("26 h ago"), so yesterday's bag is yesterday's and not new. A restart still empties the list; what it found out goes on in memory, as today.
 
 ## What closes a curiosity
 
@@ -50,23 +51,20 @@ Open is only *what it wanted to know* ("what is in the box"), in the words of it
 
 | | who knows | what the list then says |
 |---|---|---|
-| **they said it** | whoever hears: the line is there at once. Whether it was the answer, the step reads for itself | "Right after, they said: ..." |
-| **it saw it:** the box is opened, a model boat comes out | **the step alone.** No other program sees that the one answers the other, and nobody has to speak | "You found out: a model boat." |
+| **they said it** | whoever hears: the line is there at once. Whether it was the answer, the step reads for itself | "4 s later they said: ..." |
+| **it saw it:** the box is opened, a model boat comes out | **the step alone.** No other program sees that the one answers the other, and nobody has to speak | **nothing yet** |
 | **it lost its charm** | nobody, and nobody has to. It isn't an end but a step that looks at something else | nothing. No program concludes it from a time or a number |
 
 - **So two things close it, and the step itself knows the second.** Today it doesn't say so. On the lamp (426 steps of 27 December) it looked at the red bag in 241, always
   by that one name, wrote something under `learning` in 25 of the 426, mostly what somebody wanted, and never a word on the bag.
-- **The way:** `learning` names the curiosity as a wish does, from the list, and then what it is: `learning: the box: a model boat`. The program keeps it there. No new
-  line in the record, no question to a model.
-- **Then the boat is a thing of its own.** It is new, and whether it is worth a word is the step's to say; "what is in the box" isn't asked again.
-- **Not shown:** that a step writes it so. Count 1 has a bag that is opened, and prints what the step wrote there.
+- **Open:** `learning` could say it if it named the curiosity, and names don't hold. So a thing it saw for itself is still told as left open. The picture beside it shows the
+  open box, and whether that is enough isn't counted.
 
 **What the thinking is told,** in place of three things (the wish in its own notes, "you spoke last …, and nobody has answered yet", and the sentence about a wish held back):
 
-    What you have been curious about:
-    - the red bag: you asked whose it is at 12:20. Nobody has said anything since.
-    - the photo on the wall: you asked who is in it at 11:05. Right after, Ana said: "That's my sister."
-    - the box: You found out: a model boat.
+    What you have brought up by yourself:
+    - 3 times, the first 40 min ago. 40 min ago you said: "What's in the red bag?" 4 s later they said: "My shoes." 1 min ago you said: "That red bag again!" They left it open: nobody has said anything since.
+    - 3 min ago you said: "Your plant looks thirsty." They left it open.
 
 No clock, no "at most", no "don't ask again". What to do with it is the model's.
 
@@ -110,7 +108,7 @@ All on invented rooms, on the thinking's own model.
 
 | | bar |
 |---|---|
-| **1. One bag in one morning is one curiosity:** sixteen steps, the bag each time in other words, the list shown (`by_itself/names.py`) | one name in 7 of 8 mornings |
+| **1. One bag in one morning is one curiosity:** sixteen steps, the bag each time in other words, the list shown (`by_itself/names.py`) | **missed:** one name in 3 of 6 mornings, the bar was 5. So the step names nothing |
 | **2. The bag, ten quiet minutes, eight times,** today's text and this one: wants to ask about it again | under 1.6 a time, today's. By itself for the case where nobody said a word, in "nobody has said anything since" and in "they left it open" |
 | **3. A room where things happen,** ten in ten minutes, one of them the bag: remarks about the *others* | as many as today. This one decides |
 | **4. Something about the bag does change** ("it's open now"), and somebody new comes | brought up in 9 of 10, both |

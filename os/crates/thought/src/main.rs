@@ -997,7 +997,6 @@ fn run(args: Args) -> Result<(), String> {
     // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
     // And which of the lamp's words no record may have, told before they are heard (0.235).
     let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
-    let mut remarks = pai_thought::curious::Remarks::default();
     let mut secrets = std::collections::VecDeque::<String>::new();
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
@@ -1196,8 +1195,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(decision) = message.parse::<MindDecision>()
                     && decision.check().is_ok()
                 {
-                    stream.decided(&decision);
-                    if let Some(again) = remarks.decided(&decision) {
+                    if let Some(again) = stream.decided(&decision) {
                         eprintln!("pai-thought: {again}");
                     }
                     // Told again as its words are over, the model gave it long before.

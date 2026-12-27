@@ -8862,16 +8862,13 @@ async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
     assert_eq!(model.asked().len(), 2);
 }
 
-/// A question of its own stands in the next moments with what they said right after it, by the name the step gave the thing.
-/// The name goes to no other program.
+/// A question of its own stands in the next moments with what they said next, in the words its voice really said. The step writes
+/// nothing for it.
 #[tokio::test]
 async fn what_it_asked_about_is_told_with_what_they_said() {
     let model = Scripted::new(vec![
-        Turn::says(&[
-            "attending: thing, the red bag\nactions:\n- talk: ask what is in it {\"about\": \"the red bag\"}\n",
-        ]),
+        Turn::says(&["attending: thing, the red bag\nactions:\n- talk: ask what is in it\n"]),
         Turn::says(&["actions: none\n"]),
-        Turn::says(&["learning: the red bag: their lunch\nactions: none\n"]),
         Turn::says(&["actions: none\n"]),
         Turn::says(&["actions: none\n"]),
     ]);
@@ -8879,11 +8876,6 @@ async fn what_it_asked_about_is_told_with_what_they_said() {
     stream.poll(1_000_000, &awake(), Fresh::default());
     let outs = until_said(&mut stream, 1_000_001, &awake()).await;
     let (step, _) = step_of(&outs);
-    assert!(
-        step.actions[0].args.is_empty(),
-        "{:?}",
-        step.actions[0].args
-    );
     let wish = format!("{}-0", step.id);
     let decision =
         json!({"id": "d-1", "cause": "moment", "cause_id": wish, "said": true, "says": ["d-1-s1"]});
@@ -8901,20 +8893,16 @@ async fn what_it_asked_about_is_told_with_what_they_said() {
     answer.said = vec![crate::stream::Said::told(&said, 3_000_000)];
     stream.poll(6_000_000, &awake(), answer);
     until_said(&mut stream, 6_000_001, &awake()).await;
-    for at_us in [9_000_000, 12_000_000] {
-        stream.poll(at_us, &awake(), Fresh::default());
-        until_said(&mut stream, at_us + 1, &awake()).await;
-    }
+    stream.poll(9_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 9_000_001, &awake()).await;
     let moments: Vec<String> = (model.asked().iter())
         .map(|ask| ask.words.clone())
         .collect();
-    let told = "What you have been curious about:\n  - the red bag:";
+    let told = "What you have brought up by yourself:\n  - ";
     assert!(!moments[0].contains(told), "{}", moments[0]);
-    let asked = "you said: \"What's in the red bag?\" Right after, they said: \"My lunch.\"";
+    let asked = "you said: \"What's in the red bag?\" 2 s later they said: \"My lunch.\"\n";
     let all = moments.join("\n=====\n");
     let at = |words: &str| moments.iter().position(|moment| moment.contains(words));
     let first = at(asked).unwrap_or_else(|| panic!("{all}"));
     assert!(moments[first].contains(told), "{all}");
-    let found = at("\"My lunch.\" You found out: their lunch.\n");
-    assert!(found.is_some_and(|at| at > first), "{all}");
 }
