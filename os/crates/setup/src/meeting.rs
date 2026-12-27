@@ -170,7 +170,9 @@ impl Meeting {
             .zip(began)
             .filter(|(here, began)| *began >= here.since_us);
         if let (Some((here, _)), Some(happened)) = (since, &world.happened) {
-            let since = here.since_us;
+            // Nor words from before it could hear an answer: a hello that was cut short behind them told nobody.
+            let ready = world.lamp.as_ref().and_then(|lamp| lamp.ready_since_us);
+            let since = here.since_us.max(ready.unwrap_or(0));
             let said = happened.entries.iter().filter(|one| one.at_us >= since);
             let mut said = said.filter_map(|one| Some((one.at_us, one.said.as_ref()?)));
             let whole = said.find(|(_, said)| !said.cut && !said.text.is_empty());
@@ -378,6 +380,37 @@ mod tests {
                 11_000,
             );
             assert_eq!(meeting.met.greeted_ms, greeted, "{what}");
+        }
+    }
+
+    /// "I'm still starting", whole, and then a hello that was cut short: nobody knows yet that it hears.
+    #[test]
+    fn words_from_before_it_could_hear_are_no_hello() {
+        let second = 1_000_000;
+        for (cut, greeted) in [(true, None), (false, Some(7_000))] {
+            let look = |speaks: bool, cut: bool| {
+                let doing = match speaks {
+                    true => {
+                        json!([{"who": "voice", "what": "speaking", "since_us": 5 * second}])
+                    }
+                    false => json!([]),
+                };
+                let said = |at_us: u64, cut: bool| {
+                    json!({"n": at_us, "kind": "said", "at_us": at_us, "since_us": at_us,
+                        "said": {"text": "Words.", "cut": cut, "by": "skill", "app": "mind"}})
+                };
+                world(
+                    false,
+                    json!({"self": {"meeting": {"updating": false}, "doing": doing, "ready": true,
+                            "ready_since_us": 4 * second},
+                        "here": {"someone": true, "since_us": second},
+                        "happened": {"n": 9, "entries": [said(2 * second, false), said(5 * second, cut)]}}),
+                )
+            };
+            let mut meeting = Meeting::new(SetupMeeting::default());
+            meeting.state(&look(true, false), 5 * second, 7_000);
+            meeting.state(&look(false, cut), 7 * second, 9_000);
+            assert_eq!(meeting.met.greeted_ms, greeted, "{cut}");
         }
     }
 

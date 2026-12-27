@@ -110,7 +110,8 @@ pub struct Now {
     pub first_start: Option<pai_msgs::FirstStart>,
     /// It hears, understands and speaks (`self.ready`).
     pub ready: bool,
-    /// It has said something since they came that wasn't cut short, or is saying it.
+    /// It has said something since they came, and since it could hear an answer (`self.ready_since_us`), that wasn't cut
+    /// short, or is saying it.
     pub said_to_them: bool,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
@@ -234,7 +235,9 @@ impl Now {
                     .as_array()
                     .into_iter()
                     .flatten();
-                let mut said = happened.filter(|one| one["at_us"].as_u64() >= Some(here));
+                // "I'm still starting" doesn't tell them that by now it hears.
+                let since = lamp["ready_since_us"].as_u64().max(Some(here));
+                let mut said = happened.filter(|one| one["at_us"].as_u64() >= since);
                 said.any(|one| one["said"].is_object() && one["said"]["cut"] != true)
             }),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
