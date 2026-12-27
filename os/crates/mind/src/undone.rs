@@ -89,6 +89,23 @@ pub(crate) fn lasts(name: &str) -> bool {
     .contains(&name)
 }
 
+/// Whether a call is one of the `settings` on offer that sets, changes or ends something. What comes of it is that it
+/// was done or not; an app's or an agent's answer, or a look's, is itself to be told.
+pub(crate) fn sets(name: &str, settings: &[Value]) -> bool {
+    lasts(name) && settings.iter().any(|setting| setting["name"] == name)
+}
+
+/// Behind what came of its deeds, where words went with them: that those were heard. They stand in the talk as its own
+/// anyhow, and yet "I'm already as bright as I go" was said twice in one breath where the light answered that it was so
+/// already, in 2 of 16 answers (27 Dec).
+pub(crate) fn heard_note(said: &str) -> Value {
+    let said = json!(said);
+    json!({"role": "user", "content": format!(
+        "(For you to know, not said by anybody: they have just heard you say {said}. What came of it stands above. Tell \
+         them only what those words got wrong or left open; if that is nothing, write only [quiet].)"
+    )})
+}
+
 /// Whether what came of such a call leaves nothing to tell: it was taken and changed something, and nothing is to be
 /// asked or worded.
 pub(crate) fn is_done(name: &str, result: &Value) -> bool {
@@ -122,6 +139,21 @@ mod tests {
         for name in ["recall", "list_reminders", "status", "stop"] {
             assert!(!may_follow(name), "{name}");
         }
+    }
+
+    #[test]
+    fn only_a_setting_that_changes_something_is_a_deed() {
+        let settings = [json!({"name": "light"}), json!({"name": "list_reminders"})];
+        for (name, deed) in [
+            ("light", true),
+            ("list_reminders", false),
+            ("web_search", false),
+            ("start_agent_task", false),
+        ] {
+            assert_eq!(sets(name, &settings), deed, "{name}");
+        }
+        let note = heard_note("That's \"all\" I've got.").to_string();
+        assert!(note.contains("all") && note.contains("[quiet]"), "{note}");
     }
 
     #[test]

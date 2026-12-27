@@ -2734,6 +2734,10 @@ impl Mind {
             correction_of =
                 (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
                     .then_some(said_from);
+            // Not before a look back, which asks something else.
+            let heard = (worded && !looks)
+                .then(|| undone::heard_note(&said))
+                .filter(|_| calls.iter().all(|call| undone::sets(&call.name, &settings)));
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
@@ -2768,6 +2772,7 @@ impl Mind {
             }) {
                 ask.tools.clear();
             }
+            ask.messages.extend(heard);
             if !written.is_empty() {
                 ask.messages.push(written_note(&written, &ask.tools));
             }

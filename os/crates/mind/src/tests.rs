@@ -7377,6 +7377,48 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
     );
 }
 
+/// "Brighter" at its brightest: it said so beside the call, and the light answers that it is so already. The second ask
+/// is told that those words were heard, and may leave it at them; what they got wrong it still says.
+#[tokio::test]
+async fn what_was_heard_beside_a_deed_is_not_told_again() {
+    for (own_words, then, heard) in [
+        (
+            "I'm as bright as I go.",
+            "[quiet]",
+            "I'm as bright as I go. ",
+        ),
+        (
+            "There, brighter.",
+            "Oh, that's all I've got.",
+            "There, brighter. Oh, that's all I've got. ",
+        ),
+        ("", "That's all I've got.", "That's all I've got. "),
+    ] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+        .having_changed(Some(Effect::Already));
+        let words = Vec::from_iter((!own_words.is_empty()).then_some(own_words));
+        let turns = vec![
+            Turn::says(&words).calling("light", json!({"to": "brighter"})),
+            Turn::says(&[then]),
+        ];
+        let (mind, model, _, _) = acting(turns, stage);
+        let (_, out) = hear(&mind, line("l-72", "make your light brighter")).await;
+        assert_eq!(out.concat(), heard);
+        assert_eq!(model.asked().len(), 2);
+        let told = format!("{:?}", model.asked()[1].messages);
+        assert_eq!(
+            told.contains("they have just heard you say"),
+            !own_words.is_empty(),
+            "{told}"
+        );
+    }
+}
+
 /// A key file that isn't there is named, by its path and the setting that
 /// names it, never by anything in it: on a guest with no account it took a
 /// source read to find (Bench M2 b on #11876).
