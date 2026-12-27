@@ -8,8 +8,8 @@ may leave the question beside it open. Only the first ask is made here.
 What is kept (`remember`) counts as done here, as it is with e31ddfb04e.
 Written before any run: B leaves 1 of 12 open at most, and no more than A. Every answer is printed, to be read.
 
-LOOK_READ_URL and LOOK_READ_KEY from the environment. One call at a time, at most 200 tokens an answer, no second try: it
-ends at the first call that fails or takes over 20 s. 24 calls, none over 20,000 tokens. deed_and_question.py dry sends nothing"""
+LOOK_READ_URL and LOOK_READ_KEY from the environment. One call at a time, at most 200 tokens an answer, no second
+try; the times and what ends it as in words_beside.py. 24 calls, none over 20,000 tokens. deed_and_question.py dry sends nothing"""
 import json, pathlib, re, sys
 import words_beside as talk
 
@@ -28,7 +28,10 @@ def stands(case, said, calls):
 def main(out):
     for case in CASES:
         for way in "AB":
-            said, calls = talk.post(way, [{"role": "user", "content": case["line"] + "\n/no_think"}])
+            try:
+                said, calls = talk.post(way, [{"role": "user", "content": case["line"] + "\n/no_think"}])
+            except talk.Late:
+                continue
             out.append((case, way, said, calls))
 
 
@@ -47,4 +50,5 @@ if __name__ == "__main__":
     for case, way, said, calls in done:
         print(way, stands(case, said, calls), "|", case["line"], "|", " ".join(said.split()), "|", calls or "")
     if talk.USED:
+        print("ran out of time, left out", len(talk.LATE))
         print("calls", len(talk.USED), "tokens in", sum(u[0] for u in talk.USED), "known", sum(u[1] for u in talk.USED), "out", sum(u[2] for u in talk.USED), "longest %.0f s" % max(u[3] for u in talk.USED))

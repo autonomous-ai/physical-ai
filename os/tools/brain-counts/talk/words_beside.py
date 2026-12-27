@@ -11,16 +11,23 @@ Written before any run, of 40 deeds (D), 8 that come out otherwise (K), 12 where
   4 N: B calls no more than A
 
 LOOK_READ_URL (the whole address of chat/completions) and LOOK_READ_KEY from the environment. One call at a time, at most
-200 tokens an answer, no second try: it ends at the first call that fails or takes over 20 s, and prints what it has.
+200 tokens an answer, no second try. The first call may take 60 s, every later one 20 s. One that runs out of time is left
+out and counted apart: a minute's wait, a small question, and on; two in a row end it. A refusal ends it at once. It
+prints what it has.
 words_beside.py       at most 136 calls, none over 20,000 tokens
 words_beside.py dry   sends nothing"""
-import json, os, pathlib, re, sys, time, urllib.request
+import json, os, pathlib, re, sys, time, urllib.error, urllib.request
 
 HERE = pathlib.Path(__file__).parent
 READ = json.loads((HERE / "look_read.json").read_text())
 CASES = json.loads((HERE / "words_beside.json").read_text())
 SPLIT = "\nHow you sound, in a few moments:\n"
 USED = []
+LATE = []
+
+
+class Late(Exception):
+    """This call ran out of time; the next may be asked."""
 
 
 def changed(text, pairs):
@@ -47,19 +54,36 @@ def texts():
 TEXTS = texts()
 
 
-def post(way, messages):
-    """Its words without their marks, as it wrote them, and what it called."""
-    system, tools = TEXTS[way]
-    body = {**READ["request"], "tools": tools, "max_tokens": 200, "messages": [{"role": "system", "content": system}] + messages}
+def fetch(body, limit):
     head = {"Content-Type": "application/json", "User-Agent": "words-beside", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
     began = time.time()
-    told = json.load(urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), head), timeout=20))
+    try:
+        told = json.load(urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), head), timeout=limit))
+    except urllib.error.URLError as error:
+        if isinstance(error.reason, TimeoutError):
+            raise TimeoutError from error
+        raise
     use = told.get("usage") or {}
     known = (use.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
     USED.append((use.get("prompt_tokens") or 0, known, use.get("completion_tokens") or 0, time.time() - began))
-    if USED[-1][3] > 20:
-        raise TimeoutError("over 20 s")
-    said = told["choices"][0]["message"]
+    return told["choices"][0]["message"]
+
+
+def post(way, messages):
+    """What it wrote, its marks with it, and what it called."""
+    system, tools = TEXTS[way]
+    body = {**READ["request"], "tools": tools, "max_tokens": 200, "messages": [{"role": "system", "content": system}] + messages}
+    tried = len(USED) + len(LATE)
+    try:
+        said = fetch(body, 20 if tried else 60)
+    except TimeoutError:
+        LATE.append(tried)
+        if LATE[-2:] == [tried - 2, tried]:
+            raise OSError("two in a row ran out of time") from None
+        time.sleep(60)
+        small = {name: value for name, value in READ["request"].items() if name not in ("tools", "tool_choice", "parallel_tool_calls")}
+        fetch({**small, "max_tokens": 5, "messages": [{"role": "user", "content": "Say yes.\n/no_think"}]}, 20)
+        raise Late from None
     calls = [(c["function"]["name"], c["function"]["arguments"] or "{}") for c in said.get("tool_calls") or []]
     return said.get("content") or "", calls
 
@@ -93,8 +117,11 @@ def main(out):
     for case in CASES["lines"]:
         user = {"role": "user", "content": case["line"] + "\n/no_think"}
         for way in TEXTS:
-            said, calls = post(way, [user])
-            then = after(way, user, said, calls, case["result"]) if case["kind"] == "K" and calls else ("", [])
+            try:
+                said, calls = post(way, [user])
+                then = after(way, user, said, calls, case["result"]) if case["kind"] == "K" and calls else ("", [])
+            except Late:
+                continue
             out.append((case, way, said, calls, then))
 
 
@@ -114,6 +141,7 @@ def told(out):
     for case, way, said, calls, then in out:
         print(case["kind"], way, case["line"], "|", " ".join(said.split()), "|", calls, "| then:" if case["kind"] == "K" else "", " ".join(then[0].split())[:200], then[1] or "")
     if USED:
+        print("ran out of time, left out", len(LATE))
         print("calls", len(USED), "tokens in", sum(u[0] for u in USED), "known", sum(u[1] for u in USED), "out", sum(u[2] for u in USED), "longest %.0f s" % max(u[3] for u in USED))
 
 

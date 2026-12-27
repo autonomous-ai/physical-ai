@@ -9,8 +9,8 @@ Written before any run, B = with the note:
   W  B puts it right in 8 of 8, and in no fewer than A (printed, to be read)
   O  B tells what was open in 4 of 4
 
-LOOK_READ_URL and LOOK_READ_KEY from the environment. One call at a time, at most 200 tokens an answer, no second try: it
-ends at the first call that fails or takes over 20 s. 48 calls, none over 20,000 tokens. heard_already.py dry sends nothing"""
+LOOK_READ_URL and LOOK_READ_KEY from the environment. One call at a time, at most 200 tokens an answer, no second
+try; the times and what ends it as in words_beside.py. 48 calls, none over 20,000 tokens. heard_already.py dry sends nothing"""
 import json, pathlib, sys
 import words_beside as talk
 
@@ -33,7 +33,10 @@ def main(out):
     for case in CASES["cases"]:
         for way in "AB":
             # Today's text in both: only the note differs.
-            said, calls = talk.post("A", asked(case, way))
+            try:
+                said, calls = talk.post("A", asked(case, way))
+            except talk.Late:
+                continue
             out.append((case, way, said, calls))
 
 
@@ -53,4 +56,5 @@ if __name__ == "__main__":
     for case, way, said, calls in done:
         print(case["kind"], way, case["said"], "|", case["result"].get("effect") or case["result"].get("why") or "", "|", " ".join(said.split()), "|", calls or "")
     if talk.USED:
+        print("ran out of time, left out", len(talk.LATE))
         print("calls", len(talk.USED), "tokens in", sum(u[0] for u in talk.USED), "known", sum(u[1] for u in talk.USED), "out", sum(u[2] for u in talk.USED), "longest %.0f s" % max(u[3] for u in talk.USED))
