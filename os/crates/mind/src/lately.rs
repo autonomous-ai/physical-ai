@@ -868,6 +868,9 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
         _ => return None,
     };
     Some(match act.outcome {
+        _ if RobotOutcome::is_not_known(act.outcome, act.why.as_deref()) => {
+            format!("{sign}, but nobody can tell whether it showed")
+        }
         Went::Did | Went::Cut => sign.to_owned(),
         Went::Failed | Went::Dropped => format!("{sign}, but it didn't show"),
     })
@@ -1096,6 +1099,15 @@ mod tests {
             assert_eq!(light(cause, "did"), told);
         }
         assert!(light(ActRequest::NOTICED, "dropped").ends_with(", but it didn't show"));
+        let lost = |why: &str| {
+            words(
+                json!({"who": "light", "what": "light.warm", "outcome": "failed", "why": why,
+                "cause": ActRequest::NOTICED}),
+                0,
+            )
+        };
+        assert!(lost("uncertain").ends_with(", but nobody can tell whether it showed"));
+        assert!(lost("servo").ends_with(", but it didn't show"));
         let lean =
             json!({"who": "body", "what": "move.lean_in", "outcome": "did", "cause": "r1-4"});
         assert_eq!(
