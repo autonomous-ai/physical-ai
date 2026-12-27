@@ -45,6 +45,8 @@ struct Told {
     voice: Option<u64>,
     /// The loudest 100 ms of it over the room's own quiet.
     over_room_db: Option<u8>,
+    /// How long before `start_us` its sound begins, where it does ([`HeardSound::before_ms`]).
+    before_ms: Option<u32>,
     opened: OpenedBy,
 }
 
@@ -119,6 +121,7 @@ impl Told {
             heard_by: Some(self.by),
             early: false,
             voice: self.voice,
+            before_ms: self.before_ms,
         }
     }
 
@@ -198,6 +201,7 @@ impl Lines {
             person_sure: None,
             voice: None,
             over_room_db: None,
+            before_ms: None,
             opened,
         };
         for (end_us, over_db) in &self.levels {
@@ -218,6 +222,14 @@ impl Lines {
         self.levels.push_back((end_us, over_db));
         for told in self.open.iter_mut().chain(&mut self.ended) {
             told.level(end_us, over_db);
+        }
+    }
+
+    /// The open line's sound begins at `from_us`, before whoever speaks in it was noticed.
+    pub fn sounds_from(&mut self, from_us: u64) {
+        if let Some(told) = &mut self.open {
+            let before_ms = told.start_us.saturating_sub(from_us) / 1_000;
+            told.before_ms = Some(u32::try_from(before_ms).unwrap_or(u32::MAX));
         }
     }
 

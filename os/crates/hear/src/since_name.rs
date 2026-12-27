@@ -41,7 +41,7 @@ impl SinceName {
         loop {
             let Some(live) = &mut self.live else {
                 let mut live = self.opening.join_next().await?.ok()??;
-                if !live.start_with(sound.get(self.from..).unwrap_or_default()) {
+                if !live.hear(sound.get(self.from..).unwrap_or_default()) {
                     return None;
                 }
                 self.live = Some(live);

@@ -998,7 +998,8 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
 }
 
 /// "Hey Lamp, and another one for nine minutes for the rice." over the lamp's voice was "Minutes for the rice.": the line
-/// began when the lamp fell silent (the test lamp, 27 Dec).
+/// began when the lamp fell silent (the test lamp, 27 Dec). Its sound begins with the person. When they began is still told as
+/// when they were noticed, as what sounds before that can be the lamp; how long before that the sound begins is told beside it.
 #[test]
 fn a_line_over_the_lamps_voice_begins_where_the_person_does() {
     let mut room = Room::new("begins");
@@ -1012,19 +1013,28 @@ fn a_line_over_the_lamps_voice_begins_where_the_person_does() {
     let says = |room: &mut Room, taken_out: u64| {
         room.kept_is_quiet = true;
         room.hears(1_000, false);
-        let spoke_us = room.clock.unwrap();
         room.kept_is_quiet = false;
         room.hears(taken_out, false);
+        let noticed_us = room.clock.unwrap();
         room.hears(1_000, true);
         room.kept_is_quiet = true;
         room.hears(700, false);
         let over = room.over();
         assert_eq!(over.words.as_deref(), Some("words over its voice"));
-        over.start_us.abs_diff(spoke_us)
-    };
-    for taken_out in [0, 1_200, 0, 2_000] {
-        let off_us = says(&mut room, taken_out);
+        let off_us = over.start_us.abs_diff(noticed_us);
         assert!(off_us <= 20_000, "{taken_out}: {off_us}");
+        over.sound.unwrap().before_ms
+    };
+    // Longer than all that may wait for its reader in blocks, too.
+    for taken_out in [0, 1_200, 0, 2_000, 8_000] {
+        let before_ms = says(&mut room, taken_out).map(u64::from);
+        // With the 0.3 s that every line has before its first speech.
+        let sound = (taken_out > 0).then_some(taken_out..=taken_out + 320);
+        assert_eq!(before_ms.is_some(), sound.is_some(), "{taken_out}");
+        assert!(
+            before_ms.is_none_or(|ms| sound.unwrap().contains(&ms)),
+            "{taken_out}: {before_ms:?}"
+        );
     }
 }
 
@@ -1388,9 +1398,9 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
     room.senses(true);
     let mut sequence = 0;
     // The lamp tells its story, and somebody speaks over it; or, not its own, a radio talks beside it.
-    let mut story = |room: &mut Room, ms: u64, own: bool| {
+    let mut story = |room: &mut Room, ms: u64, own: bool, sounds: bool| {
         for _ in 0..ms / 20 {
-            room.hears_of(20, true, Some(own));
+            room.hears_of(20, sounds, Some(own));
             let head = Audio {
                 sample_rate: 16_000,
                 channels: 1,
@@ -1398,7 +1408,7 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
                 sequence,
             };
             sequence += 1;
-            let block = head.block(&[1; 640]).unwrap();
+            let block = head.block(&[u8::from(sounds); 640]).unwrap();
             let at_us = room.clock.unwrap();
             over.publish_bytes(at_us, Audio::ENCODING, &block).unwrap();
         }
@@ -1415,11 +1425,11 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         word.check().unwrap();
         Some(word)
     };
-    story(&mut room, 4_000, true);
+    story(&mut room, 4_000, true, true);
 
     // Told 0.1 s after the word, then so late that the ears are long past it, then while a line is open.
     for (late_us, own) in [(100_000, true), (900_000, true), (100_000, false)] {
-        story(&mut room, 3_000, own);
+        story(&mut room, 3_000, own, true);
         let word_us = room.clock.unwrap() - late_us;
         stop(word_us, true);
         let heard = word(3_000).expect("what stands around the word");
@@ -1428,6 +1438,10 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         let before_us = word_us - heard.from_us;
         assert!((2_000_000..=2_060_000).contains(&before_us), "{before_us}");
         assert!(heard.until_us >= word_us);
+        if own {
+            // Held, the lamp is silent. As long as it sounded, a person over its voice could have begun a line back there.
+            story(&mut room, 700, own, false);
+        }
         // Whoever holds the lamp for the word learns that the ears are past it.
         let past = (0..100).any(|_| {
             let heard = listened.recv(Duration::from_millis(100)).unwrap();

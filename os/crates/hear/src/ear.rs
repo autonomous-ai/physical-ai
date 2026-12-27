@@ -134,6 +134,8 @@ struct Ear {
     began_us: u64,
     /// When `mic2/audio` noticed whoever speaks in it.
     noticed_us: u64,
+    /// When the lamp's name was last heard to begin.
+    name_us: Option<u64>,
     /// The connection the next line takes, opened before it begins; in a talk none of its own.
     next: Option<JoinHandle<Option<Stream>>>,
     /// Those that hear all lines of the talk.
@@ -377,14 +379,21 @@ impl Ear {
                 let noticed: Vec<i16> = self.before.range(from..).flatten().copied().collect();
                 (self.began_us, self.noticed_us) = (at_us, at_us);
                 self.whose_asked = false;
-                let (mut first_us, mut read) = (spoke_us, Vec::new());
-                if let Some(since) = self.kept.since(at_us) {
+                let mut read = Vec::new();
+                if let Some(since) = self.kept.since(sound.len() / BLOCK) {
                     self.began_us = since.at_us;
-                    first_us = since.spoke_us.min(spoke_us);
                     read = self.turn.began_with(since);
                 }
                 read.extend(noticed);
-                self.began(first_us, read);
+                // They began when they were noticed: whoever sounds before that may be the lamp.
+                self.began(spoke_us, read);
+                if self.turn.unnoticed() > 0 {
+                    self.lines.sounds_from(self.began_us);
+                    // The name may have been heard before the line was there.
+                    if let Some(name_us) = self.name_us {
+                        self.named(name_us);
+                    }
+                }
             }
             Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
@@ -475,16 +484,11 @@ impl Ear {
         }
     }
 
-    /// How much of the open line's sound is from before `mic2/audio` noticed them: the lamp is in it, too.
-    fn unnoticed(&self) -> usize {
-        (self.noticed_us.saturating_sub(self.began_us) / BLOCK_US) as usize * BLOCK
-    }
-
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
     /// it left is in the sound, too.
     fn asks_whose(&mut self, least: usize) {
-        let unnoticed = self.unnoticed();
-        let sound = self.turn.spoken().get(unnoticed..).unwrap_or_default();
+        // What is from before they were noticed has the lamp in it.
+        let sound = (self.turn.spoken().get(self.turn.unnoticed()..)).unwrap_or_default();
         if self.whose_asked || sound.len() < least {
             return;
         }
@@ -504,7 +508,7 @@ impl Ear {
     /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
     fn asks_the_ears(&self, since_us: u64) {
         if let Some(line) = self.lines.open() {
-            let sound = self.turn.sound().get(self.unnoticed()..);
+            let sound = self.turn.sound().get(self.turn.unnoticed()..);
             self.somebody.ask(Asked {
                 line: line.to_owned(),
                 of: Of::Line,
@@ -895,6 +899,7 @@ pub fn serve(
         lines: Lines::new(run),
         began_us: 0,
         noticed_us: 0,
+        name_us: None,
         next: None,
         talk: Talk::default(),
         in_talk: false,

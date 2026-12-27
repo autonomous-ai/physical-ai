@@ -2079,6 +2079,7 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
             heard_by: None,
             early: false,
             voice,
+            before_ms: None,
         }),
         person_sure: sure,
         face: face.map(str::to_owned),
@@ -2201,6 +2202,7 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice: Some(voice),
+            before_ms: None,
         });
         HearingLine {
             r#final: false,
@@ -2756,6 +2758,7 @@ fn better_words_at_a_pause_are_begun_on_once() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice,
+            before_ms: None,
         }),
         ..final_line("l-1", words, 100 * S)
     };
@@ -3218,6 +3221,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                     heard_by: None,
                     early: false,
                     voice: Some(61),
+                    before_ms: None,
                 });
             }
             if matches!(change, "noise" | "both" | "failed") {
@@ -3577,6 +3581,7 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice: None,
+            before_ms: None,
         });
         if empty {
             radio.words = None;
@@ -3651,4 +3656,24 @@ fn said_to_at_a_pause_is_reused_only_for_the_same_words() {
             })
         );
     }
+}
+
+/// A line whose sound begins before anybody was noticed can begin with the lamp's own words: what the lamp was saying is
+/// told from there on. When it was said stays when somebody was noticed.
+#[test]
+fn what_the_lamp_was_saying_is_told_from_where_the_lines_sound_begins() {
+    let line = |before_ms| HearingLine {
+        sound: Some(HeardSound {
+            for_ms: 1_000,
+            over_room_db: None,
+            heard_by: None,
+            early: false,
+            voice: None,
+            before_ms,
+        }),
+        ..final_line("l-1", Some("and the bridge?"), 100 * S)
+    };
+    assert_eq!(run::said_from(&line(None), 200 * S), (100 * S, 101 * S));
+    let from_before = run::said_from(&line(Some(2_500)), 200 * S);
+    assert_eq!(from_before, (97 * S + 500_000, 101 * S));
 }

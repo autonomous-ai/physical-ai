@@ -317,12 +317,19 @@ fn as_said(word: &HearingWord) -> HearingLine {
     }
 }
 
-/// When `line` was said, as far as it is told by `now_us`: from its start to its last speech.
+/// When `line` was said, as far as it is told by `now_us`: from where its sound begins to its last speech.
 pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
     let until_us = (line.until_us)
         .or_else(|| Some(line.start_us + u64::from(line.sound.as_ref()?.for_ms) * 1_000))
         .unwrap_or(now_us);
-    (line.start_us, until_us)
+    (sounds_from(line), until_us)
+}
+
+/// From where on the lamp's own words may be among the line's.
+fn sounds_from(line: &HearingLine) -> u64 {
+    let before_ms = line.sound.and_then(|sound| sound.before_ms);
+    let before_us = u64::from(before_ms.unwrap_or(0)) * 1_000;
+    line.start_us.saturating_sub(before_us)
 }
 
 /// How a line nothing called is asked about: the model, and the runtime its answers come on.
@@ -1263,7 +1270,7 @@ pub fn serve(
                 (call.if_for_me(&id, now_us)).and_then(|yes| aloud::line_of(line.clone(), &yes));
             let beside = Beside {
                 sounds: call.sounds(&id),
-                saying: own.between(line.start_us, until_us),
+                saying: own.between(sounds_from(&line), until_us),
                 unanswered: Some(Duration::from_micros(now_us.saturating_sub(until_us))),
             };
             let asked = asking.filter(|asking| {

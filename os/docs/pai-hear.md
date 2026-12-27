@@ -34,7 +34,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 |---|---|
 | `hearing/turn` | each 100 ms while a line is open, and once as it ends. Speech that is the lamp's own opens none (below), so whoever a turn is of, it isn't the lamp |
 | `hearing/line` | as it opens, each time its words so far grow, at a pause (`until_us`), once final, and once more when it was read again (below) |
-| `hearing/heard` | each 100 ms, and at once when the line is another: up to which moment of the sound it is decided whose it was, and the line whose last message is still to come. With no line that is 0.3 s behind the sound, as a line takes along what was said just before it is noticed. On a mute, or when no more sound comes, it goes to the end of all there was. `pai-mind` settles by it a "stop" that nobody said |
+| `hearing/heard` | each 100 ms, and at once when the line is another: up to which moment of the sound it is decided whose it was, and the line whose last message is still to come. While something sounds in `mic2/over_voice`, the lamp's own voice too, a line may still begin where that began. Otherwise, with no line, that is 0.3 s behind the sound, as a line takes along what was said just before it is noticed. On a mute, or when no more sound comes, it goes to the end of all there was. `pai-mind` settles by it a "stop" that nobody said |
 | `diagnostics` | that it runs, and what is wrong |
 
 Beside the old one, with `--beside`, it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
@@ -152,8 +152,9 @@ read.
   `mic2/audio` begins takes its beginning from the turn that is open there, never from before the last line's end. Of 95 lines
   begun over the lamp's voice (26 and 27 Dec) 23 had begun up to 2.5 s after the person, when the lamp fell silent, and their
   first words were lost. With it 7. Of the words said 19 in 100 are lost for 25, and in 11 lines some of the lamp's own words
-  come first: who judges the line is told what the lamp was saying meanwhile (`voice/saying`). Whose voice it is, and whether it is a person's, is still asked of the sound
-  since `mic2/audio` noticed them.
+  come first. So two things are told apart: `start_us` is when somebody was noticed, as ever, and `sound.before_ms` how long before
+  that the line's sound begins. Who judges the line is told what the lamp was saying from there on (`voice/saying`). Whose voice it is,
+  whether it is a person's, how long they spoke and whether they have finished is told from the sound since they were noticed.
 - **What they say is read from `mic2/over_voice`.** The lamp's voice is taken out of `mic2/audio` so thoroughly that a person over
   it goes too, in holes of up to 0.6 s: of 824 words that people read over its story 200 were understood from there, and 380 from
   `mic2/over_voice` (Whisper, 26 Dec, real voices laid over the lamp's own recording). Both are cut from the same block and say

@@ -1024,6 +1024,11 @@ pub struct HeardSound {
     /// Absent when no print was made of it: too short a line, or one said over the lamp's own voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How long before [`HearingLine::start_us`] its sound begins, in milliseconds: somebody spoke there already, over the
+    /// lamp's voice, and was noticed only then. So its first words can be the person's from before, or the lamp's own.
+    /// Absent when it begins with whoever was noticed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_ms: Option<u32>,
 }
 
 /// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the start of a line's own sound from the cleaned

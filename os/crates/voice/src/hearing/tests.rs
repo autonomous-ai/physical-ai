@@ -702,6 +702,7 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
             heard_by: None,
             early: false,
             voice: None,
+            before_ms: None,
         })
     );
 }

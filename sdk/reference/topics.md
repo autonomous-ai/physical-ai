@@ -7564,7 +7564,8 @@ Example values (made up from the type, not from a lamp):
     "over_room_db": 1,
     "heard_by": "nova",
     "early": true,
-    "voice": 1
+    "voice": 1,
+    "before_ms": 1
   },
   "person_sure": 1,
   "opened": "person",
@@ -9069,6 +9070,7 @@ How a line sounded, as numbers: never the sound.
 | `heard_by` | one of `nova`, `parakeet` (may be absent) | — | Under the speech split (`stt_model: "split"`), which model heard the line from its start; absent otherwise. |
 | `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said: its reading of the whole line came back empty, so some may be wrong or missing (contract 0.133). |
 | `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the number of the likest of them, or a new one for a voice plainly another than all. |
+| `before_ms` | integer (may be absent) | ms | How long before `HearingLine::start_us` its sound begins, in milliseconds: somebody spoke there already, over the lamp's voice, and was noticed only then. |
 
 <a id="type-impulse"></a>
 

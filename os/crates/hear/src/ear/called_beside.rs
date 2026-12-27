@@ -59,7 +59,13 @@ impl Ear {
     pub(super) fn named(&mut self, began_us: u64) {
         // Said twice, it is the same call: what is theirs began with the first. One said before this line began called in the
         // line before it: a hearing is told again as it is over (contract 0.342), and theirs may be cut out by then.
-        if self.called || self.lines.start_us().is_none_or(|start| began_us <= start) {
+        self.name_us = Some(began_us);
+        // Its sound can be from before they were noticed, but never from before the line before it was over.
+        let from_us = match self.turn.unnoticed() {
+            0 => self.lines.start_us(),
+            _ => self.lines.open().map(|_| self.began_us),
+        };
+        if self.called || from_us.is_none_or(|from_us| began_us <= from_us) {
             return;
         }
         let beside = self.lines.is_beside();
@@ -233,7 +239,8 @@ impl Ear {
         if let Some(turn) = self.lines.ended(another.spoke_us, monotonic_us()) {
             self.say_turn(&turn);
         }
-        (self.began_us, self.noticed_us) = (another.at_us, another.at_us);
+        self.began_us = another.at_us;
+        self.noticed_us = self.noticed_us.max(another.at_us);
         (self.whose_asked, self.asked) = (false, None);
         self.began(another.at_us, another.sound);
         if let Some(since_us) = another.pauses_since_us {

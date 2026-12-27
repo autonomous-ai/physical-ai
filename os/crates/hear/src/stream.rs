@@ -231,22 +231,13 @@ impl Stream {
         })
     }
 
-    /// Once on opening a reader beside speech already in progress. The captured part can
-    /// exceed the live queue before the writer has had even one turn. Queue that recording
-    /// as one, still sent in the usual blocks, ahead of any new speech.
-    pub fn start_with(&mut self, samples: &[i16]) -> bool {
-        self.out.try_send(Out::Recording(samples.to_vec())).is_ok()
-    }
-
-    /// Hands on `samples`, 16 kHz mono, in blocks as they were heard: of a longer message Parakeet keeps the first
-    /// 0.12 s and drops the rest without a word, which was the start of each line (hear-m2 on #12964, 26 Dec). False when
-    /// the service stopped reading or is gone: never waits.
+    /// Hands on `samples`, 16 kHz mono, however many: what was heard before the reader was there, or before anybody was
+    /// noticed, can be more than the queue takes in blocks before the writer has had one turn. They go out in blocks as
+    /// they were heard: of a longer message Parakeet keeps the first 0.12 s and drops the rest without a word, which was
+    /// the start of each line (hear-m2 on #12964, 26 Dec). False when the service stopped reading or is gone: never waits.
     pub fn hear(&mut self, samples: &[i16]) -> bool {
         self.asked = false;
-        samples.chunks(BLOCK).all(|block| {
-            let bytes = block.iter().flat_map(|s| s.to_le_bytes()).collect();
-            self.out.try_send(Out::Sound(bytes)).is_ok()
-        })
+        self.out.try_send(Out::Recording(samples.to_vec())).is_ok()
     }
 
     /// Asks for the words of everything sent so far, now. The answer has [`Heard::asked_for`].
@@ -476,8 +467,7 @@ pub(crate) mod tests {
     pub(crate) async fn with_full_queue() -> Stream {
         let (address, _) = listener(1).await;
         let mut stream = Stream::open(&service(address)).await.unwrap();
-        assert!(stream.start_with(&vec![7; (QUEUE + 1) * BLOCK]));
-        assert!(stream.hear(&vec![8; (QUEUE - 1) * BLOCK]));
+        assert!((0..QUEUE).all(|_| stream.hear(&[7; BLOCK])));
         stream
     }
 
@@ -486,7 +476,7 @@ pub(crate) mod tests {
         let (address, _) = listener(1).await;
         let mut stream = Stream::open(&service(address)).await.unwrap();
         let before = vec![7; (QUEUE + 1) * BLOCK];
-        assert!(stream.start_with(&before));
+        assert!(stream.hear(&before));
         assert!(stream.hear(&[8; BLOCK]));
         assert!(stream.ask());
         let Some(Said::Heard(heard)) = stream.said().await else {
