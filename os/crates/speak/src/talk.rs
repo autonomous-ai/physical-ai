@@ -382,6 +382,7 @@ impl Talk {
             if part.told != now && !part.words.trim().is_empty() {
                 part.told = now;
                 new.push(VoiceSaying {
+                    private_read: false,
                     of: of.to_owned(),
                     at,
                     words: part.words.clone(),

@@ -1877,7 +1877,7 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
 }
 
 #[test]
-fn a_private_read_has_sound_without_sharing_the_words_on_saying() {
+fn a_private_read_marks_its_words_for_local_echo_rejection() {
     for private in [false, true] {
         let mut desk = Desk::default();
         let mut body =
@@ -1901,14 +1901,13 @@ fn a_private_read_has_sound_without_sharing_the_words_on_saying() {
             .tell(S)
             .into_iter()
             .filter_map(|t| match t {
-                Tell::Saying(piece) => Some(piece.words),
+                Tell::Saying(piece) => {
+                    assert_eq!(piece.private_read, private);
+                    Some(piece.words)
+                }
                 _ => None,
             })
             .collect();
-        if private {
-            assert!(shared.is_empty(), "{shared:?}");
-        } else {
-            assert_eq!(shared.concat().trim(), "Tea with Sam.");
-        }
+        assert_eq!(shared.concat().trim(), "Tea with Sam.");
     }
 }

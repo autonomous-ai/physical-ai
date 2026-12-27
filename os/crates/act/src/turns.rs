@@ -1600,6 +1600,10 @@ impl Turns {
                         words: line
                             .piece
                             .as_ref()
+                            .filter(|_| {
+                                line.action.args.get(ActRequest::PRIVATE_READ)
+                                    != Some(&serde_json::Value::Bool(true))
+                            })
                             .map_or_else(String::new, |piece| piece.text.clone()),
                     };
                     done.push((None, Taken::Given(ask)));
@@ -5196,6 +5200,27 @@ mod tests {
             turns
         };
         let asks = |done: &[(Option<ActRequest>, Taken)], of: &str| matches!(done, [(None, Taken::Given(Ask::Fits { id, .. }))] if id == of);
+        for private in [true, false] {
+            let mut turns = picked(None);
+            let mut req = line("read-1", "skill");
+            if private {
+                req.action
+                    .args
+                    .insert(ActRequest::PRIVATE_READ.into(), json!(true));
+            }
+            assert_eq!(turns.request(&req, &open(), &judged, 1), Taken::Waits);
+            let done = turns.poll(&open(), &judged, 2);
+            let [(None, Taken::Given(Ask::Fits { words, .. }))] = &done[..] else {
+                panic!()
+            };
+            assert_eq!(words, if private { "" } else { "Time for a break." });
+            turns.fits("read-1", Some(true));
+            let done = turns.poll(&open(), &judged, 3);
+            let [(Some(actual), Taken::Given(Ask::Say { .. }))] = &done[..] else {
+                panic!()
+            };
+            assert_eq!(actual.piece.as_ref().unwrap().text, "Time for a break.");
+        }
         for (says, why) in [
             (Some(true), None),
             (None, Some("held")),

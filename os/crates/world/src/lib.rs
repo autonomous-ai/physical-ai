@@ -461,6 +461,23 @@ impl World {
     /// A line the lamp says (`voice/line`): a reply when it has played to
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
+        // An exact skill read with its words withheld (0.500) still counts as speech.
+        // The local echo channel is never needed to reconstruct its history here.
+        let marked;
+        let line = if line.by == LineBy::Skill
+            && line.source == LineSource::Exact
+            && line.text.is_empty()
+            && line.ask.is_some()
+            && line.app.is_some()
+        {
+            marked = SaidLine {
+                text: "[a skill read from a private account, words withheld]".into(),
+                ..line.clone()
+            };
+            &marked
+        } else {
+            line
+        };
         self.grown.happened.said(line, at_us);
         if let Some(ask) = &line.ask
             && !line.text.trim().is_empty()

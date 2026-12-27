@@ -1150,7 +1150,7 @@ pub(crate) fn say_answer(
         if !marks.is_empty() {
             scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases, gives_way));
         }
-        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound, gives_way));
+        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound, gives_way, false));
         let mut on_begun = || {
             begun_us = bus.now().monotonic_us;
             let _ = held(said).publish_json(begun_us, &begun);
@@ -1287,6 +1287,36 @@ fn sentences(words: &str) -> Vec<(u32, u32)> {
     found
 }
 
+/// Exact skill speech has the same sentence and playback facts as an answer.
+pub(crate) fn exact_sound(
+    bus: &Bus,
+    words: &str,
+    of: &str,
+    sound: &Mutex<Sound>,
+    private_read: bool,
+    speak: impl FnOnce(&mut dyn FnMut()) -> Option<&'static str>,
+) -> Option<&'static str> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            tell_sound(
+                bus,
+                words,
+                of,
+                receive,
+                sound,
+                &Break::default(),
+                private_read,
+            )
+        });
+        let stopped = speak(&mut || {
+            let _ = send.send(PhraseCue::Begun(bus.now().monotonic_us));
+        });
+        let _ = send.send(PhraseCue::Over(stopped.is_none()));
+        stopped
+    })
+}
+
 /// Tells where each sentence of `words` lies in the sound of the ask `of` (`voice/saying`), and that sound as it plays
 /// (`speaker/played`), as `pai-speak` and `pai-sound` do, at the pace a line with no speech engine is said.
 fn tell_sound(
@@ -1296,6 +1326,7 @@ fn tell_sound(
     cues: std::sync::mpsc::Receiver<PhraseCue>,
     sound: &Mutex<Sound>,
     gives_way: &Break,
+    private_read: bool,
 ) {
     let Ok(PhraseCue::Begun(begun_us)) = cues.recv() else {
         return;
@@ -1327,6 +1358,7 @@ fn tell_sound(
                 for (at, characters) in sentences(words) {
                     let its = words.chars().skip(at as usize);
                     let sentence = VoiceSaying {
+                        private_read,
                         of: of.to_owned(),
                         at,
                         words: its.take(characters as usize).collect(),
@@ -1563,7 +1595,7 @@ mod tests {
                 }
                 pieces
             });
-            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &sound, &Break::default()));
+            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &sound, &Break::default(), true));
             std::thread::sleep(Duration::from_millis(300));
             cue.send(PhraseCue::Over(false)).unwrap();
             hears.join().unwrap()
@@ -1573,6 +1605,7 @@ mod tests {
             let one: VoiceSaying = message.parse().unwrap();
             one.check().unwrap();
             assert_eq!(one.of, "a-7");
+            assert!(one.private_read);
             lie.push((one.at, one.words, one.from / 24, one.to.map(|to| to / 24)));
         }
         assert_eq!(

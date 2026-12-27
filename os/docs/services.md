@@ -1880,13 +1880,16 @@ The action layer carries that flag to `voice/say`. Speech synthesis still
 gets the words, including senders, subjects and event titles. The configured
 speech provider may receive those words to make audio.
 
-For these lines, `voice/line` carries the skill and ask ID with empty
-`text`. The speaker also leaves these words out of `voice/saying`, which
-would put them in the call judge's question when someone talks over the
-lamp. That also leaves the local wake and stop detectors without their
-word timing cue for these reads. The rest of the lamp can follow the speech and its completion
-without copying the account data into the room state or the next model
-request. Other exact lines keep their text. This covers the skill's own
+The check of whether the moment fits receives the same empty words as
+for a recording. On `voice/line` the skill and ask ID remain and `text`
+is empty. The local `voice/saying` sentence keeps the words and carries
+`private_read: true`. The name and stop detectors need the words and
+their timing to recognise the speaker's own sound. The call judge drops
+the words on receipt. When a person speaks over the read it can tell
+only that a private account was being read. This applies both to the
+overlap and to the preceding words of the lamp.
+
+Other exact lines keep their text. This covers the skill's own
 read step. An agent answering a person's account question uses its own
 tools and receives their results.
 
