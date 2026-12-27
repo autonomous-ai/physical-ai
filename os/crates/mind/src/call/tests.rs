@@ -2349,6 +2349,7 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
         call.words(&heard, 104 * S + 600 * MS);
         let asked = call.pauses_to_ask();
         assert_eq!(asked.iter().any(|ask| ask.finished), holds, "{what}");
+        assert!(!asked.iter().any(|ask| ask.first), "its answer is begun");
         assert_eq!(asked.len(), usize::from(holds), "{what}");
     }
 }

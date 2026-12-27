@@ -602,13 +602,13 @@ impl Call {
                     line.word_asks.push((pause.until_us, pause.listened_us));
                 }
             }
-            pause.asked = true;
+            let first = !pause.middle && !std::mem::replace(&mut pause.asked, true);
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
                 since_us: pause.quiet_since(),
                 waited: pause.waited(),
-                first: !pause.middle,
+                first,
                 to_whom,
                 finished: pause.done && !pause.better_comes,
             });
