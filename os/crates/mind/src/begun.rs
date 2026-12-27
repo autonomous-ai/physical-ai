@@ -38,6 +38,8 @@ struct Read {
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
     turnable: Vec<(String, String)>,
+    skill_states: Vec<acts::SkillState>,
+    pause_clock: Option<acts::PauseClock>,
     search: Value,
     running: Vec<pai_msgs::AppsTools>,
     /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
@@ -579,7 +581,8 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, (phrases, helps), listed, search, places) = offered.0;
+        let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
+            offered.0;
         let settings = rules::settings(&offered);
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
@@ -598,6 +601,8 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
+            skill_states: listed.states,
+            pause_clock,
             search,
             own: own.0,
             learned: learned.0,
@@ -938,6 +943,10 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
+            if !read.skill_states.is_empty() {
+                let here = read.pause_clock.as_ref().filter(|_| clock_set);
+                system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
+            }
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {

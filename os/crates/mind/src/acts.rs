@@ -572,6 +572,89 @@ pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Ve
     offered
 }
 
+/// State is cached until skills/changed. Time remaining is computed only
+/// when someone speaks, on the same monotonic clock as the engine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SkillState {
+    name: String,
+    switch: pai_msgs::SkillTurn,
+    rest: Option<pai_msgs::SkillRest>,
+}
+
+/// Anchor the wall time to the same instant as the monotonic reading.
+/// The other prompt reads can finish later, even across a minute boundary.
+pub(crate) struct PauseClock {
+    pub zone: pai_local_time::LocalTime,
+    pub wall_ms: u64,
+    pub sampled_us: u64,
+}
+
+impl SkillState {
+    fn status(&self, now_us: u64, here: Option<&PauseClock>) -> String {
+        use pai_msgs::{SkillRestReason, SkillTurn};
+        if self.switch == SkillTurn::Off {
+            return "off until turned back on".into();
+        }
+        let Some(rest) = &self.rest else {
+            return match self.switch {
+                SkillTurn::OffUntilTomorrow => "paused, exact end unknown".into(),
+                _ => "on, no current pause".into(),
+            };
+        };
+        let left = rest.until_us.saturating_sub(now_us);
+        if left == 0 {
+            return "on, pause ended".into();
+        }
+        let reason = match &rest.reason {
+            SkillRestReason::Done(how) => {
+                format!("they said they already did it ({})", how.replace('_', " "))
+            }
+            SkillRestReason::Snoozed => "snoozed".to_owned(),
+            SkillRestReason::Unnoticed => "earlier nudges went unnoticed".to_owned(),
+        };
+        let minutes = left.div_ceil(60_000_000);
+        let end = here
+            .map(|here| {
+                let unix_ms = |us: u64| {
+                    here.wall_ms
+                        .saturating_add(us.saturating_sub(here.sampled_us).div_ceil(1000))
+                };
+                let at = unix_ms(rest.until_us);
+                let minute = here.zone.minute_of_day(at);
+                let day = if here.zone.day(at) == here.zone.day(unix_ms(now_us)) {
+                    "today"
+                } else {
+                    "tomorrow"
+                };
+                format!("until {:02}:{:02} {day}, ", minute / 60, minute % 60)
+            })
+            .unwrap_or_default();
+        let left = match (minutes / 60, minutes % 60) {
+            (0, m) => format!("{m} min"),
+            (h, 0) => format!("{h} h"),
+            (h, m) => format!("{h} h {m} min"),
+        };
+        format!("paused because {reason}, {end}about {left} left")
+    }
+}
+
+pub(crate) fn skill_note(states: &[SkillState], now_us: u64, here: Option<&PauseClock>) -> String {
+    if states.is_empty() {
+        return String::new();
+    }
+    let mut text = String::from(
+        "\n\nSkills for automatic suggestions (separate from scheduled reminders). After a pause the skill can suggest again, with no fixed time to speak.",
+    );
+    for state in states {
+        text.push_str(&format!(
+            "\n- {}: {}",
+            state.name,
+            state.status(now_us, here)
+        ));
+    }
+    text
+}
+
 /// The skills as one `skills/brief` answer with `all` lists them, for a line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Listed {
@@ -579,14 +662,77 @@ pub struct Listed {
     pub paged: Vec<crate::tasks::Paged>,
     /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
     pub turnable: Vec<(String, String)>,
+    pub(crate) states: Vec<SkillState>,
 }
 
 impl Listed {
+    /// Only active pauses need the local zone. Read it on the same blocking worker as the list.
+    pub(crate) fn pause_clock(&self) -> Option<PauseClock> {
+        if !self.states.iter().any(|state| state.rest.is_some()) {
+            return None;
+        }
+        let sampled_us = crate::clock::now_us();
+        let (zone, wall_ms) = crate::time::zone_now()?;
+        Some(PauseClock {
+            zone,
+            wall_ms,
+            sampled_us,
+        })
+    }
+
+    /// A legacy switch has only one temporary setting. A shorter pause
+    /// must not turn back into "until tomorrow" on a follow-up read.
+    pub(crate) fn explain_switches(
+        &self,
+        switches: &mut Value,
+        now_us: u64,
+        here: Option<&PauseClock>,
+    ) {
+        let Some(read) = switches.as_object_mut() else {
+            return;
+        };
+        for (name, value) in read {
+            let state = self.states.iter().find(|s| &s.name == name);
+            if *value == "off_until_tomorrow" {
+                // A fresh switch read can beat skills/changed. Never infer
+                // a deadline from that switch, even with no list yet.
+                *value = state
+                    .filter(|s| {
+                        s.switch == pai_msgs::SkillTurn::OffUntilTomorrow
+                            && s.rest.as_ref().is_some_and(|r| r.until_us > now_us)
+                    })
+                    .map_or_else(
+                        || "paused, exact end unknown".to_owned(),
+                        |s| s.status(now_us, here),
+                    )
+                    .into();
+            } else if *value == "on"
+                && let Some(s) = state
+                && s.switch == pai_msgs::SkillTurn::On
+                && s.rest.as_ref().is_some_and(|r| r.until_us > now_us)
+            {
+                *value = s.status(now_us, here).into();
+            }
+        }
+    }
+
     pub fn of(reply: &Value) -> Self {
         let listed: Vec<pai_msgs::SkillListed> =
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            states: listed
+                .iter()
+                .filter_map(|row| {
+                    let switch = row.turned?;
+                    (row.rest.is_some() || row.when.is_some() || switch != pai_msgs::SkillTurn::On)
+                        .then(|| SkillState {
+                            name: row.skill.clone(),
+                            switch,
+                            rest: row.rest.clone(),
+                        })
+                })
+                .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .map(|listed| (listed.skill, listed.does))
                 .collect(),

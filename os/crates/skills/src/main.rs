@@ -3159,6 +3159,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             when,
             asked: skill.tool.is_some(),
             page: skill.page,
+            rest: engine.skill_rest(skill, now_us),
             did_ms: engine.did_ms(&skill.name),
             did_parts: engine.did_parts(&skill.name).to_vec(),
             schedule: skill
@@ -14702,6 +14703,61 @@ mod tests {
         let full = tools["tools"][0]["description"].as_str().unwrap();
         assert!(full.contains("the initial answer is not permission to unplug"));
         assert!(full.contains("quoted/example unplug sentence"));
+    }
+
+    #[test]
+    fn a_pause_in_the_brief_uses_the_skills_own_deadline_and_cause() {
+        use pai_msgs::{SkillRest, SkillRestReason, SkillTurn};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let mut engine = Engine::new(vec![
+            pai_skills::load_with(&root.join("sip-of-water"), true).unwrap(),
+        ]);
+        let now = clock::now_us();
+        let minute = 60_000_000;
+        engine.clock(0, now, (14 * 60 + 30) * 60_000);
+        let set = |engine: &mut Engine, how: &str| {
+            engine
+                .tool("wellbeing_nudges", &json!({"how":how}), now)
+                .unwrap();
+            let one = listed(engine).pop().unwrap();
+            one.check().unwrap();
+            one
+        };
+        let drank = set(&mut engine, "just_drank");
+        let end = now + 30 * minute;
+        assert_eq!(
+            drank.rest,
+            Some(SkillRest {
+                until_us: end,
+                reason: SkillRestReason::Done("just_drank".into())
+            })
+        );
+        let mut bad = drank.clone();
+        bad.rest.as_mut().unwrap().until_us = 0;
+        assert!(bad.check().is_err());
+        bad.rest = Some(SkillRest {
+            until_us: end,
+            reason: SkillRestReason::Done("bad\nchoice".into()),
+        });
+        assert!(bad.check().is_err());
+        let skill = &engine.skills()[0];
+        assert_eq!(engine.skill_rest(skill, end - 1), drank.rest);
+        assert_eq!(engine.skill_rest(skill, end), None);
+        let later = set(&mut engine, "snooze");
+        assert_eq!(
+            later.rest,
+            Some(SkillRest {
+                until_us: now + 930 * minute,
+                reason: SkillRestReason::Snoozed
+            })
+        );
+        let off = set(&mut engine, "off");
+        assert_eq!(off.turned, Some(SkillTurn::Off));
+        assert!(off.rest.is_none());
+        let on = set(&mut engine, "on");
+        assert_eq!(on.turned, Some(SkillTurn::On));
+        assert!(on.rest.is_none());
+        assert!(json!(on).get("rest").is_none());
     }
 
     /// The stream's list says what a skill takes in `args`, and each thing it says is taken: a

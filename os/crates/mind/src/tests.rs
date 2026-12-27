@@ -23360,3 +23360,85 @@ async fn a_reply_over_a_question_is_judged_with_only_what_played() {
         "actions for other, last-word replies, whole questions"
     );
 }
+
+#[test]
+fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
+    let minute = 60_000_000;
+    let listed = acts::Listed::of(&json!({"skills":[
+        {"skill":"sip-of-water","does":"Offers a sip.","turned":"off_until_tomorrow",
+         "rest":{"until_us":30*minute,"reason":{"done":"just_drank"}}},
+        {"skill":"sit-back","does":"Offers a rest.","turned":"off_until_tomorrow"},
+        {"skill":"stretch","does":"Offers a stretch.","turned":"off"},
+        {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch."}
+    ]}));
+    let now = acts::PauseClock {
+        zone: pai_local_time::LocalTime::Offset(420),
+        wall_ms: 27_000_000,
+        sampled_us: 5 * minute,
+    };
+    let first = acts::skill_note(&listed.states, 5 * minute + 250_000, Some(&now));
+    assert!(
+        first.contains("just drank") && first.contains("14:55 today, about 25 min left"),
+        "{first}"
+    );
+    assert!(first.contains("sit-back: paused, exact end unknown"));
+    assert!(first.contains("stretch: off until turned back on"));
+    assert!(first.contains("tea: on, no current pause"));
+    let later = acts::skill_note(&listed.states, 23 * minute, None);
+    assert!(later.contains("7 min left") && !later.contains("14:55"));
+    let end = acts::skill_note(&listed.states, 30 * minute, None);
+    assert!(end.contains("sip-of-water: on, pause ended") && !end.contains("just drank"));
+    let mut switches =
+        json!({"sip-of-water":"off_until_tomorrow","missing":"off_until_tomorrow","stretch":"off"});
+    listed.explain_switches(&mut switches, 30 * minute, None);
+    assert_eq!(switches["sip-of-water"], "paused, exact end unknown");
+    assert_eq!(switches["missing"], "paused, exact end unknown");
+    assert_eq!(switches["stretch"], "off");
+}
+
+#[tokio::test]
+async fn the_first_question_and_the_switch_read_agree_about_a_short_pause() {
+    struct Water(u64);
+    impl Senses for Water {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills":[
+                {"skill":"sip-of-water","does":"Offers a sip.","turned":"off_until_tomorrow",
+                 "rest":{"until_us":self.0,"reason":{"done":"just_drank"}}}
+            ]}))
+        }
+    }
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(acts::TURN_SKILLS, json!({"skills":["sip-of-water"]})),
+        Turn::says(&["You just had a drink."]),
+    ]);
+    let stage = Stage::default().answering(
+        ACT_CALL,
+        Ok(json!({"ok":true,"result":{"skills":{"sip-of-water":"off_until_tomorrow"}}})),
+    );
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Water(crate::clock::now_us() + 25 * 60_000_000)),
+        Arc::new(Kept::default()),
+        Arc::new(stage),
+    );
+    hear(
+        &mind,
+        line("line-1", "Why don't you remind me to drink any more?"),
+    )
+    .await;
+    let first = &model.asked()[0].system;
+    let answer = &told_of_acts(&model)[0]["result"]["skills"]["sip-of-water"];
+    for text in [first.as_str(), answer.as_str().unwrap()] {
+        assert!(
+            text.contains("just drank") && text.contains("25 min left"),
+            "{text}"
+        );
+        assert!(!text.contains("off_until_tomorrow"), "{text}");
+    }
+}
