@@ -91,6 +91,8 @@ struct Left {
     questions: Vec<Asked>,
     /// The question of their agent's that this line has just answered.
     answered: Option<work::Answered>,
+    /// What is said by itself behind this answer: the talk is told nothing of its words.
+    follows: Option<crate::rest::Rest>,
 }
 
 /// What the line is told of the last answer: a "wait", or else the lines whose answer nobody heard, or else any other
@@ -113,6 +115,8 @@ pub(crate) struct Asking {
     pub by: By,
     /// What the line is to the question that waits, when that was asked beside it.
     pub judging: Option<Judging>,
+    /// Whether they want the rest of what was cut, when that was asked beside it ([`crate::rest`]).
+    pub rest: Option<crate::rest::Asking>,
 }
 
 /// Whether `line` is told of `cut`: a program's note, such as a timer that rings, is nobody's word to go on.
@@ -243,18 +247,27 @@ does, and so does a word that turns the sense round, or anything asked for in on
 them: when, how much, for whom, on what condition. Answer with one word: yes or no.";
 
 /// `came`, and then what `rest` still brings.
-fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
+pub(crate) fn after(
+    came: impl IntoIterator<Item = Piece>,
+    mut rest: mpsc::Receiver<Piece>,
+) -> mpsc::Receiver<Piece> {
     let (out, pieces) = mpsc::channel(rest.max_capacity());
+    let came: Vec<_> = came.into_iter().collect();
     tokio::spawn(async move {
-        let mut next = came;
-        while let Some(piece) = next {
+        for piece in came {
             if out.send(piece).await.is_err() {
                 return;
             }
-            next = tokio::select! {
+        }
+        loop {
+            let next = tokio::select! {
                 piece = rest.recv() => piece,
                 () = out.closed() => return,
             };
+            let Some(piece) = next else { return };
+            if out.send(piece).await.is_err() {
+                return;
+            }
         }
     });
     pieces
@@ -277,6 +290,8 @@ struct Begun {
     by: By,
     /// What the line is to the question that waits for an answer, asked beside it.
     judging: Option<Judging>,
+    /// Whether it leaves them wanting the rest of what was cut.
+    rest: Option<crate::rest::Asking>,
 }
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
@@ -366,6 +381,8 @@ impl Mind {
             }
             None => None,
         };
+        let kept = self.rests_next(&line, first.world.as_ref(), stands.as_ref());
+        let rest = self.ask_rest(&line, kept);
         Begun {
             line,
             at,
@@ -380,6 +397,7 @@ impl Mind {
             pieces,
             by,
             judging,
+            rest,
         }
     }
 
@@ -435,6 +453,7 @@ impl Mind {
             pieces: None,
             by: By::default(),
             judging: None,
+            rest: None,
         };
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
@@ -493,7 +512,10 @@ impl Mind {
         if let Some(why) = changed {
             thrown_away(&line.line, why);
             let read = self.read_for(line).await;
-            return anew(self.first(line, read, &left, &care), left, care);
+            return Asking {
+                rest: begun.rest,
+                ..anew(self.first(line, read, &left, &care), left, care)
+            };
         }
         let mut anew_now = None;
         if !crate::aloud::same_words(&begun.line.words, &line.words) {
@@ -530,6 +552,7 @@ impl Mind {
             return Asking {
                 pieces: Some(pieces),
                 by,
+                rest: begun.rest,
                 ..anew(first, left, care)
             };
         }
@@ -545,6 +568,7 @@ impl Mind {
             pieces: Some(begun.pieces),
             by: begun.by,
             judging: begun.judging,
+            rest: begun.rest,
         }
     }
 
@@ -557,6 +581,20 @@ impl Mind {
     ) {
         let read = self.read_for(line).await;
         asking.left.answered = Some(answered);
+        asking.first = self.first(line, read, &asking.left, &asking.care);
+    }
+
+    /// The first ask for `line` once more, where `rest` is said by itself: in place of its words the talk has `told`.
+    pub(crate) async fn first_without(
+        &self,
+        line: &Line,
+        asking: &mut Asking,
+        rest: crate::rest::Rest,
+        told: String,
+    ) {
+        let read = self.read_for(line).await;
+        asking.left.follows = Some(rest);
+        asking.left.held = Some(Cut::Paused(told));
         asking.first = self.first(line, read, &asking.left, &asking.care);
     }
 
@@ -624,13 +662,14 @@ impl Mind {
         });
     }
 
-    /// What the line before leaves for `line`, taken: the next line is told nothing of it. What a "wait" cut stays
-    /// until it was gone on with.
+    /// What the line before leaves for `line`, taken: the next line is told nothing of it. The rest of what was cut
+    /// stays until it was heard.
     fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
         self.never_begun();
+        self.settle_told(world);
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world);
+        let speaks = held::Speaks::of(line, world, self.senses.private_room());
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
@@ -638,11 +677,13 @@ impl Mind {
         // Taken with it.
         let cut_off = self.held.decision();
         let cut_told = (self.held).for_the_next(judged.as_ref(), stopped_us, &speaks);
-        let last = [cut_off, self.held.paused()];
+        let last: Vec<String> = (cut_off.into_iter())
+            .chain(self.held.rests().into_iter().map(|rest| rest.decision))
+            .collect();
         let (held, open) = either(cut_told.filter(|cut| for_this(cut, line)), open);
         // Told of the words a person cut, to go on with them.
         if (held.is_some() || !open.is_empty())
-            && let Some(secret) = self.untold(last.iter().flatten())
+            && let Some(secret) = self.untold(last.iter())
         {
             self.may_say_a_sign_in(secret, answer);
         }
@@ -672,18 +713,40 @@ impl Mind {
             cut,
             held,
             answered: None,
+            follows: None,
             open,
         }
+    }
+
+    /// The decision whose words the person cut, were the answer before to end where it `stands`.
+    fn cut_by_now(&self, stands: Option<&Stands>) -> Option<String> {
+        let recent = self.spoken.recent();
+        let here = stands.and_then(|stands| stands.decision.clone());
+        (self.actors.cut(&recent)).or(here.filter(|here| recent.contains(here)))
+    }
+
+    /// The rests `line` would be offered then.
+    fn rests_next(
+        &self,
+        line: &Line,
+        world: Option<&Value>,
+        stands: Option<&Stands>,
+    ) -> Vec<crate::rest::Rest> {
+        self.held.rests_next(
+            self.cut_by_now(stands).as_deref(),
+            line.cut.as_ref(),
+            self.senses.judged().as_ref(),
+            self.senses.stopped_us(),
+            &held::Speaks::of(line, world, self.senses.private_room()),
+        )
     }
 
     /// The same, only looked at, as it would be with the answer before cut where it `stands`.
     fn look_at_left(&self, line: &Line, world: Option<&Value>, stands: Option<&Stands>) -> Left {
         self.never_begun();
-        let recent = self.spoken.recent();
-        let here = stands.and_then(|stands| stands.decision.clone());
-        let cut = (self.actors.cut(&recent)).or(here.filter(|here| recent.contains(here)));
+        let cut = self.cut_by_now(stands);
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world);
+        let speaks = held::Speaks::of(line, world, self.senses.private_room());
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
@@ -704,6 +767,7 @@ impl Mind {
             cut: cut.is_some(),
             held: held.or(act),
             answered: None,
+            follows: None,
             open,
         }
     }
@@ -887,7 +951,12 @@ impl Mind {
             system.push_str(&looked);
         }
         let mut work_read = None;
-        let shown = world.and_then(work::of);
+        let mut shown = world.and_then(work::of);
+        // What an agent wrote stands in the list of its work too.
+        let read_out = (left.follows.as_ref()).and_then(|rest| self.work_of_rest(rest));
+        for job in shown.iter_mut().flatten() {
+            job.note.take_if(|_| Some(job.id) == read_out);
+        }
         let now_us = clock::now_us();
         let pending = self
             .tasks
@@ -970,6 +1039,9 @@ impl Mind {
         // What still waits for its answer is in the talk below, and what nobody heard was never said.
         let mut own = read.own;
         own.retain(|one| !left.open.iter().any(|open| one.of.contains(&open.line)));
+        if let Some(rest) = &left.follows {
+            rest.leave_out(&mut own);
+        }
         // Such words themselves come with how to answer them.
         let hard = match line.care {
             true => String::new(),

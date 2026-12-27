@@ -93,17 +93,20 @@ thúc là `cut`. Một lần cắt bởi một yêu cầu cao hơn ghi tên yêu
 Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: người đó có thể chưa nghe phần còn lại,
 điều họ nói bây giờ được ưu tiên, và phần bị cắt chỉ được nhắc lại khi họ hỏi, thật ngắn.
 
-**Lời bị cắt bởi một câu "chờ" được giữ lại** (`src/held.rs`). Câu tiếp theo được cho biết họ đã nghe gì và chưa nghe gì.
-Khi họ muốn đèn nói tiếp, mô hình viết `[go_on]`, một dấu chỉ được dạy trong ghi chú đó. Bộ óc nói phần còn lại đúng như đã
-viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ những gì mô hình viết sau dấu ấy. Trước lúc đó, câu nào cũng được
-cho biết, kể cả sau một câu hỏi xen vào. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
+**Lời bị cắt được giữ lại** (`src/held.rs`), dù bị cắt bởi một câu "chờ" hay bởi điều gì khác. Câu ngay sau đó được cho biết họ đã nghe
+gì và chưa nghe gì; mỗi câu sau nữa chỉ được cho biết rằng vẫn còn một phần được giữ. Có nói tiếp ngay bây giờ hay không là hai câu hỏi
+riêng (`src/rest.rs`), hỏi cùng lúc, mỗi câu chỉ trả lời có hoặc không: họ có muốn nghe phần còn lại không, và trước đó có gì cần đổi, cần làm hay cần trả lời không. Hỏi chính mô hình của cuộc trò chuyện, không suy nghĩ trước, ngay khi họ vừa ngừng; trước khi có trả lời thì chưa nói và chưa làm gì. Nếu câu trả lời
+của cuộc trò chuyện đã viết xong mà hai câu hỏi ấy vẫn chưa có trả lời, thì coi như "không". Nếu họ chỉ muốn phần còn lại,
+bộ óc nói nó đúng như đã viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ câu trả lời kia đi. Nếu họ còn muốn điều khác nữa,
+điều đó được trả lời trước, bởi một cuộc trò chuyện được hỏi lại mà không có lời của phần còn lại, rồi mới đến phần còn lại. Nếu là "không", hoặc không có trả lời, nó được giữ cho câu tiếp theo. Khi có người
+khác mới vào từ lúc đó, nó chờ đến khi người ấy đi. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
 được cho biết và cũng không thể bảo đèn nói tiếp, và nó vẫn được giữ cho người đầu tiên. Khi không ai phân biệt được, nó được
 đưa ra, nhưng lời nói với một người đang cần giúp thì chỉ cho câu ngay sau đó. Người khác nói chen vào một câu trả lời như thế
 cũng không được cho biết lời của nó. Một yêu cầu mà chưa ai nghe được câu trả lời, vì có người nói tiếp, thì vẫn đang chờ: nó đứng trong
 cuộc trò chuyện ngay trước câu mới, kèm ai đã nói và điều gì đã được làm cho nó; nếu là lời của người đang cần giúp thì câu trả lời đó cũng là để giúp họ; lời của người đang cần giúp thì không đưa cho ai khác. Lời bị cắt được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
-nhấn), khi quên, khi một câu trả lời mới hơn bị một câu "chờ" cắt, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đang viết chỉ
+nhấn), khi quên, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đang viết chỉ
 có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó. Một điệu nhảy bị câu "chờ" dừng lại
-cũng đi tiếp bằng dấu ấy, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
+đi tiếp bằng dấu `[go_on]`, được dạy trong ghi chú đó, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
 
 Một câu được xác định là gọi đèn, bằng tên hoặc bằng cách chạm, mà không có lời nào đến được (0.198), cũng
 được trả lời. Mô hình được bảo rằng có người đã gọi, rằng không lời nào của họ đến được, và những gì biết về

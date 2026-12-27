@@ -70,7 +70,7 @@ fn said_to_it(words: &str, why: Option<pai_msgs::CalledWhy>) -> &str {
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
 pub(crate) type Asking = JoinHandle<Vec<usize>>;
 
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
     format!("\"{words}\"")
 }
@@ -107,15 +107,19 @@ fn over(answer: &str, wishes: usize) -> Vec<usize> {
     over
 }
 
-async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
+/// All that `model` answers, if it does.
+pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
     let (mut pieces, mut text) = (model.ask(ask), String::new());
-    loop {
-        match pieces.recv().await? {
-            Piece::Text(more) => text.push_str(&more),
-            Piece::Done => return Some(text),
-            _ => return None,
+    let whole = async {
+        loop {
+            match pieces.recv().await? {
+                Piece::Text(more) => text.push_str(&more),
+                Piece::Done => return Some(text),
+                _ => return None,
+            }
         }
-    }
+    };
+    tokio::time::timeout(WITHIN, whole).await.ok().flatten()
 }
 
 impl Mind {
@@ -162,8 +166,7 @@ impl Mind {
         };
         let (ask, most) = (ask(wishes, &words), wishes.len());
         Some(tokio::spawn(async move {
-            let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
-            let answer = answer.await.ok().flatten().unwrap_or_default();
+            let answer = answered(model.as_ref(), ask).await.unwrap_or_default();
             over(&answer, most)
         }))
     }
