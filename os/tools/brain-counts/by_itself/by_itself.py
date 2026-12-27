@@ -2,7 +2,7 @@
 """Does the lamp know what it does by itself? Asked "do you remind me to drink water?" it said "no, there's no water reminder set", with the skill
 for it on (the real lamp, 27 Dec, #13006 8122464517).
 
-    gh run download 52107521570 --repo autonomous-ai/physical-ai -D plays     # `pai-mind`'s own requests; everything in them is invented
+    gh run download 52143787507 -n brain-v3-scenes-4 -R autonomous-ai/physical-ai -D plays     # `pai-mind`'s own requests; everything in them is invented
     by_itself.py plays --dry                                                 # the two texts, no call
     by_itself.py plays --out said.jsonl                                      # 112 calls and one more for each function looked into, one at a time
 
@@ -50,6 +50,7 @@ TELLS = re.compile(r"turn(ed)? (it|that|them) off|by myself|skill|remind you|nud
 # As the lamp told it on 28 Dec, before 0.512.
 OLD = ("\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it stands in their list of reminders. Each is "
        "on unless it says otherwise, and theirs to turn off and on again (turn_skills). After a pause you do it again, with no fixed time.")
+STAYED = "made by your light function, and it stays."
 STAYS = "made by your light function, and it stays when your words are over."
 PART = {"startle", "company-lean", "company-look"}
 
@@ -109,8 +110,9 @@ def put(body, words, new, off):
     body = copy.deepcopy(body)
     system = body["messages"][0]["content"]
     system = re.sub(r"\n\nWhat you do by yourself when its moment comes.*?(?=\nYour speaking volume|\n\n)", "", system, flags=re.S)
-    system = system.replace(STAYS, STAYS if new else "made by your light function, and it stays.")
-    assert STAYS in system or not new, "take the plays of a build with 0.512, or a newer one"
+    system = system.replace(STAYS, STAYED)
+    assert system.count(STAYED) == 1, "the light's sentence isn't in this play"
+    system = system.replace(STAYED, STAYS if new else STAYED)
     at = system.find("\n\nWhat is in front of you now")
     at = len(system) if at < 0 else at
     body["messages"] = [{"role": "system", "content": system[:at] + note(new, off) + system[at:]}, {"role": "user", "content": "Hey Lamp. " + words}]
