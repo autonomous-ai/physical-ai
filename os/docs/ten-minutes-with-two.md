@@ -22,7 +22,7 @@ Whom the lamp looks at, who said something, who turned to it: all our lists were
 
 ## After it
 
-`python3 -B -I os/tools/hour-with-people/two.py two.json --count hour.jsonl`, with the hour's own file (`pieces.py`) or any `pai-bus record-all`. It prints one line for each step, numbers only: whose the lines were for the lamp, how often it saw you turned to it, turned away or couldn't tell, and how many answers it gave. WRONG stands where a line was given to somebody who didn't say it, where it answered a question that was your friend's, or where it left one of yours open. SHOW is for somebody to look at: a line it couldn't tell whose, a face that came back under a new number, or NOT SEEN AS YOU SAT, where it saw you turned another way than the step has it.
+`python3 -B -I os/tools/hour-with-people/two.py two.json --count hour.jsonl`, with the hour's own file (`pieces.py`) or any `pai-bus record-all`. It prints one line for each step, numbers only: whose the lines were for the lamp, how often it saw you turned to it, turned away or couldn't tell, and how many answers it gave. WRONG stands where a line was given to somebody who didn't say it, where it answered a question that was your friend's, or where it left one of yours open. An answer counts for you only if it is to a line known as yours. SHOW is for somebody to look at: a line it couldn't tell whose, a line more than the page has (another voice in the room, a word in between), a face that came back under a new number, or NOT SEEN AS YOU SAT, where it saw you turned another way than the step has it.
 
 Which way it saw you turned needs contract 0.486 on the lamp (`people[].turned`). Before it, "away" and "couldn't tell" were one, and stand here as "can't tell".
 

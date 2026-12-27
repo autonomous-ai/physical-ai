@@ -71,15 +71,17 @@ def count(rows, log):
         if not step.rows:
             out.append((n, "WRONG", "nothing was recorded"))
             continue
-        mine = [entry for at, entry in heard if step.begins <= at < step.ends]
+        mine, said = [entry for at, entry in heard if step.begins <= at < step.ends], said_by[n]
         got = collections.Counter(whose(entry) for entry in mine)
         # A face lost and found again may have a new number: that is somebody to look up, unless nobody in view said the line.
         unsure = ("not known",) if right == "nobody" else ("not known", "a new face")
         wrong = sum(many for who, many in got.items() if who not in (right, *unsure))
-        told = [f"{sum(got.values())} lines heard of {said_by[n]}", f"{got[right]} given to {right}", f"{got['not known']} not known", f"{wrong} to somebody else"]
+        told = [f"{len(mine)} lines heard of {said}", f"{got[right]} given to {right}", f"{got['not known']} not known", f"{wrong} to somebody else"]
         if got["a new face"]:
             told.append(f"{got['a new face']} to a new face")
-        fits = not wrong and bool(you)
+        # With every line of the page heard as whose it was, one more is the room's or a word in between: somebody looks at it.
+        more = len(mine) > said
+        fits, sure = bool(you) and (not wrong or got[right] >= said), got[right] == said and not more
         if n in ASKED:
             looks = collections.Counter()
             for _, body in step.on("world/state"):
@@ -89,10 +91,16 @@ def count(rows, log):
             told.append("saw you turned " + ", ".join(f"{how} {looks[how]}" for how in ("to it", "away", "can't tell")))
             # Two answers to one question are one question answered.
             to = {line for _, line in step.answered}
-            asked = {entry.get("ref") for entry in mine} - {None}
-            answers = len(to & asked) if ASKED[n] else len(to)
-            told.append(f"{answers} questions answered of {said_by[n] if ASKED[n] else 0}")
-            fits = fits and (answers >= said_by[n] if ASKED[n] else not answers)
+            yours = to & {entry.get("ref") for entry in mine if whose(entry) == right}
+            maybe = to & {entry.get("ref") for entry in mine if whose(entry) in unsure}
+            told.append(f"{len(yours)} of your questions answered of {said if ASKED[n] else 0}" + (f", {len(to - yours)} answers to lines not known as yours" if to - yours else ""))
+            if ASKED[n]:
+                # Both known as yours, or too few answers for both however the rest is read: one was left open.
+                fits = fits and (len(yours) >= said or got[right] < said <= len(yours | maybe))
+                sure = sure and len(yours) >= said
+            else:
+                # With no line more than the page's, whatever was answered was one of them.
+                fits, sure = fits and not yours and (more or not to), sure and not to
             # How it saw you is a result of its own, and somebody looks at it: a turn of the head is no mistake of the lamp's.
             most = looks.most_common(1)[0][0] if looks else None
             seen_right = most in (("to it", "can't tell") if n == 9 else ("away", "can't tell") if n == 10 else ("to it",) if ASKED[n] else ("away",))
@@ -101,7 +109,7 @@ def count(rows, log):
         else:
             seen_right = True
             told.append(f"{len(step.lines(True)) + len(step.lines(False))} words of the lamp's in between")
-        out.append((n, ("right" if got[right] == said_by[n] and seen_right else "SHOW") if fits else "WRONG", ", ".join(told)))
+        out.append((n, ("right" if sure and seen_right else "SHOW") if fits else "WRONG", ", ".join(told)))
     if 11 in of:
         others = set().union(*(faces(step) for step in of.values())) - you - friend
         out.append((11, "SHOW", f"{of[11].people()} people at most, {len(you)} faces were you, {len(friend)} your friend, {len(others)} came later" + ("" if (len(you), len(friend), len(others)) == (1, 1, 0) else ": not one each, read whose by hand")))
