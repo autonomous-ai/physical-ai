@@ -3149,6 +3149,10 @@ impl Stream {
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
                 (work.last_us, work.for_s) = (now_us, 0);
             }
+            // It goes up with every look.
+            if let Some(seen) = &mut desk.last_seen {
+                seen.watched_s = None;
+            }
             desk
         });
         let eyes = view.now.eyes.map(|eyes| match eyes.since_us {

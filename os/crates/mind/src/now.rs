@@ -668,9 +668,14 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let unseen: Vec<&str> = unseen.map(|(what, ..)| *what).collect();
     if desk.last_seen.is_some() && !unseen.is_empty() {
         let unseen = unseen.join(" or ");
+        let watched = seen.watched_s.map(|watched_s| {
+            let watched = for_how_long(u64::from(watched_s) * 1_000_000);
+            format!(", in which your eyes were on them for {watched} in all")
+        });
         text.push_str(&format!(
-            "You have not seen them {unseen} in the last {}.\n",
-            ago(seen.since_us)
+            "You have not seen them {unseen} in the last {}{}.\n",
+            ago(seen.since_us),
+            watched.unwrap_or_default()
         ));
     }
     if let Some(posture) = &desk.posture {

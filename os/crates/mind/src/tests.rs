@@ -12333,6 +12333,14 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
         sat(json!({"last_seen": {"since_us": min(12)}})),
         format!("{sitting}.\nYou have not seen them drink or eat in the last 12 min.\n")
     );
+    // A sip between two looks goes unseen: how little it looked is told beside it.
+    assert_eq!(
+        sat(json!({"last_seen": {"since_us": min(52), "watched_s": 436}})),
+        format!(
+            "{sitting}.\nYou have not seen them drink or eat in the last 52 min, in which your eyes were on them for \
+             7 min in all.\n"
+        )
+    );
     assert_eq!(
         sat(json!({"last_seen": {"since_us": min(52), "drank_us": min(40), "break_us": min(50)}})),
         format!(
