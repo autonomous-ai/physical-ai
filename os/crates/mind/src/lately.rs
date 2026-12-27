@@ -33,6 +33,13 @@ offered and they say yes to, you do now, by its function, with what the two of y
 said yet, like how long, you ask first. To anything else you say what you think of it: this time you don't \
 keep the talk going by asking.";
 
+/// What [`ASKED`] says of anything but a yes.
+const ELSE: &str = " To anything else you say what you think of it";
+/// And before that, of a question that a skill had it ask. It will ask again, and a no to it is more than words: with
+/// [`ASKED`] alone "Okay, I won't ask again" turned nothing off.
+const A_SKILL_ASKED: &str = " That question came from a skill. With turn_skills, off_until_tomorrow pauses it for today. \
+With off it stays off until somebody turns it on again.";
+
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
 const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";
 
@@ -511,7 +518,11 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
             let mut words = own_line(line, told, mind);
             if asked.is_some_and(|asked| std::ptr::eq(asked, line)) {
                 words.push('\n');
-                words.push_str(ASKED);
+                let a_skills = mind.is_some_and(|mind| mind.held.skill_of(&line.of).is_some());
+                words.push_str(&match a_skills {
+                    true => ASKED.replacen(ELSE, &format!("{A_SKILL_ASKED}{ELSE}"), 1),
+                    false => ASKED.to_owned(),
+                });
             }
             return Some((line.ago, words));
         };
@@ -605,9 +616,14 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
             quoted(&line.unheard)
         };
         let said = crate::held::you_said_from(pictured, &words, &unheard, line.cut);
-        return match is_question(line) {
+        let said = match is_question(line) {
             true => said.replacen("you said: ", "you asked: ", 1),
             false => said,
+        };
+        // Told apart from its own words: "stop that" is said of what a skill does, and by its name it is turned off.
+        return match mind.and_then(|mind| mind.held.skill_of(&line.of)) {
+            Some(skill) => format!("{said} (one of your skills: {skill})"),
+            None => said,
         };
     }
     format!("{}: \"{words}\"", they_said(&line.by, told))

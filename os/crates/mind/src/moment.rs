@@ -441,6 +441,10 @@ impl Mind {
     /// A `mind/moment` ask's `talk` as the mind takes it: the line it answers read by its id from
     /// the lines heard lately.
     pub fn talk_of(&self, talk: &pai_msgs::MindTalk) -> Talk {
+        let source = (talk.args.get(pai_msgs::ActRequest::SOURCE)).and_then(Value::as_str);
+        if let Some(skill) = source.and_then(|source| source.strip_prefix(crate::held::A_SKILLS)) {
+            (self.held).is_a_skills(&talk.id, skill, crate::clock::now_us());
+        }
         Talk {
             id: talk.id.clone(),
             what: talk.what.clone(),
@@ -991,6 +995,7 @@ impl Mind {
                     && self.moments.load(Ordering::SeqCst) == mine
         };
         let id = new_id("d");
+        self.held.words_for(&id, &talk.id);
         // A `mind/moment` ask: the lamp's own line is a moment's decision, named by the talk's id
         // (the contract's causes are `line`, `moment` and `repair`; another is never published).
         let (cause, cause_id) = match &talk.answers {

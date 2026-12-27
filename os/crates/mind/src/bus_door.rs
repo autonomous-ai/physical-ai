@@ -527,13 +527,21 @@ impl SaidLately {
                     let at_us = message.header.at_us;
                     let answers = line.answers.as_ref();
                     let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
+                    // In a skill's own fixed words nothing else tells whose it is.
+                    let skill = (line.app.as_deref())
+                        .filter(|app| {
+                            line.by == pai_msgs::LineBy::Skill && *app != crate::acts::SAY_SKILL
+                        })
+                        .map(|app| format!("{}{app}", crate::held::A_SKILLS));
                     let line_kept = Kept {
                         at_us,
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
                         heard: None,
-                        of: line.answers.iter().chain(&line.ask).cloned().collect(),
+                        of: (line.answers.iter().chain(&line.ask).cloned())
+                            .chain(skill)
+                            .collect(),
                     };
                     // Not what a reminder or a skill has it say.
                     let said = line
