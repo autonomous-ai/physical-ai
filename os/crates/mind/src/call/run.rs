@@ -1231,7 +1231,9 @@ pub fn serve(
         });
         for (id, start_us) in heard_to.map_or_else(Vec::new, |(line, at)| call.never_told(line, at))
         {
-            eprintln!("pai-call: line {id}: its end was never told: nobody can say its words");
+            eprintln!(
+                "pai-call: line {id} was told whole and its end didn't come: taken as one nobody could read"
+            );
             let line = never_read(id, start_us);
             call.words_in(&line, now_us, |_| None);
             over.push(line);
