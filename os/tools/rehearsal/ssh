@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+[[ "$6" == orangepi@lamp-7071.local && "$7" == 'sudo -n python3 -IBc '* ]]
+exec sudo -n nsenter -t "$GUEST_PID" -m -p -u -i -n -r -- /bin/sh -c "cd /; exec ${7#sudo -n }"

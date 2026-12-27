@@ -1,0 +1,43 @@
+name: lampOS switch rehearsal
+
+# Two finished ARM64 builds, named in os/tools/rehearsal/pair.env, on a throwaway machine: the old one started by
+# systemd, the trial switch to the new one and back, and a second trial ended by reboot. Publishes nothing.
+on:
+  push:
+    branches: ['devsh/rehearse-on-my-lamp']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: lampos-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: lampOS switch rehearsal
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: here, fetch-depth: 0, filter: blob:none }
+      - name: which two builds
+        id: pair
+        run: grep -E '^[A-Z_]+=[A-Za-z0-9 _-]*$' here/os/tools/rehearsal/pair.env >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { ref: '${{ steps.pair.outputs.OLD_SHA }}', path: old, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          name: lampos-arm64-${{ steps.pair.outputs.OLD_SHA }}
+          run-id: ${{ steps.pair.outputs.OLD_RUN }}
+          github-token: ${{ github.token }}
+          path: old-build
+      - name: systemd-nspawn
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends systemd-container
+      - name: rehearse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash here/os/tools/rehearsal/run.sh old-build old out
