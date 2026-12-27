@@ -2234,11 +2234,11 @@ mod tests {
             );
         }
 
-        /// The move or the light `id`, marked `mark` in the words of the speech `of`.
-        fn marked(&mut self, id: &str, (of, mark): (&str, &str), (kind, what): (&str, &str)) {
+        /// The move or the light `id`, marked by that name in the words of the speech `of`.
+        fn marked(&mut self, id: &str, of: &str, (kind, what): (&str, &str)) {
             let now = pai_ipc::monotonic_us();
             let asked = json!({"id": id, "at_us": now, "cause": of, "from": "talk",
-                "action": {"kind": kind, "what": what}, "when": {"of": of, "mark": mark}});
+                "action": {"kind": kind, "what": what}, "when": {"of": of, "mark": id}});
             self.requests.publish_json(now, &asked).unwrap();
         }
     }
@@ -2255,12 +2255,12 @@ mod tests {
 
         // Its second mark comes with its second piece.
         let first = json!({"talk": "t-1", "n": 1, "text": "It is one. ",
-            "marks": [{"id": "m1", "at": 0}]});
-        lamp.marked("a-1-m1", ("l-1", "m1"), ("light", "warm"));
+            "marks": [{"id": "a-1-m1", "at": 0}]});
+        lamp.marked("a-1-m1", "l-1", ("light", "warm"));
         lamp.piece("a-1", Some("l-1"), first);
-        lamp.marked("a-1-m2", ("l-1", "m2"), MOVE);
+        lamp.marked("a-1-m2", "l-1", MOVE);
         let rest = json!({"talk": "t-1", "n": 2, "text": "It is two.", "ended": "whole",
-            "marks": [{"id": "m2", "at": 11}]});
+            "marks": [{"id": "a-1-m2", "at": 11}]});
         lamp.piece("a-1-2", Some("l-1"), rest);
         lamp.until("its light", |lamp| lamp.lit.len() == 1);
         assert_eq!(lamp.moves(), 0, "before its phrase");
@@ -2272,9 +2272,9 @@ mod tests {
 
         // Cut in the middle: what was still to come goes no more.
         let three = json!({"talk": "t-2", "n": 1, "text": "It is one. It is two. It is three.",
-            "ended": "whole", "marks": [{"id": "m1", "at": 11}, {"id": "m2", "at": 22}]});
-        lamp.marked("a-2-m1", ("l-2", "m1"), MOVE);
-        lamp.marked("a-2-m2", ("l-2", "m2"), MOVE);
+            "ended": "whole", "marks": [{"id": "a-2-m1", "at": 11}, {"id": "a-2-m2", "at": 22}]});
+        lamp.marked("a-2-m1", "l-2", MOVE);
+        lamp.marked("a-2-m2", "l-2", MOVE);
         lamp.piece("a-2", Some("l-2"), three);
         lamp.until("the move before the cut", |lamp| lamp.moves() == 2);
         lamp.moved(1);
@@ -2288,11 +2288,17 @@ mod tests {
         lamp.until("its end", |lamp| !lamp.end_of("a-2").is_empty());
         assert_eq!(lamp.end_of("a-2")[0].0, Went::Cut);
 
-        // The next answer to that line, whose first mark has the same name; then a remark.
-        for (nth, id, line) in [(2, "a-3", Some("l-2")), (3, "a-4", None)] {
+        // The next answer to that line, one more after that one was said to its end, then a remark. Nothing goes
+        // before the words it is marked in.
+        let next = [("a-3", Some("l-2")), ("a-4", Some("l-2")), ("a-5", None)];
+        for (nth, (id, line)) in (2..).zip(next) {
             let words = json!({"talk": format!("t-{id}"), "n": 1, "text": "It is four.",
-                "ended": "whole", "marks": [{"id": "m1", "at": 0}]});
-            lamp.marked(&format!("{id}-m1"), (line.unwrap_or(id), "m1"), MOVE);
+                "ended": "whole", "marks": [{"id": format!("{id}-m1"), "at": 0}]});
+            lamp.marked(&format!("{id}-m1"), line.unwrap_or(id), MOVE);
+            for _ in 0..30 {
+                lamp.turn();
+            }
+            assert_eq!(lamp.moves(), nth, "{id}: before its words");
             lamp.piece(id, line, words);
             lamp.until("its move", |lamp| lamp.moves() == nth + 1);
             lamp.moved(nth);
@@ -2305,13 +2311,13 @@ mod tests {
         let (name, stem) = (pai_msgs::SAY_ACTION, pai_msgs::SAY_TYPE);
         let mut says = pai_bus::action::Client::asking_private(&bus, name, stem, "mind").unwrap();
         let line = json!({"skill": "mind", "text": "It is five.", "exact": true, "cause": "d-5",
-            "answers_line": "l-5", "marks": [{"id": "m1", "at": 0}],
+            "answers_line": "l-5", "marks": [{"id": "d-5-s1-m1", "at": 0}],
             "start_before_us": pai_ipc::monotonic_us() + 9_000_000});
-        lamp.marked("d-5-s1-m1", ("d-5-s1", "m1"), MOVE);
+        lamp.marked("d-5-s1-m1", "d-5-s1", MOVE);
         says.goal("d-5-s1", &line, Duration::from_secs(3))
             .unwrap()
             .unwrap();
-        lamp.until("its move", |lamp| lamp.moves() == 5);
+        lamp.until("its move", |lamp| lamp.moves() == 6);
     }
 
     /// The body looks to who called as the act begins: its first move waits for the look's end, and the
