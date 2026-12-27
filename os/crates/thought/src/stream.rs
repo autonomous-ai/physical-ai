@@ -2525,8 +2525,14 @@ impl Stream {
         })
     }
 
+    /// Whether `line` was a "stop" or a "wait": said to the lamp, though it opens nothing.
+    fn asked_to_be_quiet(&self, line: &str) -> bool {
+        (self.answered.iter()).any(|(of, became)| of == line && *became == Became::Stop)
+    }
+
     /// Whether nobody has answered what the lamp said at `said_us`. Any words are the last said here, but an answer
-    /// is what was said to it: by `pai-call`'s word on each line heard since. One not judged yet may be the answer.
+    /// is what was said to it: by `pai-call`'s word on each line heard since, a "stop" or a "wait" too, which opens
+    /// nothing. One not judged yet may be the answer.
     fn no_answer_since(&self, said_us: u64) -> bool {
         if self.heard_us.is_none_or(|heard| heard < said_us) {
             return true;
@@ -2534,7 +2540,10 @@ impl Stream {
         let mut since = (self.past.iter())
             .filter(|past| past.came_us >= said_us)
             .filter_map(|past| match &past.what {
-                What::Heard(heard) => Some(heard.to_lamp),
+                What::Heard(heard) => Some(match self.asked_to_be_quiet(&heard.line) {
+                    true => Some(true),
+                    false => heard.to_lamp,
+                }),
                 _ => None,
             })
             .peekable();

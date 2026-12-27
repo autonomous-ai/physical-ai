@@ -5425,6 +5425,50 @@ async fn what_the_radio_says_is_nobodys_answer() {
     assert_eq!(told(40_000_000, judged("l-2", true)).await, None);
 }
 
+/// "Shall I tell you more?" "Stop." is an answer, though it opens nothing, and so is a "wait": nobody owes it another.
+#[tokio::test]
+async fn a_stop_or_a_wait_is_an_answer() {
+    use crate::stream::Said;
+    for kind in ["stop", "pause"] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut told = async |now_us: u64, fresh: Fresh| {
+            stream.poll(now_us, &awake(), fresh);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let asked = model.asked();
+            asked.last().unwrap().words.contains("nobody has answered")
+        };
+        let said = Fresh {
+            said: vec![Said {
+                at_us: 1_000_000,
+                text: "Shall I tell you more?".into(),
+                cut: false,
+                heard: None,
+                ask: None,
+                own: true,
+            }],
+            ..Fresh::default()
+        };
+        assert!(told(4_000_000, said).await);
+        let mut quiet = Fresh {
+            heard: vec![crate::stream::Heard {
+                at_us: 9_000_000,
+                line: "l-1".into(),
+                text: "Not now.".into(),
+                read: "Not now.".into(),
+                to_lamp: None,
+            }],
+            worded: true,
+            lines: vec!["Not now.".into()],
+            line_ids: vec!["l-1".into()],
+            ..Fresh::default()
+        };
+        let verdict = json!({"line": "l-1", "called": {"open": false}, "at_us": 9_500_000, "settled": true, "kind": kind});
+        quiet.judged(serde_json::from_value(verdict).unwrap());
+        assert!(!told(20_000_000, quiet).await, "{kind}");
+    }
+}
+
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
 /// you saw before" (Reviewer 1's HOLD on #12745).
 #[tokio::test]

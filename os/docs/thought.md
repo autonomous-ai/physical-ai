@@ -303,7 +303,7 @@ camera went unremarked). It isn't said over an answer, a move that failed, a loo
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`
 (`You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you.` once `pai-call` says so of
-each line heard since),
+each line heard since; a "stop" or a "wait" is an answer),
 while the lamp's own words are the last said, so it can leave the others their turn. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture from your camera comes with this moment.` A line with no
 words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
 its own and never stops a moment saying "Nothing new". A picture is never journaled or printed
