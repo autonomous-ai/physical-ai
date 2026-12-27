@@ -150,6 +150,9 @@ pub struct WorldSignals {
 pub struct WorldGone {
     /// Its number, as `people[].face.n` had it and a line heard has it.
     pub n: u64,
+    /// The numbers it had before, as `people[].face.was`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<u64>,
     /// Whose it was, by memory's id, where the eyes knew them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,

@@ -25,7 +25,7 @@ pub fn whoever_asked(
     let gone = Vec::<WorldGone>::deserialize(&world["signals"]["gone"]).ok()?;
     let theirs = |one: &&WorldGone| match (person, one.person.as_deref()) {
         (Some(person), Some(theirs)) => person == theirs,
-        _ => Some(one.n) == n,
+        _ => n.is_some_and(|n| one.n == n || one.was.contains(&n)),
     };
     let last = gone.iter().find(theirs)?;
     let since = Duration::from_micros(now_us.saturating_sub(last.last_us));
@@ -136,6 +136,19 @@ mod tests {
         assert!(
             told.ends_with("You have seen somebody's body there since, without a face."),
             "{told}"
+        );
+    }
+
+    /// They asked, went, were back under another number and walked out: that is where they were last.
+    #[test]
+    fn asked_under_an_earlier_number_they_were_last_where_the_newest_one_was() {
+        let gone = json!([{"n": 9, "was": [7], "last_us": 15 * S, "at": {"x": 0.05, "y": 0.3}, "wide": 0.1, "moved": -0.15}]);
+        let world = json!({"signals": {"gone": gone}, "happened": {"entries": [
+            {"kind": "heard", "ref": "l-1", "face": {"n": 7}, "heard": {}}]}});
+        let told = whoever_asked(&world, "l-1", None, 18 * S).unwrap();
+        assert_eq!(
+            told,
+            "Whoever asked was last in view 3 s ago, moving to your left."
         );
     }
 }
