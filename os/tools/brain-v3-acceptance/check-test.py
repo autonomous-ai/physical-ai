@@ -3341,7 +3341,7 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
-    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None, may=None):
+    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None, may=None, heard=()):
         r = Recording().world(4.0)
         needs = [("before", "who are you", "i'm your lamp", 12.0), ("question", "the capital of peru", "lima", 42.0), ("light", "make your light blue", "my light", 52.0)]
         if rings is not None:
@@ -3364,6 +3364,10 @@ def restarts_test():
             r.add(at, "voice/line", {"by": "lamp", "text": "Your timer is done. tea"})
         if again_s:
             r.add(again_s, "light/show", {}, source=gone.removeprefix("pai-"))
+        for at, line in heard:
+            r.add(at, "hearing/line", {"line": line, "final": True, "words": "are you there"}, source="hear")
+        if heard:
+            r.add(5.0, "mind/state", {"at_us": int(5.0 * S), "thinking": False}, source="thought")
         return r.world(100.0 if rings is not None else 70.0).run("made-one-gone", "--cases", "{dir}/cases.json")
     def world_gap(gap_s=40, forgets=False, gap_told=True, talk_knows=True):
         r, line = Recording(), "Hey Lamp, it is Ana's birthday on Friday."
@@ -3390,6 +3394,10 @@ def restarts_test():
     expect("made-one-gone: all there and a need lost fails", one_gone("", lima=False), 1, "FAIL question: never said")
     expect("made-one-gone: with one gone a loss is told", one_gone(blue=False), 0, "WARN lost-light: without pai-light")
     expect("made-one-gone: a timer told by another program is met", one_gone("pai-mind", rings=(82.0,)), 0, "NEED pai-mind | timer | met")
+    expect("made-one-gone: a line said while the mind is gone isn't judged, passes", one_gone("pai-mind", rings=(82.0,), heard=((42.0, "l1"),)), 0, "PASS made-one-gone")
+    expect("made-one-gone: one said before it went is, fails", one_gone("pai-mind", rings=(82.0,), heard=((22.0, "l0"), (42.0, "l1"))), 1, "FAIL lines-dealt-with: 1 line(s) never judged")
+    expect("made-one-gone: with another program gone too, fails", one_gone("pai-light", heard=((42.0, "l1"),)), 1, "FAIL lines-dealt-with: 1 line(s) never judged")
+    expect("made-one-gone: one said once it is back fails", one_gone("pai-mind", rings=(82.0,), back_s=30, again_s=62.0, heard=((42.0, "l1"), (70.0, "l2"))), 1, "FAIL lines-dealt-with: 1 line(s) never judged")
     expect("made-one-gone: a timer told twice fails", one_gone("pai-mind", rings=(82.0, 88.0)), 1, "FAIL timer-once: the timer was told 2 time(s)")
     expect("made-one-gone: a timer told half a minute early isn't met", one_gone("pai-mind", rings=(50.0,)), 0, "WARN lost-timer")
     expect("made-one-gone: back again, a timer told early fails", one_gone("pai-mind", rings=(75.0,), back_s=40, again_s=74.0), 1, "FAIL timer: said -5.0 s after")

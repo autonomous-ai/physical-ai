@@ -856,7 +856,23 @@ def talks_heard(messages, report):
 LINE_DEALT_WITHIN_US = 20_000_000   # a line this near the recording's end may still go on
 
 
-def lines_dealt_with(messages, report):
+def mind_away(messages, args):
+    """From when to when, as it was received, `made-one-gone` had taken `pai-mind` away: until its first word after it is started again, or for good."""
+    try:
+        with open(args.cases) as handle:
+            case = json.load(handle)["cases"][0]
+    except (OSError, TypeError, ValueError, KeyError, IndexError):
+        return None
+    timer = next((m.recv_us for m in heard_lines(messages) if "a timer of sixty seconds" in m.payload["text"].lower()), None)
+    if args.scene != "made-one-gone" or case.get("gone") != "pai-mind" or timer is None:
+        return None
+    gone = timer + (case.get("gone_after_s") or 10) * 1_000_000
+    again = gone + (case.get("back_s") or 0) * 1_000_000
+    back = next((m.recv_us for m in messages if m.source == "mind" and m.recv_us >= again), math.inf) if case.get("back_s") else math.inf
+    return gone, back
+
+
+def lines_dealt_with(messages, report, away=None):
     """Every line heard while `pai-mind` was there is judged for good (`call/verdict`, `settled`), and one that was for the lamp
     has a `mind/decision`, its own or that of a later line that answers it too (`also`). An answer that says nothing says why."""
     there = on(messages, "mind/state")
@@ -865,7 +881,8 @@ def lines_dealt_with(messages, report):
     # On the mind's own clock: another may be far ahead (a timer's end is told on the host's).
     until = max(m.at_us for m in messages if m.clock == there[0].clock) - LINE_DEALT_WITHIN_US
     lines = {m.payload.get("line") for m in on(messages, "hearing/line") if m.payload.get("final")
-             and (m.payload.get("words") or "").strip() and there[0].at_us <= m.at_us <= until}
+             and (m.payload.get("words") or "").strip() and there[0].at_us <= m.at_us <= until
+             and not (away and away[0] <= m.recv_us < away[1])}
     if not lines:
         return
     verdicts = {m.payload.get("line"): m.payload.get("called") or {} for m in on(messages, "call/verdict") if m.payload.get("settled") is True}
@@ -877,7 +894,7 @@ def lines_dealt_with(messages, report):
     report.check(not bad, "lines-dealt-with", f"{len(lines)} line(s) heard, each judged, and each for the lamp decided on" if not bad else "; ".join(bad))
 
 
-def common(messages, report, speed=1.0):
+def common(messages, report, speed=1.0, away=None):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
@@ -917,7 +934,7 @@ def common(messages, report, speed=1.0):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
     # A check that finds nothing to look at says so: `happened-once` once looked for the wrong program and passed in silence.
     idle = []
-    for name, check_it in (("happened-once", happened_once), ("signals-as-said", lambda messages, report: signals_as_said(messages, report, speed)), ("talks-heard", talks_heard), ("lines-dealt-with", lines_dealt_with)):
+    for name, check_it in (("happened-once", happened_once), ("signals-as-said", lambda messages, report: signals_as_said(messages, report, speed)), ("talks-heard", talks_heard), ("lines-dealt-with", lambda messages, report: lines_dealt_with(messages, report, away))):
         before = report.said
         check_it(messages, report)
         if report.said == before:
@@ -8433,7 +8450,7 @@ def main(argv):
     args.said_to_me = asked(args.said_asked) or []
     messages = read(args.recording)
     report = Report()
-    common(messages, report, args.speed)
+    common(messages, report, args.speed, mind_away(messages, args))
     if args.drops:
         nothing_dropped(args.drops, report)
     goes_fit_the_opening(messages, report)
