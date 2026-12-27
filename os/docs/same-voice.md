@@ -100,6 +100,25 @@ pairs; two voices' 0.20 in the middle, 0.44 or less in 95 of 100. 600 made-up ta
 | all lines, 0.40 | 10% | 4%, 0 | 27% |
 | **all lines, 0.30 and 0.45** | **5%** | **4%, 13%** | **7%** |
 
+**The print is made of speech alone** (28 December 2026). It was made of the line's first 1.8 s, and a line can begin with a
+noise, or stay open while somebody thinks: in 138 of 3,290 lines whose voice was known the first word came later than that. The
+lamp took 76 of them for somebody it had never heard. The least is as it was: 1.5 s of sound held 0.3 s of quiet before the first
+word, so it is 1.2 s of speech.
+
+Counted on the lamp's own `mic2`, 3,078 lines of six computer voices in talks of 45 minutes at most: of each line and the ten
+before it, whether they are one person's. Who speaks was told by loudness there, not by `pai-hear`'s own detector.
+
+| | Told wrongly: one alone | Two people | Three | Not known: one alone | Two people | Three |
+|---|---:|---:|---:|---:|---:|---:|
+| the line's first 1.8 s | 8.8% | 8.0% | 7.4% | 5.6% | 10.8% | 15.6% |
+| **its speech alone** | **1.0%** | **4.5%** | **5.4%** | 15.3% | 19.4% | 22.7% |
+
+The price: 6 lines in 100 have too little speech and get no number any more.
+
+**Whoever counts with this model in onnxruntime:** the model's file has `count_include_pad` at 1 in its 52 averages, and
+onnxruntime then divides an incomplete last piece of 100 frames by 100. A voice's print changes with the length of the sound that
+way (1.5 s and 1.8 s of one voice: 0.43 alike). tract, which the lamp uses, divides by what the piece holds (0.97). Set it to 0.
+
 Why a line got its number, or none, stands in the program's journal, once for each ask and with the line's id: how many voices were
 held, and how like the likest of them it was, in hundredths; or that there was no print of it. No voice's number is in it. It isn't
 in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.
