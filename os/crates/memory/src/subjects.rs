@@ -5,7 +5,7 @@ use crate::{
     days::{Error, Result},
     store::Person,
 };
-use unicode_normalization::UnicodeNormalization;
+pub(crate) use pai_msgs::thought_forget::{about_any, subjects_of};
 
 /// Only somebody the eyes know has things of their own to forget by subject.
 pub(crate) fn known_only(person: &Person) -> Result<()> {
@@ -13,61 +13,6 @@ pub(crate) fn known_only(person: &Person) -> Result<()> {
         true => Ok(()),
         false => Err(Error::new("bad_person", "only a known person's own")),
     }
-}
-
-/// `text` lower case, without accents, for a forget's match.
-pub(crate) fn folded(text: &str) -> String {
-    text.nfd()
-        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
-        .collect::<String>()
-        .replace(['đ', 'Đ'], "d")
-        .to_lowercase()
-}
-
-/// `word` as its singular: "parties" is "party", "events" "event".
-fn singular(word: &str) -> String {
-    match word.strip_suffix("ies") {
-        Some(stem) if !stem.is_empty() => format!("{stem}y"),
-        _ => word
-            .strip_suffix('s')
-            .filter(|stem| !stem.is_empty())
-            .unwrap_or(word)
-            .to_owned(),
-    }
-}
-
-/// Whether `word` is one of `words`, or its plural or singular.
-pub(crate) fn has_word(words: &[&str], word: &str) -> bool {
-    let word = singular(word);
-    words.iter().any(|said| singular(said) == word)
-}
-
-/// `about` (each subject's words) folded, the empty words and subjects
-/// left out.
-pub(crate) fn subjects_of(about: &[Vec<String>]) -> Vec<Vec<String>> {
-    about
-        .iter()
-        .map(|words| {
-            words
-                .iter()
-                .map(|word| folded(word.trim()))
-                .filter(|word| !word.is_empty())
-                .collect::<Vec<_>>()
-        })
-        .filter(|words| !words.is_empty())
-        .collect()
-}
-
-/// Whether `text` has every word of one of `subjects`.
-pub(crate) fn about_any(subjects: &[Vec<String>], text: &str) -> bool {
-    let text = folded(text);
-    let words: Vec<&str> = text
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    subjects
-        .iter()
-        .any(|subject| subject.iter().all(|word| has_word(&words, word)))
 }
 
 #[cfg(test)]

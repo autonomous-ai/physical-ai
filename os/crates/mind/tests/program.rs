@@ -184,8 +184,8 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
                 .map(str::to_owned)
         })
         .collect();
-    // What a round said ends with a space, at which the voice may begin the sentence (`whole_so_far`).
-    assert_eq!(words.trim_end(), "I am standing.", "{answer}");
+    // The blank at its end lets the voice begin while the talk looks back at what it said.
+    assert_eq!(words, "I am standing. ", "{answer}");
 
     // The real talker publishes the feeling even before the library arrives.
     // No phrase or service reply is needed to finish the spoken line.

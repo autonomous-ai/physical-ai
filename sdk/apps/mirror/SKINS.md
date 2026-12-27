@@ -1,4 +1,4 @@
-# Make a skin for Mirror
+# Make a skin for the viewer
 
 Click the robot, its name or ☰ → Customize. In **Customize**, pick a
 **Colour**, then a **Finish**, or a **Pattern** (a skin). A colour and a pattern
@@ -26,7 +26,7 @@ Copy [Terrazzo](src/customize/skins/terrazzo.json) into the same directory as
 Run `npm ci` once in `sdk/apps/mirror`, then `npm test` and `npm run dev`.
 Select **Tideline** and orbit the robot to see how the bands sit on its shell.
 Share just the JSON file. A recipient adds it to `src/customize/skins/` and
-rebuilds Mirror with `npm run build`. There is no external texture download.
+rebuilds the viewer with `npm run build`. There is no external texture download.
 
 - Give each file a unique, stable `id` using lowercase letters, digits and
   hyphens. The browser remembers that ID. `original` is reserved.
@@ -53,13 +53,13 @@ finish is a set of physical material settings (three.js `MeshPhysicalMaterial`):
 | Frosted | a soft sheen and a hazy coat; the robot's light glows through three times as bright |
 | Soft-touch | almost no reflection and a velvet sheen, like rubbery plastic |
 
-Mirror paints a physical copy of each shell material and leaves the original
+The viewer paints a physical copy of each shell material and leaves the original
 untouched, so the ring's glow on the shell stays live.
 
 ## Add a robot
 
 The profile supplies the model and a list of paintable material names in
 `skinSlots.shell`. Use distinct materials for the shell and functional
-parts such as lenses and diffusers. Mirror projects one 125 mm tile across
+parts such as lenses and diffusers. The viewer projects one 125 mm tile across
 the model in its original pose, so no UV unwrap is required. Keep the model
 in metres. Room objects never enter this selection.

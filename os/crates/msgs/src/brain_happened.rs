@@ -20,6 +20,10 @@ pub struct WorldHappened {
     /// number belongs only to this world. The words are not kept here.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub task_faces: std::collections::BTreeMap<String, u64>,
+    /// What voice said each line that gave the lamp work, by the number the ears gave it ([`crate::HeardSound::voice`],
+    /// contract 0.505): who gave it needn't sit in front of the eyes to be asked about it.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub task_voices: std::collections::BTreeMap<String, u64>,
     /// The newest picture the eyes looked at. The picture itself comes from `camera/glimpse`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<WorldPicture>,
@@ -54,6 +58,14 @@ pub struct Happened {
     /// When it began to be so, never after `at_us`: a line's first word; for an act, when it was
     /// asked for, which for words is before their first sound.
     pub since_us: u64,
+    /// Of `facing` and `facing_away`: since when the eyes can't tell any more whether it is still so (contract 0.509).
+    /// It stays with somebody who left the picture unseen. Gone once they can tell again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsure_us: Option<u64>,
+    /// Of the same two: since when the eyes can tell it again, after they couldn't (contract 0.509). As late as `since_us` if
+    /// it was the first thing they saw then: nobody saw them turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again_us: Option<u64>,
     /// What it is about: a line for `heard` and `judged`, an ask for `said` and `outcome`, else as
     /// on `world/events`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -151,7 +163,7 @@ pub struct HappenedLine {
 /// What the lamp said, as `voice/line` said it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HappenedSaid {
-    /// Empty only for the voice's own care line, whose words are never told.
+    /// Empty for care and for private reads. Neither leaves its words here.
     pub text: String,
     /// The line it answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -358,6 +370,13 @@ impl Happened {
         if self.since_us > self.at_us {
             return invalid("since_us is after at_us".into());
         }
+        for (name, given) in [("unsure_us", self.unsure_us), ("again_us", self.again_us)] {
+            if let Some(us) = given
+                && (!matches!(self.kind, K::Facing | K::FacingAway) || us < self.since_us)
+            {
+                return invalid(format!("{name} is of a turn, and comes after it"));
+            }
+        }
         if self.kind.is_speech_edge() {
             return invalid(format!("{:?} is how a line was spoken", self.kind));
         }
@@ -425,8 +444,12 @@ impl Happened {
             if said.ended.is_some() && !said.cut {
                 return invalid("ended says how it was cut".into());
             }
-            if said.text.trim().is_empty() && said.own != Some(OwnLine::Care) {
-                return invalid("only the care line has no text".into());
+            if said.withheld == Some(crate::memory_record::Withheld::PrivateRead) {
+                if !said.text.is_empty() || said.by != LineBy::Skill || said.app.is_none() {
+                    return invalid("a private read names its skill and has no text".into());
+                }
+            } else if said.text.trim().is_empty() && said.own != Some(OwnLine::Care) {
+                return invalid("only care and private reads have no text".into());
             }
             if let Some(line) = &said.answers {
                 check_id("said.answers", line)?;

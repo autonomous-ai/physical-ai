@@ -4368,7 +4368,7 @@ and it is never said.
   the mesh's model on its own op and heat budget, one crop each 200 ms at
   `ok` (under the looks' 250 ms, so a look's jitter never meets it), so it
   never spends the mouth's `mesh` (npu.md). Never on the CPU; a face
-  under `MESH_LEAST_EYES_PX` (12 px in the picture) or a crop the NPU
+  whose eyes are under `speaking::LEAST_MESHED_EYES_PX` (16 px) apart in the frame's own pixels, or a crop the NPU
   doesn't answer gives no gaze that look. From the mesh: the head's pose
   (its steady points fitted to MediaPipe's canonical face) and where each
   iris sits between its eye's corners and lids. Then the face's patch (224
@@ -4394,6 +4394,22 @@ and it is never said.
   gaze was measured on lamp-4ace, disagrees): on MPIIFaceGaze a focal
   length 30% off either way moved the fused reader's score by 0.3 points at
   most (86.0 to 88.6%).
+- **How small a face it reads** (27 Dec, #13006). The bound was 12 px between the eyes in the detector's picture, 48 in the
+  frame: on 24 December 10,817 of 17,843 offered faces (61 %) were "too small" for it. It is 16 px in the frame now, 4 in
+  the picture, the bound this mesh has for a mouth cut from the full frame. Twenty free photos of people at desks, each at up to
+  twelve sizes, through the detector, the crop, the mesh alone and the 16-degree line (`os/tools/brain-counts/looks/known_looks.py`,
+  branch `world/eyes-read`), right of those read:
+
+  | Eyes apart in the picture (in the frame) | looking into the camera | looking elsewhere |
+  |---|---|---|
+  | 12 px or more (48) | 27 of 27 | 22 of 23 |
+  | 9 to 12 (36 to 48) | 15 of 15 | 9 of 9 |
+  | 6 to 9 (24 to 36) | 29 of 30 | 20 of 21 |
+  | 4 to 6 (16 to 24) | 3 of 4 | 8 of 8 |
+  | under 4 | 0 of 1 | 1 of 1 |
+
+  Nine people who look and nine who don't, sharp photos in good light, the same photo at several sizes: not a dim room, a head
+  on the move or the edge of the lamp's wide lens. More faces read are more asks of pai-npu, within `gaze_mesh`'s own budget.
 - **The vote.** Each passing id keeps its gaze angles, each at its own
   look's time (`gaze::Votes`, in memory, forgotten with the id), and each
   look says the median's call over the second before it: `true` at 16

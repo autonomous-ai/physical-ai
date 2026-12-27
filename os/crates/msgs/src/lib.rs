@@ -205,7 +205,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (SaidLine::TOPIC, "private_read"),
     (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "oldest.rang"),
     (ScheduleDue::TOPIC, "skill.words"),
     (ScheduleDue::TOPIC, "yours.words"),
     (ScheduleDue::TOPIC, "told"),
@@ -220,6 +222,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::PHOTO),
     (WorldView::TOPIC, WorldView::VISIT),
+    (WorldView::TOPIC, WorldView::AGAIN),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -440,6 +443,7 @@ pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
 /// `thought/found`: the pages of the thinking's own look-up, for the voice that tells them.
+pub mod thought_forget;
 pub mod thought_found;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
@@ -1130,8 +1134,10 @@ pub const SAY_TYPE: &str = "pai_msgs/Say";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OwnSound {
-    /// "Hm?": it felt a tap and listens, or it was woken.
+    /// "Hm?": it felt a tap and listens.
     Hm,
+    /// "Mmm?" out of a sleep: a hand woke it (contract 0.508).
+    Waking,
     /// The breath it falls asleep with.
     Breath,
 }
@@ -1661,6 +1667,9 @@ pub enum LineSource {
 /// words a computer or a skill had it say, never a person's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaidLine {
+    /// Lamp only, omitted by the bridge for programs. The skill read from a private account and its words are absent (0.500).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private_read: bool,
     pub text: String,
     pub by: LineBy,
     pub source: LineSource,
@@ -2054,10 +2063,13 @@ impl MemoryForgot {
 
 /// Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done
 /// (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps
-/// what it saw lets that go too: memory can't tell what such a part holds. Never what it was
-/// about.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MemoryForgotOne {}
+/// what it saw checks it too. Never what it was about.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryForgotOne {
+    /// Opaque revision from memory/pages when the thinking acknowledged the change (0.493).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot: Option<String>,
+}
 
 impl MemoryForgotOne {
     pub const TYPE: &str = "pai_msgs/MemoryForgotOne";
@@ -4179,6 +4191,19 @@ mod tests {
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
+    #[test]
+    fn a_private_read_mark_stays_on_the_lamp() {
+        let line = br#"{"text":"","by":"skill","source":"exact","app":"morning-mail","private_read":true}"#;
+        let shown: serde_json::Value =
+            serde_json::from_slice(&super::leaving_the_lamp("voice/line", line)).unwrap();
+        assert_eq!(
+            shown,
+            serde_json::json!({"text":"","by":"skill","source":"exact","app":"morning-mail"})
+        );
+        let ordinary = br#"{"text":"Tea","by":"skill","source":"exact"}"#;
+        assert_eq!(&*super::leaving_the_lamp("voice/line", ordinary), ordinary);
+    }
+
     /// What the lamp feels never leaves it, though the rest of its state
     /// does (#1671): `felt` is taken out, every other field kept; a state
     /// with no feeling, and every other topic, leave byte for byte; a state
@@ -4188,7 +4213,9 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("voice/line", "private_read"),
                 ("schedule/due", "oldest.words"),
+                ("schedule/due", "oldest.rang"),
                 ("schedule/due", "skill.words"),
                 ("schedule/due", "yours.words"),
                 ("schedule/due", "told"),
@@ -4203,6 +4230,7 @@ mod tests {
                 ("world/state", "people.face"),
                 ("world/state", "people.photo"),
                 ("world/state", "people.visit"),
+                ("world/state", "people.again_us"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
@@ -4856,6 +4884,7 @@ mod tests {
     fn a_line_the_lamp_says_names_who_had_it_say_them() {
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Good morning.".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,
@@ -4871,6 +4900,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "It is a long".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,
@@ -4886,6 +4916,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Build passed.".into(),
                 by: LineBy::Computer,
                 source: LineSource::Exact,
@@ -4902,6 +4933,7 @@ mod tests {
         // A line that says a Brain v3 ask names it (#11909).
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Tea's ready.".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Exact,
@@ -4918,6 +4950,7 @@ mod tests {
         // One of the voice's own lines names itself and the line it answers
         // (contract 0.124); a name a later build says is read as another.
         let own = SaidLine {
+            private_read: false,
             text: "Yes?".into(),
             by: LineBy::Lamp,
             source: LineSource::Reply,
@@ -4942,6 +4975,7 @@ mod tests {
         ] {
             round_trip(
                 &SaidLine {
+                    private_read: false,
                     text: "x".into(),
                     by: LineBy::Skill,
                     source,
@@ -5118,7 +5152,13 @@ mod tests {
             "{\"person\":\"p-0123456789abcdef\"}",
         );
         round_trip(&MemoryForgot { person: None }, "{}");
-        round_trip(&MemoryForgotOne {}, "{}");
+        round_trip(&MemoryForgotOne::default(), "{}");
+        round_trip(
+            &MemoryForgotOne {
+                forgot: Some("b".into()),
+            },
+            r#"{"forgot":"b"}"#,
+        );
         assert_eq!(
             declaration_of(MemoryForgotOne::TOPIC),
             Some(MemoryForgotOne::declaration())

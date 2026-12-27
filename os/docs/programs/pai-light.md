@@ -1,4 +1,4 @@
-# `pai-light`: drives the ring of light
+# `pai-light`: chooses and draws the light on the ring
 
 ## What it owns
 
@@ -8,11 +8,11 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 - **Every light asked for a short time** (`light/request`): one for each asker, 30 s at most unless it is renewed, and which of them wins.
 - **How each ask ended:** one end on `act/progress` for each request with an `id`, and `light/outranked` to an asker whose light is hidden.
 
-**It draws the ring** (`--draws`): the lamp's own light, the speaking face, the red breath of the privacy slide and the asleep face. It keeps the person's light across a restart, and at each start the ring opens like an eye. The old voice did this before; the two never run together.
+**It draws the ring** (`--draws`): the lamp's own light, the speaking face, the red breath of the privacy slide and the asleep face. It keeps the person's light across a restart, and at each start the ring opens like an eye.
 
 ## What it never does
 
-- It does not draw beside `pai-voice`: the ring has one writer.
+- Only the instance with `--draws` drives the ring.
 - It does not decide whether the lamp may hear. It shows what `pai-gate` says.
 - It does not choose a colour for a feeling or an idea. `pai-expression`, `pai-skills` and `pai-thought` (through `pai-act`) ask for one.
 - It does not give the lamp's minds their turn on the light. That is `pai-act`.
@@ -25,44 +25,62 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `body/unplug_request` | – | `pai-skills` |
+| `body/unplug_state` | – | `pai-body` |
+| `controls/pet` | – | `pai-controls` |
+| `controls/touch_state` | – | `pai-controls` |
+| `expression/state` | kept | `pai-expression` |
+| `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/turn` | kept | `pai-voice` |
-| `light/command` | kept | – |
-| `light/drawn` | – | – |
-| `light/reached` | – | `pai-voice` |
-| `light/request` | event | `pai-act`; by the design, not seen in the code: `pai-bridge` |
-| `light/state` | – | – |
-| `robot/online` | – | – |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `voice/level` (not yet) | kept | not yet: `pai-voice` |
-| `voice/now` | – | `pai-speak`, `pai-voice` |
-| `voice/progress` (not yet) | kept | `pai-voice` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `gate/senses` | kept | `pai-gate` |
+| `hearing/turn` | kept | `pai-hear` |
+| `humans/faces/tracked` | – | `pai-eyes` |
+| `light/command` | kept | `pai-bridge`, `pai-light` |
+| `light/drawn` | – | `pai-light` |
+| `light/reached` | – | `pai-light` |
+| `light/request` | event | `pai-act` |
+| `light/show` | kept | `pai-light` |
+| `light/state` | – | `pai-light` |
+| `light/test` | – | `pai-selftest` |
+| `output/caps` | – | `pai-sound` |
+| `robot/online` | – | `pai-health` |
+| `speaker/played` | – | `pai-sound` |
+| `update/status` | – | `lamp-update` |
+| `voice/now` | – | `pai-speak` |
+| `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `light/command` | kept | `pai-selftest`, `pai-world` |
+| `act/holds/light` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+| `light/command` | kept | `pai-light`, `pai-selftest`, `pai-world` |
+| `light/drawn` | – | `pai-light`, `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
-| `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
+| `light/reached` | – | `pai-light`, `pai-skills` |
+| `light/show` | kept | `pai-act`, `pai-light`, `pai-world` |
+| `light/sign` | – | `pai-world` |
+| `light/state` | – | `lamp-update`, `pai-act`, `pai-bridge`, `pai-cloud`, `pai-light`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `ring/unplug_state` | – | `pai-skills` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
 | `light/call` | `pai-act` |
 
+No fixed bus service or action called.
+
 ## Its code and tests
 
-- **Code:** `os/crates/light`
+- Start in [`os/crates/light/src/main.rs`](../../../os/crates/light/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-light.service`
 - **Tests:** beside the code and in `os/crates/light/tests/answer.rs`, `os/crates/light/tests/full_log.rs`, `os/crates/light/tests/one_breath.rs`, `os/crates/light/tests/program.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-light`
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `task-long-talk`, `thought-gave-way`, `thought-tools`
+- From `os/` run `cargo test --locked -p pai-light --lib`.
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `living-heard`, `task-long-talk`, `thought-gave-way`, `thought-tools`
 
 <!-- /facts -->
 

@@ -497,7 +497,7 @@ impl Mind {
                 && !before.next.iter().any(|other| other.ago < line.ago)
                 && !before.said_since(line.ago)
                 && self
-                    .lately_since(&before.own, &before.now, world, line.ago)
+                    .lately_since(&before.own, &before.now, world, line.ago, &[])
                     .is_empty()
         });
         let mut check = Judged {
@@ -526,7 +526,7 @@ impl Mind {
                 );
                 return Ok(None);
             };
-            let since = self.lately_since(&before.own, &before.now, world, line.ago);
+            let since = self.lately_since(&before.own, &before.now, world, line.ago, &[]);
             let next = before.right_after(line, &since);
             let silent = next.is_empty() && !before.said_since(line.ago);
             let taken = async {
@@ -664,7 +664,13 @@ impl Mind {
     /// The very same words as `line`: said only for a reason since. Without an answer they wait, and a warning goes out.
     async fn once_more(&self, open: &Open, line: &Own, words: &str, by: Instant) -> Words {
         let before = &open.before;
-        let since = self.lately_since(&before.own, &before.now, before.world.as_ref(), line.ago);
+        let since = self.lately_since(
+            &before.own,
+            &before.now,
+            before.world.as_ref(),
+            line.ago,
+            &[],
+        );
         let next = before.right_after(line, &since);
         let since = match format!("{next}{}", since.trim()) {
             none if none.is_empty() => "- nothing".to_owned(),

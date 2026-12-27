@@ -22,7 +22,8 @@ voice/activity: stamp session_id turn request speaking
 voice/decision: request kind tools task engine stage first_reply_ms host_request error
 voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
-voice/line: text by source app request cut scope ask own answers
+# The private_read flag is local. The bridge removes it even on a line with no words.
+voice/line: private_read text by source app request cut scope ask own answers
 voice/now: answers at_us owed silent heard
 voice/phrase: of mark at_us ended
 voice/playout: stamp session_id turn request start_us end_us level
@@ -144,7 +145,7 @@ humans/posture: window_s bad_share region
 light/test:
 memory/forget_calls: started_us duration_us result
 memory/forgot: person
-memory/forgot_one:
+memory/forgot_one: forgot
 memory/pages: run pages forgot at_us
 memory/rules: person quiet quiet_mornings rules hello news keep_light_on
 mind/moment/reply: taken said why say

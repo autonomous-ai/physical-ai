@@ -4297,6 +4297,27 @@ fn the_lamps_own_sound_is_no_music_and_does_not_end_the_rooms() {
     assert!(playing(&mut run, heard + 60 * S).is_some());
     music(&mut run, heard + 61 * S, heard + 61 * S, 0.9, Unknown);
     assert_eq!(playing(&mut run, heard + 61 * S), None);
+    // Nor to have stopped, until its own words are over and the room is heard without it.
+    assert_eq!(stopped(&mut run, heard + 61 * S), None);
+    let over = heard + 62 * S;
+    music(&mut run, over, over + 4 * S, 0.1, Clear);
+    assert_eq!(stopped(&mut run, over + 4 * S), None);
+    music(&mut run, over + 5 * S, over + 5 * S, 0.1, Clear);
+    assert_eq!(playing(&mut run, over + 5 * S), None);
+    assert_eq!(stopped(&mut run, over + 5 * S), Some(67_000));
+}
+
+/// Music heard again after over a minute of the lamp's own words is told from there, and hasn't stopped.
+#[test]
+fn music_heard_again_after_the_lamps_long_words_has_not_stopped() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present};
+    let mut run = Replay::new();
+    music(&mut run, T0, T0 + 20 * S, 0.9, Clear);
+    music(&mut run, T0 + 21 * S, T0 + 90 * S, 0.1, Present);
+    let again = T0 + 91 * S;
+    music(&mut run, again, again + 12 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, again + 12 * S), Some(12));
+    assert_eq!(stopped(&mut run, again + 12 * S), None);
 }
 
 /// The music's likeliest styles come with it, as the ears order them: only
@@ -4605,6 +4626,80 @@ fn since_when_the_air_feels_so_is_said_once_it_turned() {
     assert_eq!(since(T0 + 15 * S, "fine"), Some(T0 + 15 * S));
     // Nothing was heard of it for a minute: when it turned isn't known.
     assert_eq!(since(T0 + 75 * S, "stuffy"), None);
+    // One reading that doesn't know, in the middle of it: it has felt so all along.
+    assert_eq!(since(T0 + 80 * S, "fine"), Some(T0 + 80 * S));
+    assert_eq!(since(T0 + 85 * S, "unknown"), None);
+    assert_eq!(since(T0 + 90 * S, "fine"), Some(T0 + 80 * S));
+}
+
+/// The sensor knows nothing in its first seconds. Air that was stuffy already then wasn't heard to turn.
+#[test]
+fn air_turns_from_nothing_that_nobody_knew() {
+    let mut run = Replay::new();
+    for n in 0..60 {
+        let at = T0 + n * 5 * S;
+        let feel = if n < 3 { "unknown" } else { "stuffy" };
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null,
+                          "humidity": 40.0, "temperature": 24.0, "co2_ppm": (n >= 3).then_some(1_300), "feel": feel });
+        run.feed(Input::Air, "air", at, air);
+        assert_eq!(run.world.view(at, false).air.unwrap().since_us, None, "{n}");
+    }
+}
+
+/// Not knowing isn't a way the air feels, and worse isn't new (Quiet 2, 27 Dec): since when it is this bad, and since when
+/// it is stuffy at all.
+#[test]
+fn a_start_in_stuffy_air_and_one_that_gets_worse_tell_no_wrong_time() {
+    let played = |readings: &[(u64, &str)]| {
+        let mut run = Replay::new();
+        let mut told = Vec::new();
+        for (at, feel) in readings {
+            let at = T0 + at * S;
+            let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                              "temperature": 24.0, "co2_ppm": null, "feel": feel });
+            run.feed(Input::Air, "air", at, air);
+            let air = run.world.view(at, false).air.unwrap();
+            let after = |since: Option<u64>| since.map(|since| (since - T0) / S);
+            told.push((after(air.since_us), after(air.stuffy_since_us)));
+        }
+        told
+    };
+    // The sensor has no CO₂ for its first seconds: nobody heard it turn.
+    let started = played(&[
+        (0, "unknown"),
+        (5, "unknown"),
+        (10, "stuffy"),
+        (15, "stuffy"),
+    ]);
+    assert_eq!(started, [(None, None); 4]);
+    // It gets worse, and better again.
+    let worse = played(&[
+        (0, "fine"),
+        (5, "stuffy"),
+        (10, "very_stuffy"),
+        (15, "stuffy"),
+        (20, "fresh"),
+    ]);
+    let both = |since, stuffy| (Some(since), stuffy);
+    assert_eq!(
+        worse,
+        [
+            (None, None),
+            both(5, Some(5)),
+            both(10, Some(5)),
+            both(15, Some(5)),
+            both(20, None)
+        ]
+    );
+    // Stuffy as it began to hear of it, then worse: only the second was heard.
+    assert_eq!(
+        played(&[(0, "stuffy"), (5, "very_stuffy")])[1],
+        both(5, None)
+    );
+    // One reading in the middle that doesn't know it.
+    let once = played(&[(0, "fine"), (5, "stuffy"), (10, "unknown"), (15, "stuffy")]);
+    assert_eq!(once[2], (None, None));
+    assert_eq!(once[3], both(5, Some(5)));
 }
 
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
@@ -5090,6 +5185,37 @@ fn interrupt(heard: u32) -> Value {
     end["what"] = json!("say");
     end["heard"] = json!(heard);
     end
+}
+
+#[test]
+fn a_private_read_cut_partway_leaves_a_fact_only_if_it_was_heard() {
+    for first in [false, true] {
+        for heard in [0, 9] {
+            let mut run = Replay::new();
+            let line = json!({"text":"", "private_read":true, "by":"skill", "source":"exact",
+                              "app":"morning-mail", "ask":"a-1"});
+            if first {
+                run.ended("voice", T0 + S, interrupt(heard));
+            }
+            run.feed(Input::Line, "voice", T0, line);
+            if !first {
+                run.ended("voice", T0 + S, interrupt(heard));
+            }
+            let list = run.world.happened();
+            list.check().unwrap();
+            let mut spoken = list.entries.iter().filter_map(|e| e.said.as_ref());
+            if heard != 0 {
+                let said = spoken.next().unwrap();
+                assert!(said.cut && said.text.is_empty());
+                assert_eq!(said.app.as_deref(), Some("morning-mail"));
+                assert_eq!(
+                    said.withheld,
+                    Some(pai_msgs::memory_record::Withheld::PrivateRead)
+                );
+            }
+            assert!(spoken.next().is_none());
+        }
+    }
 }
 
 #[test]
@@ -7521,7 +7647,8 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
             "inside_warm_lamp_base_celsius":34.5, "inside_warm_lamp_base_humidity_percent":40.0
         })
     );
-    // A partial reading replaces the whole previous one. A missing judgement stays missing.
+    // A partial reading replaces the whole previous one. A missing judgement stays missing, and is no
+    // way it feels that began then.
     run.feed(
         Input::Air,
         "air",
@@ -7531,7 +7658,7 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
     let air = run.world.view(T0 + 6 * S, false).air.unwrap();
     assert_eq!(
         serde_json::to_value(air).unwrap(),
-        json!({"feel":"unknown", "since_us":T0 + 5 * S, "pm2_5_ug_m3":70.0})
+        json!({"feel":"unknown", "pm2_5_ug_m3":70.0})
     );
     assert!(run.world.view(T0 + 21 * S, false).air.is_none());
 }
@@ -7876,6 +8003,33 @@ fn the_face_that_asked_stays_with_the_job_until_forgotten() {
             .task_faces
             .is_empty()
     );
+}
+
+/// Nobody was in view as they gave the work: whose voice it was stays with it, also once the line itself is long gone.
+#[test]
+fn the_voice_that_asked_stays_with_the_job_until_forgotten() {
+    let mut run = Replay::new();
+    let mut line = over("l-1", Some("Write a mail to Tom."), T0 + S);
+    line["sound"] = json!({"for_ms": 1700, "voice": 7});
+    run.feed(Input::HearingLine, "voice", T0 + S, line);
+    let work = json!({"store_id":"a".repeat(32), "tasks":[
+        {"id":1,"status":"started","line_us": T0 + S,"cause":"l-1","goal":"Write to Tom",
+            "person":"p-00000000000000aa"},
+        {"id":2,"status":"started","line_us": T0 + S,"cause":"l-2","goal":"Find the trains"}]});
+    let voices = |run: &mut Replay, at| {
+        run.feed(Input::Work, "tasks", at, work.clone());
+        run.world.view(at, false).happened.unwrap().task_voices
+    };
+    let first = voices(&mut run, T0 + 2 * S);
+    assert_eq!(first, [("l-1".to_owned(), 7)].into());
+    for n in 3..160 {
+        let at = T0 + n * S;
+        let line = over(&format!("l-{n}"), Some("Another line."), at);
+        run.feed(Input::HearingLine, "voice", at, line);
+    }
+    assert_eq!(voices(&mut run, T0 + 161 * S), first);
+    run.world.forget(T0 + 162 * S, T0 + 162 * S);
+    assert!(voices(&mut run, T0 + 163 * S).is_empty());
 }
 
 #[test]
@@ -8528,6 +8682,9 @@ fn a_turn_nobody_saw_is_told_to_programs_and_not_to_the_lamp() {
             .collect()
     };
     assert_eq!(kept(&mut run), [away, to]);
+    // The last one is so until they can't tell any more, and it says since when.
+    let unsure = |run: &mut Replay| run.world.happened().entries.pop().unwrap().unsure_us;
+    assert_eq!(unsure(&mut run), Some(T0 + 26 * S));
     // "Away" for a moment, a long doubt, "away" for a moment again: nothing held, so nothing is told.
     let one = |facing: Option<bool>| {
         let mut face = face_json("f1", 0.3, true, None);
@@ -8543,8 +8700,10 @@ fn a_turn_nobody_saw_is_told_to_programs_and_not_to_the_lamp() {
     }
     seen(&mut run, T0 + 88 * S, &one(Some(false)));
     assert_eq!(kept(&mut run), [away, to]);
+    assert_eq!(unsure(&mut run), Some(T0 + 26 * S), "not seen so again");
     seen(&mut run, T0 + 88 * S + 600 * MS, &one(Some(false)));
     assert_eq!(kept(&mut run), [away, to, away]);
+    assert_eq!(unsure(&mut run), None);
     let last = run.world.happened().entries.pop().unwrap();
     assert_eq!(
         last.since_us,

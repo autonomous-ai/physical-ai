@@ -92,7 +92,7 @@ fn one(
         face: Some([face.x, face.y, face.width, face.height, face.score]),
         ..Looked::default()
     };
-    if eyes < pai_eyes::npu::MESH_LEAST_EYES_PX {
+    if eyes / frame.scale < pai_eyes::speaking::LEAST_MESHED_EYES_PX {
         return Ok(looked);
     }
     let Some(input) = mesh::crop_full(&frame, face) else {
