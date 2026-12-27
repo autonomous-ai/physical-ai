@@ -1772,11 +1772,13 @@ def scene_task_long_cut(messages, report, args, requests):
         return
     report.check(at["first"].at_us < at["time"].at_us < at["rest"].at_us, "answered-first", "the time came before the rest"
                  if at["time"].at_us < at["rest"].at_us else "the rest came before the time")
-    whole = not at["rest"].payload.get("cut") and "That was the last of the trains" in at["rest"].payload["text"]
+    # The voice tells its words in one line or in several: what counts is that the last of them was heard.
+    end = next((m for m in lines if m.at_us >= at["rest"].at_us and not m.payload.get("cut") and "That was the last of the trains" in m.payload["text"]), None)
+    whole = end is not None
     report.check(whole, "rest-to-its-end", "the rest was told to its end" if whole else "the rest was cut or has no end")
     cut = [m for m in lines if m.at_us < at["time"].at_us and m.payload.get("cut") and "Train 1 leaves" in m.payload["text"]]
     report.check(bool(cut), "cut-in-the-middle", "their line cut the telling" if cut else "their line cut nothing: the scene shows nothing")
-    again = [m.n for m in lines if m.at_us > at["rest"].at_us and "Train " in (m.payload.get("text") or "")] + told_plainly(messages)
+    again = [m.n for m in lines if m.at_us > (end or at["rest"]).at_us and "Train " in (m.payload.get("text") or "")] + told_plainly(messages)
     report.check(not again, "over-then", "nothing of it was said after that" if not again else f"said again: {again}")
 
 

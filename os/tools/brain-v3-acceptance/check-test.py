@@ -401,12 +401,14 @@ def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, 
     return r
 
 
-def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False, cuts=True, times=2):
+def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False, cuts=True, times=2, parts=False):
     """The trains are begun, the time is asked and told, and the rest is told after it."""
     r = Recording().world(0.5)
     r.add(20.0, "robot/outcome", {"ask": "run-1", "who": "tasks", "what": "run.agent", "outcome": "did"})
     r.add(36.0, "voice/line", {"by": "lamp", "text": "Here are the trains to Hue tomorrow. Train 1 leaves Hanoi.", "cut": cuts})
     r.add(70.0 if late else 39.0, "voice/line", {"by": "lamp", "text": "It's ten in the morning."})
+    if parts:
+        r.add(45.0, "voice/line", {"by": "lamp", "text": "Where was I."})
     if rest:
         r.add(60.0, "voice/line", {"by": "lamp", "text": "Where was I. Train 2 leaves Hanoi." + (" That was the last of the trains." if whole else "")})
     if again:
@@ -5669,6 +5671,9 @@ def main():
             ("told again after its end fails", {"again": True}, "FAIL over-then"),
             ("never asked for the rest fails", {"times": 1}, "FAIL asked-again")):
         expect(f"task-long-cut: {why}", task_long_cut_scene(**given).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
+    expect("task-long-cut: the rest in two lines passes", task_long_cut_scene(parts=True).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), 0, "PASS over-then")
+    expect("task-long-cut: the rest in two lines, the second without its end, fails", task_long_cut_scene(parts=True, whole=False).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), 1,
+           "FAIL rest-to-its-end")
     expect("task-long-cut: words written for it that nobody heard are told, and no fault", task_long_cut_scene(times=3).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), 0,
            "WARN asked-for-nothing: 1 time(s)")
     for why, given, says in (
