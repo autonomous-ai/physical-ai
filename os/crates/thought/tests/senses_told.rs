@@ -468,9 +468,11 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
             Err("what it does, or is held from")
         }
-        Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
-            Err("its own light")
-        }
+        Input::OwnLight
+        | Input::LightShow
+        | Input::LightSign
+        | Input::LightDrawn
+        | Input::LightState => Err("its own light"),
         Input::Mood | Input::Focus => Err("what it feels, and whom it attends to"),
         Input::Tasks | Input::Work | Input::SignIn | Input::Due | Input::Next => {
             Err("what it was asked for")

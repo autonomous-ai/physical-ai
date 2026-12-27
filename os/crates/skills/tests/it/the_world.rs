@@ -117,6 +117,7 @@ impl Sense {
                         judged: None,
                         said: None,
                         went: None,
+                        sign: None,
                     });
                 }
                 RoomPresence::TOPIC => {

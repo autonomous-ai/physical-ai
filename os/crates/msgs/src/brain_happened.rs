@@ -79,6 +79,9 @@ pub struct Happened {
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
+    /// Given exactly with `sign`: what the ring showed over its light, and how it looked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign: Option<HappenedSign>,
     /// Given exactly with `outcome`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<HappenedAct>,
@@ -226,6 +229,16 @@ pub struct HappenedAct {
     pub heard: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+    /// How the ring looked for it, where it was a sign of the ring's (contract 0.487), by the program that drew it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks: Option<crate::SignLooks>,
+}
+
+/// A sign the ring showed (contract 0.487). From when to when is the entry's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedSign {
+    pub what: crate::SignWhat,
+    pub looks: crate::SignLooks,
 }
 
 impl HappenedAct {
@@ -257,6 +270,7 @@ impl From<&RobotOutcome> for HappenedAct {
                 .filter(|_| outcome.who == Actor::Tasks),
             heard: outcome.heard,
             undone: outcome.undone.clone(),
+            looks: None,
         }
     }
 }
@@ -348,6 +362,7 @@ impl Happened {
             (K::Judged, self.judged.is_some()),
             (K::Said, self.said.is_some()),
             (K::Outcome, self.went.is_some()),
+            (K::Sign, self.sign.is_some()),
         ] {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));

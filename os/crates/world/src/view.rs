@@ -325,6 +325,8 @@ pub(crate) struct Grown {
     person_lit: Option<(u64, u64)>,
     /// The light the ring last drew, and when.
     drawn: Option<(u64, Light)>,
+    /// The sign over it, as said last.
+    sign: Option<(u64, pai_msgs::LightSign)>,
     /// The light the lamp chose as the ring is given it, with what it feels breathing in it (`light/show`'s `chosen`).
     breathes: Option<Light>,
     /// When its name was last heard.
@@ -1625,6 +1627,24 @@ impl World {
         self.grown.drawn = Some((at_us, light));
     }
 
+    /// `light/sign`: what the ring shows over the light. The same one with other looks goes on; another, or none, ends it.
+    pub fn light_sign(&mut self, sign: pai_msgs::LightSign, at_us: u64) {
+        let same = |(_, was): &(u64, pai_msgs::LightSign)| {
+            (was.what, was.since_us) == (sign.what, sign.since_us)
+        };
+        if !self.grown.sign.as_ref().is_some_and(same) {
+            self.sign_over(at_us);
+        }
+        self.grown.sign = Some((at_us, sign));
+    }
+
+    /// The sign shown until `at_us` is over. The next one began as the ring took it, and nobody saw this one after that.
+    fn sign_over(&mut self, at_us: u64) {
+        if let Some((_, sign)) = self.grown.sign.take() {
+            self.grown.happened.signed(sign, at_us);
+        }
+    }
+
     /// The hearing is gone, or began again: nobody will say what becomes of a line it was at. One whose
     /// words are there waits for the mind alone.
     pub fn hearing_gone(&mut self) {
@@ -1960,6 +1980,13 @@ impl World {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
+        // The program that draws is gone: its sign ended when it was last said.
+        if let Some(said_us) = (self.grown.sign.as_ref())
+            .map(|(at, _)| *at)
+            .filter(|at| !fresh(*at, LIGHT_US))
+        {
+            self.sign_over(said_us);
+        }
         let grown = &self.grown;
         let posture = grown
             .posture
@@ -2194,6 +2221,9 @@ impl World {
                 hand,
                 motors,
                 light,
+                sign: (grown.sign.as_ref())
+                    .map(|(_, sign)| sign.clone())
+                    .filter(|sign| sign.what.is_some()),
                 timers: (grown.timers.as_ref())
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),

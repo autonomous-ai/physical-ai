@@ -316,6 +316,10 @@ pub struct WorldSelf {
     /// says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<WorldLight>,
+    /// The sign the ring shows over that light now, by the word of the program that draws it (`light/sign`, contract 0.487).
+    /// Absent: none, or nobody says. It stays on the lamp, and no skill is given it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign: Option<crate::LightSign>,
     /// The timers and reminders still to come (contract 0.189): absent while `pai-schedule` says
     /// nothing fresh, and with no items when none is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -845,6 +849,8 @@ impl WorldView {
     pub const SIGN_IN: &str = "self.sign_in";
     /// What is the matter with which of its parts, in words.
     pub const UNWELL: &str = "self.unwell";
+    /// The sign the ring shows ([`WorldSelf::sign`]).
+    pub const SIGN: &str = "self.sign";
     /// That the lamp's account is signed out (contract 0.343).
     pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
@@ -867,6 +873,7 @@ impl WorldView {
             Self::TASKS,
             Self::SIGN_IN,
             Self::UNWELL,
+            Self::SIGN,
             Self::SIGNED_OUT,
         ];
         (topic == Self::TOPIC)
@@ -984,6 +991,8 @@ impl WorldView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorldEventKind {
+    /// A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was.
+    Sign,
     Arrived,
     Left,
     Paused,
@@ -1094,6 +1103,7 @@ impl WorldEventKind {
             | Self::Heard
             | Self::Judged
             | Self::Said
+            | Self::Sign
             | Self::Health => return None,
         })
     }
@@ -1108,7 +1118,7 @@ impl WorldEventKind {
 
     /// Told in `happened` alone, with its words or its judgment.
     pub fn is_of_the_list_alone(self) -> bool {
-        matches!(self, Self::Heard | Self::Judged | Self::Said)
+        matches!(self, Self::Heard | Self::Judged | Self::Said | Self::Sign)
     }
 
     /// How a line was spoken, which `happened` leaves out: its `heard`

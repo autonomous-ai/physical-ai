@@ -5,8 +5,8 @@ use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HearingLine, MindDecision, OwnLine, ReadAgain, RobotOutcome, SaidLine, Went,
-    WorldEventKind, WorldHappened, WorldPicture,
+    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, ReadAgain,
+    RobotOutcome, SaidLine, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -45,6 +45,8 @@ pub(crate) struct List {
     ends: VecDeque<(String, u64, HappenedCut)>,
     /// Who asked for an act, by its id, as `act/turns` said it.
     asked: VecDeque<(String, String)>,
+    /// How the ring looked for an act whose end isn't told yet, by its ask.
+    looked: VecDeque<(String, SignLooks)>,
     /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
     /// What was said by then goes: when the last forget was read here.
@@ -68,6 +70,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         judged: None,
         said: None,
         went: None,
+        sign: None,
     }
 }
 
@@ -440,6 +443,9 @@ impl List {
         if let Some(at) = self.asked.iter().position(|(id, _)| *id == outcome.ask) {
             went.asked_by = self.asked.remove(at).map(|(_, by)| by);
         }
+        if let Some(at) = self.looked.iter().position(|(id, _)| *id == outcome.ask) {
+            went.looks = self.looked.remove(at).map(|(_, looks)| looks);
+        }
         self.new.push(Happened {
             went: Some(went),
             ..entry(
@@ -452,6 +458,40 @@ impl List {
                 Some(outcome.ask.clone()),
             )
         });
+    }
+
+    /// The ring showed `sign` until `until_us`. One that came of an ask is that ask's act, which has or gets its own entry:
+    /// how it looked goes there. What its voice and a hand on its head showed is told by themselves.
+    pub(crate) fn signed(&mut self, sign: LightSign, until_us: u64) {
+        let LightSign {
+            what: Some(what),
+            since_us: Some(since_us),
+            looks: Some(looks),
+            of,
+        } = sign
+        else {
+            return;
+        };
+        if matches!(what, SignWhat::Speaks | SignWhat::Hand) {
+            return;
+        }
+        let Some(ask) = of else {
+            self.new.push(Happened {
+                sign: Some(HappenedSign { what, looks }),
+                ..entry(WorldEventKind::Sign, until_us.max(since_us), since_us, None)
+            });
+            return;
+        };
+        let mut ends = self.entries.iter_mut().chain(&mut self.new);
+        let its = ends.find(|told| told.went.is_some() && told.r#ref.as_ref() == Some(&ask));
+        if let Some(went) = its.and_then(|told| told.went.as_mut()) {
+            went.looks = Some(looks);
+            return;
+        }
+        if self.looked.len() == LINES_KEPT {
+            self.looked.pop_front();
+        }
+        self.looked.push_back((ask, looks));
     }
 
     /// Lets go of the ends of `act`'s pieces, and gives their asks.

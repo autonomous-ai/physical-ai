@@ -8368,3 +8368,113 @@ fn air_nobody_knew_of_has_not_changed() {
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0] >= 90, "{told:?}");
 }
+
+/// A sign of the ring's (contract 0.487): told while it shows, beside the light under it, and once it is over with from when to
+/// when. One that came of an ask is that act's, whichever is told first.
+#[test]
+fn what_the_ring_showed_over_its_light_is_told_now_and_afterwards() {
+    let mut run = Replay::new();
+    let sign = |what: &str, since: u64, moves: &str, of: Option<&str>| {
+        let mut sign =
+            json!({"what": what, "since_us": since, "looks": {"colour": "red", "moves": moves}});
+        if let Some(of) = of {
+            sign["of"] = json!(of);
+        }
+        sign
+    };
+    let now = |run: &mut Replay, at: u64| {
+        run.world
+            .view(at, false)
+            .lamp
+            .unwrap()
+            .sign
+            .map(|sign| sign.what.unwrap())
+    };
+    let over = |run: &mut Replay| -> Vec<(pai_msgs::SignWhat, u64, u64, pai_msgs::SignMoves)> {
+        let list = run.world.happened();
+        list.check().unwrap();
+        let signs = list
+            .entries
+            .iter()
+            .filter_map(|one| Some((one, one.sign.as_ref()?)));
+        signs
+            .map(|(one, sign)| (sign.what, one.since_us, one.at_us, sign.looks.moves))
+            .collect()
+    };
+    use pai_msgs::{SignMoves, SignWhat};
+    assert_eq!(now(&mut run, T0), None);
+    // The slide, for ten seconds. It blinks first and then breathes: one sign.
+    for s in 0..10 {
+        let moves = if s < 2 { "blinks" } else { "breathes" };
+        run.feed(
+            Input::LightSign,
+            "ring",
+            T0 + s * S,
+            sign("slide", T0, moves, None),
+        );
+        assert_eq!(now(&mut run, T0 + s * S), Some(SignWhat::Slide));
+    }
+    assert!(over(&mut run).is_empty());
+    run.feed(Input::LightSign, "ring", T0 + 10 * S, json!({}));
+    assert_eq!(now(&mut run, T0 + 10 * S), None);
+    let slide = (SignWhat::Slide, T0, T0 + 10 * S, SignMoves::Breathes);
+    assert_eq!(over(&mut run), [slide]);
+    // Its voice and a hand are told by themselves, and one over another ends it.
+    run.feed(
+        Input::LightSign,
+        "ring",
+        T0 + 11 * S,
+        sign("speaks", T0 + 11 * S, "with_voice", None),
+    );
+    run.feed(
+        Input::LightSign,
+        "ring",
+        T0 + 12 * S,
+        sign("offline", T0 + 12 * S, "still", None),
+    );
+    // The program that draws is gone: it ended when it was last said.
+    assert_eq!(now(&mut run, T0 + 20 * S), None);
+    let offline = (
+        SignWhat::Offline,
+        T0 + 12 * S,
+        T0 + 12 * S,
+        SignMoves::Still,
+    );
+    assert_eq!(over(&mut run), [slide, offline]);
+    // Of an ask: its own entry has the looks, the end told before the sign is over or after it.
+    for (n, end_first) in [(0, true), (1, false)] {
+        let (ask, at) = (format!("called-{n}"), T0 + (30 + n * 10) * S);
+        let shown = sign("called", at, "brighter", Some(&ask));
+        run.feed(Input::LightSign, "ring", at, shown);
+        let end = json!({"ask": ask, "who": "light", "what": "light", "outcome": "did", "at_us": at + S, "took_ms": 900,
+            "cause": "called"});
+        if end_first {
+            run.ended("light", at + S, end.clone());
+        }
+        run.feed(Input::LightSign, "ring", at + 2 * S, json!({}));
+        if !end_first {
+            run.ended("light", at + 2 * S, end);
+        }
+        run.world.view(at + 2 * S, false);
+        let list = run.world.happened();
+        let act = list
+            .entries
+            .iter()
+            .find(|one| one.r#ref.as_deref() == Some(&*ask))
+            .unwrap();
+        let looks = act.went.as_ref().unwrap().looks.as_ref();
+        assert_eq!(
+            looks.map(|looks| looks.moves),
+            Some(SignMoves::Brighter),
+            "{end_first}"
+        );
+    }
+    assert_eq!(over(&mut run).len(), 2);
+    // Nobody is woken by any of it, and no skill is given it.
+    assert!(
+        run.world
+            .take_events()
+            .iter()
+            .all(|one| one.kind != WorldEventKind::Sign)
+    );
+}

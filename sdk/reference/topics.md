@@ -6094,7 +6094,7 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "kind": "arrived",
+  "kind": "sign",
   "at_us": 1,
   "ref": "example",
   "since_us": 1
@@ -10149,6 +10149,7 @@ What happened or changed, as the world saw it.
 
 | Value | Meaning |
 |---|---|
+| `sign` | A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was. |
 | `arrived` | — |
 | `left` | — |
 | `paused` | — |
