@@ -422,6 +422,12 @@ struct Observed {
     waiting: bool,
 }
 
+impl Observed {
+    fn matches(&self, digest: &str, waiting: bool) -> bool {
+        self.digest == digest && self.waiting == waiting
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum CloseState {
@@ -1496,7 +1502,7 @@ impl State {
                 if task
                     .observations
                     .iter()
-                    .filter(|o| o.digest == observed.digest)
+                    .filter(|o| o.matches(&observed.digest, observed.waiting))
                     .count()
                     != 1
                 {
@@ -5223,7 +5229,7 @@ impl<P: Persistence> Engine<P> {
             let kept = task
                 .observations
                 .iter()
-                .any(|o| o.digest == observed_digest && o.waiting == waiting);
+                .any(|o| o.matches(&observed_digest, waiting));
             let confirmed = task.read.as_ref().is_some_and(|read| read.confirmed);
             let idle = observation.state == "idle" && settled(&observation) && !kept && !confirmed;
             // A direct turn's answer comes whole from the run's final event
@@ -5250,7 +5256,7 @@ impl<P: Persistence> Engine<P> {
         let duplicate = next.tasks[index]
             .observations
             .iter()
-            .position(|o| o.digest == observed_digest && o.waiting == waiting);
+            .position(|o| o.matches(&observed_digest, waiting));
         let id = if let Some(oi) = duplicate {
             let observed = &mut next.tasks[index].observations[oi];
             observed.seen_count = observed.seen_count.checked_add(1).ok_or_else(exhausted)?;
@@ -9810,6 +9816,38 @@ mod tests {
             .unwrap();
         let reply = format!("Which folder?\n{mark}");
         (engine, memory, id, reply)
+    }
+
+    #[test]
+    fn the_store_keeps_the_same_words_waiting_then_finished_and_the_reverse() {
+        for first_marked in [true, false] {
+            let (mut engine, memory, _, marked) = marked_launch();
+            let plain = "Which folder?";
+            let (first, second) = if first_marked {
+                (marked.as_str(), plain)
+            } else {
+                (plain, marked.as_str())
+            };
+            let mut at = 1 + WATCH_EARLY_MS;
+            for words in [first, first, second, second] {
+                assert!(engine.watch(&clock(at)).unwrap());
+                let job = engine.begin_observation(&clock(at)).unwrap().unwrap();
+                engine
+                    .finish_observation(&job, data(words), &clock(at))
+                    .unwrap();
+                at += WATCH_LATER_MS;
+            }
+            let state = stored(&memory);
+            state.check().unwrap();
+            let seen = &state.tasks[0].observations;
+            assert_eq!(seen.len(), 2);
+            assert_eq!(seen[0].digest, seen[1].digest);
+            assert_eq!(seen[0].waiting, first_marked);
+            assert_ne!(seen[0].waiting, seen[1].waiting);
+            let mut duplicate = state;
+            duplicate.tasks[0].observations[1].waiting = first_marked;
+            assert!(duplicate.check().is_err());
+        }
     }
 
     #[test]
