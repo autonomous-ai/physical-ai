@@ -129,7 +129,7 @@ class topics:
     expression_rest_state = Topic("expression/rest_state")
     """Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise)"""
     expression_state = Topic("expression/state")
-    """Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md)."""
+    """Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath}` (mood.md)."""
     expression_unplug_state = Topic("expression/unplug_state")
     """Not a program's to publish: on a real lamp the bridge refuses it."""
     eyes_light = Topic("eyes/light")
@@ -262,7 +262,7 @@ class topics:
     room_stood_up = Topic("room/stood_up")
     """Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou…"""
     schedule_due = Topic("schedule/due")
-    """Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`)."""
+    """Counts and, while enabled and ready, the identity and timing of the first pending speech."""
     seen_opt_in = Topic("seen/opt_in")
     """Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no."""
     selftest_speaker = Topic("selftest/speaker")
@@ -346,7 +346,7 @@ class topics:
     voice_set_request = Topic("voice/set/request")
     """A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
     voice_state = Topic("voice/state")
-    """Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody"""
+    """Resting, listening, thinking or speaking"""
     world_events = Topic("world/events")
     """`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none)."""
     world_state = Topic("world/state")

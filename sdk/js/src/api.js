@@ -126,7 +126,7 @@ export const topics = Object.freeze({
   expression_rest_request: new Topic("expression/rest_request"),
   /** Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise) */
   expression_rest_state: new Topic("expression/rest_state"),
-  /** Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md). */
+  /** Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath}` (mood.md). */
   expression_state: new Topic("expression/state"),
   /** Not a program's to publish: on a real lamp the bridge refuses it. */
   expression_unplug_state: new Topic("expression/unplug_state"),
@@ -254,7 +254,7 @@ export const topics = Object.freeze({
   room_state: new Topic("room/state"),
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   room_stood_up: new Topic("room/stood_up"),
-  /** Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`). */
+  /** Counts and, while enabled and ready, the identity and timing of the first pending speech. */
   schedule_due: new Topic("schedule/due"),
   /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
   seen_opt_in: new Topic("seen/opt_in"),
@@ -338,7 +338,7 @@ export const topics = Object.freeze({
   voice_set_reply: new Topic("voice/set/reply"),
   /** A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
   voice_set_request: new Topic("voice/set/request"),
-  /** Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody */
+  /** Resting, listening, thinking or speaking */
   voice_state: new Topic("voice/state"),
   /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). */
   world_events: new Topic("world/events"),

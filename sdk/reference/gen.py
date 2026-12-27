@@ -2414,6 +2414,13 @@ PROSE_TS = {
 }
 
 
+# Names of a released `api.d.ts` that no topic uses now, as they were released: a program that names one still compiles.
+RELEASED_TYPES: dict[str, str] = {
+    "Felt": "{ kind: FeltKind; until_us: number }",
+    "FeltKind": '"glad" | "lively" | "low"',
+}
+
+
 class TsTypes:
     """`api.d.ts`: each topic's message in TypeScript, from the Rust model topics.md's tables come
     from (never their words), its shared types declared once; each service's request from its
@@ -2539,6 +2546,9 @@ class TsTypes:
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
         lines.append("};")
+        for name, body in RELEASED_TYPES.items():
+            need(name not in self.named, f"a topic uses {name}: take it out of gen.py's RELEASED_TYPES")
+            self.named[name] = ("No lamp sends this.", f"export type {name} = {body};")
         for name in sorted(self.named):
             declared = self.named[name]
             need(declared is not None, f"api.d.ts: {name} was named and never declared")
@@ -2640,6 +2650,56 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     ])
 
 
+# The pages list what a program really gets. A type's fields that the bridge doesn't send are left out
+# here, and so are the words on them, each topic's by pattern. The bridge's test
+# `the_pages_list_what_a_program_really_gets` compares the pages with what it sends.
+LEFT_OUT: dict[str, list[str]] = {
+    "MindDecision": ["models", "withheld"],
+    "MindAct": ["looked_back"],
+    "HearingTurn": ["words"],
+    "VoiceState": ["remark"],
+    "VoiceNow": ["owed", "silent", "heard"],
+    "GateHold": ["told_to_wait"],
+    "ScheduleDue": ["skill", "missed_skill", "yours"],
+    "Mood": ["felt"],
+}
+LEFT_OUT_WORDS: dict[str, list[tuple[str, str]]] = {
+    "mind/decision": [(r" `models` \([^)]*\),", ""), (r", and `looked_back` for one [^;)]*(?=;)", ""),
+                      (r", `withheld` \([^)]*\)", "")],
+    "hearing/turn": [(r" `words` says whether .*? isn't known\.", "")],
+    "voice/state": [(r"^Resting, listening, thinking or speaking, and `remark` .*$",
+                     "Resting, listening, thinking or speaking"),
+                    (r", with `remark` \([^)]*\): it answers nobody, so no talk comes with it", "")],
+    "voice/now": [(r" `owed` while [^.]*\([^)]*\)\.", ""), (r" `silent` while .*?\(contract [0-9.]+\)\.", "")],
+    "gate/hold": [(r" `told_to_wait` \([^)]*\): [^.]*\.", "")],
+    "schedule/due": [(r"the first pending speech, the first pending skill and of all [^(]*\(`yours`[^)]*\)\.",
+                      "the first pending speech."), (r" `missed_skill` [^.]*\.", ""), (r" \(`yours`, [0-9.]+\)", "")],
+    "expression/state": [(r", felt\}", "}"), (r" `mood\.felt` never .*$", "")],
+}
+
+
+def leave_out(rust: Rust, meanings: dict[str, str], who: dict[str, dict]) -> None:
+    """Takes `LEFT_OUT`'s fields and the words on them out of what the pages are made from."""
+    for name, fields in LEFT_OUT.items():
+        struct = rust.find(name)
+        need(isinstance(struct, Struct), f"{name} is no struct any more: look at gen.py's LEFT_OUT")
+        struct.fields = [f for f in struct.fields if f.name not in fields]
+    names = "|".join(sorted({field for fields in LEFT_OUT.values() for field in fields}))
+    for topic, words in LEFT_OUT_WORDS.items():
+        def plain(text: str) -> str:
+            for pattern, instead in words:
+                text = re.sub(pattern, instead, text)
+            named = re.search(rf"`(?:mood\.)?({names})`", text)
+            need(named is None, f"the sources say it otherwise of {topic}'s `{named and named[1]}`: "
+                 "look at gen.py's LEFT_OUT_WORDS")
+            return text
+        if topic in meanings:
+            meanings[topic] = plain(meanings[topic])
+        for said in (who.get(topic) or {}).values():
+            if isinstance(said, list):
+                said[:] = [plain(text) for text in said]
+
+
 def generate() -> dict[str, str]:
     rust = Rust()
     found = declarations(rust)
@@ -2653,7 +2713,10 @@ def generate() -> dict[str, str]:
          f"{', '.join(kept)}; capture again with this gen.py")
     off_on_product_checked()
     PLAIN_USED.clear()
-    pages = render(rust, found, msgs_meanings(), bus_map(), bridge(), examples)
+    meanings = msgs_meanings()
+    who = bus_map()
+    leave_out(rust, meanings, who)
+    pages = render(rust, found, meanings, who, bridge(), examples)
     pages = {name: plainly(text) for name, text in pages.items()}
     unused = [said for said, _ in PLAIN_WORDS if said not in PLAIN_USED]
     need(not unused, f"no source says any more: {unused[0] if unused else ''}; take it out of gen.py's PLAIN_WORDS")

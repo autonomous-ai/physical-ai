@@ -801,6 +801,62 @@ mod tests {
         json!({"text": text, "finished": true, "request": request("l1")})
     }
 
+    /// Whether `api.d.ts` has `path` in the message of `topic`, through its lists and shared types.
+    fn typed(types: &str, topic: &str, path: &str) -> bool {
+        let of = |text: &str| {
+            let name = text.trim_start_matches("Array<");
+            let end = name.find(|c: char| !c.is_alphanumeric() && c != '_');
+            name[..end.unwrap_or(name.len())].to_owned()
+        };
+        let Some((_, message)) = types.split_once(&format!("Topic<\"{topic}\", ")) else {
+            return false;
+        };
+        let mut name = of(message);
+        path.split('.').all(|field| {
+            let declared = types.split_once(&format!("export type {name} = "));
+            let body = declared.and_then(|(_, body)| body.lines().next());
+            let found = body.and_then(|body| {
+                [": ", "?: "].iter().find_map(|is| {
+                    let (_, kind) = body.split_once(&format!(" {field}{is}"))?;
+                    Some(of(kind))
+                })
+            });
+            name = found.clone().unwrap_or_default();
+            found.is_some()
+        })
+    }
+
+    /// The pages a program's author reads list what a program really gets: both catalogues and the
+    /// types, which are made with `topics.md` from one source (`gen.py`, `LEFT_OUT`).
+    #[test]
+    fn the_pages_list_what_a_program_really_gets() {
+        let python = include_str!("../../python/src/pai/catalog.json");
+        let types = include_str!("../../js/src/api.d.ts");
+        assert_eq!(python, include_str!("../../js/src/catalog.json"));
+        let catalog: Value = serde_json::from_str(python).unwrap();
+        let shown = |topic: &str, path: &str| {
+            let said = &catalog["topics"][topic];
+            let row = (said["fields"].as_array().into_iter().flatten())
+                .any(|row| row["name"].as_str() == Some(path));
+            let mut at = &said["example"];
+            let example = path.split('.').all(|field| {
+                at = at.get(0).unwrap_or(at).get(field).unwrap_or(&Value::Null);
+                !at.is_null()
+            });
+            row || example || typed(types, topic, path)
+        };
+        // The way to look finds what is there.
+        assert!(shown(MindDecision::TOPIC, "said") && shown(MindDecision::TOPIC, "acts.verb"));
+        assert!(typed(types, MindDecision::TOPIC, "acts.verb"));
+        let named: Vec<_> = [(MindDecision::TOPIC, "withheld")]
+            .iter()
+            .chain(NOT_TOLD)
+            .chain(pai_msgs::FIELDS_STAY_ON_THE_LAMP)
+            .filter(|(topic, path)| shown(topic, path))
+            .collect();
+        assert!(named.is_empty(), "on the pages, and not sent: {named:?}");
+    }
+
     #[test]
     fn somebody_talks_as_long_as_pai_world_says() {
         let its_own = (pai_world::TALKING_US, pai_world::VOICES_US);
