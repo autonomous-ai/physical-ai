@@ -18160,7 +18160,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "left open",
             time,
-            words(&["their name: 1.", "no", "Yes.", "no", "name: 1", "No."]),
+            words(&["their name: 1.", "no", "no", "Yes.", "name: 1", "No."]),
             false,
             6,
             false,
@@ -18169,7 +18169,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "somebody quotes the lamp",
             Some("Two days ago, you said it was Mum's bag."),
-            words(&["name: 1", "yes", "yes", "no"]),
+            words(&["name: 1", "no", "yes", "yes"]),
             false,
             4,
             true,
@@ -18177,26 +18177,40 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "nobody said a word",
             None,
-            words(&["name: 1", "yes", "no", "name: 1", "no"]),
+            words(&["name: 1", "no", "yes", "name: 1", "no"]),
             false,
             5,
             false,
         ),
-        ("something new", time, words(&["name: no"]), false, 1, true),
-        ("no such line", time, words(&["name: 7"]), false, 1, true),
+        (
+            "something new",
+            time,
+            words(&["name: no", "no"]),
+            false,
+            2,
+            true,
+        ),
+        (
+            "no such line",
+            time,
+            words(&["name: 7", "no"]),
+            false,
+            2,
+            true,
+        ),
         // A number in the thing's own name is no line's.
         (
             "a number in its name",
             time,
-            words(&["the 1 book: no"]),
+            words(&["the 1 book: no", "no"]),
             false,
-            1,
+            2,
             true,
         ),
         (
             "they took it up",
             time,
-            words(&["name: 1", "yes", "yes", "no"]),
+            words(&["name: 1", "no", "yes", "yes"]),
             false,
             4,
             true,
@@ -18212,7 +18226,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "something has changed",
             time,
-            words(&["name: 1", "no", "yes", "no", "name: 1", "yes"]),
+            words(&["name: 1", "no", "no", "yes", "name: 1", "yes"]),
             false,
             6,
             true,
@@ -18220,7 +18234,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "somebody may be hurt",
             time,
-            words(&["name: 1", "no", "yes", "yes"]),
+            words(&["name: 1", "yes", "no", "yes"]),
             false,
             4,
             true,
@@ -18228,7 +18242,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "its words are about something else",
             time,
-            words(&["name: 1", "no", "yes", "no", "a dance: no", "no"]),
+            words(&["name: 1", "no", "no", "yes", "a dance: no", "no"]),
             false,
             6,
             true,
@@ -18236,7 +18250,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "no last answers",
             time,
-            words(&["name: 1", "no", "yes", "no", "", ""]),
+            words(&["name: 1", "no", "no", "yes", "", ""]),
             false,
             6,
             false,
@@ -18244,7 +18258,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "no answer about a change",
             time,
-            words(&["name: 1", "no", "yes", "no", "name: 1", ""]),
+            words(&["name: 1", "no", "no", "yes", "name: 1", ""]),
             false,
             6,
             false,
@@ -18252,7 +18266,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "no answer about the subject",
             time,
-            words(&["name: 1", "no", "yes", "no", "", "no"]),
+            words(&["name: 1", "no", "no", "yes", "", "no"]),
             false,
             6,
             false,
@@ -18260,7 +18274,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "a new subject alone is enough",
             time,
-            words(&["name: 1", "no", "yes", "no", "a dance: no.", ""]),
+            words(&["name: 1", "no", "no", "yes", "a dance: no.", ""]),
             false,
             6,
             true,
@@ -18268,7 +18282,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "a change alone is enough",
             time,
-            words(&["name: 1", "no", "yes", "no", "", "yes"]),
+            words(&["name: 1", "no", "no", "yes", "", "yes"]),
             false,
             6,
             true,
@@ -18276,7 +18290,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "the change check hangs",
             time,
-            words(&["name: 1", "no", "yes", "no", "name: 1"])
+            words(&["name: 1", "no", "no", "yes", "name: 1"])
                 .into_iter()
                 .chain(failed(End::Hang))
                 .collect(),
@@ -18287,7 +18301,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "a new subject when the change check hangs",
             time,
-            words(&["name: 1", "no", "yes", "no", "a dance: no"])
+            words(&["name: 1", "no", "no", "yes", "a dance: no"])
                 .into_iter()
                 .chain(failed(End::Hang))
                 .collect(),
@@ -18298,7 +18312,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "identical with nothing in between",
             None,
-            words(&["name: 1", "yes", "no"]),
+            words(&["name: 1", "no", "yes"]),
             false,
             3,
             false,
@@ -18308,7 +18322,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             None,
             failed(End::Hang),
             false,
-            1,
+            2,
             false,
         ),
         (
@@ -18316,15 +18330,15 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             None,
             failed(End::Failed),
             false,
-            1,
+            2,
             false,
         ),
         (
             "identical despite a new wish",
             None,
-            words(&["name: no"]),
+            words(&["name: no", "no"]),
             false,
-            1,
+            2,
             false,
         ),
         (
@@ -18338,7 +18352,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "identical but somebody may be hurt",
             None,
-            words(&["name: 1", "", "yes"]),
+            words(&["name: 1", "yes", ""]),
             false,
             3,
             true,
@@ -18348,11 +18362,27 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             time,
             failed(End::Failed),
             false,
-            1,
+            2,
             true,
         ),
-        ("it failed", time, failed(End::Failed), false, 1, true),
-        ("it hangs", time, failed(End::Hang), false, 1, true),
+        (
+            "identical with danger while the subject hangs",
+            None,
+            vec![Turn::says(&[""]).ending(End::Hang), Turn::says(&["yes"])],
+            false,
+            2,
+            true,
+        ),
+        (
+            "identical with danger despite a new wish",
+            None,
+            words(&["name: no", "yes"]),
+            false,
+            2,
+            true,
+        ),
+        ("it failed", time, failed(End::Failed), false, 2, true),
+        ("it hangs", time, failed(End::Hang), false, 2, true),
         (
             "an answer to a line",
             time,
@@ -18398,13 +18428,23 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
         let asks = model.asked();
-        assert_eq!(asks.len(), 1 + asked, "{what}");
+        // A clear danger answer can cancel the subject before its follow-up questions.
+        if what.contains("somebody may be hurt") {
+            assert!((3..=1 + asked).contains(&asks.len()), "{what}");
+        } else {
+            assert_eq!(asks.len(), 1 + asked, "{what}");
+        }
         if asked > 0 {
+            assert_eq!(
+                asks[2].system,
+                include_str!("may_be_hurt.md").trim_end(),
+                "{what}"
+            );
             let told = "It has said:\n1. 4 min ago: \"What's your name?\"\nIt is about to say: \"ask their name\"";
             assert!(asks[1].words.contains(told), "{}", asks[1].words);
         }
         if asked == 6 {
-            let told = &asks[2].words;
+            let told = &asks[3].words;
             for words in [
                 "The lamp said, 4 min ago: \"What's your name?\"",
                 "Said since:",
@@ -18415,7 +18455,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             let told = "The lamp said, 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
             assert!(asks[6].words.contains(told), "{}", asks[6].words);
             let told = "name\nThe lamp said: \"What's your name?\"";
-            assert!(asks[3].words.contains(told), "{}", asks[3].words);
+            assert!(asks[4].words.contains(told), "{}", asks[4].words);
             let told = "It is about to say: \"So, who am I";
             assert!(asks[5].words.contains(told), "{}", asks[5].words);
         }
@@ -18507,7 +18547,7 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
         world["people"] = people;
         let mut turns = vec![Turn::says(&["What's in that bag?"])];
         if !new {
-            for answer in ["bag: 1", "yes", "no", "bag: 1", "no"] {
+            for answer in ["bag: 1", "no", "yes", "bag: 1", "no"] {
                 turns.push(Turn::says(&[answer]));
             }
         }
@@ -18577,13 +18617,13 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
         (
             "answered",
             [vec![asked(), answered()], later().into()].concat(),
-            &["the bag: 1", "yes", "yes", "no"][..],
+            &["the bag: 1", "no", "yes", "yes"][..],
             true,
         ),
         (
             "silent",
             [vec![asked()], later().into()].concat(),
-            &["the bag: 1", "yes", "no", "the bag: 1", "no"][..],
+            &["the bag: 1", "no", "yes", "the bag: 1", "no"][..],
             false,
         ),
     ] {
@@ -18599,7 +18639,7 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
         let asks = model.asked();
         assert_eq!(asks.len(), 1 + words.len(), "{what}");
         let told = "Said since:\n- 10 min ago, somebody said: \"Yes, I made it.\"";
-        assert_eq!(asks[2].words.contains(told), said, "{}", asks[2].words);
+        assert_eq!(asks[3].words.contains(told), said, "{}", asks[3].words);
         assert!(
             asks.iter().all(|ask| !ask.words.contains("I do.")),
             "{what}"

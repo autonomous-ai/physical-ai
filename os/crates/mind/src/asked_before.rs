@@ -6,9 +6,9 @@
 //!
 //! - **Asked here,** before they are said, the last of it beside [`crate::guest`]'s question: the
 //!   model that words a remark and judges at once whether to say it says it.
-//! - **In small questions,** each with one thing to judge: what is it about, and which of its lines was about that
-//!   too; then, side by side, was that line about the thing it named, did anybody take it up since, and may
-//!   somebody there be hurt. All of it in one question found 82 of 100 and silenced a new face's greeting 4 times
+//! - **In small questions,** each with one thing to judge. May somebody be hurt? At the same time, what is it
+//!   about, and which line was about that too? Then, side by side, was that line about the thing it named,
+//!   and did anybody take it up since? All in one question found 82 of 100 and silenced a new face's greeting 4 times
 //!   in 5 (Bench M2). Asked for the same sentence, a bag with twenty questions in it was new each time. It names
 //!   the thing first: picking the number alone it missed every second one. And the line is held to that name: that
 //!   two lines are about the same thing it denied of two about one bag (#12992).
@@ -366,46 +366,52 @@ impl Mind {
             subject: None,
         };
         let its = numbered(&before.its);
-        let same = self.small_answer(SAME, same_of(&its, wish), until).await;
-        let matched = same
-            .as_deref()
-            .and_then(which)
-            .and_then(|(thing, n)| Some((thing, before.its.get(n.checked_sub(1)?)?)));
-        let Some((thing, line)) = matched else {
-            return Some(check);
-        };
-        let since = self.lately_since(&before.own, &before.now, world, line.ago);
-        let next = before.right_after(line, &since);
-        let silent = next.is_empty() && !before.said_since(line.ago);
-        let taken = async {
-            // Its own words are no answer to it.
-            if silent {
-                return Some("no".to_owned());
-            }
-            let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
-            let taken = format!("{said}\nSaid since:\n{next}{}", since.trim());
-            self.small_word(TAKEN, taken, until).await
-        };
         let hurt = format!(
             "Said:\n{}\nThe lamp is about to say: {}",
             before.lately,
             quoted(wish)
         );
-        let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
-        let (taken, about, hurt) = tokio::join!(
-            taken,
-            self.small_word(THING, about, until),
-            self.small_word(HURT, hurt, until)
-        );
+        // Danger depends only on the wish and the room. Give it the whole
+        // first round even if the subject is unknown or never comes back.
+        let subject = async {
+            let same = self.small_answer(SAME, same_of(&its, wish), until).await?;
+            let (thing, n) = which(&same)?;
+            let line = before.its.get(n.checked_sub(1)?)?;
+            let since = self.lately_since(&before.own, &before.now, world, line.ago);
+            let next = before.right_after(line, &since);
+            let silent = next.is_empty() && !before.said_since(line.ago);
+            let taken = async {
+                // Its own words are no answer to it.
+                if silent {
+                    return Some("no".to_owned());
+                }
+                let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
+                let taken = format!("{said}\nSaid since:\n{next}{}", since.trim());
+                self.small_word(TAKEN, taken, until).await
+            };
+            let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
+            let (taken, about) = tokio::join!(taken, self.small_word(THING, about, until));
+            Some((line, taken, about))
+        };
+        // On a clear yes, let the words through without waiting for the subject.
+        let danger = async {
+            let answer = self.small_word(HURT, hurt, until).await;
+            if answer.as_deref() == Some("yes") {
+                eprintln!("pai-mind: somebody may be hurt, so the remark can be said again");
+                return Err(());
+            }
+            Ok(answer)
+        };
+        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger).ok()?;
+        let Some((line, taken, about)) = matched else {
+            return Some(check);
+        };
         let no = |word: &Option<String>| word.as_deref() == Some("no");
         let open = about.as_deref() == Some("yes") && no(&taken) && no(&hurt);
         eprintln!(
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
         );
-        if hurt.as_deref() == Some("yes") {
-            return None;
-        }
         check.subject = open.then(|| (line.clone(), its));
         Some(check)
     }
