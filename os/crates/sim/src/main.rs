@@ -1609,12 +1609,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         let (token, file) = new_token(dir, "lamp-speaks.token")?;
         let mut args = args(&bus_root, dir, &service(dir, token, &file)?);
         pai_sim::brain::on_scene_clock(PROGRAM, &mut args, scene_clock.as_deref());
-        let log = std::fs::File::create(dir.join("pai-speak.log"))?;
-        let child = watched_group(bin.join(PROGRAM))
-            .args(args)
-            .stdout(log.try_clone()?)
-            .stderr(log)
-            .spawn_part()?;
+        let child = watched_group(bin.join(PROGRAM)).args(args).spawn_part()?;
         extras.push((PROGRAM, child));
     }
     // With no real voice the stand-in says each heard line, in a process the readers of a person's words take as pai-hear. The
