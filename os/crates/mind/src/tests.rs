@@ -23775,6 +23775,72 @@ impl Senses for ToldOf {
     }
 }
 
+/// The name that memory has for whoever said the line stands by the line, and only by the line of a face it knows:
+/// far from it, "you told me that" was said to Ben of what Ana had told (#13006, 27 Dec).
+#[tokio::test]
+async fn the_talker_is_told_by_the_line_who_said_it() {
+    struct Named(Value, Option<&'static str>);
+    impl Senses for Named {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            crate::remembered::Remembered {
+                person: person.map(|_| pai_msgs::MemoryOfPerson {
+                    name: self.1.map(str::to_owned),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        }
+    }
+    let ben = "\n\nYou saw who said this line: Ben.";
+    let known = "\n\nYou saw who said this line: somebody whose face you know.";
+    let person = Some("p-0123456789abcdef");
+    for (name, face, id, told) in [
+        (Some("Ben"), Some("f1"), person, ben),
+        // Memory hasn't said, as while the eyes are still starting.
+        (None, Some("f1"), person, known),
+        (
+            Some("Ben"),
+            Some("f1"),
+            None,
+            "\n\nYou saw who said this line, and you don't know whose face it is.",
+        ),
+        (
+            Some("Ben"),
+            None,
+            person,
+            "\n\nYou didn't see who this line is from, so you don't know who is speaking.",
+        ),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([{"track": "f1", "ids": ["f1"], "known": false, "person": id,
+            "face": {"n": 1, "ids": ["f1"]}}]);
+        let mut said = line("l-1", "where is the ladder?");
+        (said.who, said.face) = (face.map(|_| 0), face.map(str::to_owned));
+        let model = Scripted::new(vec![Turn::says(&["In the shed."])]);
+        let senses = Arc::new(Named(world, name));
+        let mind = Mind::new(
+            model.clone(),
+            senses,
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        hear(&mind, said).await;
+        let system = &model.asked()[0].system;
+        assert!(system.contains(told), "{name:?} {face:?} {id:?}: {system}");
+        assert_eq!(
+            system.contains(ben),
+            told == ben,
+            "{name:?} {face:?} {id:?}"
+        );
+    }
+}
+
 /// Whose line it is, is told by the face seen saying it and by nothing else: a voice with no face
 /// is nobody's the lamp can name, also with somebody it knows in view (25 Dec: a voice from out of
 /// its sight was wished goodnight by the name in the learned list). Somebody it knew as they spoke
