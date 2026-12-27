@@ -518,7 +518,8 @@ nothing names a unit, the originating process). On
 `recv_cancel`, request a stop. Call `finish` once work has actually ended.
 It publishes the result, updates status and answers up to eight pending
 cancel calls for that goal. A client timeout or departure cannot stop the
-work. If the owner cannot confirm a stop, `refuse_cancel` answers those
+work. Nor is it an error of the server's calls: an answer nobody takes is
+kept for a retry. If the owner cannot confirm a stop, `refuse_cancel` answers those
 calls with an error and leaves the goal active.
 
 Use `bind_private` and `new_private` for private goal data. Only the goal
