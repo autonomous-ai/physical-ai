@@ -363,7 +363,7 @@ The mind marks an answer that must stay together with `unbroken` on its pieces. 
 an answer to words that may mean harm and one that ends with a place to turn.
 
 **What came of a person's work** (`owed.rs`; contract 0.261) goes the same way, with the same code: `tasks/progress` has the number
-of its last word (`untold`) until `tasks/work_told` gives it back. It is asked for once somebody is there to hear it, and not over
+of its last word (`untold`) until `tasks/work_told` gives it back. To whoever asked, its end and the list of work say on which computer it was done (`on`), and none for what never began. It is asked for once somebody is there to hear it, and not over
 their call. The talker checks the faces in view and World's `here.heard_us` with `here.someone` when asking for the turn and when it begins.
 A visitor alone cannot take someone else's news. In a private room (`PAI_PRIVATE_ROOM=on`), someone the lamp cannot
 identify can still hear it, including a person who spoke from beside the lamp and has since fallen silent.
