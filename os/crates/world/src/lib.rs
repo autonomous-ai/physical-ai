@@ -88,6 +88,15 @@ struct Playback {
     played_at: Option<u64>,
 }
 
+/// A short reply may already have sounded by the first speaking report.
+/// Its line, published on completion, links that report to the samples.
+#[derive(Debug)]
+struct ReplyEnd {
+    ask: String,
+    reported: u64,
+    measured: bool,
+}
+
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
@@ -130,7 +139,7 @@ pub struct World {
     played_end: Option<u64>,
     /// Other evidence of speech when the speaker hasn't reported samples.
     legacy_end: Option<u64>,
-    reply_end: Option<(String, u64)>,
+    reply_end: Option<ReplyEnd>,
     /// First report of speaking and the latest report of that spell, including its end.
     speaking_span: Option<(u64, u64)>,
     words_kind: Option<SpokeKind>,
@@ -466,11 +475,14 @@ impl World {
         {
             let playback = self.playback_of(ask);
             playback.words = true;
-            if let Some(played_at) = playback.played_at {
-                self.played_end = self.played_end.max(Some(played_at));
-            } else if line.source == LineSource::Reply {
-                // Keep the reply as an estimate until its own samples arrive.
-                self.reply_end = Some((ask.clone(), at_us));
+            let played_at = playback.played_at;
+            self.played_end = self.played_end.max(played_at);
+            if line.source == LineSource::Reply {
+                self.reply_end = Some(ReplyEnd {
+                    ask: ask.clone(),
+                    reported: at_us,
+                    measured: played_at.is_some(),
+                });
             }
         }
         // It only says that the care line followed the answer before it.
@@ -508,8 +520,10 @@ impl World {
             playback.played_at = playback.played_at.max(Some(played.end_us));
             if playback.words {
                 self.played_end = self.played_end.max(Some(played.end_us));
-                if self.reply_end.as_ref().is_some_and(|(id, _)| id == ask) {
-                    self.reply_end = None;
+                if let Some(reply) = &mut self.reply_end
+                    && reply.ask == *ask
+                {
+                    reply.measured = true;
                 }
             }
         }
@@ -669,18 +683,22 @@ impl World {
         }
     }
 
-    /// The lamp's words reached at least `at_us`; a kind, if one is told.
     /// Report delivery can trail the loudspeaker. Once samples account for
     /// a speaking spell, the transition out of speaking adds no more time.
     fn words_end(&self) -> Option<u64> {
+        let reply = self.reply_end.as_ref();
         let state_end = self.speaking_span.and_then(|(began, end)| {
-            self.played_end
-                .is_none_or(|played| played < began)
-                .then_some(end)
+            let measured = self.played_end.is_some_and(|at| at >= began)
+                || reply.is_some_and(|line| line.measured && line.reported >= began);
+            (!measured).then_some(end)
         });
         self.played_end
             .max(state_end)
-            .max(self.reply_end.as_ref().map(|(_, at)| *at))
+            .max(
+                reply
+                    .filter(|line| !line.measured)
+                    .map(|line| line.reported),
+            )
             .max(self.legacy_end)
     }
 }

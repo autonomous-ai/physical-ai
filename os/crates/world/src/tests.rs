@@ -1043,3 +1043,39 @@ fn an_old_stretch_cannot_reopen_the_window_after_a_report_gap() {
     assert!(!view.conversation_open);
     assert_eq!(view.window_left_ms, 0);
 }
+
+#[test]
+fn a_short_reply_can_finish_before_the_first_speaking_report() {
+    for samples_first in [true, false] {
+        let mut world = World::new();
+        let end = T0 + S;
+        let stretch = samples("short", end);
+        if samples_first {
+            world.played(&stretch);
+        }
+        world.voice_state(&state(Voice::Speaking), end + 10_000);
+        let told = end + S / 2;
+        let mut drop = samples("short", told);
+        drop.from = drop.to;
+        drop.start_us = drop.end_us;
+        drop.ended = Some(pai_msgs::PlayedEnd::Dropped);
+        drop.check().unwrap();
+        world.played(&drop);
+        world.line(
+            &SaidLine {
+                ask: Some("short".into()),
+                cut: true,
+                ..reply("Yes.", 1)
+            },
+            told,
+        );
+        world.voice_state(&state(Voice::Resting), told);
+        if !samples_first {
+            world.played(&stretch);
+        }
+        let after = world.snapshot(end + WINDOW_US + S / 10, false);
+        assert_eq!(after.lamp_last_spoke_ms_ago, Some(20_100));
+        assert_eq!(after.window_left_ms, 0);
+        assert!(!after.conversation_open);
+    }
+}
