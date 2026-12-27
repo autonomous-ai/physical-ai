@@ -75,6 +75,8 @@ pub enum Device {
     /// A scheduled line prepared for the next sentence break. The answer
     /// still owns Voice, including all its later pieces and its stop.
     BetweenSentences,
+    /// A warning goes into whatever the voice says ([`ActRequest::warns`]), which keeps its turn.
+    Warning,
     Skills,
 }
 
@@ -261,15 +263,6 @@ pub enum Ask {
         /// says nothing of it, and a stop ends it.
         said_us: Option<u64>,
     },
-    /// A timer (contract 0.51): its short label, and whole seconds from now.
-    Timer {
-        id: String,
-        cause: Option<String>,
-        label: String,
-        seconds: u64,
-        by: AskedBy,
-        priority: Priority,
-    },
     /// A change of the volume, of the light, or of a timer or reminder, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
@@ -391,7 +384,6 @@ impl Ask {
             | Self::Fits { id, .. }
             | Self::Sound { id, .. }
             | Self::Skill { id, .. }
-            | Self::Timer { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
             | Self::Unlight { id, .. }
@@ -697,7 +689,9 @@ impl Turns {
             request
         };
         let action = &request.action;
-        if matches!(action.kind, ActionKind::Intention | ActionKind::Search) {
+        // A timer is set by the call `set_timer`, as somebody asks for it: a step has none.
+        let nobodys = [ActionKind::Timer, ActionKind::Intention, ActionKind::Search];
+        if nobodys.contains(&action.kind) {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
@@ -757,7 +751,7 @@ impl Turns {
             return Taken::Passed("seen");
         }
         self.saw(request);
-        let queues = a_line(request) || asked_for_once(request);
+        let queues = (a_line(request) || asked_for_once(request)) && !request.warns();
         if queues && (!self.lines.is_empty() || self.weighed_first(request)) {
             self.line_waits(request);
             return Taken::Waits;
@@ -1463,6 +1457,9 @@ impl Turns {
     /// a part and what somebody asked for, anything else what somebody set to sound at its time.
     /// Only the speaker knows which sentence can finish before it sounds.
     fn turn_for(&self, request: &ActRequest) -> Option<Device> {
+        if request.warns() {
+            return Some(Device::Warning);
+        }
         let says = self.held.get(&Device::Voice);
         if request.from == ActFrom::Talk
             && request.rings()
@@ -1601,6 +1598,10 @@ impl Turns {
                         words: line
                             .piece
                             .as_ref()
+                            .filter(|_| {
+                                line.action.args.get(ActRequest::PRIVATE_READ)
+                                    != Some(&serde_json::Value::Bool(true))
+                            })
                             .map_or_else(String::new, |piece| piece.text.clone()),
                     };
                     done.push((None, Taken::Given(ask)));
@@ -2089,15 +2090,6 @@ impl Turns {
         (cut, waited)
     }
 
-    /// Whether a timer called `label` waits for its line's verdict: the same
-    /// one asked again meanwhile is that one.
-    pub fn timer_waits(&self, label: &str) -> bool {
-        self.waiting_verdict.iter().any(|(request, _)| {
-            request.action.kind == ActionKind::Timer
-                && request.action.what.trim().eq_ignore_ascii_case(label)
-        })
-    }
-
     /// The act `id` is no longer wanted by `from`, who asked it. Only its own
     /// asker takes an act back.
     pub fn withdraw(&mut self, id: &str, from: ActFrom) -> Withdrawn {
@@ -2200,6 +2192,11 @@ impl Turns {
             } else {
                 voice.now = Some(grant.act.clone());
             }
+        }
+        if let Some(warning) = self.held.get(&Device::Warning)
+            && let Some(under_it) = voice.now.replace(warning.act.clone())
+        {
+            voice.waiting.insert(0, under_it);
         }
         ActNow {
             head: queue(Device::Head),
@@ -2442,18 +2439,6 @@ impl Turns {
                     .collect(),
                 priority,
                 said_us: line_us,
-            }),
-            ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
-                id,
-                cause,
-                label: what.to_owned(),
-                seconds: action.args.get("seconds").and_then(Value::as_u64)?,
-                by: AskedBy {
-                    line: heard_line(request),
-                    person: None,
-                    face: None,
-                },
-                priority,
             }),
             ActionKind::Call if !what.is_empty() => Some(Ask::Call {
                 source: whose.or_else(|| request.task.map(ActRequest::agents)),
@@ -2768,12 +2753,16 @@ fn paired(request: &ActRequest) -> bool {
 pub struct Whose {
     pub skill: String,
     pub by: Option<String>,
+    /// A linked account read keeps its words off the shared topics.
+    pub private_read: bool,
     /// The recording it plays in place of words.
     pub file: Option<String>,
     /// The voice its words are said in, in place of the lamp's own.
     pub voice: Option<String>,
     /// A warning, heard on a sleeping lamp too.
     pub rings: bool,
+    /// It waits for nobody who speaks.
+    pub warns: bool,
 }
 
 impl Whose {
@@ -2799,9 +2788,13 @@ impl Whose {
         Some(Self {
             skill: skill.to_owned(),
             by: by.map(str::to_owned),
+            private_read: request.from == ActFrom::Skill
+                && request.action.args.get(ActRequest::PRIVATE_READ)
+                    == Some(&serde_json::Value::Bool(true)),
             file: request.file().map(str::to_owned),
             voice: request.voice().map(str::to_owned),
             rings: request.rings(),
+            warns: request.warns(),
         })
     }
 }
@@ -3037,7 +3030,6 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // A timer rings, so a hold on sound holds it as one on moves does. It is weighed here alone:
     // `pai-schedule` does what it is asked. One a skill's step sets was weighed with its run.
     let rings = match request.action.kind {
-        ActionKind::Timer => true,
         ActionKind::Call => {
             pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Schedule
         }
@@ -4082,23 +4074,6 @@ mod tests {
         assert!(matches!(taken, Withdrawn::Waited(_)), "{taken:?}");
     }
 
-    /// A timer waiting for its line's verdict is known by its label till it is settled.
-    #[test]
-    fn a_timer_waiting_for_its_verdict_is_known_by_its_label() {
-        let mut turns = Turns::new();
-        let mut timer = req("s1-0", "s1", "thought", "timer", "Tea");
-        timer.action.args.insert("seconds".into(), json!(300));
-        timer.asked_by = Some("line-7".into());
-        assert_eq!(turns.request(&timer, &open(), &unjudged, 0), Taken::Waits);
-        assert!(turns.timer_waits("tea") && !turns.timer_waits("eggs"));
-        let done = turns.poll(&open(), &judged, 1);
-        assert!(
-            matches!(&done[..], [(Some(_), Taken::Given(Ask::Timer { .. }))]),
-            "{done:?}"
-        );
-        assert!(!turns.timer_waits("tea"));
-    }
-
     /// A person's change of a reminder goes on with whose it is; a hold on sound holds the lamp's
     /// own, but not a person's nor a skill's step, whose run was weighed before it.
     #[test]
@@ -4655,22 +4630,14 @@ mod tests {
         assert_eq!(waiting(&turns), ["s2-1"]);
     }
 
-    /// Two timers of one step are both asked, each its label and seconds: a
-    /// timer takes no turn.
+    /// A timer rings for a person, so the talk sets it: one of the thinking's goes nowhere.
     #[test]
-    fn a_steps_two_timers_are_both_asked() {
-        let mut turns = Turns::new();
-        for (id, label, length) in [("s1-0", "tea", 300), ("s1-1", "eggs", 480)] {
-            let mut timer = req(id, "s1", "thought", "timer", label);
-            timer.action.args.insert("seconds".into(), json!(length));
-            assert_eq!(timer.check(), Ok(()));
-            let taken = turns.request(&timer, &open(), &|_| None, 0);
-            assert!(
-                matches!(given(&taken), Ask::Timer { label: said, seconds, .. }
-                    if said == label && *seconds == length),
-                "{taken:?}"
-            );
-        }
+    fn a_timer_of_a_step_is_not_set() {
+        let mut timer = req("s1-0", "s1", "thought", "timer", "tea");
+        timer.action.args.insert("seconds".into(), json!(300));
+        assert_eq!(timer.check(), Ok(()));
+        let taken = Turns::new().request(&timer, &open(), &|_| None, 0);
+        assert_eq!(taken, Taken::Passed("not_ours"));
     }
 
     /// A request with attention's reason to turn to someone, `called`: a
@@ -5175,6 +5142,46 @@ mod tests {
         ));
     }
 
+    /// The air reads like smoke while the lamp answers somebody and a reminder waits: the warning is given at once, what the
+    /// voice says keeps its turn, and nothing that waits is lost.
+    #[test]
+    fn a_warning_waits_for_no_turn() {
+        let no = &judged;
+        let line = |id: &str, warns: bool| {
+            let mut line = req(id, "run-1", "skill", "talk", "say");
+            let piece =
+                json!({"talk": id, "n": 1, "text": "The air reads like smoke.", "ended": "whole"});
+            line.piece = serde_json::from_value(piece).unwrap();
+            line.action.args = [("source".to_owned(), json!("skill:smoky-air"))].into();
+            if warns {
+                for arg in [ActRequest::RINGS, ActRequest::WARNS] {
+                    line.action.args.insert(arg.to_owned(), json!(true));
+                }
+            }
+            line
+        };
+        let mut turns = Turns::new();
+        turns.answering(Some(("line-2", 2)));
+        assert_eq!(
+            turns.request(&line("tea", false), &open(), no, 3),
+            Taken::Waits
+        );
+        let given = turns.request(&line("smoke", true), &open(), no, 4);
+        assert!(
+            matches!(&given, Taken::Given(Ask::Say { between: false, whose: Some(whose), .. }) if whose.warns),
+            "{given:?}"
+        );
+        assert_eq!(turns.now().voice.now.unwrap().id, "smoke");
+        turns.outcome("smoke", &Went::Did, &open(), 50);
+        let voice = turns.now().voice;
+        assert_eq!(voice.now.unwrap().id, "line-2", "the answer goes on");
+        assert_eq!(voice.waiting[0].id, "tea");
+        // A model's own talk can't make itself one.
+        let mut own = req("s1-0", "s1", "thought", "talk", "smoke!");
+        own.action.args = [(ActRequest::WARNS.to_owned(), json!(true))].into();
+        assert_eq!(turns.request(&own, &open(), no, 60), Taken::Waits);
+    }
+
     /// The thinking picks a skill, and the skill asks for its line, as both come in a scene.
     #[test]
     fn the_line_of_a_picked_skill_is_weighed() {
@@ -5229,6 +5236,27 @@ mod tests {
             turns
         };
         let asks = |done: &[(Option<ActRequest>, Taken)], of: &str| matches!(done, [(None, Taken::Given(Ask::Fits { id, .. }))] if id == of);
+        for private in [true, false] {
+            let mut turns = picked(None);
+            let mut req = line("read-1", "skill");
+            if private {
+                req.action
+                    .args
+                    .insert(ActRequest::PRIVATE_READ.into(), json!(true));
+            }
+            assert_eq!(turns.request(&req, &open(), &judged, 1), Taken::Waits);
+            let done = turns.poll(&open(), &judged, 2);
+            let [(None, Taken::Given(Ask::Fits { words, .. }))] = &done[..] else {
+                panic!()
+            };
+            assert_eq!(words, if private { "" } else { "Time for a break." });
+            turns.fits("read-1", Some(true));
+            let done = turns.poll(&open(), &judged, 3);
+            let [(Some(actual), Taken::Given(Ask::Say { .. }))] = &done[..] else {
+                panic!()
+            };
+            assert_eq!(actual.piece.as_ref().unwrap().text, "Time for a break.");
+        }
         for (says, why) in [
             (Some(true), None),
             (None, Some("held")),

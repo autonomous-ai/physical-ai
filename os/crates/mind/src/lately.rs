@@ -205,12 +205,13 @@ impl Mind {
             } else {
                 crate::timers::To::One(now.person.as_deref())
             };
-            all.extend(crate::timers::announced(
+            all.extend(crate::timers::deliveries(
                 world,
                 to,
                 wall,
                 told.now_us,
                 told.forgot_us,
+                true,
             ));
         }
         for entry in list.iter().flat_map(|list| &list.entries) {
@@ -441,13 +442,14 @@ impl Mind {
         lines
     }
 
-    /// The same as [`Self::lately`], of what came less than `since` ago.
+    /// The same as [`Self::lately`], of what came less than `since` ago, without the lines `answering`.
     pub(crate) fn lately_since(
         &self,
         own: &[Own],
         now: &Sayer,
         world: Option<&Value>,
         since: Duration,
+        answering: &[&str],
     ) -> String {
         let own: Vec<Own> = own.iter().filter(|own| own.ago < since).cloned().collect();
         let now_us = crate::clock::now_us();
@@ -455,7 +457,7 @@ impl Mind {
         let told = Told {
             now: Some(now),
             world,
-            answering: &[],
+            answering,
             spoke: false,
             // Nothing from before then, as nothing from before a forget.
             forgot_us: now_us.saturating_sub(since_us).max(self.senses.forgot_us()),
@@ -740,6 +742,16 @@ fn in_words(
         ));
     }
     if let Some(said) = &entry.said {
+        // No words entered the mind's own list. Tell the event once at every age.
+        if said.withheld == Some(pai_msgs::memory_record::Withheld::PrivateRead) {
+            let cut = if said.cut { " (cut short)" } else { "" };
+            return told.private_room.then(|| {
+                format!(
+                    "you read aloud from a private account with {}{cut}. The words are withheld",
+                    said.app.as_deref().unwrap_or("a skill")
+                )
+            });
+        }
         // The newer ones are the mind's own to tell, which knows what of them may be said again.
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
         let old = told.private_room && since >= OWN_KEEPS && !said.care && said.withheld.is_none();
@@ -1327,6 +1339,22 @@ mod tests {
             let told = dimmer(effect);
             let line = format!("you did light.dimmer{behind}\n");
             assert!(format!("{told}\n").contains(&line), "{told}");
+        }
+    }
+
+    #[test]
+    fn a_private_read_is_a_fact_at_every_age_and_never_quoted_as_words() {
+        for age in [5, 60, 590, 610] {
+            for cut in [false, true] {
+                let world = world(&[json!({"kind":"said","at_us":(1000-age)*S,
+                  "said":{"by":"skill","app":"morning-mail","text":"","withheld":"private_read","cut":cut}})]);
+                let text = told(&[], &world, &[], 0);
+                assert_eq!(text.matches("morning-mail").count(), 1, "{text}");
+                assert!(text.contains("The words are withheld"), "{text}");
+                assert_eq!(text.contains("(cut short)"), cut);
+                assert!(!text.contains("you said"));
+                assert!(!told(&[], &world, &[], 999).contains("morning-mail"));
+            }
         }
     }
 

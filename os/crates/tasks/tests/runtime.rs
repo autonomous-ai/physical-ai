@@ -5458,7 +5458,7 @@ fn a_forget_told_by_memory_reaches_the_work() {
     let id = held_task(&s, "Find a cake for the party");
     assert!(records_hold(&s, &id, "the party", 3_000));
     let mark = s.config.dir.join(pai_tasks::works::FORGOTTEN_FILE);
-    one.publish_json(pai_bus::monotonic_us(), &MemoryForgotOne {})
+    one.publish_json(pai_bus::monotonic_us(), &MemoryForgotOne::default())
         .unwrap();
     let until = std::time::Instant::now() + Duration::from_secs(3);
     while !mark.exists() && std::time::Instant::now() < until {

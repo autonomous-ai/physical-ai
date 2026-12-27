@@ -191,6 +191,8 @@ export declare const topics: {
   readonly light_request: Topic<"light/request", LightRequest>;
   /** What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s… */
   readonly light_show: Topic<"light/show", LightShow>;
+  /** What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, th… */
+  readonly light_sign: Topic<"light/sign", LightSign>;
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   readonly light_state: Topic<"light/state", Light>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
@@ -203,7 +205,7 @@ export declare const topics: {
   readonly memory_forget_calls: Topic<"memory/forget_calls", ServiceCall>;
   /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
   readonly memory_forgot: Topic<"memory/forgot", MemoryForgot>;
-  /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. */
+  /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (0.108, 0.493). */
   readonly memory_forgot_one: Topic<"memory/forgot_one", MemoryForgotOne>;
   /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   readonly memory_pages: Topic<"memory/pages", MemoryPages>;
@@ -1004,6 +1006,9 @@ export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern 
 /** What the ring of light shows at rest (`light/show`), as `pai-light` settled it from `light/command` and every `light/request`: the person's own light, and the one light asked for that is shown over… */
 export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null };
 
+/** What the ring shows over the light, why and since when (`light/sign`): said by the program that draws, after the ring took the frame, as it changes and once a second. */
+export type LightSign = { what?: SignWhat | null; since_us?: number | null; looks?: SignLooks | null; of?: string | null };
+
 /** Who had the lamp say a line (`voice/line`). */
 export type LineBy = "lamp" | "computer" | "skill";
 
@@ -1043,8 +1048,8 @@ export type MemoryAhead = { line?: string | null; known: boolean; state: AheadSt
 /** Memory has forgotten everything it kept under a person, asked by the app or by voice (`memory/forgot`), so every other part lets its own go too. */
 export type MemoryForgot = { person?: string | null };
 
-/** Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps what it saw lets that… */
-export type MemoryForgotOne = {};
+/** Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps what it saw checks it… */
+export type MemoryForgotOne = { forgot?: string | null };
 
 /** Which of memory's pages changed (`memory/pages`). */
 export type MemoryPages = { run: string; pages: PageCounts; forgot: string; at_us: number };
@@ -1208,7 +1213,7 @@ export type Route = "first" | "second" | "unknown";
 export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean };
 
 /** A line the lamp says (`voice/line`, #4209): once, when it begins to play (a reply: when it has played to its end or been cut). */
-export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
+export type SaidLine = { private_read?: boolean; text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
 export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; yours?: Array<ScheduleNotice>; missed_skill?: boolean };
@@ -1261,6 +1266,14 @@ export type Side = "left" | "right";
 
 /** A cheap sign, read without any model from the agent's progress line, that its work took a step forward. */
 export type Sign = "tests_pass" | "build_works" | "fixed" | "found" | "done" | "pull_request";
+
+/** How a sign was drawn, for somebody who asks after "that red light". */
+export type SignLooks = { colour?: string | null; moves: SignMoves };
+
+export type SignMoves = "still" | "brighter" | "darker" | "breathes" | "round" | "blinks" | "with_voice" | "dark";
+
+/** Why a sign shows, by whoever chose to show it. */
+export type SignWhat = "called" | "touched" | "notice" | "startled" | "thinks" | "waits_for_them" | "speaks" | "offline" | "slide" | "muted" | "asleep" | "updating" | "updated" | "update_failed" | "hand" | "will_sleep" | "will_turn_off" | "will_open_setup" | "will_reset" | "folds";
 
 /** A skill asks "may the lamp do this now?". */
 export type SkillAsk = { ask: number; skill: string; act: string; person?: string | null; away_min?: number | null; there_s?: number | null };
@@ -1511,13 +1524,13 @@ export type VoiceTurn = { request: number; verdict: TurnVerdict };
 export type Went = "did" | "dropped" | "failed" | "cut";
 
 /** Whose words a row leaves out: it is of them, or of an answer that was told of them. */
-export type Withheld = "care" | "forgot" | "sign_in" | "between_us";
+export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_read";
 
 /** Something that happened, or a change in the picture (`world/events`). */
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

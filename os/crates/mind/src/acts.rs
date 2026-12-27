@@ -71,6 +71,8 @@ pub enum SaidFor<'a> {
     },
     /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
     Ring(Option<Ring>),
+    /// The person is on the phone. One scheduled sound, without speech.
+    SoundOnly,
     /// Nobody asked: the lamp's own words.
     Own,
     /// Nobody asked, and it is a warning, as somebody may be hurt: unlike a remark it isn't over when somebody talks into it.
@@ -86,13 +88,14 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. } | Self::Ring(_) | Self::Own | Self::Danger => None,
+            Self::Due { .. } | Self::Ring(_) | Self::SoundOnly | Self::Own | Self::Danger => None,
         }
     }
     /// What sounds before them.
     pub fn ring(self) -> Option<Ring> {
         match self {
             Self::Due { ring, .. } | Self::Ring(ring) => ring,
+            Self::SoundOnly => Some(Ring::Timer),
             Self::Line(_) | Self::Own | Self::Danger => None,
         }
     }
@@ -556,7 +559,8 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
 }
 
 /// A skill made here can have calls by name or phrase and no function.
-/// Offer those names alongside installed functions only to the owner.
+/// Offer those names alongside installed functions only to the owner, or in a private room to whoever
+/// talks: their phrases are somebody's own words.
 /// The phrases are examples for the model, never a command to execute.
 pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Vec<SkillFunction> {
     let mut offered = skill_functions(catalog, settings);
@@ -2131,7 +2135,10 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring(_)) {
+            priority: if matches!(
+                to,
+                SaidFor::Due { .. } | SaidFor::Ring(_) | SaidFor::SoundOnly
+            ) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -2158,7 +2165,15 @@ impl Actors for BusActors {
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
-        if matches!(to, SaidFor::Due { rings: true, .. } | SaidFor::Ring(_)) {
+        if to == SaidFor::SoundOnly {
+            // An older speaker refuses this form. Never give it words it could read aloud.
+            asked = json!({"cause": cause, "claim": claim, "answers": false,
+                           "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});
+        }
+        if matches!(
+            to,
+            SaidFor::Due { rings: true, .. } | SaidFor::Ring(_) | SaidFor::SoundOnly
+        ) {
             asked[ActRequest::RINGS] = json!(true);
         }
         if let Some(ring) = to.ring() {

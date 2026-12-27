@@ -71,8 +71,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
       each as `say`.
     - It has no turn of its own and no line of its own in the talk. The act is over once its moves and its sounds are, and
       whatever ends the act ends its sound. An act that only says something is told as the voice's (`who: voice`).
-  - **A sound with no words** (contract 0.304): `robot.sound("hm")`, a soft "hm?", or `robot.sound("breath")`, a long
-    breath out. As with words it goes beside a move or now, and is left out while the voice has its turn. It isn't speech.
+  - **A sound with no words** (contract 0.304): `robot.sound("hm")`, a soft "hm?", `robot.sound("waking")`, a sleepy one
+    (0.508), or `robot.sound("breath")`, a long breath out. As with words it goes beside a move or now, and is left out while the voice has its turn. It isn't speech.
   `REFLEX = True` in an act's file says that the lamp does it by itself for what was done to it (`hm`, `falling_asleep`,
   `waking`): `pai-expression` asks for it, and no mind, agent or paired computer is offered it.
   `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
@@ -454,17 +454,9 @@ before that.
   already lapsed), so none stays up for its 10 s; a person's own light, the
   app's, a computer's and the mood's are other askers' claims, and a stop
   leaves them.
-- **A `timer`** is `pai-schedule`'s `set_timer` on `schedule/call`: its label and
-  its seconds. A `call` of any other change of a timer or reminder goes there too, with its `caller`
-  passed on unread (0.173); the list is no act and never comes here. It takes no turn, so two in one step are both set. The stream
-  hears the talker's lines too, and the talker sets what they ask by itself:
-  a timer within 15 s of a line said to the lamp, however it was called, is
-  passed over as `not_ours`, so it's never set twice. The verdict on a line
-  only the stream could tell (`for_me`) comes just after the step, so a timer
-  waits a second before it is judged. The stream's
-  next steps may ask the timer again: one with the label of a timer of its own
-  that is still running, or waits for its line's verdict, is passed over as
-  `already_set`.
+- **A `timer`** of a step is passed over (`not_ours`): it rings for a person, so the talk sets it, by the call `set_timer`,
+  as they ask for it. Until 27 December a step's own was set after a second, unless a line had been called in the last
+  15 s or one with its label still ran; each of the three only guessed whose it was.
 - **A `call`** is a setting by its name, and goes to the part that serves it
   (`pai_msgs::Actor::of_ask`): a light to `pai-light` on `light/call`, a
   timer or a reminder to `pai-schedule` on `schedule/call`, the volume to `pai-voice` on `volume/call`.

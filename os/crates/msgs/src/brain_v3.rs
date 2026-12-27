@@ -1192,9 +1192,13 @@ pub struct NameInLine {
     /// Whether the voice at the start differs from the caller's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before_other: Option<bool>,
-    /// Whether the latest voice differs from the caller's.
+    /// Whether the latest voice that was compared differs from the caller's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_other: Option<bool>,
+    /// With `after_other`: which words it was compared in, from the first up to, not with, the second number. Of those after
+    /// them nobody has said yet whose voice they are in (0.495). Older senders don't say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_words: Option<(u16, u16)>,
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
@@ -1219,6 +1223,14 @@ pub struct HearingLine {
     /// their place is somebody else's then (contract 0.354). Absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
+    /// Whether the eyes saw who said it, as `pai-world` found it: with the line from there alone ([`Self::as_seen_in`]).
+    /// The hearing never says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by: Option<crate::SpeakerSeen>,
+    /// With `nobody_in_view`: the numbers (`people[].face.n`) of the faces that were there while it was said, and didn't say it.
+    /// So whose voice it resembles is no proof that it was one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_by: Vec<u64>,
     /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
     /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.141).
     /// Not typed: nobody was heard.
@@ -1369,6 +1381,11 @@ impl HearingLine {
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
 
+    /// Who said it, as far as the eyes saw: the one way to ask, as [`crate::HappenedLine::said_by`].
+    pub fn said_by(&self) -> crate::SaidBy<'_> {
+        crate::SaidBy::of(self.face.as_deref(), None, self.seen_by)
+    }
+
     /// The line with who the eyes saw saying it and whether somebody was turned to the lamp, as `world`,
     /// `world/state`'s JSON, has it: while it is open in `signals.line`, once it is over in `happened`
     /// (contract 0.324). The hearing knows neither. What the line says of it itself stands.
@@ -1389,6 +1406,8 @@ impl HearingLine {
         if let (None, Some(face)) = (&self.face, seen["face"].as_str()) {
             (self.face, self.who) = (Some(face.to_owned()), who);
         }
+        self.seen_by = serde::Deserialize::deserialize(&seen["seen_by"]).ok();
+        self.not_by = serde::Deserialize::deserialize(&seen["not_by"]).unwrap_or_default();
         self.faced |= self.r#final && seen["faced"] == true;
         self
     }
@@ -1426,6 +1445,16 @@ impl HearingLine {
                     .is_none())
         {
             return invalid("name_in_line needs a word in the caller reading".into());
+        }
+        if let Some((from, to)) = self.name_in_line.and_then(|name| name.after_words) {
+            let words = self.words.as_deref().unwrap_or_default();
+            let many = words.split_whitespace().count();
+            let compared = self
+                .name_in_line
+                .is_some_and(|name| name.after_other.is_some());
+            if from >= to || usize::from(to) > many || !compared {
+                return invalid("after_words are words of the line that were compared".into());
+            }
         }
         if self.since_name && self.words_before_name {
             return invalid("words_before_name belongs to the whole line".into());

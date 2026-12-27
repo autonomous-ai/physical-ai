@@ -3,11 +3,13 @@ use crate::{
     ring_face::{Face, Lit, Mood},
     ring_light::RingLight,
     ring_sight::RingSight,
+    ring_sign::{Over, Sign, Signs},
     ring_wire::{
         RingBlankReason, RingControl, RingEvent, RingFeedback, RingFrame, RingPhase, RingRejection,
     },
 };
 use pai_ipc::monotonic_us;
+use pai_msgs::{SignMoves, SignWhat};
 use pai_ring::{
     BlankReason, BlankReceipt, ChannelCeiling, Failure, FrameSink, GuardedRing, PIXEL_COUNT,
 };
@@ -58,6 +60,8 @@ pub struct Senses {
     /// ([`crate::ring_mood`]).
     pub mood: Option<crate::ring_mood::RingMood>,
     pub unplug: Option<crate::ring_unplug::RingUnplug>,
+    /// Tells what the ring shows over the light ([`crate::ring_sign`]).
+    pub signs: Option<Signs>,
     /// Expression's night sleep, for the asleep face at rest (#3748) ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
     /// An update's breath and its one look after (#7516): only with
@@ -250,6 +254,8 @@ pub struct RingOptions<'a> {
     pub light_requests: bool,
     pub light_keep: Option<&'a std::path::Path>,
     pub output_caps: bool,
+    /// Tells the signs; whoever draws other faces too keeps the same one for them ([`Signs`]).
+    pub signs: Option<&'a Signs>,
 }
 
 /// Supervisor-only lifetime selection. This removes the finite test ceiling,
@@ -280,6 +286,7 @@ pub fn run_continuous(
         light_requests,
         light_keep,
         output_caps,
+        signs,
     } = options;
     let caps = output_caps.then(|| open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
@@ -345,6 +352,7 @@ pub fn run_continuous(
         .transpose()?;
     let senses = Senses {
         caps,
+        signs: signs.cloned(),
         unplug,
         night,
         update,
@@ -642,6 +650,7 @@ fn service(
         eye,
         eye_strong,
         mut sight,
+        signs,
         mut head,
         mut mood,
         mut unplug,
@@ -669,6 +678,9 @@ fn service(
     let mut rested = false;
     // How much of the resting light an update's look leaves, from the last pass.
     let mut update_share = 1.0;
+    // The update's look itself, and a hand on the head, for what the ring says of its sign.
+    let mut update_look = crate::ring_update::Look::Plain;
+    let mut hand = None;
     // From zero, so a late startup black write in GuardedRing::new is said too.
     let mut late_said = LateSaid::default();
     let mut lapse = Lapse::default();
@@ -727,7 +739,8 @@ fn service(
         // The head is optional input: read after revocation and expiry, and
         // only a bounded few at a time (#849 review).
         if let Some(head) = head.as_mut() {
-            face.hand(head.tick(at));
+            hand = head.tick(at);
+            face.hand(hand);
         }
         if let Some(button) = button.as_mut() {
             let began = button.began();
@@ -831,11 +844,10 @@ fn service(
                         if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                             say(line);
                         }
-                        let warning = warning_with(
-                            pressed.filter(|_| shutdown),
-                            reset.as_mut().and_then(|reset| reset.tick(at)),
-                            setup_press,
-                        );
+                        let off = pressed.filter(|_| shutdown);
+                        let again = reset.as_mut().and_then(|reset| reset.tick(at));
+                        let warning = warning_with(off, again, setup_press);
+                        let held = held_sign(pressed, shutdown, again, setup_press);
                         // The sleep cue under the ring's hard cap only, past
                         // the ambient ceiling, to be seen in room light.
                         let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
@@ -860,6 +872,23 @@ fn service(
                             own_light(&mut face, at, ceiling.get(), update_share, night.as_mut())
                         });
                         let own = on_its_light && warning.is_none() && presentation.is_none();
+                        let rests = own && face.rests_on_its_light(at);
+                        let sign = held.or_else(|| {
+                            if presentation.is_some() {
+                                return Some(folds());
+                            }
+                            if !on_its_light {
+                                return face_sign(frame.mood());
+                            }
+                            let over = Over {
+                                light: light.as_ref(),
+                                rests,
+                                asleep: night.as_ref().is_some_and(|night| night.shows()),
+                                hand: hand.is_some(),
+                                update: update_look,
+                            };
+                            over.sign()
+                        });
                         match ring.show(&pixels, ceiling, frame.permit) {
                             Ok(write) => {
                                 if let (Some(unplug), Some(presentation)) =
@@ -868,8 +897,10 @@ fn service(
                                     unplug.drew(write.finished_at().as_micros(), presentation)?;
                                 }
                                 if let Some(light) = light.as_mut().filter(|_| own) {
-                                    let shows = face.rests_on_its_light(at);
-                                    light.drew(write.finished_at().as_micros(), shows);
+                                    light.drew(write.finished_at().as_micros(), rests);
+                                }
+                                if let Some(signs) = signs.as_ref() {
+                                    signs.drew(write.finished_at().as_micros(), sign);
                                 }
                                 link.publish(RingEvent::Ring {
                                     report: RingFeedback::Presented {
@@ -935,6 +966,7 @@ fn service(
             });
         let update_breath;
         (update_breath, update_share) = crate::ring_update::shaped(look, face.lit());
+        update_look = look;
         // With neither, the face keeps the plain breath, as before.
         if update.is_some() || mood.is_some() {
             face.breath(update_breath.or(breath));
@@ -957,11 +989,11 @@ fn service(
             if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                 say(line);
             }
-            let warning = warning_with(
-                pressed.filter(|_| shutdown),
-                reset.as_mut().and_then(|reset| reset.tick(at)),
-                setup_press,
-            );
+            let off = pressed.filter(|_| shutdown);
+            let again = reset.as_mut().and_then(|reset| reset.tick(at));
+            let warning = warning_with(off, again, setup_press);
+            let mut sign = held_sign(pressed, shutdown, again, setup_press);
+            let shown_at;
             // The sleep cue under the ring's hard cap only (as above).
             let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
                 (None, Some(cue)) => (
@@ -976,28 +1008,88 @@ fn service(
                 .and_then(|unplug| unplug.prepare(at));
             if let RestWins::Warning(pixels) = rest_wins(warning, presentation.is_some()) {
                 rested = false;
-                ring.show_resting(&pixels, ceiling)
-                    .map_err(io::Error::other)?;
+                shown_at = ring
+                    .show_resting(&pixels, ceiling)
+                    .map_err(io::Error::other)?
+                    .map(|receipt| receipt.finished_at().as_micros());
             } else if let (Some(unplug), Some(presentation)) =
                 (unplug.as_mut(), presentation.as_ref())
             {
                 rested = false;
-                if let Some(receipt) = ring
+                sign = Some(folds());
+                shown_at = ring
                     .show_resting(&presentation.pixels, ceiling)
                     .map_err(io::Error::other)?
-                {
-                    unplug.drew(receipt.finished_at().as_micros(), presentation)?;
+                    .map(|receipt| receipt.finished_at().as_micros());
+                if let Some(at) = shown_at {
+                    unplug.drew(at, presentation)?;
                 }
             } else {
                 let pixels = own_light(&mut face, at, ceiling.get(), update_share, night.as_mut());
                 let own_light = face.rests_on_its_light(at);
-                rested = rest(ring, &pixels, ceiling, own_light, light.as_mut())?;
+                let over = Over {
+                    light: light.as_ref(),
+                    rests: own_light,
+                    asleep: night.as_ref().is_some_and(|night| night.shows()),
+                    hand: hand.is_some(),
+                    update: update_look,
+                };
+                sign = over.sign();
+                shown_at = rest(ring, &pixels, ceiling, own_light, light.as_mut())?;
+                rested = shown_at.is_some();
+            }
+            if let (Some(signs), Some(at)) = (signs.as_ref(), shown_at) {
+                signs.drew(at, sign);
             }
         }
         stall_pass.done();
         if let Some(wait) = TICK_US.checked_sub(monotonic_us().saturating_sub(tick)) {
             std::thread::sleep(Duration::from_micros(wait));
         }
+    }
+}
+
+/// The sign of the button held now, by the same times as its picture ([`warning_with`], [`sleep_cue`]).
+fn held_sign(
+    button: Option<u64>,
+    shutdown: bool,
+    reset: Option<u64>,
+    setup_press: bool,
+) -> Option<Sign> {
+    if reset_cue(reset, setup_press).is_some() {
+        return Some(if setup_press && reset.is_some_and(pai_msgs::setup_press) {
+            Sign::of(SignWhat::WillOpenSetup, Some("white"), SignMoves::Still)
+        } else if reset.is_some_and(|held| held >= pai_controls::touch::RESET_HOLD_US) {
+            Sign::of(SignWhat::WillReset, Some("red"), SignMoves::Still)
+        } else {
+            Sign::of(SignWhat::WillReset, Some("red"), SignMoves::Blinks)
+        });
+    }
+    let button = button?;
+    if shutdown && pai_msgs::shutdown_hold(button) {
+        return Some(Sign::of(
+            SignWhat::WillTurnOff,
+            Some("orange"),
+            SignMoves::Still,
+        ));
+    }
+    sleep_cue(button).map(|_| Sign::of(SignWhat::WillSleep, Some("blue"), SignMoves::Still))
+}
+
+fn folds() -> Sign {
+    Sign::of(SignWhat::Folds, Some("warm"), SignMoves::Breathes)
+}
+
+/// The sign of a face that covers the light. Its colours as it speaks are its feeling's, and have none of the ten names.
+fn face_sign(mood: Mood) -> Option<Sign> {
+    match mood {
+        Mood::Speaking => Some(Sign::of(SignWhat::Speaks, None, SignMoves::WithVoice)),
+        Mood::Offline => Some(Sign::of(
+            SignWhat::Offline,
+            Some("warm"),
+            SignMoves::Breathes,
+        )),
+        Mood::Resting | Mood::Listening | Mood::Thinking => None,
     }
 }
 
@@ -1229,7 +1321,7 @@ impl LateSaid {
 }
 
 /// Paints the resting frame and, only if the ring wrote it, says the light
-/// drawn: a frame it refused (the privacy switch, a turn) says nothing.
+/// drawn, and gives when: a frame it refused (the privacy switch, a turn) says nothing.
 /// `own_light`: whether the face shows the lamp's own light in it, for a
 /// requested light's reach (`light/reached`).
 fn rest<S: FrameSink>(
@@ -1238,19 +1330,19 @@ fn rest<S: FrameSink>(
     ceiling: ChannelCeiling,
     own_light: bool,
     light: Option<&mut RingLight>,
-) -> io::Result<bool> {
+) -> io::Result<Option<u64>> {
     let Some(receipt) = ring
         .show_resting(pixels, ceiling)
         .map_err(io::Error::other)?
     else {
         // Nothing painted (a cue up, a turn owning the lamp, a lease
         // lapsed).
-        return Ok(false);
+        return Ok(None);
     };
     if let Some(light) = light {
         light.drew(receipt.finished_at().as_micros(), own_light);
     }
-    Ok(true)
+    Ok(Some(receipt.finished_at().as_micros()))
 }
 
 /// Whether a turn's frame is the lamp's own light: one that shows no face, or one of its words while an
@@ -1856,6 +1948,30 @@ mod shutdown_warning_tests {
             "{:?}",
             amber[0]
         );
+    }
+
+    /// Whenever a held button has a picture it has its sign, and never without one, at each moment of the hold.
+    #[test]
+    fn a_held_button_has_a_sign_as_long_as_its_picture() {
+        use SignWhat::{WillOpenSetup, WillReset, WillSleep, WillTurnOff};
+        let tenths = |n: u64| Some(n * 100_000);
+        for (shutdown, setup) in [(true, true), (true, false), (false, true), (false, false)] {
+            for held in (0..=200).map(tenths).chain([None]) {
+                for (button, reset) in [(held, None), (None, held), (Some(3_000_000), held)] {
+                    let picture = warning_with(button.filter(|_| shutdown), reset, setup)
+                        .or(button.and_then(sleep_cue));
+                    let sign = held_sign(button, shutdown, reset, setup);
+                    let case = format!("{button:?} {reset:?} {shutdown} {setup}");
+                    assert_eq!(sign.is_some(), picture.is_some(), "{case}");
+                }
+            }
+        }
+        let what = |button, reset| held_sign(button, true, reset, true).map(|sign| sign.what);
+        assert_eq!(what(tenths(10), None), None);
+        assert_eq!(what(tenths(30), None), Some(WillSleep));
+        assert_eq!(what(tenths(80), None), Some(WillTurnOff));
+        assert_eq!(what(None, tenths(20)), Some(WillOpenSetup));
+        assert_eq!(what(None, tenths(60)), Some(WillReset));
     }
 
     /// The ring reads the primary button's time from Controls' own touch

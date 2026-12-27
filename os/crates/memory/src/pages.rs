@@ -94,6 +94,9 @@ pub struct Pages {
     forgot_ms: AtomicU64,
     /// [`Self::forgot`].
     forgot: std::sync::Mutex<String>,
+    // A single mind ask can move the mark twice (store, then pages).
+    // The count publisher must not show the intermediate revision.
+    pub(crate) publishing: std::sync::Mutex<()>,
     /// The `learned` list's mark ([`Self::list_mark`]).
     mark: AtomicU64,
     /// How often each page was written ([`Self::counts`]).
@@ -154,6 +157,7 @@ impl Pages {
         Ok(Self {
             root,
             forgot: std::sync::Mutex::new(forgot),
+            publishing: std::sync::Mutex::default(),
             local,
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
@@ -1314,10 +1318,18 @@ pub fn tell(
     thread::Builder::new()
         .name("memory-counts".to_owned())
         .spawn(move || {
+            let snapshot = || {
+                let _guard = pages
+                    .publishing
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                (pages.counts(), pages.forgot())
+            };
+            let (counts, forgot) = snapshot();
             let mut said = MemoryPages {
                 run: format!("{:x}", forgets_from()),
-                pages: pages.counts(),
-                forgot: pages.forgot(),
+                pages: counts,
+                forgot,
                 at_us: pai_ipc::monotonic_us(),
             };
             let mut day = pages.local.day(now_unix_ms());
@@ -1332,9 +1344,8 @@ pub fn tell(
                     Err(_) => {}
                 }
                 let now = pages.counts_after(&said.pages, MemoryPages::EVERY);
-                if now != said.pages {
-                    said.pages = now;
-                    said.forgot = pages.forgot();
+                if now != said.pages || pages.forgot() != said.forgot {
+                    (said.pages, said.forgot) = snapshot();
                     said.at_us = pai_ipc::monotonic_us();
                 }
                 let today = pages.local.day(now_unix_ms());

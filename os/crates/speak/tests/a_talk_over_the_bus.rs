@@ -178,6 +178,8 @@ fn speaker(bus: &Bus, over: Arc<AtomicBool>) -> (Heard, thread::JoinHandle<()>) 
 }
 
 struct Lamp {
+    /// Who asks it, as the kernel names them.
+    unit: &'static str,
     bus: Bus,
     heard: Heard,
     client: Client,
@@ -211,6 +213,15 @@ impl Lamp {
 
     /// As [`Lamp::speaking_at`], with the sound of its own lines kept in a folder.
     fn keeping(services: Vec<String>, folder: Option<std::path::PathBuf>) -> Self {
+        Self::asked_by("pai-act.service", services, folder)
+    }
+
+    /// As [`Lamp::keeping`], asked by `unit`.
+    fn asked_by(
+        unit: &'static str,
+        services: Vec<String>,
+        folder: Option<std::path::PathBuf>,
+    ) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
@@ -229,6 +240,7 @@ impl Lamp {
             heard,
             over,
             is,
+            unit,
             services,
             folder,
             killed: Arc::default(),
@@ -244,10 +256,10 @@ impl Lamp {
         let (root, services) = (self.bus.root().to_owned(), self.services.clone());
         let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
         self.killed = killed.clone();
-        let folder = self.folder.clone();
+        let (unit, folder) = (self.unit, self.folder.clone());
         let (ready, is_ready) = std::sync::mpsc::channel();
         self.speak = Some(thread::spawn(move || {
-            let mut serve = serve(&root, services);
+            let mut serve = serve(&root, unit, services);
             if let Some(folder) = folder {
                 serve = serve.keeping(Keep::at(folder), own_lines);
             }
@@ -312,14 +324,14 @@ impl Drop for Lamp {
     }
 }
 
-fn serve(root: &Path, services: Vec<String>) -> Serve {
+fn serve(root: &Path, unit: &'static str, services: Vec<String>) -> Serve {
     let bus = Bus::new(root).unwrap();
     let act = Caller {
         pid: std::process::id(),
         uid: 0,
-        unit: Some("pai-act.service".to_owned()),
+        unit: Some(unit.to_owned()),
     };
-    let allowed = [pai_bus::Writer::new("pai-act.service", "root")];
+    let allowed = [pai_bus::Writer::new(unit, "root")];
     let goals =
         Server::bind_private_for_test(&bus, SAY, "pai_msgs/Say", NAME, &allowed, act).unwrap();
     let doors = Doors::for_a_test(&bus, goals).unwrap();
@@ -454,6 +466,43 @@ fn a_talk_is_heard_and_ends_once() {
         from.len()
     );
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
+}
+
+/// On the phone a timer rings and says nothing: heard whole, it is done with no word heard, and nothing was said. A hand
+/// ends it as it ends words.
+#[test]
+fn a_timer_rings_alone() {
+    for stopped in [false, true] {
+        let mut lamp = Lamp::asked_by("pai-mind.service", vec![service()], None);
+        let body = json!({"cause": "due-1", "answers": false, "rings": true, "ring": "timer", "expires_in_ms": 5_000,
+            "claim": {"source": "pai-mind", "priority": "person", "until_us": monotonic_us() + 9_000_000,
+                "clock_id": pai_bus::kernel_boot_id().unwrap_or("host")}});
+        let goal = lamp.goal("c-1", body).unwrap();
+        lamp.soon(|heard| heard.len() > 2_400);
+        if stopped {
+            let taken = lamp
+                .client
+                .cancel("c-1-back", &goal, Duration::from_secs(3));
+            taken.unwrap();
+        }
+        let end = lamp.outcome();
+        let how = if stopped {
+            pai_msgs::Went::Cut
+        } else {
+            pai_msgs::Went::Did
+        };
+        assert_eq!(
+            (end.outcome, end.heard, end.ask.as_str()),
+            (how, Some(0), "c-1")
+        );
+        let heard = lamp.heard.lock().unwrap().len();
+        // The speaker here keeps neither silence nor a sample like the one before.
+        let mut ring = pai_speak::own_sound::ring(pai_msgs::Ring::Timer).samples;
+        ring.retain(|sample| *sample != 0);
+        ring.dedup();
+        assert_eq!(heard == ring.len(), !stopped, "{heard} of {}", ring.len());
+        assert!(lamp.line().is_none());
+    }
 }
 
 /// "Hm?" is heard whole at once, beside no word, and is no speech: a hand that comes meanwhile would
@@ -1189,4 +1238,179 @@ fn an_ask_it_says_no_to_ends_there() {
         assert!(began.elapsed() < Duration::from_secs(9), "{list:?}");
         thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// The mind's word that a call was for nobody here is really lost on the bus. With its next word the lamp goes on. Nothing is
+/// kept of a verdict here: on a lamp the voice takes them from the mind alone and never from the file, which names nobody.
+#[test]
+fn a_verdict_lost_on_the_bus_holds_only_up_to_the_next() {
+    fn sockets(at: &Path, found: &mut Vec<std::path::PathBuf>) {
+        for one in std::fs::read_dir(at).into_iter().flatten().flatten() {
+            if one.path().is_dir() {
+                sockets(&one.path(), found);
+            } else if one.path().to_string_lossy().contains("verdict")
+                && one.path().extension().is_some_and(|kind| kind == "sock")
+            {
+                found.push(one.path());
+            }
+        }
+    }
+    let turn = |line: &str, state, words| HearingTurn {
+        line: line.to_owned(),
+        state,
+        since_us: 1,
+        request: None,
+        words,
+    };
+    let verdict = |line: &str, open: bool, settled: bool| -> CallVerdict {
+        serde_json::from_value(json!({"line": line,
+            "called": {"open": open, "why": open.then_some("name")}, "waited_ms": 0, "at_us": 1, "settled": settled}))
+        .unwrap()
+    };
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let mut verdicts = (bus.publisher_declared(
+        CallVerdict::TOPIC,
+        &pai_bus::Declaration::new(
+            CallVerdict::TYPE,
+            CallVerdict::VERSION,
+            pai_bus::Kind::Event,
+        ),
+        "mind",
+    ))
+    .unwrap();
+    let mut mind =
+        (bus.publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind"))
+            .unwrap();
+    mind.alive().unwrap();
+    // Until the voice has seen the mind.
+    thread::sleep(Duration::from_millis(1_200));
+    lamp.goal(
+        "c-1",
+        talk(1, "One two three. Four five.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    // The hearing says its last line again and again, and the mind that it is there.
+    let mut last = turn("l-2", TurnState::Speaking, None);
+    let mut lives = |now: Option<HearingTurn>, for_ms: u64| {
+        last = now.unwrap_or(last.clone());
+        for _ in 0..=for_ms / 100 {
+            turns.publish_json(monotonic_us(), &last).unwrap();
+            mind.alive().unwrap();
+            thread::sleep(Duration::from_millis(100));
+        }
+    };
+    lives(Some(turn("l-2", TurnState::Speaking, None)), 0);
+    verdicts
+        .publish_json(monotonic_us(), &verdict("l-2", true, false))
+        .unwrap();
+    lives(Some(turn("l-2", TurnState::Ended, Some(true))), 0);
+    lives(None, 200);
+    let mut found = Vec::new();
+    sockets(bus.root(), &mut found);
+    let away = |at: &Path| at.with_extension("away");
+    for at in &found {
+        std::fs::rename(at, away(at)).unwrap();
+    }
+    lives(None, 1_200);
+    let to = (verdicts.publish_json(monotonic_us(), &verdict("l-2", false, true))).unwrap();
+    assert_eq!(to.delivered, 0, "it was to be lost");
+    for at in &found {
+        std::fs::rename(away(at), at).unwrap();
+    }
+    lives(None, 1_200);
+    lives(Some(turn("l-3", TurnState::Speaking, None)), 0);
+    lives(Some(turn("l-3", TurnState::Ended, Some(true))), 0);
+    lives(None, 700);
+    let waits = lamp.outcomes.recv(Duration::ZERO).unwrap().is_none();
+    assert!(waits, "it doesn't talk over a call nobody has judged");
+    let to = (verdicts.publish_json(monotonic_us(), &verdict("l-3", false, true))).unwrap();
+    assert_eq!(to.delivered, 1);
+    let (mut end, began) = (None, Instant::now());
+    while end.is_none() && began.elapsed() < Duration::from_secs(20) {
+        lives(None, 100);
+        end = end.or(lamp.outcomes.recv(Duration::ZERO).unwrap());
+    }
+    assert_eq!(
+        end.expect("it goes on")
+            .parse::<RobotOutcome>()
+            .unwrap()
+            .outcome,
+        pai_msgs::Went::Did
+    );
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+}
+
+/// The mind begins again so quickly that nobody misses it, between a call and its last word on it. The new one doesn't know
+/// that call. With its first word on another line the lamp goes on (the laptop team on #13006, 27 Dec).
+#[test]
+fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
+    let verdict = |line: &str, open: bool, settled: bool| -> CallVerdict {
+        serde_json::from_value(json!({"line": line,
+            "called": {"open": open, "why": open.then_some("name")}, "waited_ms": 0, "at_us": 1, "settled": settled}))
+        .unwrap()
+    };
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mind = || {
+        let verdicts =
+            bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind");
+        let mut decisions = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        decisions.alive().unwrap();
+        (verdicts.unwrap(), decisions)
+    };
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let mut first = mind();
+    // Until the voice has seen the mind.
+    thread::sleep(Duration::from_millis(1_200));
+    lamp.goal(
+        "c-1",
+        talk(1, "One two three. Four five.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    let mut says = |line: &str, state, words| {
+        let turn = HearingTurn {
+            line: line.to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    says("l-2", TurnState::Speaking, None);
+    (first.0)
+        .publish_json(monotonic_us(), &verdict("l-2", true, false))
+        .unwrap();
+    says("l-2", TurnState::Ended, Some(true));
+    drop(first);
+    let mut other = mind();
+    says("l-3", TurnState::Speaking, None);
+    says("l-3", TurnState::Ended, Some(true));
+    let waits = lamp.outcomes.recv(Duration::from_millis(300)).unwrap();
+    assert!(
+        waits.is_none(),
+        "it doesn't talk over a call nobody has judged"
+    );
+    (other.0)
+        .publish_json(monotonic_us(), &verdict("l-3", false, true))
+        .unwrap();
+    // Both stay there, and so nobody lets go of the call because the mind or the hearing is missed.
+    let (mut end, began) = (None, Instant::now());
+    while end.is_none() && began.elapsed() < Duration::from_secs(8) {
+        other.1.alive().unwrap();
+        says("l-3", TurnState::Ended, Some(true));
+        end = lamp.outcomes.recv(Duration::from_millis(40)).unwrap();
+    }
+    let end: RobotOutcome = end.expect("it goes on").parse().unwrap();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
 }

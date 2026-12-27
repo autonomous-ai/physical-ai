@@ -1,4 +1,4 @@
-# `pai-controls`: reads touch pads, button and slide
+# `pai-controls`: reports touches, button presses and the privacy slide
 
 ## What it owns
 
@@ -16,7 +16,7 @@ It turns hands on the lamp into messages. It owns:
 
 - It does not stop or mute the lamp. `pai-gate` says the stop. It asks for
   the mute, or its lift, on `gate/mute`; `pai-gate` keeps it.
-- It does not open or close a microphone or the camera. `pai-voice` gives that
+- It does not open or close a microphone or the camera. `pai-gate` gives that
   permission, from the slide it reads here.
 - It does not turn the lamp off or reset it. `pai-setup` does, when asked.
 - It does not feel a push on the arm (`pai-body` does), or choose the answer to a
@@ -37,14 +37,17 @@ From the hardware: touch pads, button, slide.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `controls/gesture` | – | `pai-voice`, `pai-world` |
-| `controls/pet` | – | `pai-world` |
-| `controls/state` | – | `pai-gate`, `pai-selftest`, `pai-voice`, `pai-world` |
-| `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-voice`, `pai-world` |
-| `controls/touch_state` | – | `pai-body`, `pai-selftest`, `pai-voice`, `pai-world` |
+| `controls/gesture` | – | `pai-world` |
+| `controls/pet` | – | `pai-light`, `pai-world` |
+| `controls/state` | – | `pai-gate`, `pai-selftest`, `pai-world` |
+| `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-world` |
+| `controls/touch_state` | – | `pai-body`, `pai-light`, `pai-selftest`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `robot/shutdown_request` | – | `pai-setup` |
 
-## Asks
+## Services and actions
+
+No fixed bus service or action provided.
 
 | It asks | Answered by |
 |---|---|
@@ -52,10 +55,10 @@ From the hardware: touch pads, button, slide.
 
 ## Its code and tests
 
-- **Code:** `os/crates/controls`
+- Start in [`os/crates/controls/src/main.rs`](../../../os/crates/controls/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-controls.service`
 - **Tests:** beside the code and in `os/crates/controls/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-controls`
+- From `os/` run `cargo test --locked -p pai-controls`.
 - **Scenes that check a topic it writes:** `seam-tap-stop`
 
 <!-- /facts -->

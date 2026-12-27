@@ -119,15 +119,19 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             holds_us,
             whose,
         } => {
+            // All its words are there, and what the voice says goes on after it: that keeps its place.
+            let warns = whose.as_ref().is_some_and(|whose| whose.warns);
             let mut body = match whose {
                 None => json!(*piece),
                 // All its words are there: the voice says them as theirs, not as a talk of the lamp's.
                 Some(turns::Whose {
                     skill,
+                    private_read,
                     by,
                     file,
                     voice,
                     rings,
+                    ..
                 }) => {
                     let left_us = begins_by_us.map_or(holds_us, |by_us| {
                         by_us.saturating_sub(pai_ipc::monotonic_us())
@@ -136,6 +140,9 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                         Some(file) => json!({"file": file}),
                         None => json!({"text": piece.text, "marks": piece.marks, "exact": true}),
                     };
+                    if private_read {
+                        line[pai_msgs::ActRequest::PRIVATE_READ] = json!(true);
+                    }
                     line["skill"] = json!(skill);
                     line["expires_in_ms"] = json!((left_us / 1_000).max(1));
                     if let Some(by) = by {
@@ -146,6 +153,9 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     }
                     if rings {
                         line[pai_msgs::ActRequest::RINGS] = json!(true);
+                    }
+                    if warns {
+                        line[pai_msgs::ActRequest::WARNS] = json!(true);
                     }
                     line
                 }
@@ -164,7 +174,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             match voice.goal(bus, &id, &body) {
                 Ok(Ok(goal)) => {
                     // One with nothing to say is never the talk under way.
-                    if !piece.has_nothing() {
+                    if !piece.has_nothing() && !warns {
                         let slot = if between {
                             &mut voice.between
                         } else {

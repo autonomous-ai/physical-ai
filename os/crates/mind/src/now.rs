@@ -428,10 +428,19 @@ impl Now {
                 "Your body is waiting for help. You can't get up or move by yourself. {why}\n"
             ));
         } else if let Some(posture) = &self.posture {
-            text.push_str(&format!(
-                "Your body: {}, {}% up",
-                posture.stand, posture.share
-            ));
+            // It settles into a posture of its own at its full height alone (`body/now`): told "65% up" with no more,
+            // it took itself for a lamp that stood low.
+            let settled = self.sits.is_some()
+                && !posture.by_hand
+                && posture.stand == "standing"
+                && posture.share < 100;
+            text.push_str(&match settled {
+                true => format!(
+                    "Your body: standing at your full height, settled to {}% up",
+                    posture.share
+                ),
+                false => format!("Your body: {}, {}% up", posture.stand, posture.share),
+            });
             if let Some(since) = posture.since_us {
                 text.push_str(&format!(", for {}", long(since)));
             }

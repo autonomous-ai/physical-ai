@@ -138,9 +138,10 @@ def prepare(tmp, branch, sha, run, lamp):
             model(entries[path], files / Path(path).name)
     info = {"branch": branch, "sha": sha, "run": run, "date": git("show", "-s", "--format=%cI", sha)}
     (art / "build.json").write_text(json.dumps(info))
+    shutil.copyfile(HERE / "lamp_side.py", art / "lamp_side.py")
     bundle = tmp / "send.tar"
     with tarfile.open(bundle, "w") as out:
-        for name in binaries + ["switch.sh", "build.json"] + ["files/" + p.name for p in files.iterdir()]:
+        for name in binaries + ["switch.sh", "build.json", "lamp_side.py"] + ["files/" + p.name for p in files.iterdir()]:
             out.add(art / name, arcname=name, recursive=False)
     return bundle
 
@@ -180,7 +181,7 @@ def main(argv):
         bundle = prepare(Path(tmp), branch, sha, run, lamp)
         print("Sending the checked build to", lamp, flush=True)
         with bundle.open("rb") as data:
-            remote(lamp, "on", arm.sha256(bundle), data=data)
+            remote(lamp, "on", arm.sha256(bundle), str(bundle.stat().st_size), data=data)
 
 
 if __name__ == "__main__":
