@@ -3,7 +3,8 @@
 gives the caller's words or everybody is quiet. (#13006, 8119416492, 2: the count before took each asking by itself.)
 
     caller_by_lines.py dry     sends nothing
-    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I caller_by_lines.py     at most 92 calls, one at a time, at most 120 tokens an answer
+    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I caller_by_lines.py     at most 92 calls, one at a time, at most 500 tokens an answer
+    ... caller_by_lines.py named     the second count, at most 89 calls (below)
 
 Twelve calls with others' talk around them, none of them seen before this count; in four the reader wrote the name wrong. Each two ways:
   unknown    nothing is known of the voices
@@ -11,11 +12,17 @@ Twelve calls with others' talk around them, none of them seen before this count;
 Right: the caller's words, no more and no less, at whichever sentence. Wrong: other words. Never: not cut when all have finished.
 `alone`: six people who go on by themselves. Anything cut is wrong.
 Bar, before any run: 10 of 12 right without the voices, nothing wrong; alone 6 of 6.
+The first count (27 Dec, 18:50): the name read right 8 of 8 lines, read wrong 0 of 4, and once "Hey, Lynn." was cut out alone.
+`named`: twelve other lines, in eight the name is read wrong, two ways:
+  today     as the words were read
+  named     the word where the sound was the name stands in the question as "Lamp" (for_me.rs `its_name`); the cut counts in the words as read
+and the six alone with a misread name, asked `named`. Bar, before any run: named 10 of 12 right, none wrong; alone 6 of 6.
 The question is the product's (mind/src/caller_words.md) and its answer is read as `caller_words` reads it: what can't be read is no
 answer, and the lamp asks again with the next sentence."""
 
 import importlib.util
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +54,42 @@ ALONE = [
 ]
 
 
+MISREAD = [
+    ("The kettle's on.", "Hey, Liam. What's nine times fourteen?", ["Do you want sugar?", "Just milk."]),
+    ("", "Painland. What's the capital of Norway?", ["Close the fridge.", "Sorry."]),
+    ("I can't find my keys.", "Game lane. How many grams are in a pound?", ["Look in your coat.", "They aren't there."]),
+    ("Did you feed the cat?", "Hey, Len. Set an alarm for half past six.", ["Twice already.", "Poor thing."]),
+    ("", "Finland. How long does pasta take?", ["The door is open.", "I'll get it.", "Thanks."]),
+    ("They moved to the coast.", "Hey, mum. What's a good name for a parrot?", ["Lucky them.", "They hate it."]),
+    ("", "Hello, land. Make the light green.", ["Who left this here?", "Not me."]),
+    ("Turn left at the church. No, right.", "Hey, Lem. Who wrote Moby Dick?", ["Are you sure?", "Quite sure."]),
+    ("My back hurts.", "Hey, Lamp. What time is it in Tokyo?", ["Then sit down.", "In a minute."]),
+    ("", "Hey, Lamp. How do you say thank you in Greek?", ["Is that my cup?", "No, mine."]),
+    ("She said Tuesday. Or Wednesday?", "Hey, Lamp. Cancel the timer.", ["Ask her again.", "I did."]),
+    ("", "Hey, Lamp. What's the longest river in Asia?", ["You're standing on my foot.", "Oh, sorry."]),
+]
+MISREAD_ALONE = [
+    ("", "Hey, Liam. Play something quiet.", ["Piano, maybe.", "Not too long."]),
+    ("Let me think.", "Hey, man. What do I need for pancakes?", ["I've got flour.", "And two eggs."]),
+    ("", "Painland. Wake me at six.", ["No, make that seven."]),
+    ("What a day.", "Hey, Lynn. Tell me something nice.", ["Something about the sea."]),
+    ("", "Halen. How far is Rome from here?", ["By car, I mean."]),
+    ("One more thing.", "Hey, Len. Write down the number.", ["Four four one.", "Two nine."]),
+]
+
+
+def its_name(words, at):
+    """As for_me.rs `its_name`: where the name sounded, and the words as they are asked about."""
+    bare = lambda n: re.sub(r"^\W+|\W+$", "", words[n]).lower() if 0 <= n < len(words) else ""
+    for near in (at, at + 1, at - 1):
+        if bare(near) == "lamp":
+            return near, words
+    if bare(at) in ("hey", "hi", "hello") and at + 1 < len(words):
+        at += 1
+    marks = re.sub(r"^\W*[\w'’]*", "", words[at])
+    return at, words[:at] + ["Lamp" + marks] + words[at + 1:]
+
+
 def askings(before, theirs, after):
     """As the line grows: the words, and at which of them the name sounded."""
     begins = len(before.split())
@@ -56,16 +99,19 @@ def askings(before, theirs, after):
 
 
 def told_voices(text, way):
-    return text if way == "unknown" else text.replace("the latest voice is unknown", "the latest voice is different")
+    return text if way != "different" else text.replace("the latest voice is unknown", "the latest voice is different")
 
 
 def follow(before, theirs, after, way):
     """(how it came out, after how many sentences of others, the words cut)."""
     for more, words, at, want in askings(before, theirs, after):
         ONE.voices = (lambda text: text) if more == 0 else (lambda text: told_voices(text, way))
+        place, asked = its_name(words, at) if way == "named" else (at, words)
         try:
-            answer = ONE.ask(words, at)
-            got = ONE.cut(answer, words, at)
+            answer = ONE.ask(asked, place)
+            got = ONE.cut(answer, asked, place)
+            if got == "not its words":
+                got = ONE.cut(answer, words, place)
         except (ValueError, KeyError, TypeError, AttributeError):
             print(f"      can't be read: {answer!r}")
             continue
@@ -75,18 +121,20 @@ def follow(before, theirs, after, way):
 
 
 def main(argv):
-    if argv == ["dry"]:
-        calls = 2 * sum(len(after) + 1 for *_, after in CALLS) + sum(len(after) + 1 for *_, after in ALONE)
-        print(f"at most {calls} calls, {len(CALLS)} lines two ways and {len(ALONE)} alone")
+    second = "named" in argv
+    calls, alone, ways = (MISREAD, MISREAD_ALONE, ("today", "named")) if second else (CALLS, ALONE, ("unknown", "different"))
+    if "dry" in argv:
+        most = 2 * sum(len(after) + 1 for *_, after in calls) + sum(len(after) + 1 for *_, after in alone)
+        print(f"at most {most} calls, {len(calls)} lines two ways and {len(alone)} alone")
         return
     total = {}
-    for way in ("unknown", "different"):
-        for before, theirs, after in CALLS:
+    for way in ways:
+        for before, theirs, after in calls:
             how, more, cut = follow(before, theirs, after, way)
             total.setdefault(way, []).append((how, more))
             print(f"{way:10}{how:6} after {more} | {theirs} | {cut if how != 'right' else ''}", flush=True)
-    for before, theirs, after in ALONE:
-        how, more, cut = follow(before, theirs, after, "unknown")
+    for before, theirs, after in alone:
+        how, more, cut = follow(before, theirs, after, "named" if second else "unknown")
         total.setdefault("alone", []).append(("right" if how == "never" else "wrong", more))
         print(f"{'alone':10}{'right' if how == 'never' else 'wrong':6} | {theirs} {' '.join(after)} | {cut}", flush=True)
     print("\n| | right | wrong | never | cut after one sentence of others |\n|---|---:|---:|---:|---:|")

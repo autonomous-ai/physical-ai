@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the mind find the caller's words in the lines of noisy12 (the lamp, 27 Dec, 7f7f540b8f), as its better reader wrote them?
 
-    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I caller_in_noise.py [ROUNDS]     21 calls a round, at most 120 tokens an answer
+    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I caller_in_noise.py [ROUNDS]     21 calls a round, at most 500 tokens an answer, as the lamp allows
 
 The question is the product's own (mind/src/caller_words.md, for_me.rs `caller_words`), and so is the way its answer is read. Each line
 is asked about as it grows: as the question has just ended (nothing may be cut yet) and once others have spoken on (the caller's words,
@@ -47,7 +47,7 @@ def ask(words, at):
     told = (f'Your name sounded near word {at + 1} (counting from one), "{words[at]}".\n'
             'Compared with the caller, the first voice is unknown and the latest voice is unknown.\n'
             f'Heard: "{" ".join(words)}"')
-    body = {"max_tokens": 120, "temperature": 0, "stream": False, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False},
+    body = {"max_tokens": 500, "temperature": 0, "stream": False, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "system", "content": SYSTEM}, *BEFORE, {"role": "user", "content": voices(told) + "\n/no_think"}]}
     if os.environ.get("LOOK_READ_MODEL"):
         body["model"] = os.environ["LOOK_READ_MODEL"]
