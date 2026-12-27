@@ -273,6 +273,8 @@ pub const NOT_OFFERED: [&str; 16] = [
     "gate/may_say",
     "hearing/heard",
     "hearing/open",
+    // Why the ring shows a sign, and of which ask: with that an answer to a line shows that the line was there.
+    "light/sign",
     "memory/night",
     "relay/near",
     "services/change",
