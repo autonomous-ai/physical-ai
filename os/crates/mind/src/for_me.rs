@@ -68,6 +68,8 @@ pub enum Who {
 pub struct Before {
     /// The world's event number. A line's age changes between pause and final.
     pub event: u64,
+    /// The previous address judgment as told, empty while unavailable.
+    pub prior: &'static str,
     pub ago_s: u64,
     pub who: Who,
     pub words: String,
@@ -140,7 +142,7 @@ pub(crate) struct Room {
     turned: Option<Turned>,
     view: View,
     sounds: Sounds,
-    before: Vec<(u64, Who)>,
+    before: Vec<(u64, Who, &'static str)>,
     words: String,
     saying: Option<String>,
     overlap: Option<String>,
@@ -166,7 +168,7 @@ impl Room {
     pub(crate) fn still_applies(&self, now: &Self, same_source: bool) -> bool {
         let gone = self
             .before
-            .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
+            .partition_point(|(event, ..)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
             && self.noise == now.noise
@@ -179,7 +181,7 @@ impl Room {
             && self.same_speakers(gone, now, same_source)
     }
 
-    /// The judge knows voice A and B, never the tracking IDs.
+    /// Compare previous judgments and the voice labels the judge saw, not tracking IDs.
     fn same_speakers(&self, gone: usize, now: &Self, same_source: bool) -> bool {
         let shared = &self.before[gone..];
         if shared.len() != now.before.len() {
@@ -194,13 +196,13 @@ impl Room {
         // the source itself changed, also check whether it switched
         // away from (or back to) the speaker of an expired line.
         if !same_source {
-            for (_, who) in &self.before[..gone] {
+            for (_, who, _) in &self.before[..gone] {
                 old.told(who);
                 new.told(who);
             }
         }
-        for ((event, who), (other, speaker)) in shared.iter().zip(&now.before) {
-            if event != other || old.told(who) != new.told(speaker) {
+        for ((event, who, prior), (other, speaker, now_prior)) in shared.iter().zip(&now.before) {
+            if event != other || prior != now_prior || old.told(who) != new.told(speaker) {
                 return false;
             }
         }
@@ -244,7 +246,7 @@ impl Heard {
             before: self
                 .before
                 .iter()
-                .map(|line| (line.event, line.who.clone()))
+                .map(|line| (line.event, line.who.clone(), line.prior))
                 .collect(),
         }
     }
@@ -260,20 +262,27 @@ impl Heard {
             list.filter(move |entry| entry.at_us <= over_us)
         };
         let before = entries().filter_map(|entry| {
-            let (who, words) = match (&entry.heard, &entry.said) {
+            let (who, words, prior) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
                     let voice = heard.sound.and_then(|sound| sound.voice);
                     let who = who_said(heard.face.as_deref(), voice, world);
-                    (who, heard.words.clone()?)
+                    let prior =
+                        crate::lately::judgment(entry, heard, world.happened.as_ref()?, over_us);
+                    (
+                        who,
+                        heard.words.clone()?,
+                        prior.map_or("", crate::lately::Judgment::note),
+                    )
                 }
                 // The voice's own line of care is in the list without its words.
-                (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned()),
-                (_, Some(said)) => (Who::Lamp, said.text.clone()),
+                (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned(), ""),
+                (_, Some(said)) => (Who::Lamp, said.text.clone(), ""),
                 _ => return None,
             };
             let ago_s = (over_us - entry.at_us) / 1_000_000;
             Some(Before {
                 event: entry.n,
+                prior,
                 ago_s,
                 who,
                 words,
@@ -500,7 +509,11 @@ pub fn told(heard: &Heard) -> String {
     for said in &before {
         let who = voices.told(&said.who);
         let words = quoted(&said.words);
-        let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
+        let _ = writeln!(
+            text,
+            "- {} s ago, {who} said{}: {words}",
+            said.ago_s, said.prior
+        );
     }
     if let Some(own) = &heard.so_far {
         let _ = writeln!(text, "- just now, you said: {}", quoted(own));
@@ -868,6 +881,7 @@ mod tests {
     fn before(ago_s: u64, who: Who, words: &str) -> Before {
         Before {
             event: 0,
+            prior: "",
             ago_s,
             who,
             words: words.into(),
@@ -1071,6 +1085,88 @@ mod tests {
             "face": face, "start_us": 100 * S, "words": "Can you call me back?",
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_previous_judgment_reaches_both_questions_and_the_talk() {
+        use crate::lately::{Told, note};
+        use serde_json::json;
+        let mut next = line(None);
+        next.words = Some("Yes, please.".into());
+        let read = |prior, later| {
+            let view = world(look(1), json!([prior, later]));
+            let heard = Heard::of(&next, 102 * S, &view).unwrap();
+            let value = serde_json::to_value(&view).unwrap();
+            let talk = note(
+                &[],
+                &Told {
+                    world: Some(&value),
+                    private_room: true,
+                    now_us: 102 * S,
+                    ..Told::default()
+                },
+            );
+            let pause = told_at_a_pause(
+                &heard,
+                &[],
+                Quiet {
+                    word: Duration::ZERO,
+                    sound: None,
+                },
+            );
+            assert_eq!(pause, told(&heard));
+            (heard.room(&view), pause, talk)
+        };
+        let question = json!({"kind":"heard", "at_us":90*S, "ref":"a",
+            "heard":{"faced":false,"words":"Shall I book it?"}});
+        let unrelated = json!({"kind":"judged", "at_us":93*S, "ref":"other",
+            "judged":{"open":false}, "said_to":"phone"});
+        let unknown = read(question.clone(), unrelated.clone());
+        let no = json!({"kind":"judged", "at_us":93*S, "ref":"a", "judged":{"open":false}});
+        let plain = read(question.clone(), no.clone());
+        let mut corrected = question.clone();
+        corrected["heard"]["called"] = json!({"open":false});
+        corrected["said_to"] = json!("person");
+        let mut phone = no.clone();
+        phone["said_to"] = json!("phone");
+        let fixed = read(corrected.clone(), phone.clone());
+        let mut inline = corrected.clone();
+        inline["said_to"] = json!("phone");
+        let same = read(inline, unrelated.clone());
+        let person = read(corrected.clone(), unrelated.clone());
+        let bare = read(corrected, no.clone());
+        let mut unclear = no;
+        unclear["said_to"] = json!("not_known");
+        let uncertain = read(question.clone(), unclear);
+        let mut later = phone;
+        later["at_us"] = json!(103 * S);
+        let future = read(question, later);
+        assert_eq!(future, unknown);
+        for (input, meaning) in [
+            (&unknown, r#"said: "Shall I book it?""#),
+            (&plain, ", not to you"),
+            (&uncertain, "destination unknown"),
+            (&person, "to another person"),
+            (&fixed, "on the phone"),
+        ] {
+            for words in [&input.1, &input.2] {
+                assert_eq!(words.matches("Shall I book it?").count(), 1, "{words}");
+                assert!(words.contains(meaning), "{words}");
+                assert_eq!(
+                    words.contains("on the phone"),
+                    meaning == "on the phone",
+                    "{words}"
+                );
+            }
+        }
+        assert!(!unknown.0.still_applies(&plain.0, true));
+        assert!(!plain.0.still_applies(&uncertain.0, true));
+        assert_eq!(bare, plain);
+        assert_eq!(fixed, same);
+        assert!(fixed.0.still_applies(&same.0, true));
+        for before in [&person, &plain, &unknown, &uncertain] {
+            assert!(!before.0.still_applies(&fixed.0, true));
+        }
     }
 
     #[test]

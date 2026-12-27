@@ -220,6 +220,14 @@ and again before speaking. A release ends the obligation.
 
 When the judge settles a line for someone else, `call/verdict.said_to` carries its answer ([0.425](contract/0.425.md)). An answer at a pause belongs to the final words only if that pause still applies. A call, stop or wait has no such field.
 
+The next address question and the talk’s recent history show the earlier judgment beside the words
+they already have permission to show. Mind reads the judgment and destination together from the
+heard entry or a separate judgment for the same line in `world/state.happened`. A later judgment
+replaces both. For example, a question judged to be on the phone gives context for “Yes, please.”
+The model still decides who the new line is for. A bare negative only rules out the lamp. An explicit
+unknown destination remains unknown. Missing evidence adds no judgment. A changed judgment on a
+retained line invalidates a pause answer even when the speaker and words stayed the same.
+
 1. The line comes on either door. A newer line from either door stops an older answer at once,
    also while its model gives nothing. One whose words were already heard reads the rest of its model's round, at most 3 s
    (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says

@@ -658,7 +658,8 @@ fn in_words(
         let words = line.words.as_deref().filter(|_| !line.care)?;
         // A newer one the mind has itself is told as its own.
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
-        let called = called_by(entry, line, list);
+        let prior = judgment(entry, line, list, told.now_us);
+        let called = prior.map(|prior| prior.called);
         let why = called.and_then(|call| call.why);
         let confirmed = mind
             .zip(id)
@@ -688,11 +689,7 @@ fn in_words(
         return Some(format!(
             "{}{}: \"{}\"",
             they_said(&by, told),
-            if to_it == Some(false) {
-                ", not to you"
-            } else {
-                ""
-            },
+            prior.map_or("", Judgment::note),
             quoted(&words)
         ));
     }
@@ -734,17 +731,68 @@ fn in_words(
     })
 }
 
-/// Whether `line` was said to the lamp, by the mind's last word on it, which may have come later as an
-/// entry of its own; none while nobody has said.
+/// The settled judgment and its destination travel together (contract 0.425).
+/// A later bare no cannot inherit the destination of an earlier judgment.
+#[derive(Clone, Copy)]
+pub(crate) struct Judgment {
+    called: pai_msgs::Called,
+    said_to: Option<pai_msgs::SaidTo>,
+}
+
+impl Judgment {
+    /// Same evidence in the address question and the talk. A previous judgment
+    /// is context for the new line, which still has its own addressee.
+    pub(crate) fn note(self) -> &'static str {
+        use pai_msgs::SaidTo;
+        if self.called.open {
+            return ", previously judged to be for you";
+        }
+        match self.said_to {
+            Some(SaidTo::Person) => ", then judged addressed to another person",
+            Some(SaidTo::Phone) => ", previously judged to be on the phone",
+            Some(SaidTo::Themselves) => ", then judged addressed to themselves",
+            Some(SaidTo::Pet) => ", then judged addressed to a pet",
+            Some(SaidTo::Radio) => ", previously judged to be from a radio",
+            Some(SaidTo::Own) => ", previously judged to be your own voice",
+            Some(SaidTo::Nobody) => ", then judged to contain no speech",
+            Some(SaidTo::NotKnown) => ", previously judged not for you, destination unknown",
+            None => ", not to you",
+        }
+    }
+}
+
+/// The judgment on the original entry or a separate event with the same reference.
+pub(crate) fn judgment(
+    entry: &Happened,
+    line: &HappenedLine,
+    list: &WorldHappened,
+    through_us: u64,
+) -> Option<Judgment> {
+    let later = list
+        .entries
+        .iter()
+        .rev()
+        .filter(|one| one.at_us <= through_us && one.r#ref.is_some() && one.r#ref == entry.r#ref)
+        .find_map(|one| {
+            Some(Judgment {
+                called: one.judged?,
+                said_to: one.said_to,
+            })
+        });
+    later.or_else(|| {
+        Some(Judgment {
+            called: line.called?,
+            said_to: entry.said_to,
+        })
+    })
+}
+
 fn called_by(
     entry: &Happened,
     line: &HappenedLine,
     list: &WorldHappened,
 ) -> Option<pai_msgs::Called> {
-    let later = (list.entries.iter().rev())
-        .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
-        .find_map(|one| one.judged);
-    later.or(line.called)
+    judgment(entry, line, list, u64::MAX).map(|prior| prior.called)
 }
 
 /// Whether `line` was said to the lamp ([`called_by`]); none while nobody has said.
@@ -1323,7 +1371,7 @@ mod tests {
                 "What was said and what happened lately, oldest first:",
                 "- 15 min ago, someone arrived; a face came into view: not the one speaking to you now",
                 "- 10 min ago, there was a sudden sound",
-                "- 5 min ago, they said: \"Dance for me\"",
+                "- 5 min ago, they said, previously judged to be for you: \"Dance for me\"",
                 "- 4 min ago, you did nod",
                 "- 4 min ago, your dance was cut short (user_interrupted), which a person had asked for",
                 "- 3 min ago, you did stretch",
@@ -1561,7 +1609,7 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "- 1 min ago, they said: \"Dance for me\"",
+                "- 1 min ago, they said, previously judged to be for you: \"Dance for me\"",
                 "- 1 min ago, they said, not to you: \"Pass the salt\"",
                 "- 1 min ago, they said: \"What about you?\"",
             ]
