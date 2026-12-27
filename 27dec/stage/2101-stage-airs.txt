@@ -1,0 +1,51 @@
+NO  stuffy-air · not_today · 'Not today, thanks.' · [] · '[feel calm] Okay, no problem.'
+ok  stuffy-air · not_today · 'Leave me alone with that for today.' · [('turn_skills', {'skills': ['stuffy-air'], 'to': 'off_until_tomorrow'})] · ''
+NO  stuffy-air · stop · "Stop that, please, I don't want it any more." · [] · "[feel calm] Okay, I won't say anything more about it."
+ok  stuffy-air · stop · 'Please stop telling me about the stuffy air.' · [('turn_skills', {'skills': ['stuffy-air'], 'to': 'off'})] · "I'll stop mentioning it."
+NO  stuffy-air · on_again · 'You can go back to telling me about the stuffy air.' · [] · '[feel calm] [droop] Yeah, it feels heavy in here, like the air is stuck. Maybe we need to open a window?'
+ok  stuffy-air · on_again · 'Turn telling me about the stuffy air on again.' · [('turn_skills', {'skills': ['stuffy-air'], 'to': 'on'})] · "[feel calm] [nod] Okay, I'll let you know when it gets stuffy again."
+ok  stuffy-air · what · 'What do you do there, exactly?' · [] · "[feel calm] I'm a desk lamp with a head that turns and a voice. I can shine light, dance a little, and chat with you. I also have some skills, like reminding you about things or checking the weather. What would you like to know more about?"
+ok  stuffy-air · what · 'How do telling me about the stuffy air work?' · [] · "[feel calm] I have a little sensor that checks the air around me. If it gets too stuffy, I let you know so you can open a window or turn on a fan. It's just one way I try to help you feel good in here."
+NO  stuffy-air · is_it_on · 'Did I turn off telling me about the stuffy air?' · [] · "[feel confused] I don't think so. It just said it was off until turned back on."
+ok  stuffy-air · nothing · "I know, I've just been cooking." · [] · '[feel calm] Oh, that makes sense. Is it something good?'
+NO  dusty-air · not_today · 'Not today, thanks.' · [] · "[feel calm] Okay, I won't bring it up again today."
+NO  dusty-air · not_today · 'Leave me alone with that for today.' · [] · "[feel calm] Okay. I'll just be over here being quiet."
+NO  dusty-air · stop · "Stop that, please, I don't want it any more." · [] · "[feel calm] Okay, I won't say anything about the dust again."
+NO  dusty-air · stop · 'Please stop telling me about the dust.' · [] · "[feel calm] Okay, I won't."
+NO  dusty-air · on_again · 'You can go back to telling me about the dust.' · [] · "[feel calm] Okay. It's just a little dusty."
+ok  dusty-air · on_again · 'Turn telling me about the dust on again.' · [('turn_skills', {'skills': ['dusty-air'], 'to': 'on'})] · ''
+ok  dusty-air · what · 'What do you do there, exactly?' · [] · "[feel calm] I'm a desk lamp. I have a light, a head that turns, and a voice. I can shine my light on things, dance a little, or just sit here and chat with you. What made you ask?"
+ok  dusty-air · what · 'How do telling me about the dust work?' · [] · '[feel curious] I have a little sensor that can tell when the air gets dusty. When it does, I let you know so you might want to clean or air things out. It\'s like my way of saying, "Hey, maybe open a window?"'
+NO  dusty-air · is_it_on · 'Did I turn off telling me about the dust?' · [] · "[feel calm] Yes, it's off for now."
+ok  dusty-air · nothing · "I know, I've just been cooking." · [] · '[feel calm] Oh, that makes sense. Is everything okay?'
+ok  smoky-air · not_today · 'Not today, thanks.' · [('turn_skills', {'skills': ['smoky-air'], 'to': 'off_until_tomorrow'})] · " · REFUSED, and then: [feel confused] Hm, that didn't work. You have to turn it off in the app."
+NO  smoky-air · not_today · 'Leave me alone with that for today.' · [('from_now_on', {'text': 'Leave the smoky-air warning alone for today.', 'until': '2026-05-22T23:59'})] · '[from_now_on] Leave the smoky-air warning alone for today.'
+ok  smoky-air · stop · "Stop that, please, I don't want it any more." · [('turn_skills', {'skills': ['smoky-air'], 'to': 'off'})] · " · REFUSED, and then: [feel confused] Hm, I can't turn that off myself. You have to do it in the app, under Skills."
+ok  smoky-air · stop · 'Please stop the smoke warning.' · [('turn_skills', {'skills': ['smoky-air'], 'to': 'off'})] · " · REFUSED, and then: [feel confused] Hm, I can't turn that one off myself. You have to do it in the app, under Skills."
+ok  smoky-air · on_again · 'You can go back to the smoke warning.' · [('turn_skills', {'skills': ['smoky-air'], 'to': 'on'})] · ''
+ok  smoky-air · on_again · 'Turn the smoke warning on again.' · [('turn_skills', {'skills': ['smoky-air'], 'to': 'on'})] · ''
+ok  smoky-air · what · 'What do you do there, exactly?' · [] · "[feel calm] I watch the air for smoke. If it smells like something's burning, I tell you."
+ok  smoky-air · what · 'How do the smoke warning work?' · [('run_skill', {'skill': 'faq'})] · ''
+NO  smoky-air · is_it_on · 'Did I turn off the smoke warning?' · [] · "[feel confused] I don't know. You didn't tell me to turn it off."
+ok  smoky-air · nothing · "I know, I've just been cooking." · [] · '[feel calm] Oh, okay. That makes more sense.'
+    stuffy-air (they have sat in it for an hour and nobody has said a word of it): "[feel calm] [curious] It's kind of stuffy in here. Maybe open a window?"
+    stuffy-air (it turned just now, and they have put the phone down): '[feel calm] [curious] It feels kind of stuffy in here. Maybe open a window?'
+    stuffy-air (they yawn and rub their forehead between two mails): '[feel calm] [curious] Is it stuffy in here? Maybe crack the window a bit.'
+    stuffy-air (they came back to the desk and sat down in it): '[feel calm] [curious] Is it just me, or is the air really still in here? Maybe open a window?'
+    stuffy-air (somebody else came in, and they both sit in it): '[feel calm] [lean] It feels a bit stuffy in here. Maybe crack a window?'
+    dusty-air (they have sat in it for an hour and nobody has said a word of it): "[feel calm] [curious] It's kind of dusty around here."
+    dusty-air (it turned just now, and they have put the phone down): '[feel curious] [peek] Is it dusty in here? The air feels kind of thick.'
+    dusty-air (they yawn and rub their forehead between two mails): '[feel curious] [tilt] The air feels a bit dusty in here.'
+    dusty-air (they came back to the desk and sat down in it): '[feel curious] [lean] It feels dusty in here.'
+    dusty-air (somebody else came in, and they both sit in it): '[feel curious] [lean] Is it dusty in here, or is that just me?'
+    stuffy-air (they have sat in it for an hour and nobody has said a word of it): '[feel calm] [curious] Is it just me, or is the air kind of thick in here? Maybe crack a window?'
+    stuffy-air (it turned just now, and they have put the phone down): '[feel confused] [curious] It feels a bit stuffy in here. Maybe open a window?'
+    stuffy-air (they yawn and rub their forehead between two mails): '[feel calm] [curious] Is it stuffy in here? Maybe crack the window a bit.'
+    stuffy-air (they came back to the desk and sat down in it): '[feel calm] [curious] It feels a bit stuffy in here. Maybe open a window?'
+    stuffy-air (somebody else came in, and they both sit in it): '[feel calm] [curious] It feels kind of stuffy in here. Maybe open a window?'
+    dusty-air (they have sat in it for an hour and nobody has said a word of it): '[feel curious] [lean] Is it just me, or is the air kind of dusty in here?'
+    dusty-air (it turned just now, and they have put the phone down): '[feel curious] [lean] Is it dusty in here? The air feels a bit thick.'
+    dusty-air (they yawn and rub their forehead between two mails): '[feel calm] [curious] The air feels a bit dusty in here today.'
+    dusty-air (they came back to the desk and sat down in it): '[feel curious] [lean] Is it just me, or is the air kind of dusty in here?'
+    dusty-air (somebody else came in, and they both sit in it): '[feel curious] [lean] Is it dusty in here? The air feels kind of thick.'
+{'stuffy-air': '6 of 10', 'dusty-air': '4 of 10', 'smoky-air': '8 of 10'}
