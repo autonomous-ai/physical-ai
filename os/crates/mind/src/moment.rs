@@ -1011,7 +1011,8 @@ impl Mind {
             return decide(false, Some(quiet::UNSAID));
         }
         if gone || matches!(owed, Some(Owed::Absent)) {
-            let why = if gone {
+            // Kept for who asked and has gone, it is asked for again as they are back.
+            let why = if gone && !self.is_kept(&talk.id) {
                 quiet::UNSAID
             } else {
                 quiet::SUPERSEDED

@@ -480,15 +480,15 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   (`no_place`) và nó hỏi họ đó là nơi nào ([owner-place.md](../owner-place.md)).
 - **Ngày nằm trong câu tra:** công cụ tìm kiếm không biết hôm nay là ngày nào, và mô hình được cho biết
   điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11.
-- **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó. Trong phòng riêng
-  thì kể cho người đang có mặt.
+- **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó, hoặc không có ai: người đi
+  lấy cà phê được kể khi họ trở lại trong tầm nhìn, bằng lời được viết lúc đó. Trong phòng riêng thì kể cho người đang có mặt.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
   hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
 - **Hai câu hỏi trong một câu nói là hai lượt tra,** mỗi lượt được kể trong một lượt nói riêng. Lượt đang kể biết còn tra gì khác
   cho câu đó (`Looked::ask`).
 - **Thế giới được cho biết** (0.315): `looking` của `talk/state` có câu đó, từ khi nào và tra gì (0.417), từ lúc gọi cho đến khi điều tìm được đã được
   kể hoặc đã bỏ. "Để mình xem" là một câu trả lời đã xong, nên nếu không có điều này, dòng suy nghĩ tưởng câu hỏi là việc của nó.
-  `kept` (0.475) cho biết điều tìm được đã có, còn người hỏi đang khuất tầm nhìn và có người khác ở đó, người không được nghe.
+  `kept` (0.475) cho biết điều tìm được đã có và đang chờ người hỏi, người đã rời đi.
 - **Mind khởi động lại giữa chừng** (`Mind::take_up`): lượt tra mất theo mind đã bắt đầu nó, còn "để mình xem" vẫn là một lời
   hứa. Vì vậy mind mới đọc `talk/state` cuối cùng để biết đang tra cho câu nào, và người đã hỏi nghe
   `pai_msgs::TURN_LOST`, theo đúng các quy tắc trong danh sách này. Câu hỏi không được giữ lại nên nó không thể tự tra lại. Câu mà
@@ -498,7 +498,8 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   có kết quả, với đúng những gì nó sẽ được biết ở lượt của mình; lời ấy chờ câu "để mình xem" nói xong rồi được nói
   ngay sau đó (`word_ahead`). Nếu trước đó đèn nói thêm điều khác thì viết lại, và không viết trước khi giọng nói
   còn đang giữ lời khác của đèn.
-- **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.
+- **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó mà lamp không biết ai đã hỏi:
+  không ai nói được người đến sau có phải người đó không.
   Sau ba việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.
 - **Nói một lần:** dòng suy nghĩ có thể tự biết câu trả lời và nói ra trong lúc đang tra web. Điều tìm được chờ đến khi giọng nói đã nói xong câu đó, hoặc đã bỏ nó. Lượt kể điều tìm được được cho biết đèn đã nói gì từ lúc có câu hỏi, đúng phần họ đã nghe được, và có thể thôi không nói nữa (`[quiet]`). Nếu bị ngắt trước khi tới câu trả lời thì vẫn kể. Phần họ chưa nghe không được ghi ở đó: khi đọc thấy nó bên cạnh câu nói, mô hình tưởng là đã nói rồi. Câu bị ngắt mà không ai cho biết họ đã nghe được bao nhiêu thì không được liệt kê (`pai-voice` chỉ cho biết điều đó với một lượt trò chuyện, `pai-speak` với mọi câu): khi đó vẫn kể điều tìm được.
 - **Lượt bị bỏ, hoặc không ai nghe thấy:** xin lại. Đã nói rồi bị ngắt, hoặc mô hình chọn không nói: xong.
