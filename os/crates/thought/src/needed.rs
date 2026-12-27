@@ -324,22 +324,22 @@ impl Facts<'_> {
     /// Whether what was done `did_s` ago was done on the day it is now, as `pai-skills` counts the days of a skill done
     /// once a day (`Window::occurrence_day`): the hours after midnight are the day's its window opened on.
     fn done_today(&self, start: &SkillStart, did_s: u64) -> bool {
-        const DAY_S: i64 = 24 * 60 * 60;
         let Some((minute, _)) = self.clock else {
             return false;
         };
         let overnight = start.needs.iter().find_map(|need| match need {
-            SkillNeed::Clock { from, to, .. } if from > to => Some(i64::from(*to) * 60),
+            SkillNeed::Clock { from, to, .. } if from > to => Some(i64::from(*to)),
             _ => None,
         });
-        // Seconds from this midnight on.
-        let day = |at_s: i64| {
-            let early = overnight.is_some_and(|to_s| at_s.rem_euclid(DAY_S) < to_s);
-            at_s.div_euclid(DAY_S) - i64::from(early)
+        // Whole minutes from this midnight on.
+        let day = |at: i64| {
+            let long = i64::from(pai_msgs::DAY_MINUTES);
+            let early = overnight.is_some_and(|to| at.rem_euclid(long) < to);
+            at.div_euclid(long) - i64::from(early)
         };
-        // The clock reads whole minutes: taken at its end, what was done within this one is never yesterday's.
-        let now_s = i64::from(minute) * 60 + 59;
-        day(now_s.saturating_sub_unsigned(did_s)) == day(now_s)
+        // As the clock reads whole minutes, what was done within this one is never yesterday's.
+        let now = i64::from(minute);
+        day(now.saturating_sub_unsigned(did_s / 60)) == day(now)
     }
 
     /// Those of `starts` that can be, as they stand now: "Now: in view for 75 s, it asks for 60 s (met)." None
