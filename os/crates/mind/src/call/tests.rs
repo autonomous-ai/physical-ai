@@ -2485,6 +2485,30 @@ fn two_readers_of_a_line_agree_on_its_silence_each_with_itself() {
     call.finished("l-1", 102 * S, QUIET, Finished::Yes, 103 * S);
     read(&mut call, better, 110 * S, None);
     assert!(!call.pauses_to_ask()[0].finished);
+    // It comes while only the quick reader has spoken again, who spells it differently: it is told as the better words are
+    // there (Sounds on #13006, 27 Dec).
+    let late = |first: &str, then: &str| {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        read(&mut call, quick, 102 * S, None);
+        if first == better {
+            read(&mut call, better, 102 * S, Some(ReadAgain::Better));
+        }
+        let of = call.pauses_to_ask().remove(0).line;
+        if first != better {
+            read(&mut call, then, 102 * S, Some(ReadAgain::Better));
+        }
+        call.turn("l-1", TurnState::Resumed, 109 * S);
+        read(&mut call, quick, 110 * S, None);
+        call.pauses_to_ask();
+        call.done_with(&of, 102 * S);
+        call.finished("l-1", 102 * S, QUIET, Finished::Yes, 111 * S);
+        read(&mut call, then, 110 * S, Some(ReadAgain::Better));
+        call.pauses_to_ask().iter().any(|ask| ask.finished)
+    };
+    assert!(late(better, better));
+    assert!(!late(better, longer), "they have a word more");
+    assert!(!late(quick, longer), "it was asked of less than they said");
     // They have a word more: it is this one's alone.
     let mut call = second_pause();
     read(&mut call, longer, 110 * S, Some(ReadAgain::Better));

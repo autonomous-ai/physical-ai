@@ -828,12 +828,14 @@ impl Call {
 
     /// The model said of `asked`, the line as it stood at that pause, that they had finished: not that it is time to say
     /// something to somebody who is in the middle of it. If the ears read other words there meanwhile, nobody has said it of
-    /// those.
+    /// those: neither the reader whose words were asked about, nor the better one, who may have heard one more.
     pub fn done_with(&mut self, asked: &HearingLine, until_us: u64) {
         let line = self.lines.iter_mut().find(|known| known.id == asked.line);
         let pause = line.and_then(|line| line.pause.as_mut());
         if let Some(pause) = pause.filter(|pause| pause.is_of(until_us)) {
-            pause.done = no_word_since(&pause.heard, asked);
+            let told = |by: usize| pause.readings[by].as_ref();
+            let same = |heard: &HearingLine| no_word_since(heard, asked);
+            pause.done = told(reader(asked)).is_some_and(same) && told(1).is_none_or(same);
         }
     }
 
