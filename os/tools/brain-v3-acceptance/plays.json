@@ -1,1 +1,9 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 52117676181,
+  "build": "a3eafd0d2802600a5a2d3613fe48f92ccd8d2c00",
+  "row": "The skills: skill-light-out",
+  "scene": "skill-light-out",
+  "machines": 5,
+  "plays_each": 2,
+  "first_seed": 1
+}
