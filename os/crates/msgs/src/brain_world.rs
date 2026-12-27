@@ -580,7 +580,8 @@ pub struct WorldView {
     /// (contract 0.90): never a word a person said, never a name. Absent when nothing did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub news: Option<String>,
-    /// For how many whole seconds `pai-world` has been watching (contract 0.115): an age that is
+    /// For how many whole seconds the eyes have looked without a stop (contracts 0.115, 0.454), absent
+    /// while they don't: an age that is
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
