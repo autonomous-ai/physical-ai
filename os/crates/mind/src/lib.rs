@@ -2208,6 +2208,10 @@ impl Mind {
             kept: Vec::new(),
             wishes: Vec::new(),
             let_off: None,
+            before: None,
+            context_forgot_us: forgot_us,
+            work_privacy: Default::default(),
+            wish_changes: Default::default(),
             work_read: None,
             heard: false,
             stopped: None,
@@ -2489,6 +2493,8 @@ impl Mind {
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         answer.let_off = self.ask_let_off(turn, line, &answer.wishes);
+        answer.before = first.before;
+        answer.context_forgot_us = first.forgot_us;
         answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
@@ -3203,6 +3209,9 @@ impl Mind {
         let mut awaited = Vec::new();
         let mut ask_them = Vec::new();
         let mut wishes_now = None;
+        // A forget or privacy mark can come after the job in the same round.
+        answer.work_privacy.observe(calls);
+        answer.wish_changes.observe(calls);
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3529,7 +3538,12 @@ impl Mind {
                             }
                         }
                     }
-                    answer.heeded |= acts::is_a_wish(&name) && result["ok"] == true;
+                    if acts::is_a_wish(&name) {
+                        answer
+                            .wish_changes
+                            .confirmed(&calls[at], &result, &answer.wishes);
+                        answer.heeded |= result["ok"] == true;
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -4177,6 +4191,9 @@ impl Mind {
         let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
             return (None, serde_json::json!({"ok": false, "why": "no_task"}));
         };
+        if matches!(answer.work_privacy, tasks::WorkPrivacy::BetweenUs) {
+            return (None, serde_json::json!({"ok":false, "why":"private"}));
+        }
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
             let pages = self.skills_listed().await.paged;
             if !pages
@@ -4216,6 +4233,10 @@ impl Mind {
                 "now": tasks::WORK_UNDER_WAY});
             let not = Some(why.to_owned());
             return (Some(Act::new("tasks", "run", not)), told);
+        }
+        ask.handover = self.handover(line, answer, &task).await.unwrap_or_default();
+        if self.taken_back(turn) {
+            return (None, acts::not_taken(rules::why::SUPERSEDED));
         }
         ask.tell = !is_skill && call.args["tell"] == true;
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
@@ -4825,6 +4846,11 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<let_off::Asking>,
+    before: Option<pai_msgs::TaskExchange>,
+    /// What memory had already forgotten when the exchange and wishes were read.
+    context_forgot_us: u64,
+    work_privacy: tasks::WorkPrivacy,
+    wish_changes: tasks::WishChanges,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.

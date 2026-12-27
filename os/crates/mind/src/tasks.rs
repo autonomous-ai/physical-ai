@@ -565,6 +565,234 @@ pub struct TaskAsk {
     pub claim: Claim,
 }
 
+/// A job and the optional context sent with it have separate permissions.
+#[derive(Default)]
+pub(super) enum WorkPrivacy {
+    #[default]
+    Usual,
+    JobOnly,
+    BetweenUs,
+}
+
+impl WorkPrivacy {
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        use crate::acts::{BETWEEN_US, FORGET, FORGET_ME};
+        if calls.iter().any(|c| c.args[BETWEEN_US] == true) {
+            *self = Self::BetweenUs;
+        } else if matches!(self, Self::Usual)
+            && calls
+                .iter()
+                .any(|c| matches!(c.name.as_str(), FORGET | FORGET_ME))
+        {
+            *self = Self::JobOnly;
+        }
+    }
+}
+
+/// A round names the wishes it was shown, even when a change follows the
+/// job. A later round can have new numbers. Keep confirmed changes by the
+/// identity memory uses to take back that wish, including its owner.
+#[derive(Default)]
+pub(super) struct WishChanges {
+    pending: Vec<u64>,
+    changed: Vec<pai_msgs::memory_asked::TakeBack>,
+}
+
+impl WishChanges {
+    fn number(call: &crate::model::Call) -> Option<u64> {
+        if crate::acts::is_a_wish(&call.name) {
+            call.args["number"].as_u64()
+        } else if call.name == crate::remembered::CORRECT {
+            call.args[crate::acts::CHANGES_WISH].as_u64()
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        self.pending.clear();
+        self.pending.extend(calls.iter().filter_map(Self::number));
+    }
+
+    pub(super) fn confirmed(
+        &mut self,
+        call: &crate::model::Call,
+        result: &Value,
+        wishes: &[crate::remembered::Wish],
+    ) {
+        // An unchanged wish, or one kept separately, has no previous text.
+        if result["ok"] == true
+            && result[crate::acts::WAS].is_string()
+            && let Some(wish) = Self::number(call).and_then(|n| numbered(wishes, n))
+        {
+            self.changed.push(wish.back.clone());
+        }
+    }
+
+    fn affects(&self, number: u64, wish: &crate::remembered::Wish) -> bool {
+        self.pending.contains(&number) || self.changed.contains(&wish.back)
+    }
+}
+
+fn numbered(wishes: &[crate::remembered::Wish], number: u64) -> Option<&crate::remembered::Wish> {
+    wishes.get(usize::try_from(number.checked_sub(1)?).ok()?)
+}
+
+#[test]
+fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
+    use crate::remembered::Wish;
+    use pai_msgs::memory_asked::TakeBack;
+
+    let wish = |id, text: &str| Wish {
+        back: TakeBack::of(None, id),
+        text: text.into(),
+        secret: false,
+        until_unix_ms: None,
+    };
+    let print = wish(7, "Large print.");
+    let binding = wish(9, "Hardcovers.");
+    let mut changes = WishChanges::default();
+    let drop_print = crate::model::Call {
+        id: "a".into(),
+        name: crate::acts::NOT_ANY_MORE.into(),
+        args: json!({"number":1}),
+    };
+    changes.observe(std::slice::from_ref(&drop_print));
+    changes.confirmed(
+        &drop_print,
+        &json!({"ok":true,"was":"Large print."}),
+        &[print.clone(), binding.clone()],
+    );
+    changes.observe(&[]);
+    let refreshed = [binding, wish(10, "Short answers.")];
+    assert!(!changes.affects(1, numbered(&refreshed, 1).unwrap()));
+    assert!(changes.affects(2, &print));
+    let other = Wish {
+        back: TakeBack::of(Some("p-0000000000000001"), 7),
+        ..print
+    };
+    assert!(!changes.affects(1, &other));
+}
+
+/// Ask about one fact, with no history, functions or access to other
+/// candidates. Sending the questions together keeps one slow answer from
+/// delaying the start of every other question.
+fn needed(
+    model: &dyn crate::model::Model,
+    request: &str,
+    job: &str,
+    fact: String,
+) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+    let text = format!(
+        include_str!("job-selection.md"),
+        request = json!(request),
+        job = json!(job),
+        fact = fact
+    );
+    model.ask(crate::model::Ask {
+        messages: vec![json!({"role":"user","content":text.trim_end()})],
+        tools: Vec::new(),
+    })
+}
+
+async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) -> Option<bool> {
+    use crate::model::Piece;
+    let mut text = String::new();
+    loop {
+        match pieces.recv().await? {
+            Piece::Text(more) => text.push_str(&more),
+            Piece::Done => {
+                return match text.trim().to_ascii_lowercase().as_str() {
+                    "yes" => Some(true),
+                    "no" => Some(false),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        }
+    }
+}
+
+impl crate::Mind {
+    /// The question and the handover share this boundary. A wish can expire
+    /// or a person be forgotten while the question is away.
+    fn eligible(&self, answer: &crate::Answer, n: u64) -> Option<String> {
+        let wish = numbered(&answer.wishes, n)?;
+        if wish.secret
+            || answer.wish_changes.affects(n, wish)
+            || (wish.back.person.is_some() && wish.back.person != self.still_known(answer))
+            || wish
+                .until_unix_ms
+                .is_some_and(|end| crate::clock::wall_ms().is_none_or(|now| now >= end))
+        {
+            return None;
+        }
+        Some(wish.text.clone())
+    }
+
+    pub(super) async fn handover(
+        &self,
+        line: &crate::Line,
+        answer: &crate::Answer,
+        task: &str,
+    ) -> Option<pai_msgs::TaskHandover> {
+        if line.care
+            || answer.forgot
+            || answer.telling.withheld().is_some()
+            || answer.context_forgot_us != self.senses.forgot_us()
+            || !matches!(answer.work_privacy, WorkPrivacy::Usual)
+        {
+            return None;
+        }
+        let model = self.thinks_first.get()?;
+        let ask = |fact| needed(model.as_ref(), &line.words, task, fact);
+        let exchange = answer.before.as_ref().map(|before| {
+            ask(format!(
+                "They said: {} The lamp said: {}",
+                json!(before.they),
+                json!(before.you)
+            ))
+        });
+        let offered: Vec<_> = (1..=answer.wishes.len() as u64)
+            .filter_map(|number| {
+                let text = self.eligible(answer, number)?;
+                Some((
+                    number,
+                    ask(format!("A wish of theirs that holds: {}", json!(text))),
+                ))
+            })
+            .collect();
+        let before = if let Some(question) = exchange
+            && choice(question).await?
+        {
+            answer.before.clone()
+        } else {
+            None
+        };
+        let mut chosen = Vec::new();
+        for (number, question) in offered {
+            if choice(question).await? {
+                chosen.push(number);
+            }
+        }
+        if self.senses.forgot_us() != answer.context_forgot_us {
+            return None;
+        }
+        let mut wishes = Vec::new();
+        for number in chosen {
+            let text = self.eligible(answer, number)?;
+            if !wishes.contains(&text) {
+                wishes.push(text);
+            }
+        }
+        Some(pai_msgs::TaskHandover {
+            before,
+            wishes,
+            ..Default::default()
+        })
+    }
+}
+
 /// Why no work was stopped, or isn't known to have been.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotStopped {
