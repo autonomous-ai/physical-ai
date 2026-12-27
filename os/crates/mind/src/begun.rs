@@ -916,7 +916,8 @@ impl Mind {
                     unverified = true;
                 }
             }
-            work_read = report.and_then(|report| work::offer(report, &work, to, world));
+            let listener = crate::owed::sole_speaker(person.as_deref(), world);
+            work_read = report.and_then(|report| work::offer(report, &work, to, listener));
             if !work.is_empty() || pending.is_empty() {
                 system.push_str("\n\n");
                 system.push_str(&work::told_with_read(
@@ -925,7 +926,7 @@ impl Mind {
                     now_us,
                     left.answered.as_ref(),
                     work_read.is_some(),
-                    Some(world),
+                    listener,
                 ));
             }
             if unverified {

@@ -562,10 +562,16 @@ pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Op
 
 /// A skill the lamp chose for somebody waits for them. A private
 /// room alone cannot identify them or give anyone permission to answer.
-pub(crate) fn listener_here(id: &str, world: &Value) -> bool {
+fn listener_here(id: &str, world: &Value) -> bool {
     world["people"]
         .as_array()
         .is_some_and(|people| matches!(people.as_slice(),[one] if one["person"]==id))
+}
+
+/// The room setting cannot identify a speaker. Only the person who
+/// spoke and is alone may hear a result the lamp chose for them.
+pub(crate) fn sole_speaker<'a>(speaker: Option<&'a str>, world: &Value) -> Option<&'a str> {
+    speaker.filter(|id| listener_here(id, world))
 }
 
 /// Whether the listener for this work is here. `Some(false)` permits just
@@ -1337,8 +1343,14 @@ impl Mind {
                         for_person: Some(id),
                         ..
                     },
-                    To::One(who),
-                ) => Some(id.as_str()) == who && listener_here(id, &room),
+                    audience,
+                ) => {
+                    let by = match audience {
+                        To::Room => speaker.as_ref().and_then(|by| by.person.as_deref()),
+                        To::One(who) => who,
+                    };
+                    sole_speaker(by, &room) == Some(id.as_str())
+                }
                 (Of::Schedule, _) => true,
                 (_, To::Room) | (Of::Photo { .. }, _) => one.there(&room, true),
                 (
@@ -3878,17 +3890,22 @@ mod tests {
             name: crate::work::READ.into(),
             args: json!({"number":12}),
         };
-        for (people, heard) in [
-            (json!([{"person":ANA}]), true),
-            (json!([{"person":ANA},{}]), false),
-            (json!([]), false),
-        ] {
-            room.world.lock().unwrap()["people"] = people;
-            let told = mind
-                .read_work("l-1", &call, Some(ANA.into()), Some(&offered))
-                .await;
-            assert_eq!(told["ok"], heard, "{told}");
-            assert_eq!(told["text"] == "private poem", heard);
+        for private in [false, true] {
+            room.private.store(private, Ordering::SeqCst);
+            for (people, speaker, heard) in [
+                (json!([{"person":ANA}]), Some(ANA), true),
+                (json!([{"person":ANA}]), None, false),
+                (json!([{"person":ANA}]), Some("p-fedcba9876543210"), false),
+                (json!([{"person":ANA},{}]), Some(ANA), false),
+                (json!([]), Some(ANA), false),
+            ] {
+                room.world.lock().unwrap()["people"] = people;
+                let told = mind
+                    .read_work("l-1", &call, speaker.map(str::to_owned), Some(&offered))
+                    .await;
+                assert_eq!(told["ok"], heard, "{told}");
+                assert_eq!(told["text"] == "private poem", heard);
+            }
         }
     }
 
@@ -3907,8 +3924,13 @@ mod tests {
         news.check().unwrap();
         let news = Arc::new(news);
         let world = json!({"people":[{"person":ANA},{}]});
-        let offered =
-            crate::work::offer(news.clone(), &news.tasks, To::One(Some(ANA)), &world).unwrap();
+        let offered = crate::work::offer(
+            news.clone(),
+            &news.tasks,
+            To::One(Some(ANA)),
+            sole_speaker(Some(ANA), &world),
+        )
+        .unwrap();
         assert_eq!(offered.tasks, news.tasks[..1]);
         assert_eq!(news.tasks.len(), 2);
     }

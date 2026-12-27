@@ -45,10 +45,9 @@ pub(crate) fn tool() -> Value {
 
 /// Who may hear the words of this job. A lamp-chosen result has a
 /// listener instead of a caller. They must be speaking and alone.
-fn is_theirs(one: &TaskWork, to: To<'_>, world: Option<&Value>) -> bool {
+fn is_theirs(one: &TaskWork, to: To<'_>, sole_speaker: Option<&str>) -> bool {
     if let Some(id) = &one.for_person {
-        return matches!(to, To::One(Some(person)) if person == id)
-            && world.is_some_and(|world| crate::owed::listener_here(id, world));
+        return sole_speaker == Some(id.as_str());
     }
     match to {
         To::Room => true,
@@ -131,9 +130,9 @@ pub(crate) fn job_change(
 }
 
 /// Whether there is more to read of any of `work` that is theirs.
-fn to_read(work: &[TaskWork], to: To<'_>, world: &Value) -> bool {
+fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
     work.iter()
-        .any(|one| one.goes_on() && is_theirs(one, to, Some(world)))
+        .any(|one| one.goes_on() && is_theirs(one, to, sole_speaker))
 }
 
 /// Another long job can enable the tool. Keep private numbers out of
@@ -142,12 +141,12 @@ pub(crate) fn offer(
     mut report: Arc<pai_msgs::TasksProgress>,
     shown: &[TaskWork],
     to: To<'_>,
-    world: &Value,
+    sole_speaker: Option<&str>,
 ) -> Option<Arc<pai_msgs::TasksProgress>> {
-    if !to_read(shown, to, world) {
+    if !to_read(shown, to, sole_speaker) {
         return None;
     }
-    let allowed = |job: &TaskWork| is_theirs(job, to, Some(world));
+    let allowed = |job: &TaskWork| is_theirs(job, to, sole_speaker);
     if report.tasks.iter().any(|job| !allowed(job)) {
         Arc::make_mut(&mut report).tasks.retain(allowed);
     }
@@ -207,7 +206,10 @@ impl Mind {
         };
         let allowed = || {
             let world = one.for_person.as_ref().and_then(|_| self.senses.world());
-            is_theirs(one, to, world.as_ref())
+            let speaker = world
+                .as_ref()
+                .and_then(|w| crate::owed::sole_speaker(person.as_deref(), w));
+            is_theirs(one, to, speaker)
         };
         if !allowed() {
             return not_taken("no_such_work_of_theirs");
@@ -281,7 +283,7 @@ pub(crate) fn told_with_read(
     now_us: u64,
     answered: Option<&Answered>,
     can_read: bool,
-    world: Option<&Value>,
+    sole_speaker: Option<&str>,
 ) -> String {
     if work.is_empty() {
         return "No work has been handed over since you started.".to_owned();
@@ -298,7 +300,7 @@ pub(crate) fn told_with_read(
         told.push('\n');
         told.push_str(&line(
             one,
-            is_theirs(one, to, world),
+            is_theirs(one, to, sole_speaker),
             now_us,
             answered,
             can_read,
@@ -544,11 +546,7 @@ mod tests {
     #[test]
     fn a_long_result_says_that_there_is_more_to_whoever_may_hear_it() {
         let mut long = work().remove(2);
-        assert!(!to_read(
-            std::slice::from_ref(&long),
-            To::Room,
-            &Value::Null
-        ));
+        assert!(!to_read(std::slice::from_ref(&long), To::Room, None));
         long.note = Some("x".repeat(299) + "…");
         let work = [long];
         for (to, theirs) in [
@@ -557,7 +555,7 @@ mod tests {
             (To::One(Some("p-fedcba9876543210")), false),
             (To::One(None), false),
         ] {
-            assert_eq!(to_read(&work, to, &Value::Null), theirs);
+            assert_eq!(to_read(&work, to, None), theirs);
             assert_eq!(told(&work, to, 12 * MIN_US, None).contains(READ), theirs);
             assert!(!told_with_read(&work, to, 12 * MIN_US, None, false, None).contains(READ));
         }
