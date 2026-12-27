@@ -10624,8 +10624,8 @@ impl Senses for Called {
 }
 
 /// Piece F of #12464's plan: after a "wait" over the answer, which the voice keeps to itself, the
-/// next line is given what was heard and what was not, so the model can go on. The line after that
-/// is offered it still, as it wasn't gone on with, until the mark says it. A stop holds nothing.
+/// next line is given what was heard and what was not. Beside each line it is asked whether they want the rest now, and
+/// it is said once, behind the answer. A stop holds nothing.
 #[tokio::test]
 async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     for kind in [pai_msgs::CallKind::Pause, pai_msgs::CallKind::Stop] {
@@ -10662,7 +10662,8 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         let asked = model.asked();
         let holds = kind == pai_msgs::CallKind::Pause;
         let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
-        let offered = |at: usize| asked[at].system.contains("right after");
+        let kept = ["That rest is kept.", "is still kept"];
+        let offered = |at: usize| kept.iter().any(|told| asked[at].system.contains(told));
         assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
         assert_eq!((offered(1), offered(2)), (holds, holds), "{kind:?}");
         // As it was written, behind the answer.

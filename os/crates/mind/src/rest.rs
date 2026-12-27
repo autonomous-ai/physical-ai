@@ -10,7 +10,8 @@
 //!   speaks again waits for nothing: their line ends this answer as it does any.
 //! - **"No", and no answer,** leave the rest where it is, for the next line. It goes when it was heard, at a stop, a
 //!   forget, or after a while.
-//! - **Of two rests each is asked of by itself,** and of two that are wanted the newer one is said.
+//! - **One question at a time.** Of two rests the newer one is asked of first, and the older only after its "no". It ends
+//!   with its answer: a newer line, or a stop, leaves nothing running that nobody reads.
 //! - **Kept quiet for the rest, the talk is asked once more** when that doesn't come: "go on" is never met with silence.
 //! - **Who came in since** is told with it: a story may go on beside a guest, and what is private waits.
 //! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
@@ -60,8 +61,14 @@ impl Rest {
     }
 }
 
-/// The rest to go on with, as its decision, once that is known.
-pub(crate) type Asking = JoinHandle<Option<String>>;
+/// The rest to go on with, as its decision, once that is known. Dropped, it is asked no more.
+pub(crate) struct Asking(JoinHandle<Option<String>>);
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
 
 fn ask(rest: &Rest, words: &str, world: Option<&Value>) -> Ask {
     let came = if rest.somebody_came(world) {
@@ -108,21 +115,15 @@ impl Mind {
         let said = line.earlier.iter().map(|before| before.words.as_str());
         let said: Vec<_> = said.chain([line.words.as_str()]).collect();
         let (words, world) = (said.join("\n"), self.senses.world());
-        let asked = rests.into_iter().rev().map(|rest| {
-            let (model, ask) = (Arc::clone(&model), ask(&rest, &words, world.as_ref()));
-            let of = async move { answered(model.as_ref(), ask).await };
-            (rest.decision, tokio::spawn(of))
-        });
-        let asked: Vec<_> = asked.collect();
-        Some(tokio::spawn(async move {
-            // The newer one first.
-            for (decision, answer) in asked {
-                if (answer.await.ok().flatten()).is_some_and(|answer| is_yes(&answer)) {
-                    return Some(decision);
+        Some(Asking(tokio::spawn(async move {
+            for rest in rests.into_iter().rev() {
+                let answer = answered(model.as_ref(), ask(&rest, &words, world.as_ref())).await;
+                if answer.is_some_and(|answer| is_yes(&answer)) {
+                    return Some(rest.decision);
                 }
             }
             None
-        }))
+        })))
     }
 
     /// Says behind the answer to `turn` the rest that `asking` finds. With none, and nothing said, the talk is asked
@@ -143,7 +144,7 @@ impl Mind {
             biased;
             () = answer.out.closed() => None,
             () = turned => None,
-            which = &mut asking => which.ok().flatten(),
+            which = &mut asking.0 => which.ok().flatten(),
         };
         if answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn {
             return Ok(());
