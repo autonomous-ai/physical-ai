@@ -266,6 +266,8 @@ struct Begun {
     left: Left,
     care: String,
     own: Vec<Own>,
+    /// How many calls the answers had made as it began ([`held::Held::calls`]).
+    calls: u64,
     whose: Whose,
     room: Room,
     first: First,
@@ -335,6 +337,7 @@ impl Mind {
 
     async fn begun(&self, line: Line) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
+        let calls = self.held.calls();
         // The answer before may stand still under these very words. Its end tells how much of it was heard, and comes
         // only once they are known to be for the lamp.
         let stands = self.stands(&line.line);
@@ -368,6 +371,7 @@ impl Mind {
             left,
             care,
             own,
+            calls,
             whose,
             room,
             first,
@@ -474,6 +478,10 @@ impl Mind {
             Some("who_said_it")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
             Some("something_said")
+        } else if begun.calls != self.held.calls() {
+            // The answer before did something behind its words since ([`crate::undone`]): told without it, this one would do
+            // it again.
+            Some("something_done")
         } else if begun.care != care {
             Some("the_care_line")
         } else {
