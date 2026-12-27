@@ -255,8 +255,8 @@ impl Looked {
                  dated page is too old to hold now. Then you look again with other words, and tell \
                  them what comes in another turn: call {}. A page of another day, or whose date \
                  isn't known, doesn't contradict the newest dated one. They asked already, so you \
-                 don't ask whether to. When other words brought no more, say what you have and how old \
-                 it is.",
+                 don't ask whether to. When other words brought no more, say in one sentence what you \
+                 couldn't find, or what you have and how old it is.",
                 search::NAME
             )
         } else {

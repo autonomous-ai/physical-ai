@@ -235,7 +235,8 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    functions does, it calls it and a few words go with it; two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
-   brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
+   doesn't tell it, it says in one sentence what it couldn't find ("I couldn't find out what it's like out there.") and
+   doesn't hand the question back. A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
 4. Its text goes out as it comes. A function call written as text (`<｜DSML｜…`) is no word of it and is never said: the

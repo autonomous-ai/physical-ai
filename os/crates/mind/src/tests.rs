@@ -1967,9 +1967,10 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(
         speaking.contains("They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"")
     );
-    // Asked what it can't find out, it wonders as a friend does; it isn't told to speak of looking
-    // it up (the PM's 19:31 on #12464: "I don't have a live weather source").
-    assert!(speaking.contains("You: \"Can't tell from my desk. Is it raining?\""));
+    // Asked what it can't find out, it says so, and doesn't hand the question back: "Want me to look again?", "Is
+    // there one near you?" ended 7 of 10 such answers (26 Dec). Nor is it told to speak of looking it up (the PM's
+    // 19:31 on #12464: "I don't have a live weather source").
+    assert!(speaking.contains("You: \"I couldn't find out what it's like out there.\""));
     assert!(!speaking.contains("have to look it up"));
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
@@ -9990,7 +9991,11 @@ impl Senses for Waits {
 
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         let mut all = Offered.remembered(person);
-        for one in all.today.iter_mut().flat_map(|today| today.asked.iter_mut()) {
+        for one in all
+            .today
+            .iter_mut()
+            .flat_map(|today| today.asked.iter_mut())
+        {
             if one.id == 9 {
                 one.when = Some("When I'm back".into());
                 one.text = "When I'm back: call the bank".into();
@@ -10016,7 +10021,11 @@ async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
         handed.clone(),
     );
     mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-    hear(&mind, said_by("l-20", "Compare the books, please.", Some(1))).await;
+    hear(
+        &mind,
+        said_by("l-20", "Compare the books, please.", Some(1)),
+    )
+    .await;
     sent_after_selection(&mind).await;
     assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }

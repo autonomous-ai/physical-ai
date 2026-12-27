@@ -1,0 +1,58 @@
+[
+ {
+  "kind": "nothing",
+  "ask": "What time does the Blue Walrus bookshop open tomorrow?"
+ },
+ {
+  "kind": "nothing",
+  "ask": "What was the final score of tonight's match between Crystal Palace and Arsenal?"
+ },
+ {
+  "kind": "nothing",
+  "ask": "Who is the painter Oliver Teacup?"
+ },
+ {
+  "kind": "nothing",
+  "ask": "How do I get to Marzipan Street in Hanoi?"
+ },
+ {
+  "kind": "nothing",
+  "ask": "How many people are in the Louvre right now?"
+ },
+ {
+  "kind": "nothing",
+  "ask": "What will gold cost next Friday?"
+ },
+ {
+  "kind": "nothing",
+  "ask": "What did the Lantern Daily newspaper write about today?"
+ },
+ {
+  "kind": "nothing",
+  "ask": "Which bus goes to Candlewick Bay in Vietnam?"
+ },
+ {
+  "kind": "plain",
+  "ask": "What time does the Louvre open?"
+ },
+ {
+  "kind": "plain",
+  "ask": "Who is the prime minister of Canada?"
+ },
+ {
+  "kind": "plain",
+  "ask": "When is the next Super Bowl?"
+ },
+ {
+  "kind": "plain",
+  "ask": "What's the price of gold today?"
+ },
+ {
+  "kind": "plain",
+  "ask": "How long is the flight from Hanoi to Tokyo?"
+ },
+ {
+  "kind": "plain",
+  "ask": "Which bus goes from the airport to Hanoi's old quarter?"
+ }
+]
