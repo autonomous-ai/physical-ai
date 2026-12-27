@@ -20979,7 +20979,7 @@ async fn what_was_said_before_the_name_stays_out_of_the_next_question_too() {
     let before = EarlierLine {
         line: "l-0".into(),
         words: "You can stop whispering, love.Hey Lamp, what time is it?".into(),
-        who: next.who.clone(),
+        who: next.who,
         face: next.face.clone(),
         called: pai_msgs::Called {
             open: true,
