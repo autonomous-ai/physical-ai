@@ -205,6 +205,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (SaidLine::TOPIC, "private_read"),
     (ScheduleDue::TOPIC, "oldest.words"),
     (ScheduleDue::TOPIC, "skill.words"),
     (ScheduleDue::TOPIC, "yours.words"),
@@ -1649,7 +1650,7 @@ pub enum LineSource {
 /// words a computer or a skill had it say, never a person's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaidLine {
-    /// The skill read from a private account. Its words are absent from this line (0.500).
+    /// Lamp only, omitted by the bridge for programs. The skill read from a private account and its words are absent (0.500).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private_read: bool,
     pub text: String,
@@ -4168,6 +4169,19 @@ mod tests {
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::CallPause::TOPIC, "call/pause");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
+    }
+
+    #[test]
+    fn a_private_read_mark_stays_on_the_lamp() {
+        let line = br#"{"text":"","by":"skill","source":"exact","app":"morning-mail","private_read":true}"#;
+        let shown: serde_json::Value =
+            serde_json::from_slice(&super::leaving_the_lamp("voice/line", line)).unwrap();
+        assert_eq!(
+            shown,
+            serde_json::json!({"text":"","by":"skill","source":"exact","app":"morning-mail"})
+        );
+        let ordinary = br#"{"text":"Tea","by":"skill","source":"exact"}"#;
+        assert_eq!(&*super::leaving_the_lamp("voice/line", ordinary), ordinary);
     }
 
     /// What the lamp feels never leaves it, though the rest of its state
