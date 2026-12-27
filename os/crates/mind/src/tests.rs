@@ -22877,6 +22877,44 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     }
 }
 
+/// What was said to others stays in the world's list for hours. A talk that was over is asked about no more, until
+/// somebody speaks to others again (Reviewer 4 on #13006, 27 Dec).
+#[tokio::test]
+async fn a_talk_of_others_that_was_over_is_asked_about_no_more() {
+    let word = |word: &str| Turn::says(&[word]);
+    let remark = |words: &str| Turn::says(&[words]);
+    let over = [
+        remark("The rain stopped."),
+        word("no"),
+        word("no"),
+        word("no"),
+    ];
+    let alone = [remark("Look, the sun.")];
+    let again = [remark("A bird!"), word("yes"), word("no"), word("no")];
+    let turns = over.into_iter().chain(alone).chain(again).collect();
+    let (mind, model, room, _stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let now_us = crate::clock::now_us();
+    let heard = |n: u64, ago_s: u64, words: &str| {
+        let at_us = now_us.saturating_sub(ago_s * 1_000_000);
+        json!({"kind": "heard", "n": n, "at_us": at_us, "since_us": at_us, "ref": format!("h-1.2-{n}"),
+            "heard": {"words": words, "faced": false, "called": {"open": false}}})
+    };
+    let mut entries = vec![heard(1, 90, "Okay, bye.")];
+    for (id, said, asks) in [("s-7-1", true, 4), ("s-8-1", true, 5), ("s-9-1", false, 9)] {
+        if id == "s-9-1" {
+            entries.push(heard(2, 3, "Hello? Yes, speaking."));
+        }
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 9, "entries": entries}}));
+        let talk =
+            serde_json::from_value(json!({"id": id, "what": format!("say what you see, {id}")}));
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk.unwrap()), by, |_| {}).await;
+        assert_eq!((decision.said, model.asked().len()), (said, asks), "{id}");
+    }
+    let asked = model.asked();
+    assert!(!asked[6].words.contains("bye"), "{}", asked[6].words);
+}
+
 /// The warning belongs to the wish. It clears both a possible repeat
 /// and a conversation, even if neither question ever comes back.
 #[tokio::test]

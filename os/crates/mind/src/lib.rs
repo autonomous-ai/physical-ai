@@ -1298,6 +1298,8 @@ pub struct Mind {
     said_to: std::sync::Mutex<std::collections::VecDeque<(String, for_me::To)>>,
     /// The line whose words so far are for others ([`Mind::words_are_for_others`]).
     for_others: std::sync::Mutex<Option<String>>,
+    /// The last line of others' talk that was over, as the model said: it is asked about no more ([`guest`]).
+    their_talk_over_us: AtomicU64,
     /// The last answer to a line as far as it is written, as the world is told it (`talk/state`,
     /// contract 0.162), and when it began.
     talk: std::sync::Mutex<pai_msgs::TalkState>,
@@ -1870,6 +1872,7 @@ impl Mind {
             made_good: std::sync::Mutex::default(),
             said_to: std::sync::Mutex::default(),
             for_others: std::sync::Mutex::default(),
+            their_talk_over_us: AtomicU64::new(0),
             talk: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
             company: std::sync::Mutex::default(),

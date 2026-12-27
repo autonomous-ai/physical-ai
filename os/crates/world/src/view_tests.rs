@@ -5403,6 +5403,26 @@ fn the_lamps_own_moves_push_out_nothing_that_was_said() {
     list.check().unwrap();
 }
 
+/// What somebody asked the lamp for is no small move of its own: how it ended stays while the lamp looks about.
+#[test]
+fn how_an_asked_act_ended_outlives_the_lamps_own_moves() {
+    let mut run = Replay::new();
+    let turn = json!({"id": "asked-1", "cause": "l-1", "asked_by": "l-1", "from": "talk", "kind": "body",
+        "turn": "given", "at_us": T0});
+    run.feed(Input::Turns, "act", T0, turn);
+    run.ended("body", T0 + S, act("asked-1", "move.nod", "did", T0 + S));
+    for n in 0..200u64 {
+        let at = T0 + (n + 2) * S;
+        run.ended("body", at, act(&format!("a-{n}"), "move.look", "did", at));
+        run.world.happened();
+    }
+    let list = run.world.happened();
+    let asked: Vec<_> = (list.entries.iter())
+        .filter_map(|one| one.went.as_ref()?.asked_by.as_deref())
+        .collect();
+    assert_eq!(asked, ["l-1"]);
+}
+
 /// The room's changes are in it as on `world/events`, and how a line was spoken is not. It keeps
 /// the newest entries, by number and by words, and goes on from the number it is given.
 #[test]
