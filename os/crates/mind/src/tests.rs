@@ -19062,7 +19062,7 @@ impl Senses for ToldOf {
 async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
     use pai_msgs::CalledWhy::{Computer, Name, Typed, Window};
     let known = "You saw who said this line: somebody whose face you know.";
-    let stranger = "You saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
+    let stranger = "You saw who said this line, and you don't know whose face it is. Your days and your memory tell of the people you know, and this may be none of them. You'd love to know their name and whether they'd like you to remember their face, if they haven't already told you.";
     let seen = "You saw who said this line.";
     let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
     let notes = [known, stranger, seen, unseen];
@@ -23650,6 +23650,18 @@ async fn meeting_the_next_person_in_the_room() {
                 (face.map(|_| 0), face.map(str::to_owned), Some(Name));
             hear(&mind, said).await;
             let ask = model.0.lock().unwrap().first().unwrap().clone();
+            let system = ask.messages[0]["content"].as_str().unwrap();
+            assert_eq!(
+                system.contains("whether they'd like you to remember their face"),
+                matches!(case, "first" | "second" | "together"),
+                "{case}-{n}"
+            );
+            assert!(!system.contains("nobody has told you yet whose face"));
+            assert!(
+                ask.tools
+                    .iter()
+                    .any(|t| t["function"]["name"] == acts::REMEMBER_FACE)
+            );
             println!(
                 "NEXT {}",
                 json!({"id":format!("{case}-{n}"), "messages":ask.messages, "tools":ask.tools})
