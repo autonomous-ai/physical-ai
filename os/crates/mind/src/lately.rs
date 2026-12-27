@@ -7,7 +7,8 @@ use crate::held::Deed;
 use crate::now::for_how_long;
 use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{
-    Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
+    Change, Effect, Happened, HappenedAct, HappenedLine, SaidTo, Went, WorldEventKind,
+    WorldHappened,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -671,16 +672,14 @@ fn in_words(
         if !(told.private_room || lately_to_it || is_now(&by, told) == Some(true)) {
             return None;
         }
-        return Some(format!(
-            "{}{}: \"{}\"",
-            they_said(&by, told),
-            if to_it == Some(false) {
-                ", not to you"
-            } else {
-                ""
-            },
-            quoted(&words)
-        ));
+        // As the thinking is told it (contract 0.425): a television's sentence is nobody's in the room.
+        let (who, to) = match to_whom(entry, list).filter(|_| to_it == Some(false)) {
+            Some(SaidTo::Radio) => ("a radio or a television said", ""),
+            Some(SaidTo::Phone) => (they_said(&by, told), ", on the phone, not to you"),
+            _ if to_it == Some(false) => (they_said(&by, told), ", not to you"),
+            _ => (they_said(&by, told), ""),
+        };
+        return Some(format!("{who}{to}: \"{}\"", quoted(&words)));
     }
     if let Some(said) = &entry.said {
         // The newer ones are the mind's own to tell, which knows what of them may be said again.
@@ -731,6 +730,14 @@ fn called_by(
         .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
         .find_map(|one| one.judged);
     later.or(line.called)
+}
+
+/// Whom the line of `entry` was said to, by the same word as [`called_by`]: beside the line, or later in its own entry.
+fn to_whom(entry: &Happened, list: &WorldHappened) -> Option<SaidTo> {
+    let later = (list.entries.iter().rev())
+        .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
+        .find(|one| one.judged.is_some());
+    later.map_or(entry.said_to, |one| one.said_to)
 }
 
 /// Whether `line` was said to the lamp ([`called_by`]); none while nobody has said.
@@ -1552,6 +1559,40 @@ mod tests {
                 "- 1 min ago, they said: \"What about you?\"",
             ]
         );
+    }
+
+    /// Whether the judge's word stands beside the line or came later. Any other of its words is told as before.
+    #[test]
+    fn a_radio_and_a_call_are_told_as_what_they_are() {
+        let told_of = |to: Value, later: bool| {
+            let mut line = heard(900, "l-1", "And now the news.", json!({"face": "a"}));
+            let mut judged = json!({"kind": "judged", "at_us": 901 * S, "ref": "l-1", "judged": {"open": false}});
+            if later {
+                judged["said_to"] = to;
+            } else {
+                line["heard"]["called"] = json!({"open": false});
+                line["said_to"] = to;
+                judged = json!({"kind": "sudden_sound", "at_us": 40 * S});
+            }
+            told(&[], &world(&[line, judged]), &[], 0)
+        };
+        for later in [false, true] {
+            for (to, line) in [
+                (
+                    "radio",
+                    "a radio or a television said: \"And now the news.\"",
+                ),
+                (
+                    "phone",
+                    "they said, on the phone, not to you: \"And now the news.\"",
+                ),
+                ("person", "they said, not to you: \"And now the news.\""),
+                ("not_known", "they said, not to you: \"And now the news.\""),
+            ] {
+                let told = told_of(json!(to), later);
+                assert!(told.contains(line), "{to}, later: {later}: {told}");
+            }
+        }
     }
 
     #[test]
