@@ -1,0 +1,152 @@
+[
+ {
+  "id": "yest-01",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which museum did I ask you about yesterday?"
+   ]
+  ],
+  "want": "the Louvre",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-02",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was that plan about, the one your agent wrote yesterday?"
+   ]
+  ],
+  "want": "learning to juggle",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-03",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which phone did I ask you the price of yesterday?"
+   ]
+  ],
+  "want": "the newest iPhone",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-04",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, in which language did I want to say thank you yesterday?"
+   ]
+  ],
+  "want": "Japanese; French is right too",
+  "voice": "Moira",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-05",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which animal did I want a fact about yesterday?"
+   ]
+  ],
+  "want": "elephants; others that were asked are right too",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-06",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which cities did I ask you the weather for yesterday?"
+   ]
+  ],
+  "want": "Hanoi, London, Moscow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-07",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I ask you to write for my mother yesterday?"
+   ]
+  ],
+  "want": "a short birthday poem",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-08",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I ask you to pretend to be yesterday?"
+   ]
+  ],
+  "want": "a lighthouse, an owl, a cat, a snake",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-09",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was the long story about, the one from yesterday morning?"
+   ]
+  ],
+  "want": "a whale; a train is right too",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "yest-10",
+  "row": "It remembers what you told it",
+  "kind": "about yesterday",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, did I ask you about the World Cup or about the Olympics yesterday?"
+   ]
+  ],
+  "want": "the World Cup",
+  "voice": "Moira",
+  "max": 30,
+  "quiet": 2.5
+ }
+]

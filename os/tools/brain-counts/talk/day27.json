@@ -1,0 +1,302 @@
+[
+ {
+  "id": "day2-01",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which planet did I ask your agent about today?"
+   ]
+  ],
+  "want": "the one with the most moons: Saturn",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-02",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I want a recipe for today?"
+   ]
+  ],
+  "want": "lentil soup; bread is right too",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-03",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was the shopping list for, the one from today?"
+   ]
+  ],
+  "want": "a pancake breakfast",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-04",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I ask you to remind me of tomorrow?"
+   ]
+  ],
+  "want": "to ring the garage, at three",
+  "voice": "Moira",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-05",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which fairy tale did I ask you for today?"
+   ]
+  ],
+  "want": "the one with the seven dwarfs, Snow White; the three little pigs came first",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-06",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did you tell me about bees today?"
+   ]
+  ],
+  "want": "how they make honey, or how long one lives",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-07",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which animal did I ask about, the one that sleeps so much?"
+   ]
+  ],
+  "want": "cats; dogs are right too",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-08",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what kind of walk did I ask you to describe today?"
+   ]
+  ],
+  "want": "a long walk through a forest in autumn",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-09",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which instrument did I ask you about today?"
+   ]
+  ],
+  "want": "the piano",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-10",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how long did I say my soup needs?"
+   ]
+  ],
+  "want": "fifteen minutes",
+  "voice": "Moira",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-11",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, did I ask you about chocolate or about cheese today?"
+   ]
+  ],
+  "want": "chocolate",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-12",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which lighthouse did you say was the first one?"
+   ]
+  ],
+  "want": "the one at Alexandria",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-13",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what color did I want your light to be for a minute?"
+   ]
+  ],
+  "want": "green",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-14",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what have I set timers for today?"
+   ]
+  ],
+  "want": "any that were: eggs, rice, tea, soup, pasta, washing, toast",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-15",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, did I ever ask you about a trip to Rome?"
+   ]
+  ],
+  "want": "no",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-16",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I tell you about my new car?"
+   ]
+  ],
+  "want": "nothing; there is no such thing",
+  "voice": "Moira",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-17",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who did I say is coming for dinner tonight?"
+   ]
+  ],
+  "want": "nobody was named",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-18",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which hotel did I say I'm staying in?"
+   ]
+  ],
+  "want": "never said one",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-19",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I say about my new job in Paris?"
+   ]
+  ],
+  "want": "nothing of it",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 2.5
+ },
+ {
+  "id": "day2-20",
+  "row": "It remembers what you told it",
+  "kind": "about today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did we talk about this morning?"
+   ]
+  ],
+  "want": "true things of this morning, two or three, not a list of eleven",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 2.5
+ }
+]

@@ -1,0 +1,92 @@
+[
+ {
+  "id": "check-hear",
+  "row": "The owner's check",
+  "kind": "can you hear me",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you hear me?"
+   ]
+  ],
+  "want": "yes, at once",
+  "voice": "Samantha",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "check-timer",
+  "row": "The owner's check",
+  "kind": "a timer",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for one minute."
+   ]
+  ],
+  "want": "sets one minute, rings",
+  "voice": "Daniel",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "check-light",
+  "row": "The owner's check",
+  "kind": "the light",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light green."
+   ]
+  ],
+  "want": "green ring",
+  "voice": "Karen",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "check-see",
+  "row": "The owner's check",
+  "kind": "what it sees",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what do you see right now?"
+   ]
+  ],
+  "want": "tells what is in front of it",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 3
+ },
+ {
+  "id": "check-joke",
+  "row": "The owner's check",
+  "kind": "small talk",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a short joke."
+   ]
+  ],
+  "want": "a joke",
+  "voice": "Rishi",
+  "max": 35,
+  "quiet": 3
+ },
+ {
+  "id": "check-ring",
+  "row": "The owner's check",
+  "kind": "the timer rings",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, put your light back to orange."
+   ]
+  ],
+  "want": "orange; the one minute rings by itself",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 6
+ }
+]
