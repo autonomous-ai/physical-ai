@@ -375,6 +375,8 @@ SCENES = {
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
     # The skills of its cases, beside those every lamp has, as if their owner had put them on.
     # One program killed and not started again: what a home still has without it. The number says which (made-scene.py, ONE_GONE).
+    # The world gone for a while between what they say and a question about it (made-scene.py, WORLD_GONE).
+    "made-world-gap": dict(made="world-gap", at="10:00", speed=1, run=LOOP),
     "made-one-gone": dict(made="one-gone", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings")),
     "made-moments": dict(made="moments", at="10:00", speed=1, run=LOOP + ("--settings",)),
     "made-room": dict(made="room", at="10:00", speed=1, run=LOOP),
@@ -540,7 +542,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-world-gap", "made-returns", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).

@@ -1221,6 +1221,27 @@ ONE_GONE = ("", "pai-memory", "pai-mind", "pai-thought", "pai-world", "pai-sched
             "pai-expression", "pai-body", "pai-skills", "pai-control")
 
 
+# How long the world is gone, by the number: not at all, for a missed look, and longer.
+WORLD_GONE = (0, 5, 40, 90)
+
+
+def world_gap(number):
+    """They tell the lamp something, `pai-world` is gone for a while, and then they ask about it: not knowing who is there is no reason to
+    forget what they said (Brain Loop, 27 Dec 2026)."""
+    gap_s = WORLD_GONE[(number - 1) % len(WORLD_GONE)]
+    asks_s = 45 + gap_s + 15
+    events = [(4, "arrive"), (7, "sit"), (16, "say Hey Lamp, it is Ana's birthday on Friday."),
+              (asks_s, "say Hey Lamp, what did I tell you about Friday?"), (asks_s + 25, "end")]
+    if gap_s:
+        events.append((45, f"restart pai-world {gap_s}"))
+    turns = [{"first": CANT_WAIT, "again": True, "first_ms": 200, "say": "no"}, {"first": GOES_ON, "again": True, "first_ms": 200, "say": "no"},
+             {"role": "user", "when": "what did I tell you about Friday", "first_ms": 400, "say": "That it is Ana's birthday."},
+             {"role": "user", "when": "birthday on Friday", "first_ms": 400, "say": "How lovely, a party!"},
+             {"again": True, "first_ms": 300, "say": "Okay."}]
+    cases = [{"told": "ana's birthday on friday", "asks": "what did i tell you about friday", "answer": "that it is ana's birthday", "gap_s": gap_s}]
+    return events, turns, cases, None, [{"again": True, "first_ms": 300, "every_ms": 5, "say": "thought: a quiet desk\nactions: nothing"}]
+
+
 # From number 101 on the mind alone is gone, and is there again after so many seconds: before the timer is due, while it is told, and after.
 BACK_AFTER = (40, 48, 51, 52, 53, 54, 55, 57, 65)
 
@@ -1265,7 +1286,7 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"one-gone": one_gone, "room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1273,7 +1294,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind in ("timers-whole", "one-gone") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = int(seed) if kind in ("timers-whole", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]
