@@ -19916,38 +19916,55 @@ async fn what_its_words_left_undone_is_done_behind_them() {
     }
 }
 
-/// Only an answer they count on is looked back at: not an offer, nor where nobody could tell. The next line is told that
-/// nothing was done only where that stayed open.
+/// Only an answer they count on is looked back at: not an offer, nor where nobody could tell. Whoever has no yes or no
+/// has said neither, so the talk's own model is asked the same. The next line is told that nothing was done only where
+/// that stayed open.
 #[tokio::test]
 async fn only_an_answer_they_count_on_is_looked_back_at() {
     let failed = || Turn::says(&[]).ending(crate::model::End::Failed);
-    for (what, word, asks, open) in [
-        ("yes", Turn::says(&["Yes."]), 2, None),
-        ("no", Turn::says(&["no"]), 1, None),
-        ("another word", Turn::says(&["Maybe"]), 1, None),
-        ("no answer", failed(), 1, Some(false)),
+    let says = |word: &str| Turn::says(&[word]);
+    for (what, word, then, looks, open) in [
+        ("yes", says("Yes."), None, true, None),
+        ("no", says("no"), None, false, None),
+        ("another word", says("Maybe"), Some(says("no")), false, None),
+        ("no answer, a yes", failed(), Some(says("Yes.")), true, None),
+        ("no answer, a no", failed(), Some(says("no")), false, None),
+        (
+            "none from both",
+            failed(),
+            Some(failed()),
+            false,
+            Some(false),
+        ),
     ] {
         let stage =
             Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})));
         let look = Turn::says(&[]).calling("remember", json!({"text": "no nuts"}));
-        let turns = vec![Turn::says(&["Shall I keep that?"]), look.undone()];
-        let (mind, model, _, stage) = acting(turns, stage);
+        let again = then.is_some();
+        let asks = 1 + usize::from(again) + usize::from(looks);
+        let turns = [Some(Turn::says(&["Shall I keep that?"])), then, Some(look)];
+        let turns = turns.into_iter().flatten().enumerate();
+        let turns = turns.map(|(at, turn)| if at == 0 { turn } else { turn.undone() });
+        let (mind, model, _, stage) = acting(turns.collect(), stage);
         let thinks = Scripted::new(vec![word.undone()]);
         mind.thinks_first_with(thinks.clone());
         let (_, out) = hear(&mind, line("l-1", "I can't have nuts.")).await;
         assert_eq!(out.concat().trim(), "Shall I keep that?", "{what}");
-        assert_eq!(model.asked().len(), asks, "{what}");
         let kept = stage
             .asked()
             .iter()
             .filter(|ask| ask.0 == "memory/remember")
             .count();
-        assert_eq!(kept, asks - 1, "{what}");
+        assert_eq!(kept, usize::from(looks), "{what}");
         assert_eq!(mind.held.is_open(&["l-1".to_owned()]), open, "{what}");
-        let asked = thinks.asked();
-        assert_eq!(asked.len(), 1, "{what}");
+        let (first, talk) = (thinks.asked(), model.asked());
+        assert_eq!((first.len(), talk.len()), (1, asks), "{what}");
         for told in ["\"I can't have nuts.\"", "\"Shall I keep that?\""] {
-            assert!(asked[0].words.contains(told), "{told}");
+            assert!(first[0].words.contains(told), "{told}");
+        }
+        // The same question, to the word.
+        if again {
+            assert_eq!(talk[1].words, first[0].words, "{what}");
         }
     }
 }

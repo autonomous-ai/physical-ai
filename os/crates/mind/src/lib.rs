@@ -2999,34 +2999,42 @@ impl Mind {
     }
 
     /// Whether whoever said `line` counts on it, by its words alone, that the lamp did or does something
-    /// ([`undone::counts_on`]): what a look back at them is for. None when nobody can tell: no answer in time, or the talk
-    /// has gone on, as in [`Self::left_undone`]. An answer without a word, and a mind with nobody to ask, look back as ever.
+    /// ([`undone::counts_on`]): what a look back at them is for. An answer without a word, and a mind with nobody to ask,
+    /// look back as ever.
+    ///
+    /// Who gives no answer has said neither yes nor no, so the talk's own model is asked the same then: it comes by another
+    /// way, and nobody waits. Taken for a no, "Okay, I'll keep that" was heard and nothing was kept (27 Dec). None when
+    /// neither can tell, or the talk has gone on, as in [`Self::left_undone`]: the next line is told what was done.
     async fn is_counted_on(&self, turn: u64, line: &Line, answer: &mut Answer) -> Option<bool> {
         let said = answer.text.trim();
-        let Some(model) = self.thinks_first.get().filter(|_| !said.is_empty()) else {
+        let Some(first) = self.thinks_first.get().filter(|_| !said.is_empty()) else {
             return Some(true);
         };
-        let turned = self.turned.notified();
-        if self.newest.load(Ordering::SeqCst) != turn {
-            return None;
-        }
         let ask = undone::counts_on(&line.all_words(), said);
-        let word = tokio::time::timeout(PROMISED_WITHIN, for_me::one_word(&**model, ask));
-        let word = tokio::select! {
-            biased;
-            () = answer.out.closed() => return None,
-            () = turned => return None,
-            word = word => word,
-        };
-        let why = match word {
-            Ok(Ok(word)) => return Some(word.eq_ignore_ascii_case("yes")),
-            Ok(Err(why)) => why.0,
-            Err(_) => "not in time".to_owned(),
-        };
-        eprintln!(
-            "pai-mind: line {}: whether they count on the answer isn't known: {why}",
-            line.line
-        );
+        for model in [first, &self.model] {
+            let turned = self.turned.notified();
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return None;
+            }
+            let word = for_me::one_word(&**model, ask.clone());
+            let word = tokio::select! {
+                biased;
+                () = answer.out.closed() => return None,
+                () = turned => return None,
+                word = tokio::time::timeout(PROMISED_WITHIN, word) => word,
+            };
+            let why = match word {
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => return Some(true),
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => return Some(false),
+                Ok(Ok(_)) => "another word".to_owned(),
+                Ok(Err(why)) => why.0,
+                Err(_) => "not in time".to_owned(),
+            };
+            eprintln!(
+                "pai-mind: line {}: whether they count on the answer isn't known: {why}",
+                line.line
+            );
+        }
         None
     }
 

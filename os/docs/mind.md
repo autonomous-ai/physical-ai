@@ -541,7 +541,8 @@ a model that isn't asked what its words left undone. `mind/decision` names who a
 
 **What its words left undone** (`undone.rs`): once an answer is out, the model is shown what it has done and does the rest it promised. Before
 that the model that thinks first is asked whether they count on the answer (`counts_on.md`): on "Shall I keep that?" nobody does, on "Let me
-look." they do. Only a yes brings the look. A no, an answer that fails, or none within 3 s leaves it out, and so does a newer line.
+look." they do. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
+no yes or no from both the look is left out, as with a newer line, and the next line is told what was done.
 
 **The person's own model first** (`--own-keys`, the unit gives its credentials, copied
 from `/etc/pai/voice/own`; [own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of
