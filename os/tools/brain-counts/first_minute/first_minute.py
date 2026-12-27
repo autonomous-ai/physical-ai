@@ -4,7 +4,7 @@
     gh run download SILENT --repo autonomous-ai/physical-ai -n plays-0 -D silent      # `first-minute`, a thinking that wishes for nothing
     gh run download HELLO --repo autonomous-ai/physical-ai -n plays-0 -D hello        # the same with a script that says hello
     first_minute.py silent hello --dry                  # no model: what is asked, and how much
-    first_minute.py silent hello --out said.jsonl       # at most 110 calls, one at a time: LOOK_READ_URL, LOOK_READ_KEY and
+    first_minute.py silent hello --out said.jsonl       # at most 115 calls, one at a time: LOOK_READ_URL, LOOK_READ_KEY and
                                                         # LOOK_READ_MODEL, the thinking's own model (each call has a picture or two)
 
 The requests are `pai-thought`'s own, out of the virtual lamp: a new lamp, somebody who comes, sits down, looks at it, then looks away, and says nothing.
@@ -48,7 +48,7 @@ def steps(folder):
         body = json.loads(line)
         body = body.get("body", body)
         text = " ".join(said_in(body["messages"][-1]))
-        if text.startswith("A new moment") and seconds(text) is not None:
+        if text.startswith("A new moment"):
             yield seconds(text), body, text
 
 
@@ -70,7 +70,8 @@ def with_cue(body, cue):
 
 def plan(silent, hello):
     """[(kind, start, [requests])]"""
-    told = [(at, body) for at, body, text in steps(silent) if CUE.search(text)]
+    before = [body for at, body, text in steps(silent) if at is None and '"people_in_view":0' in text and "you hear by now" in text]
+    told = [(at, body) for at, body, text in steps(silent) if at is not None and "is waiting to know" in text]
     if not told:
         sys.exit("no step of the silent play has the sentence of 0.442")
     last = told[-1][0]
@@ -86,27 +87,31 @@ def plan(silent, hello):
         asked += [("new", start, [with_cue(one, None) for one in chain(start, 4)]), ("today", start, [with_cue(one, "") for one in chain(start, 4)])]
     for kind, cue in SAYS.items():
         asked += [(kind, start, [with_cue(one, cue) for one in chain(start, 2)]) for start in starts[::2]]
-    since = [(at, body) for at, body, text in steps(hello) if "I can hear you" in json.dumps(body["messages"][1:]) and not CUE.search(text) and "nobody has talked with you yet" in text]
+    since = [(at, body) for at, body, text in steps(hello) if at is not None and "I can hear you" in json.dumps(body["messages"][1:]) and not CUE.search(text) and "nobody has talked with you yet" in text]
     asked += [("after", since[n * (len(since) - 1) // 9][0], [since[n * (len(since) - 1) // 9][1]]) for n in range(10)] if since else []
+    asked += [("nobody", 0, [before[n * (len(before) - 1) // 4]]) for n in range(5)] if before else []
     return asked
 
 
 USE = [0, 0, 0]
+EMPTY = [0, 0]  # answers with nothing in them, and those that ran into the limit
 
 
 def ask(body):
     import urllib.request
-    body = {**body, "model": os.environ["LOOK_READ_MODEL"], "max_tokens": 400, "stream": True, "stream_options": {"include_usage": True}}
+    body = {**body, "model": os.environ["LOOK_READ_MODEL"], "max_tokens": 4100, "stream": True, "stream_options": {"include_usage": True}}
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
     USE[0] += 1
     words = ""
-    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=60 if USE[0] == 1 else 20) as answer:
+    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=60 if USE[0] == 1 else 30) as answer:
         for line in answer:
             if line.startswith(b"data:") and line[5:].strip() != b"[DONE]":
                 piece = json.loads(line[5:])
                 USE[1] += (piece.get("usage") or {}).get("prompt_tokens", 0)
                 USE[2] += (piece.get("usage") or {}).get("completion_tokens", 0)
+                EMPTY[1] += any(choice.get("finish_reason") == "length" for choice in piece.get("choices", []))
                 words += "".join(choice["delta"].get("content") or "" for choice in piece.get("choices", []))
+    EMPTY[0] += not words.strip()
     return words
 
 
@@ -150,7 +155,7 @@ def main():
     finally:
         for kind in of:
             print(f"{kind:9} {said.get(kind, 0)} of {of[kind]} say something, {tells.get(kind, 0)} with a word of hearing")
-        print("calls, tokens in and out", USE)
+        print("calls, tokens in and out", USE, "; empty answers", EMPTY[0], ", at the limit", EMPTY[1])
 
 
 if __name__ == "__main__":
