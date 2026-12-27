@@ -1,0 +1,436 @@
+{
+ "about": "What is right on the ring for each case of feels24, written on 27 Dec before the film of 22:00, for the ring as in `first/build-0200` a1b10ba2fd (no drawn feelings yet), over a light a person has set to warm 1. The feeling is whichever the talk says its words with; whether that one meets the case is `feels24-right.json`. `signs`: what the ring's own code draws for it: its colour, how often it gets bright within its one breath after the last word (`breath_s`), and whether one side stands brighter or goes round. `expected` was the guess before the film: `felt` the feeling the talk most likely takes, `named` whether two of three readers name it from the pictures alone. `filmed` are the limits for a film, set before there was one of this ring.",
+ "light": "warm 1",
+ "signs": {
+  "happy": {
+   "colour": [
+    "amber"
+   ],
+   "peaks": [
+    3,
+    5
+   ],
+   "breath_s": 4.2,
+   "side": null,
+   "swing": true,
+   "rests": false
+  },
+  "excited": {
+   "colour": [
+    "amber"
+   ],
+   "peaks": [
+    6,
+    9
+   ],
+   "breath_s": 4.0,
+   "side": null,
+   "swing": true,
+   "rests": false
+  },
+  "playful": {
+   "colour": [
+    "amber"
+   ],
+   "peaks": [
+    3,
+    5
+   ],
+   "breath_s": 4.5,
+   "side": "goes",
+   "swing": true,
+   "rests": false
+  },
+  "amused": {
+   "colour": [
+    "amber"
+   ],
+   "peaks": [
+    2,
+    5
+   ],
+   "breath_s": 4.7,
+   "side": null,
+   "swing": true,
+   "rests": true
+  },
+  "curious": {
+   "colour": [
+    "amber"
+   ],
+   "peaks": [
+    0,
+    9
+   ],
+   "breath_s": 5.2,
+   "side": "goes",
+   "swing": false
+  },
+  "shy": {
+   "colour": [
+    "amber"
+   ],
+   "peaks": [
+    1,
+    2
+   ],
+   "breath_s": 10.0,
+   "side": "stands",
+   "swing": true
+  },
+  "sleepy": {
+   "colour": [
+    "amber"
+   ],
+   "peaks": [
+    1,
+    2
+   ],
+   "breath_s": 12.0,
+   "side": null,
+   "swing": true
+  },
+  "sad": {
+   "colour": [
+    "cool"
+   ],
+   "peaks": [
+    1,
+    2
+   ],
+   "breath_s": 10.0,
+   "side": null,
+   "swing": true
+  },
+  "scared": {
+   "colour": [
+    "cool"
+   ],
+   "peaks": [
+    3,
+    5
+   ],
+   "breath_s": 4.2,
+   "side": "stands",
+   "swing": true
+  },
+  "surprised": {
+   "colour": [
+    "pale"
+   ],
+   "peaks": [
+    3,
+    5
+   ],
+   "breath_s": 4.2,
+   "side": "stands",
+   "swing": true
+  },
+  "confused": {
+   "colour": [
+    "pale"
+   ],
+   "peaks": [
+    1,
+    2
+   ],
+   "breath_s": 5.2,
+   "side": null,
+   "swing": true
+  }
+ },
+ "cases": [
+  {
+   "id": "joy-1",
+   "meets": [
+    "excited",
+    "happy",
+    "playful"
+   ],
+   "expected": {
+    "felt": "playful",
+    "named": false
+   }
+  },
+  {
+   "id": "joy-2",
+   "meets": [
+    "excited",
+    "happy",
+    "playful"
+   ],
+   "expected": {
+    "felt": "excited",
+    "named": true
+   }
+  },
+  {
+   "id": "joy-3",
+   "meets": [
+    "amused",
+    "happy",
+    "playful",
+    "shy"
+   ],
+   "expected": {
+    "felt": "happy",
+    "named": true
+   }
+  },
+  {
+   "id": "sadness-1",
+   "meets": [
+    "sad"
+   ],
+   "expected": {
+    "felt": "sad",
+    "named": true
+   }
+  },
+  {
+   "id": "sadness-2",
+   "meets": [
+    "sad",
+    "shy",
+    "scared"
+   ],
+   "expected": {
+    "felt": "sad",
+    "named": true
+   }
+  },
+  {
+   "id": "sadness-3",
+   "meets": [
+    "sad",
+    "shy",
+    "scared"
+   ],
+   "expected": {
+    "felt": "sad",
+    "named": true
+   }
+  },
+  {
+   "id": "fear-1",
+   "meets": [
+    "scared",
+    "surprised"
+   ],
+   "expected": {
+    "felt": "scared",
+    "named": false
+   }
+  },
+  {
+   "id": "fear-2",
+   "meets": [
+    "scared",
+    "surprised"
+   ],
+   "expected": {
+    "felt": "scared",
+    "named": false
+   }
+  },
+  {
+   "id": "fear-3",
+   "meets": [
+    "scared",
+    "surprised"
+   ],
+   "expected": {
+    "felt": "surprised",
+    "named": false
+   }
+  },
+  {
+   "id": "surprise-1",
+   "meets": [
+    "surprised",
+    "amused",
+    "excited"
+   ],
+   "expected": {
+    "felt": "surprised",
+    "named": false
+   }
+  },
+  {
+   "id": "surprise-2",
+   "meets": [
+    "surprised",
+    "scared",
+    "confused"
+   ],
+   "expected": {
+    "felt": "curious",
+    "named": false
+   }
+  },
+  {
+   "id": "surprise-3",
+   "meets": [
+    "surprised",
+    "amused",
+    "confused"
+   ],
+   "expected": {
+    "felt": "surprised",
+    "named": false
+   }
+  },
+  {
+   "id": "curiosity-1",
+   "meets": [
+    "curious",
+    "playful",
+    "excited"
+   ],
+   "expected": {
+    "felt": "curious",
+    "named": false
+   }
+  },
+  {
+   "id": "curiosity-2",
+   "meets": [
+    "curious",
+    "playful",
+    "excited"
+   ],
+   "expected": {
+    "felt": "curious",
+    "named": false
+   }
+  },
+  {
+   "id": "curiosity-3",
+   "meets": [
+    "curious",
+    "excited",
+    "playful"
+   ],
+   "expected": {
+    "felt": "curious",
+    "named": false
+   }
+  },
+  {
+   "id": "shyness-1",
+   "meets": [
+    "shy",
+    "happy"
+   ],
+   "expected": {
+    "felt": "shy",
+    "named": false
+   }
+  },
+  {
+   "id": "shyness-2",
+   "meets": [
+    "shy",
+    "happy"
+   ],
+   "expected": {
+    "felt": "shy",
+    "named": false
+   }
+  },
+  {
+   "id": "shyness-3",
+   "meets": [
+    "shy",
+    "scared",
+    "excited"
+   ],
+   "expected": {
+    "felt": "shy",
+    "named": false
+   }
+  },
+  {
+   "id": "tiredness-1",
+   "meets": [
+    "sleepy",
+    "amused",
+    "shy"
+   ],
+   "expected": {
+    "felt": "shy",
+    "named": false
+   }
+  },
+  {
+   "id": "tiredness-2",
+   "meets": [
+    "sleepy"
+   ],
+   "expected": {
+    "felt": "sleepy",
+    "named": true
+   }
+  },
+  {
+   "id": "tiredness-3",
+   "meets": [
+    "sleepy"
+   ],
+   "expected": {
+    "felt": "sleepy",
+    "named": true
+   }
+  },
+  {
+   "id": "pride-1",
+   "meets": [
+    "happy",
+    "excited",
+    "shy",
+    "playful"
+   ],
+   "expected": {
+    "felt": "happy",
+    "named": true
+   }
+  },
+  {
+   "id": "pride-2",
+   "meets": [
+    "happy",
+    "shy",
+    "excited"
+   ],
+   "expected": {
+    "felt": "happy",
+    "named": true
+   }
+  },
+  {
+   "id": "pride-3",
+   "meets": [
+    "happy",
+    "excited",
+    "shy",
+    "playful"
+   ],
+   "expected": {
+    "felt": "happy",
+    "named": true
+   }
+  }
+ ],
+ "moves": 0.12,
+ "drawn": {
+  "pale": 0.3,
+  "cool": 1.0,
+  "side": 0.05
+ },
+ "filmed": {
+  "pale": 1.25,
+  "cool": 1.6,
+  "side": 0.03
+ },
+ "rests": 0.3
+}
