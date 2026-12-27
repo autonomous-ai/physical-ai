@@ -5248,6 +5248,26 @@ def main():
     expect("yours-later: the reminder beside it lost fails", yours_later(bell=0), 1, "FAIL the-reminder-too")
     expect("yours-later: still due at the end fails", yours_later(done=False), 1, "FAIL done-in-the-schedule")
 
+    def due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "Your timer is done."), after=1.5, legs=1, asked=True):
+        r = Recording().world(0.0)
+        for k, text in enumerate(words):
+            r.add(62.0 + 28 * k, "schedule/due", {"ready": True, "pending": 1})
+            if text:
+                r.add(62.0 + 28 * k + after, "voice/line", {"by": "lamp", "text": text})
+            r.add(62.0 + 28 * k + 20, "schedule/due", {"ready": True, "pending": 0})
+        r.add(140.0, "voice/heard", {"text": "Hey Lamp, how many legs does a spider have?", "finished": True})
+        for k in range(legs):
+            r.add(141.0 + k, "voice/line", {"by": "lamp", "text": "Eight legs."})
+        r.files = {"asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": "\"stretch\" is due now."}]}}) + "\n"} if asked else {"asked.jsonl": ""}
+        return r.world(160.0).run("due-no-model", "--asked", "{dir}/asked.jsonl")
+    expect("due-no-model: each told in plain words with what it was for passes", due_no_model(), 0, "PASS says-what-for")
+    expect("due-no-model: a wish called a timer fails", due_no_model(words=("Your timer is done. stretch", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL says-what-for")
+    expect("due-no-model: one never told fails", due_no_model(words=("You have a reminder. stretch", None, "Your timer is done.")), 1, "FAIL told-once-rice")
+    expect("due-no-model: one told without what for fails", due_no_model(words=("You have a reminder.", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL told-once-stretch")
+    expect("due-no-model: told late fails", due_no_model(after=12.0), 1, "FAIL told-soon-bare")
+    expect("due-no-model: no answer after it fails", due_no_model(legs=0), 1, "FAIL answered-after")
+    expect("due-no-model: a model never asked shows nothing", due_no_model(asked=False), 1, "FAIL case-asked")
+
     def asked_again(answered=("l1", "l2", "l3"), lines=3, sea=1):
         r = Recording().world(0.0)
         for k in range(1, lines + 1):
