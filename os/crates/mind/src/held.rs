@@ -342,6 +342,15 @@ struct Ended {
     again: bool,
 }
 
+/// The lamp's last words before `line`, which its answer may say as they were.
+struct OnceMore {
+    line: String,
+    words: String,
+    /// They came from a picture.
+    pictured: bool,
+    told_us: u64,
+}
+
 /// The act that the "wait" `last` ended, by its end in `world/state`'s `happened`, which names the ask that ended it.
 pub fn act_ended(
     world: Option<&serde_json::Value>,
@@ -471,6 +480,9 @@ pub struct Held {
     ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
     need: Mutex<Option<Need>>,
+    /// The last words of the lamp's for each line answered lately. Bound to the line, as an answer begun for a newer one
+    /// has others.
+    again: Mutex<VecDeque<OnceMore>>,
 }
 
 impl Held {
@@ -1117,6 +1129,38 @@ impl Held {
         stays(paused, last, stopped_us).then(|| paused.rest())
     }
 
+    /// The answer to `line` may say `words` once more ([`crate::say_again`]), which came from a picture or not; none if
+    /// there are none.
+    pub fn may_say_again(&self, line: &str, words: Option<(&str, bool)>, now_us: u64) {
+        if let Ok(mut again) = self.again.lock() {
+            again.retain(|one| one.line != line);
+            if again.len() >= crate::OWN_MOST {
+                again.pop_front();
+            }
+            again.extend(words.map(|(words, pictured)| OnceMore {
+                line: line.to_owned(),
+                words: words.to_owned(),
+                pictured,
+                told_us: now_us,
+            }));
+        }
+    }
+
+    /// The words the answer to `line`, said at `said_us`, says once more, if there are any: once, then they are said. What came from a picture is
+    /// from one still: as plain words the next answer copied it for what is in view then (Reviewer 4 on #13006).
+    pub fn once_more(&self, line: &str, said_us: u64) -> Option<String> {
+        let (words, pictured) = {
+            let mut again = self.again.lock().ok()?;
+            let at = again.iter().position(|one| one.line == line)?;
+            let one = again.remove(at)?;
+            (one.words, one.pictured)
+        };
+        if pictured {
+            self.took_a_picture(line, said_us);
+        }
+        Some(words)
+    }
+
     /// The act the "wait" `last` ended, until it was gone on with; `act`, as [`act_ended`] finds it now.
     fn ended(&self, last: Option<&Judged>, act: Option<String>) -> Option<Ended> {
         let last =
@@ -1177,6 +1221,9 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         }
         if let Ok(mut paused) = self.paused.lock() {
             paused.retain(|paused| paused.told.began_us > forgot_us);
+        }
+        if let Ok(mut again) = self.again.lock() {
+            again.retain(|one| one.told_us > forgot_us);
         }
     }
 
@@ -1737,7 +1784,7 @@ mod tests {
         assert!(!has("l-100") && has("l-101"));
     }
 
-    fn kept(id: &str, words: &str, at_us: u64) -> LineKept {
+    fn a_line(id: &str, words: &str, at_us: u64) -> LineKept {
         LineKept {
             id: id.into(),
             words: words.into(),
@@ -1776,10 +1823,10 @@ mod tests {
             unheard: true,
         };
         let (sea, hill) = (beside("l-1", "The sea?"), beside("l-2", "The hill?"));
-        held.answering(kept("l-1", "The sea?", 10), vec![]);
+        held.answering(a_line("l-1", "The sea?", 10), vec![]);
         held.told_unheard(Some(&cut("l-1")));
-        let both = vec![kept("l-1", "The sea?", 10)];
-        held.answering(kept("l-2", "The hill?", 20), both);
+        let both = vec![a_line("l-1", "The sea?", 10)];
+        held.answering(a_line("l-2", "The hill?", 20), both);
         held.told_unheard(Some(&cut("l-2")));
         let open = |wait: &[EarlierLine]| -> Vec<(String, String, bool)> {
             let open = held.unheard(&cut("l-2"), None, &somebody(), wait);
@@ -1801,8 +1848,8 @@ mod tests {
 
         // The first had no answer of its own yet: only the one to both was let go.
         let held = Held::default();
-        let sea = vec![kept("l-1", "The sea?", 10)];
-        held.answering(kept("l-2", "The hill?", 20), sea);
+        let sea = vec![a_line("l-1", "The sea?", 10)];
+        held.answering(a_line("l-2", "The hill?", 20), sea);
         assert_eq!(told(&held, &cut("l-2")), "The sea?\nThe hill?");
     }
 
@@ -1816,13 +1863,13 @@ mod tests {
                 by: says(Some("ana")).by,
                 care,
                 ended_us: Some(13),
-                ..kept("l-1", "Find my books.", 25)
+                ..a_line("l-1", "Find my books.", 25)
             };
             let second = LineKept {
                 by: says(Some("ben")).by,
                 care,
                 ended_us: Some(23),
-                ..kept("l-2", "Set a timer.", 25)
+                ..a_line("l-2", "Set a timer.", 25)
             };
             held.answering(second, vec![first]);
             held.acted("l-2", ("c-1", "a-1".into()), "set_timer {}".into());
@@ -1866,7 +1913,7 @@ mod tests {
             heard: 0,
             unheard: true,
         };
-        held.answering(kept("l-1", "What do I have to do today?", 10), vec![]);
+        held.answering(a_line("l-1", "What do I have to do today?", 10), vec![]);
         held.acted(
             "l-1",
             ("c-1", String::new()),
@@ -1919,7 +1966,7 @@ mod tests {
     fn a_call_that_waits_for_the_persons_answer_stays_told() {
         let held = Held::default();
         let ask = "Ask for it, then call this again with it.";
-        held.answering(kept("l-1", "Remember my face.", 5), vec![]);
+        held.answering(a_line("l-1", "Remember my face.", 5), vec![]);
         held.acted("l-1", ("c-1", String::new()), "remember_face {}".to_owned());
         held.not_done("l-1", "c-1", "no_name", Some(ask));
         held.acted("l-1", ("c-2", String::new()), "look_at {}".to_owned());
@@ -1935,7 +1982,7 @@ mod tests {
             )]
         );
         assert!(told("l-1").is_empty());
-        held.answering(kept("l-2", "Tom.", 6), vec![]);
+        held.answering(a_line("l-2", "Tom.", 6), vec![]);
         held.acted(
             "l-2",
             ("c-3", String::new()),
@@ -2018,8 +2065,8 @@ moving too, which makes a sound of its own. "
             held.unheard(one, last, &somebody(), &[]).is_empty()
         };
         assert!(none(&cut(true), None), "a line not kept");
-        held.answering(kept("l-1", "Set a timer for ten minutes.", 10), vec![]);
-        held.answering(kept("l-2", "And turn on the light.", 20), vec![]);
+        held.answering(a_line("l-1", "Set a timer for ten minutes.", 10), vec![]);
+        held.answering(a_line("l-2", "And turn on the light.", 20), vec![]);
         let note = told(&held, &cut(true));
         assert_eq!(note, "Set a timer for ten minutes.");
         held.acted(
@@ -2185,8 +2232,7 @@ moving too, which makes a sound of its own. "
         assert!(held.for_the_next(Some(&pause()), 0, &somebody()).is_none());
     }
 
-    /// An answer written to its end, cut by a "wait" once `heard` of its characters were heard, and the line after it.
-    /// What of it would be said now: the newest rest that is offered.
+    /// What of a cut answer would be said now: the newest rest that is offered.
     fn kept(held: &Held) -> Option<Vec<Bit>> {
         let newest = held.rests().pop()?;
         held.rest(&newest.decision, None, 0)
@@ -2236,7 +2282,7 @@ moving too, which makes a sound of its own. "
             LineKept {
                 by,
                 care,
-                ..kept("l-1", "Tell me.", 1)
+                ..a_line("l-1", "Tell me.", 1)
             },
             vec![],
         );
@@ -2301,7 +2347,7 @@ moving too, which makes a sound of its own. "
             let held = Held::default();
             let first = LineKept {
                 by: says(Some("ben")).by,
-                ..kept("l-0", "Turn on the light.", 1)
+                ..a_line("l-0", "Turn on the light.", 1)
             };
             held.answering(first, vec![]);
             let by = says(Some("ana")).by;
@@ -2309,7 +2355,7 @@ moving too, which makes a sound of its own. "
                 LineKept {
                     by,
                     care,
-                    ..kept("l-1", "Cancel my reminders.", 2)
+                    ..a_line("l-1", "Cancel my reminders.", 2)
                 },
                 vec![],
             );
@@ -2351,11 +2397,11 @@ moving too, which makes a sound of its own. "
             (&with_ben, true, false),
         ] {
             let held = Held::default();
-            let whose = Whose {
+            let hers = LineKept {
                 by: ana(),
-                care: false,
+                ..a_line("l-1", "Tell me.", 1)
             };
-            held.answering("l-1", whose, "Tell me.", &[], 1);
+            held.answering(hers, vec![]);
             held.telling("l-1", "d-1", "One two. Three four.");
             held.whole("d-1");
             let cut = CutHeard {
@@ -2394,7 +2440,11 @@ moving too, which makes a sound of its own. "
             ..Sayer::default()
         };
         let asked_us = crate::clock::now_us().saturating_sub(42_000_000);
-        held.answering("l-1", Whose { by, care: false }, "Tell me.", &[], asked_us);
+        let line = LineKept {
+            by,
+            ..a_line("l-1", "Tell me.", asked_us)
+        };
+        held.answering(line, vec![]);
         let ben = |here_s: u64| {
             serde_json::json!({"people": [
                 {"face": {"n": 1}, "here_s": 900},
@@ -2510,7 +2560,7 @@ moving too, which makes a sound of its own. "
         // Another answer that is cut stands beside it, and each is told by what it was said to.
         let held = told(7);
         next(&held);
-        held.answering("l-2", Whose::default(), "a bit louder", &[], 1);
+        held.answering(a_line("l-2", "a bit louder", 1), vec![]);
         held.telling("l-2", "d-2", "Okay. Louder now.");
         held.whole("d-2");
         cut_at(&held, "l-2", 5);

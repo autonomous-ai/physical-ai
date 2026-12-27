@@ -140,13 +140,15 @@ pub(crate) fn happened(answer: &str, waits: usize) -> Vec<usize> {
 mod tests {
     use super::*;
 
+    const ANA: &str = "p-0123456789abcdef";
+    const BEN: &str = "p-fedcba9876543210";
     const ASKED_MS: u64 = 1_798_294_200_000;
     const MINUTE_MS: u64 = 60_000;
 
     fn bank() -> One {
         One {
             by: "the person you live with".into(),
-            person: Some("p-ana".into()),
+            person: Some(ANA.into()),
             text: "When I'm back: call the bank".into(),
             at_unix_ms: ASKED_MS,
             until_unix_ms: None,
@@ -174,12 +176,12 @@ mod tests {
     #[test]
     fn it_is_told_whether_it_saw_them_all_the_time_since_they_asked() {
         for (people, since) in [
-            (json!([person("p-ana", 55 * 60, Some(600))]), "ever since."),
+            (json!([person(ANA, 55 * 60, Some(600))]), "ever since."),
             (
-                json!([person("p-ana", 4, Some(42 * 60))]),
+                json!([person(ANA, 4, Some(42 * 60))]),
                 "for 42 min, and see them again.",
             ),
-            (json!([person("p-ben", 4, None)]), "don't see them now."),
+            (json!([person(BEN, 4, None)]), "don't see them now."),
             (json!([]), "don't see them now."),
         ] {
             let told = told(bank(), people);
@@ -192,7 +194,7 @@ mod tests {
                 told[0].waits
             );
             assert!(told[0].what.contains("call the bank"), "{}", told[0].what);
-            assert_eq!(told[0].back, TakeBack::of(Some("p-ana"), 7));
+            assert_eq!(told[0].back, TakeBack::of(Some(ANA), 7));
         }
         // One of the room's is nobody's to be away.
         let room = One {
@@ -214,7 +216,7 @@ mod tests {
             secret: true,
             ..bank()
         };
-        let (ana, ben) = (person("p-ana", 4, None), person("p-ben", 4, None));
+        let (ana, ben) = (person(ANA, 4, None), person(BEN, 4, None));
         assert_eq!(told(secret.clone(), json!([ana])).len(), 1);
         for people in [json!([ana, ben]), json!([ben]), json!([])] {
             assert!(told(secret.clone(), people).is_empty());

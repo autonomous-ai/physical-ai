@@ -647,6 +647,10 @@ pub(crate) fn question(
 
 /// Work that was asked for and refused, `why`, with its words if they are for whoever is there.
 fn refused_item(asked: &TasksRequest, why: &str, theirs: bool) -> Value {
+    if why == TaskWork::NOT_STOPPED {
+        return json!({"kind": WORK, "stands":"the stop wasn't confirmed. The job may still be running",
+            "by":by(false),"asked":null,"text":null,"why":why});
+    }
     let by = by(asked.skill.is_some());
     let words = theirs.then_some(&asked.words);
     json!({"kind": WORK, "stands": "didn't begin", "by": by, "asked": words, "text": null,
