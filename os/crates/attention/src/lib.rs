@@ -865,6 +865,9 @@ impl Attention {
     /// Works the focus out at `now_us`, and forgets faces long gone.
     fn settle(&mut self, now_us: u64) {
         self.caller_seen(now_us);
+        // Over is over: a talk that opens later, by the lamp's own words, isn't that call's.
+        let over = |at: u64| !self.conversation_open && now_us.saturating_sub(at) > CALLED_US;
+        self.called = self.called.take().filter(|(_, at)| !over(*at));
         let best = self.best(now_us);
         let current = self.held.as_ref().and_then(|held| {
             let seen = self.seen.get(&held.track)?;
