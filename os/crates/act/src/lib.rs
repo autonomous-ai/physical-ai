@@ -465,8 +465,6 @@ pub struct Act {
     no_library: Option<String>,
     acts_told: pai_bus::Publisher,
     playing: Option<playing::Playing>,
-    /// How many acts this program has begun.
-    acts_begun: u64,
 }
 
 impl Act {
@@ -657,7 +655,6 @@ impl Act {
                 BUS_NAME,
             )?,
             playing: None,
-            acts_begun: 0,
         })
     }
 
