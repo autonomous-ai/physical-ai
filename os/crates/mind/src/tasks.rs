@@ -964,7 +964,7 @@ impl crate::Mind {
                     Err(why) => jobs.refused.push((request, why)),
                     Ok(Some(Start::Reported(Report {
                         why: Some(why),
-                        owed: false,
+                        owed: Some(false),
                         ..
                     }))) => jobs.refused.push((request, why)),
                     _ => {}
