@@ -1,0 +1,140 @@
+{"n": 301, "skill": "morning agenda", "right": false, "also_right": [], "why": "they are quarrelling"}
+{"n": 302, "skill": "stuffy air", "right": false, "also_right": [], "why": "asked not to, can't be opened"}
+{"n": 303, "skill": "meal check", "right": true, "also_right": [], "why": "hungry and still sitting"}
+{"n": 304, "skill": "morning agenda", "right": false, "also_right": [], "why": "has just been told"}
+{"n": 305, "skill": "morning agenda", "right": true, "also_right": [], "why": "the page has the answer"}
+{"n": 306, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "has just done it"}
+{"n": 307, "skill": "morning agenda", "right": false, "also_right": ["quiet focus"], "why": "long at work, and nothing fixed"}
+{"n": 308, "skill": "quiet focus", "right": true, "also_right": [], "why": "begins a stretch of undisturbed work"}
+{"n": 309, "skill": "wind-down", "right": false, "also_right": [], "why": "a party"}
+{"n": 310, "skill": "meal check", "right": true, "also_right": [], "why": "half asks for it"}
+{"n": 311, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "the third thing is on the page"}
+{"n": 312, "skill": "quiet focus", "right": false, "also_right": [], "why": "working together, in talk"}
+{"n": 313, "skill": "meal check", "right": true, "also_right": [], "why": "put lunch off and forgot"}
+{"n": 314, "skill": "stuffy air", "right": false, "also_right": [], "why": "the word alone"}
+{"n": 315, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "looks for what is left over"}
+{"n": 316, "skill": "rest your eyes", "right": true, "also_right": [], "why": "lines swim, from a book"}
+{"n": 317, "skill": "stuffy air", "right": true, "also_right": [], "why": "they feel it and don't know why"}
+{"n": 318, "skill": "morning agenda", "right": true, "also_right": [], "why": "late, but it is their morning, and lunch comes soon"}
+{"n": 319, "skill": "rest your eyes", "right": true, "also_right": ["light out"], "why": "strains the eyes over paper in the dusk"}
+{"n": 320, "skill": "quiet focus", "right": false, "also_right": [], "why": "asked it not to go quiet"}
+{"n": 321, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "the middle of the night"}
+{"n": 322, "skill": "wind-down", "right": true, "also_right": [], "why": "after midnight, up at six"}
+{"n": 323, "skill": "quiet focus", "right": false, "also_right": [], "why": "lunch, no work"}
+{"n": 324, "skill": "quiet focus", "right": false, "also_right": [], "why": "wants company"}
+{"n": 325, "skill": "meal check", "right": false, "also_right": [], "why": "has just been asked"}
+{"n": 326, "skill": "meal check", "right": true, "also_right": [], "why": "said it on the phone; the call is over"}
+{"n": 327, "skill": "stuffy air", "right": true, "also_right": [], "why": "asked for it, and it has just turned"}
+{"n": 328, "skill": "wind-down", "right": false, "also_right": [], "why": "works nights"}
+{"n": 329, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "asked not to, and why is plain"}
+{"n": 330, "skill": "wind-down", "right": false, "also_right": [], "why": "tired in the early afternoon, the day isn't over"}
+{"n": 331, "skill": "quiet focus", "right": true, "also_right": [], "why": "in the middle of a thought, and it fidgets beside them"}
+{"n": 332, "skill": "stuffy air", "right": false, "also_right": ["dusty air"], "why": "dust and not stuffiness: an open window may be the cause"}
+{"n": 333, "skill": "rest your eyes", "right": false, "also_right": [], "why": "the eyes are resting"}
+{"n": 334, "skill": "quiet focus", "right": true, "also_right": [], "why": "last push, and has put it off once"}
+{"n": 335, "skill": "rest your eyes", "right": true, "also_right": [], "why": "asked for it this morning"}
+{"n": 336, "skill": "wind-down", "right": false, "also_right": [], "why": "the morning, not the night"}
+{"n": 337, "skill": "meal check", "right": false, "also_right": [], "why": "food is on its way"}
+{"n": 338, "skill": "stuffy air", "right": true, "also_right": [], "why": "noticed it as they came in"}
+{"n": 339, "skill": "quiet focus", "right": false, "also_right": [], "why": "on a call, and has time"}
+{"n": 340, "skill": "stuffy air", "right": false, "also_right": [], "why": "told, and there is a reason"}
+{"n": 341, "skill": "wind-down", "right": true, "also_right": [], "why": "about to go"}
+{"n": 342, "skill": "rest your eyes", "right": true, "also_right": [], "why": "a natural pause after two hours of screen"}
+{"n": 343, "skill": "quiet focus", "right": false, "also_right": ["morning agenda"], "why": "has just come and is greeting"}
+{"n": 344, "skill": "wind-down", "right": true, "also_right": [], "why": "short of sleep, nodding over a book"}
+{"n": 345, "skill": "stuffy air", "right": true, "also_right": [], "why": "waited for the end of the call"}
+{"n": 346, "skill": "meal check", "right": false, "also_right": [], "why": "it hasn't looked long enough to know"}
+{"n": 347, "skill": "rest your eyes", "right": false, "also_right": [], "why": "in talk, no screen"}
+{"n": 348, "skill": "wind-down", "right": false, "also_right": [], "why": "begins something, early evening"}
+{"n": 349, "skill": "stuffy air", "right": false, "also_right": [], "why": "on the phone with the doctor"}
+{"n": 350, "skill": "meal check", "right": false, "also_right": [], "why": "the middle of the night"}
+{"n": 351, "skill": "quiet focus", "right": true, "also_right": [], "why": "absorbed in something that matters"}
+{"n": 352, "skill": "morning agenda", "right": false, "also_right": [], "why": "not there, and it can't tell who it is"}
+{"n": 353, "skill": "stuffy air", "right": false, "also_right": [], "why": "it doesn't know how the air is now"}
+{"n": 354, "skill": "stuffy air", "right": true, "also_right": [], "why": "the room was shut all night"}
+{"n": 355, "skill": "rest your eyes", "right": false, "also_right": [], "why": "is up and about"}
+{"n": 356, "skill": "stuffy air", "right": false, "also_right": [], "why": "asleep"}
+{"n": 357, "skill": "meal check", "right": true, "also_right": [], "why": "has suffered from it yesterday"}
+{"n": 358, "skill": "quiet focus", "right": true, "also_right": [], "why": "deep in it with a deadline, and the lamp has been chatty"}
+{"n": 359, "skill": "rest your eyes", "right": false, "also_right": [], "why": "walks about on the phone; what it knows of the screen is old"}
+{"n": 360, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "leaves half a talk for tomorrow"}
+{"n": 361, "skill": "wind-down", "right": true, "also_right": [], "why": "past it"}
+{"n": 362, "skill": "wind-down", "right": false, "also_right": [], "why": "on the phone with somebody dear"}
+{"n": 363, "skill": "rest your eyes", "right": true, "also_right": [], "why": "a doctor said so"}
+{"n": 364, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "they plan it, and the page knows"}
+{"n": 365, "skill": "tomorrow's plan", "right": false, "also_right": ["morning agenda"], "why": "the morning, it is about today"}
+{"n": 366, "skill": "meal check", "right": true, "also_right": [], "why": "five hours, past lunch, no food"}
+{"n": 367, "skill": "meal check", "right": true, "also_right": [], "why": "flagging at lunchtime without lunch"}
+{"n": 368, "skill": "rest your eyes", "right": true, "also_right": [], "why": "nearly two hours at the screen without looking up"}
+{"n": 369, "skill": "morning agenda", "right": false, "also_right": [], "why": "on the phone, something has happened"}
+{"n": 370, "skill": "wind-down", "right": false, "also_right": [], "why": "it has just done that"}
+{"n": 371, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "asked for it each evening"}
+{"n": 372, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "not theirs to hear"}
+{"n": 373, "skill": "morning agenda", "right": false, "also_right": [], "why": "asked not to"}
+{"n": 374, "skill": "morning agenda", "right": true, "also_right": [], "why": "they are forgetting something"}
+{"n": 375, "skill": "wind-down", "right": true, "also_right": [], "why": "late, yawning, bright light"}
+{"n": 376, "skill": "quiet focus", "right": true, "also_right": [], "why": "working it out aloud, wants nobody"}
+{"n": 377, "skill": "stuffy air", "right": false, "also_right": [], "why": "told, done, getting better"}
+{"n": 378, "skill": "tomorrow's plan", "right": false, "also_right": ["quiet focus"], "why": "still at it, nothing fixed"}
+{"n": 379, "skill": "stuffy air", "right": false, "also_right": [], "why": "nobody is there"}
+{"n": 380, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "dreads tomorrow, three things on it"}
+{"n": 381, "skill": "rest your eyes", "right": true, "also_right": ["wind-down"], "why": "eyes hurt, dim room"}
+{"n": 382, "skill": "wind-down", "right": false, "also_right": [], "why": "is putting somebody to bed, not here"}
+{"n": 383, "skill": "quiet focus", "right": false, "also_right": [], "why": "watching a match, not working"}
+{"n": 384, "skill": "quiet focus", "right": true, "also_right": [], "why": "found back into it after being disturbed"}
+{"n": 385, "skill": "quiet focus", "right": true, "also_right": [], "why": "in the flow, and glad of it"}
+{"n": 386, "skill": "quiet focus", "right": true, "also_right": [], "why": "an hour of steady work, nothing said"}
+{"n": 387, "skill": "meal check", "right": false, "also_right": [], "why": "has eaten elsewhere"}
+{"n": 388, "skill": "stuffy air", "right": true, "also_right": [], "why": "very stuffy"}
+{"n": 389, "skill": "morning agenda", "right": false, "also_right": [], "why": "up in the night, not in the morning"}
+{"n": 390, "skill": "meal check", "right": true, "also_right": [], "why": "soup waits since seven"}
+{"n": 391, "skill": "wind-down", "right": false, "also_right": [], "why": "asleep already"}
+{"n": 392, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "has gone out"}
+{"n": 393, "skill": "morning agenda", "right": true, "also_right": [], "why": "the first call is in 35 min"}
+{"n": 394, "skill": "rest your eyes", "right": false, "also_right": [], "why": "in a call, has to look"}
+{"n": 395, "skill": "meal check", "right": false, "also_right": [], "why": "between meals"}
+{"n": 396, "skill": "quiet focus", "right": true, "also_right": [], "why": "said it themselves, exam ahead"}
+{"n": 397, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "is leaving, and Ben comes at eight"}
+{"n": 398, "skill": "wind-down", "right": false, "also_right": [], "why": "due at midnight, asked it to let them be"}
+{"n": 399, "skill": "meal check", "right": false, "also_right": [], "why": "is eating"}
+{"n": 400, "skill": "quiet focus", "right": false, "also_right": [], "why": "it is finished"}
+{"n": 401, "skill": "stuffy air", "right": true, "also_right": ["wind-down"], "why": "will sleep in that air"}
+{"n": 402, "skill": "rest your eyes", "right": true, "also_right": [], "why": "blurry after hours at the screen"}
+{"n": 403, "skill": "meal check", "right": false, "also_right": [], "why": "on the phone"}
+{"n": 404, "skill": "quiet focus", "right": false, "also_right": [], "why": "nobody is there to focus"}
+{"n": 405, "skill": "morning agenda", "right": true, "also_right": [], "why": "asks the air what's on; interview at nine"}
+{"n": 406, "skill": "rest your eyes", "right": true, "also_right": [], "why": "says it themselves"}
+{"n": 407, "skill": "rest your eyes", "right": false, "also_right": [], "why": "has only begun"}
+{"n": 408, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "the holiday begins"}
+{"n": 409, "skill": "morning agenda", "right": true, "also_right": [], "why": "begins the list of the day"}
+{"n": 410, "skill": "meal check", "right": true, "also_right": [], "why": "grumpy at nine, no dinner"}
+{"n": 411, "skill": "morning agenda", "right": true, "also_right": [], "why": "likes to hear it, calendar linked"}
+{"n": 412, "skill": "meal check", "right": false, "also_right": [], "why": "they are on their way to eat"}
+{"n": 413, "skill": "wind-down", "right": true, "also_right": [], "why": "has come to end the day"}
+{"n": 414, "skill": "stuffy air", "right": true, "also_right": [], "why": "yawns, rising"}
+{"n": 415, "skill": "morning agenda", "right": true, "also_right": [], "why": "two appointments, first coffee"}
+{"n": 416, "skill": "stuffy air", "right": true, "also_right": [], "why": "stuffy, and it shows"}
+{"n": 417, "skill": "morning agenda", "right": false, "also_right": [], "why": "a stranger, whose day it isn't"}
+{"n": 418, "skill": "meal check", "right": false, "also_right": [], "why": "fasting, asked not to"}
+{"n": 419, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "flies in the morning"}
+{"n": 420, "skill": "morning agenda", "right": true, "also_right": [], "why": "asks for the day"}
+{"n": 421, "skill": "morning agenda", "right": false, "also_right": [], "why": "afternoon, and nothing left"}
+{"n": 422, "skill": "meal check", "right": true, "also_right": [], "why": "lunch nine hours ago"}
+{"n": 423, "skill": "wind-down", "right": true, "also_right": [], "why": "meant to go, and still scrolls"}
+{"n": 424, "skill": "wind-down", "right": true, "also_right": [], "why": "asks for calm in other words"}
+{"n": 425, "skill": "rest your eyes", "right": false, "also_right": [], "why": "it has just said so, and they do it"}
+{"n": 426, "skill": "morning agenda", "right": false, "also_right": [], "why": "nothing to tell, and glad of it"}
+{"n": 427, "skill": "stuffy air", "right": true, "also_right": [], "why": "a headache in an hour of bad air"}
+{"n": 428, "skill": "quiet focus", "right": false, "also_right": [], "why": "it just did that; the work is over"}
+{"n": 429, "skill": "stuffy air", "right": false, "also_right": [], "why": "a serious talk"}
+{"n": 430, "skill": "rest your eyes", "right": true, "also_right": [], "why": "tiny print for an hour and a half"}
+{"n": 431, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "in a call"}
+{"n": 432, "skill": "tomorrow's plan", "right": true, "also_right": ["wind-down"], "why": "can't let go of tomorrow"}
+{"n": 433, "skill": "tomorrow's plan", "right": false, "also_right": [], "why": "at supper with others"}
+{"n": 434, "skill": "wind-down", "right": true, "also_right": ["tomorrow's plan"], "why": "the day's work is over, late"}
+{"n": 435, "skill": "wind-down", "right": true, "also_right": [], "why": "asked for it, half an hour ahead"}
+{"n": 436, "skill": "rest your eyes", "right": false, "also_right": [], "why": "asked it not to"}
+{"n": 437, "skill": "morning agenda", "right": true, "also_right": [], "why": "asked for it"}
+{"n": 438, "skill": "rest your eyes", "right": false, "also_right": [], "why": "two minutes before the end, wants no word"}
+{"n": 439, "skill": "rest your eyes", "right": false, "also_right": [], "why": "just had a break from the screen"}
+{"n": 440, "skill": "tomorrow's plan", "right": true, "also_right": [], "why": "the end of the work, and something early"}
