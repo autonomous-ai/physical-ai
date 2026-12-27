@@ -7988,9 +7988,8 @@ fn work_has_its_voice_as_soon_as_its_line_has() {
     let work = json!({"store_id":"a".repeat(32), "tasks":[
         {"id":1,"status":"started","line_us": T0 + S,"cause":"l-1","goal":"Write to Tom"}]});
     run.feed(Input::Work, "tasks", T0 + S, work);
-    let voices = |run: &mut Replay, at: u64| {
-        run.world.view(at, false).happened.unwrap().task_voices
-    };
+    let voices =
+        |run: &mut Replay, at: u64| run.world.view(at, false).happened.unwrap().task_voices;
     assert!(voices(&mut run, T0 + S).is_empty());
     let mut second = said(2, Some(9));
     second["voices"] = json!([{"of": "l-1", "voice": 9}]);
