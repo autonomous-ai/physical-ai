@@ -193,6 +193,20 @@ class Home(unittest.TestCase):
         self.assertFalse((lamp.MASK.parent / timer).is_symlink())
         self.assertEqual(owner.lstat().st_ino, before)
 
+    def test_running_timer_is_stopped_before_its_mask(self):
+        lamp.STATE.parent.mkdir()
+        timer = "lamp-update-back.timer"
+        seen = []
+        def control(argv, check):
+            if argv == ["systemctl", "stop", timer]:
+                seen.append((lamp.MASK.parent / timer).is_symlink())
+        with patch.object(lamp, "prop", side_effect=lambda u, _: "active" if u == timer else "inactive"), \
+                patch.object(lamp, "hold_body"), patch.object(lamp, "updates_off"), \
+                patch.object(subprocess, "run", side_effect=control):
+            lamp.pause_updates({})
+        self.assertEqual(seen, [False])
+        self.assertTrue((lamp.MASK.parent / timer).is_symlink())
+
     def test_active_rollback_blocks_trial_without_masking(self):
         with patch.object(lamp, "prop", return_value="active"), self.assertRaises(SystemExit):
             lamp.pause_updates({})

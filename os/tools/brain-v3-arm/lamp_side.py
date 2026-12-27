@@ -248,6 +248,10 @@ def pause_updates(info):
             "An update is in progress. Try again later.")
     info.update(made=made, resume=resume)
     STATE.write_text(json.dumps(info))
+    # Reloading a running timer as a mask puts it into failed on Debian 12.
+    # Quiesce it first, then verify every mask after the reload.
+    if "lamp-update-back.timer" in resume:
+        subprocess.run(["systemctl", "stop", "lamp-update-back.timer"], check=True)
     for name in made:
         (MASK.parent / name).symlink_to("/dev/null")
     hold_body()  # one reload, with all four masks in place
