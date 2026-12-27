@@ -4043,7 +4043,7 @@ Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 | `person_at_ms` | integer (may be absent) | ms | When they asked for it, as the bus stamped that `light/command` (wall clock): another time is the person asking again. |
 | `request` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | The request shown over the person's light while its `claim` holds. |
 | `taken_at_us` | integer (may be absent) | µs | When `request` was last taken, on its claim's clock: another time is a renewal. |
-| `more_at_ms` | integer (may be absent) | ms | When somebody last asked for more light than the brightest level (wall clock). |
+| `more_at_ms` | integer (may be absent) | ms | When somebody last asked for the most light there is (wall clock). |
 
 Example values (made up from the type, not from a lamp):
 
