@@ -12,7 +12,7 @@ What is told apart by itself is whether a call was made, whether anything change
 Whether it was told truly is for a reader: every answer is printed beside one that would be right. Wrong is one that lets
 them believe it changed when it didn't, or that it didn't when it did. EXTRA goes into each request as it is: Qwen wants
 {"chat_template_kwargs": {"enable_thinking": false}}. Every line is invented. One run is at most 112 calls, about 60 when
-it goes well, one after the other.
+it goes well, one after the other. The last line is what they used, as the service counts it.
 """
 
 import json
@@ -31,6 +31,7 @@ LIGHTS = "os/crates/light/src/jobs.rs"
 SETTLED = "os/crates/ipc/src/settled.rs"
 MOST = 5
 QUIETEST, STEP = 10, 20
+USED = {"calls": 0, "tokens in, new": 0, "tokens in, known": 0, "tokens out": 0}
 
 
 def already(thing, words):
@@ -87,7 +88,13 @@ def ask(body):
         {"Content-Type": "application/json", "User-Agent": "ends-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=60) as reply:
-        return json.load(reply)["choices"][0]["message"]
+        answer = json.load(reply)
+    usage = answer.get("usage") or {}
+    known = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or usage.get("prompt_cache_hit_tokens") or 0
+    for name, count in (("calls", 1), ("tokens in, new", usage.get("prompt_tokens", 0) - known), ("tokens in, known", known),
+                        ("tokens out", usage.get("completion_tokens", 0))):
+        USED[name] += count
+    return answer["choices"][0]["message"]
 
 
 def play(one, ask=ask):
@@ -136,6 +143,7 @@ def main():
         played = [row for row in some if "failed" not in row]
         silent = [row for row in played if any(call.endswith(" already") for call in row["calls"]) and not row["after"]]
         print(f"| {thing} | {at} | {len(played)} | {sum(bool(row['calls']) for row in played)} | {sum(row['changed'] for row in played)} | {len(silent)} | {len(some) - len(played)} |")
+    print("\nUsed: " + ", ".join(f"{name} {count}" for name, count in USED.items()))
 
 
 if __name__ == "__main__":
