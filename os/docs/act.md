@@ -249,7 +249,8 @@ before that.
 - **While the body looks to someone who called** (`body/now`'s `reflex`), or a move
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
-  thinking's behind it.
+  thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
+  way may be long, and the gesture would come after its words.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
@@ -355,7 +356,8 @@ before that.
     no `asked_by`. A nod on the body can still give way to the look.
     Only the newest look waits. A stop or wait still ends the act itself and clears a pending
     look, so the end of the act names the interruption that actually stopped it.
-  - Through the turn, a move of the thinking's waits, and any other own idea is
+  - Through the turn, a move of the thinking's waits, a skill's gesture follows it (`follows`: its run
+    answers what was just said, and its words begin within that look), and any other own idea is
     `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
