@@ -2,6 +2,8 @@
 
 Có khoảng ba mươi điều chỉ người thật trước một chiếc đèn thật mới cho thấy được. Đây là giờ dành cho chúng. Một người làm từ bước đầu đến bước cuối, người thứ hai đến cho các bước cần hai người. Bạn không cần biết gì về đèn, và không cần ai giúp: màn hình nói phải làm gì.
 
+**Trong lúc đèn đang nói, đèn nghe bạn không rõ. Hãy để đèn nói xong, hoặc chạm nhẹ lên đầu đèn một chút, rồi mới hỏi.** Bước nào muốn bạn nói xen vào giọng của đèn thì bước đó ghi rõ.
+
 **Bạn chỉ có mười lăm phút?** Hãy làm bước 1 đến 10 và bước 25. Đó là những bước quan trọng nhất.
 
 | Phần | Phút | Số người | Thân đèn |
@@ -51,6 +53,8 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 ## Các bước
 
 Bảng các bước chỉ có trong [trang tiếng Anh](../hour-with-people.md), vì chương trình đọc từ đó, và các câu nói với đèn là tiếng Anh. Mỗi bước ghi: ai, làm gì, nói gì, thế nào là đúng, và cho hàng nào.
+
+**Hai người và còn mười phút nữa?** Sau bước 19 là [mười phút với hai người](../ten-minutes-with-two.md) (tiếng Anh): ai trong hai bạn nói, miệng ai chỉ cử động, ai nhìn đi đâu. Dừng màn hình ở đó (`--to 19`), làm các bước ấy, rồi tiếp tục với `--from 20` và cùng một tệp. Trong giờ đầu tiên hãy bỏ qua: giờ ấy đã đủ dài.
 
 Ba bước không có trên màn hình, **nếu có thêm người đến hoặc có đèn khác:** ba người cùng nói chuyện (A, sau bước 19), cài đặt một đèn **mới** bằng điện thoại thật (B), và phích cắm, với một đèn **đã cài sẵn bản dựng** (C). **Đừng rút phích cắm của đèn thử cho việc này:** bản dựng chỉ nằm trong bộ nhớ của nó, sau đó bản cũ khởi động, và tay đèn cũng vậy. Từ bước 27 đến 32 điều này không áp dụng: ở đó nếu có gì không ổn, rút ngay. Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
 
