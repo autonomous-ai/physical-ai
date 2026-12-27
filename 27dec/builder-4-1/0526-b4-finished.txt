@@ -1,0 +1,10 @@
+| | right |
+|---|---:|
+| whole, in pieces | 14 of 24 |
+| whole, in one piece | 23 of 24 |
+| broken off, in pieces | 12 of 14 |
+| broken off, in one piece | 14 of 14 |
+wrong, whole, in pieces: Hey Lamp. And a second won for twenty minute. (middle) · And why is. That. (another) · Hey Lamp. Remind me to water the. Plans tomorrow. (middle) · Hey Lamp. What's seven times. Ate? (middle) · No. The other. Won. (middle) · Hey Lamp. Can sell the alarm for. (middle) · Hey Lamp. Look at this and tell me what it. (middle) · Hey Lamp. How long until my. Meet ting. (middle) · My sister. Is coming. On Friday and. (middle) · Hey Lamp. Tell me a joke about the. (middle)
+wrong, whole, in one piece: No, the other one. (another)
+wrong, broken off, in pieces: Hey Lamp. If it rains. Tomorrow then. (done) · Hey Lamp. Before you go. To sleep could you. (done)
+Used: 76 calls, 21553 tokens in, 152 out.
