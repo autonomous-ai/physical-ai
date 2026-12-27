@@ -97,7 +97,7 @@ def count(rows, log):
             if ASKED[n]:
                 # Both known as yours, or too few answers for both however the rest is read: one was left open.
                 fits = fits and (len(yours) >= said or got[right] < said <= len(yours | maybe))
-                sure = sure and len(yours) >= said
+                sure = sure and len(yours) >= said and not to - yours
             else:
                 # With no line more than the page's, whatever was answered was one of them.
                 fits, sure = fits and not yours and (more or not to), sure and not to

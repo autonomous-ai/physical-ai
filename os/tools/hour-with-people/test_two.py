@@ -141,6 +141,16 @@ class Two(unittest.TestCase):
                         for way, counted in (("rows", rows), ("pieces", joined(rows))):
                             self.assertEqual(how(counted)[n], word, (n, face, known, answered, way))
 
+    def test_an_answer_to_a_line_the_picture_never_told_is_looked_up(self):
+        for n in (7, 9):
+            for answered, word in (((0, 1), "SHOW"), ((0,), "WRONG")):
+                begin = n * MIN
+                rows = sorted(ten(answers={n: answered}) + [(begin + 20_000, "hearing/line", {"line": "extra"}),
+                              (begin + 20_500, "call/verdict", {"line": "extra", "settled": True, "called": {"open": True}}),
+                              (begin + 45_000, "voice/line", {"by": "lamp", "answers": "extra"})], key=lambda row: row[0])
+                for way, counted in (("rows", rows), ("pieces", joined(rows))):
+                    self.assertEqual(how(counted)[n], word, (n, answered, way))
+
     def test_an_answer_to_a_line_not_known_as_yours_is_looked_up(self):
         for answers, word in (((0, 1), "SHOW"), ((0,), "WRONG")):
             self.assertEqual(how(ten(whose={7: "?"}, answers={7: answers}))[7], word)
