@@ -7912,24 +7912,24 @@ async fn said_to_reaches_the_step_from_the_bus_or_world_without_importing_words(
                 } else {
                     called
                 };
-                view.world = json!({"happened":{"entries":[entry,{"kind":"heard","ref":"other","said_to":"pet","heard":{"called":{"open":false},"words":"unrelated"}}]}});
+                view.world = json!({"happened":{"entries":[entry,{"n":2,"kind":"heard","ref":"other","said_to":"pet","heard":{"called":{"open":false},"words":"unrelated"}}]}});
             }
         }
         stream.poll(1_000_001, &view, fresh);
         let now = asks_until(&mut stream, &model, 1).await;
         assert!(
-            now.contains("said on the phone") && now.contains("Who is this?"),
+            now.contains("judged to be said on the phone") && now.contains("Who is this?"),
             "{source}: {now}"
         );
         let past = asks_until(&mut stream, &model, 2).await;
         assert!(
-            past.contains("said on the phone: \"Who is this?\""),
+            past.contains("judged to be said on the phone: \"Who is this?\""),
             "{source}: {past}"
         );
         assert!(
             !past.contains("private words")
                 && !past.contains("unrelated")
-                && !past.contains("said to a pet")
+                && !past.contains("judged to be for a pet")
         );
     }
 }
@@ -7956,7 +7956,7 @@ async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_worl
         );
         let told = asks_until(&mut stream, &model, 1).await;
         assert!(
-            told.contains("said on the phone"),
+            told.contains("judged to be said on the phone"),
             "after {looks} looks: {told}"
         );
     }

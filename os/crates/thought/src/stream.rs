@@ -1779,13 +1779,13 @@ impl Stream {
         use pai_msgs::SaidTo;
         let (_, to) = self.said_to.iter().find(|(line, _)| line == id)?;
         Some(match to {
-            SaidTo::Person => "said to somebody else",
-            SaidTo::Phone => "said on the phone",
-            SaidTo::Themselves => "they spoke to themselves",
-            SaidTo::Pet => "said to a pet",
-            SaidTo::Radio => "heard from a radio",
-            SaidTo::Own => "your own voice",
-            SaidTo::Nobody => "nobody spoke",
+            SaidTo::Person => "judged to be for somebody else",
+            SaidTo::Phone => "judged to be said on the phone",
+            SaidTo::Themselves => "judged to be somebody talking to themselves",
+            SaidTo::Pet => "judged to be for a pet",
+            SaidTo::Radio => "judged to be from a radio",
+            SaidTo::Own => "judged to be your own voice",
+            SaidTo::Nobody => "judged to contain no speech",
             SaidTo::NotKnown => "nobody could tell whom it was said to",
         })
     }

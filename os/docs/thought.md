@@ -167,7 +167,7 @@ with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
   `pai-mind`'s word, whenever it comes. A settled `said_to` ([0.425](contract/0.425.md)) gives the listener,
-  for example `said on the phone`. With an older settled no, the step reads `heard in the room`.
+  for example `judged to be said on the phone`. The judge can be wrong. With an older settled no, the step reads `heard in the room`.
   Until then it reads `they said`. The field can come from the verdict or the world's entry for
   that line. No words are copied from the entry. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
