@@ -1,4 +1,4 @@
-//! `volume/call`, the voice's private service for its speaker's volume: a change, asked by
+//! `volume/call`, the sound program's private service for speaker volume: a change, asked by
 //! `pai-act` alone (every other part asks it of `act/ask`, [`crate::act_ask`]); the level read, an
 //! act of nobody's; and the night's limits (`caps_put`, `caps_remove`, `caps_get`), `pai-skills`'.
 use pai_bus::{Bus, Writer, service::Calls};
