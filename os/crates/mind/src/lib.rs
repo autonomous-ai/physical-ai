@@ -17,6 +17,7 @@ pub mod app_phrases;
 pub mod app_tools;
 mod asked_before;
 pub mod asked_first;
+mod asked_for;
 mod begun;
 mod behind;
 pub mod bus_door;
@@ -1317,6 +1318,8 @@ pub struct Mind {
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
     /// The model for a question that may think first ([`Self::thinks_first_with`]).
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The lines heard lately, as the judge is told them ([`asked_for`]).
+    heard: asked_for::Heard,
     /// The one outstanding question about context for a worker.
     job_question: Arc<tokio::sync::Mutex<()>>,
     jobs: std::sync::Mutex<tasks::Reservations>,
@@ -1896,6 +1899,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
+            heard: asked_for::Heard::default(),
             job_question: Default::default(),
             jobs: Default::default(),
             withheld_us: std::sync::Mutex::default(),
@@ -3766,6 +3770,11 @@ impl Mind {
                 results.push(told);
                 continue;
             }
+            // One they were asked about is kept with their yes ([`asked_for`]).
+            if let Some(told) = self.wish_may(call, turn, answer) {
+                results.push(told);
+                continue;
+            }
             // An installed skill may need its owner's yes before it starts.
             let its_ask = answer.ask_id(at);
             if let Some(told) = self
@@ -3856,6 +3865,8 @@ impl Mind {
             }
             // A correction of what they asked of the lamp is a wish from here on.
             let name = call.name.clone();
+            // On whose list it goes: whoever is found later may be another.
+            let whose = call.args[acts::SPEAKER].as_str().map(str::to_owned);
             // Match the upcoming view even when the speaker is out of sight
             // now. A forget since that view drops the identity.
             let reader = (name == pai_schedule::tools::LIST).then(|| pai_msgs::ScheduleCaller {
@@ -3892,6 +3903,12 @@ impl Mind {
                             clock::now_us(),
                             here.as_ref(),
                         );
+                    }
+                    if name == pai_schedule::tools::LIST && result["result"].is_object() {
+                        let (list, _) = self.skills_listed().await;
+                        if let Some(own) = list.beside_reminders() {
+                            result["result"]["not_in_this_list"] = own.into();
+                        }
                     }
                     if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::WAS] = put_aside(&result, &answer.kept);
@@ -3955,6 +3972,17 @@ impl Mind {
                             .wish_changes
                             .confirmed(&calls[at], &result, &answer.wishes);
                         answer.heeded |= result["ok"] == true;
+                        let kept_as = (result.as_object_mut())
+                            .and_then(|result| result.remove(acts::KEPT_AS))
+                            .and_then(|id| id.as_u64());
+                        if let Some(id) = kept_as {
+                            self.was_it_asked(
+                                (&line.line, answer.ask_id(at)),
+                                (&calls[at], id, whose),
+                                &result,
+                                answer,
+                            );
+                        }
                     }
                     answer.acts.extend(act);
                     results.push(result);
