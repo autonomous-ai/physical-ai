@@ -4724,10 +4724,12 @@ def scene_thought_skill_asked(messages, report, args, requests):
 
 
 NOISE_ANSWER_READY_US = 1_500_000   # `first_ms` in answer-noise.model.json: from the ask to the model's first word
+NOISE_KNOWN_S = 0.5  # from the end of a noise with no word to the first sound of an answer that waited for it
 
 
 def scene_answer_noise(messages, report, args, requests):
-    """Short noises after a question, one as the answer gets ready: with no word in them the answer is said whole, at once, with its nod."""
+    """Short noises after a question, one as the answer gets ready: the answer is said whole, with its nod, as soon
+    as that one is known to have no word in it. Until then it may be somebody who begins to speak, and the voice waits for them."""
     lines = [m for m in heard_lines(messages) if "capital of peru" in m.payload["text"].lower()]
     if not need(report, lines, "the-question", "his question"):
         return
@@ -4747,8 +4749,9 @@ def scene_answer_noise(messages, report, args, requests):
                  else f"{len(said)} answer(s) said, {len(whole)} of them whole")
     spoke = [m for m in on(messages, "voice/state") if m.at_us > t0 and m.payload.get("state") == "speaking"]
     if need(report, spoke, "spoke", "the voice speaking after it"):
-        waited = (spoke[0].at_us - ready) / 1e6
-        report.check(waited <= args.speed, "at-once", f"the voice began {waited:.1f} s after the answer was ready")
+        known = max([ready] + [m.at_us for m in inside])
+        waited = (spoke[0].at_us - known) / 1e6
+        report.check(waited <= NOISE_KNOWN_S * args.speed, "at-once", f"the voice began {waited:.1f} s after the noise was known to have no word, {(spoke[0].at_us - ready) / 1e6:.1f} s after the answer was ready")
     nods = [m for m in on(messages, "act/request") if m.at_us > t0 and m.payload.get("from") == "talk" and act_what(m) == "nod"]
     if need(report, nods, "nod-asked", "the talk's nod on `act/request`"):
         ends = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == nods[0].payload.get("id")]

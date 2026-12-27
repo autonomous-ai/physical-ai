@@ -2393,7 +2393,7 @@ def thought_skill_test():
 
 
 def answer_noise_test():
-    def run(asks=1, noise_to=17.6, begins=16.8, cut=False, said=1, nod="did"):
+    def run(asks=1, noise_to=17.6, begins=17.8, cut=False, said=1, nod="did"):
         r = Recording().world(4.0).add(15.0, "voice/heard", {"text": "Hey Lamp, what is the capital of Peru?", "finished": True})
         for n, (start, end) in enumerate(((15.6, 15.9), (16.2, noise_to))):
             r.add(end, "hearing/line", {"line": f"n{n}", "final": True, "called": {"open": False}, "start_us": int(start * S)}, source="voice")
@@ -2405,8 +2405,8 @@ def answer_noise_test():
             r.outcome(20.0, "d-1-m1", "d-1", who="body", what="act.nod", outcome=nod)
         r.files = {"asked.jsonl": stream_asked([{"scene_us": int(15.2 * S), "body": {"messages": [{"role": "user", "content": "What is the capital of Peru?"}]}}] * asks)}
         return r.world(30.0).run("answer-noise", "--asked", "{dir}/asked.jsonl")
-    expect("answer-noise: said whole and at once, passes", run(), 0, "PASS at-once: the voice began 0.1 s after")
-    expect("answer-noise: held until the noise is over and more fails", run(begins=18.6), 1, "FAIL at-once: the voice began 1.9 s after")
+    expect("answer-noise: said whole and at once, passes", run(), 0, "PASS at-once: the voice began 0.2 s after")
+    expect("answer-noise: held on after the noise is known to have no word fails", run(begins=18.6), 1, "FAIL at-once: the voice began 1.0 s after")
     expect("answer-noise: cut by the noise fails", run(cut=True), 1, "FAIL said-whole")
     expect("answer-noise: never said fails", run(said=0), 1, "FAIL said-whole")
     expect("answer-noise: said twice fails", run(said=2), 1, "FAIL said-whole")
