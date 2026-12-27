@@ -2026,6 +2026,7 @@ impl World {
                 passed: grown.passed.iter().cloned().collect(),
                 mood,
                 health,
+                health_at_us: grown.health.as_ref().map(|(at, _)| *at),
                 unwell,
                 posture,
                 waiting,

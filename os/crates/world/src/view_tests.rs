@@ -3255,6 +3255,18 @@ fn each_part_that_is_not_well_is_told_with_its_words_and_since_when() {
     );
     let later = run.world.view(T0 + 26 * S, false).lamp.clone().unwrap();
     assert!(later.unwell.is_empty() && later.health.is_none());
+    assert_eq!(later.health_at_us, Some(T0 + 10 * S));
+    run.feed(
+        Input::Health,
+        "health",
+        T0 + 27 * S,
+        json!({
+            "level": "ok", "message": "", "items": [], "missing": []
+        }),
+    );
+    let back = run.world.view(T0 + 28 * S, false).lamp.unwrap();
+    assert_eq!(back.health.as_deref(), Some("ok"));
+    assert_eq!(back.health_at_us, Some(T0 + 27 * S));
 }
 
 #[test]

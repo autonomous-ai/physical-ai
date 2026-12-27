@@ -27,6 +27,7 @@ use tokio::task::JoinHandle;
 /// What the talker reads before its first ask of the model.
 struct Read {
     world: Option<Value>,
+    internet: Option<(bool, u64)>,
     /// Memory's id of who said the line, as the world had them when it came.
     person: Option<String>,
     forgot_us: u64,
@@ -557,7 +558,8 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
+        let senses = self.senses.clone();
+        let (time, (remembered, recalled), offered, own, learned, internet) = tokio::join!(
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
@@ -575,7 +577,8 @@ impl Mind {
                 )
             }),
             timed(self.last_lines(&answering)),
-            timed(self.learned(person.clone()))
+            timed(self.learned(person.clone())),
+            tokio::task::spawn_blocking(move || senses.internet_check())
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -585,6 +588,7 @@ impl Mind {
         Read {
             aware: self.aware(world.0.as_ref()),
             world: world.0,
+            internet: internet.ok().flatten(),
             person,
             forgot_us,
             time: time.0,
@@ -859,6 +863,27 @@ impl Mind {
             time.as_deref(),
             &read.recalled.lines,
         );
+        let now_us = clock::now_us();
+        let age = |at| crate::now::for_how_long(now_us.saturating_sub(at));
+        if let Some(lamp) = world.map(|view| &view["self"]) {
+            if let Some(at) = lamp["health_at_us"].as_u64() {
+                let report = match lamp["health"].as_str() {
+                    Some("ok") => "no faults reported",
+                    Some(_) => "trouble reported",
+                    None => "out of date, current health unknown",
+                };
+                system.push_str(&format!(
+                    "\n\nLast health report {} ago: {report}.",
+                    age(at)
+                ));
+            } else if lamp["health"].is_null() && lamp["unwell"].is_null() {
+                system.push_str("\n\nNo health report available.");
+            }
+        }
+        if let Some((online, at)) = read.internet {
+            let result = if online { "reachable" } else { "unreachable" };
+            system.push_str(&format!("\n\nInternet check {} ago: {result}.", age(at)));
+        }
         let person = read.person.clone();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -878,7 +903,6 @@ impl Mind {
         }
         let mut work_read = None;
         let shown = world.and_then(work::of);
-        let now_us = clock::now_us();
         let pending = self
             .tasks
             .as_ref()

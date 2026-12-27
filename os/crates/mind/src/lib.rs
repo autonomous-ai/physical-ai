@@ -985,6 +985,11 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// Whether the internet can be reached (`robot/online`): none by default, and while nobody knows.
     fn online(&self) -> Option<bool> {
+        self.internet_check().map(|(online, _)| online)
+    }
+    /// The last internet check and when it was reported. A working link says nothing
+    /// about whether an individual service answered.
+    fn internet_check(&self) -> Option<(bool, u64)> {
         None
     }
     /// The country the lamp is in, where that is known, and the code of the language it speaks:
@@ -1419,7 +1424,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 31] = [
+const NOT_TOLD: [&str; 32] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1455,6 +1460,7 @@ const NOT_TOLD: [&str; 31] = [
     "/self/unwell",
     // One code for the worst of those.
     "/self/health",
+    "/self/health_at_us",
     // Told in words ([`whereabouts`]).
     "/zone",
     // Told in words ([`now::touched`]).

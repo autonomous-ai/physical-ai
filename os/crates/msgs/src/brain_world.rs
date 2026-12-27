@@ -211,6 +211,10 @@ pub struct WorldSelf {
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
+    /// When the last health report arrived, on this boot's monotonic clock.
+    /// Its date survives the report. Without health its findings have expired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health_at_us: Option<u64>,
     /// Each part that isn't well, the worst first, at most [`Self::LIST_MOST`]. For the mind alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unwell: Vec<SelfUnwell>,

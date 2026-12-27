@@ -559,7 +559,7 @@ impl ChatModel {
 
     /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
     /// place. With none there, `why` is told. The next question is asked of this one first, unless it [`Self::is_out`].
-    async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
+    async fn gives_way(&self, mut ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
         let Some(next) = &self.next else {
             let _ = tx.send(Piece::Failed(why)).await;
             return;
@@ -569,6 +569,18 @@ impl ChatModel {
             self.told(),
             next.told()
         );
+        // Only the backup sees this, including on the first refusal. The service's
+        // own words in why can include private details and never enter a question.
+        if let Some(first) = ask.messages.first_mut()
+            && first["role"] == "system"
+            && let Some(Value::String(system)) = first.get_mut("content")
+        {
+            system.push_str(if self.is_out() {
+                "\n\nYour usual chat service last refused a request. A backup is answering this one."
+            } else {
+                "\n\nYour usual chat service gave no answer. A backup is answering this request."
+            });
+        }
         let mut answer = next.ask_telling(ask, taken);
         loop {
             let piece = tokio::select! {

@@ -2830,6 +2830,98 @@ fn a_line_the_hearing_tells_has_the_face_the_world_saw_saying_it() {
     assert!(heard.faced);
 }
 
+/// The same question on a bus with no report, a fault, a silent reporter and recovery.
+#[tokio::test]
+async fn health_and_internet_are_separate_facts_in_the_question() {
+    use crate::model::{ChatModel, Route};
+    use pai_model_standin::{Script, Standin};
+    let service = |script| {
+        let server = Standin::start(Script::parse(script).unwrap()).unwrap();
+        let route = Route {
+            url: format!("{}/chat/completions", server.base_url()),
+            model: "m".into(),
+            extra: Default::default(),
+            deepseek: false,
+        };
+        let chat = ChatModel::new(route, server.token()).unwrap();
+        (server, chat)
+    };
+    let (refusing, usual) = service(r#"{"turns":[{"again":true,"status":402}]}"#);
+    let (answering, backup) = service(r#"{"turns":[{"again":true,"say":"Here."}]}"#);
+    let routed = usual.then(backup.clone());
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut world = bus
+        .publisher_declared(WORLD_TOPIC, &pai_msgs::WorldState::declaration(), "world")
+        .unwrap();
+    let mut link = bus
+        .publisher_declared(
+            pai_msgs::Online::TOPIC,
+            &pai_msgs::Online::declaration(),
+            "health",
+        )
+        .unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus));
+    let now = clock::now_us();
+    let old = now.saturating_sub(65_000_000);
+    for (lamp, online, refused, expected) in [
+        (json!({}), true, false, "No health report available"),
+        (
+            json!({"health":"stale:body", "health_at_us": now, "unwell":[
+                {"part":"body", "level":"stale", "says":"has never reported", "since_us":now}
+            ]}),
+            true,
+            true,
+            "has never reported",
+        ),
+        (
+            json!({"health_at_us":old}),
+            true,
+            true,
+            "out of date, current health unknown",
+        ),
+        (
+            json!({"health":"ok", "health_at_us":now}),
+            false,
+            false,
+            "no faults reported",
+        ),
+    ] {
+        world
+            .publish_json(clock::now_us(), &json!({"at_ms":now/1000,"self":lamp}))
+            .unwrap();
+        link.publish_json(old, &json!({"online":online, "from":"reach"}))
+            .unwrap();
+        let model = if refused { &routed } else { &backup };
+        let mind = Mind::new(
+            Arc::new(model.clone()),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        hear(&mind, line("l-1", "Is something wrong with you?")).await;
+        let asked = answering.asked();
+        let messages = &asked.last().unwrap().body["messages"];
+        let system = messages[0]["content"].as_str().unwrap();
+        assert_eq!(system.contains("usual chat service last refused"), refused);
+        assert!(!system.contains(&refusing.base_url()) && !system.contains(refusing.token()));
+        assert!(system.contains(expected), "{system}");
+        assert!(!system.contains("health_at_us"));
+        let result = if online { "reachable" } else { "unreachable" };
+        assert!(
+            system.contains(&format!("Internet check 1 min ago: {result}.")),
+            "{system}"
+        );
+        if lamp["health"].is_null() {
+            assert!(!system.contains("no faults reported"));
+        }
+        if lamp["health_at_us"] == old {
+            assert!(system.contains("Last health report 1 min ago"));
+            assert!(!system.contains("has never reported"));
+        }
+    }
+}
+
 #[test]
 fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
     let root = bus_root();

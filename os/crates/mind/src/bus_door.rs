@@ -1367,9 +1367,15 @@ impl Senses for BusSenses {
         care.newest.clone()
     }
 
-    fn online(&self) -> Option<bool> {
-        self.kept::<pai_msgs::Online>(pai_msgs::Online::TOPIC)?
-            .online
+    fn internet_check(&self) -> Option<(bool, u64)> {
+        let message = self.bus.latest(pai_msgs::Online::TOPIC).ok()??;
+        if message.expired {
+            return None;
+        }
+        Some((
+            message.parse::<pai_msgs::Online>().ok()?.online?,
+            message.header.at_us,
+        ))
     }
 
     fn care_said(&self) -> Option<(String, Instant)> {
