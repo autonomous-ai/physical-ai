@@ -2637,6 +2637,20 @@ fn learn_has_the_days_that_are_over_written_down_and_nothing_twice() {
 #[test]
 #[ignore = "local timing with the product's semantic model"]
 fn time_spoken_recall_over_bus() {
+    compare_spoken_recall(false);
+}
+
+/// Twenty questions over 20,000 distinct invented exchanges. Embedding
+/// the fixture is outside the timed path and can take several minutes.
+/// No reading of an installed store, no network access and no model calls
+/// beyond the local sentence encoder.
+#[test]
+#[ignore = "local timing with the product's semantic model"]
+fn time_twenty_thousand_over_bus() {
+    compare_spoken_recall(true);
+}
+
+fn compare_spoken_recall(varied: bool) {
     use crate::semantic::local::{Local, Model};
     use sha2::{Digest, Sha256};
     use std::sync::mpsc;
@@ -2704,7 +2718,37 @@ fn time_spoken_recall_over_bus() {
         "My jacket needs a button and the coat needs mending",
         "I need a ticket for my trip to the coast",
     ];
-    let vectors: Vec<Vec<u8>> = phrases
+    let (total, shared, interval_ms) = if varied {
+        (20_000, 18_750, 1800)
+    } else {
+        (9600, 9000, 6000)
+    };
+    let samples = if varied {
+        let names = [
+            "Anika", "Bao", "Cleo", "Diego", "Erin", "Florian", "Gemma", "Hugo", "Idris", "Julie",
+            "Kira", "Lucas", "Milan", "Naomi", "Orla", "Pavel", "Quinn", "Rosa", "Sofi", "Tara",
+        ];
+        let places = [
+            "garden", "gym", "office", "market", "beach", "bookshop", "park", "museum", "station",
+            "lobby", "cafe", "library", "stadium", "school", "campus", "theatre", "harbour",
+            "village", "mall", "bakery",
+        ];
+        (0..total)
+            .map(|i| {
+                let j = (i * 7919) % total;
+                format!(
+                    "{} with {} at the {} on my trip number {}.",
+                    phrases[j % phrases.len()],
+                    names[(j / phrases.len()) % names.len()],
+                    places[(j / phrases.len() / names.len()) % places.len()],
+                    j
+                )
+            })
+            .collect::<Vec<_>>()
+    } else {
+        phrases.iter().map(|line| line.to_string()).collect()
+    };
+    let vectors: Vec<Vec<u8>> = samples
         .iter()
         .map(|p| {
             model
@@ -2758,21 +2802,21 @@ fn time_spoken_recall_over_bus() {
         let mut vector = tx
             .prepare("INSERT INTO semantic_vectors(rid,model,vector) VALUES(?1,'fixture',?2)")
             .unwrap();
-        for i in 0..9600 {
-            let room = i < 9000;
-            let id = if room { i + 1 } else { i - 8999 };
-            let at = NOW - (9600 - i) as u64 * 6000;
-            let k = i % phrases.len();
+        for i in 0..total {
+            let room = i < shared;
+            let id = if room { i + 1 } else { i + 1 - shared };
+            let at = NOW - (total - i) as u64 * interval_ms;
+            let k = i % samples.len();
             entry
                 .execute(rusqlite::params![
                     if room { "everyone" } else { PERSON },
                     id,
                     at,
-                    phrases[k]
+                    samples[k]
                 ])
                 .unwrap();
             let rid = tx.last_insert_rowid();
-            search.execute(rusqlite::params![rid, phrases[k]]).unwrap();
+            search.execute(rusqlite::params![rid, samples[k]]).unwrap();
             vector.execute(rusqlite::params![rid, vectors[k]]).unwrap();
             if room && i % 3 == 0 {
                 speaker.execute(rusqlite::params![rid, PERSON]).unwrap();
@@ -2780,6 +2824,8 @@ fn time_spoken_recall_over_bus() {
         }
     }
     tx.commit().unwrap();
+    drop(vectors);
+    drop(samples);
     let stop = server.stopper();
     let worker = thread::spawn(move || {
         server
@@ -2788,16 +2834,46 @@ fn time_spoken_recall_over_bus() {
     });
     let mut recall = client(&bus, Operation::Recall);
     let mut serial = 0;
-    for (case, query) in [
-        ("topic", "Where did I put the violin?"),
-        (
-            "wide",
-            "Tell me about my meeting and the ticket for the train to work",
-        ),
-        ("miss", "Does anyone own a telescope?"),
-    ] {
+    let questions = [
+        "Where did I put the violin?",
+        "Tell me about my meeting and the ticket for the train to work",
+        "Does anyone own a telescope?",
+        "How does Anika take her coffee?",
+        "the bread is in the oven",
+        "my blue suitcase",
+        "Who met Bao in the garden?",
+        "the umbrella by the door",
+        "At which station did we meet Hugo?",
+        "my morning notebook",
+        "I put the spare keys next to it",
+        "what was my trip number 1457",
+        "Is the light on my desk red?",
+        "the picnic with Naomi",
+        "a coat and a loose button",
+        "Kira and the party invitation",
+        "train to the coast",
+        "my work calendar",
+        "How many bags are by the window?",
+        "did we see the green kite fly",
+    ];
+    let cases = if varied {
+        questions
+            .iter()
+            .enumerate()
+            .map(|(i, q)| (i.to_string(), *q))
+            .collect::<Vec<_>>()
+    } else {
+        vec![
+            ("topic".into(), questions[0]),
+            ("wide".into(), questions[1]),
+            ("miss".into(), questions[2]),
+        ]
+    };
+    let mut matched = 0;
+    for (case, query) in cases {
         let mut replies = [None, None];
-        for run in 0..11 {
+        for run in 0..(if varied { 1 } else { 11 }) {
+            let mut full = Vec::new();
             for phase in 0..3 {
                 let words = phase == 0;
                 let mut body = json!({"op":"recall","person":PERSON,"query":query,"with_room":true,
@@ -2821,7 +2897,22 @@ fn time_spoken_recall_over_bus() {
                 assert_eq!(answer["ok"], true);
                 let count = answer["entries"].as_array().unwrap().len();
                 let semantic = answer["vector_wait_us"].is_number();
-                assert_eq!(count, if !semantic && case == "miss" { 0 } else { 200 });
+                if !varied {
+                    assert_eq!(count, if !semantic && case == "miss" { 0 } else { 200 });
+                } else if !words {
+                    let ids = answer["entries"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|e| e["id"].as_u64().unwrap())
+                        .collect::<Vec<_>>();
+                    if phase == 1 {
+                        full = ids;
+                    } else {
+                        matched += usize::from(ids == full);
+                        eprintln!("IDS20 {case} equal={} ready={semantic}", ids == full);
+                    }
+                }
                 // Only the measurement varies. The result itself must stay identical.
                 let wait = answer.as_object_mut().unwrap().remove("vector_wait_us");
                 if words || (phase == 2 && !semantic) {
@@ -2829,7 +2920,9 @@ fn time_spoken_recall_over_bus() {
                 } else {
                     let wait = wait.unwrap().as_u64().unwrap();
                     assert!(u128::from(wait) <= store);
-                    eprintln!("VECTOR96 {case} {run} {wait}");
+                    if !varied {
+                        eprintln!("VECTOR96 {case} {run} {wait}");
+                    }
                 }
                 let hash = format!("{:x}", Sha256::digest(answer.to_string().as_bytes()));
                 // Every byte agrees either with full fusion, or, for a late
@@ -2838,9 +2931,13 @@ fn time_spoken_recall_over_bus() {
                     replies[usize::from(semantic)].get_or_insert_with(|| hash.clone()),
                     &hash
                 );
-                eprintln!("BUS96 {case} {run} {phase} {count} {us} {store} {embed} {hash}");
+                let label = if varied { "BUS20" } else { "BUS96" };
+                eprintln!("{label} {case} {run} {phase} {count} {us} {store} {embed} {hash}");
             }
         }
+    }
+    if varied {
+        eprintln!("same ordered ids {matched} of {}", questions.len());
     }
     stop.stop();
     worker.join().unwrap();

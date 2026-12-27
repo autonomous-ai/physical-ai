@@ -423,21 +423,20 @@ impl Semantic for Local {
         };
         // Read the vectors to compare while the model works too. Looking
         // before this scan lost the meaning of questions with few word hits.
-        // Keep the bytes together, just for this request, never across forgets.
-        let mut bytes = Vec::new();
+        // Each row is copied once. Growing a single room-sized allocation
+        // repeatedly copied earlier rows too. None outlives this request.
         let mut rows = Vec::with_capacity(scopes.len());
         for scope in scopes {
-            let mut offsets = Vec::new();
+            let mut saved = Vec::new();
             self.visit_vectors(db, scope, days, true, |id, vector| {
-                let start = bytes.len();
-                bytes
-                    .try_reserve(vector.len())
-                    .map_err(|_| Error::new("semantic", "not enough space for the vectors"))?;
-                bytes.extend_from_slice(vector);
-                offsets.push((id, start..bytes.len()));
+                let mut row = Vec::new();
+                row.try_reserve_exact(vector.len())
+                    .map_err(|_| Error::new("semantic", "not enough space for a vector"))?;
+                row.extend_from_slice(vector);
+                saved.push((id, row));
                 Ok(())
             })?;
-            rows.push(offsets);
+            rows.push(saved);
         }
         let Ok(Ok(asked)) = begun.try_recv() else {
             return Ok(vec![Vec::new(); scopes.len()]);
@@ -446,10 +445,10 @@ impl Semantic for Local {
         let question = Question::new(&asked);
         Ok(rows
             .into_iter()
-            .map(|offsets| {
-                let scores = offsets
+            .map(|saved| {
+                let scores = saved
                     .into_iter()
-                    .map(|(id, range)| (id, question.cosine(&bytes[range])))
+                    .map(|(id, bytes)| (id, question.cosine(&bytes)))
                     .collect();
                 best(scores, k)
             })
@@ -672,8 +671,13 @@ impl Local {
 }
 
 fn best(mut found: Vec<(u64, f32)>, k: usize) -> Vec<(u64, f32)> {
-    found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-    found.truncate(k);
+    let order = |a: &(u64, f32), b: &(u64, f32)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
+    // The same total order picks the prefix and breaks score ties by id.
+    if found.len() > k {
+        found.select_nth_unstable_by(k, order);
+        found.truncate(k);
+    }
+    found.sort_unstable_by(order);
     found
 }
 
@@ -699,12 +703,21 @@ impl<'a> Question<'a> {
             return 0.0;
         }
         let (mut dots, mut squares) = ([0f32; ABREAST], [0f32; ABREAST]);
-        for (ours, theirs) in (self.vector.chunks(ABREAST)).zip(stored.chunks(ABREAST)) {
-            for (at, (x, y)) in ours.iter().zip(theirs).enumerate() {
-                let y = f32::from_le_bytes(*y);
-                dots[at] += x * y;
+        // Full lanes have a known width. Keep the same accumulation order
+        // in the tail so the selected ids cannot drift at equal scores.
+        let (ours, our_tail) = self.vector.as_chunks::<ABREAST>();
+        let (theirs, their_tail) = stored.as_chunks::<ABREAST>();
+        for (xs, ys) in ours.iter().zip(theirs) {
+            for at in 0..ABREAST {
+                let y = f32::from_le_bytes(ys[at]);
+                dots[at] += xs[at] * y;
                 squares[at] += y * y;
             }
+        }
+        for (at, (x, y)) in our_tail.iter().zip(their_tail).enumerate() {
+            let y = f32::from_le_bytes(*y);
+            dots[at] += x * y;
+            squares[at] += y * y;
         }
         let both = self.length * squares.iter().sum::<f32>().sqrt();
         if both == 0.0 {
@@ -886,6 +899,19 @@ impl Model {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn selecting_the_best_keeps_the_full_ranking_at_ties_and_at_both_ends() {
+        let mut all: Vec<_> = (0u64..20_000)
+            .rev()
+            .map(|id| (id, (id % 23) as f32))
+            .collect();
+        let unordered = all.clone();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        for k in [0, 1, 200, all.len() - 1, all.len(), all.len() + 1] {
+            assert_eq!(best(unordered.clone(), k), all[..k.min(all.len())]);
+        }
+    }
 
     #[test]
     fn a_ready_read_takes_only_an_answer_already_there_for_that_question() {
