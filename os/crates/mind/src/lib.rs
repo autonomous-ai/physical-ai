@@ -1249,6 +1249,7 @@ pub struct Mind {
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
     /// The one outstanding question about context for a worker.
     job_question: Arc<tokio::sync::Mutex<()>>,
+    jobs: std::sync::Mutex<tasks::Reservations>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
@@ -1812,6 +1813,7 @@ impl Mind {
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
             job_question: Default::default(),
+            jobs: Default::default(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
@@ -4204,7 +4206,7 @@ impl Mind {
         let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
             return (None, serde_json::json!({"ok": false, "why": "no_task"}));
         };
-        if matches!(answer.work_privacy, tasks::WorkPrivacy::BetweenUs) {
+        if call.args[acts::BETWEEN_US] == true {
             return (None, serde_json::json!({"ok":false, "why":"private"}));
         }
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
@@ -4247,26 +4249,17 @@ impl Mind {
             let not = Some(why.to_owned());
             return (Some(Act::new("tasks", "run", not)), told);
         }
-        // A later line ends the optional wait. Apply the same conditions
-        // as before the call: only work promised aloud can outlive its turn.
-        let turned = self.turned.notified();
-        if self.newest.load(Ordering::SeqCst) == turn {
-            ask.handover = tokio::select! {
-                biased;
-                () = turned => None,
-                () = answer.out.closed() => None,
-                context = self.handover(line, answer, &task) => context,
-            }
-            .unwrap_or_default();
-        }
-        let promised = answer.heard && !self.held.nobody_heard(&answer.cause_id);
-        if self.taken_back(turn) || (!promised && self.newest.load(Ordering::SeqCst) != turn) {
-            return (None, acts::not_taken(rules::why::SUPERSEDED));
-        }
-        if !promised && answer.out.is_closed() {
-            return (None, acts::not_taken(rules::why::CUT));
-        }
         ask.tell = !is_skill && call.args["tell"] == true;
+        if self
+            .reserve_job(line, answer, turn, &ask, skill.as_deref(), &task)
+            .is_some()
+        {
+            let mut told = serde_json::json!({"state":"preparing","begun":false,"now":"The request is queued here. It has not been sent to the worker yet."});
+            if !is_skill {
+                work::job_reply(&mut told, &call.args);
+            }
+            return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
+        }
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
         let (setting, mut told) = match started {
             Ok(tasks::Start::Blocked(id)) => (
@@ -4365,7 +4358,12 @@ impl Mind {
                 work::each(one, to, now_us)
             })
             .collect();
-        let unanswered = tasks.unanswered().into_iter().filter(|one| {
+        let preparing = self.preparing();
+        let unanswered = tasks.unanswered();
+        let pending = preparing
+            .into_iter()
+            .filter(|one| !unanswered.iter().any(|a| a.id == one.id));
+        let unanswered = unanswered.iter().cloned().chain(pending).filter(|one| {
             one.skill.as_deref() == skill
                 && one.cause != ask.cause
                 && !work::another_person(one.person.as_deref(), person)

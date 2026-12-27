@@ -880,6 +880,7 @@ impl Mind {
         let mut work_read = None;
         let shown = world.and_then(work::of);
         let now_us = clock::now_us();
+        let preparing = self.preparing();
         let pending = self
             .tasks
             .as_ref()
@@ -931,6 +932,18 @@ impl Mind {
             if unverified {
                 system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
+        }
+        if let Some(request) = preparing
+            && request.at_us > read.forgot_us
+            && !pending.iter().any(|one| one.id == request.id)
+            && !work_read.as_ref().is_some_and(|w| {
+                w.tasks
+                    .iter()
+                    .any(|job| job.ask.as_ref() == Some(&request.id))
+            })
+        {
+            system.push_str("\n\n");
+            system.push_str(&tasks::queued(&request, to, now_us));
         }
         for ask in pending {
             system.push_str("\n\n");
