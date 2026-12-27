@@ -791,6 +791,54 @@ fn the_rest_of_a_remark_is_over_with_it() {
     }
 }
 
+/// Somebody calls by name in the middle of a long line. As it is parted, what came along is the newest line, in a voice that
+/// was there already. The old answer doesn't go on over a call nobody has judged yet (the lamp, 27 Dec, 17:19:47).
+#[test]
+fn an_answer_stands_still_until_a_call_in_a_parted_line_is_judged() {
+    let early = |line: &str, open| CallVerdict {
+        settled: false,
+        ..verdict(line, open)
+    };
+    for for_it in [true, false] {
+        let mut room = Room::new();
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        let still = |room: &mut Room, what: &str| {
+            room.steps(20);
+            assert_eq!(room.heard(), heard, "{what}");
+        };
+        room.desk.judged(&early("l-2", true));
+        still(&mut room, "the name was heard");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        for one in ["l-3", "l-4"] {
+            room.desk.talks(of_line(one, TurnState::GoesOn, Some(true)));
+        }
+        still(&mut room, "parted");
+        // Its first part stands as called for 36 ms, and isn't any more.
+        room.desk.judged(&early("l-3", true));
+        room.desk.judged(&early("l-3", false));
+        still(&mut room, "the first part wasn't it");
+        room.desk.judged(&early("l-4", true));
+        still(&mut room, "the part with the call");
+        room.desk.judged(&verdict("l-2", false));
+        still(&mut room, "the part before the call was for another");
+        room.desk.judged(&verdict("l-3", false));
+        still(&mut room, "and so was the first part");
+        room.desk.judged(&verdict("l-4", for_it));
+        let told = room.steps(200).last().unwrap().clone();
+        if for_it {
+            assert_eq!(told, "a: Cut user_interrupted person 2");
+            assert_eq!(room.heard(), heard);
+        } else {
+            assert_eq!(told, "a: Did - - 8");
+        }
+    }
+}
+
 /// The settled word on a call never comes here: it was lost on the way, and it was nobody's call. What somebody is owed goes
 /// on with the next line at the latest, begun or not (the laptop team on #13006, 27 Dec).
 #[test]
@@ -823,6 +871,8 @@ fn a_call_whose_settled_word_is_lost_holds_up_to_the_next_line() {
         room.steps(5);
         room.desk
             .talks(of_line("l-3", TurnState::Ended, Some(true)));
+        // The bus says that one was missed before this one.
+        room.desk.missed_a_verdict();
         room.desk.judged(&verdict("l-3", false));
         let told = room.steps(600).join(", ");
         assert!(told.contains("owed: Did"), "{timer} {begun}: {told}");

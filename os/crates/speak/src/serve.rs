@@ -771,6 +771,9 @@ impl Serve {
             }
         }
         for message in waiting(&mut self.doors.verdicts) {
+            if message.gap > 0 {
+                self.desk.missed_a_verdict();
+            }
             let verdict = message.parse::<CallVerdict>().ok();
             if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
                 self.desk.judged(&verdict);
