@@ -467,7 +467,6 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::BodyNow
         | Input::Turns
         | Input::Progress
-        | Input::Impulses
         | Input::GateHold
         | Input::Stop => Err("what it does, or is held from"),
         Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
