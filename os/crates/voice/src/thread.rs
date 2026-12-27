@@ -37,6 +37,10 @@
 //! session and theirs is there again when they come back. With nobody ever
 //! known everything is the room's, as it always was.
 
+// A stream cannot use unbounded memory. An exchange that fills even
+// one field to this point is already too large for the socket and refused.
+use crate::remember::REQUEST_BYTES;
+
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
@@ -55,20 +59,6 @@ const EXCHANGES: usize = 12;
 const PEOPLE: usize = 4;
 const PERSON_BYTES: usize = 300;
 const PAI_BYTES: usize = 400;
-/// The most of what the lamp said that is handed on to its memory
-/// ([`Thread::finished`]): the memory's own bound on an exchange's `said`,
-/// past the [`PAI_BYTES`] a new session is told. Cut at [`PAI_BYTES`], a
-/// long answer ("what do you know about me") lost its end from memory, so a
-/// later recall never had it (54 of 4,137 stored answers were exactly 400
-/// bytes, 23 more 397-399, none longer, in the kit-corpus17f row batches of
-/// 10-15 Dec, 192 runs: `kit-corpus17f/out-rowbatch-*/answers.tsv`). The memory's
-/// `pai_memory::store::SAID_BYTES`, tested against, never linked.
-const SAID_BYTES: usize = 800;
-/// The same for what the person said: the memory's own bound on an
-/// exchange's `heard`, past the [`PERSON_BYTES`] a new session is told.
-/// The memory's `pai_memory::store::HEARD_BYTES`, tested against, never
-/// linked.
-const HEARD_BYTES: usize = 600;
 /// The end of what the lamp said that is kept beside it, for whether it
 /// asked ([`Thread::lamp_asked_by_its_end`]): a read-back longer than
 /// [`PAI_BYTES`] keeps its question here.
@@ -125,12 +115,12 @@ struct Exchange {
     /// restart a read-back longer than [`PAI_BYTES`] is known to have
     /// asked only once the lamp speaks again (Fourth on #1499).
     tail: String,
-    /// What the lamp said, at most [`SAID_BYTES`]: the `said` handed on to
+    /// All the lamp said: the `said` handed on to
     /// its memory ([`Thread::finished`]), never told to a session nor kept
     /// in the file. Empty for an exchange read back from the file, which
     /// the process that wrote it handed on already.
     said: String,
-    /// What the person said, at most [`HEARD_BYTES`]: the `heard` handed on
+    /// All the person said: the `heard` handed on
     /// to the memory, as `said` is.
     heard: String,
     /// Handed on to the lamp's memory, or not for it to have.
@@ -209,7 +199,7 @@ pub struct Thread {
     /// Only the newest admitted line and newest answered line, never saved or journalled.
     /// What has been heard since the last answer, and when.
     heard: String,
-    /// What has been heard, at most [`HEARD_BYTES`]: an exchange's `heard`
+    /// The whole line heard: an exchange's `heard`
     /// for the memory.
     heard_whole: String,
     heard_at: Option<Instant>,
@@ -765,7 +755,7 @@ impl Thread {
             crate::services::line_began(None, now);
         }
         add(&mut self.heard, text, PERSON_BYTES);
-        add(&mut self.heard_whole, text, HEARD_BYTES);
+        add(&mut self.heard_whole, text, REQUEST_BYTES);
         self.heard_at = Some(now);
         self.heard_done = finished;
     }
@@ -1102,7 +1092,7 @@ impl Thread {
             }
             add(&mut last.lamp, text, PAI_BYTES);
             keep_end(&mut last.tail, text, TAIL_BYTES);
-            add(&mut last.said, text, SAID_BYTES);
+            add(&mut last.said, text, REQUEST_BYTES);
             self.changed = true;
         }
     }
@@ -1265,8 +1255,8 @@ impl Thread {
             add(&mut heard, &self.heard, PERSON_BYTES);
         }
         if !self.heard_whole.is_empty() {
-            add(&mut whole, " ", HEARD_BYTES);
-            add(&mut whole, &self.heard_whole, HEARD_BYTES);
+            add(&mut whole, " ", REQUEST_BYTES);
+            add(&mut whole, &self.heard_whole, REQUEST_BYTES);
         }
         self.heard = heard;
         self.heard_whole = whole;
@@ -1311,7 +1301,7 @@ impl Thread {
         exchange.tail.clear();
         exchange.said.clear();
         add(&mut exchange.lamp, said, PAI_BYTES);
-        add(&mut exchange.said, said, SAID_BYTES);
+        add(&mut exchange.said, said, REQUEST_BYTES);
         keep_end(&mut exchange.tail, said, TAIL_BYTES);
         self.changed = true;
     }
@@ -2866,12 +2856,7 @@ mod tests {
         assert!(saved.contains("public_marker"));
     }
 
-    /// The memory is handed what the lamp said up to its own bound
-    /// ([`SAID_BYTES`]), not the [`PAI_BYTES`] a new session is told: on
-    /// the 10-15 Dec corpus row batches a "what do you know about me" answer was
-    /// stored cut mid-word at byte 400, its last facts gone from memory.
-    /// A cut answer hands on only what was played, and past the bound the
-    /// rest is left out as the memory would.
+    /// The journal gets the entire answer played, even across many pieces.
     #[test]
     fn a_long_answer_is_handed_on_whole_while_a_session_is_told_its_start() {
         let start = Instant::now();
@@ -2881,7 +2866,7 @@ mod tests {
             "{}and you play the cello in a quartet.",
             "You swim at the lido most mornings. ".repeat(12)
         );
-        assert!(answer.len() > PAI_BYTES && answer.len() < SAID_BYTES);
+        assert!(answer.len() > PAI_BYTES);
         // In pieces, as the route sends it.
         for piece in answer.split_inclusive(". ") {
             thread.lamp(1, piece, start);
@@ -2899,23 +2884,16 @@ mod tests {
         thread.heard_only(2, "You swim at the lido");
         assert_eq!(thread.finished(2, start)[0].said, "You swim at the lido");
 
-        // Past the memory's bound: cut there, at a character.
+        let whole = format!("{}The very end.", "Ê lido. ".repeat(300));
         thread.person("Tell me everything.", true, start);
-        thread.lamp(3, &"Ê lido. ".repeat(200), start);
-        let said = &thread.finished(3, start)[0].said;
-        assert!(said.len() <= SAID_BYTES && said.len() > SAID_BYTES - 8);
-        assert!(said.starts_with("Ê lido. Ê lido."));
-        assert_eq!(
-            SAID_BYTES,
-            pai_memory::store::SAID_BYTES,
-            "the memory's bound"
-        );
+        for piece in whole.split_inclusive(' ') {
+            thread.lamp(3, piece, start);
+        }
+        assert_eq!(thread.finished(3, start)[0].said, whole);
+        assert_eq!(REQUEST_BYTES, pai_memory::protocol::MOST_LINE_BYTES);
     }
 
-    /// What the person said is handed on the same way: up to the memory's
-    /// [`HEARD_BYTES`], not the [`PERSON_BYTES`] a new session is told; an
-    /// answer given up puts the whole line back for the answer that follows,
-    /// and a forget drops it.
+    /// An answer given up puts the whole line back for the answer that follows.
     #[test]
     fn a_long_line_is_handed_on_whole_while_a_session_is_told_its_start() {
         let start = Instant::now();
@@ -2924,7 +2902,7 @@ mod tests {
             "{}and my sister plays the cello.",
             "I swim at the lido every morning before work. ".repeat(8)
         );
-        assert!(line.len() > PERSON_BYTES && line.len() < HEARD_BYTES);
+        assert!(line.len() > PERSON_BYTES);
         for piece in line.split_inclusive(". ") {
             thread.person(piece, false, start);
         }
@@ -2945,13 +2923,12 @@ mod tests {
         thread.lamp(3, "Nothing yet.", start);
         let done = thread.finished(3, start);
         assert!(done[0].heard.contains("sister plays the cello."));
-        assert!(done[0].heard.len() <= HEARD_BYTES);
+        assert!(done[0].heard.ends_with("What do I play?"));
 
-        // Past the memory's bound: cut there, at a character.
-        thread.person(&"Ê lido. ".repeat(200), true, start);
+        let whole = format!("{}The very end.", "Ê lido. ".repeat(300));
+        thread.person(&whole, true, start);
         thread.lamp(4, "Yes.", start);
-        let heard = &thread.finished(4, start)[0].heard;
-        assert!(heard.len() <= HEARD_BYTES && heard.len() > HEARD_BYTES - 8);
+        assert_eq!(thread.finished(4, start)[0].heard, whole);
 
         // A forget drops what was heard, whole too.
         thread.person(&line, false, start);
@@ -2959,11 +2936,6 @@ mod tests {
         thread.person("Hello.", true, start);
         thread.lamp(5, "Hi.", start);
         assert_eq!(thread.finished(5, start)[0].heard, "Hello.");
-        assert_eq!(
-            HEARD_BYTES,
-            pai_memory::store::HEARD_BYTES,
-            "the memory's bound"
-        );
     }
 
     #[test]
@@ -4178,7 +4150,7 @@ mod tests {
     }
 
     /// A person's long line is kept to its bounds: the thread's in the file
-    /// and the recall, the memory's 600 bytes in the journal, the summary's
+    /// and the recall, the whole in the journal, the summary's
     /// in a fold.
     #[test]
     fn a_long_line_is_kept_to_its_bounds() {
@@ -4216,6 +4188,6 @@ mod tests {
         assert_eq!(thread.recent_for(person, now, REMEMBERED_FOR, 12).len(), 1);
         let finished = thread.finished(1, now);
         assert_eq!(finished.len(), 1);
-        assert!(finished[0].heard.len() <= 600 && !finished[0].heard.contains("violet"));
+        assert_eq!(finished[0].heard, long);
     }
 }

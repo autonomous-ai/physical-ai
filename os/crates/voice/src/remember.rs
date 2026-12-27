@@ -19082,6 +19082,9 @@ fn lookup_line(line: &Value, answer: Option<&Value>, took: Duration, salt: &str)
     ))
 }
 
+/// No journal field larger than a complete socket request can be sent.
+pub(crate) const REQUEST_BYTES: usize = 65_536;
+
 fn exchange_unlogged(
     socket: &Path,
     line: &Value,
@@ -19159,7 +19162,7 @@ fn exchange_unlogged(
     // With `PAI_HISTORY_FORGET=on`, a forget asks the memory to keep what
     // it removes until the worker has it queued (#7771).
     let mut bytes = serde_json::to_vec(&*crate::history_forget::asking(line)).ok()?;
-    if bytes.len() >= 65_536 {
+    if bytes.len() >= REQUEST_BYTES {
         return None;
     }
     bytes.push(b'\n');
