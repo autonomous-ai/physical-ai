@@ -17450,6 +17450,7 @@ async fn a_line_answered_already_is_told_as_one_with_no_words() {
 /// A room for [`Mind::hear_aloud`]: a stop the person says, the lamp's last line, the world view.
 #[derive(Default)]
 struct Room {
+    recalls: AtomicU64,
     /// What the gate lets the lamp say, where a test says so.
     may: Mutex<Option<pai_msgs::GateMaySay>>,
     /// The line somebody is saying (`hearing/turn`).
@@ -17515,6 +17516,7 @@ impl Senses for Room {
         self.world.lock().unwrap().clone()
     }
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        self.recalls.fetch_add(1, Ordering::SeqCst);
         Vec::new()
     }
     fn forgot_us(&self) -> u64 {
@@ -25386,6 +25388,51 @@ async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() 
     assert!(heard.decision.said);
     assert_eq!(model.asked().len(), 1);
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf. ");
+}
+
+/// The answer changes with the room. The search belongs to the words and their speaker.
+#[tokio::test]
+async fn one_recall_across_new_drafts_of_the_same_question() {
+    let turns = (0..6).map(|_| Turn::says(&["On the shelf."])).collect();
+    let (mind, model, room, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let runtime = tokio::runtime::Handle::current();
+    let mut keys = said_ago("h-1.2-3", "where are my keys?", 1);
+    keys.face = Some("f1".into());
+    mind.begin(keys.clone(), &runtime);
+    asked_times(&model, 1).await;
+    // The same words at another pause, then a change in the room.
+    mind.begin(keys.clone(), &runtime);
+    *room.world.lock().unwrap() = Some(json!({"people_in_view": 1}));
+    mind.begin(keys.clone(), &runtime);
+    asked_times(&model, 2).await;
+    let same = room.recalls.load(Ordering::SeqCst);
+    keys.words = "where are my glasses?".into();
+    mind.begin(keys.clone(), &runtime);
+    asked_times(&model, 3).await;
+    let different = room.recalls.load(Ordering::SeqCst);
+    *room.world.lock().unwrap() = Some(json!({"people": [{
+        "track":"f1","ids":["f1"],"face":{"n":1,"ids":["f1"]},"known":true,"person":"p-0123456789abcdef"
+    }]}));
+    mind.begin(keys.clone(), &runtime);
+    asked_times(&model, 4).await;
+    let speaker = room.recalls.load(Ordering::SeqCst);
+    room.forgot_us.store(1, Ordering::SeqCst);
+    mind.begin(keys.clone(), &runtime);
+    asked_times(&model, 5).await;
+    let after = room.recalls.load(Ordering::SeqCst);
+    *room.world.lock().unwrap() = Some(json!({"people":[]}));
+    mind.hear_aloud(keys).await.expect("answered");
+    assert_eq!(model.asked().len(), 6);
+    assert_eq!(
+        [
+            same,
+            different,
+            speaker,
+            after,
+            room.recalls.load(Ordering::SeqCst)
+        ],
+        [1, 2, 3, 4, 5]
+    );
 }
 
 /// The second reading writes the same words another way: the talk begun by the first is the answer.

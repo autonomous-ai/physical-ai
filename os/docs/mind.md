@@ -52,6 +52,15 @@ pages and asks for one snapshot through the existing `memory/page` read.
 If memory cannot answer or its answer still conflicts, the talk proceeds
 without those pages. Matching marks add no service call.
 
+While the lamp is deciding whether a line was for it, a pause can start a draft.
+When the room changes, the next draft needs a fresh view of the room. It can
+use the same search, even one still running, for the identical line, full
+query and speaker if no action or forget intervened. A different search
+replaces it. A dropped line or a settled answer releases the search.
+A moment and a deliberate look back have their own searches. The two
+stages of automatic recall keep their original shared deadline, so a late
+meaning still leaves the words available.
+
 When the lamp calls `recall`, exchanges under the same date carry their
 local time to the minute if the clock and timestamp are known. A timestamp
 ahead of the lamp's clock has no minute shown. Kept facts have no such

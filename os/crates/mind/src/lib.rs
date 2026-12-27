@@ -5273,6 +5273,10 @@ impl Mind {
             of_a_line,
             days: None,
         };
+        Self::find_for(senses, asked).await
+    }
+
+    async fn find_for(senses: Arc<dyn Senses>, asked: remembered::Asked) -> remembered::Found {
         let so_far = Arc::new(std::sync::Mutex::new(remembered::Found::default()));
         let came = Arc::clone(&so_far);
         let asked = tokio::task::spawn_blocking(move || {

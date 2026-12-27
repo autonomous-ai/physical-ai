@@ -345,11 +345,83 @@ struct Begun {
     rest: Option<crate::rest::Asking>,
 }
 
+/// Only the current search of one undecided line. A replacement draft can
+/// pick it up even while the old model call is being abandoned. The speaker,
+/// all the words, the last forget and any action since are part of the key.
+#[derive(Default, Clone)]
+struct LineRecall(Arc<std::sync::Mutex<Option<Search>>>);
+
+struct Search {
+    asked: crate::remembered::Asked,
+    forgot_us: u64,
+    calls: u64,
+    found: tokio::sync::watch::Receiver<Option<Found>>,
+}
+
+impl LineRecall {
+    async fn read(&self, mind: &Mind, asked: crate::remembered::Asked, forgot_us: u64) -> Found {
+        let found = self
+            .for_question(mind.senses.clone(), asked, forgot_us, mind.held.calls())
+            .await;
+        if mind.senses.forgot_us() == forgot_us {
+            found
+        } else {
+            Found::default()
+        }
+    }
+
+    async fn for_question(
+        &self,
+        senses: Arc<dyn crate::Senses>,
+        asked: crate::remembered::Asked,
+        forgot_us: u64,
+        calls: u64,
+    ) -> Found {
+        let mut answer = {
+            let mut current = self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(search) = current.as_ref()
+                && search.forgot_us == forgot_us
+                && search.calls == calls
+                && search.asked == asked
+            {
+                eprintln!("pai-mind: reused the line's recall");
+                search.found.clone()
+            } else {
+                let (send, receive) = tokio::sync::watch::channel(None);
+                *current = Some(Search {
+                    asked: asked.clone(),
+                    forgot_us,
+                    calls,
+                    found: receive.clone(),
+                });
+                tokio::spawn(async move {
+                    tokio::select! {
+                        biased;
+                        () = send.closed() => (),
+                        found = Mind::find_for(senses, asked) => { let _ = send.send(Some(found)); }
+                    }
+                });
+                receive
+            }
+        };
+        answer
+            .wait_for(Option::is_some)
+            .await
+            .ok()
+            .and_then(|v| v.clone())
+            .unwrap_or_default()
+    }
+}
+
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
 pub(crate) struct Beginning {
     line: Line,
     at: Instant,
     around: Around,
+    recall: LineRecall,
     task: JoinHandle<Begun>,
 }
 
@@ -400,6 +472,7 @@ impl Mind {
         // taken up.
         let around = self.around(&line, self.senses.world().as_ref(), now, &[]);
         if let Ok(mut begun) = self.begun.lock() {
+            let mut recall = LineRecall::default();
             if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
                 // More was said since it was begun at a pause: that one answers half a line.
                 let Some(why) = begun[at].gives_way_to(&line, &around) else {
@@ -407,11 +480,14 @@ impl Mind {
                 };
                 let ahead = begun[at].at.elapsed().as_millis();
                 thrown_away(&line.line, &format!("{why}, {ahead} ms after it was begun"));
+                recall = begun[at].recall.clone();
                 begun.remove(at);
             }
             let (mind, of) = (Arc::clone(self), line.clone());
-            let task = runtime.spawn(async move { mind.begun(of).await });
+            let share = recall.clone();
+            let task = runtime.spawn(async move { mind.begun(of, &share).await });
             begun.push_back(Beginning {
+                recall,
                 line,
                 at: Instant::now(),
                 around,
@@ -450,14 +526,14 @@ impl Mind {
         }
     }
 
-    async fn begun(&self, line: Line) -> Begun {
+    async fn begun(&self, line: Line, recall: &LineRecall) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
         let calls = self.held.calls();
         // The answer before may stand still under these very words. Its end tells how much of it was heard, and comes
         // only once they are known to be for the lamp.
         let stands = self.stands(&line.line);
         let line = (self.with_the_waiting(line, stands.as_ref())).for_talk(self);
-        let mut read = self.read_for(&line).await;
+        let mut read = self.read_for(&line, recall).await;
         read.own
             .extend(stands.as_ref().and_then(|stands| stands.said.clone()));
         let own = read.own.clone();
@@ -559,15 +635,17 @@ impl Mind {
             judging: None,
             rest: None,
         };
+        let mut recall = LineRecall::default();
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
+                recall = begun.recall.clone();
                 let done = (&mut begun.task).await;
                 done.ok()
             }
             None => None,
         };
         let Some(mut begun) = begun else {
-            let read = self.read_for(line).await;
+            let read = self.read_for(line, &recall).await;
             let left = self.take_left(line, read.world.as_ref(), answer);
             let care = self.care_for(line);
             return anew(self.first(line, read, &left, &care), left, care);
@@ -598,6 +676,7 @@ impl Mind {
         } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
+            recall = LineRecall::default();
             Some("something_said")
         } else if begun.care != care {
             Some("the_care_line")
@@ -612,7 +691,7 @@ impl Mind {
         };
         if let Some(why) = changed {
             thrown_away(&line.line, why);
-            let read = self.read_for(line).await;
+            let read = self.read_for(line, &recall).await;
             return Asking {
                 rest: begun.rest,
                 ..anew(self.first(line, read, &left, &care), left, care)
@@ -623,7 +702,7 @@ impl Mind {
             // Asked anew at once, and beside it whether that is needed: nobody waits for the question.
             let same = self.same_ask(line, &begun.line.words);
             let anew = async {
-                let read = self.read_for(line).await;
+                let read = self.read_for(line, &recall).await;
                 let first = self.first(line, read, &left, &care);
                 let by = By::default();
                 let mut pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
@@ -680,7 +759,7 @@ impl Mind {
         asking: &mut Asking,
         answered: work::Answered,
     ) {
-        let read = self.read_for(line).await;
+        let read = self.read_for(line, &LineRecall::default()).await;
         asking.left.answered = Some(answered);
         asking.first = self.first(line, read, &asking.left, &asking.care);
     }
@@ -693,14 +772,14 @@ impl Mind {
         rest: crate::rest::Rest,
         told: String,
     ) {
-        let read = self.read_for(line).await;
+        let read = self.read_for(line, &LineRecall::default()).await;
         asking.left.follows = Some(rest);
         asking.left.held = Some(Cut::Paused(told));
         asking.first = self.first(line, read, &asking.left, &asking.care);
     }
 
     /// All the talker reads before it asks its model about `line`.
-    async fn read_for(&self, line: &Line) -> Read {
+    async fn read_for(&self, line: &Line, recall: &LineRecall) -> Read {
         let (answering, words) = (of(line), line.all_words());
         // Who speaks is asked of the world first: theirs is found beside the room's.
         let forgot_us = self.senses.forgot_us();
@@ -711,7 +790,17 @@ impl Mind {
             timed(self.names_of(world.0.as_ref(), person.as_deref())),
             self.remembered_and(
                 person.clone(),
-                timed(self.recall(&line.line, &words, person.clone(), true))
+                timed(recall.read(
+                    self,
+                    crate::remembered::Asked {
+                        line: line.line.clone(),
+                        words,
+                        person: person.clone(),
+                        of_a_line: true,
+                        days: None
+                    },
+                    forgot_us
+                ))
             ),
             timed(async {
                 tokio::join!(
@@ -1396,6 +1485,78 @@ fn thrown_away(line: &str, why: &str) {
 mod begun_again {
     use super::*;
 
+    /// Dropping the waiting draft while its blocking read is under way cannot
+    /// launch a second read. A new speaker never waits behind that draft.
+    #[tokio::test]
+    async fn a_replacement_joins_an_unfinished_recall_without_blocking_another_speaker() {
+        use std::sync::{
+            Mutex,
+            atomic::{AtomicU64, Ordering},
+        };
+        struct Blocking {
+            starts: AtomicU64,
+            started: tokio::sync::Notify,
+            finish: Mutex<std::sync::mpsc::Receiver<()>>,
+        }
+        impl crate::Senses for Blocking {
+            fn world(&self) -> Option<Value> {
+                None
+            }
+            fn recall(&self, _: &str, _: &str) -> Vec<String> {
+                unreachable!()
+            }
+            fn find(&self, asked: &crate::remembered::Asked, _: &dyn Fn(Found)) -> Found {
+                self.starts.fetch_add(1, Ordering::SeqCst);
+                if asked.person.is_none() {
+                    self.started.notify_one();
+                    self.finish
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(3))
+                        .unwrap();
+                }
+                Found {
+                    lines: vec![asked.person.clone().unwrap_or_else(|| "room".into())],
+                    ..Default::default()
+                }
+            }
+        }
+        let (finish, end) = std::sync::mpsc::channel();
+        let senses = Arc::new(Blocking {
+            starts: AtomicU64::default(),
+            started: tokio::sync::Notify::new(),
+            finish: Mutex::new(end),
+        });
+        let asked = crate::remembered::Asked {
+            line: "a".into(),
+            words: "keys".into(),
+            of_a_line: true,
+            ..Default::default()
+        };
+        let search = LineRecall::default();
+        let first = search.clone();
+        let who = senses.clone();
+        let request = asked.clone();
+        let draft = tokio::spawn(async move { first.for_question(who, request, 0, 0).await });
+        senses.started.notified().await;
+        draft.abort();
+        let _ = draft.await;
+        let next = search.for_question(senses.clone(), asked.clone(), 0, 0);
+        let identified = async {
+            let known = crate::remembered::Asked {
+                person: Some("known".into()),
+                ..asked
+            };
+            let result = search.for_question(senses.clone(), known, 0, 0).await;
+            finish.send(()).unwrap();
+            result
+        };
+        let (room, person) = tokio::join!(biased; next, identified);
+        assert_eq!(person.lines, ["known"]);
+        assert_eq!(room.lines, ["room"]);
+        assert_eq!(senses.starts.load(Ordering::SeqCst), 2);
+    }
+
     /// Whether a person went on after the pause is told by the words alone. The same again leaves the begun talk as it is,
     /// unless something else it is told has changed.
     #[tokio::test]
@@ -1426,6 +1587,7 @@ mod begun_again {
             ("where are my keys?", around(0, 1), Some("something_done")),
         ] {
             let begun = Beginning {
+                recall: LineRecall::default(),
                 line: line("where are my keys?"),
                 at: Instant::now(),
                 around: around(0, 0),
