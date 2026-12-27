@@ -688,6 +688,7 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
         finished: Finished::NotKnown,
         theirs: None,
         to_others: others,
+        others_follow: false,
         at_us: S,
     };
     let mut room = Room::new();
@@ -747,6 +748,7 @@ fn an_answer_goes_on_beside_a_line_that_is_over_and_waits_for_others() {
         finished: Finished::NotKnown,
         theirs: None,
         to_others: Some(true),
+        others_follow: false,
         at_us: S,
     });
     room.steps(20);
@@ -763,6 +765,7 @@ fn a_call_in_words_that_were_for_others_silences_it() {
         finished: Finished::NotKnown,
         theirs: None,
         to_others: Some(true),
+        others_follow: false,
         at_us: S,
     };
     let mut room = Room::new();

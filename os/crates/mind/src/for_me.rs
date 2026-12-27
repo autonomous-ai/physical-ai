@@ -690,6 +690,8 @@ pub enum AtPause {
     /// They are in the middle of it.
     Middle,
     Finished,
+    /// Somebody else has spoken on after them, as a radio does: the last words aren't theirs.
+    OthersFollow,
     /// In the middle of it still, and quiet for so long that the lamp says something.
     SaySomething,
 }
@@ -715,6 +717,7 @@ pub async fn finished(
     match word.to_ascii_lowercase().as_str() {
         "done" => Ok(AtPause::Finished),
         "middle" if first => Ok(AtPause::Middle),
+        "another" if first => Ok(AtPause::OthersFollow),
         "wait" if !first => Ok(AtPause::Middle),
         "ask" if !first => Ok(AtPause::SaySomething),
         _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
@@ -1618,12 +1621,14 @@ mod tests {
         for (waited, pieces, answer) in [
             (first, &["done"][..], Ok(AtPause::Finished)),
             (first, &["Mid", "dle."][..], Ok(AtPause::Middle)),
+            (first, &["another"][..], Ok(AtPause::OthersFollow)),
             (first, &["ask"][..], Err("another word")),
             (first, &[][..], Err("nothing written")),
             (then, &["done"][..], Ok(AtPause::Finished)),
             (then, &["Ask", "."][..], Ok(AtPause::SaySomething)),
             (then, &["wait"][..], Ok(AtPause::Middle)),
             (then, &["lamp"][..], Err("another word")),
+            (then, &["another"][..], Err("another word")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
             let said = finished(
