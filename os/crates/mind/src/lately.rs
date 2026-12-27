@@ -618,6 +618,11 @@ fn happened(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> Vec<(Duration,
         let Some(words) = in_words(entry, &list, own, told, mind) else {
             continue;
         };
+        // That they have left is told a minute and more after the last sign of them, which is when they went.
+        if entry.kind == WorldEventKind::Left {
+            all.push((entry.since_us.min(entry.at_us), words));
+            continue;
+        }
         match all.last_mut() {
             Some((at, before)) if *at == entry.at_us => {
                 before.push_str("; ");
@@ -1606,6 +1611,23 @@ mod tests {
                 "- 50 s ago, you recognised someone: not the one speaking to you now",
             ]
         );
+    }
+
+    /// They left when they were last there, and not a minute and more later, as it was told.
+    #[test]
+    fn a_leaving_is_as_old_as_the_last_sign_of_them() {
+        let mut world = world(&[
+            json!({"kind": "face_gone", "at_us": 702 * S}),
+            json!({"kind": "sudden_sound", "at_us": 760 * S}),
+            json!({"kind": "left", "at_us": 780 * S}),
+        ]);
+        world["happened"]["entries"][2]["since_us"] = json!(700 * S);
+        let told = told(&[], &world, &[], 0);
+        let lines: Vec<&str> = told.trim().lines().skip(1).collect();
+        assert_eq!(lines.len(), 3, "{told}");
+        assert!(lines[0].ends_with("5 min ago, everyone left"), "{told}");
+        assert!(lines[1].ends_with("a face went out of view"), "{told}");
+        assert!(lines[2].contains("sudden sound"), "{told}");
     }
 
     /// The slide shuts what a mute does. One that began before the list does says so too, only not for how long.
