@@ -3700,6 +3700,29 @@ fn a_stop_word_with_nobody_listening_is_a_stop() {
     }
 }
 
+/// `hearing/heard` says that a line was told whole, and its last message isn't here. Perhaps it was told between two looks, so
+/// it is lost only if it isn't here at the next one either. A line that is still being read is never lost.
+#[test]
+fn a_line_is_lost_only_once_its_end_is_missing_twice() {
+    let mut call = Call::new();
+    let id = |line: &str, at: u64| (line.to_owned(), at);
+    call.turn("l-1", TurnState::Speaking, 100 * S);
+    call.turn("l-2", TurnState::Speaking, 104 * S);
+    // It is still being read, however long that takes, and nothing is said of the one after it.
+    for _ in 0..3 {
+        assert_eq!(call.never_told(Some(100 * S), 110 * S), []);
+    }
+    assert_eq!(call.never_told(None, 110 * S), []);
+    // The first one's was on its way, the second one's never comes.
+    words(&mut call, "l-1", "Hello.", 110 * S);
+    assert_eq!(call.never_told(None, 110 * S), [id("l-2", 104 * S)]);
+    // One that began after that was listened to is none of them.
+    call.turn("l-3", TurnState::Speaking, 111 * S);
+    for _ in 0..3 {
+        assert!(!call.never_told(None, 110 * S).contains(&id("l-3", 111 * S)));
+    }
+}
+
 /// The ears began again with a line open. A stop word heard later is in the line they have now, or in none,
 /// and never in the one that was lost: nothing would ever be said of it.
 #[test]

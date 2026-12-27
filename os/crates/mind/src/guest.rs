@@ -65,10 +65,16 @@ pub(crate) struct Guest {
     pub(crate) quiet: Option<&'static str>,
     /// They can't wait, by the model's clear word: a warning, and no remark.
     pub(crate) cant_wait: bool,
+    /// What the question about the wish heard, if the draft can still change its answer.
+    recheck: Option<String>,
 }
 
-/// A question already being answered while the lamp finds its words.
-pub(crate) struct Checking(Talk, Answer);
+/// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
+pub(crate) struct Checking {
+    talk: Talk,
+    goes_on: Answer,
+    urgent: Option<Answer>,
+}
 
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
 /// `to` knows whom each was said to. None when there is nothing.
@@ -145,14 +151,20 @@ impl Mind {
         world.is_some_and(|world| self.their_talk(world).is_some())
     }
 
-    /// This question needs only their lines. Start it alongside the wording.
-    pub(crate) fn check_talk(&self, world: Option<&Value>) -> Option<Checking> {
+    fn urgency(&self, said: &str, wish: &str) -> Answer {
+        let means = format!("Said:\n{said}\nThe lamp means to say: {}", quoted(wish));
+        self.guest_ask(CANT_WAIT, means)
+    }
+
+    /// Ask about their talk and the thinking's choice while finding the words.
+    pub(crate) fn check_talk(&self, world: Option<&Value>, wish: Option<&str>) -> Option<Checking> {
         let talk = self.their_talk(world?)?;
         let said = talk.question(clock::now_us());
-        Some(Checking(
+        Some(Checking {
             talk,
-            self.guest_ask(GOES_ON, format!("Said:\n{said}")),
-        ))
+            goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
+            urgent: wish.map(|wish| self.urgency(&said, wish)),
+        })
     }
 
     /// Why the lamp's own words must wait. With no talk to weigh, ask nothing.
@@ -176,7 +188,7 @@ impl Mind {
             let quiet = checking.map(|_| quiet::MODEL);
             return Guest {
                 quiet,
-                cant_wait: false,
+                ..Guest::default()
             };
         };
         let Some(talk) = self.their_talk(&world) else {
@@ -186,14 +198,15 @@ impl Mind {
         let told = talk.question(clock::now_us());
         // Somebody may have spoken, or the judge settled whom a line was for.
         // Never use an answer about the earlier talk in that case.
-        let answer = match checking {
-            Some(Checking(prior, answer)) if prior == talk => answer,
-            _ => self.guest_ask(GOES_ON, format!("Said:\n{told}")),
+        let (answer, urgent) = match checking {
+            Some(check) if check.talk == talk => (check.goes_on, check.urgent),
+            _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
         };
-        let means = format!("Said:\n{told}\nThe lamp means to say: {}", quoted(words));
+        let asked_of_wish = urgent.is_some();
+        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words));
         let (goes_on, cant_wait) = tokio::join!(
             Self::guest_word(answer, until),
-            Self::guest_word(self.guest_ask(CANT_WAIT, means), until)
+            Self::guest_word(urgent, until)
         );
         // Only an end to their talk or a warning that cannot wait lets the
         // lamp break in. A missing verdict tells us neither.
@@ -202,18 +215,50 @@ impl Mind {
             (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
             _ => Some(quiet::MODEL),
         };
+        let recheck =
+            (asked_of_wish && why.is_some() && cant_wait.as_deref() == Some("no")).then_some(told);
         let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
             "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
             told(&goes_on),
             told(&cant_wait),
-            if why.is_none() { "said" } else { "left unsaid" },
+            if why.is_none() {
+                "allowed"
+            } else if recheck.is_some() {
+                "held for the draft"
+            } else {
+                "left unsaid"
+            },
             began.elapsed().as_millis()
         );
         Guest {
             quiet: why,
             cant_wait: cant_wait.as_deref() == Some("yes"),
+            recheck,
         }
+    }
+
+    /// Only a remark held for their conversation can gain anything here.
+    /// The draft may name a danger that the wish left out.
+    pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
+        if let Some(said) = guest.recheck.take()
+            && Instant::now() < until
+        {
+            let answer = Self::guest_word(self.urgency(&said, words), until).await;
+            match answer.as_deref() {
+                Some("yes") => {
+                    guest.cant_wait = true;
+                    guest.quiet = None;
+                }
+                Some("no") => {}
+                _ => guest.quiet = Some(quiet::MODEL),
+            }
+            eprintln!(
+                "pai-mind: the finished words can't wait: {}",
+                answer.as_deref().unwrap_or("not known")
+            );
+        }
+        guest
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
