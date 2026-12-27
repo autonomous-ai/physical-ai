@@ -22,6 +22,7 @@ MARK=/run/pai-b-arm   # placed: what is in U; found: how each unit was as A; mut
 STOP="@STOP@"   # what the build no longer has, by its updater's own list
 READERS="@READERS@"   # shown the build's skills and SDK too
 GATEWAYS="@GATEWAYS@"   # not the build's, but they run its tools
+HOME_TRIAL=@HOME@
 ASKED="@ASKED@"   # goes on only when asked for, and stays off if it was off
 PARTS="@PARTS@"   # each part of the build's and the programs in it
 SKILLS=/var/lib/pai/skills
@@ -56,6 +57,21 @@ start_all() {
     esac
   done
   [ -z "$left" ]
+}
+# Keep the home motor out of reset-failed and unconditional restart. Let
+# systemd test that it is still running at the moment it takes the job.
+split_body() {
+  body=""
+  if [ "$HOME_TRIAL" = 1 ] && among pai-body.service "$up"; then
+    body=pai-body.service
+    up=$(for unit in $up; do [ "$unit" = "$body" ] || echo "$unit"; done)
+  fi
+}
+switch_body() {
+  [ -n "$body" ] || return 0
+  systemctl try-restart "$body" && [ "$(systemctl is-active "$body" || true)" = active ] && return 0
+  echo "$body is down. Check the lamp before continuing." >&2
+  return 1
 }
 # A skill made or changed while B is on lies in the shown folder: it goes to the lamp's own, so it isn't lost.
 # One removed there goes from the lamp's own too.
@@ -155,6 +171,7 @@ place() {
 # Whether $1, a unit's file name, was off as A. What goes on only when asked for (the body) was so unless it ran: after a
 # fault it let go and is `failed`, and then it has to stay down most of all.
 was_off() {
+  among "$1" "${down_at_return:-}" && return 0
   grep -qxF "$1 inactive" "$MARK/found" 2>/dev/null && return 0
   among "${1%.service}" "$ASKED" && grep -qE "^$1 " "$MARK/found" 2>/dev/null && ! grep -qxF "$1 active" "$MARK/found"
 }
@@ -288,15 +305,24 @@ SUMS
   findmnt -no OPTIONS -T "$SHOWN.new" | grep -q noexec && { rm -rf "${SHOWN:?}.new"; echo "$SHOWN is on a noexec mount: stop" >&2; exit 1; }
   make_parts "$SRC" || { rm -rf "${SHOWN:?}.new"; exit 1; }
   # How A runs, for `back` and `check`: a second `on` keeps the first one's notes.
-  install -d "$MARK"; [ -s "$MARK/mute-found" ] || mute_now > "$MARK/mute-found"
   if [ ! -s "$MARK/found" ]; then
     for n in $(cd "$SHOWN.new/units" && for f in *.service *.socket *.timer *.path; do [ ! -f "$f" ] || echo "$f"; done) \
       $(for b in $STOP $GATEWAYS $ASKED; do echo "$b.service"; done); do
       case "$n" in *@.*) continue;; esac
       ! on_a "$n" || echo "$n $(systemctl is-active "$n" || true)"
-    done | sort -u > "$MARK/found.new"
+    done | sort -u > "$SHOWN.new/found"
+    # Home trials may replace a running body only. Check the snapshot and
+    # current state before leaving a switch marker or touching any unit.
+    if [ "$HOME_TRIAL" = 1 ] && { [ "$(grep '^pai-body[.]service ' "$SHOWN.new/found" || true)" != "pai-body.service active" ] ||
+        [ "$(systemctl is-active pai-body.service || true)" != active ]; }; then
+      echo "pai-body.service stopped before the switch. No units changed." >&2
+      exit 1
+    fi
+    install -d "$MARK"
+    mv "$SHOWN.new/found" "$MARK/found.new"
     mv "$MARK/found.new" "$MARK/found"
   fi
+  [ -s "$MARK/mute-found" ] || mute_now > "$MARK/mute-found"
   # 3. What the build no longer has goes first: the old voice holds the devices of the new one. Then B's units.
   before=$(b_units)
   for b in $STOP; do ! on_a "$b.service" || systemctl stop "$b.service" 2>/dev/null || true; done
@@ -308,6 +334,12 @@ SUMS
   # The folder shown before is put aside until the programs that still have it are started again.
   rm -rf "${SHOWN:?}.old"; [ ! -d "$SHOWN" ] || mv "$SHOWN" "$SHOWN.old"
   mv "$SHOWN.new" "$SHOWN"
+  # Reloading can wake pai.target even before try-restart runs. If the
+  # motor stopped while placing units, leave the old units loaded for back.
+  if [ "$HOME_TRIAL" = 1 ] && [ "$(systemctl is-active pai-body.service || true)" != active ]; then
+    echo "pai-body.service stopped during the switch. Use back." >&2
+    exit 1
+  fi
   systemctl daemon-reload
   # 4. Everything the lamp's target, sockets and timers have, and what else runs now. What only a boot starts isn't
   # started: a boot brings A. restart, not start: on a second `on` the running programs take the new build too.
@@ -325,13 +357,15 @@ SUMS
     if [ "$was" = active ] && [ ! -e "$U/$n" ] && [ ! -L "$U/$n" ] && ! systemctl is-active "$n" >/dev/null; then up="$up $n"; fi
   done < "$MARK/found"
   # Every start counts towards a unit's start limit, those of a switch just before too: begin afresh.
-  systemctl reset-failed $up 2>/dev/null || true
+  split_body
+  [ -z "$up" ] || systemctl reset-failed $up 2>/dev/null || true
   record_current "$SRC"
   sockets=$(for n in $up; do case "$n" in (*.socket) echo "$n";; esac; done)
   # Before the programs that connect to them. A socket whose program runs can't be started again: that stops first.
   for n in $sockets; do systemctl stop "${n%.socket}.service" 2>/dev/null || true; done
   ok=1
   start_all $sockets || ok=0
+  switch_body || ok=0
   start_all $(for n in $up; do case "$n" in (*.socket) ;; (*) echo "$n";; esac; done) || ok=0
   rm -rf "${SHOWN:?}.old"
   [ $ok = 1 ] || { echo "B is on, but for what is named above" >&2; exit 1; }
@@ -344,6 +378,13 @@ back)
   for n in $added; do case "$n" in *.socket) systemctl stop "$n" || true;; esac; done
   [ -z "$added" ] || systemctl stop $added || true
   changed=$(b_files | sed 's#\.d/zz-b-arm\.conf$##' | sort -u | tr '\n' ' ')
+  # A body that stopped under B must not be started by the reload or reset-failed on the way back.
+  down_at_return=""
+  for b in $ASKED; do
+    if on_a "$b.service" && among "$b.service" "$changed" && ! systemctl is-active "$b.service" >/dev/null; then
+      down_at_return="$down_at_return $b.service"
+    fi
+  done
   # What was off as A doesn't run on with a program of B's.
   for n in $changed; do
     if was_off "$n" && systemctl is-active "$n" >/dev/null; then systemctl stop "$n" || true; fi
@@ -358,7 +399,9 @@ back)
     done < "$MARK/found"
   fi
   # Every start counts towards a unit's start limit, one its condition skips too: begin afresh.
+  split_body
   [ -z "$up" ] || systemctl reset-failed $up 2>/dev/null || true
+  switch_body || down="$down $body"
   if [ -n "$up" ] && ! systemctl restart $up; then
     for n in $up; do
       systemctl is-failed "$n" >/dev/null || continue
