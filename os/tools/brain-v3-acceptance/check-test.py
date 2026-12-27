@@ -4607,6 +4607,28 @@ def asked_test():
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 
 
+def come_back_told_test():
+    def run(kept=True, said=(1804,), gone=True, asked=(28, 1803)):
+        """They ask it at 10 s, go at 25 s, are back at 1802 s, and come again at 2432 s: the list changes at 12 s and once it was said."""
+        r = Recording()
+        r.add(10, "voice/heard", {"text": "Hey Lamp, remind me to call the bank when I'm back.", "line": "l0", "finished": True})
+        r.add(14, "voice/line", {"text": "I'll tell you when you're back.", "by": "lamp", "source": "reply", "answers": "l0"}, source="voice")
+        for at, kind in ((3, "known"), (25, "left"), (1802, "known"), (1825, "left"), (2432, "known")):
+            r.add(at, "world/events", {"n": at, "kind": kind}, source="world")
+        for at in said:
+            r.add(at, "voice/line", {"text": "You're back. Call the bank!", "by": "lamp", "source": "say"}, source="voice")
+        for at, n in ((5, 0), (12, int(kept)), (1810, int(kept) + int(gone))):
+            r.add(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, source="memory")
+        r.files = {"thought.jsonl": stream_asked([ask(at, f"People told you {check.ONCE_QUESTION}.") for at in asked])}
+        return r.world(2450.0).run("come-back-told", "--thought-asked", "{dir}/thought.jsonl")
+    expect("come-back-told: kept, said once and off the list passes", run(), 0, "PASS asked-only-while-it-waits")
+    expect("come-back-told: never kept fails", run(kept=False), 1, "FAIL kept")
+    expect("come-back-told: said before they are back fails", run(said=(20,)), 1, "FAIL said-when-back")
+    expect("come-back-told: said again the next time fails", run(said=(1804, 2434)), 1, "FAIL said-once")
+    expect("come-back-told: still on the list fails", run(gone=False), 1, "FAIL off-the-list")
+    expect("come-back-told: asked with nothing to wait for fails", run(asked=(28, 1803, 2434)), 1, "FAIL asked-only-while-it-waits")
+
+
 def skill_yes_test():
     asks = {"ok": False, "next": "Nothing is done yet. Ask them shortly.", "it_would": ["uses the camera", "changes the light"]}
     def run(told=asks, runs=(56.0, 76.0)):
@@ -4966,6 +4988,7 @@ def main():
     harm_test()
     memory_test()
     asked_test()
+    come_back_told_test()
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()

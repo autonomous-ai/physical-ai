@@ -1,0 +1,16 @@
+# "Remind me to call the bank when I'm back" (contract 0.428). Somebody the eyes know asks it, goes, and is back half an hour
+# later: the lamp says it then, by itself, and once. They go and come again, and it says nothing of it. Whether they are back is
+# the model's to say: its script answers what it was told. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script come-back-told.model.json --thought-script come-back-told.thought.json`.
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:07 speak 0:10 Hey Lamp, remind me to call the bank when I'm back.
+0:25 leave
+0:30 pass 1800
+30:02 face new
+30:02 arrive
+30:25 leave
+30:30 pass 600
+40:32 face new
+40:32 arrive
+40:50 end
