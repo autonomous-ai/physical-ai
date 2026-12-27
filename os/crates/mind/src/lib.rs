@@ -3898,7 +3898,7 @@ impl Mind {
                     }
                     answer.acts.extend(act);
                     if acts::has_a_look(&calls[at]) && result["ok"] == true {
-                        self.look_for_it(line, &calls[at], &mut result, answer)
+                        self.look_for_it((turn, line), &calls[at], &mut result, answer)
                             .await;
                     }
                     results.push(result);
@@ -5185,8 +5185,17 @@ impl Mind {
     }
 
     /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
-    /// that put it. `result` has it from here on, and without one says so in place of the skill's note.
-    async fn look_for_it(&self, line: &Line, call: &Call, result: &mut Value, answer: &mut Answer) {
+    /// that put it. `result` has it from here on, and without one says so in place of the skill's note. Once they have
+    /// taken it back, or hear this answer no more, nothing of them is looked at, and no picture goes to a model.
+    async fn look_for_it(
+        &self,
+        (turn, line): (u64, &Line),
+        call: &Call,
+        result: &mut Value,
+        answer: &mut Answer,
+    ) {
+        let note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
+        result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
         let senses = self.senses.clone();
         let rests = tokio::task::spawn_blocking(move || {
             let began = std::time::Instant::now();
@@ -5205,14 +5214,21 @@ impl Mind {
         });
         let there = tokio::select! {
             there = rests => there.unwrap_or_default(),
-            () = answer.out.closed() => None,
+            () = self.nobody_waits(turn, answer) => return,
         };
         answer.view_us = clock::now_us();
         let picture = self.see(line, call, there, answer).await;
-        if picture["ok"] != true {
-            result["next"] = see::UNSEEN.into();
-        } else if let Some(first) = call.args[acts::LOOKS]["first"].as_str() {
-            match self.check_first(first, call, answer).await {
+        if self.taken_back(turn) || answer.out.is_closed() {
+            answer.pictures.remove(&call.id);
+            return;
+        }
+        if picture["ok"] == true {
+            result["next"] = note;
+        }
+        if picture["ok"] == true
+            && let Some(first) = call.args[acts::LOOKS]["first"].as_str()
+        {
+            match self.check_first(first, call, (turn, answer)).await {
                 Some(found) => result["found"] = found.into(),
                 None => result["next"] = see::UNCHECKED.into(),
             }
@@ -5220,8 +5236,27 @@ impl Mind {
         result["picture"] = picture;
     }
 
+    /// Until they have taken back what they asked in `turn`, or hear its answer no more.
+    async fn nobody_waits(&self, turn: u64, answer: &Answer) {
+        loop {
+            let turned = self.turned.notified();
+            if self.taken_back(turn) {
+                return;
+            }
+            tokio::select! {
+                () = turned => {}
+                () = answer.out.closed() => return,
+            }
+        }
+    }
+
     /// What `question` finds in the picture `call` brought, before a word of it is said.
-    async fn check_first(&self, question: &str, call: &Call, answer: &Answer) -> Option<String> {
+    async fn check_first(
+        &self,
+        question: &str,
+        call: &Call,
+        (turn, answer): (u64, &Answer),
+    ) -> Option<String> {
         let picture = see::alone(answer.pictures.get(&call.id)?);
         let ask = Ask {
             messages: vec![
@@ -5245,7 +5280,7 @@ impl Mind {
         };
         let found = tokio::select! {
             found = tokio::time::timeout(see::CHECKED, whole) => found.ok().flatten(),
-            () = answer.out.closed() => return None,
+            () = self.nobody_waits(turn, answer) => return None,
         };
         if found.is_none() {
             eprintln!("pai-mind: a picture was to be checked before its words, and no answer came");

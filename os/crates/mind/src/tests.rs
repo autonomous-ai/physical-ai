@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// A lamp whose world view and memory are given.
+#[derive(Default)]
 struct Given {
     world: Option<Value>,
     recalled: Vec<String>,
@@ -29539,6 +29540,109 @@ async fn a_picture_to_be_checked_is_checked_before_a_word_is_said_of_it() {
             see::UNCHECKED
         };
         assert_eq!(told["next"], next, "{answer}");
+    }
+}
+
+/// They take it back, or go, while the head is still on its way: nothing of them is looked at any more, and nothing is
+/// checked (Learn on #13006). While the picture is taken: it goes to no model.
+#[tokio::test]
+async fn whoever_takes_it_back_is_not_looked_at() {
+    const CHECK: &str = "check_my_work";
+    /// The body moves until the picture is asked for; each says that it began, and waits to be let on.
+    struct Watched {
+        given: Given,
+        began: tokio::sync::Notify,
+        go_on: std::sync::Barrier,
+        seeing: bool,
+        saw: AtomicU64,
+    }
+    impl Senses for Watched {
+        fn world(&self) -> Option<Value> {
+            self.given.world()
+        }
+        fn recall(&self, line: &str, words: &str) -> Vec<String> {
+            self.given.recall(line, words)
+        }
+        fn body_moves(&self) -> Option<bool> {
+            if self.seeing {
+                return None;
+            }
+            self.began.notify_one();
+            Some(true)
+        }
+        fn see(&self, _: u64, _: bool) -> Result<see::Seen, &'static str> {
+            self.saw.fetch_add(1, Ordering::SeqCst);
+            if self.seeing {
+                self.began.notify_one();
+                self.go_on.wait();
+            }
+            Eyed(Given::default(), Ok(b"the page"), AtomicU64::new(0)).see(0, true)
+        }
+    }
+    for (seeing, takes_back) in [(false, true), (false, false), (true, true), (true, false)] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Check their work."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": {CHECK: "Check each line."},
+            }),
+            ..Stage::default()
+        };
+        let taken = json!({"accepted": true, "next": "Say what is right."});
+        let stage = Arc::new(stage.answering(SKILLS_RUN, Ok(taken)));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&["Unasked."]),
+            Turn::says(&["Unasked."]),
+        ]);
+        let senses = Arc::new(Watched {
+            given: Given {
+                world: Some(json!({"conversation_open": true})),
+                ..Given::default()
+            },
+            began: tokio::sync::Notify::new(),
+            go_on: std::sync::Barrier::new(2),
+            seeing,
+            saw: AtomicU64::new(0),
+        });
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses.clone(), kept, stage);
+        let (tx, mut rx) = mpsc::channel(16);
+        let answered = tokio::spawn({
+            let mind = mind.clone();
+            async move {
+                mind.hear(line("l-work", "can you check my work?"), tx)
+                    .await
+            }
+        });
+        senses.began.notified().await;
+        if takes_back {
+            mind.supersede(true);
+        } else {
+            rx.close();
+        }
+        if seeing {
+            let senses = senses.clone();
+            let on = tokio::task::spawn_blocking(move || senses.go_on.wait());
+            on.await.unwrap();
+        }
+        let ends = tokio::time::timeout(Duration::from_secs(2), answered);
+        ends.await.expect("it waits for nobody").unwrap();
+        let case = format!("while seeing {seeing}, taken back {takes_back}");
+        assert_eq!(
+            senses.saw.load(Ordering::SeqCst),
+            u64::from(seeing),
+            "{case}"
+        );
+        let asked = json!(
+            model
+                .asked()
+                .iter()
+                .map(|ask| &ask.messages)
+                .collect::<Vec<_>>()
+        );
+        assert!(!asked.to_string().contains("image_url"), "{case}");
+        assert!(!asked.to_string().contains("Check each line."), "{case}");
     }
 }
 
