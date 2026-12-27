@@ -147,7 +147,7 @@ QUIET = ("seeing: the desk\nlistening: nothing\nthe people: them\nthe mood: calm
          "action selection: nothing\nlearning: nothing\nactions: nothing")
 THOUGHT = [
     # Only as they come: asked again while they sit there, it isn't so.
-    {"first": "to do something once, as soon as something else happens", "when": "recognised someone just now", "again": True,
+    {"first": "to do something once, as soon as something else happens", "when": "for 0 s. Before that you had not seen them", "again": True,
      "say": "1: them being back, they came in just now: yes"},
     {"first": "to do something once, as soon as something else happens", "again": True, "say": "1: them being back, they are still here: not yet"},
     {"again": True, "first_ms": 800, "every_ms": 5, "say": QUIET},
