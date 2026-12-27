@@ -1,0 +1,10 @@
+[
+  [
+    "Turn me off before you unplug me. Use the off button in the app or hold my button five to fifteen seconds and let go. Wait until my light turns green.",
+    "Turn me off before you unplug me. Use the off button in the app, or hold my button for five to fifteen seconds and let go. With the button, shutdown starts when you let go. Wait until my light turns green before pulling the plug."
+  ],
+  [
+    "Name what you want me to forget, like \"forget what I said about my bike\". If you say \"forget everything about me\", I need to know who's asking and will ask you to confirm. I still know your name and face.",
+    "Name what you want me to forget, like \"forget what I said about my bike\". If you say \"forget everything about me\", I need to know who's asking and will ask you to confirm. If I learned your name and face before, I still know them after forgetting our conversations."
+  ]
+]

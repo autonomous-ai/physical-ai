@@ -3,6 +3,7 @@
 python3 -I round.py --check           validate fixtures offline
 python3 -I round.py                   40 choices, 20 answers and 10 controls
 python3 -I round.py --sources         just the original 40 with sources beside the camera facts
+python3 -I round.py --verify          20 answers and 10 switches, revised notes, no actions
 python3 -I round.py --fresh FILE      only the fresh 40 choices
 
 pages.json holds ten actual synthetic FAQ tool returns at a1b10ba2fd.
@@ -85,14 +86,41 @@ GROK_SOURCE = ("Asking Grok means calling ask_grok. It sends this question to a 
         "through web search. Questions about Grok itself are yours to answer.")
 
 
+def verify():
+    """Keep the original tools. Only the switch turns try the extra switch fact.
+
+    FAQ uses the two revised paragraphs of 033b0a9ea6. Grok tries separating
+    the reporter from the source in the handoff. Nothing here can run a tool.
+    """
+    for part, skill, words, messages, expected in questions([], False):
+        if skill == "faq" and part == "answer":
+            content = json.loads(messages[-1]["content"])
+            for before, after in json.loads((HERE / "corrections.json").read_text()):
+                content["next"] = content["next"].replace(before, after)
+            messages[-1]["content"] = json.dumps(content, ensure_ascii=False)
+        elif skill == "ask-grok" and part == "answer":
+            content = json.loads(messages[-1]["content"])
+            content["next"] = ("Grok collected these reports. The sources are the people or "
+                               "organisations named in the summary. Give their names with the "
+                               "facts in a short spoken answer.")
+            messages[-1]["content"] = json.dumps(content, ensure_ascii=False)
+        yield part, skill, words, messages, expected
+
+
+SWITCH_FACT = ("The switches read and changed by turn_skills belong to skills you start "
+               "when asked as well as ones you start on your own. The skills program "
+               "returns the actual state. A spoken promise leaves it unchanged.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     option = parser.add_mutually_exclusive_group()
     option.add_argument("--fresh", type=Path)
     option.add_argument("--sources", action="store_true")
+    option.add_argument("--verify", action="store_true")
     args = parser.parse_args()
-    if args.sources:
+    if args.sources or args.verify:
         scene, cases = BASE["inputs"]()
         scene["system"] += "\n\n" + FAQ_SOURCE + "\n" + GROK_SOURCE
     else:
@@ -106,8 +134,16 @@ def main():
     assert all(sum(r["skill"] == s and r["asks_for_it"] is a for r in cases) == 10
                for s in BASE["TARGET"] for a in (True, False))
     choices_only = args.sources or args.fresh
-    runs = list(questions(cases, choices_only))
-    assert len(runs) == (40 if choices_only else 70)
+    if args.verify:
+        runs = list(verify())
+        assert len(runs) == 30
+        for before, after in json.loads((HERE / "corrections.json").read_text()):
+            replies = [json.loads(m[-1]["content"])["next"] for _, _, _, m, _ in runs if m]
+            assert sum(after in reply for reply in replies) == 1
+            assert not any(before in reply for reply in replies)
+    else:
+        runs = list(questions(cases, choices_only))
+        assert len(runs) == (40 if choices_only else 70)
     if args.check:
         print(len(runs), "questions,", len(scene["tools"]), "tools, 0 requests")
         return 0
@@ -119,9 +155,12 @@ def main():
     model = os.getenv("MODEL", default)
     failed = 0
     for i, (part, skill, words, messages, expected) in enumerate(runs, 1):
+        prompt = scene
+        if args.verify and part == "switch":
+            prompt = dict(scene, system=scene["system"] + "\n" + SWITCH_FACT)
         record = dict(i=i, part=part, skill=skill, said=words)
         try:
-            seen, message = BASE["ask"](scene, words, url, key, model, 60 if i == 1 else 20, messages)
+            seen, message = BASE["ask"](prompt, words, url, key, model, 60 if i == 1 else 20, messages)
             record.update(model=seen, text=message.get("content"), calls=message.get("tool_calls") or [])
             if expected:
                 record.update(want=expected["asks_for_it"], hit=BASE["count_as"](message, expected)[1])
