@@ -71,7 +71,7 @@ fn interrupted(start: Start) {
             pages
                 .learned_through(Some(WHO), &["Gone".into()], Some(205))
                 .unwrap();
-            pages.forget_list().unwrap();
+            pages.forget_list(None).unwrap();
         }
     }
     drop(pages);
