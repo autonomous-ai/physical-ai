@@ -242,6 +242,7 @@ pub struct Telling {
 }
 
 /// An answer cut in the middle, until its rest was heard.
+#[derive(Clone)]
 struct Paused {
     told: Telling,
     /// Where its rest begins, in bytes: with the phrase it was cut in, as a person takes it up again.
@@ -865,14 +866,24 @@ impl Held {
         }
     }
 
-    /// Whether what an answer for one of the lines `of`, begun `ago`, had left waits for somebody who came in since.
+    /// Whether what an answer for one of the lines `of`, told `ago`, had left waits for somebody who came in since. As
+    /// that is told only once it ended, and most come in while the lamp speaks, it counts from when it began.
     pub fn waits(&self, of: &[String], ago: Duration, world: Option<&Value>) -> bool {
-        let by = of.iter().find_map(|line| {
-            let asked = self.asked.lock().ok()?;
-            let asked = asked.iter().rfind(|asked| asked.line == *line)?;
-            Some(asked.whose.by.clone())
+        let kept = self.paused.lock().ok().and_then(|paused| {
+            let told = &paused
+                .iter()
+                .rfind(|paused| of.contains(&paused.told.line))?
+                .told;
+            Some((told.whose.by.clone(), told.began.elapsed()))
         });
-        crate::rest::somebody_came(&by.unwrap_or_default(), ago, world)
+        let asked = || {
+            let asked = self.asked.lock().ok()?;
+            let asked = asked.iter().rfind(|asked| of.contains(&asked.line))?;
+            let ago = crate::clock::now_us().saturating_sub(asked.at_us);
+            Some((asked.whose.by.clone(), Duration::from_micros(ago)))
+        };
+        let (by, ago) = (kept.or_else(asked)).unwrap_or_else(|| (Sayer::default(), ago));
+        crate::rest::somebody_came(&by, ago, world)
     }
 
     /// All `decision` says is written.
@@ -894,22 +905,27 @@ impl Held {
 
     /// What was cut and is kept for whoever said the line answered now, the oldest first.
     pub fn rests(&self) -> Vec<Rest> {
-        let Ok(paused) = self.paused.lock() else {
-            return Vec::new();
-        };
-        let offered = paused.iter().filter(|paused| paused.offered);
-        let of = |paused: &Paused| {
-            let (heard, unheard) = split(&paused.told.words, paused.told.heard?);
-            Some(Rest {
-                decision: paused.told.decision.clone(),
-                about: paused.told.about.clone(),
-                heard: heard.to_owned(),
-                unheard: unheard.to_owned(),
-                by: paused.told.whose.by.clone(),
-                began: paused.told.began,
-            })
-        };
-        offered.filter_map(of).collect()
+        (self.paused.lock()).map_or_else(|_| Vec::new(), |paused| offered(&paused))
+    }
+
+    /// What [`Held::rests`] would give for whoever `speaks`, once [`Held::cut`] was told `decision` and `heard`: only
+    /// looked at.
+    pub fn rests_next(
+        &self,
+        decision: Option<&str>,
+        heard: Option<&CutHeard>,
+        last: Option<&Judged>,
+        stopped_us: u64,
+        speaks: &Speaks<'_>,
+    ) -> Vec<Rest> {
+        let mut telling = self.telling.lock().ok().and_then(|told| told.clone());
+        if let Some(told) = &mut telling {
+            let heard = heard.filter(|heard| heard.line == told.line);
+            told.cut |= heard.is_some() || decision == Some(told.decision.as_str());
+            told.heard = heard.map(|heard| heard.heard).or(told.heard);
+        }
+        let kept = self.kept_after(telling.as_ref(), last, stopped_us, speaks);
+        offered(&kept.unwrap_or_default())
     }
 
     /// The rests whose decision is `one` of those are let go.
@@ -1020,7 +1036,21 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
     ) -> Option<Cut> {
         let told = self.to_tell_next(None, None, last, stopped_us, speaks);
         let telling = self.telling.lock().ok()?.take();
-        let last_one = telling.as_ref();
+        let kept = self.kept_after(telling.as_ref(), last, stopped_us, speaks);
+        if let (Some(kept), Ok(mut paused)) = (kept, self.paused.lock()) {
+            *paused = kept;
+        }
+        told
+    }
+
+    /// What was cut and is kept once `last_one` is the answer before, and what of it whoever `speaks` is offered.
+    fn kept_after(
+        &self,
+        last_one: Option<&Telling>,
+        last: Option<&Judged>,
+        stopped_us: u64,
+        speaks: &Speaks<'_>,
+    ) -> Option<Vec<Paused>> {
         let cut = last_one.filter(|telling| telling.cut);
         let mut newer = cut.and_then(|telling| {
             let waited = last.filter(|_| waits(telling, last));
@@ -1033,9 +1063,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
                 speaks.is(&telling.whose) != Some(false) && !speaks.somebody_came(telling);
             Some(newer)
         });
-        let Ok(mut paused) = self.paused.lock() else {
-            return told;
-        };
+        let mut paused = self.paused.lock().ok()?.clone();
         paused.retain(|paused| {
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
@@ -1044,11 +1072,11 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             }
             stays(paused, last, stopped_us) && !self.was_heard(paused, last_one, cut.is_some())
         });
-        for paused in paused.iter_mut() {
+        for paused in &mut paused {
             paused.offered = paused.is_for(speaks) && !speaks.somebody_came(&paused.told);
         }
         paused.extend(newer);
-        told
+        Some(paused)
     }
 
     /// What [`Held::for_the_next`] would say once [`Held::cut`] was told the same: only looked at.
@@ -1122,6 +1150,23 @@ impl Telling {
     fn says(&self, paused: &Paused) -> bool {
         squeezed(&self.words).contains(&squeezed(&paused.told.words[paused.from..]))
     }
+}
+
+/// Those of `paused` that whoever speaks now is offered.
+fn offered(paused: &[Paused]) -> Vec<Rest> {
+    let of = |paused: &Paused| {
+        let (heard, unheard) = split(&paused.told.words, paused.told.heard?);
+        Some(Rest {
+            decision: paused.told.decision.clone(),
+            about: paused.told.about.clone(),
+            heard: heard.to_owned(),
+            unheard: unheard.to_owned(),
+            by: paused.told.whose.by.clone(),
+            began: paused.told.began,
+        })
+    };
+    let offered = paused.iter().filter(|paused| paused.offered);
+    offered.filter_map(of).collect()
 }
 
 /// Whether a stop ended `told`, said or by a press (`stopped_us`, the last one's time): they wanted no more of it.
@@ -1944,8 +1989,7 @@ moving too, which makes a sound of its own. "
                 let speaks = says(*who);
                 let looked = held.to_tell_next(None, None, Some(&pause), 0, &speaks);
                 assert_eq!(looked, held.for_the_next(Some(&pause), 0, &speaks));
-                let offered =
-                    matches!(&looked, Some(Cut::Paused(note)) if note.contains("said right after"));
+                let offered = matches!(&looked, Some(Cut::Paused(note)) if note.contains("still kept") || note.contains("rest is kept"));
                 assert_eq!(offered, *told, "{care} {n} {who:?}: {looked:?}");
                 assert_eq!(!held.rests().is_empty(), *told, "{care} {n} {who:?}");
                 if !told {
@@ -2026,31 +2070,52 @@ moving too, which makes a sound of its own. "
             held.answering("l-1", whose, "Tell me.", &[], 1);
             held.telling("l-1", "d-1", "One two. Three four.");
             held.whole("d-1");
-            held.cut(
-                None,
-                Some(&CutHeard {
-                    line: "l-1".into(),
-                    heard: 6,
-                    unheard: false,
-                }),
-            );
+            let cut = CutHeard {
+                line: "l-1".into(),
+                heard: 7,
+                unheard: false,
+            };
             let speaks = |world| Speaks {
                 by: ana(),
                 world: Some(world),
                 private_room,
             };
+            let next = held.rests_next(None, Some(&cut), None, 0, &speaks(world));
+            assert_eq!(next.is_empty(), waits);
+            held.cut(None, Some(&cut));
             let looked = held.to_tell_next(None, None, None, 0, &speaks(world));
             assert_eq!(looked, held.for_the_next(None, 0, &speaks(world)));
             let told = looked.unwrap().told(None);
             assert!(told.contains("One two."), "{told}");
             assert_eq!(told.contains("Three four."), !waits, "{told}");
-            assert_eq!(held.rests().is_empty(), waits, "{told}");
+            assert_eq!(held.rests(), next, "as it was looked at: {told}");
             // He is gone.
             held.telling("l-2", "d-2", "Okay.");
             held.whole("d-2");
             assert!(held.for_the_next(None, 0, &speaks(&alone)).is_some());
             assert_eq!(held.rests().len(), 1);
         }
+    }
+
+    /// Ben came in in the middle of 40 s of words, told as said only 2 s ago, at their cut.
+    #[test]
+    fn who_came_in_during_the_words_came_in_since() {
+        let held = Held::default();
+        let by = Sayer {
+            face_n: Some(1),
+            ..Sayer::default()
+        };
+        let asked_us = crate::clock::now_us().saturating_sub(42_000_000);
+        held.answering("l-1", Whose { by, care: false }, "Tell me.", &[], asked_us);
+        let ben = |here_s: u64| {
+            serde_json::json!({"people": [
+                {"face": {"n": 1}, "here_s": 900},
+                {"face": {"n": 2}, "here_s": here_s}]})
+        };
+        let waits =
+            |world: &Value| held.waits(&["l-1".to_owned()], Duration::from_secs(2), Some(world));
+        assert!(waits(&ben(22)));
+        assert!(!waits(&ben(100)), "he was there");
     }
 
     /// Ben speaks over the lamp's words to Ana. He is told what they were, but for those to her in need.
@@ -2131,7 +2196,7 @@ moving too, which makes a sound of its own. "
             first.contains("was cut off as you were speaking"),
             "{first}"
         );
-        assert!(first.contains("That rest is kept."), "{first}");
+        assert!(first.contains("That rest is kept"), "{first}");
         // A question in between doesn't take it away.
         held.telling("l-2", "d-2", "It's ten.");
         held.whole("d-2");

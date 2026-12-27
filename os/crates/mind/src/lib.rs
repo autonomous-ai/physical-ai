@@ -2506,11 +2506,16 @@ impl Mind {
             .map(|asking| (asking, answer.wishes.clone()));
         answer.work_read = first.work_read;
         let mut ask = first.ask;
-        let (at, yes) = ((turn, line), with_yes.is_some());
-        match (self.rest_first(at, &mut ask, &mut begun, yes, answer)).await {
-            Ok(true) => return ended::WHOLE,
-            Ok(false) => {}
-            Err(code) => return code,
+        if with_yes.is_some() {
+            // That is done first, and the rest waits.
+            drop(asking.rest);
+        } else {
+            let (at, asked) = ((turn, line), asking.rest);
+            match (self.rest_first(at, asked, &mut ask, &mut begun, answer)).await {
+                Ok(true) => return ended::WHOLE,
+                Ok(false) => {}
+                Err(code) => return code,
+            }
         }
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;

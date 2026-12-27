@@ -10,6 +10,8 @@
 //!   and something else:** the talk is told that the rest follows, and it is said behind that answer. **"No", and no
 //!   answer:** the talk's answer, and the rest stays for the next line. It goes when it was heard, at a stop, a forget, or
 //!   after a while.
+//! - **Nobody waits for it.** It goes out at a pause in the line, as the talk does. Where the talk's own answer is whole
+//!   and the question has none, that is a "no".
 //! - **One question at a time.** Of two rests the newer one is asked of first, and the older only after its "no". It ends
 //!   with its answer: a newer line, or a stop, leaves nothing running that nobody reads.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
@@ -67,12 +69,44 @@ enum Wants {
     Both,
 }
 
-/// The rest to go on with, once that is known. Dropped, it is asked no more.
-struct Asking(JoinHandle<Option<(Rest, Wants)>>);
+/// Whether they want a rest, on its way. Dropped, it is asked no more.
+pub(crate) struct Asking {
+    /// What is asked of, and the words said now.
+    rests: Vec<Rest>,
+    words: String,
+    task: JoinHandle<Option<(Rest, Wants)>>,
+}
 
 impl Drop for Asking {
     fn drop(&mut self) {
-        self.0.abort();
+        self.task.abort();
+    }
+}
+
+/// The talk's own answer was whole, and the question had none.
+struct TooLate;
+
+impl Asking {
+    /// Its answer, unless the talk's own, in `pieces`, is whole before it: nobody waits for it longer than that. What
+    /// `came` of the talk meanwhile is kept.
+    async fn or_whole(
+        &mut self,
+        pieces: &mut mpsc::Receiver<Piece>,
+        came: &mut Vec<Piece>,
+    ) -> Result<Option<(Rest, Wants)>, TooLate> {
+        loop {
+            tokio::select! {
+                biased;
+                wanted = &mut self.task => return Ok(wanted.ok().flatten()),
+                piece = pieces.recv() => {
+                    let on = matches!(piece, Some(Piece::Text(_) | Piece::Calls(_)));
+                    came.extend(piece);
+                    if !on {
+                        return Err(TooLate);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -106,66 +140,85 @@ fn wants(answer: &str) -> Option<Wants> {
     }
 }
 
+/// What whoever says `line` has said by now that is answered with it. What somebody else said before it is no word of
+/// theirs.
+fn said_now(line: &Line) -> String {
+    let theirs = line.earlier.iter();
+    let theirs = theirs.filter(|before| before.face == line.face);
+    let said: Vec<_> = (theirs.map(|before| before.words.as_str()))
+        .chain([line.words.as_str()])
+        .collect();
+    said.join("\n")
+}
+
 impl Mind {
-    /// Asks whether `line` leaves them wanting the rest of what was cut; none where nothing is kept for them, for a
-    /// program's note and for a care turn.
-    fn ask_rest(&self, line: &Line) -> Option<Asking> {
-        if line.is_note() || line.care || !line.worded() {
-            return None;
-        }
-        let rests = self.held.rests();
-        if rests.is_empty() {
+    /// Asks whether `line` leaves them wanting one of `rests`; none where nothing is kept for them, for a program's note
+    /// and for a care turn. It goes out at a pause in the line already, beside the talk that is begun there.
+    pub(crate) fn ask_rest(&self, line: &Line, rests: Vec<Rest>) -> Option<Asking> {
+        if rests.is_empty() || line.is_note() || line.care || !line.worded() {
             return None;
         }
         let model = Arc::clone(self.thinks_first.get()?);
-        let said = line.earlier.iter().map(|before| before.words.as_str());
-        let said: Vec<_> = said.chain([line.words.as_str()]).collect();
-        let words = said.join("\n");
-        Some(Asking(tokio::spawn(async move {
-            for rest in rests.into_iter().rev() {
-                let answer = answered(model.as_ref(), ask(&rest, &words)).await;
+        let words = said_now(line);
+        let (of, said) = (rests.clone(), words.clone());
+        let task = tokio::spawn(async move {
+            for rest in of.into_iter().rev() {
+                let answer = answered(model.as_ref(), ask(&rest, &said)).await;
                 if let Some(wants) = answer.and_then(|answer| wants(&answer)) {
                     return Some((rest, wants));
                 }
             }
             None
-        })))
+        });
+        Some(Asking { rests, words, task })
     }
 
-    /// Before anything is said to `line`, in `turn`: whether they want the rest of what was cut. True where that was all,
-    /// and it is said. Else `ask` goes to the talk; told more than what is with the talk already, `begun` is let go. An
-    /// error is how the answer ended.
+    /// Before anything is said to `line`, in `turn`: whether they want the rest of what was cut, as `asked` at a pause or
+    /// asked now. True where that was all, and it is said. Else `ask` goes to the talk; told more than what is with the
+    /// talk already, `begun` is let go. An error is how the answer ended.
     pub(crate) async fn rest_first(
         &self,
         (turn, line): (u64, &Line),
+        asked: Option<Asking>,
         ask: &mut Ask,
         begun: &mut Option<mpsc::Receiver<Piece>>,
-        // A call their yes was for comes first.
-        yes: bool,
         answer: &mut Answer,
     ) -> Result<bool, &'static str> {
-        let Some(mut asking) = self.ask_rest(line) else {
+        let rests = self.held.rests();
+        // The same words about the same rests are asked of once.
+        let same = asked.filter(|asked| {
+            asked.rests == rests && crate::aloud::same_words(&asked.words, &said_now(line))
+        });
+        let Some(mut asking) = same.or_else(|| self.ask_rest(line, rests)) else {
             return Ok(false);
         };
-        if begun.is_none() && !yes {
-            *begun = Some((self.model).ask_telling(ask.clone(), answer.telling.by().taken()));
-        }
-        let turned = self.turned.notified();
-        if self.newest.load(Ordering::SeqCst) != turn {
-            return Ok(false);
-        }
-        let wanted = tokio::select! {
-            biased;
-            () = answer.out.closed() => None,
-            () = turned => None,
-            wanted = &mut asking.0 => wanted.ok().flatten(),
+        let mut pieces = begun
+            .take()
+            .unwrap_or_else(|| (self.model).ask_telling(ask.clone(), answer.telling.by().taken()));
+        let (mut came, turned) = (Vec::new(), self.turned.notified());
+        let wanted = if self.newest.load(Ordering::SeqCst) != turn {
+            Ok(None)
+        } else {
+            tokio::select! {
+                biased;
+                () = answer.out.closed() => Ok(None),
+                () = turned => Ok(None),
+                wanted = asking.or_whole(&mut pieces, &mut came) => wanted,
+            }
         };
-        let Some((rest, wants)) = wanted else {
+        *begun = Some(crate::begun::after(came, pieces));
+        if wanted.is_err() {
+            eprintln!(
+                "pai-mind: line {}: its answer was whole before anybody knew whether they want the rest",
+                line.line
+            );
+        }
+        let Some((rest, wants)) = wanted.ok().flatten() else {
             return Ok(false);
         };
         let told = if self.waits_for_them_to_go(&rest) {
             WAITS
-        } else if wants == Wants::Rest && !yes {
+        } else if wants == Wants::Rest {
             // Let go of meanwhile, the talk's answer is there.
             return self.say_rest(turn, &rest, answer).await;
         } else {

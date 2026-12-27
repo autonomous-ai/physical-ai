@@ -118,8 +118,9 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
 - **Whether the rest is said now is a question of its own** (`src/rest.rs`), asked at each line while a rest is kept, of the
-  model that thinks first: what they had said, what they heard, what they did not, what is said now. The talk begins beside it, and
-  nothing of its answer is said or done before the question is answered. The rest and nothing else: the mind says it as it was
+  model that thinks first: what they had said, what they heard, what they did not, what is said now. It goes out at a pause in the
+  line already, beside the talk that is begun there, and nothing of that is said or done before the question is answered. Nobody waits
+  longer than the talk itself needs: once its answer is whole and the question has none, that is a "no". The rest and nothing else: the mind says it as it was
   written, its gestures with it, from the phrase it was cut in, and the talk's own answer is thrown away. The rest and something
   else too: the talk is asked anew, told that the rest follows, and the mind says it behind that answer. "No", no answer, or a
   question of the lamp's own that waits for their yes: the rest stays for the next line. Only the line right after the cut is given
