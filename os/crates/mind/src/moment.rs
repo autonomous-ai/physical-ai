@@ -1709,7 +1709,9 @@ impl Mind {
             if call == Some(true) && to.ring() == Some(Ring::Timer) {
                 return self.alert(&ids, by, decide(true, None), reply).await;
             }
-            if call != Some(false) && self.rang(&ids) {
+            if to.ring().is_none()
+                && self.call_still_holds(&ids, call, &self.world().await.unwrap_or_default())
+            {
                 return self
                     .quiet(reply, nothing, decide(false, Some(quiet::ON_A_CALL)))
                     .await;

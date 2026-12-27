@@ -1067,7 +1067,7 @@ impl Owed {
         }
         if self.item["rang"] == true {
             return Some(format!(
-                "A reminder rang without words. If they ask what rang, the reminder was {}.",
+                "A reminder rang without words. They are still owed {}. {AFTER}",
                 self.item["text"]
             ));
         }
@@ -1086,6 +1086,30 @@ impl Owed {
             "Due now, and not told to its end yet:{} {AFTER}",
             each.collect::<String>()
         ))
+    }
+
+    /// When the camera has no activity to name, the conversation can
+    /// resume through an answer to the listener, or a witnessed new stay.
+    /// A missing report, an unwatched gap or a visitor is no such evidence.
+    fn call_holds(&self, call: Option<bool>, world: &Value) -> bool {
+        if let Some(on_call) = call {
+            return on_call;
+        }
+        if !self.heard.is_empty() {
+            return false;
+        }
+        let here = &world["here"];
+        let returned = here["someone"] == true
+            && here["unwatched"] != true
+            && here["nobody_since_us"]
+                .as_u64()
+                .is_some_and(|left| left >= self.request.at_us)
+            && self.item["person"].as_str().is_none_or(|id| {
+                world["people"]
+                    .as_array()
+                    .is_some_and(|people| people.iter().any(|one| one["person"] == id))
+            });
+        !returned
     }
 
     fn ordinary_alert(&self) -> bool {
@@ -1686,6 +1710,21 @@ impl Mind {
         self.owed.lock().is_ok_and(|all| {
             all.iter()
                 .any(|one| ids.contains(&one.request.id) && one.item["rang"] == true)
+        })
+    }
+
+    pub(crate) fn call_still_holds(
+        &self,
+        ids: &[String],
+        call: Option<bool>,
+        world: &Value,
+    ) -> bool {
+        self.owed.lock().is_ok_and(|all| {
+            all.iter().any(|one| {
+                ids.contains(&one.request.id)
+                    && one.item["rang"] == true
+                    && one.call_holds(call, world)
+            })
         })
     }
 
@@ -2488,7 +2527,7 @@ impl Mind {
         // An answer that may have told them the reminder still needs its hearing check.
         if one.item["rang"] == true
             && one.heard.len() <= one.judged
-            && crate::moment::call_state(&*self.senses) != Some(false)
+            && one.call_holds(crate::moment::call_state(&*self.senses), world)
         {
             return None;
         }
@@ -4723,6 +4762,57 @@ mod tests {
             } else {
                 (Went::Did, None)
             });
+            *room.heard.lock().unwrap() = None;
+            mind.due(&one(1));
+            assert_eq!(acks(&room), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn with_no_activity_a_weather_question_or_the_listeners_return_releases_the_words() {
+        for weather in [true, false] {
+            let mut turns = vec![Turn::says(&["Time to call Ana."])];
+            if weather {
+                turns.insert(0, Turn::says(&["no"]));
+            }
+            let (room, mind, _) = lamp(turns);
+            room.no_call.store(false, Ordering::SeqCst);
+            room.named_reminders.store(true, Ordering::SeqCst);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            *room.heard.lock().unwrap() = Some(0);
+            mind.due(&one(1));
+            room.unseen.store(true, Ordering::SeqCst);
+            mind.due(&one(1));
+            assert_eq!(room.asked.lock().unwrap().len(), 1);
+            if weather {
+                assert!(mind.owed_note("visitor", To::One(Some(BO))).is_none());
+                let note = mind.owed_note("weather", To::One(Some(ANA))).unwrap();
+                assert!(note.contains("once this answer is over"));
+                mind.owed_answered("weather", Some((1, "It's sunny today.".into(), false)));
+            } else {
+                let left = clock::now_us();
+                let visit = |id: &str, watched: bool| {
+                    json!({"people":[{"person":id}],
+                    "here":{"someone":true,"nobody_since_us":left,"since_us":left+1,"unwatched":!watched}})
+                };
+                *room.world.lock().unwrap() = visit(BO, true);
+                mind.due(&one(1));
+                *room.world.lock().unwrap() = visit(ANA, false);
+                mind.due(&one(1));
+                assert_eq!(room.asked.lock().unwrap().len(), 1);
+                *room.world.lock().unwrap() = visit(ANA, true);
+            }
+            mind.due(&one(1));
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(first.id, next.id);
+            assert!(mind.owed_ring(&next.id).is_none());
+            assert!(worded(&mind, &next).await.said);
+            assert_eq!(room.alerts.load(Ordering::SeqCst), 1);
+            assert_eq!(*room.said.lock().unwrap(), ["Time to call Ana."]);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
             *room.heard.lock().unwrap() = None;
             mind.due(&one(1));
             assert_eq!(acks(&room), 1);
