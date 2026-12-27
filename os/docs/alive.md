@@ -289,7 +289,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   me look" is said, while the voice rests, until what came is told or the look is let go of (a stop, a
   mute, nobody there). It is for the line the lamp answered last: another line for it ends the point,
   though the look goes on, and a line for somebody else changes nothing. Once the voice speaks with the ask there that
-  tells what came (`looking`'s `ask`), the point is over, though the look is let go of a moment after the last word.
+  tells what came (`looking`'s `ask`), the point is over, though the look is let go of a moment after the last word. And one whose find is kept for
+  somebody who has gone (`kept`, contract 0.475) shows nothing to whoever sits there now.
 - **That work waits for them** (`self.tasks`, `waits_for: person`, with no stop asked for): one soft arc goes round in
   the standing colour (a `pulse`, 4 s, at level 2 at the least) as the work begins to wait and the lamp isn't talking.
   Somebody who comes, or turns to the lamp, gets the arc in the place of the plain lift, with the same rests between two,

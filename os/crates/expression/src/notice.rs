@@ -138,7 +138,7 @@ pub struct Said {
     /// The line judged last, when it was for the lamp and wants an answer ([`for_it`]).
     pub for_it: Option<String>,
     /// The lines for which it looks something up on the web now (`signals.looking`), each with the ask that tells what came,
-    /// once there is one.
+    /// once there is one. Not one whose find is kept until whoever asked is back: nobody who is there waits for it.
     pub looks: Vec<(String, Option<String>)>,
     /// The light that shows, whoever asked for it, under any sign of its own.
     pub light: Option<Light>,
@@ -163,6 +163,7 @@ impl Said {
                 .flat_map(|now| {
                     now.looking
                         .iter()
+                        .filter(|look| !look.kept)
                         .map(|look| (look.line.clone(), look.ask.clone()))
                 })
                 .collect(),
