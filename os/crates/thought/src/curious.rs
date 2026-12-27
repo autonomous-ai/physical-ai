@@ -1,5 +1,5 @@
 //! Which of its remarks are about one thing. `pai-mind` judges for each wish to speak which earlier remark it is
-//! about, and whether anybody took that one up, and says both on `mind/decision` (contract 0.457). By them the wishes
+//! about, and whether anybody took that one up, and says both on `mind/decision` (contract 0.456). By them the wishes
 //! of one curiosity hang together: `os/docs/curiosity.md`. The model isn't told of it yet.
 use pai_msgs::{MindCause, MindDecision};
 use std::collections::VecDeque;

@@ -2287,7 +2287,7 @@ pub struct MindDecision {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<AnswerOver>,
     /// Of a remark of the lamp's own, said or not: the earlier one it is about, by that one's ask on `says`, as the
-    /// talk's model judged it (contract 0.457). None when it is about none of them, or nobody knows.
+    /// talk's model judged it (contract 0.456). None when it is about none of them, or nobody knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
     /// Whether anybody answered that earlier one, or talked with the lamp about it. Only beside `about`; none when that

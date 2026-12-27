@@ -653,7 +653,7 @@ pub struct Decision {
     /// Its words are over, and how (contract 0.359).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<AnswerOver>,
-    /// Of its own remark: the earlier one it is about (contract 0.457).
+    /// Of its own remark: the earlier one it is about (contract 0.456).
     #[serde(skip)]
     pub about: Option<asked_before::About>,
 }
