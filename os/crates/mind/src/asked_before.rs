@@ -49,6 +49,8 @@ const CHANGED: &str = include_str!("has_changed.md");
 const TAKEN: &str = include_str!("taken_up.md");
 /// Is there a reason to say the very same words once more?
 const SAME_WORDS: &str = include_str!("same_words.md");
+/// Does it go on with the talk, as a friend would who takes up what they said?
+const GOES_ON: &str = include_str!("goes_on.md");
 /// May somebody there be hurt?
 const HURT: &str = include_str!("may_be_hurt.md");
 
@@ -312,6 +314,14 @@ fn bare(words: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect()
+}
+
+/// A line that was answered, and what a wish of the lamp's own says to it: a second answer, or a question that grew out of
+/// their word.
+pub(crate) struct Grown {
+    pub(crate) line: String,
+    theirs: String,
+    answer: String,
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -689,6 +699,53 @@ impl Mind {
             "pai-mind: it said just these words {when}: a reason to say them once more: {reason:?}, {are:?}"
         );
         are
+    }
+
+    /// The answer to `line`, once the voice is through with it: what a remark about that line may only say again. Else why
+    /// nothing may be said to it yet: it is still being answered, or nobody here can tell what they were answered.
+    pub(crate) async fn grows_from(&self, line: &str) -> Result<Grown, &'static str> {
+        use crate::moment::quiet;
+        let care = |line: &str| {
+            let kept = self.lines.lock();
+            kept.is_ok_and(|kept| kept.iter().any(|kept| kept.id == line && kept.care))
+        };
+        let theirs = self.line_words(line).filter(|_| !care(line));
+        let own = self.last_lines(&[]).await;
+        let its = |own: &&Own| !own.theirs && own.of.iter().any(|of| of == line);
+        if self.is_at(line) || own.iter().filter(its).any(|own| own.as_is) {
+            return Err(quiet::STILL_ANSWERING);
+        }
+        // Cut off: they had enough of it, or say something else by now. And what no record may have is nothing to hold a
+        // remark against.
+        let off = |own: &Own| own.cut || self.untold(&own.of).is_some();
+        let words: Vec<&str> = (own.iter().filter(its))
+            .map(|own| own.text.trim())
+            .collect();
+        match theirs {
+            Some(theirs) if !words.is_empty() && !own.iter().filter(its).any(off) => Ok(Grown {
+                line: line.to_owned(),
+                theirs,
+                answer: words.join(" "),
+            }),
+            _ => Err(quiet::THE_TALKS),
+        }
+    }
+
+    /// Whether `words` go on with the talk from that line, known by `by`: a second answer doesn't, the same or another, and
+    /// nor does a question to somebody who asked for peace. Only a clear yes lets them out: a second answer to everybody is
+    /// worse than a question too few.
+    pub(crate) async fn goes_on(&self, grown: &Grown, words: &str, by: Instant) -> bool {
+        let asked = format!(
+            "They said: {}\nThe lamp answered: {}\nIt is about to say: {}",
+            quoted(&grown.theirs),
+            quoted(&grown.answer),
+            quoted(words)
+        );
+        let goes_on = self.small_word(GOES_ON, asked, by).await;
+        eprintln!(
+            "pai-mind: about a line that was answered: it goes on with the talk: {goes_on:?}"
+        );
+        goes_on.as_deref() == Some("yes")
     }
 
     /// The model's one word to a small question, or none by `until`.

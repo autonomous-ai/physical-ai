@@ -103,6 +103,8 @@ pub mod quiet {
     pub const OTHERS_TALK: &str = "others_are_talking";
     /// It was about a line that was said to the lamp, and the talk answers that.
     pub const THE_TALKS: &str = "the_talks";
+    /// It was about a line the talk is still answering.
+    pub const STILL_ANSWERING: &str = "still_answering";
     /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
     /// on the lamp.
     pub const HELD: &str = "held";
@@ -595,6 +597,12 @@ impl Mind {
         lost
     }
 
+    /// Whether the talker is at `line` still: it finds its answer, or its voice says it.
+    pub(crate) fn is_at(&self, line: &str) -> bool {
+        let talk = self.talk.lock();
+        talk.is_ok_and(|talk| talk.at_it && talk.answers.as_deref() == Some(line))
+    }
+
     /// Whether the talker is at `line`, or answered it.
     pub(crate) fn has_begun(&self, line: &str) -> bool {
         self.line_ends.lock().is_ok_and(|ends| {
@@ -672,6 +680,8 @@ struct Wording<'a> {
     /// ([`crate::asked_before`]).
     draft: Option<oneshot::Sender<String>>,
     left_open: Option<Checked>,
+    /// The answered line it grew out of ([`Mind::goes_on`]).
+    grown: Option<crate::asked_before::Grown>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -856,6 +866,7 @@ impl Mind {
             already: None,
             draft: None,
             left_open: None,
+            grown: None,
             telling,
             again: None,
             ahead: false,
@@ -1060,26 +1071,32 @@ impl Mind {
         // Its step was about a line that wasn't judged yet, or that an earlier moment had told. Said to
         // the lamp, the talk answers it, and what the stream has to say to it is no second answer. One
         // the talk came to nothing with is still to be answered: by this one, once it is said.
-        let mut makes_up = false;
+        let (mut makes_up, mut grown) = (false, None);
         if !due
             && let Some(line) = &talk.heard
             && self.is_the_talks(line, by).await
         {
-            if !self.still_without_answer(line).await {
-                let kept = Taken {
-                    taken: vec![talk.id.clone()],
-                    ..Taken::default()
-                };
-                return self
-                    .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
-                    .await;
+            if self.still_without_answer(line).await {
+                // From here on it is the answer to that line: whose it is, what they said, and what was said since.
+                talk.answers = Some(Answers {
+                    words: self.line_words(line).unwrap_or_default(),
+                    line: line.clone(),
+                });
+                makes_up = true;
+            } else {
+                // A question may have grown out of their word: "what does the cat look like?" is no second answer to "I have
+                // to feed the cat". Its words tell, once the answer is over.
+                match self.grows_from(line).await {
+                    Ok(from) => grown = Some(from),
+                    Err(why) => {
+                        let kept = Taken {
+                            taken: vec![talk.id.clone()],
+                            ..Taken::default()
+                        };
+                        return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+                    }
+                }
             }
-            // From here on it is the answer to that line: whose it is, what they said, and what was said since.
-            talk.answers = Some(Answers {
-                words: self.line_words(line).unwrap_or_default(),
-                line: line.clone(),
-            });
-            makes_up = true;
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
@@ -1154,8 +1171,16 @@ impl Mind {
             // Never give the account of a sign-in to another question.
             let before = if known {
                 let (remarks, together) = self.remarks().await;
+                // Its answer to the line this grew out of is about the same thing, and brought nothing up by itself.
+                let compared: Vec<_> = (own.iter())
+                    .filter(|own| {
+                        own.theirs
+                            || !(grown.as_ref()).is_some_and(|grown| own.of.contains(&grown.line))
+                    })
+                    .cloned()
+                    .collect();
                 crate::asked_before::before(
-                    &own,
+                    &compared,
                     &remarks,
                     &here,
                     &lately,
@@ -1172,7 +1197,7 @@ impl Mind {
             };
             // The first of a visit, with nobody talking, may still be a warning. It waits at most WHOLE_WITHIN. Beside
             // somebody in need its words are asked about whole ([`Mind::fits_beside_somebody_in_need`]).
-            let waits = before.is_some() || self.others_talked(world.as_ref());
+            let waits = before.is_some() || grown.is_some() || self.others_talked(world.as_ref());
             if !known || !waits && self.somebody_in_need() {
                 return (own, since, lately, already, None);
             }
@@ -1377,6 +1402,7 @@ impl Mind {
                 answer: left_open,
                 waits: pending.as_ref().is_some_and(|(_, waits)| *waits),
             }),
+            grown,
             telling,
             again,
             ahead,
@@ -1502,6 +1528,7 @@ impl Mind {
             already,
             draft,
             left_open,
+            grown,
             mut telling,
             again,
             ahead,
@@ -1722,20 +1749,29 @@ impl Mind {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.
             let guest = self.guest(&own_words, deadline, checking);
-            match tokio::try_join!(left_open, async { Ok(guest.await) }) {
+            let second = async {
+                Ok(match &grown {
+                    Some(grown) => !self.goes_on(grown, &own_words, deadline).await,
+                    None => false,
+                })
+            };
+            match tokio::try_join!(left_open, async { Ok(guest.await) }, second) {
                 Err(Warning) => {
                     danger = true;
                     None
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too.
-                Ok((repeat, guest)) => {
+                Ok((repeat, guest, second)) => {
                     let guest = if repeat.is_none() && wish != Some(own_words.as_str()) {
                         self.check_draft(guest, &own_words, deadline).await
                     } else {
                         guest
                     };
                     danger = guest.cant_wait;
-                    guest.quiet.or(repeat)
+                    // A danger goes out, whatever its words are to the line it grew out of.
+                    (guest.quiet)
+                        .or((second && !danger).then_some(quiet::THE_TALKS))
+                        .or(repeat)
                 }
             }
         };

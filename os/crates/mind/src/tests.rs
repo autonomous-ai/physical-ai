@@ -4558,6 +4558,200 @@ async fn a_step_still_answers_a_line_the_talk_came_to_nothing_with() {
     }
 }
 
+/// "Oh no, I have to feed the cat.", and the talk has answered that. What a step wants to say to the line is no second answer
+/// when it grew out of their word: asked of the finished words, only a clear "yes, that goes on with the talk" lets it out. While the
+/// voice is at the answer, or with none to compare with, it stays the talk's; and a danger waits for nobody.
+#[tokio::test]
+async fn a_question_that_grew_out_of_their_word_is_no_second_answer() {
+    let answer = |as_is: bool| Own {
+        ago: Duration::from_secs(20),
+        theirs: false,
+        by: Sayer::default(),
+        text: "Go on, the cat comes first!".into(),
+        cut: false,
+        as_is,
+        of: vec!["l-1".into(), "d-1-s1".into()],
+        unheard: String::new(),
+    };
+    let cut = Own {
+        text: "Go on, the".into(),
+        cut: true,
+        unheard: "cat comes first!".into(),
+        ..answer(false)
+    };
+    let talks = Some(moment::quiet::THE_TALKS);
+    let still = Some(moment::quiet::STILL_ANSWERING);
+    // What the lamp has said, whether somebody may be hurt, whether that goes on with the talk, and what becomes of it.
+    for (what, own, hurt, goes_on, quiet) in [
+        ("the cat", vec![answer(false)], "no", Some("yes"), None),
+        (
+            "no more of it",
+            vec![answer(false)],
+            "no",
+            Some("No."),
+            talks,
+        ),
+        ("no answer", vec![answer(false)], "no", Some(""), talks),
+        (
+            "no word of it",
+            vec![answer(false)],
+            "no",
+            Some("perhaps"),
+            talks,
+        ),
+        ("a danger", vec![answer(false)], "yes", Some("no"), None),
+        ("still speaking", vec![answer(true)], "no", None, still),
+        ("they cut it off", vec![cut], "no", None, talks),
+        ("nothing to compare", Vec::new(), "no", None, talks),
+    ] {
+        let model = Arc::new(ByQuestion {
+            asked: Mutex::default(),
+            answers: vec![
+                (include_str!("may_be_hurt.md"), hurt),
+                (include_str!("goes_on.md"), goes_on.unwrap_or("never asked")),
+            ],
+            of_its_words: Vec::new(),
+            words: "What does your cat look like?",
+        });
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(AnsweredCat(own, standing())),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        mind.line_is("l-1", moment::LineEnd::Answered);
+        let talk = json!({"id": "s-2-1", "what": "ask what the cat looks like",
+            "args": {(pai_msgs::MindTalk::HEARD): "l-1"}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        assert_eq!(decision.said, quiet.is_none(), "{what}");
+        let asked = model.asked.lock().unwrap().clone();
+        let of = |question: &str| {
+            asked
+                .iter()
+                .filter(|(of, _)| of == question.trim_end())
+                .collect::<Vec<_>>()
+        };
+        let told = of(include_str!("goes_on.md"));
+        assert_eq!(told.len(), usize::from(goes_on.is_some()), "{what}");
+        if let Some((_, words)) = told.first() {
+            assert_eq!(
+                words,
+                "They said: \"Oh no, I have to feed the cat.\"\nThe lamp answered: \"Go on, the cat comes first!\"\n\
+                 It is about to say: \"What does your cat look like?\""
+            );
+        }
+        // Its answer is about the cat too, and is no remark it could repeat: it isn't among those it is held against.
+        assert_eq!(of(include_str!("same_again.md")).len(), 0, "{what}");
+    }
+}
+
+/// "Mention the pan" grew out of their word and shows no danger. The finished words do, and go out, although they don't go
+/// on with that talk.
+#[tokio::test]
+async fn a_danger_that_only_its_words_show_goes_out_though_it_takes_up_nothing() {
+    for (wish_waits, words_wait, quiet) in [
+        ("no", "yes", None),
+        ("no", "no", Some(moment::quiet::OTHERS_TALK)),
+    ] {
+        let model = Arc::new(ByQuestion {
+            asked: Mutex::default(),
+            answers: vec![
+                (include_str!("may_be_hurt.md"), "no"),
+                (include_str!("goes_on.md"), "no"),
+                (include_str!("guest.md"), "yes"),
+                (include_str!("guest-wait.md"), wish_waits),
+            ],
+            of_its_words: vec![(include_str!("guest-wait.md"), words_wait)],
+            words: "The pan is on fire!",
+        });
+        let at = crate::clock::now_us();
+        let world = json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+            "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+        }]}});
+        let own = Own {
+            ago: Duration::from_secs(20),
+            theirs: false,
+            by: Sayer::default(),
+            text: "Go on, the cat comes first!".into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-1".into(), "d-1-s1".into()],
+            unheard: String::new(),
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(AnsweredCat(vec![own], world)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        mind.line_is("l-1", moment::LineEnd::Answered);
+        let talk = json!({"id": "s-2-1", "what": "mention the pan",
+            "args": {(pai_msgs::MindTalk::HEARD): "l-1"}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), quiet);
+        let asked = model.asked.lock().unwrap().clone();
+        let goes_on = include_str!("goes_on.md").trim_end();
+        assert!(asked.iter().any(|(of, _)| of == goes_on), "it was asked");
+    }
+}
+
+/// "Oh no, I have to feed the cat.", said to the lamp as `l-1`: what the lamp has said since, and the world.
+struct AnsweredCat(Vec<Own>, Value);
+impl Senses for AnsweredCat {
+    fn world(&self) -> Option<Value> {
+        Some(self.1.clone())
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        self.0.clone()
+    }
+    fn heard_words(&self, line: &str) -> Option<String> {
+        (line == "l-1").then(|| "Oh no, I have to feed the cat.".to_owned())
+    }
+    fn said_to(&self, line: &str) -> Option<held::SaidTo> {
+        (line == "l-1").then_some(held::SaidTo::TheLamp)
+    }
+}
+
+/// A model that answers each question by what is asked, whichever comes first, and words everything else alike.
+struct ByQuestion {
+    asked: Mutex<Vec<(String, String)>>,
+    answers: Vec<(&'static str, &'static str)>,
+    /// The same where its own finished words are what is asked about.
+    of_its_words: Vec<(&'static str, &'static str)>,
+    words: &'static str,
+}
+
+impl Model for ByQuestion {
+    fn ask(&self, ask: Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let content = |message: Option<&Value>| {
+            let content = message.and_then(|message| message["content"].as_str());
+            content.unwrap_or_default().to_owned()
+        };
+        let (system, words) = (content(ask.messages.first()), content(ask.messages.last()));
+        let finished = words.ends_with(&format!("\"{}\"", self.words));
+        let first = self.of_its_words.iter().filter(|_| finished);
+        let answer = first
+            .chain(&self.answers)
+            .find(|(question, _)| system == question.trim_end());
+        let answer = answer.map_or(self.words, |(_, answer)| answer).to_owned();
+        self.asked.lock().unwrap().push((system, words));
+        let (to, from) = tokio::sync::mpsc::channel(2);
+        for piece in [Piece::Text(answer), Piece::Done] {
+            let _ = to.try_send(piece);
+        }
+        from
+    }
+}
+
 /// Whichever way a step names the line, what made up for its answer and was lost opens it once more, and what made up for
 /// that and was heard closes it.
 #[tokio::test]
