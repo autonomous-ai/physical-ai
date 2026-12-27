@@ -32147,7 +32147,7 @@ async fn what_it_read_of_its_skills_is_told_after_its_let_me_look() {
             of: vec!["l-1".into()],
             unheard: String::new(),
         }];
-        let talk = mind.as_talk(&own, asker, Some(&world));
+        let talk = mind.as_talk(&own, asker, Some(&world), "l-9", &mut Vec::new());
         let reply = talk.iter().find(|one| one["role"] == "tool").unwrap();
         let reply: Value = serde_json::from_str(reply["content"].as_str().unwrap()).unwrap();
         assert_eq!(reply["state"] == "done", changed, "{case}: {reply}");
