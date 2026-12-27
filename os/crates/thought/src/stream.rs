@@ -2806,6 +2806,15 @@ impl Stream {
             && since.all(|to_lamp| to_lamp == Some(false))
     }
 
+    /// The scheduled call that sounded at `call` found a sleeper who didn't answer it.
+    fn has_told_nobody(&mut self, call: u64) {
+        for past in &mut self.past {
+            if let What::Said(said) = &mut past.what {
+                said.due &= said.at_us != call;
+            }
+        }
+    }
+
     /// The stream must have the words. After a restart a time alone doesn't
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
@@ -3842,11 +3851,7 @@ impl Stream {
             said.due &= !view.nobody_here;
             // Called once more, a sleeper hadn't had the call before.
             if let Some(call) = self.unanswered_call.take_if(|_| said.due) {
-                for past in &mut self.past {
-                    if let What::Said(before) = &mut past.what {
-                        before.due &= before.at_us != call;
-                    }
-                }
+                self.has_told_nobody(call);
             }
             if self.spoke_us <= Some(said.at_us) {
                 self.spoke_us = Some(said.at_us);
@@ -4166,6 +4171,8 @@ impl Stream {
                                 return false;
                             };
                             self.called_again_us = at;
+                            // Nor from the moment on in which it wants to call again.
+                            self.has_told_nobody(at);
                             action.args.clear();
                             action
                                 .args

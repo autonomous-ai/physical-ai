@@ -300,3 +300,41 @@ async fn a_wake_up_call_nobody_answered_has_told_nobody() {
         assert!(asked.contains("nobody has answered yet"), "{asked}");
     }
 }
+
+/// It wants to call again, and has done so: the first call has told nobody still, before the second sounds and after.
+#[tokio::test]
+async fn a_call_it_wants_to_repeat_has_told_nobody() {
+    let again = "thought: they still sleep\nactions:\n- talk: wake_again";
+    let mut turns = vec![Turn::says(&[again])];
+    turns.extend((0..9).map(|_| Turn::says(&["thought: listen\nactions: none"])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    for (at_us, words) in [
+        (S, "Seven o'clock. Time to get up!"),
+        (60 * S, "Hey, it's past seven!"),
+    ] {
+        let world = json!({"people_in_view": 1, "here": {"someone": true},
+            "signals": {"rang": {"at_us": at_us, "due_unix_ms": 1_798_354_800_000_i64}}});
+        let mut view = crate::stream::view(Some(&world), Some(true));
+        view.scheduled_call(&pai_local_time::LocalTime::Offset(0));
+        let fresh = Fresh {
+            said: vec![Said {
+                at_us,
+                text: words.into(),
+                cut: false,
+                heard: None,
+                ask: None,
+                own: true,
+                due: true,
+            }],
+            ..Fresh::default()
+        };
+        stream.poll(at_us + S, &view, fresh);
+        for later in 2..5 {
+            until_said(&mut stream, at_us + later * S, &view).await;
+        }
+        let asked = json!(model.asked().last().unwrap().messages[1..]).to_string();
+        assert!(asked.contains("Seven o'clock"), "{asked}");
+        assert!(!asked.contains("they have been told now"), "{asked}");
+    }
+}
