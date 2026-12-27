@@ -7640,6 +7640,67 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
 }
 
 /// hear-m2's HOLD on #12040: a read has no `act/progress` (`has_outcome`), so
+/// When the upcoming view is missing the direct list needs the same
+/// audience. The line supplies the person, never the model's arguments.
+#[tokio::test]
+async fn the_reminder_list_has_the_same_listener_as_the_upcoming_timers() {
+    const ANN: &str = "p-0123456789abcdef";
+    struct Desk(bool);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.0
+        }
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([{"track":"7","ids":["7"],"known":true,
+                "person":ANN,"face":{"n":1,"ids":["7"]}}]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for private in [false, true] {
+        for face in [None, Some("7")] {
+            let stage = Arc::new(
+                Stage {
+                    settings: vec![json!({"name":"list_reminders"})],
+                    ..Stage::default()
+                }
+                .answering(
+                    acts::SCHEDULE_CALL,
+                    Ok(json!({"ok":true,"result":{"items":[]}})),
+                ),
+            );
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling("list_reminders", json!({"after_id":4})),
+                Turn::says(&["That's all."]),
+            ]);
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(Desk(private)),
+                Arc::new(Kept::default()),
+                stage.clone(),
+            );
+            let mut request = line("l-list", "What else is on my list?");
+            request.face = face.map(str::to_owned);
+            let _ = hear(&mind, request).await;
+            let asked = stage.asked();
+            let (_, _, body) = asked
+                .iter()
+                .find(|(service, _, _)| *service == acts::SCHEDULE_CALL.name)
+                .unwrap();
+            let caller: pai_msgs::ScheduleCaller =
+                serde_json::from_value(body["caller"].clone()).unwrap();
+            assert_eq!(caller.asker.person.as_deref(), face.map(|_| ANN));
+            assert_eq!(caller.everyone, private);
+            assert_eq!(caller.setter, None);
+            assert_eq!(body["args"], json!({"after_id":4}));
+            assert!(!json!(told_of_acts(&model)).to_string().contains(ANN));
+        }
+    }
+}
+
 /// "what reminders do I have?" is worded at once, with no `state`, never after the bound as started.
 #[tokio::test]
 async fn a_read_is_told_at_once_with_no_state() {
