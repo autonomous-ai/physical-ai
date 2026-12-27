@@ -1403,7 +1403,9 @@ impl Act {
                 // Off the lamp, `act/turns` never says a line wasn't for
                 // the lamp: that would tell someone said something to
                 // someone else. The journal keeps the exact reason.
-                let told = if why == "not_for_lamp" { "held" } else { why };
+                // Nor that people there talk with each other.
+                let of_others = ["not_for_lamp", turns::OTHERS_TALK].contains(&why);
+                let told = if of_others { "held" } else { why };
                 self.tell(request, "passed", Some(told), now_us);
                 for act in self.turns.left_of(request, why) {
                     let gate = self.gate(now_us);

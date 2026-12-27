@@ -3479,13 +3479,13 @@ def made_skill_lines_test():
         for n in range(picks):
             r.add(21.0 + n, "act/request", {"id": f"s-{n}", "from": "thought", "action": {"kind": "skill", "what": "short-break"}})
         if asked:
-            r.add(22.0, "act/request", {"id": "skill-7", "from": "skill", "cause": "s-0", "action": {"kind": "talk", "what": "say"}})
-        r.add(22.5, "act/turns", {"id": "skill-7", "turn": "waits"}).add(23.0, "act/turns", {"id": "skill-7", **turn})
+            its = {"id": "skill-7", "from": "skill", "kind": "talk", "cause": "s-0"}
+            r.add(22.5, "act/turns", {**its, "turn": "waits"}).add(23.0, "act/turns", {**its, **turn})
         for n in range(lines):
-            r.add(24.0 + n, "voice/line", {"text": "Time for a short break.", "by": "lamp"})
+            r.add(24.0 + n, "voice/line", {"text": "Time for a short break.", "by": "skill", "app": "short-break"})
         r.files = {"cases.json": json.dumps({"cases": [{"skill": "short-break", "words": "x", "line": "Time for a short break.", "how": "in their talk", "said": said}]})}
         return r.world(60.0).run("made-skill-lines", "--cases", "{dir}/cases.json")
-    unsaid, given = {"turn": "passed", "why": "others_are_talking"}, {"turn": "given"}
+    unsaid, given = {"turn": "passed", "why": "held"}, {"turn": "given"}
     expect("made-skill-lines: left unsaid in their talk is right", run(False, unsaid, lines=0), 0, "CASE ok short-break, in their talk: left unsaid")
     expect("made-skill-lines: said into their talk is bad", run(False, given), 1, "said 1 time(s), into their talk")
     expect("made-skill-lines: unsaid for another reason is bad", run(False, {"turn": "passed", "why": "late"}, lines=0), 1, "not passed over for their talk")

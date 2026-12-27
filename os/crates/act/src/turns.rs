@@ -5062,6 +5062,32 @@ mod tests {
         ));
     }
 
+    /// The thinking picks a skill, and the skill asks for its line, as both come in a scene.
+    #[test]
+    fn the_line_of_a_picked_skill_is_weighed() {
+        let mut turns = Turns::new();
+        let mut pick = req(
+            "s-18-fits-0",
+            "s-18-fits",
+            "thought",
+            "skill",
+            "short-break",
+        );
+        pick.action.args.insert("why".into(), json!("they said so"));
+        let taken = turns.request(&pick, &open(), &unjudged, 1);
+        assert!(
+            matches!(taken, Taken::Given(Ask::Skill { .. })),
+            "{taken:?}"
+        );
+        let mut line = req("skill.1.1.0", "s-18-fits-0", "skill", "talk", "say");
+        let source = json!("skill:short-break");
+        line.action.args.insert(ActRequest::SOURCE.into(), source);
+        let piece =
+            json!({"talk": line.id, "n": 1, "text": "Time for a short break.", "ended": "whole"});
+        line.piece = serde_json::from_value(piece).unwrap();
+        assert_eq!(turns.request(&line, &open(), &unjudged, 2), Taken::Waits);
+    }
+
     /// A skill's line that nobody asked for waits for `pai-mind` to say whether it fits: said, or left unsaid while others
     /// talk. No answer is a yes. An answer to a person goes first, and then it is asked anew. What a person asked for or may
     /// have, a note, a program's and one for safety are asked of nobody.

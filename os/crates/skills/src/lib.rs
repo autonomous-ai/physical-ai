@@ -12179,23 +12179,6 @@ impl Engine {
         if calls.iter().any(Call::held_until_ends) && !(0..skill.triggers.len()).any(holds) {
             return Err("its light has no end once it is asked for".into());
         }
-        // Its own words answer the person who asked: said after a second
-        // of quiet, as a due reminder's ([`MOST_SAY_PRIORITY`]), never the
-        // say service's 15 s after a turn at the normal priority (lamp-9adf,
-        // 16 Nov 15:36: "Lamp, moon time." had its skill's line 20 s after
-        // the call). Only with `PAI_MADE_SKILL_ASKS` on: off, its steps
-        // keep their own priority, as before.
-        let raised = crate::installed::asks_on();
-        let calls = calls
-            .into_iter()
-            .map(|call| match call {
-                Call::Words(mut words) if raised => {
-                    words.priority = words.priority.max(MOST_SAY_PRIORITY);
-                    Call::Words(words)
-                }
-                call => call,
-            })
-            .collect();
         let run = Run {
             held: None,
             asked: None,
@@ -14551,14 +14534,11 @@ not a name!
         assert_eq!(source_of(&folder), SkillSource::Store);
     }
 
-    /// lamp-9adf, 16 Nov 15:36: "Lamp, moon time." ran a made skill whose
-    /// own line came 20 s after the call, at the normal priority, which
-    /// waits out the say service's 15 s quiet after a turn. Run now, its
-    /// say asks [`MOST_SAY_PRIORITY`], said after a second of quiet as a
-    /// due reminder's; one that already asks more keeps it, and its other
-    /// steps are as they were.
+    /// Run by its name, for a person or as the lamp's own pick, a skill's say keeps the priority of its file: `pai-act`
+    /// knows who asked and gives it its turn by that. Raised to 8, as it was for a wait the voice had once, the lamp's own
+    /// pick was said as a warning for safety, into anybody's talk.
     #[test]
-    fn a_made_skill_run_now_says_its_words_at_a_due_reminders_priority() {
+    fn a_skill_run_now_says_its_words_as_its_file_has_them() {
         let dir = tempfile::tempdir().unwrap();
         crate::installed::set_asks_here(Some(true));
         let moon = made_here(
@@ -14582,29 +14562,11 @@ not a name!
         assert_eq!(said.len(), 1, "{:?}", run.calls);
         assert_eq!(said[0].words, "The moon is up.");
         assert!(said[0].exact);
-        assert_eq!(said[0].priority, MOST_SAY_PRIORITY);
+        assert_eq!(said[0].priority, SAY_PRIORITY);
         assert!(
             run.calls
                 .iter()
                 .any(|call| matches!(call, Call::Light { .. })),
-            "{:?}",
-            run.calls
-        );
-        // sim-2's P2 on #7249: off, a run now keeps its step's own priority,
-        // as before.
-        let plain = made_here(
-            dir.path(),
-            "moon-glow",
-            "version = \"1.0.0\"\n[trigger]\ntopic = \"voice/state\"\nfield = \"state\"\n\
-             equals = \"resting\"\ncooldown = \"1h\"\n[ask]\npolicy = \"nudge\"\n\
-             [permissions]\ntopics = [\"voice/state\"]\nspeak = true\n\
-             [[do]]\nsay = { text = \"The moon is up.\" }\n",
-        );
-        crate::installed::set_asks_here(Some(false));
-        let mut engine = Engine::new(vec![load(&plain).unwrap()]);
-        let run = engine.run_now("moon-glow", 1_000_000).unwrap();
-        assert!(
-            matches!(run.calls.as_slice(), [Call::Words(words)] if words.priority == SAY_PRIORITY),
             "{:?}",
             run.calls
         );
