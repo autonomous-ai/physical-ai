@@ -1,0 +1,21 @@
+| | built | any |
+|---|---:|---:|
+| its own, a question | 10 of 10 | 6 of 10 |
+| its own, told | 9 of 10 | 8 of 10 |
+| its own, as on the lamp | 10 of 12 | 7 of 12 |
+| its own, its question over | 10 of 10 | 10 of 10 |
+| an everyday line | 14 of 14 | 14 of 14 |
+| a short answer | 10 of 10 | 10 of 10 |
+| a short answer, told | 9 of 10 | 9 of 10 |
+| both in one line | 9 of 10 | 10 of 10 |
+wrong, its own, a question, any: read the whole recipe · dentist at 3 · rain four cast for tomorrow · the 2nd riddle
+wrong, its own, told, built: 8
+wrong, its own, told, any: 7:30 · Once an hour.
+wrong, its own, as on the lamp, built: Oh, sure. The bedtime nudge is off again. · And and then twenty seconds to turn it.
+wrong, its own, as on the lamp, any: Oh, sure. The bedtime nudge is off again. · I can't open that. I can read you the · Today is Friday, March 4. · And and then twenty seconds to turn it. · Back to how it was.
+wrong, a short answer, told, built: Green.
+wrong, a short answer, told, any: Yes.
+wrong, both in one line, built: 2 monitors and a red. What's on the chair?
+
+Took 0.29 s in the middle, nine in ten 1.01 s, the longest 1.2 s.
+Used: 172 calls, 24436 tokens in, 344 out.
