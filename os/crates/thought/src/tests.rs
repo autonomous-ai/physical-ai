@@ -2475,6 +2475,13 @@ fn a_skill_a_step_starts_is_asked_of_pai_tasks() {
         "words": "find the keys", "cause": "l-4","then":"summary","speaks":"en",
         "because":"A person asked (observed at 09:32 on Tuesday, one person in view). Check again before interrupting."});
     assert_eq!(serde_json::to_value(asked).unwrap(), json!([own, theirs]));
+    let mut unnamed = step.clone();
+    unnamed.actions[1].args.remove("then");
+    let jobs = skill_requests(&unnamed, 9, &crate::handover::Seen::at(&awake()), &awake());
+    // Both would default to a summary. Only the second has a caller.
+    assert_eq!(jobs[0].handover.then, Some(pai_msgs::TaskAnswer::Silent));
+    assert!(jobs[0].handover.for_person.is_none());
+    assert_eq!(jobs[1].handover.then, Some(pai_msgs::TaskAnswer::Summary));
     let mut withheld = step;
     withheld.withheld = Some(pai_msgs::memory_record::Withheld::Care);
     let jobs = skill_requests(&withheld, 9, &crate::handover::Seen::at(&awake()), &awake());
@@ -4099,12 +4106,21 @@ async fn a_skill_an_agent_does_goes_to_the_tasks() {
         ],
         &[page],
     );
-    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    let mut view = View {
+        world: json!({"people":[{"track":"t1","face":17}]}),
+        people: 1,
+        ..awake()
+    };
+    let recognised = crate::people::in_view(&view.world);
+    assert!(recognised.is_empty());
+    crate::handover::Choices::install(&mut view, None, &[], recognised.first().map(String::as_str));
+    let picks = picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
     assert!(picks[0].act_request().is_none());
     let start = picks[0].skill_request().expect("a start");
     start.check().unwrap();
     assert_ne!(start.words, picks[0].skill.does);
-    assert_eq!(start.handover.then, Some(pai_msgs::TaskAnswer::Summary));
+    assert_eq!(start.handover.then, Some(pai_msgs::TaskAnswer::Silent));
+    assert!(start.handover.for_person.is_none());
     assert_eq!(start.cause, None);
     assert_eq!(
         (start.skill.as_deref(), start.from),
