@@ -27,6 +27,10 @@ Bảng các bước chỉ có trong [trang tiếng Anh](../half-hour.md), vì c�
 
 Dùng tên Sam, không dùng tên thật, để không có gì của bạn ở lại trên đèn. Nếu đèn đã biết bạn, hãy đổi chỗ với người bạn.
 
+## Thêm mười phút với bạn, nếu bạn còn thời gian
+
+Sau bước 19, thân đèn tắt. K: đọc một trang trên màn hình ngay sau đèn trong một phút, khi người điều khiển nói "now" thì nhìn đèn ba giây rồi đọc tiếp, ba lần. L: ngồi ở bàn, nói sáu câu trên tờ giấy. M: đứng cách ba mét, nói năm câu trong số đó, không to hơn. N: ngồi ở bàn, nói năm câu bằng giọng nhỏ. O: người điều khiển phát sáu câu của L từ một chiếc loa đặt chỗ bạn ngồi. Người điều khiển ghi giờ của mỗi "now" và của câu đầu trong L đến O.
+
 ## Loa (chỉ người điều khiển, thêm 15 phút, trước khi mọi người đến hoặc sau khi họ về)
 
 Không ai phải nói: một chiếc loa phát các câu đã ghi, đèn đứng yên, thân tắt. A: một loa khác, cách đầu đèn 30 cm, ba mươi câu. B, C, D: loa của phòng ở 0,6 m, 1,3 m và ở cửa 4 m, cùng hai mươi câu, không đổi âm lượng. Ghi khoảng cách vào tên bản ghi, ví dụ `far-4.0`: đó là điều duy nhất không topic nào biết.

@@ -49,6 +49,20 @@ If the lamp gets something wrong, don't repeat it and don't help it. Go on. A wr
 
 **Two things for the voice and the name:** use the name Sam, not your own, so that nothing of yours stays on the lamp. And if the lamp already knows you, change places with your friend.
 
+## Ten minutes more with you, if you have them
+
+After step 19, the body off, the lamp on the desk before you. These too are in the recording.
+
+| Step | Do | Say | It counts for |
+|---|---|---|---|
+| K | Put a page to read on a screen right behind the lamp. Read it for a minute. When the operator says "now", look at the lamp for three seconds and read on. Three times. | nothing | Turning to it, or reading behind it |
+| L | Sit at the desk. | the six lines on the operator's sheet, as you'd say them to a friend | It hears you right |
+| M | Stand three metres away. | five of the same lines, no louder than before | From across the room |
+| N | Sit at the desk. | five of them in a low voice, as if somebody slept beside you | A low voice |
+| O | The operator plays the six lines of L from a loudspeaker that stands where you sat. | nothing | You, or our loudspeaker |
+
+The operator notes the hour of each "now" in K and of the first line in L to O: nothing on the lamp knows that. *The six lines come from Pipeline's list of what is misread.*
+
 ## The loudspeaker (the operator alone, 15 minutes more, before the people come or after they have gone)
 
 Nobody has to speak here: a loudspeaker plays recorded lines, and the lamp stands still with its body off. Lines and their right words come from Pipeline's list, so the count needs nobody's ear.
@@ -68,4 +82,4 @@ Write the three distances into the name of each recording, as `far-4.0`. That is
 2. `python3 -B -I os/tools/half-hour/half-hour.py steps.json --count recording.jsonl` prints one line for each row. It prints numbers only, never a word that was said.
 3. Put those lines on the issue where the lamp is talked about. The recording stays where it is.
 
-What didn't fit into the half hour, by what it's worth: five lines in a low voice beside the lamp, a name over the lamp's own voice, a yes that is said while the face turns away, the same steps in the evening with little light, a child's voice.
+What didn't fit into the half hour, by what it's worth: a name over the lamp's own voice, a yes that is said while the face turns away, the same steps in the evening with little light, a child's voice.
