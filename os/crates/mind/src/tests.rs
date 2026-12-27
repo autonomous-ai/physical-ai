@@ -10108,7 +10108,12 @@ async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
 async fn handover_the_stop_follows_only_the_published_request_to_its_number() {
     use pai_bus::service::{Server, Writer};
     use pai_msgs::{TasksProgress, TasksRequest};
-    for after_wait in [false, true] {
+    for (after_wait, status) in [
+        (false, "started"),
+        (true, "started"),
+        (false, "unsure"),
+        (true, "unsure"),
+    ] {
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
         let mut act = Server::bind_private_for_test(
@@ -10167,7 +10172,7 @@ async fn handover_the_stop_follows_only_the_published_request_to_its_number() {
         assert_eq!(reply.acts, [task("stop", "stop_requested")]);
         assert!(act.recv(Duration::ZERO).unwrap().is_none());
         work.tasks.push(
-            serde_json::from_value(json!({"id":7,"ask":sent.id,"line_us":7,"status":"started"}))
+            serde_json::from_value(json!({"id":7,"ask":sent.id,"line_us":7,"status":status}))
                 .unwrap(),
         );
         work.check().unwrap();
@@ -10178,7 +10183,14 @@ async fn handover_the_stop_follows_only_the_published_request_to_its_number() {
                 worker.refused_since(0);
             } else {
                 kept.works_from(work, Some(writer.boot().to_owned()));
-                assert!(matches!(begin.join().unwrap(), Ok(Start::Begun(_))));
+                let result = begin.join().unwrap().unwrap();
+                if status == "unsure" {
+                    assert!(
+                        matches!(result,Start::Reported(report) if report.status == pai_msgs::WorkStatus::Unsure)
+                    );
+                } else {
+                    assert!(matches!(result, Start::Begun(_)));
+                }
             }
             worker.refused_since(0);
         });

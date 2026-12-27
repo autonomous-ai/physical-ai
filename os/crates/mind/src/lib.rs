@@ -4445,7 +4445,7 @@ impl Mind {
             // Named by its queued ID, it is the same job once it has a number.
             let named = (call.args["queued"].as_str()).filter(|_| task.is_none());
             let sent = named.and_then(|id| works.iter().find(|one| one.ask.as_deref() == Some(id)));
-            if let Some(over) = sent.filter(|one| one.status != pai_msgs::WorkStatus::Started) {
+            if let Some(over) = sent.filter(|one| !tasks::stoppable(one.status)) {
                 let told = serde_json::json!({"ok": false, "why": "ended", "state": over.status});
                 return (
                     Some(Act::new("tasks", "stop", Some("ended".to_owned()))),

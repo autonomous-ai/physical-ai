@@ -864,6 +864,15 @@ impl Context {
     }
 }
 
+/// After an uncertain handoff the worker may be running. Only its
+/// owner can say whether a stop took effect.
+pub(super) fn stoppable(status: pai_msgs::WorkStatus) -> bool {
+    matches!(
+        status,
+        pai_msgs::WorkStatus::Started | pai_msgs::WorkStatus::Unsure
+    )
+}
+
 impl crate::Mind {
     pub(super) fn preparing(&self) -> Vec<TasksRequest> {
         self.jobs
@@ -937,7 +946,7 @@ impl crate::Mind {
         if queued.is_none() {
             let theirs = |by: &Option<String>| by.is_some() && *by == ask.person;
             let going = (works.iter())
-                .filter(|one| one.status == pai_msgs::WorkStatus::Started)
+                .filter(|one| stoppable(one.status))
                 .map(|one| {
                     let work = one.goal.as_deref().unwrap_or_default();
                     one_going(("task", one.id.into()), theirs(&one.person), work)
@@ -1332,13 +1341,11 @@ impl ActTasks {
         self.asked.lock().unwrap().iter().any(|one| !one.sent)
     }
 
-    fn running(&self, id: &str) -> Option<u64> {
+    fn stop_number(&self, id: &str) -> Option<u64> {
         self.progress()?
             .tasks
             .iter()
-            .find(|one| {
-                one.ask.as_deref() == Some(id) && one.status == pai_msgs::WorkStatus::Started
-            })
+            .find(|one| one.ask.as_deref() == Some(id) && stoppable(one.status))
             .map(|one| one.id)
     }
 
@@ -1524,7 +1531,7 @@ impl Tasks for ActTasks {
                 }
                 one.in_call = false;
                 if let Some(who) = one.stop.take() {
-                    if let Some(number) = self.running(&ask.id) {
+                    if let Some(number) = self.stop_number(&ask.id) {
                         stop = Some((who, Some(number)));
                     } else if matches!(reply, Some(Began::MissingAfterRestart)) {
                         stop = Some((who, None));
@@ -1603,7 +1610,7 @@ impl Tasks for ActTasks {
                 return true;
             }
             if pending.stop.is_some()
-                && let Some(number) = self.running(&request.id)
+                && let Some(number) = self.stop_number(&request.id)
                 && let Some(who) = pending.stop.take()
             {
                 stops.push((who, number));
@@ -1669,7 +1676,7 @@ impl Tasks for ActTasks {
             going: None,
         };
         let mut pending = self.asked.lock().map_err(|_| not("busy"))?;
-        if let Some(number) = self.running(id) {
+        if let Some(number) = self.stop_number(id) {
             drop(pending);
             return self.stop(ask, Some(number)).map(|result| (number, result));
         }
