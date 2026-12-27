@@ -627,8 +627,11 @@ fn an_answer_stands_still_until_a_call_in_a_parted_line_is_judged() {
         for one in ["l-3", "l-4"] {
             room.desk.talks(of_line(one, TurnState::GoesOn, Some(true)));
         }
-        room.desk.judged(&early("l-3", false));
         still(&mut room, "parted");
+        // Its first part stands as called for 36 ms, and isn't any more.
+        room.desk.judged(&early("l-3", true));
+        room.desk.judged(&early("l-3", false));
+        still(&mut room, "the first part wasn't it");
         room.desk.judged(&early("l-4", true));
         still(&mut room, "the part with the call");
         room.desk.judged(&verdict("l-2", false));
