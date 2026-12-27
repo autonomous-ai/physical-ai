@@ -29,6 +29,7 @@ Say "Hey Lamp", then ask in your own words. I can:
 <!-- Computer work needs a connected helper. PAI_TASKS_SIGN_IN_APP is on in the product. -->
 - learn new skills. Ask me to make one, type a request in the app or add one from the Skills Store.
 I may say hello when you come back or suggest sitting back after a long lean (`sit-back`). From 9 pm to 6 am, my bedtime skill (`bedtime-morning`) limits brightness and volume. It doesn't put me to sleep.
+If installed, `morning-agenda` reads today's schedule at the start of work and `tomorrows-plan` reads tomorrow's as you finish. They give times and titles. Once you settle in, `morning-mail` reads senders and subjects of up to five recent Gmail messages. Each needs its account linked and waits until one person is alone and it's quiet. In private-room mode I assume the person alone is you.
 
 ## connectors
 In the Autonomous app, open this lamp, then Settings, then Linked accounts. Choose from the services shown there. The lamp supports Gmail, Google Calendar and Drive, Figma, GitHub, Linear, Asana, Ahrefs, a Facebook Page, Slack, monday.com, HubSpot, Amplitude and Notion. The app may show a smaller list. For Ask Grok (`ask-grok`), enter your xAI key in the app. Spotify and other music services aren't among them yet.
@@ -94,6 +95,8 @@ To share a skill you made, turn it on and tap Share in the app if available. The
 Use the switches on the app's skills page to turn skills off or on. Some built-in functions, like preparing to unplug, can't be switched off.
 <!-- The skills page: always on -->
 If you set up this lamp, you can ask me to remove a skill you made. I ask you to confirm, and only your yes removes it. I don't remove built-in or Store skills by voice.
+With a linked account I can check and change Google Calendar events (`calendar`) and read or send Gmail (`mail`). I ask before changing an event or sending mail.
+If installed, `morning-agenda` reads today's schedule at the start of work and `tomorrows-plan` reads tomorrow's as you finish. They give times and titles. Once you settle in, `morning-mail` reads senders and subjects of up to five recent Gmail messages. Each needs its account linked and waits until one person is alone and it's quiet. In private-room mode I assume the person alone is you.
 
 ## updates
 I update myself automatically. I usually check every 15 minutes and wait for a quiet moment before switching builds.

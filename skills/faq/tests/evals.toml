@@ -316,3 +316,28 @@ said = "Will stopping wellbeing nudges turn off dusty air?"
 topic = "nudges"
 holds = ["separate from the wellbeing group", "off by name"]
 missing = "dusty-air"
+
+[[ask]]
+said = "What does your mail skill do for me?"
+topic = "abilities"
+holds = ["read mail", "send email", "`mail`"]
+
+[[ask]]
+said = "What does your calendar skill do for me?"
+topic = "skills"
+holds = ["check and change Google Calendar", "I ask before changing", "`calendar`"]
+
+[[ask]]
+said = "What does your morning mail do for me?"
+topic = "abilities"
+holds = ["`morning-mail`", "senders and subjects", "up to five", "in private-room mode"]
+
+[[ask]]
+said = "What does your morning agenda do for me?"
+topic = "abilities"
+holds = ["`morning-agenda`", "today's schedule", "times and titles"]
+
+[[ask]]
+said = "What does your tomorrow's plan do for me?"
+topic = "skills"
+holds = ["`tomorrows-plan`", "tomorrow's as you finish", "one person is alone"]
