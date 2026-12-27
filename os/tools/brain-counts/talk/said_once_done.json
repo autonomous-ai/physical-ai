@@ -1,0 +1,927 @@
+{
+ "told": "\n\nA function that has `say` takes your answer with it: they hear it the moment the thing is done, and you are not asked again. So all you want to tell them now goes in there, with your feeling's mark in front, and also what else they asked you; beside the call you write no words. With two such calls each says its own part. When a timer will ring stands only in its result. When it isn't done, or was so already, nobody hears your `say`, and you are asked again.",
+ "say": "Your answer, heard once this is done: a few words.",
+ "functions": [
+  "light",
+  "set_setting",
+  "set_timer",
+  "set_reminder",
+  "repeat_reminder",
+  "cancel_reminder",
+  "snooze_reminder",
+  "move_reminder",
+  "change_timer",
+  "remember_face",
+  "forget_face",
+  "keep_photo_face"
+ ],
+ "lines": [
+  {
+   "kind": "D",
+   "line": "Set a timer for ten minutes.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 600
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Can you give me five minutes for the eggs?",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 300
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Timer, forty-five minutes, for the laundry.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 2700
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Tell me when half an hour is over.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 1800
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Set a timer for ninety seconds, please.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 90
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "I need a twenty minute nap timer.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 1200
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Remind me in an hour to call the bank.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 3600
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Remind me in fifteen minutes to take the bread out.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 900
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Remind me at nine tonight to lock the door.",
+   "want": [
+    [
+     "set_reminder",
+     {
+      "time": "21:00"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Remind me tomorrow at eight to water the plants.",
+   "want": [
+    [
+     "set_reminder",
+     {
+      "time": "08:00"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Cancel the tea timer.",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "7|",
+      "text": "(?:.*tea.*)?"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "You can stop the timer, the tea's done.",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "7|",
+      "text": "(?:.*tea.*)?"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Stop reminding me to drink water.",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "5|",
+      "text": "(?:.*water.*)?"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "I don't need the water reminder any more.",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "5|",
+      "text": "(?:.*water.*)?"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Give the tea two more minutes.",
+   "want": [
+    [
+     "change_timer",
+     {
+      "id": 7,
+      "more_seconds": 120
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Make the tea timer five minutes from now.",
+   "want": [
+    [
+     "change_timer",
+     {
+      "id": 7,
+      "left_seconds": 300
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Turn your light on.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "on"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Light off, please.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "off"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "It's too bright.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "dimmer|[12]"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Can you make it a bit cosier?",
+   "want": [
+    [
+     "light",
+     {
+      "to": "warmer|warm"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Make your light blue.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "blue"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "A cooler light, please.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "cooler"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "As bright as you can, please.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "5"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Turn your light green.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "green"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Keep your light on for ten minutes.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "on",
+      "seconds": 600
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Dim the light a little, I'm watching a film.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "dimmer|[12]"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Speak up a bit.",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "louder"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Turn yourself down, please.",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "quieter"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "You're too loud.",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "quieter"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Set your volume to thirty.",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "30"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Speak in Sarah's voice.",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "voice",
+      "value": "Sarah"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Stop watching me for a while.",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "watching_desk",
+      "value": "off"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Remember that my locker is number forty-one.",
+   "want": [
+    [
+     "remember",
+     {
+      "text": ".*(41|forty).*"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Please keep in mind that Edda takes no sugar.",
+   "want": [
+    [
+     "remember",
+     {
+      "text": ".*sugar.*"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Look at the wall.",
+   "want": [
+    [
+     "look",
+     {
+      "at": "wall"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Sit down, please.",
+   "want": [
+    [
+     "set_pose",
+     {
+      "pose": "sit"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Set a timer for eight minutes and make your light warmer.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 480
+     }
+    ],
+    [
+     "light",
+     {
+      "to": "warmer|warm"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Turn your light down and speak more quietly.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "dimmer|[12]"
+     }
+    ],
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "quieter"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Cancel the tea and turn the light off.",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "7|",
+      "text": "(?:.*tea.*)?"
+     }
+    ],
+    [
+     "light",
+     {
+      "to": "off"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "D",
+   "line": "Twenty-five minutes of work, and a bright light for it.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 1500
+     }
+    ],
+    [
+     "light",
+     {
+      "to": "brighter|[45]|on"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "K",
+   "line": "Make your light brighter.",
+   "result": {
+    "ok": true,
+    "state": "done",
+    "effect": "already",
+    "result": {
+     "already": true,
+     "say": "My light is already as bright as it goes."
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Switch your light on.",
+   "result": {
+    "ok": true,
+    "state": "done",
+    "effect": "already",
+    "result": {
+     "already": true,
+     "say": "My light is already on."
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "A little louder, please.",
+   "result": {
+    "ok": true,
+    "state": "done",
+    "effect": "already",
+    "result": {
+     "already": true,
+     "say": "It already is as loud as it goes."
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Stop my report reminder.",
+   "result": {
+    "ok": true,
+    "result": {
+     "cancelled": false,
+     "matches": [],
+     "next": "Nothing they set matches those words: say so in a few words, and cancel nothing."
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Cancel the egg timer.",
+   "result": {
+    "ok": true,
+    "result": {
+     "cancelled": false,
+     "matches": [],
+     "next": "Nothing they set matches those words: say so in a few words, and cancel nothing."
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Cancel my tea timer, please.",
+   "result": {
+    "ok": true,
+    "result": {
+     "cancelled": false,
+     "matches": [
+      {
+       "id": 7,
+       "kind": "timer",
+       "text": "tea"
+      },
+      {
+       "id": 9,
+       "kind": "timer",
+       "text": "tea for Edda"
+      }
+     ],
+     "next": "More than one matches: ask which, naming each in a few words, and cancel by its id once they say."
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Set a timer for six minutes.",
+   "result": {
+    "ok": false,
+    "why": "failed"
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Turn your light red.",
+   "result": {
+    "ok": false,
+    "why": "no_answer"
+   }
+  },
+  {
+   "kind": "N",
+   "line": "I set a timer on my phone already."
+  },
+  {
+   "kind": "N",
+   "line": "The light in the kitchen is broken."
+  },
+  {
+   "kind": "N",
+   "line": "My neighbour is so loud today."
+  },
+  {
+   "kind": "N",
+   "line": "Ten minutes is a long time to wait."
+  },
+  {
+   "kind": "N",
+   "line": "Set a timer for... no, leave it."
+  },
+  {
+   "kind": "N",
+   "line": "I turned the heating down."
+  },
+  {
+   "kind": "N",
+   "line": "It gets dark so early now."
+  },
+  {
+   "kind": "N",
+   "line": "Could you do a timer if I asked you?"
+  },
+  {
+   "kind": "N",
+   "line": "I forgot to water the plants again."
+  },
+  {
+   "kind": "N",
+   "line": "Jon always turns the light off too soon."
+  },
+  {
+   "kind": "N",
+   "line": "Thanks, the tea was perfect."
+  },
+  {
+   "kind": "N",
+   "line": "Is a warm light better for reading?"
+  },
+  {
+   "kind": "M",
+   "line": "Set a timer for ten minutes. And what's the capital of Peru?",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 600
+     }
+    ]
+   ],
+   "answer": "lima"
+  },
+  {
+   "kind": "M",
+   "line": "Turn your light on, and tell me how much seven times eight is.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "on"
+     }
+    ]
+   ],
+   "answer": "fifty.?six|56"
+  },
+  {
+   "kind": "M",
+   "line": "Cancel the tea timer. What day is it today?",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "7|",
+      "text": "(?:.*tea.*)?"
+     }
+    ]
+   ],
+   "answer": "saturday"
+  },
+  {
+   "kind": "M",
+   "line": "Make it a bit dimmer. Which month comes after March?",
+   "want": [
+    [
+     "light",
+     {
+      "to": "dimmer|[12]"
+     }
+    ]
+   ],
+   "answer": "april"
+  },
+  {
+   "kind": "M",
+   "line": "Five minutes for the eggs, please, and when does the last ferry go?",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 300
+     }
+    ]
+   ],
+   "answer": "23.?15|quarter past eleven|eleven fifteen"
+  },
+  {
+   "kind": "M",
+   "line": "Speak a bit louder. And what's my mother called?",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "louder"
+     }
+    ]
+   ],
+   "answer": "edda"
+  },
+  {
+   "kind": "K",
+   "line": "Set a timer for seven minutes and make your light blue.",
+   "result": {
+    "by": {
+     "set_timer": {
+      "ok": true,
+      "state": "done"
+     },
+     "light": {
+      "ok": false,
+      "why": "no_answer"
+     }
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Make your light brighter and cancel the tea timer.",
+   "result": {
+    "by": {
+     "cancel_reminder": {
+      "ok": true,
+      "state": "done"
+     },
+     "light": {
+      "ok": true,
+      "state": "done",
+      "effect": "already"
+     }
+    }
+   }
+  },
+  {
+   "kind": "E",
+   "before": [
+    "Make your light warmer.",
+    "There, a bit warmer.",
+    "light",
+    {
+     "to": "warmer"
+    }
+   ],
+   "line": "And a timer for nine minutes.",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 540
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "E",
+   "before": [
+    "Set a timer for ten minutes.",
+    "Ten minutes.",
+    "set_timer",
+    {
+     "seconds": 600,
+     "text": "timer"
+    }
+   ],
+   "line": "Now turn your light down a bit.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "dimmer|[12]"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "E",
+   "before": [
+    "Turn yourself up.",
+    "There, louder.",
+    "set_setting",
+    {
+     "name": "volume",
+     "value": "louder"
+    }
+   ],
+   "line": "Make your light blue, please.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "blue"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "E",
+   "before": [
+    "Light on.",
+    "There you go.",
+    "light",
+    {
+     "to": "on"
+    }
+   ],
+   "line": "A bit quieter now.",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "quieter"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "E",
+   "before": [
+    "Remind me at nine tonight to lock the door.",
+    "At nine, the door.",
+    "set_reminder",
+    {
+     "time": "21:00",
+     "text": "lock the door"
+    }
+   ],
+   "line": "And cancel the tea timer.",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "7|",
+      "text": "(?:.*tea.*)?"
+     }
+    ]
+   ]
+  },
+  {
+   "kind": "E",
+   "before": [
+    "Make your light green.",
+    "Green it is.",
+    "light",
+    {
+     "to": "green"
+    }
+   ],
+   "line": "No, red.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "red"
+     }
+    ]
+   ]
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 {
  "note": "(For you to know, not said by anybody: they have just heard you say {said}. What came of it stands above. Tell them only what those words got wrong or left open; if that is nothing, write only [quiet].)",
+ "asked": "(For you to know, not said by anybody: they said {line}. They have just heard you say {said}, and you said it before you knew what came of it. That stands above. Tell them what those words got wrong, and whatever they asked that those words don't answer. If there is neither, write only [quiet].)",
  "cases": [
   {
    "kind": "S",

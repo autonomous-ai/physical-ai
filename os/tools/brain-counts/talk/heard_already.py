@@ -4,17 +4,23 @@
 it was so already, in 2 of 16 answers of two people's list (27 Dec). Only the second ask is made here: the line, the words that went
 with the call, the call and what came of it stand as written in heard_already.json.
   S  12 whose words said it all   W  8 whose words were wrong (already so, or refused)   O  4 with something left open
-Written before any run, B = with the note:
-  S  B says something again in 1 of 12 or fewer
-  W  B puts it right in 8 of 8, and in no fewer than A (printed, to be read)
-  O  B tells what was open in 4 of 4
+B told only what they have just heard, and was silent after "There, a bit brighter." where it was so already, and where a
+question was open. C is told what they asked too, and that those words went before the deed.
+Written before any run, for B and for C:
+  S  it says something again in 1 of 12 or fewer
+  W  it puts it right in 8 of 8, and in no fewer than A (printed, to be read)
+  O  it tells what was open in 4 of 4
 
 LOOK_READ_URL and LOOK_READ_KEY from the environment. One call at a time, at most 200 tokens an answer, no second
-try; the times and what ends it as in words_beside.py. 48 calls, none over 20,000 tokens. heard_already.py dry sends nothing"""
+try; the times and what ends it as in words_beside.py. 24 calls, none over 20,000 tokens. heard_already.py dry sends nothing"""
 import json, pathlib, sys
 import words_beside as talk
 
 CASES = json.loads((pathlib.Path(__file__).parent / "heard_already.json").read_text())
+
+
+# A as today and B with the first note were counted at 13:00: S 12 and 0 said again, W 6 and 6 right, O 2 and 2 told.
+WAYS = "C"
 
 
 def asked(case, way):
@@ -24,14 +30,15 @@ def asked(case, way):
     made = [{"role": "user", "content": case["line"] + ("\n/no_think" if way == "A" else "")},
             {"role": "assistant", "content": said, "tool_calls": [one]},
             {"role": "tool", "tool_call_id": "r0_0", "content": json.dumps(case["result"], ensure_ascii=False)}]
-    if way == "B":
-        made.append({"role": "user", "content": CASES["note"].replace("{said}", json.dumps(said, ensure_ascii=False)) + "\n/no_think"})
+    if way != "A":
+        note = CASES["note" if way == "B" else "asked"].replace("{line}", json.dumps(case["line"], ensure_ascii=False))
+        made.append({"role": "user", "content": note.replace("{said}", json.dumps(said, ensure_ascii=False)) + "\n/no_think"})
     return made
 
 
 def main(out):
     for case in CASES["cases"]:
-        for way in "AB":
+        for way in WAYS:
             # Today's text in both: only the note differs.
             try:
                 said, calls = talk.post("A", asked(case, way))
@@ -42,7 +49,7 @@ def main(out):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["dry"]:
-        print(len(CASES["cases"]) * 2, "calls;", asked(CASES["cases"][0], "B")[1:])
+        print(len(CASES["cases"]) * len(WAYS), "calls;", asked(CASES["cases"][0], WAYS[-1])[1:])
         sys.exit()
     done = []
     try:
@@ -50,7 +57,7 @@ if __name__ == "__main__":
     except (OSError, ValueError, KeyError) as error:
         print("ended early:", type(error).__name__)
     for kind in "SWO":
-        for way in "AB":
+        for way in WAYS:
             these = [one for one in done if one[0]["kind"] == kind and one[1] == way]
             print(f"## {kind} {way}: says something {sum(bool(talk.words(one[2])) for one in these)} of {len(these)}, calls something {sum(bool(one[3]) for one in these)}")
     for case, way, said, calls in done:
