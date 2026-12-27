@@ -159,6 +159,19 @@ class Home(unittest.TestCase):
             self.assertEqual(lamp.archive_size(), 0)
             lamp.capacity(lamp.GIB, lamp.archive_size())
 
+    def test_exclusions_leave_sign_ins_and_authored_skills(self):
+        import fnmatch
+        def skipped(path):
+            return any(fnmatch.fnmatchcase(str(parent), rule) for parent in Path(path).parents
+                       for rule in lamp.exclusions())
+        for prefix in ("var/lib/pai-", "var/lib/lampos-"):
+            for path in ("tasks/.local/state/harness/runtime/node", "tasks/.harness/cli/0.7.80/cli.js",
+                         "hermes.old/.hermes/hermes-agent/venv", "openclaw/node/bin/node"):
+                self.assertTrue(skipped(prefix + path), path)
+            for path in ("tasks/.local/share/harness/cli/data/auth", "tasks/.harness/cli/data/id",
+                         "openclaw/state/openclaw.json", "hermes/.hermes/skills/mine/skill.toml"):
+                self.assertFalse(skipped(prefix + path), path)
+
     def test_only_our_masks_leave_and_only_running_units_resume(self):
         lamp.STATE.parent.mkdir()
         lamp.MASK.parent.mkdir()

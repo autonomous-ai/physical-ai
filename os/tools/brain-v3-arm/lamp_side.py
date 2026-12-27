@@ -72,27 +72,42 @@ INSTALLED = (
     "hermes/.hermes/hermes-agent", "hermes/.hermes/tools", "hermes/.hermes/installs",
     "hermes/.local/share/uv/python", "hermes/.cache", "hermes/.npm",
     "openclaw/node", "openclaw/npm", "openclaw/pkg", "openclaw/.npm", "openclaw/.cache",
-    "codex/npm", "claude/npm", "tasks/.harness/runtime", "tasks/.local/share/harness/cli",
+    "codex/npm", "claude/npm", "tasks/.harness/runtime", "tasks/.local/state/harness/runtime",
     "tasks/.local/share/harness/node", "tasks/.cache", "tasks/.npm",
 )
 GIB = 1024 ** 3
+
+
+def exclusions():
+    for prefix in ("var/lib/pai-", "var/lib/lampos-"):
+        for name in INSTALLED:
+            yield prefix + name
+            # Installers may leave a previous or staged tree beside the running one.
+            engine, subpath = name.split("/", 1)
+            if engine in ("hermes", "openclaw"):
+                for suffix in (".old", ".new", ".next"):
+                    yield prefix + engine + suffix + "/" + subpath
+        # The CLI data holds sign-ins. Exclude only the installer files and numbered versions.
+        for cli in ("tasks/.harness/cli/", "tasks/.local/share/harness/cli/"):
+            for entry in ("[0-9]*", "cli.js", "notify.mjs", "inbox.mjs"):
+                yield prefix + cli + entry
 
 
 def packing():
     paths = [str(p.relative_to("/")) for pattern in ("etc/pai*", "etc/lamp*", "var/lib/pai*", "var/lib/lamp*")
              for p in Path("/").glob(pattern)]
     require("var/lib/pai" in paths, "Cannot find the lamp's data.")
-    skip = ["--exclude=var/lib/" + prefix + name for prefix in ("pai-", "lampos-") for name in INSTALLED]
-    return ["tar", "--acls", "--xattrs", "--numeric-owner", "--anchored", "--no-wildcards",
-            *skip, "-C", "/", *paths]
+    return ["--acls", "--xattrs", "--numeric-owner", "--anchored",
+            *("--exclude=" + path for path in exclusions()), "-C", "/", *paths]
 
 
 def archive_size():
     if BACKUP.exists():
+        require(not BACKUP.is_symlink() and BACKUP.is_file() and BACKUP.stat().st_size > 0,
+                "Check the private backup before switching.")
         return 0
     # GNU tar can count even sparse files and archive headers without writing a byte to disk.
-    cmd = packing()
-    result = subprocess.run(["tar", "--totals", "-cf", "/dev/null", *cmd[1:]], env=dict(os.environ, LC_ALL="C"),
+    result = subprocess.run(["tar", "--totals", "-cf", "/dev/null", *packing()], env=dict(os.environ, LC_ALL="C"),
                             stderr=subprocess.PIPE, text=True, check=True)
     for line in result.stderr.splitlines():
         if line.startswith("Total bytes written: "):
@@ -125,7 +140,7 @@ def backup():
     require(not BACKUP.is_symlink(), "Unexpected backup link.")
     if not BACKUP.exists():
         with tempfile.NamedTemporaryFile(dir=BACKUP.parent) as tmp:
-            subprocess.run(["tar", "-cf", "-", *packing()[1:]],
+            subprocess.run(["tar", "-cf", "-", *packing()],
                            stdout=tmp, check=True)
             os.fsync(tmp.fileno())
             subprocess.run(["tar", "-tf", tmp.name], stdout=subprocess.DEVNULL, check=True)

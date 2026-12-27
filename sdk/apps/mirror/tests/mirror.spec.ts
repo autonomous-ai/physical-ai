@@ -21,7 +21,7 @@ function watchErrors(page: Page): string[] {
 test('Mirror shows the lamp live: pose, camera, topics, a service call, publish, captions and sound', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');
-  await expect(page).toHaveTitle(/^Mirror/);
+  await expect(page).toHaveTitle(/^Robot viewer/);
   await expect(page.locator('#lamp-name')).toHaveText('Lamp');
   await expect(page.locator('#address')).toHaveValue(/^127\.0\.0\.1:\d+$/);
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');

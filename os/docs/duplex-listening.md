@@ -267,7 +267,7 @@ none of them a setting:
 | A microphone block arrives without echo evidence | Masks that block exactly as `v1-baseline` does |
 | A candidate's six onset blocks were not all heard with evidence | Decides it by the `v1-baseline` rules |
 | A reply has twice stopped for something that turned out to be nothing | Stops yielding for the rest of that reply and counts a person over the lamp as silence, as `v1-baseline` does |
-| A prospective fallback prefix outlives the mask's bounded original-read history | Rejects that candidate with `retained_history_unavailable` and `history_loss=expired` or `evicted`; preserves the old reply and drains the rejected utterance to its endpoint |
+| A prospective fallback prefix outlives the mask's bounded original-read history | Rejects that candidate with `retained_history_unavailable` and `history_loss=expired` or `evicted`; preserves the old reply and drains the rejected utterance to its endpoint. On the ReSpeaker Lite with its veto an `expired` prefix is not refused: the veto judges the line by its first word ("On the ReSpeaker Lite") |
 | Hearing is older than 100 ms | The mask no longer withholds output; the real conversation still faults on its mandatory capture heartbeat, so this is not a healthy microphone recovery |
 
 Original input validation remains mandatory. A new invalid read, unknown
@@ -1397,12 +1397,57 @@ Measured from the end of the ask to the first piece of the answer on the speaker
 - the other six took 2.1 to 4.9 s;
 - the median over all ten was 3.90 s, against 2.60 s on lamp-52e6 (v1) for the same ten asks.
 
-**What the voice does on the Lite.** A line that begins with the lamp quiet is held before it is admitted, with all its sound kept. Its blocks, the kept pre-roll first and then each as it comes, in order, go to a speech-to-text stream of its own (`stop_words::RelayEars::for_lite_lines`, the second voice's speech to text with the stop words' key terms). An empty line is one that hears no words, so the words decide:
+**What the voice does on the Lite.** A line is held before it is admitted, whether it begins with the lamp quiet or over its voice, with all its sound kept. Its blocks, the kept pre-roll first and then each as it comes, in order, go to a speech-to-text stream of its own (`stop_words::RelayEars::for_lite_lines`, the second voice's speech to text with the stop words' key terms). An empty line is one that hears no words, so the words decide:
 - **A word heard** (an interim result or the last): the line is admitted at once, with all its sound, and the earlier reply is cancelled as before.
 - **No word by the line's end:** its words are asked for (`Finalize`) and it stays held until they come. None: the line is the room's. It is never admitted and nothing is cancelled; the earlier answer plays as if the line had not come.
-- **No answer:** the line is admitted as today. That covers no speech to text configured, a stream that cannot be reached, fails, ends or is not given all the line, a `Finalize` whose answer fails, the stream's thread ending, and another line beginning while this one still waits (late).
+- **No answer:** the line is admitted as today. That covers no speech to text configured, a stream that cannot be reached, fails, ends or is not given all the line, a `Finalize` whose answer fails, and the stream's thread ending.
+- **Another line begins while this one waits for its words:** the new line is decided as any line is, then carried in the held one (`LiteVeto::hold`): its blocks follow the held line's, each block once, on the same stream number, with no stream let go or made ready. The admission streams the new line, so the held line goes on as it. While the new line's candidate waits for its decision, the held line is not decided; it is decided with the new line once carried. A word heard in either part admits all of it, with all its sound. It is the room's only once every part's `Finalize` has been answered with none; nothing is cancelled then, as for a single line. If there is no answer, it is admitted. A part answered with none while a later part is carried after it is the room's, and its blocks before the carried line's first block are left out. The request then starts at the carried line's first block, its pre-roll included even where that reaches into the held line's tail, block for block as that line's own would. A part with no answer yet when the first word comes is kept, so nothing a person said is lost.
 
-There is no timer, cap or word list here: a result, the line's end, the stream's own end and the next line's beginning are the only triggers. Between lines the stream is let go and a fresh one made ready. A line begun over the lamp's own voice (stops and cut-ins over an answer) is never held.
+Carried whole (929d, Jerry's ux-audio of 26 December), the request's speech to text heard the room's 1.0 to 6.0 s first. Its last word came 2.2 to 5.9 s after the line's end, against about 1.2 s, and the first audio came at p50 6.39 s. The veto's own first word came as early as on a fresh line: 1.7 to 2.0 s after the ask began, carried or not. The journal says `Lite line {held}: a part with no word in it, {n} blocks, left out as the room's (#12837)`.
+
+There is no timer, cap or word list here: a result, the line's end and the stream's own end are the only triggers. Between lines the stream is let go and a fresh one made ready. A line carried in a held one is not between lines.
+
+**A line begun while one is held.** Until this change, a line that began while a held line still waited for its words admitted the held line in its place. On lamp-9e5f that was often a wordless room line, opened 1.2 to 1.9 s before a person's "Hey Lamp, …". Its request carried the room's sound and none of the ask's, speech to text heard no words, and the ask went unanswered. The new line was never held or judged: the coordinator took the release in its place and skipped `decide_prospective_input` and `LiteVeto::hold` for it. On Jerry's e2e200 of 26 December (the voice at 76ba24606d), 26 lines were admitted that way, and 19 of the 22 requests that heard 0 words came right after one. Now the person's line is carried in the held one and admitted at its first word.
+
+On the stream's thread (`stop_words::serve`), with Lite answers only:
+- Each `Finalize` is answered in turn, and a later one no longer replaces an earlier one still finishing. Asks made while the stream is still connecting are all answered by its words, which cover the audio of each. An ask with no audio since the last, with a stream ready, is answered by that stream. An ask that does not fit in the thread's queue is answered `Lost`. So every ask ends in words or `Lost`, and a held line never waits for good (RL's P2 on #12979).
+- A part carried onto a new stream reads that stream's results, not the finishing one's. The finishing stream's end no longer takes the new stream for one that ended, which would have told the line `Lost`.
+
+The journal says `pai-voice: Lite line {held}: line {new} began before speech to text answered: carried in it, on its stream (#12837)`, and gives the verdict once, as below.
+
+**A long held line and the provider's queue.** Admitted, a held line goes to the provider's queue whole: its Start, every block the veto kept, then its live blocks, in that order, none dropped. That prefix is the whole line so far, not a hold's length: on Jerry (lamp-9e5f, 26 December 23:13:38) a held line with one carried in it was admitted 5014 ms after it opened. The queue's bound (`PROVIDER_QUEUE_BOUND`, 64, and a longer hold's extra) is for a start, the largest accepted prefix and what arrives while it drains. Only a line released after it was held had the prefix added to it; one admitted at once in `LiteVeto::hold` with a line carried in it had the standing bound, so its prefix counted as arrivals. The voice ended 1.3 s later at `microphone to provider queue exceeded bound`.
+
+Now every line the veto admits has its prefix kept out of the bound (`lite_backlog`): the bound for its later blocks is the queue's length at the admission higher. At each block that extra is cut to the queue's length (`lite_backlog.min(provider_queue.len())`), so what the drain has taken is the bound's again. The queue may grow by no more than the bound past the lowest it has been since the admission. A worker that stops draining still ends the voice, whether it stops before the prefix has gone or after. Off the Lite's veto the extra is always 0 and nothing changes. No bound is raised and nothing waits on a clock.
+
+What bounds the prefix is the veto's held line itself: its blocks are moved to the queue, not copied, so the queue holds at most that and the bound. Each line is cut at `activity::MAX_UTTERANCE_BLOCKS` (12,000 blocks, 120 s, the detector's `segment_limit`). How many lines can be carried in a held one has no count, and needs none:
+- parts pile up only while speech to text has not answered them. Each part answered with none is left out with its blocks (`LiteVeto::decide`, the `a part with no word in it, {n} blocks, left out as the room's` drain), so a run of wordless lines leaves at most the last part held, from its first block;
+- a provider that stalls still ends the voice through the shrinking `lite_backlog` allowance, as above.
+
+So the speech to text's replies and the provider's own bound what a held line brings to the queue. `lite_veto::tests::wordless_lines_carried_one_in_the_next_leave_only_the_last_part_held` carries six wordless lines one in the next: after each none only the last part's blocks are held, and the last part's none makes the line the room's.
+
+Tests:
+- `lite_veto::tests::a_line_begun_while_another_waits_for_its_words_is_carried_in_it` (admitted with the carried line's own blocks, its pre-roll into the held line's tail included), `a_held_part_not_yet_answered_is_admitted_with_the_line_carried_in_it` and `a_line_and_the_one_carried_in_it_both_wordless_are_the_rooms`;
+- `second_route::on_the_lite_a_line_begun_while_a_wordless_one_is_held_is_carried_in_it` and `on_the_lite_two_wordless_lines_carried_as_one_are_the_rooms`, through the coordinator. Without the carry, the person's line became no request: the one request carried only the room line's 219 blocks. Carried whole, it carried 463, against the person's line's 244 alone;
+- `second_route::on_the_lite_a_long_held_line_goes_whole_to_a_worker_slow_to_drain` (a held line admitted at once with one carried in it, more blocks than the worker's channel and the bound together, the worker reading nothing for 30 blocks: whole, in order; without the fix it ended at the bound, as on Jerry) and `on_the_lite_a_worker_that_stops_draining_after_a_long_held_line_still_ends_the_voice` (a worker that never reads past the Start, and one that stops 20 blocks after it: both still end at the bound);
+- `stop_words::tests::a_lite_line_carried_in_one_asked_to_finish_is_heard_and_answered_in_turn` and `two_lite_asks_made_while_the_stream_connects_are_both_answered`, through the real thread.
+
+**A line over the lamp's voice.** The Lite cancels the lamp's echo on its own chip, so under `--turn-taking duplex` the mask finds no echo of the lamp's own in what is left and reads the residual as a person over the lamp (hearing margin about 0 dB). Over 354 answers on lamp-9e5f that made 462 `duplex_yield`s and 362 `duplex_commit`s, against none of either on a v1 lamp:
+- each yield withheld the answer, and the speaker played zeros: 438 of 443 mid-answer playback gaps (400-800 ms) were yields;
+- each commit admitted its line and cancelled the answer (`user_interrupted`): 48 of the 52 lines that cut an answer short heard no word.
+
+So on the Lite, on the second route, the mask yields to nothing (`PlaybackMask::room_talk`, as for the lamp's own line over talk, #2602), and a line over the lamp's voice is held and judged as a quiet one is:
+- **until a word is heard,** the answer plays on: no yield, no gap, no commit, nothing admitted or cancelled;
+- **a word heard:** the line is admitted and the answer cancelled, as a commit did;
+- **no word by its end, and none said:** the room's; the answer was never touched;
+- **no answer** (as above): admitted, and the answer cancelled.
+
+**A person over the lamp opens that line.** On the Lite a block heard `Unknown` reaches the detector with its own score there (`PlaybackMask::unknown_scored`), not as the lamp's own voice. With the echo taken out on the chip, the render explains none of a person over the lamp, so every block of theirs is `Unknown`. Off the Lite, only a yield (which counts `Unknown` onsets, #7413) makes such blocks a line. With nothing yielding and no score of their own, they reached the detector as silence and no line opened. On Jerry (build 25464, 25 December) 3 of 8 cut-ins stopped the story, against 5 of 8 stock, and no held line appeared in the trials that failed.
+
+**Stops keep their own fast path.** On the Lite the stop words listen to everything heard while the lamp speaks (`stop_words::listen()` gives `Listen::Always`, as `heard-always` did; off everywhere else). The Lite's processed capture has the lamp's own voice taken out on the chip, so the stop stream hears the person over the answer. A stop phrase it hears ("Lamp, stop.", "Stop, stop.") stops the answer at once as a spoken stop (`spoken_stop`), the way a hand does, with no yield. It never waits for the held line's verdict: the stop stream is its own, read on every block before the line's admission step. The cancel lets the rest of the utterance go, and the held line goes with it (`LiteVeto::let_go`): no turn is made of the stop. The first-word wait applies to other cut-ins only. The stop stream is a second speech-to-text stream beside the held line's, and runs only with `--turn-taking duplex` and the second voice's configuration, as `heard-always` did.
+
+**The ask after a stop.** A spoken stop cancels as a hand does: the speaker drops its queue and restarts its clock, and the canceller warms with no echo evidence until the next answer plays. Without evidence the mask falls back to its `v1-baseline` recheck of a line's retained prefix, which refuses a prefix older than its read history (`retained_history_unavailable`, `history_loss=expired`). A soft start keeps 600 ms of prefix, which always outlived that history, so every ask after a stop word was refused until the next answer: on lamp-9e5f (25 December) nothing was heard for 41 s and for 70 s after a stop word, and the kit's next ask was lost. On the Lite with its veto (`PlaybackMask::unknown_scored`) an expired prefix is not refused; the veto judges the line by its first word, as it judges every other.
+
+A stop word heard by `pai-name`'s own listener (`PAI_STOP_HEARD`) still forces a yield, as it does over talk in a busy room. The listening face, which follows a yield, is not shown while a line over the answer is held.
 
 The journal gives each held line's verdict once it closes, with the time from the line's first block to the result, and no words (#12841): `pai-voice: held line {line}: {why}, {ms} ms after it opened: {verdict} (#12837)`.
 
@@ -1410,7 +1455,7 @@ The journal gives each held line's verdict once it closes, with the time from th
 
 **What it costs.**
 - **A person's line, lamp quiet:** admitted at its first word instead of at once. Whether its answer comes any later has to be measured on the lamp.
-- **Stops and cut-ins over the lamp's answer:** they begin over its voice, so they are admitted as before.
+- **Cut-ins over the lamp's answer** (stops have their own path, above): the lamp stops at the line's first word, not at its onset: p50 1664 ms after the line opened, p90 3553 ms for quiet lines ("On the lamp", below), against the 70 to 100 ms a duplex yield took. Until then the answer plays on over the person. Not measured on the lamp yet.
 
 **On the lamp.** Measured on lamp-9e5f with build 25464, 25 December. The same e2e200 (200 asks in 35 voices, each over a real Lite floor) ran twice: once on the stock voice and once with this voice swapped in, so only the voice differs.
 - **Asks answered:** 179 of 200, against 119 stock. The lamp woke on 149 and 148.
@@ -1423,7 +1468,7 @@ The journal gives each held line's verdict once it closes, with the time from th
 - **Stops:** 1 of 3 and 0 of 3, the same as stock.
 - **Cut-ins:** 3 of 3 and 2 of 3, against 2 of 3 and 2 of 3 stock.
 
-Off the Lite, none of this runs.
+Off the Lite, none of this runs, and the mask yields and commits as before.
 
 ## Tests
 

@@ -33,7 +33,7 @@ has its own instructions.
   and restores yours on exit while still connected.
 - **Recording:** use a new filename; it won't overwrite. To record other topics, name them after the
   filename: `python record_replay.py record light.json light/state`. Replay publishes under
-  `demo/replay/`, never on the original topics. Watch them in Mirror.
+  `demo/replay/`, never on the original topics. Watch them in the viewer.
 - **Silence:** the face follower and room-loudness program stop when their input goes silent.
 
 Try Knock for a thought on the SDK simulator. With the program running, send a knock from another terminal (venv on, same `ROBOT`):
