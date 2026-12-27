@@ -52,6 +52,21 @@ pub enum Marked {
     GoOn,
 }
 
+/// A phrase goes with one move: of several written before it, the one next to it. The others had no phrase of their
+/// own, yet each was asked of the body, to be done after the one before: Qwen wrote 32 of the library's moves and not a
+/// word once (27 Dec). One that the voice says in its own way ("whispers") is how the phrase is said, and stays.
+/// `of`: each mark, and where in the words it stands.
+pub fn one_move<T>(marks: &mut Vec<T>, acts: &ActLibrary, of: impl Fn(&T) -> (&Marked, usize)) {
+    let mut next = None;
+    let from_the_last = marks.iter().rev().map(|one| {
+        let (mark, at) = of(one);
+        let moves = matches!(mark, Marked::Act(_)) && mark.voice(acts).is_none();
+        !moves || next.replace(at) != Some(at)
+    });
+    let mut stays: Vec<bool> = from_the_last.collect();
+    marks.retain(|_| stays.pop().unwrap_or(true));
+}
+
 /// One gesture per word for the feeling that begins there, unless the model supplied
 /// its own. Return the feeling itself for when the line is complete. `held` is the one the lamp
 /// feels: every reply names its feeling, so one that goes on moves nothing again. With it the act that
@@ -98,6 +113,7 @@ pub fn at_words(
     acts: &ActLibrary,
     held: &mut Option<FeltKind>,
 ) -> Option<Marked> {
+    one_move(marks, acts, |(mark, at)| (mark, *at));
     let end = words.trim_end().chars().count();
     let (mut feeling, mut made) = (None, Vec::new());
     for group in marks.chunk_by_mut(|a, b| a.1 == b.1) {
@@ -636,8 +652,9 @@ second sentence begins with a move or a light that acts out what happens in it, 
 one. {} What somebody follows with their own hands or eyes while you speak, like steps or a text to copy, needs \
 your voice alone, one thing at a time. What you say your body does, its mark does. A light you mark is an idea of your own that \
 goes with your words, and half a minute later it goes back by itself: \"[dim] Shh. Listen to the \
-rain.\" The light somebody asks you for is made by your light function, and it stays. The names are \
-never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
+rain.\" The light somebody asks you for is made by your light function, and it stays. A move somebody asks you for is made by \
+your act function, one call for each, in their order: a mark is a move of your own that goes with your words. The names \
+are never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
         moments.join("\n")
@@ -727,6 +744,31 @@ mod tests {
         assert!(note().contains("A story you tell with your whole body"));
     }
 
+    /// Of the moves before one phrase the one next to it is made, in the talk's words as in the lamp's own; a light
+    /// and a feeling there stay, and so does the move of every other phrase.
+    #[test]
+    fn a_phrase_goes_with_the_move_next_to_it() {
+        let acts = todays();
+        let all: String = (acts.acts.iter().map(|act| format!("[{}] ", act.name))).collect();
+        let last = Marked::Act(acts.acts.last().unwrap().name.clone());
+        for (text, want) in [
+            (all.clone(), vec![(last.clone(), 0)]),
+            (format!("{all}Hi."), vec![(last, 0)]),
+            (
+                "[tilt] [warm] [nod] Up he went. [peek] He looked.".into(),
+                vec![
+                    (Marked::Light("warm"), 0),
+                    (Marked::Act("nod".into()), 0),
+                    (Marked::Act("peek".into()), 12),
+                ],
+            ),
+        ] {
+            let (words, mut marks) = split(&text);
+            at_words(&words, &mut marks, &acts, &mut None);
+            assert_eq!(marks, want, "{text}");
+        }
+    }
+
     /// Every light the note shows is the lamp's own idea: none answers somebody who asked for it.
     #[test]
     fn a_light_somebody_asks_for_is_the_functions() {
@@ -735,6 +777,7 @@ mod tests {
             "The light somebody asks you for is made by your light function, and it stays."
         ));
         assert!(!note.contains("turn my light down"), "{note}");
+        assert!(note.contains("A move somebody asks you for is made by your act function"));
     }
 
     #[test]

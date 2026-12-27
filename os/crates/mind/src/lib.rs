@@ -2254,6 +2254,7 @@ impl Mind {
             back_at: None,
             marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
+            picks_up: None,
             goes_on: false,
             feeling: None,
             held: None,
@@ -3000,7 +3001,7 @@ impl Mind {
                             answer.after_acts |= answer.said;
                             bits = rest.into();
                         }
-                        Some(held::GoOn::Act(act)) => answer.waiting.push(act),
+                        Some(held::GoOn::Act(act)) => answer.picks_up = Some(act),
                         None => {}
                     }
                 }
@@ -3032,6 +3033,8 @@ impl Mind {
     /// character. A trailing feeling has no word to move with.
     fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
         let mut waiting = std::mem::take(&mut answer.waiting);
+        marks::one_move(&mut waiting, answer.marks.acts(), |mark| (mark, 0));
+        waiting.extend(answer.picks_up.take());
         // One after the last word stands before none that could be said again.
         for mark in waiting.iter().filter(|_| worded) {
             (self.held).marked(&answer.cause_id, &answer.id, at, mark.clone());
@@ -4981,6 +4984,8 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
+    /// The act a "wait" cut, which it goes on with at its next words: asked of it, beside any move of its own.
+    picks_up: Option<marks::Marked>,
     /// It has said the rest of what a "wait" cut.
     goes_on: bool,
     /// One feeling for the whole line. Its movement depends on what the line already asked.

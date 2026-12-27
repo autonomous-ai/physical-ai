@@ -746,9 +746,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     let mut tools = vec![
         function(
             ACT,
-            "Do one of your acts, by its name in the list of them. When someone asks you for one, \
-             do the one they name or the nearest to it. On your own, do one when it fits what was \
-             said: a nod for yes, a headshake for no.",
+            "Do one of your acts, by its name in the list of them, when someone asks you for it: the \
+             one they name or the nearest to it. Asked for two, call it twice, in their order. A move \
+             of your own that goes with your words is a mark in them.",
             json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
                    "required": ["name"]}),
         ),

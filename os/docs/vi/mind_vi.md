@@ -229,7 +229,8 @@ bốn ánh sáng (`warm`, `dim`, `lift`, `settle`). `marks.rs` lấy từng dấ
 trong kịch bản (`*tilts head*`, `[light warms]`, `<leans in>`) và suy nghĩ trong `<think>` cũng bị bỏ, nhận ra bằng cách
 viết, không bao giờ bằng từ ngữ; chữ trong dấu sao ở giữa câu, và tên tác phẩm,
 thì chỉ mất dấu sao (`I *love* that`). Mỗi dấu thành một
-`act/request` gửi `pai-act` (`from: talk`) trước lời của nó, với `when` chỉ cụm từ, và giọng nói nhận chỗ
+`act/request` gửi `pai-act` (`from: talk`) trước lời của nó. Một cụm từ đi với một động tác: khi có nhiều dấu viết liền
+nhau trước nó, hoặc không có lời nào theo sau, chỉ động tác đứng sát nó nhất được yêu cầu; dấu chỉ đổi cách nói thì vẫn giữ. Yêu cầu có `when` chỉ cụm từ, và giọng nói nhận chỗ
 cụm từ bắt đầu (`marks` trên các đoạn của lời nói, nhiều nhất 32). Động tác chạy khi giọng nói bắt đầu cụm từ đó
 (`voice/phrase`). Dấu mang đúng tên của yêu cầu động tác (`ANSWER-m1`), nên hai câu trả lời cho cùng một câu nói không bao giờ trùng tên, và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat,
 nơi bên gọi không báo cụm từ nào bắt đầu, nó chạy ngay. Trong một khoảnh khắc hay một `talk`, các
