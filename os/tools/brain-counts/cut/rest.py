@@ -5,7 +5,7 @@
 
 The forty lines are Mirror PM's (`talk/go-on-forty.jsonl`). For each, two things go out, as on the lamp:
 - the question of `mind/src/rest.md`, in this checkout's words, with THINKS in the request: how that model is let think
-  a little first (as it is, `reasoning_effort: low`). "1 now" says the rest;
+  a little first (as it is, `reasoning_effort: low`). A "yes" says the rest;
 - the talk's answer, told of the cut in the words of `held.rs`, with EXTRA in the request (Qwen wants
   {"chat_template_kwargs": {"enable_thinking": false}}), to its end, at most four rounds. A call counts as done.
 Then what is heard: the talk's words, and behind them the rest, if the question brought it. "Twice" is the rest brought
@@ -67,12 +67,12 @@ def quoted(words):
 
 
 def question(one):
-    rest = (f"1. The person had said: {quoted(one['asked'])} They heard: {quoted(one['heard'])} "
-            f"They did not hear yet: {quoted(one['unheard'])}")
-    if one["id"] in CAME:
-        rest += said("os/crates/mind/src/rest.rs", r"const SOMEBODY_CAME: &str =\s*")
-    before, after = QUESTION.split("{words}")
-    return before.replace("{rests}", rest) + quoted(one["words"]) + after.rstrip()
+    came = said("os/crates/mind/src/rest.rs", r"const SOMEBODY_CAME: &str =\s*") if one["id"] in CAME else ""
+    text = QUESTION.rstrip()
+    for place, told in (("{about}", quoted(one["asked"])), ("{heard}", quoted(one["heard"])),
+                        ("{unheard}", quoted(one["unheard"]) + came), ("{words}", quoted(one["words"]))):
+        text = text.replace(place, told)
+    return text
 
 
 def wanted(one):
@@ -81,8 +81,8 @@ def wanted(one):
     began = time.monotonic()
     body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": question(one)}]}
     text = ask(body, "THINKS", '{"reasoning_effort": "low"}').get("content") or ""
-    # As `let_off::called` reads it: a line's number and its first word.
-    now = any(re.match(r"\W*1\W+now\b", line, re.I) for line in text.splitlines())
+    # As `rest::is_yes` reads it: its first word.
+    now = re.match(r"[\W_]*yes\b", text, re.I) is not None
     return {"question": text.strip(), "now": now, "thought": round(time.monotonic() - began, 1)}
 
 
