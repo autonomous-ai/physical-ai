@@ -131,8 +131,79 @@ fn begins(trigger: &Trigger) -> String {
     }
 }
 
+/// What a hand, a sound or the air is called in the facts beside the question: with the topic's name instead
+/// ("controls pet says ended is true") a model had to guess that it is the pat it is told of. None for what they
+/// don't tell.
+fn felt_or_heard(topic: &str, test: &Test) -> Option<&'static str> {
+    Some(match (topic, test) {
+        (pai_msgs::HeadPet::TOPIC, Test::Equals(field, Value::Bool(true))) if field == "ended" => {
+            "somebody has just stopped patting your head"
+        }
+        (pai_msgs::HeadPet::TOPIC, _) => "somebody pats your head",
+        (pai_msgs::NameHeard::TOPIC, _) => "somebody says your name",
+        (pai_msgs::TouchEvent::TOPIC, Test::Equals(field, on)) if field == "source" => {
+            match on.as_str()? {
+                "head" => "somebody touches your head",
+                "strip" => "somebody touches the strip on your base",
+                "primary" => "somebody presses the button on your base",
+                _ => return None,
+            }
+        }
+        (pai_msgs::TouchEvent::TOPIC, _) => "somebody touches you",
+        (pai_msgs::ControlGesture::TOPIC, Test::Equals(field, on))
+            if (field.as_str(), on.as_str()) == ("source", Some("headpad"))
+                || (field.as_str(), on.as_str()) == ("gesture", Some("pet")) =>
+        {
+            "somebody touches your head"
+        }
+        (pai_msgs::ControlGesture::TOPIC, _) => "somebody presses the button on your base",
+        (pai_msgs::SoundClasses::TOPIC, Test::Above(field, _)) => match field.as_str() {
+            "scores.laughter" => "somebody laughs",
+            "scores.music" => "music plays",
+            "scores.speech" => "somebody talks",
+            "scores.door" => "a door or a knock is heard",
+            "scores.footsteps" => "steps are heard",
+            _ => return None,
+        },
+        (pai_msgs::SoundClasses::TOPIC, Test::Below(field, _)) => match field.as_str() {
+            "scores.laughter" => "nobody laughs",
+            "scores.music" => "no music plays",
+            "scores.speech" => "nobody talks",
+            "scores.door" => "no door or knock is heard",
+            "scores.footsteps" => "no steps are heard",
+            _ => return None,
+        },
+        (pai_msgs::AirState::TOPIC, Test::Equals(field, value)) => {
+            match (field.as_str(), value.as_str()?) {
+                ("dust", "dusty") => "the air is dusty",
+                ("dust", "not_elevated") => "the air isn't dusty",
+                ("feel", "stuffy") => "the air is stuffy",
+                ("feel", "very_stuffy") => "the air is very stuffy",
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// What a number of `air/state` measures, as the facts name it, and its unit.
+fn in_the_air(field: &str) -> Option<(&'static str, &'static str)> {
+    match field {
+        "co2_ppm" => Some(("CO₂", "ppm")),
+        "pm2_5" => Some(("PM2.5", "µg/m³")),
+        _ => None,
+    }
+}
+
 /// What holds.
 fn holds(topic: &str, test: &Test) -> String {
+    // "Is not true" of a yes or no is the other one.
+    if let Test::NotEquals(field, Value::Bool(not)) = test {
+        return holds(topic, &Test::Equals(field.clone(), Value::Bool(!not)));
+    }
+    if let Some(told) = felt_or_heard(topic, test) {
+        return told.to_owned();
+    }
     match (topic, test) {
         ("room/presence", Test::Equals(field, Value::Bool(there))) if field == "someone" => {
             match there {
@@ -159,9 +230,15 @@ fn holds(topic: &str, test: &Test) -> String {
                 )
             }
         }
-        // The facts tell the air by its feel, never by its number.
-        ("air/state", Test::Above(field, _)) if field == "co2_ppm" => {
-            "the air is stuffy".to_owned()
+        // The facts have the air's own numbers beside its feel, and where it turns stuffy or dusty is the sensor's word:
+        // an author's 700 or 8 is neither.
+        (pai_msgs::AirState::TOPIC, Test::Above(field, line)) if in_the_air(field).is_some() => {
+            let (what, unit) = in_the_air(field).unwrap_or_default();
+            format!("{what} is over {line} {unit}")
+        }
+        (pai_msgs::AirState::TOPIC, Test::Below(field, line)) if in_the_air(field).is_some() => {
+            let (what, unit) = in_the_air(field).unwrap_or_default();
+            format!("{what} is under {line} {unit}")
         }
         (topic, Test::Equals(field, value)) => {
             format!("{} says {field} is {}", plain(topic), word(value))
@@ -281,7 +358,7 @@ mod tests {
                 "[[trigger]]\ntopic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200\nfor = \"5m\"\n\
                  [[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\""
             ),
-            "When the air is stuffy, for 5 min or more"
+            "When CO₂ is over 1200 ppm, for 5 min or more"
         );
         assert_eq!(
             of(
@@ -293,6 +370,78 @@ mod tests {
             "When somebody gets up and leaves the desk between 17:00 and 18:30 on mon, tue, wed, thu, fri"
         );
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What a public skill may start by is told as the facts tell it, and never by a topic's name.
+    #[test]
+    fn a_pat_a_laugh_and_dust_are_told_as_the_facts_tell_them() {
+        let is = |field: &str, value: Value| Test::Equals(field.into(), value);
+        let not = |field: &str, value: Value| Test::NotEquals(field.into(), value);
+        for (topic, test, told) in [
+            (
+                "controls/pet",
+                is("ended", false.into()),
+                "somebody pats your head",
+            ),
+            (
+                "controls/pet",
+                Test::Above("swaps".into(), 3.0),
+                "somebody pats your head",
+            ),
+            (
+                "controls/touch",
+                is("source", "head".into()),
+                "somebody touches your head",
+            ),
+            (
+                "controls/touch",
+                is("gesture", "tap".into()),
+                "somebody touches you",
+            ),
+            (
+                "controls/gesture",
+                is("gesture", "double_tap".into()),
+                "somebody presses the button on your base",
+            ),
+            (
+                "name/heard",
+                Test::Above("score".into(), 0.9),
+                "somebody says your name",
+            ),
+            (
+                "ears/classes",
+                Test::Above("scores.laughter".into(), 0.5),
+                "somebody laughs",
+            ),
+            (
+                "ears/classes",
+                Test::Below("scores.music".into(), 0.2),
+                "no music plays",
+            ),
+            (
+                "air/state",
+                Test::Above("pm2_5".into(), 8.0),
+                "PM2.5 is over 8 µg/m³",
+            ),
+            (
+                "controls/pet",
+                is("ended", true.into()),
+                "somebody has just stopped patting your head",
+            ),
+            ("air/state", is("dust", "dusty".into()), "the air is dusty"),
+            (
+                "air/state",
+                Test::Below("co2_ppm".into(), 900.0),
+                "CO₂ is under 900 ppm",
+            ),
+            (
+                "room/presence",
+                not("someone", true.into()),
+                "nobody is at the desk",
+            ),
+        ] {
+            assert_eq!(holds(topic, &test), told, "{topic} {test:?}");
+        }
     }
 
     /// A lone time is a set time, on any combination of days, and then nobody picks its moment;
