@@ -155,13 +155,19 @@ impl Own {
     }
 
     /// The sentence goes on in the pieces that follow: of an answer's first the voice sends its first four words alone. It
-    /// ends as it does there, at a mark with a space or nothing behind it, so that "3.5" ends none.
+    /// ends as it does there, at a mark with a space or nothing behind it, so that "3.5" ends none. A private read ends it
+    /// too: its words aren't kept, and what comes after it isn't being asked yet.
     fn asks_between(&self, from_us: u64, until_us: u64) -> bool {
         let words = self.words_of(from_us, until_us, |_| true);
         let Some((_, piece, at)) = words.last() else {
             return false;
         };
-        let next = (self.pieces.iter()).filter(|next| next.of == piece.of && next.at > piece.at);
+        if piece.private_read {
+            return false;
+        }
+        let next = (self.pieces.iter())
+            .filter(|next| next.of == piece.of && next.at > piece.at)
+            .take_while(|next| !next.private_read);
         let mut on = piece.words[*at..]
             .chars()
             .chain(next.flat_map(|next| next.words.chars()))
@@ -199,15 +205,15 @@ impl Own {
                 (played.of.as_str(), at(from_us), at(until_us))
             })
             .collect();
-        let mut heard = Vec::new();
+        let mut heard: Vec<(&str, &VoiceSaying, usize)> = Vec::new();
         for piece in &self.pieces {
             if piece.private_read {
                 const READING: &str = "[reading from a private account]";
                 if sounded.iter().any(|(of, from, to)| {
                     *of == piece.of && *to > piece.from && piece.to.is_none_or(|end| *from < end)
-                }) && heard.last() != Some(&READING)
+                }) && heard.last().is_none_or(|(word, ..)| *word != READING)
                 {
-                    heard.push(READING);
+                    heard.push((READING, piece, 0));
                 }
                 continue;
             }
@@ -288,6 +294,35 @@ mod tests {
             Some("[reading from a private account]")
         );
         assert_eq!(own.between(102 * S, 103 * S), None);
+    }
+
+    /// "Your mail:", the mail, "Shall I answer it?": the lamp asks nothing before its question, and is told of the mail
+    /// that it was read, once.
+    #[test]
+    fn a_private_read_before_a_question_asks_nothing() {
+        let mut own = Own::default();
+        let read = |at| VoiceSaying {
+            private_read: true,
+            ..piece(
+                at,
+                "Tea with Sam?",
+                u64::from(at) * 24_000,
+                Some(u64::from(at + 2) * 24_000),
+            )
+        };
+        own.says(piece(0, "Your mail: ", 0, Some(2 * 24_000)));
+        own.says(read(2));
+        own.says(read(4));
+        own.says(piece(6, "Shall I answer it?", 6 * 24_000, Some(8 * 24_000)));
+        sounds(&mut own, 0, 8, 100 * S);
+        let at = |from: u64, to: u64| {
+            let (from, to) = ((100 + from) * S, (100 + to) * S);
+            (own.between(from, to), own.asks_between(from, to))
+        };
+        assert_eq!(at(0, 2), (Some("Your mail:".into()), false));
+        let marker = "[reading from a private account]";
+        assert_eq!(at(2, 6), (Some(marker.into()), false));
+        assert_eq!(at(6, 8), (Some("Shall I answer it?".into()), true));
     }
 
     #[test]

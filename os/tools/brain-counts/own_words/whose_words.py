@@ -6,13 +6,15 @@
 In 47 lists of the night to 28 Dec 385 lines came over its voice. 48 of those it took for its own without its name were what we
 played, and 12 were what it was saying itself: it answered each of the twelve. The question is Bench M2 (b)'s, counted on
 27 Dec with short answers to a question of the lamp's. New here: lines like those twelve, everyday lines said over its voice,
-both in one line (Hear 2), where a yes throws away what somebody said, and somebody who says its words back to be sure of
-them (Reviewer 4), the hardest: the same words in the same moment. All lines are invented.
+both in one line (Hear 2), where a yes throws away what somebody said, somebody who says its words back to be sure of them
+(Reviewer 4), the hardest: the same words in the same moment, and somebody who talks into a private read, of which the
+question is told that it was one and none of its words. All lines are invented.
 
     ONLY="they say it back" asks one kind alone
 
-96 calls, one word each. Two in a row without an answer end the count, a refusal at once.
-Bars: its own 34 of 42 · an everyday line 14 of 14 · short answers 17 of 20 · both in one line 9 of 10 · said back 8 of 10.
+106 calls, one word each. Two in a row without an answer end the count, a refusal at once.
+Bars: its own 34 of 42 · an everyday line 14 of 14 · short answers 17 of 20 · both in one line 9 of 10 · said back 8 of 10 ·
+over a private read 10 of 10.
 28 Dec, 01:52, without the last: 39 · 14 · 19 · 9. With "or any part of it" behind the no, both in one line were 10, and its
 own 31."""
 import json
@@ -28,6 +30,8 @@ QUESTION = (Path(__file__).parents[3] / "crates/mind/src/own_words.md").read_tex
 ASKING = " You were asking them something."
 FIRST_S, WITHIN_S, MOST_OUT = 60, 20, 100
 USED = {"calls": 0, "in": 0, "out": 0}
+
+READING = "[reading from a private account]"
 
 # What it was saying as that was heard, and what was heard. A sentence that asks says so.
 KINDS = {
@@ -93,6 +97,11 @@ KINDS = {
         ("Three hundred and eighty thousand kilometers, give or", "380,000 kilometers?"), ("Your dentist is on Thursday at three, and", "Thursday at three. Okay."),
         ("A giraffe, up to five and a half meters", "A giraffe, really?"), ("You need two eggs and a pinch of", "Two eggs, right."),
         ("The next train goes at 18:42 from", "18:42. Got it."), ("It was built in 1889 for the", "1889?"), ("I turned the bedtime nudge off, as you", "You turned it off?")]),
+    "over a private read": ("no", False, [
+        (READING, "Who's that from?"), (READING, "Skip that one."), (READING, "Oh no, not again."), (READING, "Read the next one."),
+        (READING, "What time does it start?"), (READING, "Tell them I'm coming."), (READING, "Thursday at three? I can't."),
+        (READING, "Lamp, what's the weather?"), ("Your first mail: " + READING, "Is it from the school?"),
+        ("Tomorrow you have: " + READING, "That was moved to Friday.")]),
 }
 
 

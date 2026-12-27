@@ -1556,6 +1556,18 @@ mod tests {
         let model = Scripted::new(vec![Turn::says(&["yes"])]);
         own_words(&*model, &heard(false)).await;
         assert!(!format!("{:?}", model.asked()).contains("asking them something"));
+        // Of a private read it is told that it was one, as the judge is.
+        let model = Scripted::new(vec![Turn::says(&["no"])]);
+        let reading = Heard {
+            saying: Some("[reading from a private account]".into()),
+            ..heard(false)
+        };
+        assert!(!own_words(&*model, &reading).await);
+        let asked = model.asked()[0].messages.last().unwrap()["content"].to_string();
+        assert!(
+            asked.contains("[reading from a private account]"),
+            "{asked}"
+        );
         let quiet = Scripted::new(vec![]);
         assert!(!own_words(&*quiet, &logo()).await);
         assert!(quiet.asked().is_empty(), "it wasn't speaking");
