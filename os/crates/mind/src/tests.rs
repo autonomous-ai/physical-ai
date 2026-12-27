@@ -1732,6 +1732,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             quiet: None,
             withheld: None,
             over: None,
+            about: None,
         }
     );
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
@@ -5435,6 +5436,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         quiet: None,
         withheld: None,
         over: None,
+        about: None,
     };
     let said = bus_door::contract(&decision).unwrap();
     said.check().unwrap();
@@ -6253,6 +6255,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             quiet: None,
             withheld: None,
             over: None,
+            about: None,
         }]
     );
     bus_door::contract(&decision).unwrap().check().unwrap();
@@ -9990,7 +9993,11 @@ impl Senses for Waits {
 
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         let mut all = Offered.remembered(person);
-        for one in all.today.iter_mut().flat_map(|today| today.asked.iter_mut()) {
+        for one in all
+            .today
+            .iter_mut()
+            .flat_map(|today| today.asked.iter_mut())
+        {
             if one.id == 9 {
                 one.when = Some("When I'm back".into());
                 one.text = "When I'm back: call the bank".into();
@@ -10016,7 +10023,11 @@ async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
         handed.clone(),
     );
     mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-    hear(&mind, said_by("l-20", "Compare the books, please.", Some(1))).await;
+    hear(
+        &mind,
+        said_by("l-20", "Compare the books, please.", Some(1)),
+    )
+    .await;
     sent_after_selection(&mind).await;
     assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }
@@ -21669,6 +21680,46 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert_eq!(decision.said, said, "{what}");
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
+        // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
+        let about = match what {
+            "they took it up" | "somebody quotes the lamp" => Some(Some(true)),
+            "left open"
+            | "nobody said a word"
+            | "something has changed"
+            | "no last answers"
+            | "no such line in the last answer"
+            | "no answer about a change"
+            | "no answer about the subject"
+            | "a change alone is enough"
+            | "the change check hangs"
+            | "identical with nothing in between" => Some(Some(false)),
+            // Its words are about something else than the wish was, though that one was left open.
+            "its words are about something else"
+            | "a new subject alone is enough"
+            | "a new subject when the change check hangs"
+            // About none of them, or nobody could tell in time.
+            | "something new"
+            | "no such line"
+            | "a number in its name"
+            | "a wrong line"
+            | "somebody may be hurt"
+            | "identical after no first answer"
+            | "identical after failure"
+            | "identical despite a new wish"
+            | "identical with both answers missing"
+            | "identical but somebody may be hurt"
+            | "identical after they spoke"
+            | "identical with danger while the subject hangs"
+            | "identical with danger despite a new wish"
+            | "it failed"
+            | "it hangs"
+            | "an answer to a line" => None,
+            _ => panic!("what is {what} about?"),
+        };
+        let told = decision.about.as_ref();
+        assert_eq!(told.map(|about| about.taken_up), about, "{what}");
+        assert!(told.is_none_or(|about| about.ask == "t-240"), "{what}");
+        bus_door::contract(&decision).unwrap().check().unwrap();
         let asks = model.asked();
         // A clear danger answer can cancel the subject before its follow-up questions.
         if what.contains("somebody may be hurt") {
@@ -21735,7 +21786,8 @@ async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
         let (mind, _, _, _) = remembering(vec![Turn::says(&[""])], Stage::default());
         let by = std::time::Instant::now() + Duration::from_secs(1);
         let check = mind.left_open(before, "check the sound", by).await.unwrap();
-        assert_eq!(mind.nothing_new(&check, text, by).await, Some(repeat));
+        let are = mind.words_are(&check, text, by).await;
+        assert_eq!(are == crate::asked_before::Words::Again, repeat);
     }
 }
 
@@ -25317,6 +25369,7 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
         let line = Line {
             face: Some("f2".into()),
             earlier: vec![EarlierLine {
+                ended_us: None,
                 line: "l-1".into(),
                 words: hers.into(),
                 who: None,
