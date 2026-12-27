@@ -3548,6 +3548,7 @@ impl Mind {
         // Those of them that are done as they are taken, a setting or a timer, each with its ask's id.
         let mut at_once = Vec::new();
         let mut ask_them = Vec::new();
+        let mut runs = Vec::new();
         let mut wishes_now = None;
         // A forget or privacy mark can come after the job in the same round.
         answer.work_privacy.observe(calls);
@@ -3795,7 +3796,12 @@ impl Mind {
                         Yes::Said => Some(true),
                         Yes::SaidNo => Some(false),
                         not_yet @ (Yes::AskFirst | Yes::TooSoon | Yes::HeldBack) => {
-                            ask_them.push((results.len(), whether, not_yet));
+                            ask_them.push((
+                                results.len(),
+                                whether,
+                                not_yet,
+                                self.actors.skills_writer(),
+                            ));
                             None
                         }
                         Yes::Already(told) => {
@@ -3931,18 +3937,19 @@ impl Mind {
                         if !goes_on {
                             at_once.push((results.len(), answer.ask_id(at)));
                         }
-                        // This skill speaks its own immediate wait line. Its
-                        // question needs the outcome, never mere admission.
-                        let most = if calls[at].args.get(acts::ASKS_THEN).is_some()
-                            && ask_them.iter().any(|(index, _, _)| *index == results.len())
+                        if let Some((_, _, _, writer)) = ask_them
+                            .last()
+                            .filter(|(index, ..)| *index == results.len())
                         {
-                            Duration::from_micros(pai_msgs::SkillsRunRequest::FOLD_WAIT_US)
-                        } else if goes_on && !answer.heard {
-                            outcomes::MOTION_WAIT
+                            runs.push((results.len(), answer.ask_id(at), writer.clone()));
                         } else {
-                            outcomes::OUTCOME_WAIT
-                        };
-                        awaited.push((results.len(), answer.ask_id(at), most));
+                            let most = if goes_on && !answer.heard {
+                                outcomes::MOTION_WAIT
+                            } else {
+                                outcomes::OUTCOME_WAIT
+                            };
+                            awaited.push((results.len(), answer.ask_id(at), most));
+                        }
                     }
                     if calls[at].name == acts::FORGET {
                         self.let_go_of_hard();
@@ -3980,7 +3987,12 @@ impl Mind {
                             .and_then(|result| result.remove(acts::KEPT_AS))
                             .and_then(|id| id.as_u64());
                         if let Some(id) = kept_as {
-                            self.was_it_asked(&line.line, (&calls[at], id, whose), &result, answer);
+                            self.was_it_asked(
+                                (&line.line, answer.ask_id(at)),
+                                (&calls[at], id, whose),
+                                &result,
+                                answer,
+                            );
                         }
                     }
                     answer.acts.extend(act);
@@ -4005,7 +4017,13 @@ impl Mind {
             tokio::select! {
                 biased;
                 () = turned, if folding => {}
-                () = self.came_to(awaited, &mut results) => {}
+                () = async {
+                    self.came_to(awaited, &mut results).await;
+                    for (at, ask, writer) in runs {
+                        let end = self.skill_end(&ask, writer.as_deref()).await;
+                        results[at] = outcomes::told(results[at].take(), end.as_ref(), self.actors.has_begun(&ask), None);
+                    }
+                } => {}
             }
         }
         if folding && self.newest.load(Ordering::SeqCst) != turn {
@@ -4022,7 +4040,7 @@ impl Mind {
                 results[at] = outcomes::not_known(results[at].take());
             }
         }
-        for (at, whether, not_yet) in ask_them {
+        for (at, whether, not_yet, _) in ask_them {
             if asked_first::ask_them(&mut results[at], &whether) {
                 results[at] = not_yet.asks(results[at].take());
             } else {
@@ -4057,6 +4075,28 @@ impl Mind {
             }
         }
         results
+    }
+
+    /// The proof deadline belongs to the body. A warning may only begin at
+    /// that deadline. Wait for the run itself to finish, checking the writer
+    /// on its heartbeat so a lost process cannot hold the spoken turn.
+    async fn skill_end(&self, ask: &str, writer: Option<&str>) -> Option<pai_msgs::RobotOutcome> {
+        loop {
+            let actors = self.actors.clone();
+            let id = ask.to_owned();
+            let end = tokio::task::spawn_blocking(move || {
+                actors.outcome(
+                    &id,
+                    std::time::Instant::now() + pai_msgs::SkillsChanged::EVERY,
+                )
+            })
+            .await
+            .ok()?;
+            if end.is_some() || writer.is_none() || self.actors.skills_writer().as_deref() != writer
+            {
+                return end;
+            }
+        }
     }
 
     /// What each act of `awaited` came to, told in its place of `results`: where that is, its ask's

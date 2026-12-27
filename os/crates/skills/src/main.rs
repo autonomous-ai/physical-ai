@@ -5535,10 +5535,26 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     // start a fold, wait for a later proof or borrow one from a cancelled fold.
     let started = !answering && since == began;
     if asks_them {
-        if started {
-            let _ = say_unplug_folding(skill, sockets);
-        }
-        match folded(bus, &request, since) {
+        // Observe the body from the start, even while the first line is sounding.
+        // Both belong to this run. A warning follows the line, never overlaps it.
+        let proof = if started {
+            std::thread::scope(|scope| {
+                let proof = scope.spawn(|| folded(bus, &request, since));
+                let _ = say_unplug_folding(skill, sockets);
+                let seen = proof
+                    .join()
+                    .map_err(|_| "fold observation stopped".to_owned())
+                    .and_then(|seen| seen);
+                // A cancellation or lost proof while speaking must still win.
+                match seen {
+                    Ok(Fold::Proven) => folded(bus, &request, since),
+                    other => other,
+                }
+            })
+        } else {
+            folded(bus, &request, since)
+        };
+        match proof {
             Ok(Fold::Proven) => {}
             Ok(Fold::TakenBack) => return taken_back(&request),
             Err(why) if started => {

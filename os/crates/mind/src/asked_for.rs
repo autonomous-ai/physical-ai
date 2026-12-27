@@ -46,7 +46,7 @@ pub(crate) struct Of {
 pub(crate) struct Heard {
     /// The newest lines, the last one last.
     lines: Mutex<VecDeque<AsTold>>,
-    /// The wishes whose question is still open, each with the line that asked it. The newest line of a wish takes the place of
+    /// The wishes whose question is still open, each with the id of the ask that kept it. The newest of a wish takes the place of
     /// one before it.
     asking: Mutex<Vec<(Of, String)>>,
 }
@@ -76,10 +76,10 @@ impl Mind {
     }
 
     /// Asks beside the answer whether somebody asked for the wish that `call` of `line` has just kept, under memory's `id` on
-    /// the list of `person`, as `result` tells it. Where nobody did, or no word comes, it is taken back and they are asked.
+    /// the list of `person`, as `result` tells it. `asked_as` is that ask's own id: one line, or one answer, can have two wishes. Where nobody did, or no word comes, it is taken back and they are asked.
     pub(crate) fn was_it_asked(
         &self,
-        line: &str,
+        (line, asked_as): (&str, String),
         (call, id, person): (&Call, u64, Option<String>),
         result: &Value,
         answer: &Answer,
@@ -109,7 +109,7 @@ impl Mind {
         let ask = Ask::line(QUESTION.trim_end(), &words, Vec::new());
         let ask = ask.of("whether they asked for what it keeps", A_WORD);
         if let Ok(mut asking) = self.heard.asking.lock() {
-            asking.push((wish.clone(), line.to_owned()));
+            asking.push((wish.clone(), asked_as.clone()));
         }
         let (line, forgot_us) = (line.to_owned(), self.senses.forgot_us());
         let mut args = args.clone();
@@ -132,11 +132,12 @@ impl Mind {
             // Not once they have said it again.
             let counts = mind.heard.asking.lock().is_ok_and(|mut asking| {
                 let before = asking.len();
-                asking.retain(|(of, by)| (of, by) != (&wish, &line));
+                asking.retain(|(of, by)| (of, by) != (&wish, &asked_as));
                 asking.len() < before
             });
             if counts && came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
-                mind.let_go_of_wish(&line, (wish, id), args).await;
+                mind.let_go_of_wish((&line, &asked_as), (wish, id), args)
+                    .await;
             }
         });
     }
@@ -152,7 +153,12 @@ impl Mind {
     }
 
     /// Takes back the wish `of`, which nobody seems to have asked for, and owes them the question.
-    async fn let_go_of_wish(&self, line: &str, (of, id): (Of, u64), args: Value) {
+    async fn let_go_of_wish(
+        &self,
+        (line, asked_as): (&str, &str),
+        (of, id): (Of, u64),
+        args: Value,
+    ) {
         let page = self.remembered(of.person.clone()).await;
         let wishes = page.takes_back(of.person.as_deref());
         // That very one: another list may have the same words under the same number.
@@ -163,7 +169,7 @@ impl Mind {
             eprintln!("pai-mind: line {line}: that wish is on no list, so it is left");
             return;
         };
-        let id = format!("{line}-unasked");
+        let id = format!("{asked_as}-unasked");
         let shown = Call {
             id: id.clone(),
             name: NOT_ANY_MORE.to_owned(),
@@ -181,7 +187,7 @@ impl Mind {
         if result["ok"] == true {
             let now_us = clock::now_us();
             (self.held).did(line, now_us, vec![(id, shown, result)]);
-            self.owe_whether_meant(line, of, args);
+            self.owe_whether_meant(asked_as, of, args);
         }
     }
 

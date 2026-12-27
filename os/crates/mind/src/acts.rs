@@ -457,6 +457,10 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// The publisher instance of the skills process that can finish a run.
+    fn skills_writer(&self) -> Option<String> {
+        None
+    }
     /// Whether the act asked under `ask` was told to have begun: never by default.
     fn has_begun(&self, _ask: &str) -> bool {
         false
@@ -2306,6 +2310,15 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn skills_writer(&self) -> Option<String> {
+        self.bus
+            .publishers(pai_msgs::SkillsChanged::TOPIC)
+            .ok()?
+            .into_iter()
+            .find(|writer| writer.name == "skills")
+            .map(|writer| writer.boot)
     }
 
     fn has_begun(&self, ask: &str) -> bool {

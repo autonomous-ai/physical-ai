@@ -40,7 +40,7 @@ pub fn off_socket() -> Option<std::ffi::OsString> {
     pai_env::var_os(OFF_SOCKET_ENVIRONMENT)
 }
 
-pub const WAIT_US: u64 = pai_msgs::SkillsRunRequest::FOLD_WAIT_US;
+pub const WAIT_US: u64 = 32_000_000;
 const FRESH_US: u64 = 500_000;
 
 /// A source's current observation, without the bus's expiry grace. All three

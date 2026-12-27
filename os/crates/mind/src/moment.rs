@@ -334,6 +334,15 @@ impl Mind {
         (!said.is_empty()).then_some(Since { chosen, said })
     }
 
+    /// Whether anybody ended a line to the lamp after the step that chose a `talk` began, at `chosen_us`: the step didn't
+    /// know those words. A line whose end nobody told says nothing here.
+    fn spoke_since(&self, chosen_us: Option<u64>) -> bool {
+        let (Some(chosen_us), Ok(lines)) = (chosen_us, self.lines.lock()) else {
+            return false;
+        };
+        (lines.iter()).any(|line| line.ended_us.is_some_and(|ended| ended > chosen_us))
+    }
+
     /// Start this beside recall. Its answer decides whether to speak, so
     /// the wording may begin before it comes back.
     fn ask_did_it(&self, talk: &Talk, since: Option<&Since>) -> Option<mpsc::Receiver<Piece>> {
@@ -611,6 +620,8 @@ struct Wording<'a> {
     /// ([`crate::asked_before`]).
     draft: Option<oneshot::Sender<String>>,
     left_open: Option<Checked>,
+    /// What was said lately, when they have spoken since the step that chose these words began.
+    before_theirs: Option<String>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -996,6 +1007,9 @@ impl Mind {
             had,
             found
         );
+        // What somebody asked to be told once is as true after their next line.
+        let before_theirs = (known && talk.asked.is_none() && self.spoke_since(talk.chosen_us))
+            .then(|| lately.clone());
         if had == Ok(true) {
             let kept = Taken {
                 taken: vec![talk.id.clone()],
@@ -1158,6 +1172,7 @@ impl Mind {
                 answer: left_open,
                 waits: pending.as_ref().is_some_and(|(_, waits)| *waits),
             }),
+            before_theirs,
             telling,
             again,
             ahead,
@@ -1282,6 +1297,7 @@ impl Mind {
             already,
             draft,
             left_open,
+            before_theirs,
             mut telling,
             again,
             ahead,
@@ -1523,6 +1539,24 @@ impl Mind {
                     guest.quiet.or(repeat).or(turn.filter(|_| !danger))
                 }
             }
+        };
+        // A thought from before what they said last isn't said behind the answer to that: "are you okay?", chosen while their
+        // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
+        // and the finished words may name one that the wish left out.
+        let unfit = match &before_theirs {
+            Some(lately)
+                if to == SaidFor::Own && !danger && unfit.is_none() && !own_words.is_empty() =>
+            {
+                let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+                match self.may_be_hurt(lately, &own_words, until).await {
+                    Err(Warning) => {
+                        danger = true;
+                        None
+                    }
+                    Ok(_) => Some(quiet::SUPERSEDED),
+                }
+            }
+            _ => unfit,
         };
         // So that the voice can tell it from a remark.
         let to = if danger { SaidFor::Danger } else { to };

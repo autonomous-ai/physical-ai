@@ -2565,8 +2565,13 @@ impl Mind {
         })
     }
 
-    /// The `wish` kept for `line` was let go of, as maybe nobody had made it: they are owed the question whether they did.
-    pub(crate) fn owe_whether_meant(&self, line: &str, wish: crate::asked_for::Of, args: Value) {
+    /// The `wish` kept by the ask `asked_as` was let go of, as maybe nobody had made it: they are owed the question whether they did.
+    pub(crate) fn owe_whether_meant(
+        &self,
+        asked_as: &str,
+        wish: crate::asked_for::Of,
+        args: Value,
+    ) {
         let item = json!({"kind": WISH, "text": wish.kept});
         let of = Of::Wish {
             at_us: clock::now_us(),
@@ -2574,7 +2579,7 @@ impl Mind {
             args,
         };
         if let Ok(mut owed) = self.owed.lock() {
-            owed.push(Owed::new(of, format!("meant-{line}-"), item));
+            owed.push(Owed::new(of, format!("meant-{asked_as}-"), item));
         }
     }
 
@@ -4095,12 +4100,13 @@ mod tests {
     #[test]
     fn who_is_away_holds_up_nobody_elses_question() {
         let (room, mind, _) = lamp(Vec::new());
-        for (line, who) in [("l-1", BO), ("l-2", ANA)] {
+        // Both were said to the lamp in one breath: one answer kept them.
+        for (asked_as, who) in [("d-1-a1", BO), ("d-1-a2", ANA)] {
             let wish = crate::asked_for::Of {
                 person: Some(who.into()),
                 kept: "Stay quiet.".into(),
             };
-            mind.owe_whether_meant(line, wish, json!({"text": "Stay quiet."}));
+            mind.owe_whether_meant(asked_as, wish, json!({"text": "Stay quiet."}));
         }
         ana_there(&room);
         for _ in 0..3 {
@@ -4109,7 +4115,7 @@ mod tests {
         let asked = room.asked.lock().unwrap().clone();
         assert_eq!(asked.len(), 3);
         assert!(
-            asked.iter().all(|ask| ask.id.starts_with("meant-l-2-")),
+            asked.iter().all(|ask| ask.id.starts_with("meant-d-1-a2-")),
             "{asked:?}"
         );
         assert_eq!(mind.owed.lock().unwrap().len(), 2, "Bo's waits");

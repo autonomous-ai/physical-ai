@@ -466,8 +466,6 @@ impl SkillsRunRequest {
     /// true, false for a no, and left out when nobody asked them. `pai-act` passes it on from the talk
     /// alone, for a person's line.
     pub const SAID_YES: &str = "said_yes";
-    /// The existing upper bound for the body's fold receipts. Expiry is never proof.
-    pub const FOLD_WAIT_US: u64 = 32_000_000;
     pub const STEM: &str = "pai_msgs/SkillsRun";
     pub const TOPIC: &str = "skills/run/request";
 
