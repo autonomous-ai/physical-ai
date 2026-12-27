@@ -4581,8 +4581,19 @@ impl Mind {
             return (Some(Act::new("schedule", "set_skill", Some(setting))), told);
         }
         // A place that is none is said back, never left out: the work would go elsewhere.
-        if let Some(on) = given("on").filter(|_| !is_skill) {
-            ask.on = pai_msgs::place_named(&on);
+        if let Some(on) = tasks::place_of(&call.args).filter(|_| !is_skill) {
+            let why = match on {
+                tasks::ANOTHER => Some(pai_msgs::NO_COMPUTER),
+                tasks::ONE_OF_THEM => Some(tasks::WHICH_COMPUTER),
+                _ => None,
+            };
+            if let Some(why) = why {
+                let places = self.places().await;
+                let told = serde_json::json!({"ok": false, "why": why,
+                    "computers": tasks::computers(&places), "now": "Nothing was sent."});
+                return (Some(Act::new("tasks", "run", Some(why.to_owned()))), told);
+            }
+            ask.on = pai_msgs::place_named(on);
             if ask.on.is_none() {
                 let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
                 return (None, told);

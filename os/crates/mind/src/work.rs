@@ -62,7 +62,7 @@ fn is_theirs(one: &TaskWork, to: To<'_>, sole_speaker: Option<&str>) -> bool {
 pub(crate) fn job_reply(reply: &mut Value, args: &Value) {
     let tell = args["tell"] == true;
     let mut was = json!({"state":"asked","tell":tell});
-    if let Some(place) = args["on"].as_str().and_then(pai_msgs::place_named) {
+    if let Some(place) = crate::tasks::place_of(args).and_then(pai_msgs::place_named) {
         was["on"] = place.into();
     }
     let mut now = json!({"state":reply["state"], "tell":tell});
