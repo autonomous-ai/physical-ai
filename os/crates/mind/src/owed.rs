@@ -452,6 +452,18 @@ fn plain(item: &Value) -> String {
         if item["delivery"].is_string() {
             return text.to_owned();
         }
+        // A job refused before it began has a reason in place of a note.
+        if text.is_empty()
+            && let Some(why) = item["why"].as_str()
+            && !why.is_empty()
+            && why != TaskWork::NOT_STOPPED
+        {
+            return format!(
+                "{} The reason given was “{}”.",
+                stands(item),
+                why.replace('_', " ")
+            );
+        }
         return format!("{}{missing} {text}", stands(item))
             .trim_end()
             .to_owned();
@@ -3236,6 +3248,36 @@ mod tests {
         assert_eq!(acks(&room), 1);
     }
 
+    #[tokio::test]
+    async fn no_model_still_tells_why_the_job_never_began() {
+        let (room, mind, model) = lamp(vec![Turn::says(&[]).ending(End::Failed)]);
+        ana_there(&room);
+        let mut work = works(Some(TaskWork::NEVER_BEGAN));
+        work.tasks[0].status = WorkStatus::Failed;
+        work.tasks[0].note = None;
+        work.tasks[0].why = Some("folder_missing".into());
+        mind.work(&work);
+        let first = room.asked.lock().unwrap()[0].clone();
+        let unsaid = worded(&mind, &first).await;
+        assert_eq!(unsaid.quiet.as_deref(), Some(crate::moment::quiet::MODEL));
+        assert!(
+            model.asked()[0]
+                .messages
+                .last()
+                .unwrap()
+                .to_string()
+                .contains("folder_missing")
+        );
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::MODEL)));
+        mind.work(&work);
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &next).await.said);
+        assert_eq!(
+            room.said.lock().unwrap()[..],
+            ["What you asked for failed. The reason given was “folder missing”."]
+        );
+    }
+
     /// The model has nothing: the next ask is said in plain words, without it.
     #[tokio::test]
     async fn with_no_model_it_is_said_in_plain_words() {
@@ -5327,6 +5369,17 @@ mod tests {
             ..of(None)
         };
         assert_eq!(work_item(&never, false)["why"], "folder_missing");
+        let item = work_item(&never, true);
+        assert_eq!(
+            plain(&item),
+            "What you asked for failed. The reason given was “folder missing”."
+        );
+        let mut with_note = never.clone();
+        with_note.note = Some("I couldn't find that folder.".into());
+        assert_eq!(
+            plain(&work_item(&with_note, true)),
+            "What you asked for failed. I couldn't find that folder."
+        );
         let unsure = TaskWork {
             status: WorkStatus::Unsure,
             ..of(None)

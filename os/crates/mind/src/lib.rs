@@ -4669,7 +4669,7 @@ impl Mind {
         use tasks::Reservation;
         // Only the newest speaker's wishes and exchanges were recalled.
         let theirs = answer.several.is_the_newest(call).then_some(line);
-        let reservation = self.reserve_job(theirs, answer, &ask, skill.as_deref(), &task);
+        let reservation = self.reserve_job(theirs, answer, &mut ask, skill.as_deref(), &task);
         match &reservation {
             Reservation::Queued(id) | Reservation::Existing(id) => {
                 if matches!(reservation, Reservation::Queued(_)) {

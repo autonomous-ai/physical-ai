@@ -797,43 +797,33 @@ fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
     assert!(!changes.affects(1, &other));
 }
 
-/// The listener and slot belong to this choice. Dropping the choice closes
-/// the stream and releases the slot together, even if the model never replies.
-async fn needed(mind: &crate::Mind, request: &str, job: &str, fact: String) -> Option<bool> {
-    let model = mind.thinks_first.get()?;
-    let _slot = mind.job_question.lock().await;
-    let text = format!(
-        include_str!("job-selection.md"),
-        request = json!(request),
-        job = json!(job),
-        fact = fact
-    );
-    let pieces = model.ask(
-        crate::model::Ask {
-            messages: vec![json!({"role":"user","content":text.trim_end()})],
-            ..crate::model::Ask::default()
-        }
-        .of("whether a fact goes with a job", crate::model::A_WORD),
-    );
-    choice(pieces).await
-}
-
-async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) -> Option<bool> {
-    use crate::model::Piece;
-    let mut text = String::new();
-    loop {
-        match pieces.recv().await? {
-            Piece::Text(more) => text.push_str(&more),
-            Piece::Done => {
-                return match text.trim().to_ascii_lowercase().as_str() {
-                    "yes" => Some(true),
-                    "no" => Some(false),
-                    _ => None,
-                };
-            }
-            _ => return None,
-        }
+/// A missing, malformed or repeated verdict cannot grant permission.
+/// The number, never the row's position in the reply, names the candidate.
+fn verdicts(text: &str, count: usize) -> Vec<Option<bool>> {
+    let mut seen = vec![false; count];
+    let mut answer = vec![None; count];
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        let Some(index) = words
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
+            .and_then(|n| n.checked_sub(1))
+            .filter(|n| *n < count)
+        else {
+            continue;
+        };
+        let word = words.next().unwrap_or_default();
+        answer[index] = if std::mem::replace(&mut seen[index], true) || words.next().is_some() {
+            None
+        } else if word.eq_ignore_ascii_case("yes") {
+            Some(true)
+        } else if word.eq_ignore_ascii_case("no") {
+            Some(false)
+        } else {
+            None
+        };
     }
+    answer
 }
 
 /// Whether what came of a call is a job being prepared: the lamp has taken it, and hands it over by itself. Its start, or why
@@ -889,10 +879,15 @@ struct Context {
     forgot: u64,
 }
 
-/// Choices belong to the queued job. Check expiry again when the last
+/// No unjudged text, count or identity leaves the lamp.
+const UNJUDGED: &str =
+    "The lamp sent the job without some earlier context because its relevance was not judged.";
+
+/// Choices belong to the queued job. Check expiry again when the
 /// question is answered, since earlier wishes may have expired meanwhile.
 #[derive(Default)]
 struct Selected {
+    unjudged: bool,
     before: Option<pai_msgs::TaskExchange>,
     wishes: Vec<crate::remembered::Wish>,
 }
@@ -913,6 +908,7 @@ impl Selected {
         pai_msgs::TaskHandover {
             before: self.before,
             wishes,
+            because: self.unjudged.then(|| UNJUDGED.to_owned()),
             ..Default::default()
         }
     }
@@ -920,51 +916,95 @@ impl Selected {
 
 impl Context {
     async fn select(&self, mind: &crate::Mind, task: &str) -> Option<Selected> {
-        let mut selected = Selected::default();
-        let ask = |fact| needed(mind, &self.words, task, fact);
+        use crate::model::Piece;
+        let model = mind.thinks_first.get()?;
         if mind.senses.forgot_us() != self.forgot {
             return None;
         }
-        // The wire has room for one exchange. An aside need not hide the
-        // condition just before it, and a closer match ends the search.
-        for pair in &self.before {
-            if mind.senses.forgot_us() != self.forgot {
-                return None;
-            }
-            if ask(format!(
-                "They said: {} The lamp said: {}",
-                json!(pair.they),
-                json!(pair.you)
-            ))
-            .await?
-            {
-                selected.before = Some(pair.clone());
-                break;
-            }
-        }
+        // A lost withdrawal answer withholds the wishes, not an independent exchange.
+        let mut selected = Selected::default();
         let standing = match &self.let_off {
-            Some(question) if !self.wishes.is_empty() => Some(question.standing().await?),
+            Some(question) if !self.wishes.is_empty() => {
+                let left = question.standing().await;
+                selected.unjudged = left.is_none();
+                Some(left.unwrap_or_default())
+            }
             _ => None,
         };
-        for wish in &self.wishes {
-            if standing
-                .as_ref()
-                .is_some_and(|list| !list.contains(&wish.back))
-            {
-                continue;
+        // The queued job owns one stream and one slot through its whole answer.
+        let _slot = mind.job_question.lock().await;
+        if mind.senses.forgot_us() != self.forgot {
+            return None;
+        }
+        let wishes: Vec<_> = self
+            .wishes
+            .iter()
+            .filter(|wish| {
+                live(wish)
+                    && standing
+                        .as_ref()
+                        .is_none_or(|list| list.contains(&wish.back))
+            })
+            .collect();
+        let candidates = self
+            .before
+            .iter()
+            .map(|pair| {
+                format!(
+                    "They said {}. The lamp said {}.",
+                    json!(pair.they),
+                    json!(pair.you)
+                )
+            })
+            .chain(
+                wishes
+                    .iter()
+                    .map(|wish| format!("Standing wish {}", json!(wish.text))),
+            );
+        let facts = candidates
+            .enumerate()
+            .map(|(i, fact)| format!("{} {fact}", i + 1))
+            .collect::<Vec<_>>();
+        if facts.is_empty() {
+            return Some(selected);
+        }
+        let text = format!(
+            include_str!("job-selection.md"),
+            request = json!(self.words),
+            job = json!(task),
+            facts = facts.join("\n")
+        );
+        let mut pieces = model.ask(
+            crate::model::Ask {
+                messages: vec![json!({"role":"user","content":text.trim_end()})],
+                ..crate::model::Ask::default()
             }
-            if mind.senses.forgot_us() != self.forgot {
-                return None;
-            }
-            if live(wish)
-                && ask(format!("A wish of theirs that holds: {}", json!(wish.text))).await?
-            {
-                selected.wishes.push(wish.clone());
+            .of("whether a fact goes with a job", crate::model::A_WORD),
+        );
+        let mut answer = String::new();
+        loop {
+            match pieces.recv().await? {
+                Piece::Text(more) => answer.push_str(&more),
+                Piece::Done => break,
+                _ => return None,
             }
         }
         if mind.senses.forgot_us() != self.forgot {
             return None;
         }
+        let answers = verdicts(&answer, facts.len());
+        let (earlier, applies) = answers.split_at(self.before.len());
+        selected.unjudged |= answers.contains(&None);
+        selected.before = earlier
+            .iter()
+            .position(|v| *v == Some(true))
+            .map(|at| self.before[at].clone());
+        selected.wishes = wishes
+            .into_iter()
+            .zip(applies)
+            .filter(|(_, yes)| **yes == Some(true))
+            .map(|(wish, _)| wish.clone())
+            .collect();
         Some(selected)
     }
 }
@@ -1111,7 +1151,6 @@ impl crate::Mind {
     }
 
     fn context(&self, line: &crate::Line, answer: &crate::Answer) -> Option<Context> {
-        self.thinks_first.get()?;
         if line.care
             || answer.forgot
             || answer.telling.withheld().is_some()
@@ -1157,11 +1196,15 @@ impl crate::Mind {
         &self,
         line: Option<&crate::Line>,
         answer: &crate::Answer,
-        ask: &TaskAsk,
+        ask: &mut TaskAsk,
         skill: Option<&str>,
         task: &str,
     ) -> Reservation {
-        let context = line.and_then(|line| self.context(line, answer));
+        let mut context = line.and_then(|line| self.context(line, answer));
+        if context.is_some() && self.thinks_first.get().is_none() {
+            ask.handover.because = Some(UNJUDGED.to_owned());
+            context = None;
+        }
         let request = ask.request(skill, task);
         let (cancel, withdrawn) = tokio::sync::oneshot::channel();
         let (mind, tasks, context) = {
@@ -1204,9 +1247,12 @@ impl crate::Mind {
                 () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => None,
                 facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words)) => facts.ok().flatten(),
             };
-            if let Some(selected) = selected {
-                launch.handover = selected.finish();
-            }
+            launch.handover = selected
+                .unwrap_or_else(|| Selected {
+                    unjudged: true,
+                    ..Default::default()
+                })
+                .finish();
             let skill = request.skill.clone();
             let words = request.words.clone();
             let sender = mind.clone();

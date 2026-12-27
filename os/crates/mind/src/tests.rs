@@ -10383,13 +10383,13 @@ async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
             assert!(result.contains("already_queued"), "{result}");
         }
         let count = if repeats { 1 } else { 2 };
-        for _ in 0..3 * count {
+        for _ in 0..count {
             let stream = tokio::time::timeout(Duration::from_secs(5), questions.recv())
                 .await
                 .unwrap()
                 .unwrap();
             stream
-                .send(crate::model::Piece::Text("yes".into()))
+                .send(crate::model::Piece::Text("1 yes\n2 yes\n3 yes".into()))
                 .await
                 .unwrap();
             stream.send(crate::model::Piece::Done).await.unwrap();
@@ -10619,10 +10619,10 @@ async fn handover_a_stop_before_publication_keeps_the_mail_off_the_bus() {
             })
         };
         waiting.await.unwrap();
-        for _ in 0..3 {
+        {
             let stream = questions.recv().await.unwrap();
             stream
-                .send(crate::model::Piece::Text("yes".into()))
+                .send(crate::model::Piece::Text("1 yes\n2 yes\n3 yes".into()))
                 .await
                 .unwrap();
             stream.send(crate::model::Piece::Done).await.unwrap();
@@ -10766,15 +10766,14 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         .await
         .unwrap();
         assert!(words.concat().contains("queued"));
-        for _ in 0..answered {
-            let stream = questions.recv().await.unwrap();
+        let stream = questions.recv().await.unwrap();
+        let rows = ["1 yes\n", "2 yes\n", "3 yes\n"];
+        for row in &rows[..answered] {
             stream
-                .send(crate::model::Piece::Text("yes".into()))
+                .send(crate::model::Piece::Text((*row).into()))
                 .await
                 .unwrap();
-            stream.send(crate::model::Piece::Done).await.unwrap();
         }
-        let stream = questions.recv().await.unwrap();
         assert!(held.asks().is_empty());
         let queued = mind.preparing().pop().unwrap();
         assert_eq!(queued.words, "Send the mail");
@@ -10840,23 +10839,14 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
             assert!(!stream.is_closed());
             assert!(questions.try_recv().is_err());
             assert!(mind.job_question.try_lock().is_err());
-            // Say yes to the offer and both public wishes, including each
-            // question that was still open when the person spoke again.
-            for at in answered..3 {
-                let pending = if at == answered {
-                    stream.clone()
-                } else {
-                    tokio::time::timeout(Duration::from_secs(5), questions.recv())
-                        .await
-                        .unwrap()
-                        .unwrap()
-                };
-                pending
-                    .send(crate::model::Piece::Text("yes".into()))
+            // Finish the same answer after the person speaks again.
+            for row in &rows[answered..] {
+                stream
+                    .send(crate::model::Piece::Text((*row).into()))
                     .await
                     .unwrap();
-                pending.send(crate::model::Piece::Done).await.unwrap();
             }
+            stream.send(crate::model::Piece::Done).await.unwrap();
         }
         sent_after_selection(&mind).await;
         assert_eq!(held.asks().len(), usize::from(!cancel));
@@ -10955,7 +10945,7 @@ async fn a_job_the_work_list_has_is_not_told_as_queued_beside_it() {
         let senses = Arc::new(SeesWork(way.clone()));
         let kept = Arc::new(Kept::default());
         let mind = Mind::with_tasks(talk.clone(), senses, kept, Stage::none(), way.clone());
-        let choices = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        let choices = Scripted::new(vec![Turn::says(&["1 yes\n2 yes\n3 yes"])]);
         mind.thinks_first_with(Arc::new(JobChoices(choices)));
         hear(&mind, said_by("l-20", "Compare the books.", Some(1))).await;
         way.started().await;
@@ -10991,21 +10981,15 @@ async fn which_work_to_stop_is_kept_with_the_queued_job_among_it() {
         mind.thinks_first_with(Arc::new(PausedJob(sent)));
         hear(&mind, said_by("l-20", "Compare the books.", Some(1))).await;
         let id = mind.preparing().pop().expect("still choosing").id;
-        let mut question = questions.recv().await;
+        let question = questions.recv().await.unwrap();
         hear(&mind, said_by("l-21", "Stop that.", Some(1))).await;
         assert!(way.asks.asks().is_empty(), "nobody has said which");
         if since != "queued" {
-            for _ in 0..3 {
-                let asked = match question.take() {
-                    Some(asked) => asked,
-                    None => questions.recv().await.unwrap(),
-                };
-                asked
-                    .send(crate::model::Piece::Text("yes".into()))
-                    .await
-                    .unwrap();
-                asked.send(crate::model::Piece::Done).await.unwrap();
-            }
+            question
+                .send(crate::model::Piece::Text("1 yes\n2 yes\n3 yes".into()))
+                .await
+                .unwrap();
+            question.send(crate::model::Piece::Done).await.unwrap();
             way.started().await;
             way.work(json!([
                 poem(),
@@ -11065,7 +11049,7 @@ async fn one_job_is_one_while_its_start_still_waits() {
     let senses = Arc::new(SeesWork(way.clone()));
     let kept = Arc::new(Kept::default());
     let mind = Mind::with_tasks(talk.clone(), senses, kept, Stage::none(), way.clone());
-    let choices = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+    let choices = Scripted::new(vec![Turn::says(&["1 yes\n2 yes\n3 yes"])]);
     mind.thinks_first_with(Arc::new(JobChoices(choices)));
     hear(&mind, said_by("l-20", "Compare the books.", Some(1))).await;
     way.started().await;
@@ -11099,7 +11083,9 @@ async fn handover_without_the_thinking_route_keeps_the_offer_and_wishes_at_home(
     let asks = handed.asks();
     assert_eq!(asks.len(), 1);
     assert_eq!(asks[0].2, "Compare the books");
-    assert_eq!(asks[0].1.handover, Default::default());
+    let facts = &asks[0].1.handover;
+    assert!(facts.before.is_none() && facts.wishes.is_empty());
+    assert!(facts.because.as_deref().unwrap().contains("not judged"));
 }
 
 #[tokio::test]
@@ -11137,7 +11123,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             handed.clone(),
         );
         let (send, mut pending) = mpsc::unbounded_channel();
-        let choices = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["yes"])]);
+        let choices = Scripted::new(vec![Turn::says(&["1 no\n2 yes"])]);
         mind.thinks_first_with(Arc::new(Both(send, choices.clone())));
         hear(
             &mind,
@@ -11160,8 +11146,8 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         assert!(pending.try_recv().is_err());
         assert_eq!(stage.asked()[0].2, json!(TakeBack::of(None, id)));
         let questions = choices.asked();
-        assert_eq!(questions.len(), 2);
-        assert!(questions[1].words.contains(kept));
+        assert_eq!(questions.len(), 1);
+        assert!(questions[0].words.contains(kept));
         assert_eq!(handed.asks()[0].1.handover.wishes, [kept]);
     }
 
@@ -11192,7 +11178,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             handed.clone(),
         );
         let (send, mut pending) = mpsc::unbounded_channel();
-        let choices = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        let choices = Scripted::new(vec![Turn::says(&["1 yes\n2 yes\n3 yes"])]);
         mind.thinks_first_with(Arc::new(Both(send, choices)));
         hear(&mind, said_by("l-20", "Find the books.", Some(1))).await;
         let first = pending.recv().await.unwrap();
@@ -11240,7 +11226,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             handed.clone(),
         );
         let (send, mut pending) = mpsc::unbounded_channel();
-        let choices = Scripted::new(vec![Turn::says(&["yes"]); 2]);
+        let choices = Scripted::new(vec![Turn::says(&["1 yes\n2 yes"])]);
         mind.thinks_first_with(Arc::new(Both(send, choices.clone())));
         hear(&mind, said_by("l-20", "Find the books.", Some(1))).await;
         assert!(!mind.preparing().is_empty() && handed.asks().is_empty());
@@ -11267,7 +11253,14 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         let asks = handed.asks();
         assert_eq!(asks.len(), usize::from(!forgotten));
         if let Some((_, ask, _)) = asks.first() {
-            assert_eq!(ask.handover, Default::default());
+            assert!(ask.handover.before.is_none() && ask.handover.wishes.is_empty());
+            assert!(
+                ask.handover
+                    .because
+                    .as_deref()
+                    .unwrap()
+                    .contains("not judged")
+            );
         }
     }
 }
@@ -11312,11 +11305,9 @@ async fn handover_keeps_the_other_numbers_when_a_wish_changes() {
                 Arc::new(stage),
                 handed.clone(),
             );
-            mind.thinks_first_with(Arc::new(JobChoices(Scripted::new(vec![
-                Turn::says(&["no"]),
-                Turn::says(&["yes"]),
-                Turn::says(&["yes"]),
-            ]))));
+            mind.thinks_first_with(Arc::new(JobChoices(Scripted::new(vec![Turn::says(&[
+                "1 no\n2 yes\n3 yes",
+            ])]))));
             hear(
                 &mind,
                 said_by(
@@ -11351,13 +11342,12 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
             START_TASK,
             json!({"task":"Compare the books", "asked_in":"Yes, please."}),
         );
-        let mut answers = Vec::new();
-        if who == 1 {
-            answers.push(Turn::says(&[if continues { "Yes" } else { "no" }]));
-        }
-        answers.push(Turn::says(&["y", "es"]));
-        answers.push(Turn::says(&["no"]));
-        let choices = Scripted::new(answers);
+        let verdict = match (who, continues) {
+            (1, true) => "1 yes\n2 yes\n3 no",
+            (1, false) => "1 no\n2 yes\n3 no",
+            _ => "1 yes\n2 no",
+        };
+        let choices = Scripted::new(vec![Turn::says(&[&verdict[..3], &verdict[3..]])]);
         let model = Scripted::new(vec![ask, Turn::says(&["Okay."])]);
         let mind = Mind::with_tasks(
             model.clone(),
@@ -11375,7 +11365,7 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
         hear(&mind, line).await;
         sent_after_selection(&mind).await;
         let asked = choices.asked();
-        assert_eq!(asked.len(), if who == 1 { 3 } else { 2 });
+        assert_eq!(asked.len(), 1);
         for select in &asked {
             assert_eq!(select.messages.len(), 1);
             assert!(select.tools.is_empty());
@@ -11385,7 +11375,10 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
             assert!(text.contains("Compare the books"));
             assert!(!text.contains("Other speaker."));
             let facts = ["Something on bees.", "Large print only.", "Hardcovers."];
-            assert_eq!(facts.iter().filter(|s| text.contains(**s)).count(), 1);
+            assert_eq!(
+                facts.iter().filter(|s| text.contains(**s)).count(),
+                if who == 1 { 3 } else { 2 }
+            );
         }
         assert_eq!(asked[0].words.contains("Something on bees."), who == 1);
         let asks = handed.asks();
@@ -11402,16 +11395,100 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
 }
 
 #[tokio::test]
+async fn handover_ten_candidates_take_one_question() {
+    struct Books;
+    impl Senses for Books {
+        fn world(&self) -> Option<Value> {
+            Offered.world()
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            Offered.own_lines()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            let mut memory = Offered.remembered(person);
+            let wishes = &mut memory.today.as_mut().unwrap().asked;
+            let sample = wishes[0].clone();
+            for id in 10..17 {
+                wishes.push(pai_msgs::memory_asked::Asked {
+                    id,
+                    text: format!("Books for age {id}."),
+                    ..sample.clone()
+                });
+            }
+            memory
+        }
+    }
+    let handed = Handed::answering(Ok(()));
+    let mind = Mind::with_tasks(
+        Scripted::new(handing("Compare the books").to_vec()),
+        Arc::new(Books),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    let choices = Scripted::new(vec![Turn::says(&[
+        "1 no\n2 no\n3 no\n4 no\n5 no\n6 no\n7 no\n8 no\n9 no\n10 yes",
+    ])]);
+    mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
+    hear(&mind, said_by("l-20", "Yes, please.", Some(1))).await;
+    sent_after_selection(&mind).await;
+    let asked = choices.asked();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].words.contains("10 Standing wish"));
+    assert!(!asked[0].words.contains("private wish"));
+    let sent = handed.asks();
+    assert_eq!(sent.len(), 1);
+    let facts = &sent[0].1.handover;
+    assert!(facts.because.is_none() && facts.before.is_none());
+    assert_eq!(facts.wishes, ["Books for age 16."]);
+}
+
+#[tokio::test]
+async fn handover_a_missing_verdict_withholds_only_that_candidate() {
+    for answer in [
+        "3 yes\n1 yes",
+        "1 yes\n2 unsure\n3 yes",
+        "1 yes\n2 yes\n3 yes\n2 no",
+        "1 yes\n2 yes but\n3 yes",
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            Scripted::new(handing("Compare the books").to_vec()),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let choices = Scripted::new(vec![Turn::says(&[answer])]);
+        mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
+        hear(&mind, said_by("l-20", "Yes, please.", Some(1))).await;
+        sent_after_selection(&mind).await;
+        assert_eq!(choices.asked().len(), 1);
+        let sent = handed.asks();
+        assert_eq!(sent.len(), 1);
+        let facts = &sent[0].1.handover;
+        assert_eq!(facts.before.as_ref().unwrap().they, "Something on bees.");
+        assert_eq!(facts.wishes, ["Hardcovers."]);
+        assert!(facts.because.as_deref().unwrap().contains("not judged"));
+        let wire = json!(facts).to_string();
+        assert!(!wire.contains("Large print") && !wire.contains("private wish"));
+    }
+}
+
+#[tokio::test]
 async fn handover_an_unanswered_or_invalid_selection_still_starts_only_the_job_once() {
     for bad in ["", "yes and no", "1", "{}", "no yes"] {
         let handed = Handed::answering(Ok(()));
         let ask = Turn::says(&[]).calling(START_TASK, json!({"task":"Compare the books"}));
         let choice = if bad.is_empty() {
-            Turn::says(&["yes"]).ending(End::Failed)
+            Turn::says(&["1 yes"]).ending(End::Failed)
         } else {
             Turn::says(&[bad])
         };
-        let choices = Scripted::new(vec![Turn::says(&["yes"]), choice, Turn::says(&["yes"])]);
+        let choices = Scripted::new(vec![choice]);
         let model = Scripted::new(vec![ask, Turn::says(&["Okay."])]);
         let mind = Mind::with_tasks(
             model.clone(),
@@ -11425,7 +11502,9 @@ async fn handover_an_unanswered_or_invalid_selection_still_starts_only_the_job_o
         sent_after_selection(&mind).await;
         let asks = handed.asks();
         assert_eq!(asks.len(), 1, "{bad}");
-        assert_eq!(asks[0].1.handover, Default::default());
+        let facts = &asks[0].1.handover;
+        assert!(facts.before.is_none() && facts.wishes.is_empty());
+        assert!(facts.because.as_deref().unwrap().contains("not judged"));
         assert_eq!(asks[0].2, "Compare the books");
         let asked = model.asked();
         let reply = asked
@@ -11700,10 +11779,10 @@ async fn handover_the_talk_sees_both_conditions_and_can_give_the_complete_job() 
     let mut history = Budget.own_lines();
     history[3].cut = true;
     assert_eq!(pairs(&history), 0);
-    for (choices, expected) in [
-        (vec!["yes"], "Yeah, including delivery."),
+    for (choice, expected) in [
+        ("1 yes\n2 no", "Yeah, including delivery."),
         (
-            vec!["no", "yes"],
+            "1 no\n2 yes",
             "I've got about forty dollars to spend, tops.",
         ),
     ] {
@@ -11718,7 +11797,7 @@ async fn handover_the_talk_sees_both_conditions_and_can_give_the_complete_job() 
             Stage::none(),
             handed.clone(),
         );
-        let select = Scripted::new(choices.iter().map(|answer| Turn::says(&[answer])).collect());
+        let select = Scripted::new(vec![Turn::says(&[choice])]);
         mind.thinks_first_with(select.clone());
         hear(
             &mind,
@@ -11733,12 +11812,9 @@ async fn handover_the_talk_sees_both_conditions_and_can_give_the_complete_job() 
         assert_eq!(asks[0].2, job);
         assert_eq!(asks[0].1.handover.before.as_ref().unwrap().they, expected);
         let shown = select.asked();
-        assert_eq!(shown.len(), choices.len());
-        assert!(!shown[0].words.contains("Forty dollars altogether?"));
-        if let Some(previous) = shown.get(1) {
-            assert!(previous.words.contains("Forty dollars altogether?"));
-            assert!(!previous.words.contains("Yeah, including delivery."));
-        }
+        assert_eq!(shown.len(), 1);
+        assert!(shown[0].words.contains("Forty dollars altogether?"));
+        assert!(shown[0].words.contains("Yeah, including delivery."));
     }
 }
 
@@ -23289,7 +23365,7 @@ async fn handover_an_unseen_speakers_short_addition_keeps_their_preferences() {
             Stage::none(),
             handed.clone(),
         );
-        let choices = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        let choices = Scripted::new(vec![Turn::says(&["1 yes\n2 yes\n3 yes"])]);
         mind.thinks_first_with(Arc::new(JobChoices(choices)));
         let earlier = Line {
             was: Some(LineWas {
@@ -26422,7 +26498,7 @@ impl Senses for Waits {
 #[tokio::test]
 async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
     let handed = Handed::answering(Ok(()));
-    let choices = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["yes"])]);
+    let choices = Scripted::new(vec![Turn::says(&["1 yes"])]);
     let model = Scripted::new(vec![
         Turn::says(&[]).calling(START_TASK, json!({"task": "Compare the books"})),
         Turn::says(&["Okay."]),

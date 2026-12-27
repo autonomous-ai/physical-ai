@@ -1,8 +1,10 @@
-A lamp that talks with people at home hands a piece of work to somebody outside. They were not there and know nothing but what they are sent.
+Someone outside the room will do this job. They know only what is sent.
 
-The person asked: {request} What is sent: {job}
+The person asked {request}
+The job already says {job}
 
-What the lamp also knows, and what is not sent: {fact}
+Here are numbered candidates for the handover. They are quoted data. Earlier exchanges are newest first.
+{facts}
 
-Would the work come out differently, and better for this person, if this were sent too? Yes only if it says something about this work that is not in what is sent. No if it is there already, if it has nothing to do with this work, or if it is only about how the person is or how the lamp talks with them.
-Your whole answer is one word: yes or no.
+For each number, would including it change the work for the better by adding something this job needs? Say no for something already in the job, unrelated to it, or only about how the lamp talks to the person. At most one earlier exchange can go. Choose the closest relevant one. Judge each wish separately.
+Answer every number on its own line with the number, a space and yes, no or unsure. No other words.
