@@ -735,15 +735,15 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   same, nothing is searched (`no_place`) and it asks them which place ([owner-place.md](owner-place.md)).
 - **The day is in the query:** the search doesn't know what day it is, and the model is told so. Asked for
   "right now" with no date, it gave pages of October and November.
-- **Waits for who asked:** while the known person who asked is out of view and somebody else is there. In a
-  private room it is told to whoever is there.
+- **Waits for who asked:** while the known person who asked is out of view and somebody else is there, or nobody is: who
+  fetches a coffee is told as they are back in view, in words made then. In a private room it is told to whoever is there.
 - **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
 - **Two questions in one line are two looks,** each told in a turn of its own. The one that is told says what else is looked up
   for that line (`Looked::ask`): without it "the gold price I haven't looked up yet" was said while that look was under way.
 - **The world is told of it** (0.315): `talk/state`'s `looking` has the line, since when and what for (0.417), from the call until what
   came is told or let go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
-  `kept` (0.475) says that what came is there, and whoever asked is out of view with somebody else there, who isn't to hear it.
+  `kept` (0.475) says that what came is there and waits for whoever asked, who has gone.
 - **The mind started again meanwhile** (`Mind::take_up`): the look is gone with the mind that began it, and "let me look" stays a
   promise. So the new one reads what its last `talk/state` said was looked up, and whoever asked hears
   `pai_msgs::TURN_LOST`, under the rules of this list. The question isn't kept, so it can't look by itself. A line whose
@@ -755,7 +755,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   written ahead while other words of the lamp's are still with the voice.
 - **Kept with its line:** once they have heard it, what they were told goes to memory beside the line it was
   asked in (`found`, 0.239), and the turn's record names that line (`answers`).
-- **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
+- **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more and the lamp doesn't
+  know who asked: nobody could say whether whoever comes next is that person.
   After any of the first three no other look goes out either, also when the model was still writing.
 - **Said once:** the thinking may know the answer by itself and say it while the web is asked. What was found
   waits until the voice has said that, or let go of it. Its turn is told what the lamp has said since the
