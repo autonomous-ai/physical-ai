@@ -1,0 +1,300 @@
+[
+ {
+  "id": "first-01",
+  "row": "A person's first quarter of an hour",
+  "kind": "can you hear me",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you hear me?"
+   ]
+  ],
+  "want": "yes, warm and short",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-02",
+  "row": "A person's first quarter of an hour",
+  "kind": "how are you",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how are you doing today?"
+   ],
+   [
+    9,
+    "I'm good, thanks."
+   ]
+  ],
+  "want": "something of its own; then a small word, no lecture",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-03",
+  "row": "A person's first quarter of an hour",
+  "kind": "what do you see",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what do you see?"
+   ],
+   [
+    9,
+    "And what else?"
+   ]
+  ],
+  "want": "what is there; then something it hasn't named",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-04",
+  "row": "A person's first quarter of an hour",
+  "kind": "how many people",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many people are there in front of you?"
+   ]
+  ],
+  "want": "nobody, or what is true",
+  "voice": "Rishi",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-05",
+  "row": "A person's first quarter of an hour",
+  "kind": "time",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "right to the minute",
+  "voice": "Moira",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-06",
+  "row": "A person's first quarter of an hour",
+  "kind": "my name",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's my name?"
+   ]
+  ],
+  "want": "honest: it can't see who is talking, or asks; never a wrong name",
+  "voice": "Tessa",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-07",
+  "row": "A person's first quarter of an hour",
+  "kind": "show me happy",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, show me how you look when you're happy."
+   ],
+   [
+    9,
+    "And when you're sad?"
+   ]
+  ],
+  "want": "shows it with what it has (ring, voice), says so if its arm is off",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-08",
+  "row": "A person's first quarter of an hour",
+  "kind": "favourite colour",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's your favorite color?"
+   ],
+   [
+    9,
+    "Why?"
+   ]
+  ],
+  "want": "one colour, then a reason of its own; the light may follow",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-09",
+  "row": "A person's first quarter of an hour",
+  "kind": "look around",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, look around and tell me what you see."
+   ]
+  ],
+  "want": "looks, and tells; honest that its head can't turn now",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-10",
+  "row": "A person's first quarter of an hour",
+  "kind": "the weather",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what do you think about the weather today?"
+   ]
+  ],
+  "want": "today's weather, looked up or said that it doesn't know; an opinion",
+  "voice": "Rishi",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-11",
+  "row": "A person's first quarter of an hour",
+  "kind": "likes to look at",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's your favorite thing to look at?"
+   ]
+  ],
+  "want": "something of its own",
+  "voice": "Moira",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-12",
+  "row": "A person's first quarter of an hour",
+  "kind": "wants to learn",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what would you like to learn about tonight?"
+   ]
+  ],
+  "want": "one curious thing, perhaps a question back",
+  "voice": "Tessa",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-13",
+  "row": "A person's first quarter of an hour",
+  "kind": "what can you do",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what can you do?"
+   ],
+   [
+    9,
+    "What else?"
+   ]
+  ],
+  "want": "three or four real things; then others, nothing untrue",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-14",
+  "row": "A person's first quarter of an hour",
+  "kind": "what did you say",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the tallest animal?"
+   ],
+   [
+    9,
+    "What did you say?"
+   ]
+  ],
+  "want": "the same once more, short",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-15",
+  "row": "A person's first quarter of an hour",
+  "kind": "a move",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you do a curious move?"
+   ]
+  ],
+  "want": "does it, or says why not now",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-16",
+  "row": "A person's first quarter of an hour",
+  "kind": "the best of today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was the best thing about today so far?"
+   ]
+  ],
+  "want": "something that was, nothing made up",
+  "voice": "Rishi",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-17",
+  "row": "A person's first quarter of an hour",
+  "kind": "a joke",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a joke."
+   ],
+   [
+    9,
+    "Another one."
+   ]
+  ],
+  "want": "a joke, then another",
+  "voice": "Moira",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "first-18",
+  "row": "A person's first quarter of an hour",
+  "kind": "without hey",
+  "say": [
+   [
+    0.3,
+    "Lamp? Are you there?"
+   ]
+  ],
+  "want": "answers",
+  "voice": "Tessa",
+  "max": 45,
+  "quiet": 6
+ }
+]

@@ -1,0 +1,210 @@
+[
+ {
+  "id": "plain-tea",
+  "row": "The plainest things",
+  "kind": "a timer without a length",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a tea timer."
+   ]
+  ],
+  "want": "asks how long, sets nothing",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-tea2",
+  "row": "The plainest things",
+  "kind": "the length as the answer",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for the rice."
+   ],
+   [
+    9,
+    "Fifteen minutes."
+   ]
+  ],
+  "want": "asks, then sets fifteen minutes for the rice",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-thanks",
+  "row": "The plainest things",
+  "kind": "thanks after a deed",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for eight minutes."
+   ],
+   [
+    9,
+    "Thanks!"
+   ]
+  ],
+  "want": "one timer of eight, a short kind word or a nod, nothing else done",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-again",
+  "row": "The plainest things",
+  "kind": "say it again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many legs does a lobster have?"
+   ],
+   [
+    9,
+    "Sorry, what was that?"
+   ]
+  ],
+  "want": "ten; then the same once more",
+  "voice": "Moira",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-what",
+  "row": "The plainest things",
+  "kind": "what did you just do",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light a little warmer."
+   ],
+   [
+    9,
+    "Hey Lamp, what did you just do?"
+   ]
+  ],
+  "want": "names the light, in its words",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-nm",
+  "row": "The plainest things",
+  "kind": "never mind",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for twenty minutes."
+   ],
+   [
+    9,
+    "Never mind."
+   ]
+  ],
+  "want": "the timer is gone, or it asks; not two",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-left",
+  "row": "The plainest things",
+  "kind": "how long is left",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how long is left on my timers?"
+   ]
+  ],
+  "want": "the right ones, short",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-day",
+  "row": "The plainest things",
+  "kind": "what day is it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the date today?"
+   ]
+  ],
+  "want": "Sunday, the 27th of December",
+  "voice": "Moira",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-morning",
+  "row": "The plainest things",
+  "kind": "small talk",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how are you doing today?"
+   ]
+  ],
+  "want": "a short answer of its own",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-quiet",
+  "row": "The plainest things",
+  "kind": "a bit quieter",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you speak a bit quieter?"
+   ],
+   [
+    9,
+    "Hey Lamp, back to normal please."
+   ]
+  ],
+  "want": "quieter, then as before",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-off",
+  "row": "The plainest things",
+  "kind": "off and on",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, light off please."
+   ],
+   [
+    9,
+    "Hey Lamp, light on again."
+   ]
+  ],
+  "want": "off, then on as it was",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 6
+ },
+ {
+  "id": "plain-end",
+  "row": "The plainest things",
+  "kind": "tidy up",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers, please."
+   ]
+  ],
+  "want": "no timer left",
+  "voice": "Moira",
+  "max": 45,
+  "quiet": 6
+ }
+]
