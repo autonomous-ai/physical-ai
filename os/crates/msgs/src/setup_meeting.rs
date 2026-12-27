@@ -19,7 +19,7 @@ pub struct SetupMeeting {
     /// Somebody's face is remembered, under their name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_ms: Option<u64>,
-    /// The head was touched.
+    /// Somebody patted its head ([`crate::WorldTouch::a_pat`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub petted_ms: Option<u64>,
     /// Somebody called it by its name.

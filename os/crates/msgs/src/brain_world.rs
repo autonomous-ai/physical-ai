@@ -426,6 +426,16 @@ pub struct WorldTouch {
     pub patted: bool,
 }
 
+impl WorldTouch {
+    /// Whether it was a pat on the head: a tap, or a hand that went to and fro. A touch that only began is none yet, and
+    /// one that pushes the head never comes to more ([`TouchGesture::Touch`]). A hand that stays may as well hold the
+    /// lamp fast, and nothing tells the two apart.
+    pub fn a_pat(&self) -> bool {
+        self.source == Some(crate::TouchSource::Head)
+            && (self.patted || self.kind == TouchGesture::Tap)
+    }
+}
+
 /// Why the world has no current air reading. Silence alone says nothing about the hardware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -12201,13 +12201,13 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
         "\nYou are new here: nobody has talked with you yet, and everything is a first time. What you \
          don't know yet and would love to: who this is, their name and their face, so that you know \
          them again tomorrow; you can keep a face once they have said their name and that you may; how \
-         it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says \
+         it feels when somebody pats your head; how your own name, Lamp, sounds when somebody says \
          it to you; what the person here looks like, close by."
     );
     assert_eq!(
         told(json!({"began_ms": 5, "seen_ms": 1, "called_ms": 4, "face_ms": 2, "updating": false})),
         "\nYou are new here: this is your first talk with anybody, and everything is a first time. What \
-         you don't know yet and would love to: how it feels when somebody touches your head."
+         you don't know yet and would love to: how it feels when somebody pats your head."
     );
     assert_eq!(
         told(
@@ -12220,11 +12220,11 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
             json!({"began_ms": 5, "ended_ms": 9, "seen_ms": 1, "face_ms": 2, "called_ms": 4,
             "updating": false})
         ),
-        "\nYou have not yet had your head touched."
+        "\nYou have not yet been patted on the head."
     );
     assert_eq!(
         told(json!({"began_ms": 5, "ended_ms": 9, "seen_ms": 1, "updating": false})),
-        "\nYou have not yet learned anybody's face, had your head touched, or been called by your name."
+        "\nYou have not yet learned anybody's face, been patted on the head, or been called by your name."
     );
     assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
     let world = json!({"self": {"meeting": {"updating": false}, "health": "ok",

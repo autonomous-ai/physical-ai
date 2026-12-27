@@ -497,8 +497,8 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         ),
         (
             met.petted_ms,
-            "how it feels when somebody touches your head",
-            "had your head touched",
+            "how it feels when somebody pats your head",
+            "been patted on the head",
         ),
         (
             met.called_ms,
