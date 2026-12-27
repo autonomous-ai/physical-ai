@@ -1478,7 +1478,9 @@ impl Mind {
         let left_open = async {
             let Some(open) = left_open else { return false };
             match open.await {
-                Ok(Some(open)) => self.nothing_new(&open, &own_words, until).await,
+                // Give the check the whole ask, independent of the earlier wording cutoff.
+                // The voice still accepts nothing past the caller's deadline.
+                Ok(Some(open)) => self.nothing_new(&open, &own_words, by).await,
                 _ => false,
             }
         };
