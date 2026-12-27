@@ -127,12 +127,12 @@ impl Drop for Cleanup {
 /// the move ended 20 s later, "expired" (the laptop team on #12992, 27 Dec).
 #[test]
 fn a_move_asked_before_the_motor_loop_has_begun_is_told_not_ready() {
-    let mut fixture = Fixture::with("pai-mind.service", |bus, server| {
+    let mut fixture = Fixture::with("pai-act.service", |bus, server| {
         Door::starting(bus, server).unwrap()
     });
     let mut asks = |id: &str| -> BodyMoveReply {
         let look = json!({"id": id, "cause": "line-1", "move": "look_up",
-            "claim": {"source": "mind", "priority": "conversation",
+            "claim": {"source": "pai-act", "priority": "conversation",
                 "clock_id": pai_bus::kernel_boot_id().unwrap(),
                 "until_us": pai_bus::monotonic_us() + 10_000_000}});
         let reply = (fixture.client).call(id, &look, Duration::from_secs(2));
