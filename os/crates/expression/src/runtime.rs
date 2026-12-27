@@ -966,9 +966,8 @@ impl Service {
         });
         // The turn's light is planned, not published (Brain v3): nothing read
         // `expression/light`, and the ring draws the turn and the unplug's
-        // sleep itself. What the lamp feels is asked of the ring, in the
-        // tick that planned the head, and never while nothing is asked of
-        // the head: paused, or ready to unplug (`glow.rs`).
+        // sleep itself. Pause and unplug hold both the head and the glow,
+        // even on a tick with no joint measurements.
         let free = (self.head.as_mut()).is_some_and(|head| head.free(at_us));
         let glance = (self.engine.take_glance())
             .map(|(heard_us, clip)| crate::startle::ask(clip, heard_us, at_us))
@@ -993,7 +992,7 @@ impl Service {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
-            let may = if output.body.is_none() {
+            let may = if paused || self.unplug.as_ref().is_some_and(|unplug| unplug.latched) {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -1488,12 +1487,11 @@ mod unplug_tests {
         assert!(!output.state.behaviours.contains(&"asleep".into()));
     }
 
-    /// Ready to unplug, nothing is asked of the head, so the ring isn't
-    /// asked to show a feeling either.
+    /// Unplug holds the ring even if the arm has already stopped reporting.
     #[test]
     fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
         use pai_msgs::{ActRequest, JointState};
-        for ready in [false, true] {
+        for (ready, joints) in [(false, true), (true, true), (true, false)] {
             let mut fixture =
                 Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
             let bus = fixture.bus.clone();
@@ -1526,21 +1524,23 @@ mod unplug_tests {
                 )
                 .unwrap();
             Fixture::publish_world(&bus, WorldSignals::default());
-            bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
-                .unwrap()
-                .publish_json(
-                    1,
-                    &JointState {
-                        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
-                            .map(str::to_owned)
-                            .to_vec(),
-                        position: vec![0.; 5],
-                        velocity: vec![0.; 5],
-                        effort: vec![0.; 5],
-                        commanded: vec![0.; 5],
-                    },
-                )
-                .unwrap();
+            if joints {
+                bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                    .unwrap()
+                    .publish_json(
+                        1,
+                        &JointState {
+                            name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                                .map(str::to_owned)
+                                .to_vec(),
+                            position: vec![0.; 5],
+                            velocity: vec![0.; 5],
+                            effort: vec![0.; 5],
+                            commanded: vec![0.; 5],
+                        },
+                    )
+                    .unwrap();
+            }
             let mut held = crate::held::Held::new(1_000_000);
             let happy = serde_json::from_value(serde_json::json!({"kind": "happy"})).unwrap();
             held.asked(&happy, 1_000_000).unwrap();

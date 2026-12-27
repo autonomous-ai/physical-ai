@@ -1335,10 +1335,8 @@ impl Mind {
             if !on() {
                 break Ends::Off;
             }
-            let at = left.text.floor_char_boundary(TalkPiece::MOST_BYTES);
-            let rest = left.text.split_off(at);
-            let last = !left.open && rest.is_empty();
-            let text = std::mem::replace(&mut left.text, rest);
+            let text = TalkPiece::next_words(&mut left.text);
+            let last = !left.open && left.text.is_empty();
             n += 1;
             given.push_str(&text);
             left.went_out.push_str(&text);

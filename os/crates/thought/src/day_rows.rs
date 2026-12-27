@@ -100,7 +100,7 @@ mod tests {
                     &["data:image/jpeg;base64,AAAA"],
                 )}),
             ],
-            tools: Vec::new(),
+            ..Ask::default()
         };
         let (messages, parts) = messages(&ask);
         assert_eq!(parts.len(), 3);
