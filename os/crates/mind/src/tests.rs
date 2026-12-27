@@ -29296,8 +29296,10 @@ async fn what_the_lamp_keeps_on_every_question() {
                 mode == "stale"
             );
             assert_eq!(system.contains("No current readings"), mode == "stale");
-            assert!(system.contains("online services process voice requests"));
-            assert!(system.contains("No audio stored on the lamp"));
+            assert_eq!(system.contains("Both mics are closed"), !open);
+            assert_eq!(system.contains("audio goes online for transcription"), open);
+            assert_eq!(system.contains("Storage may be active"), mode == "stale");
+            assert!(system.contains("the sound itself is transient on the lamp"));
             assert_eq!(system.contains("Recordings here:"), mode != "stale");
             assert_eq!(system.contains("occasional still photos"), mode != "stale");
             println!(

@@ -25,7 +25,9 @@ fn state(reading: Option<Observed<bool>>) -> &'static str {
 fn stored(keeps: MemoryKeeps) -> String {
     let days = keeps.days;
     let text = if keeps.guests_only {
-        format!("conversations as text (guests {days} days, others until forgotten)")
+        format!(
+            "conversations as text (guests {days} days, others until forgotten, this setting does not identify the speaker)"
+        )
     } else {
         format!("conversations as text for {days} days")
     };
@@ -52,16 +54,17 @@ pub(super) fn note(f: SenseFacts) -> String {
         )
     };
     let kept = f.keeps.map(|v| stored(v.value)).unwrap_or_else(|| {
-        format!("Whether you save conversations as text, take photos or keep images and for how long is {UNKNOWN}.")
+        format!("Whether text or photos are stored here and for how long is {UNKNOWN}. Storage may be active.")
     });
-    let missing = if f == SenseFacts::default() {
-        " All device and recording readings are stale or missing. Lead with what you don't know about your own settings."
-    } else {
-        ""
+    let voice = match (f.microphone, f.room_mic) {
+        (Some(speech), Some(room)) if !speech.value && !room.value => {
+            "Both mics are closed. No speech in the room reaches you or goes online through you now."
+        }
+        _ => "For a voice request, the speaker's audio goes online for transcription.",
     };
     format!(
-        "\n\nPrivacy status (already read): {devices} {kept} No audio stored on the lamp. Recognized people can ask for deletion and confirm.\n\
-        Who hears: online services process voice requests as audio for transcription, words for answers and a photo for a requested look. You cannot know whether anyone else is listening, here in the room or online. Answer only the privacy point asked, in ONE short sentence. For missing facts say you don't know, without guessing or calling status again.{missing}"
+        "\n\nYour own privacy facts now (already read): {devices} {voice} Words sent to you go online for answers, a requested view goes online as a photo. You cannot tell whether any human is listening nearby or online.\n\
+        Local retention: the sound itself is transient on the lamp. {kept} Recognized people can request and confirm deletion. Answer just the privacy point asked in ONE short sentence. For missing facts say you don't know, without guessing or calling status again."
     )
 }
 
@@ -79,6 +82,8 @@ mod tests {
         }}});
         let old = note(now(Some(&world), 7_000_000));
         assert_eq!(old, note(now(None, 7_000_000)));
+        assert!(old.contains("Storage may be active"));
+        assert!(!old.contains("Both mics are closed"));
         assert!(!old.contains("camera off"));
         assert!(!old.contains("private text log off"));
         assert!(!old.contains("8 days"));

@@ -24,8 +24,7 @@ mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/held.rs PICTURED_KEPT	plumbing	How many lines with a picture before their answer are remembered: as many lines as world/state keeps. The oldest goes first, and is then told as plain words.
-mind/keeping.rs For missing facts say you don't know, without guessing or calling status again.{missing}	plumbing	status reads the same camera observation and cannot supply expired device or store readings; a missing value is unknown (0.438)
-mind/keeping.rs Lead with what you don't know about your own settings.	plumbing	when the snapshot is empty there is no device or memory setting to report (0.438)
+mind/keeping.rs For missing facts say you don't know, without guessing or calling status again.	plumbing	status reads the same camera observation and cannot supply expired device or store readings; a missing value is unknown (0.438)
 mind/lately.rs this time you don't keep the talk going by asking.	judgment	ruled c8097982828: the rule that stands in marks.rs MOMENTS (after a question of its own the next thing asks nothing), told where it matters; it is about small talk alone
 mind/let_off.rs WITHIN	plumbing	how long an answer of the model is waited for; nobody waits with it, and none means that nothing is taken back
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
