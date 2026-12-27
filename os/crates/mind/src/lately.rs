@@ -285,6 +285,15 @@ impl Mind {
                 json!({"role": "tool", "tool_call_id": id(at), "content": result.to_string()})
             }));
         }
+        // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder
+        // was set (Reviewer 1, 27 Dec). Not where it had called a move alone, which is among what happened and not here.
+        let open = self.held.is_open(&said.of);
+        if self.untold(&said.of).is_none()
+            && let Some(called) = open.filter(|called| *called != did.is_empty())
+        {
+            let fact = crate::undone::fact(called);
+            talk.push(json!({"role": "user", "content": fact}));
+        }
         talk
     }
 
@@ -718,7 +727,12 @@ fn deed_in_words(
         true => format!("as they asked (\"{}\")", quoted(&deed.words)),
         false => "as somebody asked".to_owned(),
     };
-    let result = &deed.result;
+    // With its end told, nobody has to guess any more ([`crate::outcomes::not_known`]).
+    let mut result = deed.result.clone();
+    if result["ok"] == "maybe" && end.is_some() {
+        result["ok"] = true.into();
+    }
+    let result = &result;
     let field = |name: &str| {
         let found = [&result[name], &result["result"][name]]
             .into_iter()
@@ -772,6 +786,10 @@ fn deed_in_words(
                 None => "done".to_owned(),
             }
         }
+    };
+    let ended = match result["ok"] == "maybe" {
+        true => "and nobody can tell yet whether it was done",
+        false => &ended,
     };
     told.push_str(&format!(", {ended}"));
     told

@@ -188,6 +188,11 @@ impl Telling {
         self.answered(pieces)
     }
 
+    /// The talk goes on from its first `messages`: what an ask had after them was for that ask alone.
+    pub fn goes_on_from(&mut self, messages: usize) {
+        self.messages = messages;
+    }
+
     /// `pieces` handed on as they come, and all of them written once they end or nobody reads on.
     fn answered(&self, mut pieces: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
         let (to, handed) = mpsc::channel(64);

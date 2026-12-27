@@ -609,6 +609,9 @@ pub struct Act {
     pub verb: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setting: Option<String>,
+    /// [`pai_msgs::MindAct::looked_back`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looked_back: bool,
 }
 
 impl Act {
@@ -617,6 +620,7 @@ impl Act {
             actor: actor.to_owned(),
             verb: verb.to_owned(),
             setting,
+            looked_back: false,
         }
     }
 }
@@ -2496,27 +2500,52 @@ impl Mind {
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
         let mut correction_of = None;
+        // Its words are out, and nobody waits: the next ask is a look back at what they left undone ([`undone`]). One
+        // follows another until it calls nothing; what one of them couldn't do is told, and that ends the answer.
+        let (mut looks, mut looked) = (false, false);
+        // What it said last with no call beside it.
+        let mut own: Option<String> = None;
+        // Where in the answer its words begin that a look back looks back at.
+        let mut said_from = 0;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
             answer.told = told;
+            if !looks {
+                said_from = told;
+            }
             answer.marks.offered(&ask.tools);
-            let mut calls = match with_yes.take() {
-                Some(calls) => calls,
-                None => match self
-                    .round(
-                        turn,
-                        ask.clone(),
-                        begun.take(),
-                        answer,
-                        correction_of.take(),
-                    )
+            let calls = if looks {
+                match self
+                    .left_undone(turn, line, &ask, own.as_deref(), answer)
                     .await
                 {
-                    Ok(calls) => calls,
-                    Err(code) => return code,
-                },
+                    // A skill's own function by its name there, "run_skill".
+                    Some(calls) => (calls.into_iter())
+                        .filter(|call| {
+                            undone::may_follow(&acts::as_run(call.clone(), &skills).name)
+                        })
+                        .collect(),
+                    None => return ended::WHOLE,
+                }
+            } else {
+                match with_yes.take() {
+                    Some(calls) => calls,
+                    None => match self
+                        .round(
+                            turn,
+                            ask.clone(),
+                            begun.take(),
+                            answer,
+                            correction_of.take(),
+                        )
+                        .await
+                    {
+                        Ok(calls) => calls,
+                        Err(code) => return code,
+                    },
+                }
             };
             // Stopped with nothing called: it ends as it was stopped.
             if let (true, Some(stopped)) = (calls.is_empty(), answer.stopped) {
@@ -2524,20 +2553,23 @@ impl Mind {
             }
             let written = std::mem::take(&mut answer.written);
             let by = answer.telling.by().last().unwrap_or_default();
-            let looks = calls.is_empty()
-                && written.is_empty()
-                && looks_back(line, &ask, answer)
-                && self.model.looks_back(&by);
-            if looks {
-                self.whole_so_far(answer, told).await;
-                calls = (self.left_undone(turn, line, ask.clone(), told, answer)).await;
-                // A skill's own function by its name there, "run_skill".
-                calls.retain(|call| undone::lasts(&acts::as_run(call.clone(), &skills).name));
-            }
             // An app's answer can be worded again, but it can never authorize another call.
             if calls.is_empty() || ask.tools.is_empty() {
                 if written.is_empty() {
-                    return ended::WHOLE;
+                    if looks {
+                        self.held.looked_back(&line.line);
+                    }
+                    if looks
+                        || looked
+                        || !looks_back(line, &ask, answer)
+                        || !self.model.looks_back(&by)
+                    {
+                        return ended::WHOLE;
+                    }
+                    self.whole_so_far(answer, told).await;
+                    own = Some(answer.text[told..].trim().to_owned());
+                    looks = true;
+                    continue;
                 }
                 if self.newest.load(Ordering::SeqCst) != turn {
                     return quiet::SUPERSEDED;
@@ -2573,9 +2605,13 @@ impl Mind {
                 }
             }
             self.whole_so_far(answer, told).await;
+            let before = answer.acts.len();
             let results = self
                 .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
                 .await;
+            for act in &mut answer.acts[before..] {
+                act.looked_back = looks;
+            }
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
@@ -2597,8 +2633,13 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
-            // Its words of this round came after what the rounds before brought in, and told it.
-            let worded = !answer.text[told..].trim().is_empty();
+            // Its words of this round came after what the rounds before brought in, and told it. A look back's went
+            // before it.
+            let said = match own.take() {
+                Some(said) => said,
+                None => answer.text[told..].trim().to_owned(),
+            };
+            let worded = !said.is_empty();
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
@@ -2612,28 +2653,38 @@ impl Mind {
             }
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
-                return quiet::SUPERSEDED;
+                return if looks {
+                    ended::WHOLE
+                } else {
+                    quiet::SUPERSEDED
+                };
             }
             if answer.out.is_closed() {
-                return quiet::CUT;
+                return if looks { ended::WHOLE } else { quiet::CUT };
             }
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
-            let said = answer.text[told..].trim().to_owned();
-            let worded = !said.is_empty();
-            if worded && written.is_empty() && acts::said_already(&calls, &results) {
-                return ended::WHOLE;
-            }
-            // So had it said what it does only now. What failed, or is to be asked first, it still tells.
-            if looks && results.iter().all(undone::is_done) {
-                return ended::WHOLE;
+            let was_looking = looks;
+            if looks {
+                // So had it said what it does only now. What failed, or is to be asked first, it still tells.
+                looks = (calls.iter().zip(&results))
+                    .all(|(call, result)| undone::is_done(&call.name, result));
+                looked = !looks;
+                if looked {
+                    self.held.looked_back(&line.line);
+                }
+            } else if worded && written.is_empty() && acts::said_already(&calls, &results) {
+                looks = !looked && looks_back(line, &ask, answer) && self.model.looks_back(&by);
+                if !looks {
+                    return ended::WHOLE;
+                }
             }
             // The look back may need to correct words already spoken. Keep
             // which words they heard so it cannot replay the same line.
             correction_of =
-                (looks && worded && calls.iter().any(|call| call.name == tasks::START_TASK))
-                    .then_some(told);
+                (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
+                    .then_some(said_from);
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
@@ -2671,6 +2722,12 @@ impl Mind {
             if !written.is_empty() {
                 ask.messages.push(written_note(&written, &ask.tools));
             }
+            if looks && ask.tools.is_empty() {
+                return ended::WHOLE;
+            }
+        }
+        if looks {
+            return ended::WHOLE;
         }
         eprintln!(
             "pai-mind: line {}: the model never stopped calling",
@@ -2807,45 +2864,51 @@ impl Mind {
         }
     }
 
-    /// What its words of this round, from the byte `told`, left undone: the calls that a second look at them brings,
-    /// once it is shown that it has done nothing ([`undone::NOTHING`]). They are out by then, so nobody waits for it,
+    /// What its words left undone: the calls that a second look at them brings, once it is shown what it has done
+    /// ([`undone::shown`]) and what it said last without a call, `own`. They are out by then, so nobody waits for it,
     /// and what it writes now is never said. None when no answer comes in time, or when a newer line comes or the voice lets
-    /// the answer go, as at a stop or a mute: it ends right then, so that the next answer never waits for it.
+    /// the answer go, as at a stop or a mute: it ends right then, so that the next answer never waits for it, and that
+    /// one is told what was done ([`held::Held::looks_back`]).
     async fn left_undone(
         &self,
         turn: u64,
         line: &Line,
-        mut ask: Ask,
-        told: usize,
+        ask: &Ask,
+        own: Option<&str>,
         answer: &mut Answer,
-    ) -> Vec<Call> {
+    ) -> Option<Vec<Call>> {
+        // From its beginning on: the next answer may be made before this ends.
+        (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
+        let talk = ask.messages.len();
+        let mut ask = ask.clone();
         // What it did for the lines before may have ended since it was asked.
         let world = self.world().await;
         let now = Sayer::seen(line.face.as_deref(), world.as_ref());
         if let Some(system) = ask.messages.first_mut() {
             lately::renew(system, &self.deeds(&now, world.as_ref()));
         }
-        ask.messages.extend(undone::shown(&answer.text[told..]));
+        ask.messages.extend(undone::shown(own, answer.called > 0));
         let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
+        answer.telling.goes_on_from(talk);
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
         let mut calls = Vec::new();
         loop {
             let turned = self.turned.notified();
             if self.newest.load(Ordering::SeqCst) != turn {
-                return Vec::new();
+                return None;
             }
             let piece = tokio::select! {
                 biased;
-                () = answer.out.closed() => return Vec::new(),
-                () = turned => return Vec::new(),
+                () = answer.out.closed() => return None,
+                () = turned => return None,
                 piece = tokio::time::timeout_at(by, pieces.recv()) => piece,
             };
             match piece {
                 Ok(Some(Piece::Calls(asked))) => calls.extend(asked),
                 Ok(Some(Piece::Text(_))) => {}
-                Ok(Some(Piece::Done)) => return calls,
-                _ => return Vec::new(),
+                Ok(Some(Piece::Done)) => return Some(calls),
+                _ => return None,
             }
         }
     }
@@ -3203,6 +3266,8 @@ impl Mind {
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
+        // Those of them that are done as they are taken: a setting, a timer.
+        let mut at_once = Vec::new();
         let mut ask_them = Vec::new();
         let mut wishes_now = None;
         for (at, call) in calls.iter().enumerate() {
@@ -3508,6 +3573,9 @@ impl Mind {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
+                        if !goes_on {
+                            at_once.push(results.len());
+                        }
                         let most = if goes_on && !answer.heard {
                             outcomes::MOTION_WAIT
                         } else {
@@ -3549,6 +3617,11 @@ impl Mind {
         self.came_to(awaited, &mut results).await;
         if changed {
             answer.view_us = pai_bus::monotonic_us();
+        }
+        for at in at_once {
+            if results[at]["state"] == "started" {
+                results[at] = outcomes::not_known(results[at].take());
+            }
         }
         for (at, whether) in ask_them {
             // What didn't begin leaves nothing to ask.
@@ -5021,14 +5094,14 @@ fn told_rounds(rounds: &[Round]) -> String {
 /// what an ask takes.
 pub const MOST_ROUNDS: usize = 8;
 
-/// Whether an answer that called nothing is shown so ([`Mind::left_undone`]): one to a person's line, with functions to
-/// call. Not beside a question that waits for their yes ([`asked_first`]), nor in a care turn, where nothing is to be
-/// done but stay with them.
+/// Whether an answer is shown what it has done once its words are out ([`Mind::left_undone`]): one to a person's line,
+/// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from
+/// this answer, nor in a care turn, where nothing is to be done but stay with them.
 fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
-    answer.called == 0
-        && answer.stopped.is_none()
+    answer.stopped.is_none()
         && !answer.goes_on
         && answer.was_asked.is_none()
+        && answer.asks_first.is_none()
         && !ask.tools.is_empty()
         && !line.is_note()
         && !line.care

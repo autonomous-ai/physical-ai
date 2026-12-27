@@ -3239,6 +3239,9 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
         // The words after the acts are spaced from those before them.
         assert_eq!(out, ["Sure.", " ", "Hm."], "{name}");
         assert_eq!(model.asked().len(), 2, "{name}: worded in a second call");
+        // With no end nobody knows whether it was done, and it is told so.
+        let maybe = told_of_acts(&model)[0]["ok"] == "maybe";
+        assert_eq!(maybe, went.is_none(), "{name}");
     }
 }
 
@@ -6760,7 +6763,7 @@ async fn a_missed_job_gets_the_same_look_behind_its_words() {
             claim.contains(if dim { "dimmed it now" } else { "Shall I dim" }),
             "{claim}"
         );
-        assert_eq!(shown.last().unwrap()["content"], undone::NOTHING);
+        assert_eq!(shown.last(), undone::shown(None, false).last());
         assert!(asks[1].tools.iter().any(|tool| tool == "light"));
         let calls = stage.asked();
         let ack = calls
@@ -17244,7 +17247,7 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         assert_eq!(asked.len(), asks);
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
-        assert_eq!(shown[1]["content"], undone::NOTHING);
+        assert_eq!(shown[1], undone::shown(None, false)[0]);
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
@@ -17333,6 +17336,117 @@ async fn what_its_words_said_and_the_act_found_so_already_is_told() {
     }
 }
 
+/// "Quieter, and I'll keep that": one was called, the other wasn't. The look is shown what was called and does the rest,
+/// and another follows until nothing is called. What it couldn't do it tells, once, and the record has all of it.
+#[tokio::test]
+async fn a_look_back_goes_on_until_nothing_is_left() {
+    for fails in [false, true] {
+        let reply = match fails {
+            true => Err("gone".to_owned()),
+            false => Ok(json!({"ok": true, "id": 3})),
+        };
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+        .answering(acts::MEMORY_REMEMBER, reply);
+        let late = Turn::says(&["nothing"]).calling("remember", json!({"text": "no nuts"}));
+        let last = match fails {
+            true => Turn::says(&["Hm, I couldn't keep that."]),
+            false => Turn::says(&["nothing"]).undone(),
+        };
+        let turns = vec![
+            Turn::says(&["Quieter, and no nuts."]).calling("set_setting", quieter_asked()),
+            late.undone(),
+            last,
+        ];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+        mind.recording(record);
+        let words = "Turn your voice down, and remember that I can't have nuts.";
+        let (_, out) = hear(&mind, line("l-1", words)).await;
+        assert!(!out.concat().contains("nothing"), "{out:?}");
+        assert_eq!(out.concat().contains("couldn't"), fails, "{out:?}");
+        let names: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
+        assert_eq!(names, [ACT_CALL.name, acts::MEMORY_REMEMBER.name]);
+        let asked = model.asked();
+        let last = |at: usize| asked[at].messages.last().unwrap().clone();
+        let fact = undone::shown(None, true)[0].clone();
+        assert_eq!((asked.len(), last(1)), (3, fact.clone()));
+        assert_eq!(last(2) == fact, !fails);
+        // Each call stands once in the talk, and the look's own fact only at its end.
+        let count =
+            |is: &dyn Fn(&Value) -> bool| asked[2].messages.iter().filter(|one| is(one)).count();
+        assert_eq!(count(&|one| !one["tool_calls"].is_null()), 2);
+        assert_eq!(count(&|one| *one == fact), usize::from(!fails));
+        // The record has every message that came since the ask before: a call, what came of it, and the fact.
+        let told: Vec<usize> = (rows.try_iter())
+            .filter(|row| row.what == "asked")
+            .map(|row| row.words["messages"].as_array().unwrap().len())
+            .collect();
+        assert_eq!(told[1..], [3, if fails { 2 } else { 3 }]);
+    }
+}
+
+/// "Let me look.", and nothing was looked at (the lamp, 27 Dec): the picture its words promised is taken behind them, and
+/// what it shows is said, once.
+#[tokio::test]
+async fn a_picture_its_words_promised_is_taken_behind_them_and_told() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Let me look."]),
+        Turn::says(&["nothing"])
+            .calling(see::NAME, json!({"say": "Let me see."}))
+            .undone(),
+        Turn::says(&["Quince jam."]),
+    ]);
+    let given = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let senses = Arc::new(Eyed(given, Ok(b"a label"), AtomicU64::new(0)));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses, kept, Stage::none());
+    let (_, out) = hear(&mind, line("l-1", "What does this label say?")).await;
+    let words = out.concat();
+    assert_eq!(
+        words.split_whitespace().collect::<Vec<_>>().join(" "),
+        "Let me look. Quince jam."
+    );
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    let told = asked[2].messages.last().unwrap();
+    assert_eq!(told["role"], "tool");
+    assert!(told["content"][1]["image_url"]["url"].is_string());
+}
+
+/// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.416).
+#[tokio::test]
+async fn the_decision_says_which_acts_a_look_back_asked_for() {
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let late = Turn::says(&["nothing"]).calling(acts::ACT, json!({"name": "nod"}));
+    let turns = vec![
+        Turn::says(&["Quieter, and a nod."]).calling("set_setting", quieter_asked()),
+        late.undone(),
+    ];
+    let (mind, ..) = acting(turns, stage);
+    let (decision, _) = hear(&mind, line("l-1", "Quieter please, and give me a nod.")).await;
+    let told: Vec<_> = (decision.acts.iter())
+        .map(|act| (act.actor.as_str(), act.looked_back))
+        .collect();
+    assert_eq!(told, [("actions", false), ("body", true)]);
+    let first = json!(decision.acts[0]);
+    assert!(first.get("looked_back").is_none(), "{first}");
+}
+
 /// A newer line, or the voice letting the answer go as at a stop or a mute, ends that look at once: nothing of it is
 /// done, and nobody waits its 3 s out (the PM's reader, 27 Dec).
 #[tokio::test]
@@ -17377,6 +17491,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         // Asked once more, as what it kept has no end to wait for.
         Turn::says(&[]),
         Turn::says(&["You're welcome."]),
+        Turn::says(&["Yes."]),
         Turn::says(&["Any time."]),
         Turn::says(&["Sure."]),
     ]);
@@ -17418,6 +17533,12 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         told.contains(": remember {") && told.ends_with(", done"),
         "{told}"
     );
+    // A look back at it that was ended: what its words promised may still be undone, and the next line is told so.
+    mind.held.looks_back("l-1", 1, true);
+    hear(&mind, line("l-2b", "Good.")).await;
+    let asked = model.asked().last().unwrap().messages.clone();
+    assert_eq!(asked.len(), 5, "{asked:?}");
+    assert_eq!(asked[3]["content"], undone::fact(true));
     // Words that are held back take their calls and their deeds with them, and so does a forget.
     for (id, held_back) in [("l-3", true), ("l-4", false)] {
         if held_back {
@@ -21321,6 +21442,7 @@ fn a_personal_page_decision_names_the_operation_without_the_request() {
             actor: pai_msgs::Actor::Tasks,
             verb: verb.into(),
             setting: Some("accepted".into()),
+            looked_back: false,
         };
         act.check().unwrap();
     }
