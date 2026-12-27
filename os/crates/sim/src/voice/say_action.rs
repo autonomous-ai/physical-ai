@@ -8,7 +8,7 @@
 //! its call id, on the bus's clock (the scene's, on a scene). A claimed ask
 //! below a claim a say holds now is refused, `outranked`, and told `dropped`
 //! by the holder. Only closed codes cross the bus: the words go on
-//! `voice/line` alone, as the real voice's do.
+//! `voice/line` and the local echo channel `voice/saying`, as the real voice's do.
 //!
 //! A talk comes in pieces (`talk`, `n`; contract 0.153). The stand-in has no
 //! streaming voice: it gathers them and says the talk once its last piece is
@@ -52,8 +52,9 @@ pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `act/progress`, as the real voice names it.
 const WHAT: &str = "say";
-/// How long the real voice's `hm` lasts (`pai-speak`, `own_sound`).
-const HM_MS: u32 = 300;
+/// How long the real voice's `hm` and `waking` last (`pai-speak`, `own_sound`).
+const HM_MS: u32 = 360;
+const WAKING_MS: u32 = 620;
 /// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
 const CALLERS: [Writer; 8] = [
@@ -373,8 +374,13 @@ fn speak(
     // What a person asked to be told of, as a due reminder, starts in a pause of the talk.
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
     let quiet = its_moment(ask, voices);
-    let ready = || !own || late() || quiet();
-    let between = comes_between(body, ask).then_some(voices);
+    // A skill's lets whoever says a line finish, as `pai-speak` does; a warning waits for nobody.
+    let warns = body[pai_msgs::ActRequest::WARNS] == true;
+    let skills = body["skill"] != "mind" && !warns;
+    let answers = body["answers_line"].as_str().unwrap_or_default();
+    let over_them = || skills && anothers_line(&voices.bus, answers);
+    let ready = || late() || (!own || quiet()) && !over_them();
+    let between = (warns || comes_between(body, ask)).then_some(voices);
     let Some(_turn) = its_turn(&turn, cancelled, ready, between) else {
         return not_begun("cancelled", None);
     };
@@ -383,7 +389,19 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
-    let stopped = uttered(body, cancelled, voices, &mut || {}, None);
+    let stopped = match (ask, body["text"].as_str()) {
+        (Some(ask), Some(words)) if body["exact"] == true && body["skill"].is_string() => {
+            crate::brain::exact_sound(
+                &voices.bus,
+                words,
+                &ask.id,
+                &voices.talks.sound,
+                body[pai_msgs::ActRequest::PRIVATE_READ] == true,
+                |begun| uttered(body, cancelled, voices, begun, None),
+            )
+        }
+        _ => uttered(body, cancelled, voices, &mut || {}, None),
+    };
     let over_us = voices.bus.now().monotonic_us;
     let ask = ask.map(|ask| ask.id.as_str());
     tell_worded(&voices.lines, body, ask, over_us, stopped.is_some());
@@ -413,6 +431,7 @@ fn speak_for_an_act(
         return make_a_sound(sound, cancelled, voices);
     }
     let line = SaidLine {
+        private_read: false,
         text: untagged(body["text"].as_str().unwrap_or_default()),
         by: pai_msgs::LineBy::Lamp,
         source: pai_msgs::LineSource::Cached,
@@ -444,6 +463,7 @@ fn its_sound(body: &Value) -> Option<OwnSound> {
 fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -> Ended {
     let ms = match sound {
         OwnSound::Hm => HM_MS,
+        OwnSound::Waking => WAKING_MS,
         OwnSound::Breath => OwnSound::BREATH_MS,
     };
     locked(&voices.state).sounds(cancelled);

@@ -357,6 +357,48 @@ fn the_minds_own_line_waits_while_someone_talks() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A skill's line is never said over somebody's, as the real voice has it; a warning is, at once (27 Dec).
+#[test]
+fn a_skills_line_waits_for_whoever_says_one() {
+    let (dir, bus, mut act) = door("skill-waits");
+    let mut heard = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "t")
+        .unwrap();
+    let mut turn = |state, words| {
+        let now = pai_bus::monotonic_us();
+        let turn = HearingTurn {
+            line: "l-1".into(),
+            state,
+            since_us: now,
+            request: None,
+            words,
+        };
+        turns.publish_json(now, &turn).unwrap();
+    };
+    // Said again for as long as they speak, as the real voice says it.
+    let line = json!({"skill": "stuffy-air", "text": "Stuffy.", "exact": true, "cause": "s-1",
+        "claim": minds_claim("skill", 25_000_000), "expires_in_ms": 25_000});
+    turn(TurnState::Speaking, None);
+    assert!(first_goal(&mut act, "s-1", &line).is_ok());
+    for _ in 0..10 {
+        turn(TurnState::Speaking, None);
+        assert!(heard.recv(Duration::from_millis(50)).unwrap().is_none());
+    }
+    let mut smoke = line.clone();
+    smoke["text"] = json!("Smoke.");
+    smoke[ActRequest::WARNS] = json!(true);
+    assert!(first_goal(&mut act, "s-2", &smoke).is_ok());
+    let said = heard.recv(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(said.parse::<SaidLine>().unwrap().text, "Smoke.");
+    // A cough or a noise in the end keeps back nothing.
+    turn(TurnState::Ended, Some(false));
+    assert!(heard.recv(Duration::from_secs(10)).unwrap().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// What a person asked to be told of, as a reminder that is due, starts in a pause of the talk and
 /// not in the middle of their words.
 /// So does the same as a talk of one piece (0.209), and past its time it never begins.

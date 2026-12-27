@@ -33,8 +33,8 @@ pub enum SaidBy {
         at_us: u64,
     },
     /// Nobody in view: the eyes looked all through it, and none was there, or the lips of everybody who was
-    /// there at any time in it were read and didn't fit it.
-    Unseen,
+    /// there at any time in it were read and didn't fit it. With the passing ids of those who were there.
+    Unseen(Vec<String>),
     /// The eyes didn't look all through it: nobody knows who was there.
     NotLooked,
     /// Somebody was in view, and it can't be told whether it was them.
@@ -64,6 +64,19 @@ struct Look {
 struct Read {
     id: String,
     lips: LipsRead,
+}
+
+impl SaidBy {
+    /// As a line tells it; nothing where they looked and can't tell.
+    pub fn told(&self) -> Option<pai_msgs::SpeakerSeen> {
+        use pai_msgs::SpeakerSeen;
+        match self {
+            Self::Face { .. } => Some(SpeakerSeen::Face),
+            Self::Unseen(_) => Some(SpeakerSeen::NobodyInView),
+            Self::NotLooked => Some(SpeakerSeen::NotLooked),
+            Self::NotKnown => None,
+        }
+    }
 }
 
 impl Read {
@@ -214,7 +227,7 @@ impl Mouths {
         };
         if since(from_us).all(|look| look.faces.is_empty()) {
             return match self.looked_through(start_us, end_us) {
-                true => SaidBy::Unseen,
+                true => SaidBy::Unseen(Vec::new()),
                 false => SaidBy::NotLooked,
             };
         }
@@ -289,7 +302,12 @@ impl Mouths {
                         .all(|person| fit(person).is_some_and(|(fit, _)| fit < DID_NOT))
                     && self.looked_through(start_us, end_us) =>
             {
-                SaidBy::Unseen
+                let mut there: Vec<String> = (looks.iter())
+                    .flat_map(|look| look.faces.iter().map(|face| face.id.clone()))
+                    .collect();
+                there.sort();
+                there.dedup();
+                SaidBy::Unseen(there)
             }
             _ => SaidBy::NotKnown,
         }
@@ -398,8 +416,14 @@ mod tests {
         assert_eq!(by(&[("f1", [None, None])]), SaidBy::NotKnown);
         // Nobody's lips fit it, or nobody is in view.
         let nobody = by(&[("f2", [NOT, NOT]), ("f1", [NOT, NOT])]);
-        assert_eq!(nobody, SaidBy::Unseen);
-        assert_eq!(seen([&[]; 5]).told(10 * S, 12 * S), SaidBy::Unseen);
+        assert!(
+            matches!(&nobody, SaidBy::Unseen(there) if !there.is_empty()),
+            "{nobody:?}"
+        );
+        assert_eq!(
+            seen([&[]; 5]).told(10 * S, 12 * S),
+            SaidBy::Unseen(Vec::new())
+        );
         assert_eq!(Mouths::default().told(10 * S, 12 * S), SaidBy::NotLooked);
     }
 

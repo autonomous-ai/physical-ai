@@ -580,6 +580,9 @@ fn the_picture_keeps_a_laugh_heard_in_the_last_minute_and_the_music_playing() {
     let spoke = json!({"heard": {"spoke_ms_ago": 90_000}, "news": "someone laughed just now"});
     let told: serde_json::Value = serde_json::from_str(&picture(&spoke)).unwrap();
     assert_eq!(told, spoke);
+    // Music that has stopped is for the question that waits for it alone (contract 0.471).
+    let over = json!({"people_in_view": 1, "heard": {"music_stopped_ms_ago": 10_800_000}});
+    assert!(!picture(&over).contains("heard"), "{}", picture(&over));
     // Nothing heard: `world/state` leaves `heard` out, and so does the picture.
     let quiet: serde_json::Value =
         serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
@@ -873,6 +876,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
     };
     let came = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: 4_050_000,
             text: "How was your trip?".into(),
             cut: false,
@@ -1236,6 +1240,7 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
     let care = Fresh {
         care: true,
         said: vec![crate::stream::Said {
+            answers: None,
             at_us: 1,
             text: "I'm here with you".into(),
             cut: false,
@@ -2698,6 +2703,7 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
     let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let said = |at_us: u64, text: &str, ask: &str| Said {
+        answers: None,
         at_us,
         text: text.into(),
         cut: true,
@@ -2749,6 +2755,7 @@ async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
     };
     let cut = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: 149_000_000,
             text: "One day. Then a whale came.".into(),
             cut: true,
@@ -2796,6 +2803,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let said = |at_us: u64, text: &str, cut: bool| Said {
+        answers: None,
         at_us,
         text: text.into(),
         cut,
@@ -2893,6 +2901,7 @@ async fn a_long_answer_is_told_by_its_beginning_and_its_end() {
     let fits = "y".repeat(SAID_CHARS);
     let unread = format!("{}end", "z".repeat(SAID_CHARS));
     let said = |at_us: u64, text: &str, cut: bool| Said {
+        answers: None,
         at_us,
         text: text.into(),
         cut,
@@ -4233,6 +4242,7 @@ async fn what_waits_for_the_music_to_stop_is_asked_as_it_stops() {
     let asked = model.0.lock().unwrap();
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked[0].contains("Music has been playing here for 40 s."));
+    assert!(asked[1].contains("Music was playing here, and stopped 6 s ago."));
 }
 
 /// "Remind me when I'm back": whether they are is a question of its own, asked only while something waits and once the
@@ -4792,6 +4802,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     assert!(!words.contains("What has happened"), "{words}");
     let said = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: 4_000_000,
             text: "Is it nearly done?".into(),
             cut: false,
@@ -4937,6 +4948,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
     stream.poll(14_000_000, &awake(), look(14_000_000));
     let said = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: 15_000_000,
             text: "Hi!".into(),
             cut: false,
@@ -5036,6 +5048,7 @@ async fn what_people_did_after_its_acts_follows_them_in_order() {
             went: "cut".into(),
         }],
         said: vec![Said {
+            answers: None,
             at_us: 13_000_000,
             text: "Rain all day, and wind in the evening".into(),
             cut: true,
@@ -6138,6 +6151,7 @@ async fn the_lamp_is_told_it_spoke_last() {
     use crate::stream::Said;
     let said = |at_us: u64| Fresh {
         said: vec![Said {
+            answers: None,
             at_us,
             text: "Is it nearly done?".into(),
             cut: false,
@@ -6221,6 +6235,7 @@ async fn what_the_radio_says_is_nobodys_answer() {
     };
     let said = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: 1_000_000,
             text: "Is it nearly done?".into(),
             cut: false,
@@ -6258,6 +6273,7 @@ async fn a_stop_or_a_wait_is_an_answer() {
         };
         let said = Fresh {
             said: vec![Said {
+                answers: None,
                 at_us: 1_000_000,
                 text: "Shall I tell you more?".into(),
                 cut: false,
@@ -7956,6 +7972,7 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
     // A wake's fresh conversation is still told what was said before it.
     let told = Fresh {
         said: vec![crate::stream::Said {
+            answers: None,
             at_us: 11_000_000,
             text: "I'm here with you".into(),
             cut: false,
@@ -8175,6 +8192,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
     );
     let rang = Fresh {
         said: vec![Said {
+            answers: None,
             at_us: 39_000_000,
             text: "Your tea is ready.".into(),
             cut: false,
@@ -8626,6 +8644,66 @@ fn said(out: &[Out]) -> Vec<&pai_msgs::ActRequest> {
         .collect()
 }
 
+#[tokio::test]
+async fn forgetting_one_thing_preserves_only_unrelated_exchanges_and_pending_talk() {
+    use crate::stream::{Heard, Said};
+    for (word, keep) in [("party", true), ("hello", false)] {
+        let (model, mut stream, _) = keeping(&awake()).await;
+        let change = pai_msgs::thought_forget::ForgetChange {
+            before: "a".into(),
+            after: "b".into(),
+            about: vec![vec![word.into()]],
+        };
+        // The exchange happened before the greeting was chosen. Later speech
+        // would end that greeting by itself.
+        let mut fresh = Fresh::default();
+        for (id, q, a) in [
+            ("1", "When is the party?", "at seven"),
+            ("2", "What is tomorrow?", "the garden party"),
+            ("3", "Which train?", "the express"),
+        ] {
+            fresh.heard.push(Heard {
+                at_us: 800_000,
+                line: id.into(),
+                text: q.into(),
+                read: q.into(),
+                to_lamp: Some(true),
+            });
+            fresh.said.push(Said {
+                due: false,
+                at_us: 900_000,
+                answers: Some(id.into()),
+                text: a.into(),
+                cut: false,
+                heard: None,
+                ask: None,
+                own: true,
+            });
+        }
+        stream.forget_about("clean".into(), &change, &mut fresh, 2_300_000, &[]);
+        assert_eq!(stream.keeps_to_say(), keep);
+        let out = stream.poll(
+            3_000_000,
+            &awake(),
+            Fresh {
+                turned: true,
+                events: vec!["facing".into()],
+                ..Fresh::default()
+            },
+        );
+        assert_eq!(said(&out).len(), usize::from(keep));
+        until_said(&mut stream, 3_100_000, &awake()).await;
+        let told = all_told(&stream, &model);
+        assert!(
+            told.contains("Which train") && told.contains("express"),
+            "{told}"
+        );
+        for text in ["party", "at seven", "tomorrow"] {
+            assert_eq!(told.contains(text), !keep, "{told}");
+        }
+    }
+}
+
 /// What it keeps is asked of nobody and told to it at every step, until they turn to it; then its
 /// voice has it, once.
 #[tokio::test]
@@ -8762,6 +8840,7 @@ async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
     };
     let said_one = |at_us| Fresh {
         said: vec![Said {
+            answers: None,
             at_us,
             text: "It's five o'clock.".into(),
             cut: false,
