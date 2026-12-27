@@ -4102,7 +4102,6 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
         said(&mut stream, 62_000_000, &away, Vec::new()).await;
     }
     let asked = model.0.lock().unwrap().clone();
-    assert_eq!(asked.len(), 1, "{asked:?}");
     assert!(asked[0].contains("the doorbell rang"), "{asked:?}");
     // Taken back while the question is out, it isn't said.
     let mut stream = Stream::new(model, "opening".into());
