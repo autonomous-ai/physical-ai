@@ -948,6 +948,28 @@ impl Engine {
         })
     }
 
+    /// Whether the lamp thinks of an answer or says it, also between two of its phrases (`voice/state`, on its face).
+    pub fn talks(&self, now_us: u64) -> bool {
+        self.legacy_voice.is_some_and(|(at, now)| {
+            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            matches!(now.on_its_face(), Voice::Thinking | Voice::Speaking)
+                && age <= VoiceState::LASTS
+        })
+    }
+
+    /// Whether the lamp says something, also between two of its phrases.
+    pub fn speaks(&self, now_us: u64) -> bool {
+        self.talks(now_us) && !self.thinks(now_us)
+    }
+
+    /// Whether its voice is at rest, as `voice/state` says.
+    pub fn voice_rests(&self, now_us: u64) -> bool {
+        self.legacy_voice.is_some_and(|(at, now)| {
+            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            now.on_its_face() == Voice::Resting && age <= VoiceState::LASTS
+        })
+    }
+
     /// Whether this planner asks the body and the light, or only plans
     /// beside them (shadow).
     pub fn asks(&self) -> bool {

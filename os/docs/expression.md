@@ -255,7 +255,7 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
 [brain-v3.md](brain-v3.md), the amygdala's row). The mind names the feeling, and
-Expression holds it itself, for 90 s after it was last named (`held.rs`, [mood.md](mood.md)): it is shown in the
+Expression holds it itself, while the lamp's words go on and for one breath after (`held.rs`, [mood.md](mood.md)): it is shown in the
 same step it is taken in, and says it as `expression/state`'s `mood`.
 
 | Felt | Head, in radians (minus is up) | Comes in over |

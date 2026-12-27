@@ -464,6 +464,10 @@ fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     };
     says(&mut run, T0, &looks);
     assert_eq!(told(&mut run, T0), looks);
+    // What came is kept for whoever asked, who has gone: handed on as it is.
+    let kept = json!([{"line": "l-1", "since_us": T0, "what": ["gold price"], "kept": true}]);
+    says(&mut run, T0 + MS, &kept);
+    assert_eq!(told(&mut run, T0 + MS), kept);
     run.feed(Input::Forgot, "memory", T0 + s, json!({}));
     says(&mut run, T0 + 2 * s, &looks);
     // What it is for are words from before the forget; that something is looked up is none.
