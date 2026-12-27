@@ -188,6 +188,36 @@ fn an_answer_that_stands_still_has_no_speaking_face() {
     }
 }
 
+/// In the middle of an answer its next words aren't there yet: it keeps its speaking face, or the ring would fall to a
+/// dim light of their own and be back with the next sentence. Standing still for somebody, or thinking, it has none.
+#[test]
+fn a_gap_in_its_answer_does_not_take_its_face_away() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+        .unwrap();
+    for (state, holds, shows) in [
+        (Voice::Speaking, false, Some(RingPhase::Speaking)),
+        (Voice::Listening, true, None),
+        (Voice::Thinking, true, Some(RingPhase::Speaking)),
+        (Voice::Thinking, false, None),
+    ] {
+        let said = VoiceState {
+            holds,
+            ..VoiceState::of(state)
+        };
+        voice.publish_json(monotonic_us(), &said).unwrap();
+        let begun = Instant::now();
+        while told.face(monotonic_us()) != shows {
+            assert!(begun.elapsed().as_secs() < 2, "{said:?}");
+            std::thread::sleep(Duration::from_millis(2));
+            told.look();
+        }
+    }
+}
+
 /// At rest it shows its light; while it speaks, the speaking face, which follows how loud its voice is; then its light
 /// again. All in one run of the loop.
 #[test]
