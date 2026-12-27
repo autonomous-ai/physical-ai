@@ -3310,8 +3310,9 @@ def restarts_test():
         r.world(30.0)
         r.add(16.0, "voice/heard", {"text": line, "finished": True}).add(100.0, "voice/heard", {"text": "Hey Lamp, what did I tell you about Friday?", "finished": True})
         for at in range(46 + gap_s if gap_s else 31, 120):
-            r.add(float(at), "world/state", {"signals": {}, "happened": {"n": 0, "entries": []}}, source="lamp_world")
-        r.add(101.0, "voice/line", {"by": "lamp", "text": "That it is Ana's birthday."})
+            told = [{"n": 1, "kind": "said", "at_us": int(101.0 * S), "ref": "d-1-s1", "said": {"text": "That it is Ana's birthday.", "by": "lamp"}}] if at > 101 else []
+            r.add(float(at), "world/state", {"signals": {}, "happened": {"n": len(told), "entries": told}}, source="lamp_world")
+        r.add(101.0, "voice/line", {"ask": "d-1-s1", "by": "lamp", "text": "That it is Ana's birthday."})
         def ask(at, words):
             return json.dumps({"scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": words}]}})
         gap = "for 40 s you couldn't tell who or what was around you\n" if gap_told and gap_s else ""
