@@ -33,6 +33,7 @@ use pai_msgs::{Happened, WorldHappened};
 use serde::Deserialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, oneshot};
 
 /// What is it about, and which of its lines was about that too, if any?
 const SAME: &str = include_str!("same_again.md");
@@ -238,6 +239,13 @@ pub(crate) enum Words {
 #[derive(Debug)]
 pub(crate) struct Warning;
 
+/// Once we know which earlier line and have the draft, the last two
+/// questions can start even while the middle two are being answered.
+struct Comparison {
+    same: mpsc::Receiver<Piece>,
+    changed: mpsc::Receiver<Piece>,
+}
+
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
     /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
@@ -248,6 +256,7 @@ pub(crate) struct Open {
     unknown: bool,
     /// A subject judged left open, with the lines as the questions have them.
     subject: Option<(Own, String, usize)>,
+    early: Option<Comparison>,
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -400,6 +409,7 @@ impl Mind {
     pub(crate) async fn left_open(
         &self,
         before: Before,
+        draft: oneshot::Receiver<String>,
         wish: &str,
         until: Instant,
     ) -> Result<Open, Warning> {
@@ -417,6 +427,7 @@ impl Mind {
             exact: exact.map(|line| line.text.clone()),
             unknown: false,
             subject: None,
+            early: None,
         };
         let its = numbered(&before.its);
         // Danger depends only on the wish and the room. Give it the whole
@@ -453,7 +464,18 @@ impl Mind {
                 self.small_word(TAKEN, taken, until).await
             };
             let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
-            let (taken, about) = tokio::join!(taken, self.small_word(THING, about, until));
+            let judged = async { tokio::join!(taken, self.small_word(THING, about, until)) };
+            tokio::pin!(judged);
+            let (taken, about) = tokio::select! {
+                biased;
+                ready = &mut judged => ready,
+                Ok(words) = draft => {
+                    if check.exact.as_ref() != Some(&words) {
+                        check.early = Some(self.compare(line, &its, &words));
+                    }
+                    judged.await
+                }
+            };
             Ok(Some((line, taken, about)))
         };
         // On a clear yes, let the words through without waiting for the subject.
@@ -492,10 +514,22 @@ impl Mind {
         Ok(check)
     }
 
-    /// A verbatim repeat needs no further question. For different words, only
-    /// check a subject already judged left open. A new subject or change lets
-    /// the remark through even when the other answer never comes.
-    pub(crate) async fn words_are(&self, open: &Open, words: &str, by: Instant) -> Words {
+    fn compare(&self, line: &Own, its: &str, words: &str) -> Comparison {
+        let changed = format!(
+            "The lamp said, {}: {}\nIt is about to say: {}",
+            ago(line.ago),
+            quoted(&line.text),
+            quoted(words)
+        );
+        Comparison {
+            same: self.small_ask(SAME, same_of(its, words)),
+            changed: self.small_ask(CHANGED, changed),
+        }
+    }
+
+    /// Use a comparison only when this subject was actually left open.
+    /// An exact repeat still needs no further question.
+    pub(crate) async fn words_are(&self, open: &mut Open, words: &str, by: Instant) -> Words {
         if open.exact.as_deref() == Some(words) {
             return Words::Again;
         }
@@ -505,14 +539,12 @@ impl Mind {
             }
             return Words::New;
         };
-        let changed = format!(
-            "The lamp said, {}: {}\nIt is about to say: {}",
-            ago(line.ago),
-            quoted(&line.text),
-            quoted(words)
-        );
+        let comparison = open
+            .early
+            .take()
+            .unwrap_or_else(|| self.compare(line, its, words));
         let subject = async {
-            let same = self.small_answer(SAME, same_of(its, words), by).await;
+            let same = Self::small_reply(comparison.same, by).await;
             let answer = same.as_deref().and_then(|s| s.rsplit_once(':'));
             let word = answer.and_then(|(_, word)| first(word));
             if word.as_deref() == Some("no") {
@@ -522,7 +554,8 @@ impl Mind {
             Ok(n.filter(|n| (1..=*count).contains(n)))
         };
         let change = async {
-            match self.small_word(CHANGED, changed, by).await.as_deref() {
+            let answer = Self::small_reply(comparison.changed, by).await;
+            match answer.as_deref().and_then(first).as_deref() {
                 Some("yes") => Err(Words::New),
                 Some("no") => Ok(Some(())),
                 _ => Ok(None),
@@ -554,9 +587,16 @@ impl Mind {
 
     /// The model's answer to a small question, or none by `until`.
     async fn small_answer(&self, question: &str, asked: String, until: Instant) -> Option<String> {
+        Self::small_reply(self.small_ask(question, asked), until).await
+    }
+
+    fn small_ask(&self, question: &str, asked: String) -> mpsc::Receiver<Piece> {
         let ask = Ask::line(question.trim_end(), &asked, Vec::new())
             .of("a small one before its own words", A_WORD);
-        let mut pieces = self.model.ask(ask);
+        self.model.ask(ask)
+    }
+
+    async fn small_reply(mut pieces: mpsc::Receiver<Piece>, until: Instant) -> Option<String> {
         let whole = async {
             let mut text = String::new();
             while let Some(piece) = pieces.recv().await {
