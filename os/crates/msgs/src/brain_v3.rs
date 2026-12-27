@@ -2458,7 +2458,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     ];
     topics.extend(crate::brain_world_topics());
     topics.extend(crate::brain_ask_topics());
-    topics.extend(crate::brain_vision_topics());
     topics.extend(crate::brain_thought_topics());
     topics.extend(crate::brain_act_topics());
     topics.extend(crate::memory_told_topics());

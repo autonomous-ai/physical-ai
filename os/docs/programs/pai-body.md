@@ -39,7 +39,6 @@
 | `name/heard` (the design's; not seen in the code) | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
-| `voice/care` | – | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 | `world/state` | kept | `pai-world` |
 

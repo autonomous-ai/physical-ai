@@ -1,6 +1,6 @@
 # Vision detectors as their own programs: the design
 
-**A design, not built yet** (20 Dec 2026), for the vision goal "100% of vision detectors run as their own programs". It is for the PM and the Lead to read before anything is built. It fits Brain v3's flow (senses and detectors publish; the world view joins them; the deciders act), and [brain-v3-contract.md](brain-v3-contract.md) wins where they differ. Nothing here runs until each step lands, and each step changes this page to say what runs.
+**A design, not built** (20 Dec 2026; the types it names, contract 0.13, were taken out of `pai-msgs` on 27 Dec 2026), for the vision goal "100% of vision detectors run as their own programs". It is for the PM and the Lead to read before anything is built. It fits Brain v3's flow (senses and detectors publish; the world view joins them; the deciders act), and [brain-v3-contract.md](brain-v3-contract.md) wins where they differ. Nothing here runs until each step lands, and each step changes this page to say what runs.
 
 For the goal "100% of vision detectors run as their own programs", from a survey of what runs inside pai-eyes on main 5da98f0fda. Paths: **M** = os/crates/eyes/src/main.rs, **E/** = os/crates/eyes/src/, **D/** = os/docs/, **N/** = os/crates/npu/src/. "(est.)" marks an estimate. Nothing here has run on a lamp.
 

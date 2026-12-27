@@ -13,8 +13,7 @@ It is the only program that opens the camera, and only while the gate's
   tired;
 - **the newest picture,** for the programs allowed to ask for one.
 
-The design's ring of pictures (`camera/ring`) is not in the code; `camera/glimpse`,
-one picture for one ask, is.
+It gives one picture for one ask (`camera/glimpse`).
 
 ## What it never does
 

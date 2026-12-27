@@ -1921,7 +1921,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let gesture_program = std::cell::Cell::new(false);
     // The gesture kept was sent by `pai-bridge` for an app.
     let gesture_app = std::cell::Cell::new(false);
-    // Kept still for someone (`voice/care`, #7689), read once a step.
+    // Kept still for someone (`world/state`'s `in_need_us`, #7689), read once a step.
     let quiet = std::cell::Cell::new(false);
     let quiet_now = || quiet.get();
     let asked_by: std::cell::RefCell<Option<(&'static str, String)>> = Default::default();
@@ -2031,18 +2031,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .and_then(|bus| pai_body::voice_in::VoiceIn::on(&bus, scene_bus()?.as_ref()))
         .inspect_err(|error| eprintln!("pai-body: voice/state unavailable: {error}"))
         .ok();
-    let mut care = pai_bus::Bus::from_environment()
-        .and_then(|bus| pai_body::care_in::CareIn::on(&bus, scene_bus()?.as_ref()))
-        .inspect_err(|error| eprintln!("pai-body: voice/care unavailable: {error}"))
-        .ok();
     // Read for the news of a step and, in the same step, for who is there.
     let presence_in = std::cell::RefCell::new(presence_in);
     let news = || {
         paused.set(pause.as_mut().is_some_and(|pause| pause.paused()));
-        let now_us = pai_bus::monotonic_us();
-        // The mind's word comes by the world (contract 0.339); the old voice's, while it runs, by itself.
-        let by_the_mind = (presence_in.borrow_mut().as_mut()).is_some_and(|world| world.still());
-        quiet.set(by_the_mind || care.as_mut().is_some_and(|care| care.still(now_us)));
+        // The mind's word comes by the world (contract 0.339).
+        quiet.set((presence_in.borrow_mut().as_mut()).is_some_and(|world| world.still()));
         // Everything waiting; which of it counts is `of_this_step`'s.
         let mut moods_heard = Vec::new();
         // How loud it is moves the head through Expression (`voice/playout`).

@@ -154,47 +154,6 @@ fn the_rings_face_rides_on_the_heartbeat_and_is_absent_when_none_shows() {
     }
 }
 
-/// Contract 0.23: a number and its time, for the ring alone.
-#[test]
-fn the_voices_level_is_a_number_that_lapses_and_never_leaves_the_lamp() {
-    let level = VoiceLevel {
-        level: 200,
-        clock_id: "boot".into(),
-        at_us: 100_000,
-    };
-    level.check().unwrap();
-    let wire = serde_json::to_value(&level).unwrap();
-    assert_eq!(
-        wire,
-        json!({"level": 200, "clock_id": "boot", "at_us": 100_000})
-    );
-    assert_eq!(serde_json::from_value::<VoiceLevel>(wire).unwrap(), level);
-    assert!(
-        serde_json::from_value::<VoiceLevel>(json!({"level": 256, "clock_id": "boot", "at_us": 1}))
-            .is_err()
-    );
-    for bad in [
-        VoiceLevel {
-            clock_id: String::new(),
-            ..level.clone()
-        },
-        VoiceLevel {
-            at_us: 0,
-            ..level.clone()
-        },
-    ] {
-        assert!(bad.check().is_err(), "{bad:?}");
-    }
-    let declared = declaration_of("voice/level").unwrap();
-    assert_eq!(declared, VoiceLevel::declaration());
-    assert_eq!(declared.kind, Kind::Latest);
-    assert_eq!(
-        (declared.period_ms, declared.lifespan_ms),
-        (Some(20), Some(250))
-    );
-    assert!(stays_on_the_lamp("voice/level"));
-}
-
 #[test]
 fn additive_wire_is_flat_and_future_fields_remain_compatible() {
     let value = progress();

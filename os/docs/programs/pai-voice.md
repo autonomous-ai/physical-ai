@@ -103,11 +103,10 @@ From the hardware: microphone 2.
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | no program |
 | `voice/camera_permit` | – | no program |
-| `voice/care` | – | `pai-body`, `pai-mind` |
+| `voice/care` | – | no program |
 | `voice/decision` | – | no program |
 | `voice/exchange` | – | no program |
 | `voice/heard` | – | `pai-skills` |
-| `voice/level` (not yet) | kept | not yet: `pai-light` |
 | `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-name`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | no program |
 | `voice/mute` | – | no program |

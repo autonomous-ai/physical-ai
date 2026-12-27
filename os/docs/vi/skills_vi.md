@@ -8436,8 +8436,7 @@ năng tạo ra các bước đó, nên kỹ năng bị chúng kích sẽ bị ch
 mình kích), `humans/seems` (khuôn mặt gần trông thế nào; từ ngày
 24/12/2026 không còn phần nào gửi ra nữa, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
 chính đèn đọc, ở lại trên đèn, #10529), `world/doing` (cùng loại đó, do thế giới
-của Brain v3 chuyển riêng cho mind, contract 0.5), `voice/level` (người đang
-nói to đến đâu, lấy từ micro của họ, chỉ dành cho vòng đèn, contract 0.23) và
+của Brain v3 chuyển riêng cho mind, contract 0.5) và
 `act/progress` (mỗi việc
 diễn ra thế nào; lần chạy nào cũng kết thúc bằng một cái, nên kỹ năng bị nó kích
 sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`

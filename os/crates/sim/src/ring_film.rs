@@ -14,7 +14,7 @@
 use crate::ring::Given;
 use crate::scene::{Clock, LOOK_EVERY, clock_path};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{Voice, VoiceLevel, VoiceState};
+use pai_msgs::{Voice, VoiceState};
 use pai_ring_loop::ring_face::{Face, Mood};
 use pai_ring_loop::ring_head::RingHead;
 use pai_ring_loop::ring_light;
@@ -30,8 +30,6 @@ pub const FILE: &str = "ring-film.jsonl";
 /// The brightest a channel may be: the product's own (`--draws` in `pai-light.service`; a test holds
 /// the two together). `ring.json` goes up to 120.
 const CEILING: u8 = 30;
-/// How long a voice's loudness is said for (`VoiceLevel`'s declaration).
-const LEVEL_LASTS_US: u64 = 250_000;
 
 pub struct RingFilm {
     out: BufWriter<File>,
@@ -42,9 +40,7 @@ pub struct RingFilm {
     /// A scene's clock, which the mood is stamped on in a scene.
     scene: Option<SceneNow>,
     voice: Subscriber,
-    level: Subscriber,
     doing: Mood,
-    loud: Option<(u8, u64)>,
     last: Option<String>,
 }
 
@@ -61,9 +57,7 @@ impl RingFilm {
             head: RingHead::on(bus_root)?,
             scene: clock.map(|clock| SceneNow { clock, last: None }),
             voice: bus.subscribe_typed(VoiceState::TOPIC, SOURCE, VoiceState::TYPE)?,
-            level: bus.subscribe_typed(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE)?,
             doing: Mood::Resting,
-            loud: None,
             last: None,
         })
     }
@@ -75,15 +69,6 @@ impl RingFilm {
                 self.doing = doing(said.state);
             }
         }
-        while let Some(message) = self.level.recv(Duration::ZERO)? {
-            if let Ok(said) = message.parse::<VoiceLevel>() {
-                self.loud = Some((said.level, now_us));
-            }
-        }
-        let loud = self
-            .loud
-            .filter(|(_, at)| now_us.saturating_sub(*at) < LEVEL_LASTS_US)
-            .map_or(0, |(level, _)| level);
         let mood_now = (self.scene.as_mut())
             .and_then(|scene| scene.at(now_us))
             .unwrap_or(now_us);
@@ -91,7 +76,7 @@ impl RingFilm {
         self.face.feels(self.mood.felt());
         self.face.breath(breath);
         self.face.hand(self.head.tick(now_us));
-        let pixels = draw(&mut self.face, given, self.doing, loud, now_us);
+        let pixels = draw(&mut self.face, given, self.doing, now_us);
         if self.last.as_ref() != Some(&pixels) {
             writeln!(
                 self.out,
@@ -149,7 +134,7 @@ fn doing(voice: Voice) -> Mood {
 }
 
 /// The 32 pixels, six hex digits each, in the ring's own order.
-fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> String {
+fn draw(face: &mut Face, given: &Given, doing: Mood, now_us: u64) -> String {
     if let Some(lit) = ring_light::lit(&given.light)
         && lit != face.lit()
     {
@@ -160,7 +145,7 @@ fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> S
     face.chosen(given.chosen);
     face.fade(given.fade_ms, now_us);
     face.pixels(given.pixels.as_deref());
-    face.render(doing, loud, now_us, CEILING)
+    face.render(doing, 0, now_us, CEILING)
         .iter()
         .map(|p| format!("{:02x}{:02x}{:02x}", p.red, p.green, p.blue))
         .collect()
@@ -188,7 +173,7 @@ mod tests {
         let mut face = Face::new();
         let mut seen = (u8::MAX, 0);
         for tick in 0..(seconds + 6) * 40 {
-            let frame = draw(&mut face, given, doing, 0, 1_000_000 + tick * 25_000);
+            let frame = draw(&mut face, given, doing, 1_000_000 + tick * 25_000);
             let top = (0..frame.len())
                 .step_by(2)
                 .map(|at| u8::from_str_radix(&frame[at..at + 2], 16).unwrap())
@@ -228,7 +213,7 @@ mod tests {
                 .iter()
                 .map(|p| format!("{:02x}{:02x}{:02x}", p.red, p.green, p.blue))
                 .collect();
-            assert_eq!(draw(&mut ours, &plain, Mood::Resting, 0, at), theirs);
+            assert_eq!(draw(&mut ours, &plain, Mood::Resting, at), theirs);
         }
     }
 

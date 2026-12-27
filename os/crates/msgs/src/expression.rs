@@ -577,44 +577,6 @@ impl RingTurn {
     }
 }
 
-/// How loud the voice in play is, for the ring of light's face
-/// (`voice/level`, contract 0.23): the person's while they are listened to,
-/// the lamp's own while it speaks. From `pai-voice` to `pai-light` alone. It
-/// is drawn from the person's microphone, so it stays on the lamp
-/// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it (pai-skills'
-/// `NEVER_READ`). Said only while a face shows, and never with the
-/// microphone muted: then nothing is said, and the last one lapses.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VoiceLevel {
-    /// From 0, silence, to 255, as the ring's face draws it.
-    pub level: u8,
-    /// Names the lamp's monotonic clock `at_us` is on.
-    pub clock_id: String,
-    pub at_us: u64,
-}
-
-impl VoiceLevel {
-    pub const TYPE: &str = "pai_msgs/VoiceLevel";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "voice/level";
-
-    /// Each frame of the ring while a face shows; one older than 250 ms is
-    /// no longer how loud anything is.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Duration::from_millis(20))
-            .lasting(Duration::from_millis(250))
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        identifier(&self.clock_id, "clock_id")?;
-        if self.at_us == 0 {
-            return Err(Invalid("a level says when it was heard".into()));
-        }
-        Ok(())
-    }
-}
-
 impl VoiceProgress {
     pub const TYPE: &str = "pai_msgs/VoiceProgress";
     pub const VERSION: u32 = 1;
@@ -993,7 +955,6 @@ pub fn expression_topics() -> Vec<(&'static str, Declaration)> {
         (VoicePlayout::TOPIC, VoicePlayout::declaration()),
         (VoiceProgress::TOPIC, VoiceProgress::declaration()),
         (VoiceSound::TOPIC, VoiceSound::declaration()),
-        (VoiceLevel::TOPIC, VoiceLevel::declaration()),
         (ExpressionBody::TOPIC, ExpressionBody::declaration()),
         (ExpressionLight::TOPIC, ExpressionLight::declaration()),
         (ExpressionState::TOPIC, ExpressionState::declaration()),

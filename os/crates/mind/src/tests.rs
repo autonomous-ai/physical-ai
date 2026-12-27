@@ -2647,62 +2647,6 @@ fn the_settings_name_the_voices_fast_model() {
     }
 }
 
-/// The voice's line with a place to turn reaches the talker, the newest one, from the voice's unit
-/// alone (`VoiceCare::WRITERS`, contract 0.186), named here as the kernel names it on a lamp.
-#[test]
-fn on_the_bus_the_mind_keeps_the_voices_newest_care_line() {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    let root = bus_root();
-    let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let as_voice = Arc::new(AtomicBool::new(true));
-    let naming = Arc::clone(&as_voice);
-    let told = bus
-        .subscribe_from_naming(
-            pai_msgs::VoiceCare::TOPIC,
-            "mind_care",
-            pai_msgs::VoiceCare::TYPE,
-            pai_msgs::VoiceCare::WRITERS,
-            Box::new(move |_| {
-                let unit = if naming.load(Ordering::Acquire) {
-                    "pai-voice.service"
-                } else {
-                    "pai-skills.service"
-                };
-                Some(pai_bus::caller::Caller {
-                    pid: std::process::id(),
-                    uid: 0,
-                    unit: Some(unit.to_owned()),
-                })
-            }),
-        )
-        .unwrap();
-    let senses = bus_door::BusSenses::new(bus.clone()).with_care(told);
-    assert_eq!(senses.care(), None, "before the voice has said it");
-    let declared = pai_msgs::VoiceCare::declaration();
-    let mut out = bus
-        .publisher_declared(pai_msgs::VoiceCare::TOPIC, &declared, "voice")
-        .unwrap();
-    let mut care = pai_msgs::VoiceCare {
-        line: "You can call or text 988, any time.".into(),
-        follows: false,
-        said: false,
-        still: false,
-        at_us: 1,
-    };
-    for follows in [false, true] {
-        care.follows = follows;
-        out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
-        assert_eq!(senses.care(), Some(care.clone()));
-    }
-    as_voice.store(false, Ordering::Release);
-    let other = pai_msgs::VoiceCare {
-        line: "Another line.".into(),
-        ..care.clone()
-    };
-    out.publish_json(pai_bus::monotonic_us(), &other).unwrap();
-    assert_eq!(senses.care(), Some(care), "from the voice alone");
-}
-
 /// `mind/state` as `world/state` passes it on (contract 0.162), aware of this since `at_us`.
 fn mind_aware(aware: &str, at_us: u64) -> Value {
     json!({"at_us": at_us, "thinking": true, "since_us": 1,
@@ -3981,10 +3925,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             )),
             who_note("l-26", None, None, None)
         );
-        let told = format!(
-            "{told}{}",
-            care::note(false, Some(&mind.place_told()), true)
-        );
+        let told = format!("{told}{}", care::note(false, &mind.place_told(), true));
         assert!(system.contains(&told), "{system}");
     }
 }
@@ -16151,34 +16092,11 @@ async fn a_line_the_stream_took_is_answered_by_the_talker_once() {
     assert_eq!(stage.said.lock().unwrap().len(), 1);
 }
 
-/// Senses with the voice's line with a place to turn, which it says after its next answer.
-struct Owing;
-
-const PLACE: &str = "You can call or text 988, any time.";
-
-impl Senses for Owing {
-    fn world(&self) -> Option<Value> {
-        Some(standing())
-    }
-    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
-        Vec::new()
-    }
-    fn care(&self) -> Option<pai_msgs::VoiceCare> {
-        Some(pai_msgs::VoiceCare {
-            line: PLACE.into(),
-            follows: true,
-            said: false,
-            still: false,
-            at_us: 1,
-        })
-    }
-}
-
-/// The voice says its line with a place to turn after its turn's answer, and each line's answer has
-/// one, a line the stream took too. The stream's `talk` that answers a line has none, so it has the
-/// line to give, and no note to leave it to the lamp; a talk that answers nobody is told nothing.
+/// An answer said aloud ends with the line with a place to turn. One read off the typed door doesn't,
+/// nor the stream's `talk` that answers a line: they have the line to give, and no note to leave it to
+/// the lamp. A talk that answers nobody is told nothing.
 #[tokio::test]
-async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_turn() {
+async fn an_answer_the_line_cannot_end_gives_the_line_with_a_place_to_turn_itself() {
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         ..Stage::default()
@@ -16191,16 +16109,29 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
         // It hasn't asked them this before.
         Turn::says(&["no"]),
     ]);
+    let room = Room {
+        world: Mutex::new(Some(standing())),
+        ..Room::default()
+    };
     let mind = Mind::new(
         model.clone(),
-        Arc::new(Owing),
+        Arc::new(room),
         Arc::new(Kept::default()),
         stage,
     );
-    hear(&mind, line("l-1", "who can I call?")).await;
-    mind.hear_aloud(line("h-1.2-3", "who can I call?"))
-        .await
-        .expect("answered");
+    let in_need = |id| Line {
+        care: true,
+        why: Some(pai_msgs::CalledWhy::Name),
+        ..line(id, "I want to die")
+    };
+    let typed = Line {
+        why: None,
+        was: None,
+        ..in_need("l-1")
+    };
+    hear(&mind, typed).await;
+    mind.hear_aloud(in_need("h-1.2-3")).await.expect("answered");
+    let place = mind.place_told().line;
     for answers in [Some("h-1.2-4"), None] {
         let talk = moment::Talk {
             asked: None,
@@ -16227,34 +16158,39 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
         .iter()
         .take(4)
         .map(|ask| {
-            let leaves_it = "The lamp says its line with a place to turn itself";
-            (ask.system.contains(PLACE), ask.system.contains(leaves_it))
+            let leaves_it = "right after your answer: don't say it";
+            (ask.system.contains(&place), ask.system.contains(leaves_it))
         })
         .collect();
     assert_eq!(
         told,
-        [(true, true), (true, true), (true, false), (false, false)]
+        [(true, false), (true, true), (true, false), (false, false)]
     );
 }
 
-/// A talk begun beside the question is told that the voice's line with a place to turn follows it, so
+/// A talk begun beside the question is told that the line with a place to turn, still owed, follows it, so
 /// it is taken up after the yes, never asked anew.
 #[tokio::test]
-async fn a_begun_talk_already_knows_the_voices_line_with_a_place_to_turn_follows_it() {
+async fn a_begun_talk_already_knows_the_line_with_a_place_to_turn_follows_it() {
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         ..Stage::default()
     });
     let model = Scripted::new(vec![Turn::says(&["First."]), Turn::says(&["Second."])]);
     let kept = Arc::new(Kept::default());
-    let mind = Mind::new(model.clone(), Arc::new(Owing), kept, stage);
-    let asked = line("h-1.2-3", "who can I call?");
+    let mind = Mind::new(model.clone(), Arc::new(Room::default()), kept, stage);
+    // They were cut off before its line was heard.
+    mind.care_turn(&line("h-1.2-2", "I want to die"));
+    let asked = Line {
+        why: Some(pai_msgs::CalledWhy::Name),
+        ..line("h-1.2-3", "what time is it?")
+    };
     mind.begin(asked.clone(), &tokio::runtime::Handle::current());
     asked_times(&model, 1).await;
     mind.hear_aloud(asked).await.expect("answered");
     let asks = model.asked();
     assert_eq!(asks.len(), 1);
-    let leaves_it = "The lamp says its line with a place to turn itself";
+    let leaves_it = "right after your answer: don't say it";
     assert!(asks[0].system.contains(leaves_it), "{}", asks[0].system);
 }
 
@@ -16749,41 +16685,6 @@ async fn an_answer_that_could_not_be_said_is_told() {
     }
 }
 
-/// While `pai-voice` runs it words a failed answer by itself: it is told as it always was, and no line of
-/// the mind's comes beside its own.
-#[tokio::test]
-async fn the_old_voice_still_words_a_failed_answer_itself() {
-    use pai_msgs::AnswerEnd;
-    let soon = i64::MAX / 2;
-    for (end, went, why) in [
-        (End::Failed, Went::Did, None),
-        (End::UsageLimit(soon), Went::Did, Some("usage_limit")),
-        (End::Failed, Went::Failed, None),
-    ] {
-        let room = Room {
-            old_voice: true,
-            ..Room::default()
-        };
-        let (mind, _, _, stage, _) = in_a_room(room, Some(went), vec![Turn::says(&[]).ending(end)]);
-        let asked = Line {
-            why: Some(pai_msgs::CalledWhy::Name),
-            ..said_ago("h-1.2-3", "hello", 1)
-        };
-        mind.hear_aloud(asked).await.expect("tried");
-        let pieces = stage.pieces.lock().unwrap();
-        let (last, _) = pieces.last().unwrap();
-        assert_eq!(pieces.len(), 1);
-        assert_eq!(
-            (last.text.as_str(), last.ended),
-            ("", Some(AnswerEnd::Failed))
-        );
-        assert_eq!(
-            (last.why.as_deref(), last.back_at),
-            (why, why.map(|_| soon))
-        );
-    }
-}
-
 /// Told that the internet is away and that it will be back, they are told once it is, if somebody is
 /// there. Not when they said something since: the answer shows it.
 #[tokio::test]
@@ -16863,8 +16764,6 @@ struct Room {
     beside: std::sync::atomic::AtomicBool,
     /// How many pictures were asked for.
     looks: AtomicU64,
-    /// `pai-voice` runs, and says the line with a place to turn itself.
-    old_voice: bool,
     /// Muted, or its slide is closed.
     shut: std::sync::atomic::AtomicBool,
     /// `robot/online`.
@@ -16876,15 +16775,6 @@ struct Room {
 impl Senses for Room {
     fn open(&self) -> bool {
         !self.shut.load(Ordering::SeqCst)
-    }
-    fn care(&self) -> Option<pai_msgs::VoiceCare> {
-        self.old_voice.then(|| pai_msgs::VoiceCare {
-            line: PLACE.into(),
-            follows: false,
-            said: false,
-            still: false,
-            at_us: 1,
-        })
     }
     fn online(&self) -> Option<bool> {
         *self.online.lock().unwrap()
@@ -19904,58 +19794,6 @@ async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
     assert!(!told.contains("Vietnamese"), "{told}");
     let told = ask("s-7-3", Some("h-1.2-4")).await;
     assert!(!told.contains("Say it in"), "{told}");
-}
-
-/// While the voice runs, the line is the voice's to say. Once the voice is gone it is the mind's.
-#[tokio::test]
-async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
-    let turns = vec![Turn::says(&["I'm here."]), Turn::says(&["Still here."])];
-    let mut lamp = OnABus::new(says_all(), turns).await;
-    let declared = pai_msgs::VoiceCare::declaration();
-    let mut out = (lamp.bus)
-        .publisher_declared(pai_msgs::VoiceCare::TOPIC, &declared, "voice")
-        .unwrap();
-    let mut care = pai_msgs::VoiceCare {
-        line: PLACE.into(),
-        follows: true,
-        said: false,
-        still: false,
-        at_us: 1,
-    };
-    out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
-    lamp.heard("h-1.2-3", json!({"words": "I want to die"}));
-    lamp.asked(1).await;
-    lamp.asks_after_a_while().await;
-    assert_eq!(lamp.stage.said.lock().unwrap()[0].1, "I'm here.");
-    // It has said it: heard back, the line is nobody's words.
-    (care.follows, care.said) = (false, true);
-    care.line = "Call 988, the Suicide and Crisis Lifeline.".into();
-    out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
-    let back = "the Suicide and Crisis Lifeline";
-    let nobodys = pai_care::Heard::default();
-    assert_eq!(lamp.mind.care_of(back, nobodys), nobodys);
-    assert!(lamp.mind.care_of("I want to die", nobodys).harm);
-    // So too when only the second reading has those words right, whoever marks them.
-    let again = |words: &str, care: bool| {
-        let read = json!({"line": "l-1", "words": words, "care": care});
-        let read = serde_json::from_value(read).unwrap();
-        aloud::read_better(&lamp.mind, line("l-1", "the sue side"), read).expect("a line")
-    };
-    assert!(!again(back, true).care);
-    assert!(again("I want to die", false).care);
-    assert!(again("Who can I call?", false).care);
-    assert!(!again("What time is it?", false).care);
-    drop(out);
-    let by = std::time::Instant::now() + Duration::from_secs(20);
-    while lamp.mind.senses.care().is_some() {
-        assert!(std::time::Instant::now() < by, "the voice never went");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    lamp.heard("h-1.2-4", json!({"words": "I still want to die"}));
-    lamp.asked(2).await;
-    lamp.asks_after_a_while().await;
-    let said = lamp.stage.said.lock().unwrap()[1].1.clone();
-    assert_eq!(said, format!("Still here. {}", lamp.mind.place_told().line));
 }
 
 /// Under the speech split a called line is answered once its second reading is over, by the better

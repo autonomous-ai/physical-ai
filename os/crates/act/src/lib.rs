@@ -928,14 +928,9 @@ impl Act {
         known
     }
 
-    /// Answers who calls a lamp with no mind ([`alone`]). `pai-voice` does it by itself while it runs, as
-    /// only it says `voice/care`.
+    /// Answers who calls a lamp with no mind ([`alone`]).
     fn speak_alone(&mut self, gate: &turns::Gate, now_us: u64) {
-        let old_voice = pai_msgs::VoiceCare::TOPIC;
-        if !self.alone.waits(now_us)
-            || !(self.bus.publishers(old_voice)).is_ok_and(|by| by.is_empty())
-            || !self.see_minds()
-        {
+        if !self.alone.waits(now_us) || !self.see_minds() {
             return;
         }
         let kept = |topic: &str| {
@@ -3601,7 +3596,7 @@ mod tests {
     /// `pai-voice`, which tells it itself, nothing is said here.
     #[test]
     fn who_calls_a_lamp_with_no_mind_is_told() {
-        use pai_msgs::{HearingLine, MindDecision, NameHeard, VoiceCare, VoiceNow, trouble};
+        use pai_msgs::{HearingLine, MindDecision, NameHeard, VoiceNow, trouble};
         let root = std::path::PathBuf::from(format!("/tmp/pact-alone-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -3689,10 +3684,6 @@ mod tests {
         assert_eq!(said("h-2", false, json!({})), None, "to somebody else");
         let harm = said("h-3", false, json!({"harm": true, "care": true})).expect("told");
         assert_eq!(harm["text"], json!(pai_care::line_here("en")));
-        // The old voice is there.
-        let mut old = out(VoiceCare::TOPIC, &VoiceCare::declaration(), "voice");
-        old.alive().unwrap();
-        assert_eq!(said("h-4", true, json!({})), None);
         let _ = std::fs::remove_dir_all(&root);
         // A mind is there.
         std::fs::create_dir_all(&root).unwrap();

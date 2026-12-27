@@ -1274,7 +1274,7 @@ impl Mind {
         }
         if talk.answers.is_some() {
             let place = self.place_told();
-            system.push_str(&crate::care::note(false, Some(&place), false));
+            system.push_str(&crate::care::note(false, &place, false));
         }
         // Its own words too, after such words: what fits then is the model's to judge.
         let now = match face {

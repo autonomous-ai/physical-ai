@@ -27,9 +27,9 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 ## Index
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state)
-- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard), [`stop/settled`](#topic-stop-settled)
-- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
-- **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/care`](#topic-voice-care), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/sentence`](#topic-voice-sentence), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record)
+- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard), [`stop/settled`](#topic-stop-settled)
+- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
+- **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/care`](#topic-voice-care), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/sentence`](#topic-voice-sentence), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`skills/turn/reply`](#topic-skills-turn-reply), [`skills/turn/request`](#topic-skills-turn-request), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
@@ -839,11 +839,8 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
 | [`air/state`](#topic-air-state) | `pai_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), fine dust by PM2.5 (… |
-| [`camera/decoded`](#topic-camera-decoded) | `pai_msgs/CameraDecoded` | latest | at least every 1 s; each good for 1 s | not seen on the lamp read | The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… |
 | [`camera/image`](#topic-camera-image) | `pai_msgs/ImageRef` | latest | up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
 | [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152) | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
-| [`camera/ring/reply`](#topic-camera-ring-reply) | `pai_msgs/CameraRingReply` | event | as it happens | not seen on the lamp read | `accepted` with `gen` and the ring's `layout` (`RingLayout`: `bytes`; `ring_head_bytes`, the ring's own head at 0; `slot_head_bytes`; `jpegs` and `looks` as `RingSlots {at, count, stride}`, slot `n`… |
-| [`camera/ring/request`](#topic-camera-ring-request) | `pai_msgs/CameraRingRequest` | event | as it happens | not seen on the lamp read | The private ask `camera/ring` (stem `pai_msgs/CameraRing`, `PRIVATE`), served by the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`), called once by each of the eight vision progr… |
 | [`controls/gesture`](#topic-controls-gesture) | `pai_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
 | [`controls/pet`](#topic-controls-pet) | `pai_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
 | [`controls/state`](#topic-controls-state) | `pai_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
@@ -901,44 +898,6 @@ Example, as a lamp sent it (redacted):
 }
 ```
 
-<a id="topic-camera-decoded"></a>
-
-### `camera/decoded`
-
-**Type** `pai_msgs/CameraDecoded` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 1 s · **Seen** not seen on the lamp read
-
-The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1, new at each camera open), `frame` (the camera frame decoded, as `camera/image`'s `frame`, a field that comes with step 2), `look` (its ring slot is `look` mod 3, `slot()`), `at_us` (the capture stamp), `at_unix_ms`, `width`, `height` (the full frame), `filled` (look slots holding a look, 0 to 3), `closed` (the camera closed or its permit lapsed: the ring was zeroed and dropped). No pixels: they stay in the ring. Nothing publishes it yet
-
-Fields of `CameraDecoded` (`crates/msgs/src/brain_vision.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `gen` | integer | — | The ring's generation: a new one each time the camera opens, so a reader whose map is of another generation asks `camera/ring` again. |
-| `frame` | integer | — | The camera frame the look was decoded from, as `camera/image`'s `frame` names its JPEG slot (that field comes with step 2). |
-| `look` | integer | — | The look's number: its slot is `look` mod 3. |
-| `at_us` | integer | µs | When the frame was captured, on the host's monotonic clock. |
-| `at_unix_ms` | integer | ms since 1970 | The same moment in Unix milliseconds. |
-| `width` | integer | px | The full frame's size in pixels. |
-| `height` | integer | — | — |
-| `filled` | integer | — | How many of the ring's look slots hold a look, 0 to 3. |
-| `closed` | boolean | — | The camera closed or its permit lapsed: the ring was zeroed and dropped, and every reader drops its map and its copies. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "gen": 1,
-  "frame": 1,
-  "look": 1,
-  "at_us": 1,
-  "at_unix_ms": 1,
-  "width": 1,
-  "height": 1,
-  "filled": 1,
-  "closed": true
-}
-```
-
 <a id="topic-camera-image"></a>
 
 ### `camera/image`
@@ -991,74 +950,6 @@ The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (
 | `format` | string | — | Always `jpeg` |
 
 No example is kept: a picture of the room may hold a person.
-
-<a id="topic-camera-ring-reply"></a>
-
-### `camera/ring/reply`
-
-**Type** `pai_msgs/CameraRingReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-`accepted` with `gen` and the ring's `layout` (`RingLayout`: `bytes`; `ring_head_bytes`, the ring's own head at 0; `slot_head_bytes`; `jpegs` and `looks` as `RingSlots {at, count, stride}`, slot `n` at `at + (n mod count) * stride`, 3 look slots; `planes` and `frame` sizes in pixels, three bytes a pixel (`Pixels::bytes`, none on an overflow); `jpeg_at`, `jpeg_most`, `planes_at`, `frame_at` give the offsets; `check` refuses an empty part, a slot inside the ring's head or past `bytes`, overlapping runs, a look slot too small for its pictures and any sum that overflows; the offsets saturate, never wrap), the ring itself the reply's attachment, a memfd sealed for reading; or not, with a `why` (`closed`)
-
-Fields of `CameraRingReply` (`crates/msgs/src/brain_vision.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `accepted` | boolean | — | — |
-| `why` | string (may be absent) | — | — |
-| `gen` | integer (may be absent) | — | — |
-| `layout` | object, see [`RingLayout`](#type-ringlayout) (may be absent) | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "accepted": true,
-  "why": "example",
-  "gen": 1,
-  "layout": {
-    "bytes": 1,
-    "ring_head_bytes": 1,
-    "slot_head_bytes": 1,
-    "jpegs": {
-      "at": 1,
-      "count": 1,
-      "stride": 1
-    },
-    "looks": {
-      "at": 1,
-      "count": 1,
-      "stride": 1
-    },
-    "planes": {
-      "width": 1,
-      "height": 1
-    },
-    "frame": {
-      "width": 1,
-      "height": 1
-    }
-  }
-}
-```
-
-<a id="topic-camera-ring-request"></a>
-
-### `camera/ring/request`
-
-**Type** `pai_msgs/CameraRingRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-The private ask `camera/ring` (stem `pai_msgs/CameraRing`, `PRIVATE`), served by the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`), called once by each of the eight vision programs in `CALLERS`. Empty: who asks is the bus's to know
-
-Fields of `CameraRingRequest` (`crates/msgs/src/brain_vision.rs`):
-
-No fields: the message is `{}`.
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{}
-```
 
 <a id="topic-controls-gesture"></a>
 
@@ -1805,9 +1696,6 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/doing_more`](#topic-humans-doing_more) | `pai_msgs/HumanDoingMore` | latest | at least every 30 s; each good for 90 s | none in 4 s | The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… |
 | [`humans/doing_now`](#topic-humans-doing_now) | `pai_msgs/HumanDoingNow` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | What the person at the desk is doing now as the lamp's own eyes read it, never through the bridge: it stays on the lamp (#10529), so no client is told of this topic. |
 | [`humans/doing_seen`](#topic-humans-doing_seen) | `pai_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
-| [`humans/faces/gaze`](#topic-humans-faces-gaze) | `pai_msgs/FacesGaze` | latest | as it happens | not seen on the lamp read | Where each face looks, for one look, from `pai-eyes-gaze` to `pai-eyes`, which votes it into `humans/faces/tracked`'s `looking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `angle_deg` (0 t… |
-| [`humans/faces/marks`](#topic-humans-faces-marks) | `pai_msgs/FacesMarks` | latest | as it happens | not seen on the lamp read | The faces' five marks of one look, from `pai-eyes` to speaking, gaze, who, hands, seems and activity: `frame`, `at_us`, at most 16 `faces` (`VISION_FACES_MOST`: the writer keeps the 16 it is surest… |
-| [`humans/faces/speaking`](#topic-humans-faces-speaking) | `pai_msgs/FacesSpeaking` | latest | as it happens | not seen on the lamp read | Whether each face speaks, for one look, from `pai-eyes-speaking` to `pai-eyes`, which folds it into `humans/faces/tracked`'s `speaking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `speakin`… |
 | [`humans/faces/tracked`](#topic-humans-faces-tracked) | `pai_msgs/Faces` | latest | as it happens | 1.8 a second | A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout… |
 | [`humans/familiar`](#topic-humans-familiar) | `pai_msgs/HumanFamiliar` | latest | at least every 2 s; each good for 5 s | 2 in 4 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. |
 | [`humans/gestures`](#topic-humans-gestures) | `pai_msgs/HumanGesture` | event | as it happens | not seen on the lamp read | A gesture seen: a person near the lamp raised a hand. |
@@ -1999,128 +1887,6 @@ Example values (made up from the type, not from a lamp):
 {
   "what": "drinking",
   "confidence": 0.5
-}
-```
-
-<a id="topic-humans-faces-gaze"></a>
-
-### `humans/faces/gaze`
-
-**Type** `pai_msgs/FacesGaze` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
-
-Where each face looks, for one look, from `pai-eyes-gaze` to `pai-eyes`, which votes it into `humans/faces/tracked`'s `looking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `angle_deg` (0 to 180, from the camera; looking at 16 or less over the last second). Stays on the lamp
-
-Fields of `FacesGaze` (`crates/msgs/src/brain_vision.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `frame` | integer | — | — |
-| `at_us` | integer | µs | — |
-| `faces` | list of object, see [`FaceGaze`](#type-facegaze) | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "frame": 1,
-  "at_us": 1,
-  "faces": [
-    {
-      "id": "example",
-      "angle_deg": 0.5
-    }
-  ]
-}
-```
-
-<a id="topic-humans-faces-marks"></a>
-
-### `humans/faces/marks`
-
-**Type** `pai_msgs/FacesMarks` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
-
-The faces' five marks of one look, from `pai-eyes` to speaking, gaze, who, hands, seems and activity: `frame`, `at_us`, at most 16 `faces` (`VISION_FACES_MOST`: the writer keeps the 16 it is surest of), each `id` (as `humans/faces/tracked` has it, once) and `marks`: five `[x, y]`, each a fraction of the picture from the top left, outside it for a face half out of view but within `FaceMarks::REACH` (−1 to 2), in the order left-of-picture eye, right eye, nose, mouth's left corner, its right. Stays on the lamp
-
-Fields of `FacesMarks` (`crates/msgs/src/brain_vision.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `frame` | integer | — | The camera frame of the look, as `camera/decoded` names it. |
-| `at_us` | integer | µs | — |
-| `faces` | list of object, see [`FaceMarks`](#type-facemarks) | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "frame": 1,
-  "at_us": 1,
-  "faces": [
-    {
-      "id": "example",
-      "marks": [
-        [
-          0.5,
-          0.5
-        ],
-        [
-          0.5,
-          0.5
-        ],
-        [
-          0.5,
-          0.5
-        ],
-        [
-          0.5,
-          0.5
-        ],
-        [
-          0.5,
-          0.5
-        ]
-      ]
-    }
-  ]
-}
-```
-
-<a id="topic-humans-faces-speaking"></a>
-
-### `humans/faces/speaking`
-
-**Type** `pai_msgs/FacesSpeaking` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
-
-Whether each face speaks, for one look, from `pai-eyes-speaking` to `pai-eyes`, which folds it into `humans/faces/tracked`'s `speaking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `speaking` (today's `Speaking`, its `score` a number from 0). Stays on the lamp
-
-Fields of `FacesSpeaking` (`crates/msgs/src/brain_vision.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `frame` | integer | — | — |
-| `at_us` | integer | µs | — |
-| `faces` | list of object, see [`FaceSpeaking`](#type-facespeaking) | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "frame": 1,
-  "at_us": 1,
-  "faces": [
-    {
-      "id": "example",
-      "speaking": {
-        "state": "yes",
-        "score": 0.5,
-        "from": "corners",
-        "lips": {
-          "fit": 0.5,
-          "end_us": 1
-        }
-      }
-    }
-  ]
 }
 ```
 
@@ -2457,11 +2223,10 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`speaker1/play`](#topic-speaker1-play) | `pai_msgs/Audio` | event | at least every 100 ms | not seen on the lamp read | — |
 | [`voice/activity`](#topic-voice-activity) | `pai_msgs/PersonActivity` | latest | at least every 100 ms; each good for 300 ms | none in 4 s | Actual admitted human speech or pause, with session and turn |
 | [`voice/camera_permit`](#topic-voice-camera_permit) | `pai_msgs/CameraPermit` | latest | at least every 500 ms; each good for 1.5 s | not seen on the lamp read | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. |
-| [`voice/care`](#topic-voice-care) | `pai_msgs/VoiceCare` | latest | at least every 1 s | not seen on the lamp read | The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the… |
+| [`voice/care`](#topic-voice-care) | `pai_msgs/VoiceCare` | latest | at least every 1 s | not seen on the lamp read | Said by nobody since `pai-voice` has no unit, and read by nobody; the type goes with that crate. |
 | [`voice/decision`](#topic-voice-decision) | `pai_msgs/VoiceDecision` | event | as it happens | none in 4 s | What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`… |
 | [`voice/exchange`](#topic-voice-exchange) | `pai_msgs/VoiceExchange` | event | as it happens | none in 4 s | A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool… |
 | [`voice/heard`](#topic-voice-heard) | `pai_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
-| [`voice/level`](#topic-voice-level) | `pai_msgs/VoiceLevel` | latest | at least every 20 ms; each good for 250 ms | not seen on the lamp read | How loud the voice in play is, 0 to 255, for the ring of light's face alone (contract 0.23): the person's while listened to, the lamp's own while it speaks. |
 | [`voice/line`](#topic-voice-line) | `pai_msgs/SaidLine` | event | as it happens | none in 4 s | A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… |
 | [`voice/link`](#topic-voice-link) | `pai_msgs/VoiceLink` | latest | at least every 1 s | 1.2 a second | Ready, or unavailable with one of seven kinds of reason |
 | [`voice/mute`](#topic-voice-mute) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | 1 a second | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
@@ -2814,10 +2579,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceCare` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
+Said by nobody since `pai-voice` has no unit, and read by nobody; the type goes with that crate. The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
 
 - **Published by:** nobody since `pai-voice` has no unit; it was its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
-- **Listened to by:** pai-mind; pai-body, for `still`
+- **Listened to by:** nobody: `pai-mind` says the line itself, and the body keeps still by `world/state`'s `in_need_us`
 
 Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
 
@@ -2969,32 +2734,6 @@ Example values (made up from the type, not from a lamp):
   "finished": true,
   "locale": "example",
   "request": 1
-}
-```
-
-<a id="topic-voice-level"></a>
-
-### `voice/level`
-
-**Type** `pai_msgs/VoiceLevel` v1 · **Kind** latest · **Rate** at least every 20 ms; each good for 250 ms · **Seen** not seen on the lamp read
-
-How loud the voice in play is, 0 to 255, for the ring of light's face alone (contract 0.23): the person's while listened to, the lamp's own while it speaks. Only while a face shows, and never with the microphone muted. Stays on the lamp, and no skill reads it. Nothing says it yet
-
-Fields of `VoiceLevel` (`crates/msgs/src/expression.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `level` | integer | — | From 0, silence, to 255, as the ring's face draws it. |
-| `clock_id` | string | — | Names the lamp's monotonic clock `at_us` is on. |
-| `at_us` | integer | µs | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "level": 1,
-  "clock_id": "example",
-  "at_us": 1
 }
 ```
 
@@ -8965,39 +8704,6 @@ One face in the camera's view.
 | `speaking` | object, see [`Speaking`](#type-speaking) (may be absent) | — | Whether the face's mouth moves as a speaking mouth does, if the eyes were asked to judge it (`PAI_EYES_SPEAKING=on`, docs/eyes.md, "Whether a face is speaking"). |
 | `follows` | string (may be absent) | — | The passing id of the face this one is taken to be, as the eyes followed it across a new track (`f3`), only with the eyes' `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on` (#4885). |
 
-<a id="type-facegaze"></a>
-
-### `FaceGaze`
-
-One face's gaze: the angle between where its eyes look and the camera.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `id` | string | — | — |
-| `angle_deg` | number | — | 0 to 180 degrees; the eyes count a face as looking at the lamp at 16 degrees or less, over the last second. |
-
-<a id="type-facemarks"></a>
-
-### `FaceMarks`
-
-One face's five marks: each `[x, y]` a fraction of the picture, (0, 0) the top left and (1, 1) the bottom right, in the faces model's order: the eye on the left of the picture, the eye on the right…
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `id` | string | — | The face's passing id, as `humans/faces/tracked` has it. |
-| `marks` | list of 5 list of 2 number | — | — |
-
-<a id="type-facespeaking"></a>
-
-### `FaceSpeaking`
-
-One face's mouth, as `humans/faces/tracked`'s `speaking` holds it.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `id` | string | — | — |
-| `speaking` | object, see [`Speaking`](#type-speaking) | — | — |
-
 <a id="type-failedcall"></a>
 
 ### `FailedCall`
@@ -9428,22 +9134,6 @@ A short accent to the face with the lamp's gesture (#940).
 |---|---|---|---|
 | `gesture` | one of `happy`, `caring`, `surprised`, `confused`, `curious`, `acknowledge`, `sleepy` | — | — |
 | `at_us` | integer | µs | When it began, on the lamp's monotonic clock. |
-
-<a id="type-ringlayout"></a>
-
-### `RingLayout`
-
-Where everything is in the ring, so a reader finds a slot without working it out.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `bytes` | integer | — | The whole memfd's size. |
-| `ring_head_bytes` | integer | — | The ring's own head, at byte 0. |
-| `slot_head_bytes` | integer | — | Each slot's head, before its data. |
-| `jpegs` | object, see [`RingSlots`](#type-ringslots) | — | The JPEG slots, each holding one camera frame as it came. |
-| `looks` | object, see [`RingSlots`](#type-ringslots) | — | The look slots, as many as `CameraDecoded::LOOK_SLOTS`. |
-| `planes` | object, see [`Pixels`](#type-pixels) | — | The faces model's picture: BGR planes, one byte a value. |
-| `frame` | object, see [`Pixels`](#type-pixels) | — | The full frame: RGB, one byte a value. |
 
 <a id="type-ringturn"></a>
 
@@ -10199,29 +9889,6 @@ The lamp's one breath: where it was at `at_us`, from 0 (out) through 0.5 (in) to
 | `phase` | number | — | — |
 | `pace` | number | — | — |
 | `at_us` | integer | µs | On the lamp's monotonic clock. |
-
-<a id="type-pixels"></a>
-
-### `Pixels`
-
-A size in pixels.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `width` | integer | — | — |
-| `height` | integer | — | — |
-
-<a id="type-ringslots"></a>
-
-### `RingSlots`
-
-A run of like slots in the ring: the first at byte `at`, each `stride` bytes after the one before.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `at` | integer | — | — |
-| `count` | integer | — | — |
-| `stride` | integer | — | — |
 
 <a id="type-scheduleasker"></a>
 

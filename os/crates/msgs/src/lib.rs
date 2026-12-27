@@ -119,8 +119,6 @@ mod faced;
 pub use faced::*;
 mod brain_asks;
 pub use brain_asks::*;
-mod brain_vision;
-pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
 mod brain_act;
@@ -142,11 +140,7 @@ pub use memory_told::{
 /// (#7685), what the lamp did and why (#7757),
 /// and what the person at the desk is doing as the lamp's eyes read it
 /// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
-/// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
-/// gazes as the vision programs pass them to each other (contract 0.13:
-/// landmarks and where a face looks are for the lamp's own parts), and how
-/// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
-/// person's microphone, for the ring alone), and the stream's steps
+/// mind (`world/doing`, contract 0.5), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
@@ -165,10 +159,6 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     LampDid::TOPIC,
     HumanDoingNow::TOPIC,
     WorldDoing::TOPIC,
-    FacesMarks::TOPIC,
-    FacesSpeaking::TOPIC,
-    FacesGaze::TOPIC,
-    VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     ActRequest::TOPIC,
     ActLibrary::TOPIC,
@@ -4090,10 +4080,6 @@ mod tests {
                 super::LampDid::TOPIC,
                 super::HumanDoingNow::TOPIC,
                 super::WorldDoing::TOPIC,
-                super::FacesMarks::TOPIC,
-                super::FacesSpeaking::TOPIC,
-                super::FacesGaze::TOPIC,
-                super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
                 super::ActRequest::TOPIC,
                 super::ActLibrary::TOPIC,
@@ -4122,7 +4108,6 @@ mod tests {
         );
         assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
-        assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
         assert_eq!(super::ActRequest::TOPIC, "act/request");
         assert_eq!(super::ActLibrary::TOPIC, "act/library");

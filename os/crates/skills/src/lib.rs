@@ -172,12 +172,11 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// kind as Brain v3's world passes it to the mind alone (contract 0.5).
 /// `act/progress` is the eighteenth, for `robot/did`'s reason: each run ends
 /// with one, so a skill triggered by it would be triggered by its own runs.
-/// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
-/// drawn from their microphone, for the ring of light alone. `thought/step`
-/// is the twentieth (contract 0.33): the stream's steps, in words, for the
-/// readers its row names alone. `hearing/line` is the twenty-first (contract
+/// `thought/step`
+/// is the nineteenth (contract 0.33): the stream's steps, in words, for the
+/// readers its row names alone. `hearing/line` is the twentieth (contract
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
-/// for the lamp's own thought. `call/verdict` is the twenty-second (contract 0.53): that someone spoke,
+/// for the lamp's own thought. `call/verdict` is the twenty-first (contract 0.53): that someone spoke,
 /// when, and whether it was to the lamp. `act/request` is the next: the acts the lamp's mind
 /// asks of `pai-act`, a talk's or a note's words among them. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
@@ -190,7 +189,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 28] = [
+pub const NEVER_READ: [&str; 27] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -204,7 +203,6 @@ pub const NEVER_READ: [&str; 28] = [
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
     pai_msgs::ActProgress::TOPIC,
-    pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::HearingLine::BESIDE,

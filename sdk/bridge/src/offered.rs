@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 169] = [
+pub const OFFERED: [&str; 168] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -42,7 +42,6 @@ pub const OFFERED: [&str; 169] = [
     "body/unplug_cancel",
     "body/unplug_request",
     "body/unplug_state",
-    "camera/decoded",
     "camera/image",
     "camera/jpeg",
     "character/energy",
@@ -179,13 +178,12 @@ pub const OFFERED: [&str; 169] = [
 
 /// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
 /// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
-pub const SERVICES: [&str; 72] = [
+pub const SERVICES: [&str; 71] = [
     "act/ask",
     "actions/call",
     "body/move",
     "camera/glimpse",
     "camera/reauthorize",
-    "camera/ring",
     "cloud/day_used",
     "expression/feel",
     "eyes/eval_who",

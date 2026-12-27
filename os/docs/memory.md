@@ -237,8 +237,7 @@ They start with `--bus-root`.
   A forget about one thing (0.105) removes its lines, and a moment about it
   whole. A forget of one thing that removed something takes every learned list
   too, and `pai-learn` makes them again from the talk that's left.
-- **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
-  the rest of the night's tidy, which would rewrite a day's page and fold what
+- **Not yet:** the rest of the night's tidy, which would rewrite a day's page and fold what
   it learnt into the place and self pages through memory. Its routines part is
   in `pai-tasks`.
 

@@ -102,8 +102,8 @@ xét một lần, trong giọng nói: câu không ai gọi đèn thì không bá
 nhầm thành giọng người không cắt động tác nào. Trước 26/12 giọng nói báo thẳng cho thân đèn mỗi 40 ms bằng datagram;
 trên lamp-dbda, không có ai ở gần, 15 trên 48 động tác đã bị cắt vì thế (#12964). Ba giây không nghe gì là giọng nói đã
 tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). Giữ yên vì một
-người: thân đèn đọc `still` trên `voice/care` (contract 0.277), chỉ nhận từ `pai-voice.service`. Topic này không rời
-khỏi đèn, skill và app không đọc được. Mood socket không còn nhận `{"quiet":true}`.
+người: thân đèn đọc `signals.in_need_us` trong `world/state` (contract 0.339), do cuộc trò chuyện báo qua `talk/state`, và giữ
+yên 30 phút. Skill và app không đọc được. Mood socket không còn nhận `{"quiet":true}`.
 
 Lời đèn tự nói (`remark` đi cùng `speaking`, contract 0.286) với thân đèn là lúc nghỉ: không ai vừa nói với đèn. Động tác
 đi cùng lời nói chạy tiếp, ai gọi đèn lúc đó thì được đèn nhìn, và đèn đang gập không đứng dậy vì lời của chính nó.
