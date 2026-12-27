@@ -62,6 +62,8 @@ pub(crate) struct First {
     pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The places its work can go to, as they are offered.
+    pub places: Vec<String>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
     /// The lines it is to, where they may be of more than one ([`Answer::several`]).
@@ -1318,6 +1320,7 @@ impl Mind {
             },
             world: read.world,
             work_read,
+            places: read.places,
             wishes: read.remembered.takes_back(person.as_deref()),
             person,
             several,

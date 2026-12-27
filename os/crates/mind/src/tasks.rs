@@ -186,21 +186,54 @@ fn beside() -> Value {
         and they want this as well. Leave it out otherwise."})
 }
 
+/// A computer they named that is none of the places: nothing is sent.
+pub(crate) const ANOTHER: &str = "another";
+/// One of several computers of theirs, and nobody can tell which: nothing is sent.
+pub(crate) const ONE_OF_THEM: &str = "one of them";
+/// They said nothing of where: it goes where work of theirs goes.
+pub(crate) const NOT_SAID: &str = "not said";
+/// Why nothing was sent for [`ONE_OF_THEM`].
+pub(crate) const WHICH_COMPUTER: &str = "which_computer";
+
+/// The choices beside `places`. One that is some computer's own name is that computer alone, and isn't offered.
+fn choices(places: &[String]) -> Vec<&'static str> {
+    let several = computers(places).len() > 1;
+    let taken = |word: &str| places.iter().any(|place| place.to_lowercase() == word);
+    [ANOTHER, ONE_OF_THEM, NOT_SAID]
+        .into_iter()
+        .filter(|word| !taken(word) && (several || *word != ONE_OF_THEM))
+        .collect()
+}
+
+/// Which of the [`choices`] it was given beside `places` the model's `on` is; none for a place.
+pub(crate) fn choice_of(on: &str, places: &[String]) -> Option<&'static str> {
+    choices(places).into_iter().find(|word| *word == on)
+}
+
+/// The computers among `places`, without the agents on each.
+pub(crate) fn computers(places: &[String]) -> Vec<&String> {
+    let agent = |place: &String| {
+        places
+            .iter()
+            .any(|on| place.ends_with(&format!(" on {on}")))
+    };
+    places.iter().filter(|place| !agent(place)).collect()
+}
+
 /// Where work is to be done, as the model says it: one of `places` ([`pai_msgs::places`]), the person's
 /// computers that work can go to. What is on a computer of theirs can be found and shown only there; told
 /// nothing of that, it left the place out at "on my Mac" too, and the work went to the lamp (Bench M2's
 /// count, 26 Dec: 18 of 42 went right, with this 39). With none known, as `status` tells of them.
+///
+/// Beside the list stand the three things it can't say by itself, each a choice of its own and none left out: they mean
+/// [`ANOTHER`], [`ONE_OF_THEM`], or said nothing of it ([`NOT_SAID`]). Without them the model took the nearest name
+/// (Bench M2 (b)'s count, 27 Dec: 12 of 23 lines right with the list alone, 20 with these).
 fn on(places: &[String]) -> Value {
     if places.is_empty() {
         return json!({"type": "string", "description": "Only when they said where this work is to be \
             done: \"robot\" for yourself, or a computer as your status names it. Leave it out otherwise."});
     }
-    let computers: Vec<String> = (places.iter())
-        .filter(|place| {
-            !places
-                .iter()
-                .any(|on| place.ends_with(&format!(" on {on}")))
-        })
+    let computers: Vec<String> = (computers(places).iter())
         .map(|place| format!("\"{place}\""))
         .collect();
     let (whose, there) = match computers.len() {
@@ -214,14 +247,32 @@ fn on(places: &[String]) -> Value {
     } else {
         ""
     };
+    let choices = choices(places);
+    let given = |word: &str, told: &'static str| match choices.contains(&word) {
+        true => told,
+        false => "",
+    };
+    let another = given(
+        ANOTHER,
+        " \"another\" when they name a computer that is none of these.",
+    );
+    let unsure = given(
+        ONE_OF_THEM,
+        " \"one of them\" when it is on a computer of theirs and they didn't say which.",
+    );
+    let unsaid = given(
+        NOT_SAID,
+        ", and \"not said\" when they said nothing of where",
+    );
     let description = format!(
         "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
-         their files, windows or programs.{choice} Else only when they said where this work is to be done, \
-         \"robot\" for yourself. Leave it out otherwise.",
+         their files, windows or programs.{choice}{another}{unsure} \"robot\" when they want it done by \
+         yourself{unsaid}.",
         computers.join(", ")
     );
-    let robot = std::iter::once(pai_msgs::ROBOT);
-    let all: Vec<&str> = robot.chain(places.iter().map(String::as_str)).collect();
+    let mut all = vec![pai_msgs::ROBOT];
+    all.extend(places.iter().map(String::as_str));
+    all.extend(choices);
     json!({"type": "string", "enum": all, "description": description})
 }
 
@@ -236,7 +287,8 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
             .find(|tool| tool["function"]["name"] == START_TASK);
         start.unwrap()["function"].take()
     };
-    // With none known nothing is said of what is on one.
+    // With none known nothing is said of what is on one, and there is nothing to choose from.
+    assert_eq!(start(&[])["parameters"]["required"], json!(["task"]));
     let none = start(&[]);
     assert!(none["parameters"]["properties"]["on"]["enum"].is_null());
     assert!(
@@ -262,12 +314,25 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
     ] {
         let start = start(places);
         let on = &start["parameters"]["properties"]["on"];
-        assert_eq!(on["enum"], json!([&["robot"][..], places].concat()));
+        let several = places.len() > 1;
+        let beside: &[&str] = match several {
+            true => &[ANOTHER, ONE_OF_THEM, NOT_SAID],
+            false => &[ANOTHER, NOT_SAID],
+        };
+        assert_eq!(on["enum"], json!([&["robot"][..], places, beside].concat()));
+        // Each word the model may choose is told, and no other.
+        let told = on["description"].as_str().unwrap();
+        assert!(
+            beside
+                .iter()
+                .all(|word| told.contains(&format!("\"{word}\"")))
+        );
+        assert_eq!(told.contains(ONE_OF_THEM), several);
         assert!(
             on["description"].as_str().unwrap().starts_with(begins),
             "{on}"
         );
-        assert_eq!(start["parameters"]["required"], json!(["task"]));
+        assert_eq!(start["parameters"]["required"], json!(["task", "on"]));
         assert!(
             start["description"]
                 .as_str()
@@ -279,6 +344,35 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
             assert_eq!(pai_msgs::place_named(place).as_deref(), Some(*place));
         }
     }
+}
+
+/// A computer may be called anything. Named like one of the choices, it is that computer, and the choice isn't there.
+#[cfg(test)]
+#[test]
+fn a_computer_named_like_a_choice_is_that_computer() {
+    let named = |name: &str| vec!["Studio".to_owned(), name.to_owned()];
+    for name in ["not said", "Not Said", "another", "One of them"] {
+        let (word, places) = (name.to_lowercase(), named(name));
+        let on = on(&places);
+        let all = on["enum"].as_array().unwrap();
+        let like = all
+            .iter()
+            .filter(|one| one.as_str().unwrap().to_lowercase() == word);
+        assert_eq!(like.count(), 1, "{on}");
+        assert_eq!(
+            (choice_of(name, &places), choice_of(&word, &places)),
+            (None, None)
+        );
+        let told = on["description"].as_str().unwrap();
+        assert!(!told.contains(&format!("\"{word}\" when")), "{told}");
+        assert_eq!(choices(&places).len(), 2);
+    }
+    let start = tools(&named("not said"));
+    let start = (start.iter()).find(|tool| tool["function"]["name"] == START_TASK);
+    assert_eq!(
+        start.unwrap()["function"]["parameters"]["required"],
+        json!(["task"])
+    );
 }
 
 #[cfg(test)]
@@ -333,13 +427,17 @@ pub fn tools(places: &[String]) -> Vec<Value> {
          it before. If you aren't sure what they want, ask first. Never do the work yourself."
             ),
             json!({"type": "object", "properties": {
-                "task": {"type": "string", "description": "The work, as the person asked for it."},
-                "on": on(places),
-                "tell": {"type": "boolean", "description": "They hear of the result either \
-                    way. True when they said they want to (\"let me know when it's done\"). Leave \
-                    it out otherwise."},
-                BESIDE: beside()},
-                "required": ["task"]}),
+            "task": {"type": "string", "description": "The work, as the person asked for it."},
+            "on": on(places),
+            "tell": {"type": "boolean", "description": "They hear of the result either \
+                way. True when they said they want to (\"let me know when it's done\"). Leave \
+                it out otherwise."},
+            BESIDE: beside()},
+            // It is left out only where nothing else says that nothing was said of it.
+            "required": match choice_of(NOT_SAID, places).filter(|_| !places.is_empty()) {
+                Some(_) => &["task", "on"][..],
+                None => &["task"],
+            }}),
         ),
         function(
             STOP_TASK,

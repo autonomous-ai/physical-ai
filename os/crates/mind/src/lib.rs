@@ -2323,6 +2323,7 @@ impl Mind {
             work_privacy: Default::default(),
             wish_changes: Default::default(),
             work_read: None,
+            places: Vec::new(),
             heard: false,
             stopped: None,
             text: String::new(),
@@ -2600,6 +2601,7 @@ impl Mind {
         answer.before = first.before;
         answer.context_forgot_us = first.forgot_us;
         answer.work_read = first.work_read;
+        answer.places = first.places;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
@@ -4633,12 +4635,25 @@ impl Mind {
         }
         // A place that is none is said back, never left out: the work would go elsewhere.
         if let Some(on) = given("on").filter(|_| !is_skill) {
-            ask.on = pai_msgs::place_named(&on);
-            if ask.on.is_none() {
+            // By what it was offered, whatever computers there are by now.
+            let chose = tasks::choice_of(&on, &answer.places);
+            let why = match chose {
+                Some(tasks::ANOTHER) => Some(pai_msgs::NO_COMPUTER),
+                Some(tasks::ONE_OF_THEM) => Some(tasks::WHICH_COMPUTER),
+                _ => None,
+            };
+            if let Some(why) = why {
+                let told = serde_json::json!({"ok": false, "why": why,
+                    "computers": tasks::computers(&answer.places), "now": "Nothing was sent."});
+                return (Some(Act::new("tasks", "run", Some(why.to_owned()))), told);
+            }
+            ask.on = pai_msgs::place_named(&on).filter(|_| chose.is_none());
+            if chose.is_none() && ask.on.is_none() {
                 let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
                 return (None, told);
             }
         }
+        let on = ask.on.clone();
         if call.args[tasks::BESIDE] != true
             && let Some((going, why)) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
         {
@@ -4661,7 +4676,7 @@ impl Mind {
                     "already_queued":matches!(reservation, Reservation::Existing(_)),
                     "now":"The request is queued here. It has not been sent to the worker yet."});
                 if !is_skill {
-                    work::job_reply(&mut told, &call.args);
+                    work::job_reply(&mut told, &call.args, on.as_deref());
                 }
                 return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
             }
@@ -4737,7 +4752,7 @@ impl Mind {
             }
         };
         if !is_skill {
-            work::job_reply(&mut told, &call.args);
+            work::job_reply(&mut told, &call.args, on.as_deref());
             if theirs.is_none() {
                 told["wishes"] =
                     "No preferences were sent. Only the latest speaker's were checked.".into();
@@ -5365,6 +5380,8 @@ struct Answer {
     wish_changes: tasks::WishChanges,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The places it was offered for work ([`tasks::choice_of`]).
+    places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
