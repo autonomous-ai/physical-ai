@@ -6698,7 +6698,7 @@ Topics no group above takes.
 | [`services/read/request`](#topic-services-read-request) | `pai_msgs/ServicesReadRequest` | event | as it happens | not seen on the lamp read | One read in a linked account, asked by `pai-control` for an agent whose skill names it (contract 0.311): `{line, args, lamps_own?}`, the line its work was asked for in, `args` with `service`, `what`… |
 | [`setup/character`](#topic-setup-character) | `pai_msgs/SetupCharacter` | latest | as it happens | not seen on the lamp read | How a person wrote in the app that they would like the lamp to be (`{words: "calm, a bit cheeky" \\| null}`, contract 0.375), at most 200 characters on one line. |
 | [`setup/language`](#topic-setup-language) | `pai_msgs/SetupLanguage` | latest | as it happens | not seen on the lamp read | The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… |
-| [`setup/meeting`](#topic-setup-meeting) | `pai_msgs/SetupMeeting` | latest | as it happens | not seen on the lamp read | What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… |
+| [`setup/meeting`](#topic-setup-meeting) | `pai_msgs/SetupMeeting` | latest | as it happens | not seen on the lamp read | What a new lamp has met since it was set up (`{began_ms?, ended_ms?, greeted_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether th… |
 | [`setup/place`](#topic-setup-place) | `pai_msgs/SetupPlace` | latest | as it happens | not seen on the lamp read | The area a person set in the app for where the lamp stands (`{name: "Thao Dien, Thu Duc" \\| null}`, contract 0.302): its name, never the position. |
 | [`setup/voice`](#topic-setup-voice) | `pai_msgs/SetupVoice` | latest | as it happens | not seen on the lamp read | The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… |
 | [`setup/zone`](#topic-setup-zone) | `pai_msgs/SetupZone` | latest | as it happens | not seen on the lamp read | The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… |
@@ -8215,7 +8215,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SetupMeeting` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first update is still owed. Kept by `pai-setup`; read by `pai-world` for `world/state`'s `self.meeting` (brain-v3-first-talk.md). Never said by a lamp set up before it
+What a new lamp has met since it was set up (`{began_ms?, ended_ms?, greeted_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first update is still owed. Kept by `pai-setup`; read by `pai-world` for `world/state`'s `self.meeting` (brain-v3-first-talk.md). Never said by a lamp set up before it
 
 Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
 
@@ -8223,6 +8223,7 @@ Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
 |---|---|---|---|
 | `began_ms` | integer (may be absent) | ms | The first talk with a person in it began. |
 | `ended_ms` | integer (may be absent) | ms | That talk was over: once, for good. |
+| `greeted_ms` | integer (may be absent) | ms | The first words of its own that somebody there heard whole, once it could hear them: they know now that it is there for them (contract 0.442). |
 | `seen_ms` | integer (may be absent) | ms | A face was well in view. |
 | `face_ms` | integer (may be absent) | ms | Somebody's face is remembered, under their name. |
 | `petted_ms` | integer (may be absent) | ms | Somebody patted its head (`crate::WorldTouch::a_pat`). |
@@ -8235,6 +8236,7 @@ Example values (made up from the type, not from a lamp):
 {
   "began_ms": 1,
   "ended_ms": 1,
+  "greeted_ms": 1,
   "seen_ms": 1,
   "face_ms": 1,
   "petted_ms": 1,

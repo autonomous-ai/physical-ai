@@ -1,0 +1,18 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "is waiting to know whether they can talk to you",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: hello, tell them that you hear them"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}
