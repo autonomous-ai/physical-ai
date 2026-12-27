@@ -1209,6 +1209,10 @@ fn run(args: Args) -> Result<(), String> {
                             false => stream::Became::Nothing,
                         };
                         let lines = decision.also.iter().chain([&decision.cause_id]);
+                        // It comes again as its words are over; one nobody heard a word of says that nothing was said.
+                        if decision.said && decision.over.is_some() {
+                            fresh.answer_over.extend(lines.clone().cloned());
+                        }
                         fresh.answered.extend(lines.map(|line| (line.clone(), answered)));
                     }
                     secret_told(decision, &mut secrets);

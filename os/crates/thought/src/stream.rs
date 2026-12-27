@@ -595,6 +595,8 @@ pub struct Fresh {
     pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
     pub answered: Vec<(String, Became)>,
+    /// The lines whose answer is over, heard to its end or cut (`mind/decision`'s `over`).
+    pub answer_over: Vec<String>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -1656,6 +1658,8 @@ pub struct Stream {
     looking: Vec<(u64, crate::lookup::Ask)>,
     /// The lines the talk looked something up for (`signals.looking`), the newest last.
     looked_for: Vec<String>,
+    /// The lines whose answer is over ([`Fresh::answer_over`]).
+    answer_over: Vec<String>,
     /// What it keeps to say until somebody turns to it: the ask as its voice will have it. One, the
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
@@ -1923,6 +1927,7 @@ impl Stream {
             saying: Vec::new(),
             looking: Vec::new(),
             looked_for: Vec::new(),
+            answer_over: Vec::new(),
             to_say: None,
             over: None,
             before_waking: Vec::new(),
@@ -2617,10 +2622,10 @@ impl Stream {
                     };
                     // Its answer is told apart, by when it was said. With no word here that there was one, a request of
                     // before stood open, and in 5 talks of 6 it wished to tell them "again" what they had just heard.
-                    let answered = (heard.line.clone(), Became::Answered);
-                    let became = match self.answered.contains(&answered) {
-                        true => format!(", and your voice {voice}"),
-                        false => String::new(),
+                    // Not before it is over: told so of a story still being told, it kept a danger to itself (Mirror PM).
+                    let became = match self.answer_over.contains(&heard.line) {
+                        true => ", and your voice answered them",
+                        false => "",
                     };
                     line(format!("{who}{became}: \"{}\"", quoted(&heard.text)))
                 }
@@ -3908,6 +3913,8 @@ impl Stream {
             self.answered.push((line, answered));
         }
         keep_newest(&mut self.answered, MOST_KEPT);
+        self.answer_over.append(&mut fresh.answer_over);
+        keep_newest(&mut self.answer_over, MOST_KEPT);
         // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
         // knows, and nothing is told.
         match &view.voice {

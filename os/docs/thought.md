@@ -370,8 +370,8 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
   - you said: "Okay, I'll let you work."
 ```
 
-- **A line that was answered says so** (`mind/decision`). The answer stands apart, by when it was said, and in the step right behind it even in another message. With no word on the line the request
-  stood open: asked "tell me again how chocolate is made", the voice told it to the end, and in 5 talks of 6 the next step wished to tell it again (27 December, #13006).
+- **A line that was answered says so, once the answer is over** (`mind/decision` with `over`, heard to its end or cut). The answer stands apart, by when it was said, and in the step right behind it even in another message. With no word on the line the request
+  stood open: asked "tell me again how chocolate is made", the voice told it to the end, and in 5 talks of 6 the next step wished to tell it again (27 December, #13006). Told so of a story that was still being told, it kept a danger to itself, 8 of 20 in place of 4.
 - **None of its own records is sent back** (`Conversation::ask`). The model writes again what it sees it
   wrote: a quiet record for 855 steps with one thought (25 Dec, #12964 c8068256594), and with the quiet ones
   taken out its last act instead, 73 steps of 90 (c8070099843). What it did stands among what happened (`your
