@@ -1,0 +1,25 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "tell them that you hear them",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Hi! I can hear you."
+    },
+    {
+      "when": "can you hear me",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Loud and clear."
+    },
+    {
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "no"
+    }
+  ]
+}
