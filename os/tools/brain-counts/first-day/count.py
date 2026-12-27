@@ -42,11 +42,11 @@ def inputs():
     return scene, cases
 
 
-def ask(scene, words, url, key, model, timeout):
+def ask(scene, words, url, key, model, timeout, continuation=()):
     body = dict(model=model, stream=False, reasoning_effort="none", max_tokens=400,
                 tools=scene["tools"], temperature=scene["temperature"],
                 messages=[{"role": "system", "content": scene["system"]},
-                          {"role": "user", "content": "Hey Lamp, " + words}])
+                          {"role": "user", "content": "Hey Lamp, " + words}, *continuation])
     request = urllib.request.Request(url, json.dumps(body).encode(), {
         "Content-Type": "application/json", "Authorization": "Bearer " + key,
         "User-Agent": "brain-counts/1.0"})

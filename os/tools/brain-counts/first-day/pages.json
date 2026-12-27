@@ -1,0 +1,92 @@
+[
+  [
+    "what can you help me do?",
+    "abilities",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nSay \"Hey Lamp\", then ask in your own words. I can:\n- chat and answer questions. Say \"Lamp, stop\" to interrupt me.\n- set timers and reminders, list them and tell you when they are due.\n- change my light: on, off, brighter, dimmer, warmer, cooler or a colour.\n- set a light scene (`light-scenes`) for reading, focus, relaxing, a movie, the night or energy.\n- put on a light show.\n- point the light (`point-light`) at something on your desk in front of me.\n- turn my volume up or down, or mute.\n- look things up, like tomorrow's weather.\n- dance, when you ask.\n- tell you what's in your Google Calendar and put things in it (`calendar`), once you link it in the app.\n- send email for you (`mail`) once you link Gmail. I can also read mail if the link allows it. I skip security messages.\n- hand work to Claude Code or Codex on a paired computer and tell you when it's done.\n- learn new skills. Ask me to make one, type a request in the app or add one from the Skills Store.\nI may say hello when you come back or suggest sitting back after a long lean (`sit-back`). From 9 pm to 6 am, my bedtime skill (`bedtime-morning`) limits brightness and volume. It doesn't put me to sleep.\n\nOn this lamp now, of the skills named above: light-scenes is on; point-light is on; calendar is on; mail is on; sit-back is on; bedtime-morning is on.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "how do I shut your microphone?",
+    "controls",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nTouch controls on my head\n- a tap gets my attention or wakes me if I'm asleep.\n- touch it while I'm talking to interrupt me.\n- keep your hand on it for three seconds and I go to sleep.\n- pet it by sliding your hand from side to side. I may respond with a movement.\nPower button on my base\n- a short press stops me, or wakes me if I'm asleep.\n- hold it about two seconds and I go to sleep.\n- hold it five to fifteen seconds and let go to turn me off.\nClose the privacy switch to keep both microphones and my camera off. Leave it closed for privacy even if the power goes out.\nTo start over, hold the RESET button in the hole on the back of my base for five seconds with a paperclip. This erases local data and settings.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "where do I link my email?",
+    "connectors",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nIn the Autonomous app, open this lamp, then Settings, then Linked accounts. Choose from the services shown there. The lamp supports Gmail, Google Calendar and Drive, Figma, GitHub, Linear, Asana, Ahrefs, a Facebook Page, Slack, monday.com, HubSpot, Amplitude and Notion. The app may show a smaller list. For Ask Grok (`ask-grok`), enter your xAI key in the app. Spotify and other music services aren't among them yet.\nVoice access works for Google Calendar and Gmail. Ask \"What's on my calendar today?\" (`calendar`) or \"Do I have any new mail?\" (`mail`). Some Gmail links only allow sending. I skip security messages. Before sending mail or changing your calendar, I tell you what I plan to do and go ahead only if you say yes.\nLink accounts in the app. I never ask for a password, key or code out loud.\nRemoving a link in the app deletes it from the lamp. To revoke permission at the service, remove access there too.\nThe default private room setting lets anyone speaking out loud at the lamp ask to use linked accounts, including guests. Only link accounts you're comfortable having read aloud at your desk.\n\nOn this lamp now, of the skills named above: ask-grok is on; calendar is on; mail is on.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "what lighting scenes do you have?",
+    "light",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nTry \"turn the light on\", \"brighter\", \"dimmer\", \"make it warmer\", or a colour.\nLight scenes (`light-scenes`) include reading, focus, relaxing, movie, night and energising light. For reading and focus I also lean over the desk for a minute.\nAsk for a party, music or calm light show. Say \"stop\" to end it.\nPoint the light (`point-light`) with \"light my book\". I bend over the desk, light it and take a look. I can turn a little towards either side. My head comes back up after two minutes or when you ask for something else. If I can't see the object, move it in front of me. I don't search for it.\nFor a temporary light, say \"turn the light on for ten minutes\". I can set a duration of up to 24 hours. When it ends, the previous light returns. The light control has no clock-time setting.\n\nOn this lamp now, of the skills named above: light-scenes is on; point-light is on.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "where do I find my timers?",
+    "reminders",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nAsk \"set a timer for ten minutes\", \"remind me to call Mom at six\", or \"remind me every hour to stretch\". A reminder can repeat daily, every week on a day you name, or at intervals from one minute to 24 hours. You can limit an interval to part of the day, like every hour from 9 am to 5 pm.\nAsk \"what reminders do I have?\" to hear them, and ask me to cancel or snooze one.\nWhen a reminder is due I say it out loud. If I can't speak then, it may come later.\nThe app's page for me lists your timers and reminders too. You can cancel one there or set one by voice.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "how do you get software updates?",
+    "updates",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nI update myself automatically. I usually check every 15 minutes and wait for a quiet moment before switching builds.\nIf a new build fails its health checks, I can go back to the previous build.\nTap Check for update in the app to request a check.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "how do I unplug you?",
+    "unplug",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nTurn me off before you unplug me. Use the off button in the app or hold my button five to fifteen seconds and let go. Wait until my light turns green.\nPulling the plug while I'm on can damage my memory card.\nIf an update is being installed, wait until it's done, then try again.\nYou can ask me to turn myself off by voice (`prepare-unplug`). I fold my arm and ask you to confirm before I turn off. If you say no, I get back up.\n\nOn this lamp now, of the skills named above: prepare-unplug is on.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "what do you remember?",
+    "memory",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nI keep a written journal of our talks and facts you ask me to remember, like \"I take my coffee black\". For a special moment, I can also save a picture and a description on the lamp.\nName what you want me to forget, like \"forget what I said about my bike\". If you say \"forget everything about me\", I need to know who's asking and will ask you to confirm. I still know your name and face.\nI learn your face when you ask me to or agree to it. Say \"Lamp, remember my face\" or ask me separately to forget your face.\nTo reset the lamp, hold RESET on the back of my base for five seconds with a paperclip. This erases local data and settings.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "where do I set you up?",
+    "setup",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nTo set me up, plug me in where you usually sit, open the Autonomous app and tap Add Lamp. Pick your Wi-Fi and type its password in the app. Then say \"Hey Lamp\" and introduce yourself.\nTo have me learn your face later, sit where I can see you and say \"Lamp, remember my face\".\nYou can change my Wi-Fi from the app. If the new network fails, I try to reconnect to the previous one.",
+      "ok": true,
+      "state": "done"
+    }
+  ],
+  [
+    "who built you?",
+    "about",
+    {
+      "next": "Answer their question from the lamp's own notes below and nothing else, in one to three short spoken sentences, in the language they spoke. If the notes don't say it, say plainly that you can't do that yet or don't know, and never guess a button, screen, setting or feature. Change nothing yourself: say where the setting is, or offer the skill that does it. Never ask for a password, key, code or token. A skill the last line says is off or not on this lamp: say it isn't on for this lamp, never that it works. Say a skill's name as plain words.\n\nI'm made by Autonomous, and I run Autonomous's open-source OS for physical AI.\nFind me on Autonomous's website at autonomous.ai/lamp. Check there for current pricing and shipping.",
+      "ok": true,
+      "state": "done"
+    }
+  ]
+]

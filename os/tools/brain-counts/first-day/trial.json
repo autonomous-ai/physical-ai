@@ -1,0 +1,5 @@
+{
+  "lamp_help": "Read your own product manual when asked about yourself. It describes this lamp's abilities, hardware, privacy, memory, setup, operation and maker. It covers how this lamp works. Live settings and personal data have their own tools.",
+  "topic": "The manual section. Controls covers sensors, privacy and reset. Memory covers saved information. Setup covers networks. About covers the maker. Abilities gives the overview.",
+  "ask_grok": "Send this spoken question to Grok for its answer, using the person's paid xAI account. For requests to consult Grok or search current news and X posts. Ordinary questions about Grok are questions for you."
+}
