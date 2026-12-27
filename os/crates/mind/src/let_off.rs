@@ -16,7 +16,8 @@
 //! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
 //!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
-//! - **Only this once** is an answer of its own, and changes nothing.
+//! - **Only this once** is an answer of its own, and changes nothing. So is **only later**: with no place for it "But only
+//!   from tomorrow on." and "When Ben's gone." ended the wish at once in 17 of 30, with it in one (Qwen, 27 Dec).
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
 use crate::acts::{self, NOT_ANY_MORE};
@@ -226,6 +227,7 @@ mod tests {
             ("1 stands\n2 over", vec![1]),
             ("**1 over**\n2. Over", vec![0, 1]),
             ("1 once\n2 stands", vec![]),
+            ("1 later\n2 over", vec![1]),
             ("3 over\n0 over", vec![]),
             (
                 "**1. over**: they may be spoken to again.\n**2. stands**: over is only the first.",
