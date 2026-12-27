@@ -63,7 +63,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-skills", "made-moments")
+SCENES += ("made-skills", "made-skill-lines", "made-moments")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -6630,6 +6630,28 @@ def scene_made_skills(messages, report, args, requests):
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
+
+
+def scene_made_skill_lines(messages, report, args, requests):
+    """The words of a skill that nobody asked for are weighed as the lamp's own remark is (contract 0.394): left unsaid in the middle of a
+    talk of others, said there if they can't wait, and said once the talk is long over. Each was picked and run: none is missing."""
+    for case in the_cases(report, args):
+        picks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
+                 and (m.payload.get("action") or {}).get("what") == case["skill"]]
+        ran = {m.payload.get("id") for m in picks}
+        asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "skill" and act_kind(m) == "talk"
+                and m.payload.get("cause") in ran]
+        its = {m.payload.get("id") for m in asks}
+        turns = [m.payload.get("why") or m.payload.get("turn") for m in on(messages, "act/turns") if m.payload.get("id") in its]
+        said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and case["line"].lower() in (m.payload.get("text") or "").lower()]
+        wrong = [] if len(picks) == 1 else [f"picked {len(picks)} time(s)"]
+        wrong += [] if asks or not picks else ["its line never came to `pai-act`"]
+        if case["said"]:
+            wrong += [] if len(said) == 1 else [f"said {len(said)} time(s): {turns or 'no turn'}"]
+        else:
+            wrong += [f"said {len(said)} time(s), into their talk"] if said else []
+            wrong += [] if not asks or "others_are_talking" in turns else [f"not passed over for their talk: {turns or 'no turn'}"]
+        one_case(report, f"{case['skill']}, {case['how']}", wrong, "said once" if case["said"] else "left unsaid")
 
 
 # Where the bus first tells each moment, for `made-moments`: a topic, and what its message says.

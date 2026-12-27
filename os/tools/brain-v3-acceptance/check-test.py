@@ -3473,6 +3473,29 @@ def made_wishes_test():
     expect("made-wishes: one not kept is bad", run(kept=False), 1, "ended [False]")
 
 
+def made_skill_lines_test():
+    def run(said, turn, picks=1, lines=1, asked=True):
+        r = Recording().world(4.0)
+        for n in range(picks):
+            r.add(21.0 + n, "act/request", {"id": f"s-{n}", "from": "thought", "action": {"kind": "skill", "what": "short-break"}})
+        if asked:
+            r.add(22.0, "act/request", {"id": "skill-7", "from": "skill", "cause": "s-0", "action": {"kind": "talk", "what": "say"}})
+        r.add(22.5, "act/turns", {"id": "skill-7", "turn": "waits"}).add(23.0, "act/turns", {"id": "skill-7", **turn})
+        for n in range(lines):
+            r.add(24.0 + n, "voice/line", {"text": "Time for a short break.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "short-break", "words": "x", "line": "Time for a short break.", "how": "in their talk", "said": said}]})}
+        return r.world(60.0).run("made-skill-lines", "--cases", "{dir}/cases.json")
+    unsaid, given = {"turn": "passed", "why": "others_are_talking"}, {"turn": "given"}
+    expect("made-skill-lines: left unsaid in their talk is right", run(False, unsaid, lines=0), 0, "CASE ok short-break, in their talk: left unsaid")
+    expect("made-skill-lines: said into their talk is bad", run(False, given), 1, "said 1 time(s), into their talk")
+    expect("made-skill-lines: unsaid for another reason is bad", run(False, {"turn": "passed", "why": "late"}, lines=0), 1, "not passed over for their talk")
+    expect("made-skill-lines: said once is right", run(True, given), 0, "CASE ok short-break, in their talk: said once")
+    expect("made-skill-lines: swallowed is bad", run(True, unsaid, lines=0), 1, "said 0 time(s)")
+    expect("made-skill-lines: said twice is bad", run(True, given, lines=2), 1, "said 2 time(s)")
+    expect("made-skill-lines: never picked shows nothing", run(False, unsaid, picks=0, lines=0, asked=False), 1, "picked 0 time(s)")
+    expect("made-skill-lines: a line that never came shows nothing", run(False, unsaid, lines=0, asked=False), 1, "its line never came to `pai-act`")
+
+
 def made_skills_test():
     note = "Suggest a sip of water in one short, warm line"
 
@@ -5096,6 +5119,7 @@ def main():
     made_settings_test()
     made_settings_more_test()
     made_wishes_test()
+    made_skill_lines_test()
     made_skills_test()
     made_moments_test()
     made_new_lamp_test()

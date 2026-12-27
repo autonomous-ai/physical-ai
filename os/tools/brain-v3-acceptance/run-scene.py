@@ -350,6 +350,7 @@ SCENES = {
     # The skills of its cases, beside those every lamp has, as if their owner had put them on.
     "made-moments": dict(made="moments", at="10:00", speed=1, run=LOOP + ("--settings",)),
     "made-skills": dict(made="skills", at="10:00", speed=1, installs=True, run=LOOP),
+    "made-skill-lines": dict(made="skill-lines", at="10:00", speed=1, skill=("short-break", "pan-watch", "tea-time"), run=LOOP),
     "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),
     "made-slide": dict(made="slides", at="10:00", speed=1, run=LOOP),
     "made-company": dict(made="company", at="10:00", speed=1, owner="Ana", run=LOOP),
@@ -505,7 +506,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "made-moments", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "made-skill-lines", "made-moments", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -768,9 +769,10 @@ def run(arguments):
     if spec.get("owner"):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
-    if spec.get("skill"):
+    skills = spec.get("skill") or ()
+    for skill in (skills,) if isinstance(skills, str) else skills:
         # Put on as from the store, before the lamp's own are.
-        shutil.copytree(os.path.join(SCENE_FILES, "skills", spec["skill"]), os.path.join(folder, "skills", spec["skill"]))
+        shutil.copytree(os.path.join(SCENE_FILES, "skills", skill), os.path.join(folder, "skills", skill))
     environment = child_environment(release_dir) | spec.get("env", {})
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
