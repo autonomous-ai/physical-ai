@@ -1440,13 +1440,15 @@ impl Mind {
             let asked = match &owed.of {
                 Of::Photo { face } => Some(crate::photo::asked(*face, id)),
                 Of::Skill { waits, needs, who } => {
-                    self.skill_files(&waits.skill, Some(waits.sha256.clone()));
                     Some(skill_yes::asked(&waits.skill, needs, who, id))
                 }
                 _ => None,
             };
             if let (Some(asked), Ok(mut open)) = (asked, self.asked_first.lock()) {
-                open.retain(|one| one.whose != asked.whose);
+                // This is only a proposal. Asked::stands checks the voice's
+                // line before it can be answered. Do not displace an earlier
+                // question while these words might still be refused.
+                open.retain(|one| one.line != asked.line || !one.same_request(&asked));
                 open.push(asked);
             }
         }
@@ -3059,6 +3061,14 @@ mod tests {
             first.id
         );
         assert!(!first.action.what.contains("photo"));
+        // A different question for this owner was already heard. Preparing
+        // the new one gives no evidence that the first was answered.
+        let needs = serde_json::from_value(json!({"stands":"waiting","sha256":"cd".repeat(32),
+            "may":["uses the light"]}))
+        .unwrap();
+        let mut old = skill_yes::asked("desk-lights", &needs, ANA, "earlier");
+        old.question = "May desk-lights use the light?".into();
+        mind.asked_first.lock().unwrap().push(old.clone());
         assert!(worded(&mind, &first).await.said);
         let asked = model.asked()[0].words.clone();
         for words in [
@@ -3068,7 +3078,13 @@ mod tests {
         ] {
             assert!(asked.contains(words), "{asked}");
         }
-        let open = mind.asked_first.lock().unwrap()[0].clone();
+        let open = {
+            let open = mind.asked_first.lock().unwrap();
+            assert_eq!(open.len(), 2);
+            assert_eq!(open[0], old);
+            assert!(!open[1].stands(&[], crate::clock::now_us()));
+            open[1].clone()
+        };
         assert_eq!(open.whose, crate::asked_first::Whose::Person(ANA.into()));
         assert!(open.will.unwrap().contains("uses the camera"));
         assert_eq!(told("heard"), 0);
