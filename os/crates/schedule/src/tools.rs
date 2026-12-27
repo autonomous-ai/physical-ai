@@ -903,7 +903,15 @@ impl Tools<'_> {
         let when = When::After { seconds };
         let mut changed = self.in_its_place(one, when, "changed", caller)?;
         if changed["changed"] == true {
-            changed["message"] = json!("Changed. Say once how long it runs now.");
+            // In the terms they asked in: "five more minutes" was told as "6 minutes 43 seconds".
+            changed["message"] = json!(match left {
+                Left::Now(_) => "Changed. Say once how long it runs now.".to_owned(),
+                Left::More(more) => format!(
+                    "Changed: {} {} than it was. Say that.",
+                    runs_for(more.unsigned_abs()),
+                    if *more < 0 { "shorter" } else { "longer" }
+                ),
+            });
         }
         Ok(changed)
     }

@@ -657,10 +657,10 @@ fn a_timer_that_runs_is_given_another_end() {
     let mom = call("set_reminder", json!({"text":"Call Mom","time":"09:00"}));
     *schedule.clock.0.lock().unwrap() = sample(60_000);
     let mut id = set["result"]["id"].clone();
-    for (how, due_ms) in [
-        (json!({"more_seconds": 60}), 360_000),
-        (json!({"more_seconds": -120}), 240_000),
-        (json!({"left_seconds": 600}), 660_000),
+    for (how, due_ms, told) in [
+        (json!({"more_seconds": 60}), 360_000, "1 minute longer"),
+        (json!({"more_seconds": -120}), 240_000, "2 minutes shorter"),
+        (json!({"left_seconds": 600}), 660_000, "how long it runs"),
     ] {
         let mut args = how.clone();
         args["id"] = id;
@@ -669,6 +669,8 @@ fn a_timer_that_runs_is_given_another_end() {
         assert_eq!(result["changed"], true, "{how}: {changed}");
         assert_eq!(result["status"], "committed", "{changed}");
         assert_eq!(result["due_unix_ms"], WALL + due_ms, "{how}: {changed}");
+        let message = result["message"].as_str().unwrap();
+        assert!(message.contains(told), "{how}: {changed}");
         id = result["id"].clone();
         let list = call("list_reminders", json!({}));
         assert_eq!(list["result"]["items"][1]["first_set_unix_ms"], WALL);
