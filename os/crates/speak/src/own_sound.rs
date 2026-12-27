@@ -170,29 +170,33 @@ pub fn ring(ring: Ring) -> Rung {
 /// One telling of the ring: two warm notes, the second lower, as one calls somebody by name. `grown`, from 0 to 1: soft
 /// ones have fewer overtones, as a voice has. Another ring is another function in its place.
 fn telling(grown: f64) -> Vec<f64> {
-    const NOTES: [(f64, f64, f64, f64); 2] =
-        [(0.0, 0.20, 587.0, 580.0), (0.24, 0.42, 494.0, 488.0)];
+    use std::f64::consts::{PI, TAU};
+    /// When each begins, in seconds, how long it lasts, from what pitch to what, and how much it wavers.
+    const NOTES: [[f64; 5]; 2] = [
+        [0.0, 0.20, 587.0, 580.0, 0.0],
+        [0.24, 0.42, 494.0, 488.0, 0.006],
+    ];
+    let rate = f64::from(RATE);
     let bright = 0.4 + 0.6 * grown;
     let mut told = vec![0.0; (RATE as usize * 4 / 5).div_ceil(CHUNK) * CHUNK];
-    for (begins_s, lasts_s, from_hz, to_hz) in NOTES {
-        let length = (lasts_s * f64::from(RATE)) as usize;
-        let first = (begins_s * f64::from(RATE)) as usize;
+    for [begins_s, lasts_s, from_hz, to_hz, wavers] in NOTES {
+        let (first, length) = ((begins_s * rate) as usize, (lasts_s * rate) as usize);
+        let edge = |within_s: f64, n: usize| {
+            let share = n as f64 / (within_s * rate);
+            0.5 - 0.5 * (PI * share.min(1.0)).cos()
+        };
         let mut phase = 0.0_f64;
         for (n, sample) in told[first..first + length].iter_mut().enumerate() {
             let along = n as f64 / length as f64;
-            phase +=
-                std::f64::consts::TAU * from_hz * (to_hz / from_hz).powf(along) / f64::from(RATE);
-            let edge = |within_s: f64, n: usize| {
-                let share = n as f64 / (within_s * f64::from(RATE));
-                0.5 - 0.5 * (std::f64::consts::PI * share.min(1.0)).cos()
-            };
+            let waver = 1.0 + wavers * along * (TAU * 5.2 * n as f64 / rate).sin();
+            phase += TAU * from_hz * (to_hz / from_hz).powf(along) * waver / rate;
             let gain = edge(0.04, n) * edge(0.11, length - 1 - n);
-            let overtones = [1.0, 0.35 * bright, 0.12 * bright, 0.05 * bright];
-            let tones = overtones.iter().enumerate();
-            *sample += gain
-                * tones
-                    .map(|(k, a)| a * ((k + 1) as f64 * phase).sin())
-                    .sum::<f64>();
+            for (k, loud) in [1.0, 0.35 * bright, 0.12 * bright, 0.05 * bright]
+                .into_iter()
+                .enumerate()
+            {
+                *sample += gain * loud * ((k + 1) as f64 * phase).sin();
+            }
         }
     }
     told

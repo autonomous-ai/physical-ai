@@ -2950,7 +2950,10 @@ mod tests {
     /// Stopped by a hand while it rang, it is over.
     #[tokio::test]
     async fn a_ring_alone_tells_nothing() {
-        for (went, why, acked) in [(Went::Failed, "unavailable", 0), (Went::Cut, RobotOutcome::TOUCHED, 1)] {
+        for (went, why, acked) in [
+            (Went::Failed, "unavailable", 0),
+            (Went::Cut, RobotOutcome::TOUCHED, 1),
+        ] {
             let (room, mind, _) = lamp(vec![Turn::says(&["Time to wake up."])]);
             room.wake.store(true, Ordering::SeqCst);
             mind.due(&one(1));

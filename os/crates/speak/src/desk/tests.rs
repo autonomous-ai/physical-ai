@@ -1456,7 +1456,8 @@ fn a_ring_goes_before_the_words_and_is_one_with_them() {
 /// A stop, a mute, or its asker, while it rings: silence, and no word after it.
 #[test]
 fn what_ends_words_ends_a_ring() {
-    let ends: [(fn(&mut Desk), &str); 3] = [
+    type End = fn(&mut Desk);
+    let ends: [(End, &str); 3] = [
         (
             |desk| {
                 desk.stop(&GateStop {
