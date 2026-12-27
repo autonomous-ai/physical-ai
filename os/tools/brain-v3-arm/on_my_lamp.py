@@ -91,6 +91,7 @@ def model(entry, dest):
             if not member.isfile() or member.size != entry["bytes"]:
                 raise arm.Refused(f"invalid member for {dest.name}")
             shutil.copyfileobj(archive.extractfile(member), out)
+        raw.unlink()
     else:
         raw.rename(dest)
     checked(dest, entry)
@@ -119,13 +120,14 @@ def prepare(tmp, branch, sha, run, lamp):
                         arm.BRIEFS, "os/crates/tasks/script-helper", "sdk/python/src/pai", "skills"],
                        check=True, stdout=out)
     subprocess.run(["tar", "-xf", tmp / "source.tar", "-C", src], check=True)
-    script = arm.make(art, src)
+    script, binaries, required = arm.plan(art, src)
+    if "pai-body" in binaries:
+        raise arm.Refused("the home trial cannot include the motor program")
     (art / "switch.sh").write_text(script)
-    binaries = [line.split()[1] for line in script.split("<<'SUMS'\n")[1].split("\nSUMS")[0].splitlines()]
-    with tarfile.open(art / arm.CARRIED) as carried:
-        required = carried.extractfile("models").read().decode().splitlines()
     manifest = json.loads((src / arm.PRODUCT / "models.json").read_bytes())["models"]
     entries = {e["path"].removeprefix("/opt/pai/"): e for e in manifest}
+    if len({Path(row.split()[1]).name for row in required}) != len(required):
+        raise arm.Refused("two required models share a filename")
     found = json.loads(remote(lamp, "inventory", json.dumps(required), capture=True))
     files = art / "files"
     files.mkdir()
@@ -138,14 +140,13 @@ def prepare(tmp, branch, sha, run, lamp):
     (art / "build.json").write_text(json.dumps(info))
     bundle = tmp / "send.tar"
     with tarfile.open(bundle, "w") as out:
-        for name in binaries + ["switch.sh", "build.json"] + ["files/" + p.name for p in files.iterdir()
-                                                             if not p.name.endswith(".download")]:
+        for name in binaries + ["switch.sh", "build.json"] + ["files/" + p.name for p in files.iterdir()]:
             out.add(art / name, arcname=name, recursive=False)
     return bundle
 
 
 def main(argv):
-    p = argparse.ArgumentParser(description="Try Brain v3 until the lamp restarts.")
+    p = argparse.ArgumentParser(prog="on-my-lamp.sh", description="Try Brain v3 until the lamp restarts.")
     sub = p.add_subparsers(dest="action", required=True)
     for action in ("on", "check", "back"):
         cmd = sub.add_parser(action, allow_abbrev=False)

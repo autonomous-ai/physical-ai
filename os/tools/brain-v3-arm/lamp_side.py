@@ -16,6 +16,9 @@ MARK = Path("/run/pai-b-arm")
 MASK = Path("/run/systemd/system.control/pai-body.service")
 BACKUP = Path("/var/backups/pai-brain-v3/before.tar")
 PARTS = Path("/opt/pai")
+VOICE = Path("/var/lib/pai/voice/mute/record.json")
+GATE = Path("/var/lib/pai-gate/mute.json")
+OLD = Path("/etc/systemd/system/pai-voice.service")
 
 
 def require(ok, why):
@@ -39,6 +42,28 @@ def inventory(rows):
         if sha and sha not in found and not path.is_symlink() and path.is_file() and digest(path) == sha:
             found.add(sha)
     return sorted(found)
+
+
+def muted(path):
+    if not path.exists():
+        return False
+    require(not path.is_symlink() and path.is_file(), "Cannot confirm the mute setting.")
+    record = json.loads(path.read_bytes())
+    require(isinstance(record, dict) and isinstance(record.get("muted"), bool), "Cannot confirm the mute setting.")
+    # A running voice writes a crash guard. Only its exact marker identifies it (hand_controls.rs).
+    guard = VOICE.with_name("record.json.restart-guard")
+    if path == VOICE and guard.is_file() and not record.get("reason"):
+        if guard.read_text().splitlines() == [record.get("clock_id"), str(record.get("through_us"))]:
+            return False
+    return record["muted"]
+
+
+def same_mute():
+    # On first use the gate inherits the installed voice's setting. On a later try the two
+    # records can differ. Do not start software which might reopen a muted lamp.
+    if OLD.exists() and (GATE.exists() or (GATE.parent / "carried-over").exists()):
+        require(muted(VOICE) == muted(GATE),
+                "The two versions disagree about mute. No switch made. Check privacy on the lamp.")
 
 
 def backup():
@@ -97,6 +122,7 @@ def body_off():
 def hold_body():
     MASK.parent.mkdir(exist_ok=True)
     if not MASK.is_symlink():
+        require(not MASK.exists(), "The arm has a different override.")
         MASK.symlink_to("/dev/null")
     require(os.readlink(MASK) == "/dev/null", "The arm has a different override.")
     subprocess.run(["systemctl", "daemon-reload"], check=True)
@@ -108,6 +134,8 @@ def switch(action):
     slot = TRIAL / "home"
     result = subprocess.run(["sh", slot / "switch.sh", action, slot], stdout=subprocess.PIPE, text=True)
     if result.returncode:
+        if action == "back":
+            raise SystemExit("Could not confirm a complete return. Check the messages above before restarting.")
         raise SystemExit("The switch did not fully succeed. Use back or restart the lamp, then check.")
     for line in result.stdout.splitlines():
         if line.startswith("mute: "):
@@ -127,16 +155,19 @@ def run(action, *args):
     require(not foreign and (not live or STATE.exists()), "Another trial is on. Use its own back command first.")
     if action in ("inventory", "on"):
         require(not STATE.exists() and not MARK.exists(), "A trial already started. Use back first.")
+        same_mute()
         if action == "inventory":
             print(json.dumps(inventory(json.loads(args[0]))))
             return
         info = receive(args[0])
         backup()
+        same_mute()
         hold_body()
         STATE.write_text(json.dumps(info))
         switch("on")
         print("Brain v3 is on. Use check once the lamp has settled.")
     elif not STATE.exists():
+        require(not MARK.exists(), "An interrupted trial needs attention. Restart the lamp.")
         installed()
     elif action == "check":
         info = json.loads(STATE.read_bytes())
@@ -146,6 +177,7 @@ def run(action, *args):
         switch("check")
         print(f"The build is running. Arm off. First backup: {BACKUP}")
     elif action == "back":
+        same_mute()
         hold_body()
         switch("back")
         STATE.unlink()
@@ -156,9 +188,9 @@ if __name__ == "__main__":
     require(os.geteuid() == 0 and PARTS.is_dir() and Path("/etc/systemd/system/pai.target").exists(),
             "A lamp with sudo access is required.")
     try:
-        with open("/run/pai-home-trial.lock", "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            run(*sys.argv[1:])
+        lock = os.open("/run", os.O_RDONLY)  # released on exit, including an interrupted transfer
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        run(*sys.argv[1:])
     except BlockingIOError:
         sys.exit("Another lamp command is in progress.")
     except (OSError, ValueError, tarfile.TarError, subprocess.CalledProcessError) as error:
