@@ -2576,10 +2576,7 @@ impl Mind {
     fn take_cut(&self, line: &Line) -> bool {
         let cut = self.actors.cut(&self.spoken.recent());
         self.held.cut(cut.as_deref(), line.cut.as_ref());
-        if let Some(cut) = &cut {
-            self.spoken.told(cut);
-        }
-        cut.is_some()
+        cut.is_some_and(|cut| self.spoken.told(&cut))
     }
 
     async fn answer(&self, turn: u64, line: &Line, answer: &mut Answer) -> &'static str {

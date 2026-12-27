@@ -867,7 +867,7 @@ impl Mind {
         Left {
             which: self.asked_which(line),
             questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
-            cut: cut.is_some(),
+            cut: cut.is_some_and(|cut| self.spoken.is_last(&cut)),
             held: held.or(act),
             answered: None,
             follows: None,
