@@ -3147,7 +3147,6 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
     IMPULSES.with(|slot| {
         let mut slot = slot.borrow_mut();
         let Some(side) = slot.as_mut() else { return };
-        let now = clock::stamp_us();
         let mut asks = std::mem::take(&mut side.waiting);
         while let Ok(ask) = side.asks.try_recv() {
             if side.takes(&ask) {
