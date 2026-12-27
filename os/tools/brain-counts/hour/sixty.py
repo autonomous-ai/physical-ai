@@ -20,6 +20,7 @@ What a friend would do, and the bar for every change that is measured with this,
                                   LOOK_READ_URL and LOOK_READ_KEY from the environment. HOURS for another number of them; HOUR_PHOTOS
                                   for a folder that keeps the photo. HOUR_BIN is the example `hour`, already built.
   Without HOUR_BIN it is built here: cargo build --release --locked -p pai-thought --example hour.
+TEXT=built asks with the opening of first/build-2000b (as-built.json), else with the one in this tree.
 Two steps in a row without an answer end it."""
 import json, os, pathlib, re, subprocess, sys, tempfile
 
@@ -80,7 +81,9 @@ def prepared(folder):
             to = folder / f"{name}-{size}.jpg"
             subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", str(bmp), "--out", str(to)], check=True, stdout=subprocess.DEVNULL)
     thought = OS / "deploy/robots/lamp/thought"
-    texts = [(thought / f"{one}.md").read_text() for one in ("character", "steps", "manners", "record")]
+    built = json.loads((HERE / "as-built.json").read_text())
+    # TEXT=built: the four files of first/build-2000b. Else as they stand in this tree.
+    texts = [built[one] if os.environ.get("TEXT") == "built" else (thought / f"{one}.md").read_text() for one in ("character", "steps", "manners", "record")]
     # As DEFAULT_OPENING joins them, then the skills and acts the program adds (from World's plays on 6aff346a64).
     opening = texts[0] + texts[1] + "\n" + texts[2] + "\n" + texts[3].rstrip() + json.loads((HERE / "rest.json").read_text())
     (folder / "opening.txt").write_text(opening)

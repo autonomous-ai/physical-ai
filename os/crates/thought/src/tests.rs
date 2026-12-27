@@ -8807,3 +8807,133 @@ async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
     assert_eq!(begun[0].step.as_deref(), Some("back"));
     assert_eq!(model.asked().len(), 2);
 }
+
+/// The requests of `os/tools/brain-counts/hour/lessons.py`, as this build makes them: one moment for each lesson of the opening's
+/// stories. `LESSONS_OUT=FILE cargo test -p pai-thought --lib -- --ignored the_lessons_in_requests`.
+#[tokio::test]
+#[ignore = "writes a count's requests"]
+async fn the_lessons_in_requests() {
+    use crate::stream::{Said, TURNED_TO_YOU};
+    let out = std::env::var("LESSONS_OUT").expect("LESSONS_OUT: where to");
+    let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../tools/brain-counts/hour/lessons.json"
+    ))
+    .unwrap();
+    let began = 100_000_000_000u64;
+    let mut all = Vec::new();
+    for case in &cases {
+        let word = |name: &str| case[name].as_str().map(str::to_owned);
+        let (here, faced) = (case["here"] != false, case["faced"] == true);
+        let people = case["people"].as_u64().unwrap_or(1);
+        let notes = word("notes").unwrap_or("nothing".into());
+        let record = format!(
+            "seeing: the desk, a cup and a cable\nlistening: nothing\nthe mood: still\nthought: all quiet\nmy notes: {notes}\nactions: none\n"
+        );
+        let model = Scripted::new((0..4).map(|_| Turn::says(&[&record])).collect());
+        let mut stream = Stream::new(model.clone(), "OPENING".into());
+        // Whoever comes wasn't there before, and whoever leaves was.
+        let left = case["events"][0] == "left";
+        let view = |now_us: u64, newest: bool| {
+            let there = match newest {
+                true => here,
+                false => (here || left) && case["new"] != true,
+            };
+            let count = if newest { people } else { 1 };
+            let since = if case["new"] == true {
+                now_us
+            } else {
+                began - 60_000_000
+            };
+            let seen: Vec<_> = (0..count)
+                .filter(|_| there)
+                .map(|n| {
+                    json!({"track": format!("scene{n}"), "here_s": (now_us - since) / 1_000_000, "near": true,
+                        "facing": newest && faced, "speaking": newest && case["says"].is_string(), "known": false})
+                })
+                .collect();
+            let mut world = json!({
+                "at_ms": now_us / 1_000, "muted": false, "quiet_hours": false, "privacy": "open", "hold": [],
+                "people_in_view": seen.len(), "facing_lamp": u8::from(newest && faced && there), "known_in_view": 0,
+                "people": seen, "conversation_open": newest && case["lamp"].is_string() && case["says"].is_string(),
+                "someone_talking": newest && case["says"].is_string(),
+                "here": {"someone": there, "since_us": since},
+                "self": {"posture": {"stand": "standing", "share": 70, "since_us": began - 40_000_000}},
+                "signals": {},
+            });
+            if there {
+                world["signals"]["desk"] = json!({"sitting_since_us": since});
+            }
+            View {
+                time: format!(
+                    "{}:20 on Sunday 27 December 2026",
+                    10 + (now_us - began) / 3_600_000_000
+                ),
+                ..crate::stream::view(Some(&world), Some(true))
+            }
+        };
+        let first = Fresh {
+            worded: true,
+            ..Fresh::default()
+        };
+        stream.poll(began, &view(began, false), first);
+        until_said(&mut stream, began + 1, &view(began, false)).await;
+        let mut at = began + 20_000_000;
+        if let Some(text) = word("lamp") {
+            let line = json!({"text": text, "by": "lamp", "source": "reply", "cut": false});
+            let said = Said::told(&serde_json::from_value(line).unwrap(), at - 5_000_000);
+            stream.poll(
+                at,
+                &view(at, false),
+                Fresh {
+                    said: vec![said],
+                    ..Fresh::default()
+                },
+            );
+            until_said(&mut stream, at + 1, &view(at, false)).await;
+            // Good morning was hours ago, an answer a moment.
+            at += if case["says"].is_string() {
+                5_000_000
+            } else {
+                4 * 3_600_000_000
+            };
+        }
+        let mut newest = word("says").map_or_else(Fresh::default, |words| {
+            let mut told = json!({"line": "line-7", "words": words});
+            if faced {
+                told[TURNED_TO_YOU] = json!(true);
+            }
+            Fresh {
+                lines: vec![told.to_string()],
+                line_ids: vec!["line-7".into()],
+                ..worded(at, &words)
+            }
+        });
+        for event in case["events"].as_array().into_iter().flatten() {
+            newest.events.push(event.as_str().unwrap().into());
+        }
+        // The scripted steps are over: the next ask is the one that counts.
+        until_said(&mut stream, at, &view(at, false)).await;
+        let before = model.asked().len();
+        at += 1_000_000;
+        stream.poll(at, &view(at, true), newest);
+        for later in 1..=3 {
+            until_said(&mut stream, at + later, &view(at, true)).await;
+        }
+        let told = word("says").or_else(|| case["events"][0].as_str().map(str::to_owned));
+        let asked: Vec<_> = model
+            .asked()
+            .iter()
+            .map(|ask| ask.messages.clone())
+            .collect();
+        // The step that was told it, or, where nothing came, the newest.
+        let messages = (asked.iter().skip(before.min(asked.len() - 1)))
+            .find(|messages| {
+                let moment = json!(messages.last()).to_string();
+                told.as_ref()
+                    .is_none_or(|told| moment.contains(told.as_str()))
+            })
+            .unwrap_or_else(|| panic!("{case}"));
+        all.push(json!({"id": case["id"], "messages": messages}));
+    }
+    std::fs::write(out, serde_json::to_string_pretty(&all).unwrap()).unwrap();
+}
