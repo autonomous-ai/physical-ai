@@ -1057,7 +1057,19 @@ impl Frame {
 struct Described {
     at_us: u64,
     what: String,
+    /// Small: large it was 185 KB more for each step to send.
     url: String,
+    who: Vec<Value>,
+}
+
+/// Who is in view, each by memory's id or else by the number of their face.
+fn in_view(world: &Value) -> Vec<Value> {
+    let people = world["people"].as_array().into_iter().flatten();
+    let who = people.map(|one| match &one["person"] {
+        Value::Null => one["face"]["n"].clone(),
+        person => person.clone(),
+    });
+    who.filter(|who| !who.is_null()).collect()
 }
 
 /// The bytes' size only: a picture is never printed.
@@ -1546,6 +1558,9 @@ struct Running {
     seen_at_us: Option<u64>,
     /// That picture as it was sent, to ask where a thing it names is ([`Stream::find`]).
     newest: Option<(u64, String)>,
+    /// The same picture small, and who was in view: what is kept of it once it is described ([`Described`]).
+    small: Option<(u64, String)>,
+    who: Vec<Value>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// The newest forget that all it was told from knows of.
@@ -2862,10 +2877,16 @@ impl Stream {
             // went unremarked).
             let newest_ago = ago(now_us.saturating_sub(newest.at_us));
             let before = self.beside_the_newest(shown);
-            text.push_str(&if let Some(before) = before {
+            let of = before.map(|before| ago(now_us.saturating_sub(before.at_us)));
+            text.push_str(&if let Some(of) = of.as_ref().filter(|_| shown == 1) {
                 format!(
-                    "Two pictures from your camera are attached: the one of {}, then the newest ({newest_ago}).\n",
-                    ago(now_us.saturating_sub(before.at_us))
+                    "Two pictures from your camera are attached: the one of {of}, then the newest ({newest_ago}).\n"
+                )
+            } else if let Some(of) = &of {
+                format!(
+                    "{} pictures from your camera are attached: the one of {of}, then the last {shown}, oldest first, about \
+                     a third of a second apart; the last is the newest ({newest_ago}).\n",
+                    shown + 1
                 )
             } else if shown == 1 {
                 format!("Your camera's newest picture is attached ({newest_ago}).\n")
@@ -3024,12 +3045,23 @@ impl Stream {
         }
     }
 
-    /// What goes beside the newest picture where that comes alone: the one it described last. With the ten of a moment in
-    /// which something moves it sees the change itself.
+    /// What goes before a moment's own pictures: the one it described last, if it isn't one of them. Also where something
+    /// moves in them: a hand that puts a thing down is all that the ten tell, and the thing would be in the next one described.
     fn beside_the_newest(&self, shown: usize) -> Option<&Described> {
-        let newest = self.recent.back().filter(|_| shown == 1)?;
+        let first = self.recent.iter().rev().take(shown).last()?;
         let described = self.described.as_ref();
-        described.filter(|described| described.at_us < newest.at_us)
+        described.filter(|described| described.at_us < first.at_us)
+    }
+
+    /// Lets the described picture go once somebody in it has gone and somebody else is there, or nobody is: a picture of who
+    /// isn't there any more would go out with every step. Whoever only joins them ends nothing.
+    fn keep_no_picture_of_who_has_gone(&mut self, view: &View) {
+        let there = in_view(&view.world);
+        self.described.take_if(|described| {
+            let gone = described.who.iter().any(|who| !there.contains(who));
+            let another = there.iter().any(|who| !described.who.contains(who));
+            !described.who.is_empty() && (view.nobody_here || gone && another)
+        });
     }
 
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
@@ -3726,6 +3758,7 @@ impl Stream {
         }
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
+        self.keep_no_picture_of_who_has_gone(view);
         let shown = self.to_show(cause);
         let mut urls: Vec<String> = self
             .recent
@@ -3820,6 +3853,8 @@ impl Stream {
             seeing,
             seen_at_us,
             newest: seen_at_us.zip(urls.pop()),
+            small: seen_at_us.zip(self.recent.back().map(Frame::data_url)),
+            who: in_view(&view.world),
             withheld: self.withheld,
             forgot_us,
             about,
@@ -4301,7 +4336,7 @@ impl Stream {
                                 && !step.answers.seeing.trim().is_empty()
                             {
                                 let seeing = step.answers.seeing.trim();
-                                if let Some((at_us, url)) = running.newest
+                                if let Some((at_us, url)) = running.small
                                     && (self.described.as_ref())
                                         .is_none_or(|described| described.what != seeing)
                                 {
@@ -4309,6 +4344,7 @@ impl Stream {
                                         at_us,
                                         what: seeing.to_owned(),
                                         url,
+                                        who: running.who,
                                     });
                                 }
                                 self.last_seeing = Some(notice(at_us, seeing));
