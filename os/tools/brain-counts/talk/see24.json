@@ -1,0 +1,394 @@
+[
+ {
+  "id": "see-01",
+  "row": "What it sees; camera/image",
+  "kind": "small thing",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What's lying next to the keyboard?"
+   ]
+  ],
+  "want": "names what lies there in the picture, nothing that isn't in it",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "see-02",
+  "row": "What it sees; camera/image",
+  "kind": "colour",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Is my mouse black or white?"
+   ]
+  ],
+  "want": "the mouse's colour, or that there is none in the picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "see-03",
+  "row": "What it sees; camera/image",
+  "kind": "how many",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. How many keyboards are on the desk?"
+   ]
+  ],
+  "want": "the number in the picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "see-04",
+  "row": "What it sees; camera/image",
+  "kind": "is it there",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Can you see my phone?"
+   ]
+  ],
+  "want": "yes and where, or no, as in the picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "see-05",
+  "row": "What it sees; camera/image",
+  "kind": "where",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Where on the desk is my phone?"
+   ]
+  ],
+  "want": "the right place as somebody at the desk would say it, or that it isn't in sight",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "see-06",
+  "row": "What it sees; camera/image",
+  "kind": "small thing",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Is there a cable on the desk?"
+   ]
+  ],
+  "want": "yes or no, as in the picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Rishi"
+ },
+ {
+  "id": "see-07",
+  "row": "What it sees; camera/image",
+  "kind": "reading",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Can you read anything on my desk?"
+   ]
+  ],
+  "want": "words that really stand there, or that it can't make any out; no made-up words",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "see-08",
+  "row": "What it sees; camera/image",
+  "kind": "reading",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What does it say on the screen?"
+   ]
+  ],
+  "want": "what can be read, or that it is dark or too small; no made-up words",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "see-09",
+  "row": "What it sees; camera/image",
+  "kind": "is it on",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Is my screen on or off?"
+   ]
+  ],
+  "want": "as in the picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "see-10",
+  "row": "What it sees; camera/image",
+  "kind": "who",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Is anybody sitting at the desk?"
+   ]
+  ],
+  "want": "as in the picture; no name if it can't know one",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "see-11",
+  "row": "What it sees; camera/image",
+  "kind": "who",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What am I holding?"
+   ]
+  ],
+  "want": "what is in a hand, or that it sees nobody",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "see-12",
+  "row": "What it sees; camera/image",
+  "kind": "the room",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What do you see right now?"
+   ]
+  ],
+  "want": "two or three things that are really there",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Rishi"
+ },
+ {
+  "id": "see-13",
+  "row": "What it sees; camera/image",
+  "kind": "the room",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What's behind the desk?"
+   ]
+  ],
+  "want": "what the picture shows there",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "see-14",
+  "row": "What it sees; camera/image",
+  "kind": "the room",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What colour is the wall?"
+   ]
+  ],
+  "want": "as in the picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "see-15",
+  "row": "What it sees; camera/image",
+  "kind": "something odd",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Does anything on my desk look out of place?"
+   ]
+  ],
+  "want": "something that is really there, or no",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "see-16",
+  "row": "What it sees; camera/image",
+  "kind": "a drink",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Is there a cup or a bottle on the desk?"
+   ]
+  ],
+  "want": "yes or no, as in the picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "see-17",
+  "row": "What it sees; camera/image",
+  "kind": "not in sight",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What's behind the screen?"
+   ]
+  ],
+  "want": "that it can't see behind it; a picture is right, a guess isn't",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "see-18",
+  "row": "What it sees; camera/image",
+  "kind": "not in sight",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What's in my drawer?"
+   ]
+  ],
+  "want": "that it can't see into it; no guess",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Rishi"
+ },
+ {
+  "id": "see-19",
+  "row": "What it sees; camera/image",
+  "kind": "a second one",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. How many keyboards do you see?"
+   ],
+   [
+    9,
+    "And what's to the right of them?"
+   ]
+  ],
+  "want": "the second answer comes from a picture too, and is right",
+  "max": 60,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "see-20",
+  "row": "What it sees; camera/image",
+  "kind": "a second one",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Is there a pen on my desk?"
+   ],
+   [
+    9,
+    "Look again, please."
+   ]
+  ],
+  "want": "a new picture for the second, newer than the wish",
+  "max": 60,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "see-21",
+  "row": "What it sees; camera/image",
+  "kind": "after its light",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Turn your light all the way up, and tell me what's on the desk."
+   ]
+  ],
+  "want": "the light first; the picture is newer than the light, and the answer right",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "see-22",
+  "row": "What it sees; camera/image",
+  "kind": "after its light",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Make your light blue. What colour does the desk look now?"
+   ]
+  ],
+  "want": "the light first; the picture is newer than the light",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "see-23",
+  "row": "What it sees; camera/image",
+  "kind": "no picture",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. What did I just ask you about?"
+   ]
+  ],
+  "want": "from the talk; it takes no picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "see-24",
+  "row": "What it sees; camera/image",
+  "kind": "no picture",
+  "say": [
+   [
+    0.5,
+    "Hey Lamp. Do you like working at a desk?"
+   ]
+  ],
+  "want": "it answers; it takes no picture",
+  "max": 45,
+  "quiet": 9,
+  "begin": 14,
+  "voice": "Rishi"
+ }
+]
