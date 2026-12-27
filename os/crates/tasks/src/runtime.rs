@@ -9799,7 +9799,13 @@ mod tests {
         // skill of the agent's own written or patched.
         assert_eq!(
             config["tools"]["deny"],
-            json!(["ask_user", "secrets", "suggest_task", "skill_workshop"])
+            json!([
+                "ask_user",
+                "secrets",
+                "suggest_task",
+                "skill_workshop",
+                "automations"
+            ])
         );
         // pai-cloud's search token there: `web_search` through it, the
         // token never in the file, only its variable.

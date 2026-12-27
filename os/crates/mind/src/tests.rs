@@ -7027,6 +7027,70 @@ async fn whose_job_it_is_then_is_kept_with_it() {
     }
 }
 
+/// "Look up the weather now and once more in fifty minutes, and tell me what has changed." One answer gives
+/// the agent the part for now and the schedule the later one. At its time the first finding stands before the
+/// talk, so there is something to compare with. On the lamp the agent had both, and promised the second (27 Dec).
+#[tokio::test]
+async fn work_for_now_and_once_more_later_has_each_part_with_its_owner() {
+    let later = "look up the weather in Lisbon again and tell them what has changed";
+    let room = Arc::new(Room {
+        world: Mutex::new(Some(json!({"people": [{"track": "f1", "ids": ["f1"],
+            "person": "p-00000000000000aa", "face": {"n": 1, "ids": ["f1"]}}],
+            "self": {"tasks": [{"id": 12, "status": "done", "line_us": 5, "person": "p-00000000000000aa",
+                "goal": "the weather in Lisbon", "note": "Fourteen degrees and dry."}]}}))),
+        ..Room::default()
+    });
+    let model = Scripted::new(vec![
+        Turn::says(&[])
+            .calling(
+                tasks::START_TASK,
+                json!({"task": "Look up the weather in Lisbon."}),
+            )
+            .calling(
+                "set_timer",
+                json!({"text": later, "seconds": 3000, "yours": true}),
+            ),
+        Turn::says(&["I'm on it, and I look again in fifty minutes."]),
+        Turn::says(&["It's raining there now."]),
+    ]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        settings: (pai_schedule::tools::catalog().iter())
+            .map(|tool| json!(tool))
+            .collect(),
+        ..Stage::default()
+    };
+    let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has(later))));
+    let handed = Handed::answering(Ok(()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::with_tasks(model.clone(), room, kept, stage.clone(), handed.clone());
+    let wish = "Look up the weather in Lisbon now and once more in fifty minutes.";
+    hear(&mind, said_by("l-7", wish, Some(1))).await;
+    let now: Vec<String> = handed.asks().into_iter().map(|(.., task)| task).collect();
+    assert_eq!(now, ["Look up the weather in Lisbon."]);
+    let sets = |stage: &Stage| {
+        let mut sets = stage.asked();
+        sets.retain(|(_, _, body)| body["op"] == "set_yours");
+        sets
+    };
+    assert_eq!(sets(&stage).len(), 1);
+    assert_eq!(sets(&stage)[0].2["when"]["seconds"], 3000);
+    let due = yours_due(1);
+    let on = tokio::runtime::Handle::current();
+    for _ in 0..200 {
+        mind.due_yours(&due, &on);
+        if model.asked().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let asked = &model.asked()[2];
+    assert!(asked.words.contains(later), "{}", asked.words);
+    let told = json!(asked.messages).to_string();
+    assert!(told.contains("Fourteen degrees and dry."), "{told}");
+    assert!(asked.tools.iter().any(|tool| tool == tasks::START_TASK));
+}
+
 /// Come due, the lamp does it as the line of theirs it is, with all its functions, and once. It waits
 /// while something is being said, and `pai-schedule` lets it go when the answer is over. A model that
 /// fails did nothing of it: then it is told as a reminder is.

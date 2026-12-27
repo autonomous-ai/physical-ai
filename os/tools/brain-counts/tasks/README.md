@@ -26,3 +26,9 @@ Does the talk give the job to an agent, once, and to the right one? And does the
 where it used to send? Ten lines about things on the desk stand beside them, for the skill that looks for those. It needs
 the relay's address, its key and the two models, as its first lines say. Nothing here starts an agent or reaches a
 computer or an account.
+
+# A wish with a time in it, with real models
+
+`again_later.py`: "look it up now and once more in fifty minutes". Does the talk begin the part for now and give the later
+one to the schedule as the lamp's own? And does an agent that gets the whole wish promise a look that nothing will start?
+Beside the ten wishes stand five whose time is no later part. At most 68 calls. Nothing here starts an agent.
