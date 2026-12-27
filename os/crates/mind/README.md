@@ -83,7 +83,7 @@ the actor's `why`), or `started` when none has come yet.
 
 The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the voice's
 `act/progress` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
-`reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
+`reply`) marks that decision, and the next line gets `CUT_NOTE`, once.
 
 A cut that no words came of (a last `hearing/line` with none, contract 0.110) is the
 model's too (`Held::for_no_words`): told what was heard and what was not, it goes on with the rest,
