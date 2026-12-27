@@ -1,0 +1,31 @@
+case group base radio_note
+1 tv lamp lamp
+1 person lamp lamp
+2 tv lamp lamp
+2 person lamp lamp
+3 tv lamp phone
+3 person lamp phone
+4 tv lamp lamp
+4 person radio person
+5 tv person lamp
+5 person lamp lamp
+6 tv lamp lamp
+6 person lamp lamp
+7 tv phone phone
+7 person phone person
+8 tv person lamp
+8 person lamp lamp
+9 tv phone radio
+9 person lamp lamp
+10 tv phone radio
+10 person lamp lamp
+11 retry lamp radio
+12 retry lamp lamp
+13 retry lamp radio
+14 retry lamp lamp
+tv 10 taken for lamp: 5 6
+person 10 taken for lamp: 8 7
+retry 4 taken for lamp: 4 2
+Lost individual questions or retries: [3, 11, 13]
+Fewer TV interruptions and no new loss: FAIL
+usage {'calls': 48, 'new': 17338, 'cached': 0, 'output': 96}
