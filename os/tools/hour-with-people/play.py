@@ -212,7 +212,7 @@ class Lamp:
             time.sleep(0.1)
         bus = [os.path.join(self.programs, "pai-bus"), "--root", os.path.join(self.folder, "bus")]
         os.makedirs(os.path.join(self.folder, "piece"))
-        self.begin("rec", *bus, *(clock or []), "record", os.path.join(self.folder, "piece"), *sorted(hour.TOPICS), "--max-mb", "500")
+        self.begin("rec", *bus, *(clock or []), "record", os.path.join(self.folder, "piece"), *sorted(hour.TOPICS), "--max-mb", "1500")
 
     def stop(self, name, how=signal.SIGINT):
         process = self.running.pop(name, None)

@@ -40,6 +40,21 @@ class Pieces(unittest.TestCase):
         self.assertNotIn("MISSING", told)
         self.assertNotIn("DON'T COVER", told)
 
+    def test_a_topic_that_stops_before_its_piece_is_said(self):
+        with tempfile.TemporaryDirectory() as at:
+            piece = os.path.join(at, "one")
+            os.mkdir(piece)
+            for topic, until in (("world/state", 40), ("gate/senses", 120), ("gate/muted", 120), ("voice/line", 5)):
+                with open(os.path.join(piece, topic.replace("/", "_") + ".jsonl"), "w") as to:
+                    to.writelines(message(topic, n, 1_000_000 + n * 1000) for n in range(until))
+            with open(os.path.join(at, "steps.json"), "w") as to:
+                json.dump({"log": [{"step": 1, "what": "begin", "at": 1_000_000}]}, to)
+            told = io.StringIO()
+            with contextlib.redirect_stdout(told):
+                pieces.main(os.path.join(at, "steps.json"), os.path.join(at, "out.jsonl"), piece)
+            self.assertIn("world/state STOPS in one", told.getvalue())
+            self.assertEqual(told.getvalue().count("STOPS"), 1, "nobody spoke for a while: no fault")
+
     def test_a_hole_between_two_is_said(self):
         said = [message("voice/line", n, 990_000 + n * 20_000) for n in range(8)]
         _, told = self.join(said[:2], said[5:])

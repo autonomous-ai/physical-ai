@@ -9,6 +9,8 @@ import collections, glob, gzip, json, os, sys, time
 
 TOPICS = ("world/state world/events voice/state voice/line call/verdict controls/touch controls/pet act/request act/progress body/posture "
           "gate/senses gate/muted").split()
+# Said at least once a second for as long as the lamp runs.
+EVERY_SECOND = ("world/state", "gate/senses", "gate/muted")
 
 
 def main(steps, out, *pieces):
@@ -18,8 +20,9 @@ def main(steps, out, *pieces):
         began = [one["at"] for one in json.load(at)["log"]]
     since, until = min(began) - 120_000, max(began) + 600_000
     rows, seen, bad, spans = [], set(), 0, []
+    clock = lambda at: time.strftime("%H:%M:%S", time.localtime(at / 1000))
     for piece in pieces:
-        ats = []
+        ats, ends = [], {}
         for topic in TOPICS:
             name = os.path.join(piece, topic.replace("/", "_") + ".jsonl")
             files = [one for one in (name, name + ".gz") if os.path.exists(one)]
@@ -35,15 +38,20 @@ def main(steps, out, *pieces):
                         bad += 1
                         continue
                     ats.append(at)
+                    ends[topic] = max(at, ends.get(topic, at))
                     if since <= at <= until and key not in seen:
                         seen.add(key)
                         rows.append((at, head["topic"], (head.get("boot"), head["seq"]), line.rstrip("\n")))
+        # A file of the recorder's stops growing at its limit, and says so only in its own log.
+        for topic in EVERY_SECOND:
+            if ats and ends.get(topic, 0) < max(ats) - 30_000:
+                print(f"{topic} STOPS in {os.path.basename(piece)} at {clock(ends[topic]) if topic in ends else 'its beginning'}, "
+                      f"the piece goes on to {clock(max(ats))}: was the file full?")
         if ats:
             spans.append((min(ats), max(ats), os.path.basename(piece)))
     rows.sort(key=lambda row: row[0])
     with open(out, "x", encoding="utf-8") as to:
         to.writelines(row[3] + "\n" for row in rows)
-    clock = lambda at: time.strftime("%H:%M:%S", time.localtime(at / 1000))
     many = collections.Counter(row[1] for row in rows)
     for topic in TOPICS:
         senders = collections.defaultdict(list)  # several programs may say one topic, each with numbers of its own
