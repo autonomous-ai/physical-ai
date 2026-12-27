@@ -9683,6 +9683,49 @@ fn the_last_exchange_keeps_only_the_public_measurements_for_an_unnamed_speaker()
     }
 }
 
+/// "Do a little dance!" "Ta-da!" "Again!": the dance stands beside its words, as a light would, and in the last exchange alone.
+/// The list of its deeds tells it once, as it ended, and moves put no timer out of it.
+#[test]
+fn a_move_stands_beside_the_words_of_the_last_exchange() {
+    let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
+    let did = |line: &str, name: &str, args: Value| {
+        let (id, name) = ("v".into(), name.into());
+        let call = Call { id, name, args };
+        let result = json!({"ok": true, "state": "done"});
+        (mind.held).did(line, 1, vec![(format!("{line}-a1"), call, result)]);
+    };
+    let kept = mind.held.calls();
+    did("l-0", "light", json!({"colour": "green"}));
+    for n in 1..=100 {
+        did(&format!("l-{n}"), acts::ACT, json!({"name": "dance"}));
+    }
+    // Nothing lasting was done since: an answer begun ahead of time isn't old by a move.
+    assert_eq!(mind.held.calls(), kept + 1);
+    let said = |line: &str| Own {
+        ago: Duration::ZERO,
+        theirs: false,
+        by: Sayer::default(),
+        text: "Ta-da!".into(),
+        cut: false,
+        as_is: false,
+        of: vec![line.into()],
+        unheard: String::new(),
+    };
+    let calls = |line: &str| {
+        let talk = mind.as_talk(&[said(line)], &Sayer::default(), None);
+        talk[0]["tool_calls"][0]["function"]["arguments"].clone()
+    };
+    assert_eq!(calls("l-100"), json!({"name": "dance"}).to_string());
+    assert_eq!(calls("l-99"), Value::Null, "an older one is only told");
+    assert_eq!(calls("l-0"), json!({"colour": "green"}).to_string());
+    let world = json!({"happened": {"n": 1, "entries": [
+        {"n": 1, "kind": "outcome", "at_us": 2, "since_us": 2, "ref": "l-100-a1",
+         "went": {"who": "body", "what": "act.dance", "outcome": "did"}}
+    ]}});
+    let list = mind.deeds(&Sayer::default(), Some(&world));
+    assert_eq!(list.matches("dance").count(), 1, "{list}");
+}
+
 #[test]
 fn a_job_refused_before_dispatch_still_has_a_call() {
     let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
@@ -9900,6 +9943,9 @@ async fn a_move_beside_the_old_words_brings_no_new_ones() {
     assert_eq!(said.concat().trim(), "It rained.");
     assert_eq!((model.asked().len(), stage.asked().len()), (1, 1));
     assert_eq!(decision.acts.len(), 1);
+    // It is kept for the talk of the next line ("Again!").
+    let kept = mind.held.did_for(&["l-1".to_owned()]);
+    assert_eq!(kept[0].0.args, json!({"name": "nod"}));
 }
 
 /// Somebody speaks while "Sure, a nod." is said: the old words stay unsaid, and the nod comes as it was promised.

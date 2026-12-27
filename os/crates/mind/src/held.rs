@@ -705,8 +705,12 @@ impl Held {
         });
         let (by, words) = asked.unwrap_or_default();
         let at_us = crate::clock::now_us();
-        (self.calls).fetch_add(calls.len() as u64, std::sync::atomic::Ordering::SeqCst);
+        let moves = |call: &Call| call.name == crate::acts::ACT;
+        let lasting = calls.iter().filter(|(_, call, _)| !moves(call)).count();
+        (self.calls).fetch_add(lasting as u64, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut did) = self.did.lock() {
+            // A move is there for the last exchange alone, beside its words: "Again!" may mean either.
+            did.retain(|deed| deed.line == line || !moves(&deed.call));
             did.extend(calls.into_iter().map(|(ask, call, result)| Deed {
                 line: line.to_owned(),
                 said_us,

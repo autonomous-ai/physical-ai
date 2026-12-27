@@ -179,7 +179,9 @@ impl Mind {
         let mut kept = self.held.deeds();
         kept.retain(|deed| {
             let of = std::slice::from_ref(&deed.line);
-            deed.said_us > told.forgot_us
+            // A move is told as it ended, from what happened.
+            deed.call.name != crate::acts::ACT
+                && deed.said_us > told.forgot_us
                 && since(deed.at_us) < OWN_KEEPS
                 && is_now(&deed.by, &told) != Some(false)
                 && self.said_in_need(of).is_none()
@@ -315,7 +317,8 @@ impl Mind {
             .collect();
         // With what it did then. In words alone "Warmer, like this?" had done nothing for all the model could see, and at
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
-        // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
+        // of 72 (27 Dec). A move too, though it doesn't last: with "Ta-da!" alone beside it, "Again!" meant those words.
+        // An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
         // of it as its words are.
         let mut did = match self.untold(&said.of) {
             Some(_) => Vec::new(),
@@ -389,7 +392,7 @@ impl Mind {
             }));
         }
         // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder
-        // was set (Reviewer 1, 27 Dec). Not where it had called a move alone, which is among what happened and not here.
+        // was set (Reviewer 1, 27 Dec). Not where what it called isn't told here.
         let open = self.held.is_open(&said.of);
         if self.untold(&said.of).is_none()
             && let Some(called) = open.filter(|called| *called != did.is_empty())
