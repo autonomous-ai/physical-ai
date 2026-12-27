@@ -1,92 +1,82 @@
-# Brain v3: try the first loop
+# Try Brain v3 on a virtual lamp
 
-Five minutes with the first working loop of [Brain v3](brain-v3.md) on the virtual lamp: one command, what to try, and what to look for. What the loop is meant to do is in [brain-v3-mvp.md](brain-v3-mvp.md). The shapes on the bus are in [brain-v3-contract.md](brain-v3-contract.md). The scenes the team checks on Monday are in [brain-v3-acceptance.md](brain-v3-acceptance.md).
+Use **one** of the two paths. Both run a scripted conversation without a key. Only the Docker path below supports a conversation through the microphone. Stop either lamp with Ctrl-C in its first terminal.
 
-It runs from `first/brain-v3`, never from `main`. It is not the product. Nothing here reaches a customer.
+## With Docker
 
-## The one command
+Follow [the two terminals on the start page](brain-v3-start.md#1-get-a-lamp-on-your-laptop). The printed localhost link opens the 3D lamp. Use the page's phrase box or send a line with `os/tools/virtual-lamp-docker.sh sim hear "…"`. [For real speech](brain-v3-start.md#2-have-a-conversation), use the local image again after setting the relay key.
 
-From the repository root, on a Mac (Docker Desktop) or a Linux computer:
+## Without Docker
 
-```sh
-os/tools/virtual-lamp-docker.sh --build --brain
-```
+On a Mac, install the Xcode command line tools (`xcode-select --install`) if needed. On Debian or Ubuntu install `build-essential pkg-config clang libclang-dev libasound2-dev`. Install [Rustup](https://rustup.rs/) for Cargo. The first build downloads the pinned Rust toolchain and dependencies. Allow several GB for build files.
 
-`--build` builds the image from this checkout (20 to 25 minutes the first time, a few minutes after that). `--brain` starts `pai-mind` beside the lamp and hands it the voice's lines. The rest of Brain v3 runs on every virtual lamp. Open the page it prints. To speak to the lamp with the real voice, set the team's relay key once before you start: `os/tools/virtual-lamp-docker.sh keys set relay`. Wear headphones the first time.
-
-Without Docker, on a computer with Rust (Linux or macOS):
+Start in a private folder under your home directory. Skip the clone if you already have this checkout. The typed exercise runs without the 3D model. [Git LFS](https://git-lfs.com/) is needed for the full model.
 
 ```sh
-cd os
-cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-controls -p pai-skills -p pai-expression \
-  -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-choice -p pai-memory -p lamp-bridge
-mkdir -p -m 700 ~/.lampsim
-target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
+cd "$HOME"
+git clone --single-branch --branch first/brain-v3 https://github.com/autonomous-ai/physical-ai.git
+cd physical-ai
+os/tools/program-pages/alone.sh pai-act pai-attention pai-expression pai-gate pai-light pai-mind pai-posture \
+  pai-thought pai-world pai-controls pai-memory pai-schedule pai-skills -- --page
 ```
 
-### What runs
+[`alone.sh`](../tools/program-pages/alone.sh) builds the simulator and bus reader with the right features, starts the named programs and prints the bus path. Wait for the page link, which can take longer on the first run while the lamp fetches face models. Open the link privately, then click for sound. The link contains a token. If you redirected output, the link is in `~/.lampsim/act/page.link`. You can decline camera and microphone access for this exercise.
 
-| Program | What it does in the loop | How it is started |
-|---|---|---|
-| `pai-world` | The world view. It now holds the lamp itself: its posture, what it is doing and how its last act went | On every virtual lamp, `--brain` or not |
-| `pai-posture` | Turns the body's joint angles into folded or standing (`body/posture`) | On every virtual lamp, as its unit does |
-| `pai-choice`, the choice | Lets an impulse (a due reminder, the hello) through at an opening | With `--full` (or in the container), as its unit does: `--zone system --bus-root BUS`, on the scene's clock on a scene. `--brain` without `--full` has no choice, so nothing the lamp would start by itself goes |
-| `pai-gate` | The hard stops: `gate/senses` shuts for a closed slide (or one it can't read), and `gate/hold` holds the lamp's own acts while it sleeps | On every virtual lamp, as its unit does |
-| `pai-attention` | One focus, where the lamp looks: `attention/focus`, from the faces, its name heard and the world view | On every virtual lamp, as its unit does |
-| `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back. Its rules are checked in code before each act: a stop or a newer line ends the acts, `gate/hold` holds them, and only the lamp's own settings are offered | With `--brain`, and always with a real voice (`--real-voice=second` and its keys): `--bus-root BUS --listen ADDR --second-config FILE`, as its unit does. ADDR is a free loopback port of this lamp's own, printed at start (or `--mind-listen`) |
-| `pai-expression` | The listening signs (it reads the person's turn, `hearing/turn`) and the feeling in the head: glad lifts it a little, low lowers it | With `--kit`, or with `--brain` alone. The container runs its own |
+**Leave that window running.** Open another terminal. With `pai-act` first and the default `LAMPSIM`, the lamp folder is `~/.lampsim/act`.
+
+```sh
+cd "$HOME/physical-ai"
+lamp="${LAMPSIM:-$HOME/.lampsim}/act"
+"$lamp/alone/pai-sim" people 1 "$lamp"
+"$lamp/alone/pai-sim" hear "Hey Lamp, set a timer for one minute" "$lamp"
+```
+
+Expect “One minute, starting now.” The stand-in can also say “It's set.” Verify that the timer actually rings before counting it as set. For another question try “Hey Lamp, what's a good name for a cat?” The [practice script](../crates/model-standin/scripts/desk.json) usually asks you to say it again. That means your words reached the lamp.
+
+To study a single program later, name just that program, for example `os/tools/program-pages/alone.sh pai-world`. The folder then ends in `world`. The full list above is for a spoken reply. A warning about missing `pai-ears` concerns room sounds. Typed lines still work.
+
+## Watch the lamp
+
+A **topic** is a named stream of messages. A tap prints new messages until you stop it with Ctrl-C. Try `world/state` for who is present, `call/verdict` for whether the lamp thought you called it, or `voice/line` for the words it finished saying. Start the tap **before** sending the line in another terminal. An idle tap can end if its publisher stops.
+
+**Rust** (using the same folder as above)
+
+```sh
+lamp="${LAMPSIM:-$HOME/.lampsim}/act"
+"$lamp/alone/pai-bus" --root "$lamp/bus" tap world/state
+```
+
+**Docker** (default container name, after startup)
+
+```sh
+docker exec lampos-virtual sh -c 'command -v pai-bus'
+docker exec lampos-virtual sh -c 'dir=$(ls -dt /lamp/current/.lampsim-try-* | head -n 1) && exec pai-bus --root "$dir/bus" tap world/state'
+```
+
+If the first command cannot find `pai-bus`, stop the lamp and rebuild from `first/brain-v3` with `os/tools/virtual-lamp-docker.sh --build --brain`. [The change that put it in the image](https://github.com/autonomous-ai/physical-ai/pull/13014) is part of that branch.
+
+## Five things to try
+
+1. **A timer.** Ask for one minute. Check the first reply and the notice a minute later separately. If the notice never comes, report that even if the lamp confirmed the timer. With the real voice, try talking when it comes due and listen for the notice during a pause.
+2. **Leaving and returning.** Repeat the `people` command above with 0, wait half a minute, then repeat with 1. With Docker use `os/tools/virtual-lamp-docker.sh sim people 0`, then 1. Watch `world/events` for departure and arrival.
+3. **Its own body** (real voice). Ask “Hey Lamp, are you standing?” Compare the reply with `body/posture`. Try it again when the lamp is folded.
+4. **A conversation** (real voice). Give it an invented fact, talk about something else, then ask about the first thing.
+5. **Why did it do that?** Look at `act/progress` for the outcome of a request. Follow the id and cause back to a decision in `mind/decision` or a step in `thought/step`.
+
+If something breaks, describe the action, expected result and observed result on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Keep raw messages private. They can contain people's words, names and other personal details.
+
+## What runs
+
+| Program | What it does |
+|---|---|
+| `pai-hear`, `pai-speak`, `pai-sound` | the ears for words, the voice and the loudspeaker. In the container with the relay key; without it a stand-in takes their place |
+| `pai-world` | who is there, what happened and the lamp's current state |
+| `pai-thought` | the thinking: a step at a time, all day, each ending in what it wishes to do |
+| `pai-mind` | was that line for the lamp? And every word it says |
+| `pai-act` | gives each wish its turn, and tells how it ended |
+| `pai-gate` | what holds the lamp: a closed slide, a mute, "stop" |
+| `pai-attention`, `pai-expression` | where it looks; its idle life and its feelings |
+| `pai-posture`, `pai-light`, `pai-body` | standing or folded; the ring; the arm |
+| `pai-memory`, `pai-schedule`, `pai-skills`, `pai-controls` | what it knows; what is due; its habits; the touch pads |
 
 Each program starts only if its binary is beside `pai-sim`. If one is missing, the start says so in one line and the lamp runs without it.
-
-**The mind's model.** With the relay key or your own keys, it is the voice's own fast model: `pai-mind` reads the voice's second-route settings and the voice's private copy of the key. With no key, it is the scripted model, so the answers come from a script and not from a real model. Use `--mind-script FILE` for a script of your own (the format is in `os/crates/model-standin/README.md`). Every request the mind made is in `DIR/brain/model.asked.jsonl`.
-
-### How a line reaches the mind
-
-- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone. `pai-mind` hears each final line on `hearing/line`, and its answer comes by `voice/say` as it is written, and the voice speaks it. Speech to text and text to speech stay the relay's.
-- **With no key** (the stand-in voice): each finished line on `voice/heard` is said on `hearing/line` with its words, and `pai-mind` answers one that is called the same way, by `voice/say`. Whether a line is called is `pai-mind`'s to say, as on a lamp (contract 0.114): the mind starts on its settled verdict, and with no `pai-mind` beside `pai-sim` no line is answered. That covers `sim hear "..."` and the page's phrase box. A scene's `say` reaches the mind when the lamp runs on the scene's clock: make it first with `pai-sim scene-clock DIR`, then start `pai-sim run DIR --brain`, then play the scene with `pai-sim scene FILE DIR` (the acceptance's steps, [brain-v3-acceptance.md](brain-v3-acceptance.md)). The answer is then told as the voice tells a reply (`voice/said`, then `voice/line`), and `pai-world` writes the voice's outcome. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
-- **On your own keys** (DeepSeek, Deepgram and a voice of your own): the same, with your DeepSeek key for `pai-mind`, as on a lamp whose owner gave their own keys. Speech to text and text to speech stay on your keys too.
-
-The start prints one line with the bus to watch:
-
-```
-pai-sim: Brain v3: pai-mind answers the voice's lines by bus:voice/say; watch it with `pai-bus tap world/state --root BUS`
-```
-
-In the container, watch with `docker exec lampos-virtual pai-bus tap world/state --root BUS`, using the BUS from that line.
-
-## Five minutes: what to try
-
-With the relay key, say each line to the page and start it with "Hey Lamp". With no key, send the same words with `os/tools/virtual-lamp-docker.sh sim hear "..."`, or `pai-sim hear "..." ~/.lampsim/brain` without Docker. With no key the answers come from the script, so for steps 1 and 2 check the bus and `DIR/brain/model.asked.jsonl`: whether the world view reached the mind's request, not whether the words are true.
-
-1. **A line, answered by the new mind (1 min).** Ask anything: "Hey Lamp, what's a good name for a cat?"
-   *Look for:* an answer. `pai-mind`'s log shows the line it took and the model call. One `mind/decision` is on the bus, then one end on `act/progress` from the voice whose `cause` is that decision. A sign of listening comes within half a second, the first word at about two seconds, and never later than three.
-2. **It knows its own body (1 min).** Ask "Are you standing?" right after an answer, while it is up. Then leave it alone until the page shows it folded down (about a minute with nothing to do), and ask again.
-   *Look for:* two true answers, one standing and one folded. `pai-bus latest body/posture` and the `self.posture` field of `world/state` agree with the page.
-3. **A reminder that waits for its moment (1 min).** "Remind me in one minute to stretch." When the minute is nearly up, keep talking to it.
-   *Look for:* the reminder is not said over you. It comes at the next opening, once. On the bus: a `skills/impulses` entry of kind `owed`, a `policy/decisions` line `wait` while you speak, then `go`, then one end on `act/progress` with `outcome: did` and the impulse as its cause. The impulse is gone after that.
-4. **Leave and come back (1 min).** Leave the camera's view and come back, or run `sim people 0`, wait 30 s, then `sim people 1`.
-   *Look for:* `world/state.open` goes `away`, then `arrived`, then `settled`. One hello comes at `arrived` or `settled`, never while you speak, with one `policy/decisions` `go` for it.
-5. **Why did it do that? (1 min).** Pick any act from the steps above and follow it back.
-   *Look for:* every act has exactly one end on `act/progress`. Its `ask` and `cause` lead to the `policy/decisions` line or the `mind/decision` that started it, and that leads to the impulse or the heard line.
-
-## Also running: what you can see of it today
-
-- **The mood:** `pai-bus latest expression/state --root BUS` shows the feeling held, in `mood`, and `world/state`'s `self.mood` the same.
-- **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it. While the lamp speaks the head holds it still.
-- **The listening signs:** `pai-expression` reads `hearing/turn` and nods at your pause. The voice doesn't publish `hearing/turn` yet, so nothing shows until it does.
-- **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so with `pai-controls` running it says open (`no_slide`). Without it, it says shut (`unknown`), and the choice holds every impulse with words.
-- **Attention:** `pai-bus latest attention/focus --root BUS` says where the lamp would look.
-
-## What to look for, in short
-
-- **It answers.** Every line gets an answer from `pai-mind`, inside three seconds to the first word.
-- **It tells the truth about itself.** Its posture, what it is doing and how its last act went come from `world/state`, not from a guess.
-- **What it owes you is never lost.** A reminder waits for an opening, is said once, and is said in plain words if the mind is late.
-- **One trace for every act.** Each act ends with one outcome that points back to its cause.
-- **Words stay off the bus.** No contract topic carries what a person said, or a name.
-
-Something wrong? Write on the Queue what you did, what you expected and what happened, with the relevant lines from `pai-bus tap`. Never post a person's words.
-
-## Not in this loop yet
-
-Every skill through the choice, needs, quick reactions, attention, the light and the gate as programs of their own, learning, and the comparisons on test lamps. [brain-v3-mvp.md](brain-v3-mvp.md) has the list, under "What it leaves for the days after".
