@@ -43,8 +43,10 @@ pub const CALLER_WORDS: &str = include_str!("caller_words.md");
 /// in the middle of it (core-loop-m2's words and count, #12992, 27 Dec).
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// Asked instead once the model has said that they hadn't finished and it stayed silent: whether to go on waiting, or to
-/// say something now (core-loop-m2's words and count, #12964, 26 Dec).
-pub const AT_A_LONGER_PAUSE: &str = include_str!("at_a_longer_pause.md");
+/// say something now. That answer stands as long as the words do, so this one goes by the silence alone. Asked again
+/// whether the words are whole, beside the room's lines and its own first no, the model kept to that no, and to one who had
+/// lost the thread it said something after 12 s in the middle; so, after 6.5 (invented lines on Qwen, #12992, 27 Dec).
+pub const AT_A_SILENCE: &str = include_str!("at_a_silence.md");
 
 /// What stands for words of the lamp's that the list doesn't tell.
 const UNTOLD: &str = "(your words aren't told here)";
@@ -541,25 +543,14 @@ pub fn told(heard: &Heard) -> String {
     text
 }
 
-/// The same at a pause, and, once the model has waited, each time it did and how long the silence is
-/// now. A length alone moved its answer little, and told at the first ask it made whole sentences
-/// look cut (hear-m2, #12964, 25 Dec).
-pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
-    let mut text = told(heard);
-    if waited.is_empty() {
-        return text;
-    }
-    text.push_str("\nThen silence.");
-    for quiet in waited {
-        let quiet = quiet.as_secs_f32();
-        let _ = write!(
-            text,
-            " After {quiet:.1} s you said middle, and it stayed silent."
-        );
-    }
-    let quiet = quiet.as_secs_f32();
-    let _ = write!(text, " That is {quiet:.1} s of silence now.");
-    text
+/// Words that broke off, and for how long there has been nothing since: all that [`AT_A_SILENCE`] goes by. With the room's
+/// earlier lines beside them the model said "wait" of nearly every line.
+fn silent_after(words: &str, quiet: Duration) -> String {
+    format!(
+        "They said: {}\nThen silence, for {:.1} s now.",
+        quoted(words),
+        quiet.as_secs_f32()
+    )
 }
 
 /// Only evidence for a noise changes the ordinary question about speech.
@@ -651,22 +642,23 @@ pub enum AtPause {
 
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
-/// `waited`: how long it had been each time the model said that they are in the middle of it. `taken` is called as its
-/// service has the question.
+/// `first`: the model hasn't said yet that they are in the middle of it. `taken` is called as its service has the question.
 pub async fn finished(
     model: &dyn Model,
     heard: &Heard,
-    waited: &[Duration],
+    first: bool,
     quiet: Duration,
     taken: Taken,
 ) -> Result<AtPause, NoAnswer> {
-    let told = told_at_a_pause(heard, waited, quiet);
-    let first = waited.is_empty();
-    let question = if first { AT_A_PAUSE } else { AT_A_LONGER_PAUSE };
+    // A length told at the first ask made whole sentences look cut (hear-m2, #12964, 25 Dec).
+    let (question, told) = match first {
+        true => (AT_A_PAUSE, told(heard)),
+        false => (AT_A_SILENCE, silent_after(&heard.words, quiet)),
+    };
     let ask = Ask::line(question.trim_end(), &told, Vec::new());
     let word = first_word_of(model.ask_telling(ask, taken)).await?;
     match word.to_ascii_lowercase().as_str() {
-        "done" => Ok(AtPause::Finished),
+        "done" if first => Ok(AtPause::Finished),
         "middle" if first => Ok(AtPause::Middle),
         "wait" if !first => Ok(AtPause::Middle),
         "ask" if !first => Ok(AtPause::SaySomething),
@@ -1549,31 +1541,30 @@ mod tests {
     #[tokio::test]
     async fn at_a_pause_it_is_asked_whether_they_have_finished_and_told_the_quiet() {
         let ms = Duration::from_millis;
-        let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
-            That is 1.1 s of silence now.";
-        let (first, then) = (&[][..], &[ms(400)][..]);
-        for (waited, pieces, answer) in [
+        let silence = "They said: \"The one on the box.\"\nThen silence, for 1.1 s now.";
+        let (first, then) = (true, false);
+        for (first, pieces, answer) in [
             (first, &["done"][..], Ok(AtPause::Finished)),
             (first, &["Mid", "dle."][..], Ok(AtPause::Middle)),
             (first, &["ask"][..], Err("another word")),
             (first, &[][..], Err("nothing written")),
-            (then, &["done"][..], Ok(AtPause::Finished)),
+            (then, &["done"][..], Err("another word")),
             (then, &["Ask", "."][..], Ok(AtPause::SaySomething)),
             (then, &["wait"][..], Ok(AtPause::Middle)),
             (then, &["lamp"][..], Err("another word")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
-            let said = finished(&*model, &logo(), waited, ms(1_100), Arc::new(|_: &str| {})).await;
+            let said = finished(&*model, &logo(), first, ms(1_100), Arc::new(|_: &str| {})).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");
             assert!(said.err().is_none_or(|why| why.in_reach()), "{pieces:?}");
             let asked = &model.asked()[0];
-            let (question, silence) = match waited {
-                [] => (AT_A_PAUSE, ""),
-                _ => (AT_A_LONGER_PAUSE, silence),
+            let (question, words) = match first {
+                true => (AT_A_PAUSE, told(&logo())),
+                false => (AT_A_SILENCE, silence.to_owned()),
             };
             assert_eq!(asked.system, question.trim_end());
-            assert_eq!(asked.words, told(&logo()) + silence);
+            assert_eq!(asked.words, words);
             assert!(asked.tools.is_empty());
         }
     }
@@ -1584,7 +1575,7 @@ mod tests {
         let why = finished(
             &*model,
             &logo(),
-            &[],
+            true,
             Duration::ZERO,
             Arc::new(|_: &str| {}),
         )
