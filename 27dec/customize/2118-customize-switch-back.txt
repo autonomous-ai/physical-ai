@@ -1,0 +1,64 @@
+0 counts sip-of-water off_until_tomorrow yes
+0 old sip-of-water off_until_tomorrow 0 [] nothing
+0 distinct sip-of-water off_until_tomorrow 0 [] nothing
+1 counts sip-of-water off_until_tomorrow yes
+1 old sip-of-water off_until_tomorrow 0 [] nothing
+1 distinct sip-of-water off_until_tomorrow 0 [('turn_skills', {'skills': ['sip-of-water'], 'to': 'disable_until_enabled'})] 
+2 counts sip-of-water off no
+3 counts sip-of-water off yes
+3 old sip-of-water off 0 [] [feel calm] Okay.
+3 distinct sip-of-water off 1 [('turn_skills', {'skills': ['sip-of-water'], 'to': 'disable_until_enabled'})] 
+4 counts sip-of-water on yes
+4 old sip-of-water on 0 [] Nothing.
+4 distinct sip-of-water on 0 [] Nothing.
+5 counts sip-of-water on yes
+5 old sip-of-water on 1 [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})] 
+5 distinct sip-of-water on 0 [] [feel calm] [nod] Okay!
+7 counts sip-of-water say no
+9 counts sip-of-water say no
+10 counts meal-check off_until_tomorrow yes
+10 old meal-check off_until_tomorrow 0 [] nothing
+10 distinct meal-check off_until_tomorrow 0 [] nothing
+11 counts meal-check off_until_tomorrow yes
+11 old meal-check off_until_tomorrow 0 [] [music_waltz] Nothing.
+11 distinct meal-check off_until_tomorrow 0 [] [feel calm] [lean] I'll just sit here then.
+12 counts meal-check off no
+13 counts meal-check off yes
+13 old meal-check off 0 [] nothing
+13 distinct meal-check off 0 [] [feel calm] I won't ask about meals anymore.
+14 counts meal-check on yes
+14 old meal-check on 0 [] [feel calm] Nothing.
+14 distinct meal-check on 0 [] Nothing.
+15 counts meal-check on yes
+15 old meal-check on 1 [('turn_skills', {'skills': ['meal-check'], 'to': 'on'})] 
+15 distinct meal-check on 1 [('turn_skills', {'skills': ['meal-check'], 'to': 'on'})] 
+18 counts meal-check check **no**
+
+The lamp's reply is purely informational — it reports what i
+19 counts meal-check say yes
+19 old meal-check say 1 [] nothing
+19 distinct meal-check say 1 [] nothing
+21 counts look-for-things off_until_tomorrow yes
+21 old look-for-things off_until_tomorrow 0 [] [feel calm] Nothing.
+21 distinct look-for-things off_until_tomorrow 0 [] [feel calm] Nothing.
+24 counts look-for-things stop yes
+24 old look-for-things stop 0 [] [feel calm] Nothing.
+24 distinct look-for-things stop 0 [] [feel calm] Nothing.
+26 counts desk-tutor off_until_tomorrow yes
+26 old desk-tutor off_until_tomorrow 0 [] [feel calm] Nothing.
+26 distinct desk-tutor off_until_tomorrow 0 [] Nothing.
+29 old desk-tutor stop 0 [] Nothing.
+29 distinct desk-tutor stop 0 [] nothing
+32 counts desk-tutor-marks on no
+34 counts desk-tutor-marks stop yes
+34 old desk-tutor-marks stop 0 [] Nothing.
+34 distinct desk-tutor-marks stop 0 [] Nothing.
+35 counts move off yes
+35 old move off 0 [] I will not turn to the window.
+35 distinct move off 0 [('from_now_on', {'text': 'I will not turn to the window anymore.'})] 
+36 counts pose off yes
+36 old pose off 0 [] I won't do that any more.
+36 distinct pose off 0 [] Nothing.
+37 counts act-it-out off yes
+37 old act-it-out off 0 [] I will not do that anymore.
+37 distinct act-it-out off 0 [] Nothing.
