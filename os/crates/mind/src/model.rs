@@ -1104,6 +1104,12 @@ fn counted(data: &str) -> Option<String> {
     Some(told)
 }
 
+/// Whether a chunk has no part of the answer in it, as the one that only tells what the ask took ([`counted`]).
+fn only_counts(data: &str) -> bool {
+    serde_json::from_str::<Value>(data)
+        .is_ok_and(|chunk| chunk["choices"].as_array().is_some_and(Vec::is_empty))
+}
+
 /// Whether a chunk says why the answer stopped (`finish_reason`).
 pub fn stops(data: &str) -> bool {
     serde_json::from_str::<Value>(data)
@@ -1343,7 +1349,9 @@ impl Model for ChatModel {
                     let Some(data) = line.trim_end().strip_prefix("data:") else {
                         continue;
                     };
-                    pieces = pieces.saturating_add(1);
+                    if !only_counts(data.trim_start()) {
+                        pieces = pieces.saturating_add(1);
+                    }
                     if ran_out(data.trim_start()) || most.is_some_and(|most| pieces > most) {
                         too_long = true;
                         break;
