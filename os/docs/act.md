@@ -440,6 +440,9 @@ before that.
   earlier than the stop's `said_us` stays,** under way or waiting (contract 0.122): a stop the model
   judges comes about a second after its words. `pai-act` has each line's end from `call/verdict`
   (`ended_us`), and sends it on as `said_us` to `body/move` and `skills/run`, which go by it too.
+  A line of the lamp's own, as when a reminder comes due, was heard by nobody: a stop asked for in it
+  says when it ended, so the answer in that line stays. A talk that a stop ends here is taken back
+  from `pai-speak` as well, which counts an ask from when it got it and may still have it open.
   An act whose line's end isn't known ends with every stop, as before, and so does the lamp's
   own move begun between the words and the stop: it says no such time, and the body ends it. So a talk waiting for its
   verdict is never said after "stop". The lights its turns asked whose claims
