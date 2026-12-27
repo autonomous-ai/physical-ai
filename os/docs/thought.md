@@ -673,8 +673,12 @@ the day.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
-- **What is read of the answer:** its `changed:` and `seen:` lines alone. On `changed: no` nothing is
+- **What is read of the answer:** its `changed:`, `new:` and `seen:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same.
+- **What the stream is told of it:** `new:` alone, what came between the two pictures, once, among the events since
+  the last moment, with how long lay between them. It starts no step. A thing that came while the lamp looked elsewhere
+  is not in the pictures of a step, and a step goes on in its own last words; this look is never given any. The first
+  picture after a start, a closed camera or a forget has none before it, so nothing is new in it.
 - **What is kept** (`seen.rs`): `{at_ms, until_ms, felt, text}` in `seen.jsonl`, for one day from
   `until_ms`: the picture's time, the newest one's that showed nothing else, what the last step said it
   felt (`calm` and `unknown` told apart), and the description, up to 4,096 bytes. The day is at most

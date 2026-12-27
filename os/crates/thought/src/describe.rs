@@ -5,7 +5,7 @@
 //! mistake in them would be read as something seen. What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
 use crate::record::labelled;
-use crate::stream::{Call, Frame, ago, with_pictures};
+use crate::stream::{Call, Frame, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
@@ -27,6 +27,8 @@ pub enum Ended {
     Written {
         at_ms: u64,
         text: String,
+        /// What it shows that the one written down before didn't, if it was shown that one.
+        new: Option<New>,
     },
     /// The picture taken at `at_ms` shows nothing else than the one last written down.
     Same {
@@ -35,11 +37,36 @@ pub enum Ended {
     Failed(String),
 }
 
+/// What came between two pictures, in the model's own words, and how long lay between them. The whole description says
+/// it among everything that was there before, and the day alone has that.
+#[derive(Clone, PartialEq, Eq)]
+pub struct New {
+    pub what: String,
+    pub within_us: u64,
+}
+
+impl New {
+    /// As the stream is told it, once, as something that happened. How long lay between the two stays true however long
+    /// it is told.
+    pub fn told(&self) -> String {
+        format!(
+            "you looked at your picture beside the one of {} before, and this is new: \"{}\"",
+            for_how_long(self.within_us),
+            quoted(&self.what)
+        )
+    }
+}
+
 /// Never its words.
 impl std::fmt::Debug for Ended {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Written { at_ms, text } => write!(f, "Written({} bytes at {at_ms})", text.len()),
+            Self::Written { at_ms, text, new } => write!(
+                f,
+                "Written({} bytes at {at_ms}, {} new)",
+                text.len(),
+                new.as_ref().map_or(0, |new| new.what.len())
+            ),
             Self::Same { at_ms } => write!(f, "Same(at {at_ms})"),
             Self::Failed(why) => write!(f, "Failed({why})"),
         }
@@ -63,10 +90,11 @@ pub struct Cost {
 pub struct Said {
     /// Absent when it said neither yes nor no.
     pub changed: Option<bool>,
+    pub new: Option<String>,
     pub seen: Option<String>,
 }
 
-/// Reads the `changed:` and `seen:` lines that end the answer, as the stream's own records are
+/// Reads the `changed:`, `new:` and `seen:` lines that end the answer, as the stream's own records are
 /// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
 /// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
@@ -76,6 +104,9 @@ pub fn read(answer: &str) -> Said {
         match labelled(line) {
             Some((label, rest)) if label == "seen" && said.seen.is_none() => {
                 said.seen = Some(rest.to_owned());
+            }
+            Some((label, rest)) if label == "new" && said.new.is_none() => {
+                said.new = Some(rest.to_owned());
             }
             Some((label, rest)) if label == "changed" && said.changed.is_none() => {
                 let word = rest.trim_matches(|c: char| !c.is_alphanumeric());
@@ -89,6 +120,7 @@ pub fn read(answer: &str) -> Said {
         }
     }
     said.seen = said.seen.filter(|seen| !seen.is_empty());
+    said.new = said.new.filter(|new| !new.is_empty());
     said
 }
 
@@ -98,8 +130,8 @@ struct Running {
     frame: Frame,
     at_ms: u64,
     asked: Instant,
-    /// Whether it was shown the one last written down beside it.
-    again: bool,
+    /// How long before it the one last written down was taken, if it was shown that beside it.
+    since_us: Option<u64>,
 }
 
 /// Describes the newest picture, one at a time.
@@ -168,7 +200,7 @@ impl Describer {
             frame: frame.clone(),
             at_ms,
             asked: Instant::now(),
-            again: self.last.is_some(),
+            since_us: (self.last.as_ref()).map(|last| frame.at_us.saturating_sub(last.at_us)),
         });
         self.cost.asked += 1;
         self.began_us = Some(now_us);
@@ -182,7 +214,7 @@ impl Describer {
             frame,
             at_ms,
             asked,
-            again,
+            since_us,
             ..
         } = self.running.take()?;
         let took = asked.elapsed();
@@ -192,12 +224,19 @@ impl Describer {
             Ok(Said {
                 changed: Some(false),
                 ..
-            }) if again => Ended::Same { at_ms },
+            }) if since_us.is_some() => Ended::Same { at_ms },
             Ok(Said {
-                seen: Some(text), ..
+                seen: Some(text),
+                new,
+                ..
             }) => {
                 self.last = Some(frame);
-                Ended::Written { at_ms, text }
+                let new = new.zip(since_us);
+                Ended::Written {
+                    at_ms,
+                    text,
+                    new: new.map(|(what, within_us)| New { what, within_us }),
+                }
             }
             Ok(_) => Ended::Failed("no line that says what is seen".to_owned()),
         };
@@ -294,7 +333,35 @@ mod tests {
         Ended::Written {
             at_ms,
             text: text.to_owned(),
+            new: None,
         }
+    }
+
+    /// What is new goes to the stream alone, with how long lay between the two pictures; the whole description is the day's.
+    /// Of the first picture nothing can be new, whatever is said.
+    #[tokio::test]
+    async fn what_is_new_is_told_apart_from_all_that_is_there() {
+        let (_model, mut describer) = describer(&[
+            "new: a notebook\nseen: A notebook.",
+            "changed: yes\nnew: a \"red\" box, left of the notebook\nseen: A notebook, a mug and a red box.",
+            "changed: no\nnew: a box\nseen:",
+            "changed: yes\nnew:\nseen: A notebook.",
+        ]);
+        assert!(describer.show(&frame(0, 1), 0, 1));
+        assert_eq!(ended(&mut describer).await, written(1, "A notebook."));
+        assert!(describer.show(&frame(23 * 60 * S, 2), 23 * 60 * S, 2));
+        let Ended::Written { text, new, .. } = ended(&mut describer).await else {
+            panic!("not written");
+        };
+        assert_eq!(text, "A notebook, a mug and a red box.");
+        assert_eq!(
+            new.unwrap().told(),
+            "you looked at your picture beside the one of 23 min before, and this is new: \"a 'red' box, left of the notebook\""
+        );
+        assert!(describer.show(&frame(24 * 60 * S, 3), 24 * 60 * S, 3));
+        assert_eq!(ended(&mut describer).await, Ended::Same { at_ms: 3 });
+        assert!(describer.show(&frame(25 * 60 * S, 4), 25 * 60 * S, 4));
+        assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
     }
 
     /// One at a time and no oftener than [`EVERY`]. The next is shown the picture last written
@@ -342,6 +409,7 @@ mod tests {
     fn only_the_labelled_lines_are_read() {
         let said = |changed, seen: Option<&str>| Said {
             changed,
+            new: None,
             seen: seen.map(str::to_owned),
         };
         for (answer, want) in [
