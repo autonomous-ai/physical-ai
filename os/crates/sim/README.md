@@ -231,7 +231,7 @@ or `M:SS`, and the words `arrive` (`arrive left` and `arrive right`: the face co
 picture and is in the middle a second later, so the head has somewhere to turn; `arrive left stays` and
 `arrive right stays`: it stays at that side until they leave), `sit`, `say TEXT`, `stop sound` (a stop or a wait
 heard in the sound, on `stop/heard`, as the stop model says it, with no word named and what the lamp was at; `stop sound stop` and
-`stop sound pause` name it; its words, if any come, are a `say` after it), `speak UNTIL TEXT` (a line that begins now, on `hearing/turn`, and whose words are heard at `UNTIL`), `sound UNTIL` (a voice of which no word can be made out: a line that begins now and is over at `UNTIL` with no words; over the lamp's words it cuts them), `talk UNTIL` (talking
+`stop sound pause` name it; its words, if any come, are a `say` after it), `speak UNTIL TEXT` (a line that begins now, on `hearing/turn`, and whose words are heard at `UNTIL`; the lamp's name at its beginning is heard as soon as it is said), `sound UNTIL` (a voice of which no word can be made out: a line that begins now and is over at `UNTIL` with no words; over the lamp's words it cuts them), `talk UNTIL` (talking
 until that scene time: the face's `speaking`, and the ears' speech score on
 `ears/classes`, which `pai-world` reads as someone talking), `look away` and `look back`
 (the face turns from the lamp, `facing` false, and back), `stand`, `leave`, `lamp stands`

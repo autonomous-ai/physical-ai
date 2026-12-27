@@ -725,6 +725,8 @@ def stops(draw):
     return events, turns, cases
 
 
+# How fast a question is said.
+WORDS_A_SECOND = 2.5
 QUESTIONS = (("how tall is the Eiffel Tower", "Three hundred and thirty meters."), ("what is the capital of Peru", "Lima."),
              ("how many legs has a spider", "Eight."), ("who painted the Mona Lisa", "Leonardo da Vinci."),
              ("what is seven times eight", "Fifty six."), ("which planet is the biggest", "Jupiter."),
@@ -738,8 +740,12 @@ def beside(draw):
     draw.shuffle(lasts)
     events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 13.0
     for (question, answer), long in zip(asks, lasts):
-        after = draw.choice((0.1, 0.3, 0.5))
-        events += [(now, f"say Hey Lamp, {question}?"), (now + after, f"sound {at(now + after + long)}")]
+        # A question takes its time, as on a lamp: its name is heard while it is still being said.
+        line, after = f"Hey Lamp, {question}?", draw.choice((0.1, 0.3, 0.5))
+        over = round(now + len(line.split()) / WORDS_A_SECOND, 1)
+        events.append((now, f"speak {at(over)} {line}"))
+        now = over
+        events.append((now + after, f"sound {at(now + after + long)}"))
         turns.append({"when": question, "first_ms": 700, "say": answer})
         cases.append({"question": question, "answer": answer, "sound_s": long, "after_s": after})
         now += after + long + 14
