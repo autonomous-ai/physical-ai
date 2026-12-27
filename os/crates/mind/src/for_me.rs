@@ -483,7 +483,8 @@ impl Heard {
     /// word as written won: "Hey, Lynn" was somebody else's. 12 of 24 such calls were taken for the lamp's, and 22 with it at the
     /// word (Bench M2 on #13006, 27 Dec). None where that word is the name, or nobody knows which it was.
     fn at_its_word(&self) -> Option<String> {
-        let (_, score) = self.sounds.name_heard()?;
+        // One that began before the line isn't the one the ears date: they know only what is in its sound.
+        let (_, score) = self.sounds.name_heard().filter(|(at, _)| *at >= 0)?;
         let word = (self.words.split_whitespace()).nth(usize::from(self.name_at?))?;
         let bare = word.trim_end_matches(|c: char| !c.is_alphanumeric());
         let plain = bare.trim_start_matches(|c: char| !c.is_alphanumeric());
@@ -1423,6 +1424,9 @@ mod tests {
             ("Hey, Lynn. What's new?", None, None),
             ("Hey, Lynn.", Some(7), None),
         ] {
+            let before = told(&line(words, Some((-600, 0.87)), at));
+            assert!(before.contains("600 ms before the start of this line"));
+            assert!(before.ends_with(&quoted(words)), "{words}: {before}");
             let with = told(&line(words, Some((600, 0.87)), at));
             let sentence =
                 with.contains("the start of this line you heard something much like your name");
