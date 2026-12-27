@@ -840,6 +840,14 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
             .is_err()
         );
     }
+    // Others spoke on after whoever called: the line isn't over there (contract 0.450).
+    let mut follow =
+        json!({"line": "l-7", "until_us": 9, "finished": "no", "others_follow": true, "at_us": 12});
+    let read: CallPause = contract(follow.clone(), &["line", "until_us", "finished", "at_us"]);
+    assert_eq!((read.others_follow, read.check()), (true, Ok(())));
+    follow["finished"] = json!("yes");
+    let over: CallPause = serde_json::from_value(follow).unwrap();
+    assert!(over.check().is_err());
     declared("call/pause", CallPause::declaration());
 }
 

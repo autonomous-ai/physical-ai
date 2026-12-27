@@ -154,6 +154,8 @@ struct Ear {
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
+    /// The calls in the open line whose words haven't been cut out, oldest first.
+    calls: Vec<called_beside::Called>,
     /// The lamp was called in the open line while somebody else spoke, and whose words the mind is asked about.
     called: bool,
     asked_whose: Option<called_beside::Asked>,
@@ -223,6 +225,7 @@ impl Ear {
     /// No line is open any more.
     fn over(&mut self) {
         (self.sound, self.called, self.asked_whose) = (None, false, None);
+        self.calls.clear();
     }
 
     fn say_turn(&mut self, turn: &HearingTurn) {
@@ -499,6 +502,8 @@ impl Ear {
             OpenedBy::Person
         };
         (self.called, self.asked_whose) = (false, None);
+        // Of a line that was cut, what others said since may hold a call too.
+        self.calls.retain(|call| call.began_us > spoke_us);
         let (by, service) = self.reader();
         let (line, turn) = self.lines.began(spoke_us, by, opened);
         self.say_turn(&turn);
@@ -874,6 +879,7 @@ pub fn serve(
         somebody,
         whose,
         whose_asked: false,
+        calls: Vec::new(),
         called: false,
         asked_whose: None,
         voices: called_beside::Voices::default(),
@@ -1053,6 +1059,10 @@ pub fn serve(
                 && ear.lines.open() == Some(answer.line.as_str())
                 && !ear.whose_words(&answer)
             {
+                // Also true once they have spoken on: it is what stands in the words.
+                if answer.others_follow {
+                    ear.others_follow();
+                }
                 ear.turn.judged(answer.until_us, answer.finished);
             }
         }
