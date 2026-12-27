@@ -687,6 +687,7 @@ pub struct TaskAsk {
     pub person: Option<String>,
     /// Where they said this work goes ([`pai_msgs::place_named`]); None when they named no place.
     pub on: Option<String>,
+    pub continues: Option<pai_msgs::ContinueJob>,
     /// They asked to be told as it ends.
     pub tell: bool,
     pub claim: Claim,
@@ -865,6 +866,45 @@ struct Preparing {
 }
 
 impl TaskAsk {
+    pub(super) fn follow(
+        &self,
+        id: u64,
+        progress: &pai_msgs::TasksProgress,
+    ) -> Option<pai_msgs::ContinueJob> {
+        let person = self.person.as_deref()?;
+        let job = progress.tasks.iter().find(|one| one.id == id)?;
+        (job.person.as_deref() == Some(person)
+            && job.status == pai_msgs::WorkStatus::Started
+            && job.skill.is_none()
+            && !job.stop_requested
+            && job.waits_for.is_none()
+            && job.on.as_deref().is_some_and(|on| on != pai_msgs::ROBOT)
+            && self.line_us.is_some()
+            && self.cause.is_some())
+        .then(|| pai_msgs::ContinueJob {
+            store_id: progress.store_id.clone(),
+            id,
+        })
+    }
+
+    pub(super) fn address(
+        &self,
+        args: &Value,
+        places: &[String],
+        progress: Option<&pai_msgs::TasksProgress>,
+    ) -> Option<pai_msgs::ContinueJob> {
+        // Use the same choices the person was offered. Even the name
+        // "not said" could refer to a real machine in that list.
+        if args
+            .get("on")
+            .is_some_and(|on| on.as_str().and_then(|v| choice_of(v, places)) != Some(NOT_SAID))
+            || args[BESIDE] == true
+        {
+            return None;
+        }
+        self.follow(args["continues"].as_u64()?, progress?)
+    }
+
     pub(super) fn request(&self, skill: Option<&str>, task: &str) -> TasksRequest {
         TasksRequest {
             handover: self.handover.clone(),
@@ -872,7 +912,11 @@ impl TaskAsk {
             at_us: crate::clock::now_us().max(1),
             from: ActFrom::Talk,
             skill: skill.map(str::to_owned),
-            on: self.on.clone(),
+            on: self
+                .continues
+                .clone()
+                .map(pai_msgs::TaskDestination::Job)
+                .or_else(|| self.on.clone().map(pai_msgs::TaskDestination::Place)),
             words: task.to_owned(),
             cause: self.cause.clone(),
             line_us: self.line_us,

@@ -2780,6 +2780,7 @@ fn a_skills_agent_is_given_its_page_the_words_and_the_number() {
     until("ready", || lamp.direct.is_ready());
     let adapter = crate::runtime::around(vec![lamp.direct.clone()]);
     let job = crate::engine::LaunchJob {
+        follow: false,
         task_id: 12,
         skill: Some("look-for-things".into()),
         launch: launch(EngineKind::Hermes, "Where are my keys?"),

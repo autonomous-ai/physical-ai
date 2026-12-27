@@ -459,7 +459,17 @@ fn answer(
 }
 
 /// Where work asked for goes: `on` as `status` names the place, else where the person's work goes.
-fn place(store: &Mutex<Store>, on: Option<&str>) -> Result<String, &'static str> {
+fn place(
+    store: &Mutex<Store>,
+    on: Option<&pai_msgs::TaskDestination>,
+) -> Result<String, &'static str> {
+    let on = match on {
+        Some(pai_msgs::TaskDestination::Place(place)) => Some(place.as_str()),
+        // The stand-in has no computer session to take another turn.
+        // A job address must never fall back to the default machine.
+        Some(pai_msgs::TaskDestination::Job(_)) => return Err("session_unavailable"),
+        None => None,
+    };
     let targets = reply(&json!({"op": "targets"}), true, store, |_, _| {});
     match on.map(str::to_owned).or(pai_msgs::work_goes_to(&targets)) {
         Some(on) if on != pai_msgs::ROBOT => {

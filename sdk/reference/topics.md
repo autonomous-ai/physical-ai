@@ -5505,7 +5505,7 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "until_us": 1,
       "facts": {
-        "example": "Flag"
+        "example": true
       }
     }
   ]
@@ -5627,7 +5627,7 @@ Fields of `SkillsRunRequest` (`crates/msgs/src/brain_asks.rs`):
 | `renews` | string (may be absent) | — | The ask this renews (contract 0.5): a new call with a fresh id, the same source, cause and priority and a later `until_us`, sent before the claim lapses. |
 | `skill` | string | — | — |
 | `impulse` | string (may be absent) | — | The impulse this runs, if any. |
-| `args` | object of one of `Flag`, `Number`, `State` (may be absent) | — | — |
+| `args` | object of boolean or number or string (may be absent) | — | — |
 | `said_us` | integer (may be absent) | µs | When the person asked for it, as `BodyMoveRequest::said_us`. |
 
 Example values (made up from the type, not from a lamp):
@@ -5646,7 +5646,7 @@ Example values (made up from the type, not from a lamp):
   "skill": "example",
   "impulse": "example",
   "args": {
-    "example": "Flag"
+    "example": true
   },
   "said_us": 1
 }
@@ -5871,7 +5871,7 @@ Fields of `TasksRequest` (`crates/msgs/src/tasks.rs`):
 | `at_us` | integer | µs | — |
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | The mind that asks: `ActFrom::Talk` or `ActFrom::Thought`. |
 | `skill` | string (may be absent) | — | The skill to run. |
-| `on` | string (may be absent) | — | Where they said that work is to be done (`crate::place_named`); with none it goes where their work goes. |
+| `on` | string or object, see [`ContinueJob`](#type-continuejob) (may be absent) | — | A place (`crate::place_named`) or the person's existing computer job (0.461). |
 | `words` | string | — | What it is for: the person's words, or the thinking's own. |
 | `cause` | string (may be absent) | — | The line a person asked for it in; none when the lamp starts it by itself. |
 | `line_us` | integer (may be absent) | µs | When that line ended, where the asker knows it. |
@@ -6925,8 +6925,8 @@ Example values (made up from the type, not from a lamp):
   "changes": [
     {
       "thing": "example",
-      "was": "Number",
-      "now": "Number",
+      "was": 1,
+      "now": 1,
       "kept": true
     }
   ],
@@ -6965,10 +6965,10 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `asked_by` | string (may be absent) | — | The line in which a person asked for this act, or the touch or the app's ask that did. |
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
-| `when` | one of `Phrase`, `Moment` (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker marks in its words, or at a moment, for an act. |
+| `when` | object, see [`ActPhrase`](#type-actphrase) or object, see [`ActMoment`](#type-actmoment) (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker marks in its words, or at a moment, for an act. |
 | `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | The step that asks it was told of words the record may not have (0.124, 0.162), so the act may say them again: no record keeps its words. |
 | `forgot_us` | integer (may be absent) | µs | `ThoughtStep::forgot_us` of the step that asks it. |
-| `drawn` | one of `Move`, `Light` (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
+| `drawn` | object, see [`DrawnMove`](#type-drawnmove) or object, see [`DrawnLight`](#type-drawnlight) (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
 | `piece` | object, see [`TalkPiece`](#type-talkpiece) (may be absent) | — | The words themselves, for a talk its asker writes: a piece of it, as it is written (contract 0.153). |
 | `said_us` | integer (may be absent) | µs | With a stop: when the person asked it (`crate::GateStop::said_us`). |
 | `caller` | object, see [`ScheduleCaller`](#type-schedulecaller) (may be absent) | — | Whose timers and reminders a change of one is for. |
@@ -8485,6 +8485,27 @@ One act that holds a device, or waits for it.
 | `what` | string (may be absent) | — | The move's or the skill's name. |
 | `since_us` | integer | µs | Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked. |
 
+<a id="type-actmoment"></a>
+
+### `ActMoment`
+
+A moment an act of the library begins at, on the lamp's own clock (contract 0.197): two lamps that agreed on one start together.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `at_us` | integer | µs | — |
+
+<a id="type-actphrase"></a>
+
+### `ActPhrase`
+
+The phrase an act goes with.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `of` | string | — | The speech: the line it answers, or the lamp's own say's ask id. |
+| `mark` | string | — | The talker's own name for the phrase in it. |
+
 <a id="type-actqueue"></a>
 
 ### `ActQueue`
@@ -8721,8 +8742,8 @@ One thing an act was about, as it was before and as it is after (contract 0.420)
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `thing` | string | — | — |
-| `was` | one of `Number`, `Words` | — | — |
-| `now` | one of `Number`, `Words` | — | — |
+| `was` | integer or string | — | — |
+| `now` | integer or string | — | — |
 | `kept` | boolean (may be absent) | — | Whether it holds after a restart, where its part says so. |
 
 <a id="type-claim"></a>
@@ -8763,6 +8784,17 @@ One consent as `consent::allowed` reads its file, and what a reader needs beside
 | `by` | string (may be absent) | — | Who kept the yes or the no (`app`, `voice`), or `default` for a missing file read as on; at most `Consent::MOST_BY_BYTES`. |
 | `at_unix_s` | integer (may be absent) | s since 1970 | When it was kept, in Unix seconds, if its file says. |
 | `gone` | boolean (may be absent) | — | No file at all, as against a file that holds no yes. |
+
+<a id="type-continuejob"></a>
+
+### `ContinueJob`
+
+An addition addresses an existing job in its own store.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `store_id` | string | — | — |
+| `id` | integer | — | — |
 
 <a id="type-controlfault"></a>
 
@@ -9124,7 +9156,7 @@ One impulse: something a skill would start, held until the choice lets it throug
 | `person` | integer (may be absent) | — | The person it is for. |
 | `since_us` | integer | µs | Raised at. |
 | `until_us` | integer | µs | Means nothing after. |
-| `facts` | object of one of `Flag`, `Number`, `State` (may be absent) | — | Numbers and states only. |
+| `facts` | object of boolean or number or string (may be absent) | — | Numbers and states only. |
 
 <a id="type-installedapp"></a>
 

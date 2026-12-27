@@ -4944,11 +4944,9 @@ mod tests {
         let world = json!({"people":[{"person":ANA},{}]});
         let offered = crate::work::offer(
             news.clone(),
-            &news.tasks,
             To::One(Some(ANA)),
             sole_speaker(Some(ANA), &world),
-        )
-        .unwrap();
+        );
         assert_eq!(offered.tasks, news.tasks[..1]);
         assert_eq!(news.tasks.len(), 2);
     }

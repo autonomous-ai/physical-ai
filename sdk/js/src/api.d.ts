@@ -837,7 +837,7 @@ export type Face = { id: string; xmin: number; ymin: number; xmax: number; ymax:
 export type Faces = { faces: Array<Face> };
 
 /** A fact an impulse carries for the choice and the mind: a number, a state (a short code) or a yes or no. */
-export type Fact = "Flag" | "Number" | "State";
+export type Fact = boolean | number | string;
 
 /** One call of a turn that failed, as a case: what it was to, how it failed, the fixed code, how long it waited and which request it was. */
 export type FailedCall = { kind: doctor_CallKind; outcome: CaseOutcome; http?: number | null; fault?: Fault | null; waited_ms: number; request: number };
@@ -1355,7 +1355,7 @@ export type StandAsked = { share: number; person?: number | null };
 export type StandMotion = "still" | "rising" | "folding";
 
 /** How a thing is: a number where it has one, or words. */
-export type State = "Number" | "Words";
+export type State = number | string;
 
 /** The person at the desk stood up and left: the face rose and grew smaller, then was lost. */
 export type StoodUp = { sitting_s: number; side?: Side | null };

@@ -1540,6 +1540,45 @@ impl Cli {
         self.launch_with_limit(launch, MAX_PROMPT_BYTES)
     }
 
+    /// A follow-up is to this exact live agent alone. A remote queue
+    /// receipt lets the engine watch it, never announce delivery.
+    pub(crate) fn follow_job(&self, launch: &Launch) -> LaunchOutcome {
+        let refused = |why: &str| LaunchOutcome::NotSent {
+            code: why.to_owned(),
+        };
+        let Some(agent) = launch.session.as_deref() else {
+            return refused("invalid_agent");
+        };
+        if !self.config.reply_named {
+            return refused("reply_named_off");
+        }
+        // A longer ask cannot be read back through show. Reject it
+        // before typing, rather than lose proof of the new turn.
+        if let Err(why) = launch.validate_with_limit(MAX_ASK_BYTES) {
+            return refused(&why);
+        }
+        let machine = &launch.target.machine_id;
+        match self.observe(machine, agent) {
+            Ok(o) if o.agent_id == agent => match o.state.as_str() {
+                "idle" => {}
+                "needs-input" | "working" => return refused("reply_not_idle"),
+                _ => return refused("session_unavailable"),
+            },
+            _ => return refused("session_unavailable"),
+        }
+        match self.reply_to(machine, agent, &launch.prompt) {
+            Typed::Typed | Typed::Taken(_) => LaunchOutcome::Joined {
+                agent_id: agent.to_owned(),
+                session: None,
+            },
+            Typed::Cancelled => refused("reply_cancelled"),
+            Typed::NotIdle => refused("reply_not_idle"),
+            Typed::NotRunning => refused("reply_not_running"),
+            Typed::NotSent(code) => refused(&code),
+            Typed::Uncertain(code) => LaunchOutcome::Uncertain { code },
+        }
+    }
+
     pub(crate) fn launch_prepared(&self, launch: &Launch) -> LaunchOutcome {
         self.launch_with_limit(launch, HANDOVER_BYTES).0
     }

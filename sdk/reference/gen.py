@@ -225,6 +225,8 @@ class Enum:
     variants: dict[str, list[Field]] = field(default_factory=dict)
     # Explicit u8 discriminants for enums serialized as bytes, such as ServiceResult.
     codes: dict[str, int] = field(default_factory=dict)
+    # Untagged newtype variants put their payload directly on the wire.
+    payloads: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -494,6 +496,8 @@ class Rust:
             tag = serde_attr(attrs, "tag")
             as_byte = serde_attr(attrs, "into") == "u8" and "#[repr(u8)]" in attrs
             codes = {}
+            untagged = any("serde" in a and re.search(r"\buntagged\b", a) for a in attrs)
+            payloads = []
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
             body_mask = code_mask(body)
@@ -509,6 +513,10 @@ class Rust:
                         vdoc, vattrs = doc_before(lines, idx)
                         wire = serde_attr(vattrs, "rename") or renamed(vm.group(1), rule)
                         if not any(re.search(r"\bskip\b", a) for a in vattrs if "serde" in a):
+                            if untagged:
+                                payload = re.match(r"\w+\s*\(([^()]+)\)\s*,?\s*$", stripped)
+                                if payload and len(split_top(payload.group(1))) == 1:
+                                    payloads.append(payload.group(1).strip())
                             if as_byte:
                                 code = re.match(r"\w+\s*=\s*(\d+)\s*(?:,|$)", stripped)
                                 need(code, f"{name}::{wire} needs an explicit byte code")
@@ -551,7 +559,8 @@ class Rust:
                     vfields.append(Field(serde_attr(fattrs, "rename") or fname, rust, fdoc, optional))
                 variants[wire] = vfields
             keep(Enum(name, doc, values, rel(path), tagged=tag, module=module,
-                      deserialize=deserializes(attrs), variants=variants, codes=codes), self.enums)
+                      deserialize=deserializes(attrs), variants=variants, codes=codes,
+                      payloads=payloads if len(payloads) == len(values) else []), self.enums)
             self.literals.update(v for v, _ in values)
         for m in re.finditer(r"impl (\w+)\s*\{", text):
             if not mask[m.start()]:
@@ -1399,6 +1408,8 @@ class Page:
             return self.type_text(target, module)
         found = self.rust.find(base, module)
         if isinstance(found, Enum):
+            if found.payloads:
+                return " or ".join(self.type_text(t, found.module) for t in found.payloads)
             if found.codes:
                 return "integer, " + ", ".join(f"`{code}` ({v})" for v, code in found.codes.items())
             values = [v for v, _ in found.values]
@@ -1452,6 +1463,8 @@ class Page:
         if override is not None:
             return json.loads(json.dumps(override))
         if isinstance(found, Enum):
+            if found.payloads:
+                return self.example(found.payloads[0], depth + 1, found.module)
             if found.codes:
                 return next(iter(found.codes.values()))
             if not found.values:
@@ -2478,6 +2491,8 @@ class TsTypes:
         self.named[name] = None  # a type that holds itself names itself
         if isinstance(obj, Struct):
             body = self.ts(obj.tuple_of, obj.module) if obj.tuple_of is not None else self.object(obj.fields, obj.module)
+        elif obj.payloads:
+            body = " | ".join(self.ts(t, obj.module) for t in obj.payloads)
         elif obj.codes:
             body = " | ".join(map(str, obj.codes.values()))
         elif obj.tagged:

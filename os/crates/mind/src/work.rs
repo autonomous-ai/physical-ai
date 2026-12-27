@@ -62,6 +62,15 @@ fn is_theirs(one: &TaskWork, to: To<'_>, sole_speaker: Option<&str>) -> bool {
 pub(crate) fn job_reply(reply: &mut Value, args: &Value, on: Option<&str>) {
     let tell = args["tell"] == true;
     let mut was = json!({"state":"asked","tell":tell});
+    if let Some(id) = args["continues"].as_u64() {
+        was["continues"] = id.into();
+        if matches!(
+            reply["state"].as_str(),
+            Some("asked" | "preparing" | "taken")
+        ) {
+            reply["now"]="The addition is waiting for the same agent. Delivery hasn't been confirmed. Tell them it is waiting.".into();
+        }
+    }
     if let Some(place) = on {
         was["on"] = place.into();
     }
@@ -133,7 +142,7 @@ pub(crate) fn job_change(
 }
 
 /// Whether there is more to read of any of `work` that is theirs.
-fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
+pub(crate) fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
     work.iter()
         .any(|one| one.goes_on() && is_theirs(one, to, sole_speaker))
 }
@@ -142,18 +151,14 @@ fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
 /// the offer even if the guest leaves before the model calls it.
 pub(crate) fn offer(
     mut report: Arc<pai_msgs::TasksProgress>,
-    shown: &[TaskWork],
     to: To<'_>,
     sole_speaker: Option<&str>,
-) -> Option<Arc<pai_msgs::TasksProgress>> {
-    if !to_read(shown, to, sole_speaker) {
-        return None;
-    }
+) -> Arc<pai_msgs::TasksProgress> {
     let allowed = |job: &TaskWork| is_theirs(job, to, sole_speaker);
     if report.tasks.iter().any(|job| !allowed(job)) {
         Arc::make_mut(&mut report).tasks.retain(allowed);
     }
-    Some(report)
+    report
 }
 
 /// The whole words of `work`, of `pai-tasks`' store `store_id`. Blocking.
