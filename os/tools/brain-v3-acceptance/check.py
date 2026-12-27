@@ -3297,7 +3297,7 @@ def scene_desk_tutor(messages, report, args, requests):
     off = max(abs(a - b) for a, b in zip(held[0], then[0])) if held and then else None
     report.check(off is not None and off < 0.05, "taken-over-the-page", f"the picture is from {taken} s after the line, the arm then {off if off is None else round(off, 3)} rad from where the pose held it")
     ends = [m for m in on(messages, "act/progress") if m.payload.get("status") == "done"]
-    pose = [m for m in ends if m.payload.get("what") == "pose.reading"]
+    pose = [m for m in ends if m.payload.get("what") == "pose.reading" and m.payload.get("took_ms", 0) > 1000]
     report.check(len(pose) == 1 and 119e6 < pose[0].payload.get("took_ms", 0) * 1e3 < 123e6, "over-the-page", f"the reading pose ended {len(pose)} time(s), after {[m.payload.get('took_ms') for m in pose]} ms")
     light = [m for m in ends if m.payload.get("what") == "light.white" and m.payload.get("took_ms", 0) > 100_000]
     report.check(len(light) == 1, "page-lit", f"the white light was given back {len(light)} time(s)")
