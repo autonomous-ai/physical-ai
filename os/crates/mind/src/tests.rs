@@ -9867,6 +9867,7 @@ impl Senses for Offered {
             text: text.into(),
             secret,
             until_unix_ms: None,
+            when: None,
         };
         crate::remembered::Remembered {
             today: Some(pai_msgs::memory_told::MemoryToday {
@@ -24227,6 +24228,7 @@ async fn words_forgotten_from_elsewhere_go_to_no_question() {
         back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
         until_unix_ms: None,
         secret: false,
+        once: false,
     };
     let second = from("7", "When Ben's gone.");
     assert!(mind.ask_let_off(u64::MAX, &second, &[wish], 0).is_none());

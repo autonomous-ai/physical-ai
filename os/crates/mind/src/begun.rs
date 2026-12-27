@@ -366,7 +366,11 @@ impl Mind {
                 _ => {}
             }
         }
-        let around = self.around(&line, self.senses.world().as_ref());
+        let around = self.around(
+            &line,
+            self.senses.world().as_ref(),
+            self.senses.speech_settings(),
+        );
         if let Ok(mut begun) = self.begun.lock() {
             if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
                 // More was said since it was begun at a pause: that one answers half a line.
@@ -393,12 +397,12 @@ impl Mind {
     }
 
     /// What is around `line` now, as `world` tells it.
-    fn around(&self, line: &Line, world: Option<&Value>) -> Around {
+    fn around(&self, line: &Line, world: Option<&Value>, speech: String) -> Around {
         Around {
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
             whose: whose(line, world),
-            room: Room::of(world, self.senses.set_now()),
+            room: Room::of(world, self.senses.set_now(), speech),
         }
     }
 
@@ -1275,7 +1279,7 @@ mod begun_again {
             forgot_us,
             calls,
             whose: (None, ""),
-            room: Room::of(None, Vec::new()),
+            room: Room::of(None, Vec::new(), String::new()),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),
