@@ -469,8 +469,10 @@ flowchart LR
         faces[("known faces: names and<br/>face prints, no pictures")]
         prints[("voice prints")]
         memory[("memory: pai-memory<br/>has no network")]
-        voice["pai-voice"]
-        policy["pai-policy"]
+        hear["pai-hear"]
+        mind["pai-mind, pai-thought"]
+        learn["pai-learn"]
+        speak["pai-speak"]
         seen["pai-seen"]
         cloud["pai-cloud"]
         tasks["pai-tasks"]
@@ -484,28 +486,32 @@ flowchart LR
     broker(["The company broker"])
     agent(["An agent and its model"])
     computer(["A paired computer"])
-    voice -- "a line's sound · the words it answers and their context<br/>· a picture when asked to look · once a day, a known person's day as text" --> relay
-    policy -- "heard lines as text, and the end of the lamp's<br/>own last words, for Jev, in shadow" --> relay
+    hear -- "the sound of every line somebody speaks" --> relay
+    mind -- "the words it answers or thinks about, with their context<br/>· pictures with a thought, unasked, and one when asked to look" --> relay
+    learn -- "between talks and once a day is over,<br/>what a known person said, as text" --> relay
+    speak -- "the words of its answer" --> relay
     seen -- "a desk frame, encrypted" --> perception
     cloud -- "health and crash reports:<br/>numbers from fixed lists" --> broker
     tasks -- "a task's words" --> agent
     control -- "camera pictures,<br/>with developer access on" --> computer
-    voice -.->|"the same as to the relay,<br/>on the own-keys route"| providers
+    hear & mind & speak -.->|"the same as to the relay, on the<br/>own-keys route (not the thinking's)"| providers
     services -- "a request the person's words need" --> linked
 ```
 
-- **Never leaves the lamp:** known faces (names and face prints, no pictures), voice prints, and memory's store (pai-memory runs with no network).
+- **Never leaves the lamp:** known faces (names and face prints, no pictures), voice prints, and memory's store as a whole (pai-memory runs with no network; what others read out of it and send is below).
 - **Leaves, each for one job** (the full list with each path's switch is [core-loop.md, Communication](core-loop.md) and each program's own doc):
-  - speech-to-text gets the sound of each line the voice transcribes: every line its detector opens, since the call is decided from the words afterwards. Limiting it to called lines (#9151) was closed on 9 Dec, not built;
-  - the chat model gets the line it answers with its context, and one picture when the person asks the lamp to look, only while the camera is open. It may search the web with the words a question needs. The nightly memory pass (`PAI_NIGHTLY_ANY_QUIET`: once a day has ended, at the first 20 quiet minutes, slide open) sends each known person's day before, as text;
-  - Jev's service gets each heard line as text, in shadow;
+  - speech-to-text gets the sound of each line `pai-hear` transcribes ([pai-hear.md](pai-hear.md)): every line its detector opens, since the call is decided from the words afterwards. Limiting it to called lines (#9151) was closed on 9 Dec, not built;
+  - the talk's model gets the line it answers with its context, and one picture when the person asks something only eyes can answer (`pai-mind`, [mind.md](mind.md)). It may search the web with the words a question needs;
+  - the thinking's model gets the same words, and pictures without being asked, with a thought about every two seconds: the newest one, or up to ten when something moves or somebody speaks (`pai-thought`, [thought.md](thought.md)). The slide, a mute, sleep and "stop looking at my desk" each stop them;
+  - `pai-learn` sends what a known person said, as text: between talks for the list of what the lamp has learned about them, and, with the slide open, once a day is over for its page ([learn.md](learn.md));
+  - the voice's service gets the words of the lamp's answers (`pai-speak`);
   - pai-seen sends a desk frame, encrypted, for activity labels (eating, drinking, a break). Noticing is on by default, and "stop looking at my desk" keeps a no. The ring shows its mark before any frame goes out, as it does for a paired computer's camera ([seen.md](seen.md));
   - health and crash reports hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default, and the person's no stops them ([Health](#health-crash-reports-and-the-self-test));
   - a task's words go to its agent and the agent's model ([tasks.md](tasks.md));
   - the public SDK bridge accepts unpaired computers on the same network by default after setup. The privacy slide and the lamp's mute block camera access ([developer kit lifecycle](developer-kit-product.md));
   - the paired control service listens by default after setup and gives a paired computer on the local network the camera's pictures, and the microphone only with `PAI_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md));
   - pai-services sends the services the person linked in the app (Gmail, Calendar, Drive, Slack, GitHub and others) the requests their words ask for: reading the calendar, sending a mail;
-  - on the own-keys route, with the person's own provider keys, the voice reaches the speech, chat and voice providers directly instead of through the relay. What it sends is the same as on the relay's line above;
+  - on the own-keys route, with the person's own provider keys, `pai-hear`, `pai-mind` and `pai-speak` reach the speech, chat and voice providers directly instead of through the relay. What they send is the same as above. The thinking and `pai-learn` take no key of the person's and stay on the relay;
   - with Phonon chosen ([phonon.md](phonon.md), off until the person picks it), the lamp makes its speech on the lamp, and the answer's text doesn't go to a speech provider.
 - **The private room** (`PAI_PRIVATE_ROOM=on` in pai-voice and pai-skills): the lamp is a private room between it and its owner, so whoever speaks to it is taken as the owner. The linked services read and write for any spoken line, and each line hears and changes every reminder. Memory's scopes don't change, and the owner's typed name is still told only to the owner's own known face ([switches.md](switches.md)).
 
