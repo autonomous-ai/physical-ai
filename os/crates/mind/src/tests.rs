@@ -10121,11 +10121,14 @@ async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
 async fn handover_the_stop_follows_only_the_published_request_to_its_number() {
     use pai_bus::service::{Server, Writer};
     use pai_msgs::{TasksProgress, TasksRequest};
-    for (after_wait, status) in [
-        (false, "started"),
-        (true, "started"),
-        (false, "unsure"),
-        (true, "unsure"),
+    for (after_wait, status, first) in [
+        (false, "started", "given"),
+        (true, "started", "given"),
+        (false, "unsure", "given"),
+        (true, "unsure", "given"),
+        (false, "started", "no_answer"),
+        (true, "started", "busy"),
+        (false, "started", "refused"),
     ] {
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -10192,6 +10195,9 @@ async fn handover_the_stop_follows_only_the_published_request_to_its_number() {
         let following = std::thread::spawn(move || {
             if after_wait {
                 assert_eq!(begin.join().unwrap(), Ok(Start::Asked));
+                // The pending reader sees no number. A start may arrive before
+                // the next check. Neither observation settles the stop.
+                assert!(worker.refused_since(0).is_empty());
                 kept.works_from(work, Some(writer.boot().to_owned()));
                 worker.refused_since(0);
             } else {
@@ -10205,26 +10211,52 @@ async fn handover_the_stop_follows_only_the_published_request_to_its_number() {
                     assert!(matches!(result, Start::Begun(_)));
                 }
             }
-            worker.refused_since(0);
+            let owed = worker.refused_since(0);
+            assert!(worker.refused_since(0).is_empty());
+            owed
         });
         let call = act
             .recv(Duration::from_secs(7))
             .unwrap()
             .expect("the worker got the stop");
         assert_eq!(call.body["action"]["args"][pai_msgs::ActRequest::STOP], 7);
-        act.reply(
-            call,
-            Ok(json!({"turn":"given","result":{"stop":"stopped"}})),
-        )
-        .unwrap();
-        following.join().unwrap();
+        let given = json!({"turn":"given","result":{"stop":"stopped"}});
+        let id = call.body["id"].clone();
+        let rpc = call.call_id.clone();
+        let first_reply = match first {
+            "no_answer" => json!({}),
+            "busy" => json!({"turn":"refused","why":"busy"}),
+            "refused" => json!({"turn":"refused","why":"unresolved"}),
+            _ => given.clone(),
+        };
+        act.reply(call, Ok(first_reply)).unwrap();
+        if matches!(first, "no_answer" | "busy") {
+            let again = act
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("stop is still owed");
+            assert_ne!(again.call_id, rpc);
+            assert_eq!(again.body["id"], id);
+            assert_eq!(again.body["action"]["args"][pai_msgs::ActRequest::STOP], 7);
+            act.reply(again, Ok(given)).unwrap();
+        }
+        let owed = following.join().unwrap();
+        if first == "refused" {
+            assert_eq!(owed.len(), 1);
+            assert_eq!(owed[0].0.id, id);
+            assert_eq!(owed[0].0.cause.as_deref(), Some("l-21"));
+            assert_eq!(owed[0].1, pai_msgs::TaskWork::NOT_STOPPED);
+            assert!(owed[0].0.words.is_empty());
+        } else {
+            assert!(owed.is_empty());
+        }
         assert!(act.recv(Duration::ZERO).unwrap().is_none());
     }
 }
 
 #[tokio::test]
 async fn handover_a_stop_before_publication_keeps_the_mail_off_the_bus() {
-    for named in [true, false] {
+    for (named, older) in [(true, false), (false, false), (false, true)] {
         use pai_msgs::TasksRequest;
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -10277,7 +10309,19 @@ async fn handover_a_stop_before_publication_keeps_the_mail_off_the_bus() {
                             json!({})
                         },
                     };
-                    result = mind.stop_preparing(&line, &ask, &call, None, act.as_ref(), &[]);
+                    let morning = serde_json::from_value(
+                        json!({"id":3,"ask":"d-0-a1","line_us":1,"status":"unsure"}),
+                    )
+                    .unwrap();
+                    let works = older.then_some(morning);
+                    result = mind.stop_preparing(
+                        &line,
+                        &ask,
+                        &call,
+                        None,
+                        act.as_ref(),
+                        works.as_slice(),
+                    );
                 });
                 result.unwrap()
             })
