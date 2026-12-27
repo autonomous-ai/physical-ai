@@ -167,6 +167,16 @@ fn base64(bytes: &[u8]) -> String {
     text
 }
 
+/// The signals of `moment` and of its replay are the same but for who has gone.
+fn but_for_gone(moment: &pai_world::replay::Moment) -> bool {
+    let without = |state: &serde_json::Value| {
+        let mut signals = state["signals"].clone();
+        signals.as_object_mut().unwrap().remove("gone");
+        signals
+    };
+    without(&moment.live) == without(&moment.replayed)
+}
+
 /// Brain v3's test rig: the real pai-world on a bus of its own, its topics
 /// recorded in the order they came as `pai-bus record-all` records them, and
 /// the replay (`pai_world::replay`) gives the world view pai-world said at
@@ -313,10 +323,14 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     assert!(
         differing
             .iter()
-            // With nobody in view after them, it differs in when a face was
-            // last seen alone.
-            .all(|m| m.differences().contains(&"people_in_view".to_owned())
-                || (m.live["people_in_view"] == 0 && m.differences() == ["seen"])),
+            // After them it differs in how the one it never saw was last seen (`signals.gone`), and with nobody in view in
+            // when a face was last seen at all.
+            .all(|m| {
+                let seen = m.live["people_in_view"] == 0;
+                let later = (m.differences().iter())
+                    .all(|name| name == "signals" && but_for_gone(m) || name == "seen" && seen);
+                m.differences().contains(&"people_in_view".to_owned()) || later
+            }),
         "{:?}",
         differing
             .iter()
