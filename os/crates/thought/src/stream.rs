@@ -5237,6 +5237,7 @@ pub fn picture(world: &Value) -> String {
         }
     }
     pai_mind::now::air_for_model(&mut picture);
+    pai_mind::now::facing_for_model(&mut picture);
     // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
     // town's for all that share its clock and was taken for the lamp's own (26 Dec).
     if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {
@@ -5266,12 +5267,6 @@ pub fn picture(world: &Value) -> String {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
-            }
-            // Not turned to it is told only where that was seen.
-            if person.remove("turned").is_none()
-                && person.get("facing") == Some(&Value::Bool(false))
-            {
-                person.remove("facing");
             }
         }
     }

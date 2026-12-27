@@ -8528,6 +8528,9 @@ fn a_turn_nobody_saw_is_told_to_programs_and_not_to_the_lamp() {
             .collect()
     };
     assert_eq!(kept(&mut run), [away, to]);
+    // The last one is so until they can't tell any more, and it says since when.
+    let unsure = |run: &mut Replay| run.world.happened().entries.pop().unwrap().unsure_us;
+    assert_eq!(unsure(&mut run), Some(T0 + 26 * S));
     // "Away" for a moment, a long doubt, "away" for a moment again: nothing held, so nothing is told.
     let one = |facing: Option<bool>| {
         let mut face = face_json("f1", 0.3, true, None);
@@ -8543,8 +8546,10 @@ fn a_turn_nobody_saw_is_told_to_programs_and_not_to_the_lamp() {
     }
     seen(&mut run, T0 + 88 * S, &one(Some(false)));
     assert_eq!(kept(&mut run), [away, to]);
+    assert_eq!(unsure(&mut run), Some(T0 + 26 * S), "not seen so again");
     seen(&mut run, T0 + 88 * S + 600 * MS, &one(Some(false)));
     assert_eq!(kept(&mut run), [away, to, away]);
+    assert_eq!(unsure(&mut run), None);
     let last = run.world.happened().entries.pop().unwrap();
     assert_eq!(
         last.since_us,
