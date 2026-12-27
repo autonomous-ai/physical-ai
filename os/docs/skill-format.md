@@ -271,6 +271,10 @@ uses are the protocol's events, read where they come from:
 | `touch` | `topic = "controls/touch"` | none |
 | `button` | `topic = "controls/gesture"` | none |
 
+A skill with a trigger and no `when` of its own is told to the thinking by its trigger in words, the ones the facts
+have: "When somebody pats your head", "When somebody laughs", "When the air is dusty". A `when` in the author's own words
+says more, and stands in its place.
+
 Keys of a trigger:
 - `topic` (required) and a test:
   - `field` (a dot path into the message) with one of `equals`, `above` or
