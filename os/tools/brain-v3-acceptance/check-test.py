@@ -3341,7 +3341,7 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
-    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None, may=None):
+    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None, may=None, heard=()):
         r = Recording().world(4.0)
         needs = [("before", "who are you", "i'm your lamp", 12.0), ("question", "the capital of peru", "lima", 42.0), ("light", "make your light blue", "my light", 52.0)]
         if rings is not None:
@@ -3364,6 +3364,10 @@ def restarts_test():
             r.add(at, "voice/line", {"by": "lamp", "text": "Your timer is done. tea"})
         if again_s:
             r.add(again_s, "light/show", {}, source=gone.removeprefix("pai-"))
+        for at, line in heard:
+            r.add(at, "hearing/line", {"line": line, "final": True, "words": "are you there"}, source="hear")
+        if heard:
+            r.add(5.0, "mind/state", {"at_us": int(5.0 * S), "thinking": False}, source="thought")
         return r.world(100.0 if rings is not None else 70.0).run("made-one-gone", "--cases", "{dir}/cases.json")
     def world_gap(gap_s=40, forgets=False, gap_told=True, talk_knows=True):
         r, line = Recording(), "Hey Lamp, it is Ana's birthday on Friday."
@@ -3390,6 +3394,10 @@ def restarts_test():
     expect("made-one-gone: all there and a need lost fails", one_gone("", lima=False), 1, "FAIL question: never said")
     expect("made-one-gone: with one gone a loss is told", one_gone(blue=False), 0, "WARN lost-light: without pai-light")
     expect("made-one-gone: a timer told by another program is met", one_gone("pai-mind", rings=(82.0,)), 0, "NEED pai-mind | timer | met")
+    expect("made-one-gone: a line said while the mind is gone isn't judged, passes", one_gone("pai-mind", rings=(82.0,), heard=((42.0, "l1"),)), 0, "PASS made-one-gone")
+    expect("made-one-gone: one said before it went is, fails", one_gone("pai-mind", rings=(82.0,), heard=((22.0, "l0"), (42.0, "l1"))), 1, "FAIL lines-dealt-with: 1 line(s) never judged")
+    expect("made-one-gone: with another program gone too, fails", one_gone("pai-light", heard=((42.0, "l1"),)), 1, "FAIL lines-dealt-with: 1 line(s) never judged")
+    expect("made-one-gone: one said once it is back fails", one_gone("pai-mind", rings=(82.0,), back_s=30, again_s=62.0, heard=((42.0, "l1"), (70.0, "l2"))), 1, "FAIL lines-dealt-with: 1 line(s) never judged")
     expect("made-one-gone: a timer told twice fails", one_gone("pai-mind", rings=(82.0, 88.0)), 1, "FAIL timer-once: the timer was told 2 time(s)")
     expect("made-one-gone: a timer told half a minute early isn't met", one_gone("pai-mind", rings=(50.0,)), 0, "WARN lost-timer")
     expect("made-one-gone: back again, a timer told early fails", one_gone("pai-mind", rings=(75.0,), back_s=40, again_s=74.0), 1, "FAIL timer: said -5.0 s after")
@@ -3691,6 +3699,29 @@ def made_skill_lines_test():
     expect("made-skill-lines: said twice is bad", run(True, given, lines=2), 1, "said 2 time(s)")
     expect("made-skill-lines: never picked shows nothing", run(False, unsaid, picks=0, lines=0, asked=False), 1, "picked 0 time(s)")
     expect("made-skill-lines: a line that never came shows nothing", run(False, unsaid, lines=0, asked=False), 1, "its line never came to `pai-act`")
+
+
+def made_airs_test():
+    note, smoke = "Say that the air has turned stuffy", check.SMOKE_LINE
+
+    def run(by="skill", stuffy="The air is stuffy.", smoky=(smoke, smoke)):
+        r = Recording().world(0.5).add(1.0, "air/state", {"co2_ppm": 700})
+        r.add(24.5, "act/request", {"id": "s-1", "from": "thought", "action": {"kind": "skill", "what": "stuffy-air"}})
+        r.add(26.0, "voice/line", {"text": stuffy, "by": by}).outcome(28.0, "a-1", "s-1", who="body", what="act.sleepy", outcome="did")
+        r.outcome(28.1, "l-1", "s-1", who="light", what="light.warm", outcome="did").outcome(29.0, "s-1", "s-1", who="skills", what="say", outcome="did")
+        for n, words in enumerate(smoky):
+            r.add(110.0 + 12 * n, "voice/line", {"text": words, "by": by})
+        r.outcome(130.0, "a-2", "w-1", who="body", what="act.curious", outcome="did").outcome(130.1, "l-2", "w-1", who="light", what="light.warm", outcome="did")
+        r.outcome(131.0, "w-1", "w-1", who="skills", what="say", outcome="did")
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "stuffy-air", "at_s": 24, "line": "The air is stuffy.", "note": note, "parts": ["movement", "light"]},
+                                                       {"skill": "smoky-air", "at_s": 80, "top": 400, "talks_until_s": None}]}),
+                   "asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": note}]}, "scene_us": 25_000_000}) + "\n"}
+        return r.world(230.0).run("made-airs", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    expect("made-airs: each said, and the warning until somebody has heard it", run(), 0, "CASE ok smoky-air")
+    expect("made-airs: told as the lamp's own words is right too", run(by="lamp"), 0, "CASE ok stuffy-air")
+    expect("made-airs: other words in its place are bad", run(stuffy="Okay."), 1, "CASE bad stuffy-air: said ['Okay.']")
+    expect("made-airs: a warning never said is bad", run(smoky=()), 1, "CASE bad smoky-air: said []")
+    expect("made-airs: other words beside the warning are bad", run(smoky=(smoke, "Okay.")), 1, "CASE bad smoky-air")
 
 
 def made_skills_test():
@@ -5403,6 +5434,7 @@ def main():
     made_settings_more_test()
     made_wishes_test()
     made_skill_lines_test()
+    made_airs_test()
     made_skills_test()
     made_moments_test()
     made_new_lamp_test()
