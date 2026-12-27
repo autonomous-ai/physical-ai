@@ -535,6 +535,28 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
 }
 
+/// In the dark the eyes can't tell which way somebody is turned: the model is told no direction, and no count of who faces the
+/// lamp. Of whom they can tell it is told as before.
+#[test]
+fn the_picture_names_no_direction_that_no_eye_saw() {
+    let told = |people: serde_json::Value| -> serde_json::Value {
+        let world = json!({"people_in_view": 2, "facing_lamp": 1, "people": people});
+        serde_json::from_str(&picture(&world)).unwrap()
+    };
+    let dark = json!({"track": "f1", "facing": false});
+    let away = json!({"track": "f2", "facing": false, "turned": "away"});
+    let to_it = json!({"track": "f3", "facing": true, "turned": "to"});
+    assert_eq!(
+        told(json!([dark, to_it])),
+        json!({"people_in_view": 2, "people": [{"track": "f1"}, {"track": "f3", "facing": true}]})
+    );
+    assert_eq!(
+        told(json!([away, to_it])),
+        json!({"people_in_view": 2, "facing_lamp": 1,
+            "people": [{"track": "f2", "facing": false}, {"track": "f3", "facing": true}]})
+    );
+}
+
 /// The time zone a person set tells the thinking its country, and nowhere the zone's name: a step
 /// that looks something up took it for the town the lamp is in.
 /// Whether somebody is here, and none of the counts of the lamp's own clock that stand beside it in the
@@ -1101,35 +1123,6 @@ async fn a_forget_starts_the_conversation_afresh_on_the_new_opening() {
 }
 
 #[tokio::test]
-async fn it_never_steps_asleep_and_never_tells_what_came_while_asleep() {
-    let model = Scripted::new(vec![
-        Turn::says(&["x"]).ending(End::Hang),
-        Turn::says(&[RECORD]),
-    ]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1_000, &awake(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    let mut asleep = awake();
-    asleep.awake = false;
-    // Falling asleep cuts the step; nothing is asked while asleep.
-    assert_eq!(
-        stream.poll(2_000, &asleep, heard("good night")),
-        [Out::Cut(1)]
-    );
-    assert!(
-        stream
-            .poll(60_000_000, &asleep, Fresh::default())
-            .is_empty()
-    );
-    assert_eq!(model.asked().len(), 1);
-    // Awake again: a step at once, and what came while asleep is not in it.
-    stream.poll(61_000_000, &awake(), Fresh::default());
-    let out = until_said(&mut stream, 61_000_001, &awake()).await;
-    assert!(matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "2"));
-    assert!(!model.asked()[1].words.contains("good night"));
-}
-
-#[tokio::test]
 async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     let model = Scripted::new(vec![
         Turn::says(&["Sure, here you go."]),
@@ -1402,43 +1395,6 @@ fn awake_is_a_world_and_online() {
         held[field] = value;
         assert!(awake_for(Some(&held), None), "{field}");
     }
-}
-
-/// What the world said just before the wake is told in the first step, and starts it; what it
-/// said longer before, or a line heard asleep, isn't.
-#[tokio::test]
-async fn the_event_that_woke_it_is_told_in_the_first_step() {
-    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    let mut asleep = awake();
-    asleep.awake = false;
-    let event = |what: &str| Fresh {
-        events: vec![what.into()],
-        cause_id: what
-            .split_once('(')
-            .map(|(_, rest)| rest.trim_end_matches(')').to_owned()),
-        ..Fresh::default()
-    };
-    stream.poll(1_000_000, &asleep, event("left (track-0)"));
-    stream.poll(9_000_000, &asleep, heard("asleep words"));
-    stream.poll(9_500_000, &asleep, event("arrived (track-1)"));
-    assert!(model.asked().is_empty());
-    // Awake 1 s after the arrival: a step at once, on the change, telling it.
-    stream.poll(10_500_000, &awake(), Fresh::default());
-    assert!(stream.stepping());
-    let out = until_said(&mut stream, 10_500_001, &awake()).await;
-    let [Out::Step(step, _)] = out.as_slice() else {
-        panic!("{out:?}");
-    };
-    assert_eq!(step.cause, Cause::Change);
-    // It keeps the event's ref (Mood's note on #12525).
-    assert_eq!(step.cause_id.as_deref(), Some("track-1"));
-    let words = &model.asked()[0].words;
-    assert!(words.contains("arrived (track-1)"), "{words}");
-    assert!(
-        !words.contains("left (track-0)") && !words.contains("asleep words"),
-        "{words}"
-    );
 }
 
 /// After failed steps the way is known to be open again when the talk's model has just answered:
@@ -2206,27 +2162,6 @@ async fn what_waits_between_steps_is_kept_bounded() {
     );
     assert!(!words.contains("\"line 9\""));
     assert!(words.contains(&format!("\"line {}\"", MOST_KEPT + 9)));
-}
-
-#[tokio::test]
-async fn falling_asleep_forgets_what_was_waiting() {
-    let pieces: Vec<&str> = std::iter::repeat_n("x ", 20).chain([RECORD]).collect();
-    let slow = Turn::says(&pieces).every(Duration::from_millis(100));
-    let model = Scripted::new(vec![slow, Turn::says(&[RECORD])]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1, &awake(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(1_600)).await;
-    // Heard while a step too old to cut runs: it waits for the next moment.
-    stream.poll(2, &awake(), heard("my pin is 4471"));
-    let mut asleep = awake();
-    asleep.awake = false;
-    // Muted now: the waiting line is let go with the step.
-    assert_eq!(stream.poll(3, &asleep, Fresh::default()), [Out::Cut(1)]);
-    stream.poll(60_000_000, &awake(), Fresh::default());
-    until_said(&mut stream, 60_000_001, &awake()).await;
-    let asked = model.asked();
-    assert!(!asked.last().unwrap().words.contains("4471"));
-    assert!(asked.last().unwrap().words.contains("A new moment (clock)"));
 }
 
 #[tokio::test]
@@ -3986,7 +3921,9 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             "Someone has just stood up and left the desk, after sitting there for 2 h 1 min.\n",
         ),
         (
-            air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000})),
+            air(
+                json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000, "stuffy_since_us": 60_000_000}),
+            ),
             "Stuffiness from CO₂: stuffy for 6 min.\n",
         ),
         (
@@ -4763,8 +4700,8 @@ async fn a_forget_lets_the_question_of_the_skills_go() {
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
 /// a talk reads as a talk and never stands only beside the stream's own old answers (seam 4). A
-/// line a moment tells for the first time isn't told twice in it. A forget lets it go, and so
-/// does sleep.
+/// line a moment tells for the first time isn't told twice in it. A forget lets it go; not
+/// that it couldn't think for a while.
 #[tokio::test]
 async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     use crate::stream::{Heard, Said};
@@ -4851,15 +4788,15 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         ),
         "{words}"
     );
-    // Asleep and awake again: what people said is gone, the lamp's own line stays.
-    let asleep = View {
+    // Offline for a second: nobody has taken back what they said.
+    let offline = View {
         awake: false,
         ..awake()
     };
-    told(13_000_000, &asleep, Fresh::default()).await;
+    told(13_000_000, &offline, Fresh::default()).await;
     let words = told(14_000_000, &awake(), Fresh::default()).await;
     assert!(
-        words.contains("you said: \"Is it") && !words.contains("a long 'day'"),
+        words.contains("you said: \"Is it") && words.contains("a long 'day'"),
         "{words}"
     );
 }
@@ -7868,7 +7805,7 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
         (kept_told.iter()).all(|row| row.withheld == Some(Withheld::Care) && row.words.is_empty())
     );
     // Cut, and the next step is told of nothing from before.
-    stream.poll(19_500_000, &View::default(), Fresh::default());
+    stream.stopped();
     stream.poll(20_000_000, &view, Fresh::default());
     let last = rows().pop().unwrap();
     assert_eq!((last.what.as_str(), last.withheld), ("asked", None));
@@ -7944,14 +7881,13 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
         let _ = kept.try_iter().count();
         stream.poll(at_us, &awake(), Fresh::default());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        let asleep = View::default();
         let out = stream.poll(at_us + 1_000, &awake(), Fresh::default());
         let said = out.into_iter().find_map(|out| match out {
             Out::Step(step, _) => Some(step.withheld),
             _ => None,
         });
         // Cut what may have begun since, so the next one starts when it is asked.
-        stream.poll(at_us + 2_000, &asleep, Fresh::default());
+        stream.stopped();
         (kept.try_iter().collect(), said.expect("a whole step"))
     }
     let (rows, said) = step(&mut stream, &kept, 1_000_000).await;
@@ -8774,14 +8710,14 @@ async fn what_it_keeps_for_one_turned_to_it_is_said_at_once() {
 }
 
 /// They go without turning to it: it is let go, it knows, and the next to turn doesn't have it. So
-/// after sleep and after a forget, with nothing told.
+/// after a forget, with nothing told.
 #[tokio::test]
 async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
     let turned = || Fresh {
         turned: true,
         ..Fresh::default()
     };
-    for how in ["left", "asleep", "forgot"] {
+    for how in ["left", "forgot"] {
         let (model, mut stream, _) = keeping(&awake()).await;
         match how {
             "left" => {
@@ -8800,7 +8736,6 @@ async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
                 tokio::time::sleep(Duration::from_millis(20)).await;
                 stream.poll(2_600_000, &gone, Fresh::default());
             }
-            "asleep" => drop(stream.poll(2_500_000, &View::default(), Fresh::default())),
             _ => drop(stream.afresh("opening".into())),
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -9230,6 +9165,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
         assert!(!asks[0].words.contains("takes that one picture"));
     }
 }
+mod gap;
 mod night;
 mod told;
 mod wake;
@@ -9243,7 +9179,7 @@ async fn the_skill_question_has_the_filtered_room_and_actual_elapsed_time() {
         "someone_talking": true, "conversation_open": true, "focus": "notebook",
         "people": [{"track":"t1", "photo":"hidden-picture", "person":"hidden-id"}],
         "signals":{"desk":{"state":"leaning_in","since_us":100_000_000,"sitting_since_us":100_000_000}},
-        "air":{"feel":"stuffy","since_us":100_000_000}
+        "air":{"feel":"stuffy","since_us":100_000_000,"stuffy_since_us":100_000_000}
     });
     let view = |world: &serde_json::Value| View {
         now: pai_mind::now::Now::of(world),

@@ -227,13 +227,25 @@ pub(crate) fn told_here(
     told
 }
 
-fn one(item: &ScheduledItem, now_ms: u64) -> String {
-    let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
-    let what = match item.kind {
+/// Each of those still to come that `to` hears the words of, by them: what a forget leaves.
+pub(crate) fn by_words(ahead: &ScheduleNext, to: To<'_>) -> Vec<String> {
+    let theirs = (ahead.items.iter())
+        .filter(|item| to.hears(item.person.as_deref()) && !item.text.trim().is_empty());
+    theirs
+        .map(|item| format!("{} {}", kind(item), json!(item.text)))
+        .collect()
+}
+
+fn kind(item: &ScheduledItem) -> &'static str {
+    match item.kind {
         ScheduledKind::Timer => "a timer",
         ScheduledKind::Reminder => "a reminder",
         ScheduledKind::Skill => "a scheduled skill",
-    };
+    }
+}
+
+fn one(item: &ScheduledItem, now_ms: u64) -> String {
+    let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
     let (day, time) = item.due_local.split_once('T').unwrap_or_default();
     let again = if !item.again {
         String::new()
@@ -248,7 +260,7 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
     let what = if item.yours {
         "something you do yourself then"
     } else {
-        what
+        kind(item)
     };
     // The due time orders the list. When each was set is a separate fact.
     let set = u64::try_from(item.set_unix_ms)

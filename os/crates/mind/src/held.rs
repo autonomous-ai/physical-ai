@@ -257,6 +257,8 @@ struct Paused {
     at_us: u64,
     /// The line answered now was told of it, so its answer may go on with it.
     offered: bool,
+    /// It is what the line answered now cut, or came right after: nothing else was said since.
+    just_cut: bool,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -277,6 +279,7 @@ impl Paused {
             at,
             at_us,
             offered: true,
+            just_cut: true,
             by: None,
         })
     }
@@ -476,6 +479,56 @@ pub(crate) struct Deed {
     pub correction: Option<(u64, String, bool)>,
 }
 
+/// What an answer thought back to ([`crate::remembered::RECALL`]), for the line right after it alone: "Shall I go on?",
+/// "Yes, please", and the day was gone, so 10 of 10 answers made the rest of it up (Qwen, 27 Dec).
+#[derive(Clone, Debug)]
+pub(crate) struct ThoughtBack {
+    /// The line it was asked for, and with it each line it was kept back at, as nobody could tell whose that one was:
+    /// they look at the lamp, say it again, and it is still there.
+    pub lines: Vec<String>,
+    /// When the first of them was said.
+    pub said_us: u64,
+    /// Whose memory it was, by memory's id: theirs beside what everybody may hear. None for the latter alone.
+    pub of: Option<String>,
+    /// As the model asked it, and what came of it.
+    pub args: Value,
+    pub result: Value,
+    /// The kept things it told, by memory's number.
+    pub kept: Vec<(u64, String)>,
+}
+
+/// Told behind the last exchange, where nobody can tell that the line after it is of the one whose own was thought back
+/// to. With nothing said of it the rest was made up, 10 of 10; as the call's answer, before the lamp's own last words, 5
+/// of 10; behind them 3 of 10 (Qwen, 27 Dec).
+const NOT_KNOWN: &str = "What your memory brought for your last answer: it is one person's own, and you can't tell who \
+says this line, so it isn't here. If they want more of it, tell them that, and ask them to look at you and say it again.";
+/// The same where the lamp knows that it is somebody else who speaks.
+const ANOTHERS: &str = "What your memory brought for your last answer: it is another person's own, so it isn't here. If the \
+one speaking now wants more of it, tell them that.";
+
+impl ThoughtBack {
+    fn is_for(&self, person: Option<&str>) -> bool {
+        self.of.is_none() || self.of.as_deref() == person
+    }
+
+    /// The call as it stands beside the last exchange, for `person`'s line. What is one person's own is told nobody
+    /// else, nor somebody nobody knows, and not what was asked for either: then why it isn't there.
+    pub(crate) fn told_to(self, person: Option<&str>) -> Result<Told, &'static str> {
+        if !self.is_for(person) {
+            return Err(person.map_or(NOT_KNOWN, |_| ANOTHERS));
+        }
+        let call = Call {
+            id: String::new(),
+            name: crate::remembered::RECALL.into(),
+            args: self.args,
+        };
+        Ok((call, self.result, self.kept))
+    }
+}
+
+/// A call, what came of it, and the kept things it told, by memory's number.
+type Told = (Call, Value, Vec<(u64, String)>);
+
 /// The last answer, and the last lines answered.
 #[derive(Default)]
 pub struct Held {
@@ -485,6 +538,8 @@ pub struct Held {
     skills: Mutex<VecDeque<(String, String, u64)>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
+    /// What the answer to the newest line that asked its memory thought back to.
+    thought: Mutex<Vec<ThoughtBack>>,
     /// How many calls the answers made that are kept so ([`Self::did`]), of all lines.
     calls: std::sync::atomic::AtomicU64,
     /// The line whose look back ([`crate::undone`]) goes on, or was ended before it had an answer, when it was said, and
@@ -890,6 +945,45 @@ impl Held {
             .filter(move |deed| lines.contains(&deed.line))
     }
 
+    /// The answer to a line thought back to this. Only what goes with that line stays beside it, and what was asked twice
+    /// for it, as its words grew, once.
+    pub(crate) fn thought_back(&self, one: ThoughtBack) {
+        if let Ok(mut thought) = self.thought.lock()
+            && thought.iter().all(|kept| kept.said_us <= one.said_us)
+        {
+            let beside =
+                |kept: &ThoughtBack| one.lines.iter().any(|line| kept.lines.contains(line));
+            // The same asked for somebody else is another thing: a room's empty day never takes the place of theirs.
+            let same = |kept: &ThoughtBack| kept.args == one.args && kept.of == one.of;
+            thought.retain(|kept| beside(kept) && !same(kept));
+            thought.push(one);
+        }
+    }
+
+    /// What the answers to `lines` thought back to, for an answer to `line`, which `person` said. What isn't for them goes
+    /// along to the line after this one.
+    pub(crate) fn thought_back_for(
+        &self,
+        lines: &[String],
+        line: &str,
+        person: Option<&str>,
+    ) -> Vec<ThoughtBack> {
+        let Ok(mut thought) = self.thought.lock() else {
+            return Vec::new();
+        };
+        let mut all = Vec::new();
+        for one in thought.iter_mut() {
+            if !one.lines.iter().any(|of| lines.contains(of)) {
+                continue;
+            }
+            all.push(one.clone());
+            if !one.is_for(person) && !one.lines.iter().any(|of| of == line) {
+                one.lines.push(line.to_owned());
+            }
+        }
+        all
+    }
+
     /// The answers to `lines` alone, each call with what came of it.
     pub(crate) fn did_for(&self, lines: &[String]) -> Vec<(Call, Value)> {
         self.deeds_for(lines)
@@ -901,6 +995,9 @@ impl Held {
     pub fn forget_asked(&self, forgot_us: u64) {
         if let Ok(mut did) = self.did.lock() {
             did.retain(|deed| deed.said_us > forgot_us);
+        }
+        if let Ok(mut thought) = self.thought.lock() {
+            thought.retain(|one| one.said_us > forgot_us);
         }
         if let Ok(mut open) = self.open.lock() {
             open.take_if(|(_, said_us, _)| *said_us <= forgot_us);
@@ -1408,6 +1505,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         });
         let mut paused = self.paused.lock().ok()?.clone();
         paused.retain_mut(|paused| {
+            paused.just_cut = false;
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
@@ -1511,6 +1609,8 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
         let (heard, unheard) = split(&paused.told.words, paused.told.heard?);
         Some(Rest {
             decision: paused.told.decision.clone(),
+            line: paused.told.line.clone(),
+            just_cut: paused.just_cut,
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),

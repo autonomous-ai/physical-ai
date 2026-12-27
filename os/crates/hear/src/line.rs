@@ -80,6 +80,8 @@ impl Told {
             },
             who: None,
             face: None,
+            seen_by: None,
+            not_by: Vec::new(),
             faced: false,
             start_us: self.start_us,
             words: self.words.clone(),

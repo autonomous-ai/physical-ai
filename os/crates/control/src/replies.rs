@@ -164,10 +164,9 @@ impl Audience {
         if matches.next().is_some()
             || entry.at_us > start
             || entry.face.as_ref()?.n != *face
-            || heard.unseen
             || heard.care
             || heard.words_unknown
-            || heard.face.is_none()
+            || !matches!(heard.said_by(), pai_msgs::SaidBy::Somebody { .. })
             || history
                 .forgot_us
                 .is_some_and(|forgot| entry.at_us <= forgot)

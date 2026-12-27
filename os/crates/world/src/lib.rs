@@ -174,6 +174,10 @@ impl World {
         for (id, was) in &look.again {
             self.grown.here_before(id, was);
         }
+        for face in &look.faces.faces {
+            let others = look.unlike.get(&face.id).map_or(&[][..], Vec::as_slice);
+            self.grown.somebody_else(&face.id, others);
+        }
         self.signals.faces(look, at_us);
     }
 
@@ -439,7 +443,7 @@ impl World {
         if to_it
             && matches!(
                 by,
-                Some(speaker::SaidBy::Unseen | speaker::SaidBy::NotLooked)
+                Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
             )
         {
             self.somebody_heard(at_us);

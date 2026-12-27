@@ -10,7 +10,9 @@
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{A_WORD, Ask, Model, Piece, Taken};
-use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use pai_msgs::{
+    CallKind, FACED_BEFORE_US, HearingLine, SaidBy, SeenTurned, WorldEventKind, WorldView,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -39,6 +41,8 @@ const OR_NOBODY: [(&str, &str); 2] = [
 
 /// A timed reading from the start of the line, with speech on either side of the name.
 pub const CALLER_WORDS: &str = include_str!("caller_words.md");
+/// Whether what it heard over its own voice was that voice ([`own_words`]).
+const OWN_WORDS: &str = include_str!("own_words.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// The same for the talk's model, in the order a listener goes by: are the words whole as they stand, and only if not,
@@ -123,6 +127,8 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// Whether the sentence it was in then is a question.
+    pub asking: bool,
     /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
@@ -263,7 +269,7 @@ impl Heard {
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
                     let voice = heard.sound.and_then(|sound| sound.voice);
-                    let who = who_said(heard.face.as_deref(), voice, world);
+                    let who = who_said(heard.said_by(), voice, world);
                     (who, heard.words.clone()?)
                 }
                 // The voice's own line of care is in the list without its words.
@@ -280,7 +286,7 @@ impl Heard {
             })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
-        let who = who_said(line.face.as_deref(), voice, world);
+        let who = who_said(line.said_by(), voice, world);
         let turned = || {
             // Of the face seen saying this very line: a voice alone can be another's, much alike.
             line.face.as_ref()?;
@@ -291,7 +297,18 @@ impl Heard {
                     WorldEventKind::Facing | WorldEventKind::FacingAway
                 ) && entry.r#ref.as_ref() == Some(track)
             });
+            let them = world.people.iter().find(|person| person.track == *track);
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
+            // Could the eyes tell it as they began, and ever since the turn or that beginning? `pai-world` says since when they
+            // can't, and since when they can again, also of somebody who has left the picture. How they stand now says nothing
+            // of a moment nobody saw.
+            let (unsure, again) = match (last, them) {
+                (Some(turn), _) => (turn.unsure_us, turn.again_us),
+                (None, them) => (None, them.and_then(|person| person.again_us)),
+            };
+            if unsure.is_some_and(|us| us < began_us) || again.is_some_and(|us| us >= began_us) {
+                return None;
+            }
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
                 Some((WorldEventKind::Facing, false)) => Some(Turned::Already),
@@ -300,14 +317,11 @@ impl Heard {
                 Some((_, false)) => Some(Turned::Away),
                 // No turn is told any more: as they stand now is how they stood.
                 None => {
-                    let them = world.people.iter().find(|person| person.track == *track);
-                    them.map(|person| {
-                        if person.facing {
-                            Turned::Already
-                        } else {
-                            Turned::Away
-                        }
-                    })
+                    them.and_then(pai_msgs::WorldPerson::seen_turned)
+                        .map(|turned| match turned {
+                            SeenTurned::To => Turned::Already,
+                            SeenTurned::Away => Turned::Away,
+                        })
                 }
             }
         };
@@ -327,6 +341,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
+            asking: false,
             so_far: None,
             unanswered: None,
         })
@@ -337,9 +352,15 @@ impl Heard {
 /// lost and found again another id.
 ///
 /// With no face seen saying it, whose voice it was: the face that voice was seen with on another
-/// line, so one person is never told as two, or else its number.
-fn who_said(face: Option<&str>, voice: Option<u64>, world: &WorldView) -> Who {
-    let Some(face) = face.or_else(|| face_of(voice?, world)) else {
+/// line, so one person is never told as two, or else its number. Also where that face was in view and was
+/// seen not to say it (`not_by`): told as another voice then, it lost 2 of 10 calls from behind the lamp and
+/// won 3 of 8 lines from the hall (core-loop-m2, 27 Dec), too few to go by.
+fn who_said(by: SaidBy<'_>, voice: Option<u64>, world: &WorldView) -> Who {
+    let face = match by {
+        SaidBy::Somebody { face, .. } => Some(face),
+        SaidBy::NobodyInView | SaidBy::CantTell => voice.and_then(|voice| face_of(voice, world)),
+    };
+    let Some(face) = face else {
         return voice.map_or(Who::Somebody, |voice| Who::Voice(format!("voice {voice}")));
     };
     let them = world
@@ -355,7 +376,10 @@ fn face_of(voice: u64, world: &WorldView) -> Option<&str> {
     entries.find_map(|entry| {
         let heard = entry.heard.as_ref()?;
         let said_by = heard.sound.and_then(|sound| sound.voice);
-        (said_by == Some(voice)).then_some(heard.face.as_deref()?)
+        let SaidBy::Somebody { face, .. } = heard.said_by() else {
+            return None;
+        };
+        (said_by == Some(voice)).then_some(face)
     })
 }
 
@@ -691,6 +715,49 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
+/// Whether what the microphone heard over the lamp's own voice was that voice: asked by itself, and only where it was
+/// speaking. The question stands behind what was said and heard, and names somebody else as the other answer: in front, and
+/// without that, 19 of 20 short answers were taken for its own words (Bench M2 (b)'s counts on #13006, 27 Dec).
+pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
+    let Some(own) = &heard.saying else {
+        return false;
+    };
+    let asking = if heard.asking {
+        " You were asking them something."
+    } else {
+        ""
+    };
+    let words = format!(
+        "You were saying: {}{asking}\nYour microphone heard: {}\nAre these your own words, come back?",
+        quoted(own),
+        quoted(&heard.words)
+    );
+    one_word(
+        model,
+        Ask::line(OWN_WORDS.trim_end(), &words, Vec::new()).of("whether words are its own", A_WORD),
+    )
+    .await
+    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Both at once. Only a line that is taken for the lamp's waits to know whether it is the lamp's own voice.
+pub(crate) async fn whom_or_own(
+    whom: impl Future<Output = Result<To, NoAnswer>>,
+    own: impl Future<Output = bool>,
+) -> Result<(To, bool), NoAnswer> {
+    let (mut whom, mut own) = (std::pin::pin!(whom), std::pin::pin!(own));
+    let (to, known) = tokio::select! {
+        to = &mut whom => (to?, None),
+        known = &mut own => (whom.await?, Some(known)),
+    };
+    let own = to.for_lamp()
+        && match known {
+            Some(known) => known,
+            None => own.await,
+        };
+    Ok((to, own))
+}
+
 /// How somebody who has paused stands ([`finished`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AtPause {
@@ -896,6 +963,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            asking: false,
             so_far: None,
             unanswered: None,
         }
@@ -1272,6 +1340,59 @@ mod tests {
                 (None, voice("f7"))
             );
         }
+        // The eyes can't tell any more since `unsure`: nothing is said of an older turn, and least of all that they are turned
+        // away. The same of somebody who has left the picture by the end of the line. Seen plainly until they left, or until
+        // they had begun, it is told as ever.
+        let unsure = |mut turn: serde_json::Value, at: u64| {
+            turn["unsure_us"] = (at * S).into();
+            turn
+        };
+        for (entries, turned) in [
+            (vec![], None),
+            (vec![unsure(turn("facing", 50), 60)], None),
+            (vec![unsure(turn("facing_away", 50), 60)], None),
+            (vec![unsure(turn("facing", 50), 101)], Some(Turned::Already)),
+            (
+                vec![unsure(turn("facing", 100), 101)],
+                Some(Turned::AsTheyBegan),
+            ),
+        ] {
+            for gone in [false, true] {
+                let mut world = world(look(usize::from(!gone)), entries.clone().into());
+                (world.people[0].facing, world.people[0].turned) = (false, None);
+                if gone {
+                    world.people.clear();
+                }
+                let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+                assert_eq!(heard.turned, turned, "gone: {gone}");
+                assert!(!told(&heard).contains("turned away"));
+            }
+        }
+        // They look at it as the line ends, too short for a turn of its own: that is no word of how they stood before.
+        for before in ["facing", "facing_away"] {
+            for now in [SeenTurned::To, SeenTurned::Away] {
+                let mut world = world(look(1), serde_json::json!([unsure(turn(before, 92), 96)]));
+                (world.people[0].facing, world.people[0].turned) =
+                    (now == SeenTurned::To, Some(now));
+                let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+                assert_eq!(heard.turned, None, "{before}, then {now:?}");
+                assert!(!told(&heard).contains("The one who spoke"));
+            }
+        }
+        // Seen again: before they began, and only after.
+        for (again, turned) in [(98, Some(Turned::Already)), (101, None)] {
+            let mut turn = turn("facing", 50);
+            turn["again_us"] = (again * S).into();
+            let world = world(look(1), serde_json::json!([turn]));
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            assert_eq!(heard.turned, turned, "again at {again} s");
+        }
+        for (kind, turned) in [("facing", Turned::Already), ("facing_away", Turned::Away)] {
+            let mut world = world(look(0), serde_json::json!([turn(kind, 50)]));
+            world.people.clear();
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            assert_eq!(heard.turned, Some(turned), "seen plainly, then gone");
+        }
         // Known by the voice alone, it may be another's, much alike: nothing is told of how that
         // face stood.
         let heard = serde_json::json!({"kind": "heard", "at_us": 60 * S, "ref": "l-1",
@@ -1334,6 +1455,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            asking: false,
             so_far: None,
             unanswered: None,
         };
@@ -1470,6 +1592,67 @@ mod tests {
         );
         let without = last(&line(Who::Somebody, None));
         assert_eq!(without, "Just now, somebody said: \"The one on the box.\"");
+    }
+
+    /// Whether it heard itself is asked by itself, only where it was speaking, with whether it was asking. Anything but a
+    /// yes leaves the line as it was.
+    #[tokio::test]
+    async fn its_own_voice_is_a_question_of_its_own() {
+        let heard = |asking| Heard {
+            words: "Tea.".into(),
+            saying: Some("Do you want tea, or".into()),
+            asking,
+            ..logo()
+        };
+        for (says, yes) in [("Yes.", true), ("no", false), ("perhaps", false)] {
+            let model = Scripted::new(vec![Turn::says(&[says])]);
+            assert_eq!(own_words(&*model, &heard(true)).await, yes, "{says}");
+            let asked = model.asked()[0].messages.last().unwrap()["content"].clone();
+            let told = "You were saying: \"Do you want tea, or\" You were asking them something.\n\
+                        Your microphone heard: \"Tea.\"\nAre these your own words, come back?";
+            assert_eq!(asked, told);
+        }
+        let model = Scripted::new(vec![Turn::says(&["yes"])]);
+        own_words(&*model, &heard(false)).await;
+        assert!(!format!("{:?}", model.asked()).contains("asking them something"));
+        // Of a private read it is told that it was one, as the judge is.
+        let model = Scripted::new(vec![Turn::says(&["no"])]);
+        let reading = Heard {
+            saying: Some("[reading from a private account]".into()),
+            ..heard(false)
+        };
+        assert!(!own_words(&*model, &reading).await);
+        let asked = model.asked()[0].messages.last().unwrap()["content"].to_string();
+        assert!(
+            asked.contains("[reading from a private account]"),
+            "{asked}"
+        );
+        let quiet = Scripted::new(vec![]);
+        assert!(!own_words(&*quiet, &logo()).await);
+        assert!(quiet.asked().is_empty(), "it wasn't speaking");
+    }
+
+    /// What was said to somebody else never waits for the second question, and what is taken for the lamp's does.
+    #[tokio::test]
+    async fn only_a_line_for_the_lamp_waits_for_whose_voice_it_was() {
+        let to = |to| async move { Ok(to) };
+        let never = std::future::pending::<bool>();
+        let said = whom_or_own(to(To::Person), never).await.unwrap();
+        assert_eq!(said, (To::Person, false));
+        for own in [true, false] {
+            let late = async {
+                tokio::task::yield_now().await;
+                own
+            };
+            let said = whom_or_own(to(To::Lamp), late).await.unwrap();
+            assert_eq!(said, (To::Lamp, own));
+            let first = async {
+                tokio::task::yield_now().await;
+                Ok(To::Lamp)
+            };
+            let said = whom_or_own(first, async { own }).await.unwrap();
+            assert_eq!(said, (To::Lamp, own));
+        }
     }
 
     /// "What's yours?" "Why toast?": the answer isn't in the room's list yet as they go on with it.

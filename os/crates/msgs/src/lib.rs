@@ -207,12 +207,14 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (SaidLine::TOPIC, "private_read"),
     (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "oldest.rang"),
     (ScheduleDue::TOPIC, "skill.words"),
     (ScheduleDue::TOPIC, "yours.words"),
     (ScheduleDue::TOPIC, "told"),
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
+    (Faces::TOPIC, FacesAged::UNLIKE),
     (MindDecision::TOPIC, MindDecision::ABOUT),
     (MindDecision::TOPIC, MindDecision::TAKEN_UP),
     (WorldView::TOPIC, WorldView::SIGNALS),
@@ -220,11 +222,13 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::PHOTO),
     (WorldView::TOPIC, WorldView::VISIT),
+    (WorldView::TOPIC, WorldView::AGAIN),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
     (WorldView::TOPIC, WorldView::SIGN_IN),
     (WorldView::TOPIC, WorldView::UNWELL),
+    (WorldView::TOPIC, WorldView::SIGN),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -1107,6 +1111,16 @@ pub struct FacesAged {
     /// are: no name hangs on it, and nobody waits for it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub again: BTreeMap<String, String>,
+    /// Which faces of this look are somebody else than one who was here before, by all the prints the eyes read of
+    /// the one and of the other: this look's id, and the ids those had. A face that is in neither `again` nor here
+    /// may be anybody: the eyes couldn't tell, or haven't read it often enough.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unlike: BTreeMap<String, Vec<String>>,
+}
+
+impl FacesAged {
+    /// Who is somebody else than whom: it stays on the lamp.
+    pub const UNLIKE: &str = "unlike";
 }
 
 /// Where the lamp is asked to say something (`speak/say`, a private action of `pai-speak`): a line as
@@ -4199,13 +4213,16 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("voice/line", "private_read"),
                 ("schedule/due", "oldest.words"),
+                ("schedule/due", "oldest.rang"),
                 ("schedule/due", "skill.words"),
                 ("schedule/due", "yours.words"),
                 ("schedule/due", "told"),
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
+                ("humans/faces/tracked", "unlike"),
                 ("mind/decision", "about"),
                 ("mind/decision", "taken_up"),
                 ("world/state", "signals"),
@@ -4213,11 +4230,13 @@ mod tests {
                 ("world/state", "people.face"),
                 ("world/state", "people.photo"),
                 ("world/state", "people.visit"),
+                ("world/state", "people.again_us"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
                 ("world/state", "self.sign_in"),
                 ("world/state", "self.unwell"),
+                ("world/state", "self.sign"),
             ]
         );
         let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;
@@ -4486,6 +4505,7 @@ mod tests {
             faces: Faces { faces: vec![] },
             age_ms: Some(180),
             again: BTreeMap::new(),
+            unlike: BTreeMap::new(),
         };
         round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
         assert_eq!(
@@ -4496,6 +4516,7 @@ mod tests {
             faces: faces.clone(),
             age_ms: None,
             again: BTreeMap::new(),
+            unlike: BTreeMap::new(),
         };
         round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.

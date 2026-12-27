@@ -1,11 +1,12 @@
 //! After a cut-in (the mind's checklist, test 161; `mind/decision`'s `repair`, contract): when the
 //! person cut in on the mind's words, the next line is answered knowing it.
 //!
-//! - The mind keeps the decisions whose words went out ([`Spoken`]), the newest [`SPOKEN`], each
-//!   for [`CUT_HEARD`].
+//! - The mind keeps the decisions whose words went out ([`Spoken`]), the newest [`SPOKEN`], until the next line was told
+//!   how they ended. No time ends that: counted from an answer's first words, a story grew out of it while it was still
+//!   said, and nobody was told that it was cut.
 //! - The voice ends those words on `act/progress`. An end that is `cut` by the person
 //!   ([`cut_by_the_person`]) marks its decision cut.
-//! - The next line within [`CUT_HEARD`] of a cut decision is given [`CUT_NOTE`], once: the person
+//! - The next line after the last answer was cut is given [`CUT_NOTE`], once: the person
 //!   may not have heard the rest, and what they say now comes first. Once the voice has told how
 //!   much was heard, it is given what was heard and what was not instead ([`crate::held`]).
 //!
@@ -14,11 +15,7 @@
 use pai_msgs::{Actor, RobotOutcome, Went};
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
-/// How long after its words a cut decision is told to the next line: a line past this is a new
-/// turn of the talk, not an answer to the cut.
-pub const CUT_HEARD: Duration = Duration::from_secs(20);
 /// Decisions kept whose words went out, the newest last.
 pub const SPOKEN: usize = 8;
 /// The voice's `by` for a person's cut-in on a say (`crates/voice/src/say/action/ask.rs`).
@@ -63,42 +60,49 @@ pub fn cut_by_the_person(outcome: &RobotOutcome) -> bool {
         && outcome.by.as_deref() == Some(BY_THE_PERSON)
 }
 
-/// The decisions whose words went out, and when.
+/// The decisions whose words went out, the newest last.
 #[derive(Default)]
 pub struct Spoken {
-    decisions: Mutex<VecDeque<(String, Instant)>>,
+    decisions: Mutex<VecDeque<String>>,
 }
 
 impl Spoken {
     /// `decision`'s words went out now.
     pub fn said(&self, decision: &str) {
         if let Ok(mut decisions) = self.decisions.lock() {
-            decisions.push_back((decision.to_owned(), Instant::now()));
+            decisions.push_back(decision.to_owned());
             while decisions.len() > SPOKEN {
                 decisions.pop_front();
             }
         }
     }
 
-    /// The decisions said within [`CUT_HEARD`].
+    /// The decisions no line was told the end of.
     pub fn recent(&self) -> Vec<String> {
-        self.decisions.lock().map_or_else(
+        let decisions = self.decisions.lock();
+        decisions.map_or_else(
             |_| Vec::new(),
-            |decisions| {
-                decisions
-                    .iter()
-                    .filter(|(_, at)| at.elapsed() <= CUT_HEARD)
-                    .map(|(decision, _)| decision.clone())
-                    .collect()
-            },
+            |decisions| decisions.iter().cloned().collect(),
         )
     }
 
-    /// `decision` told of its cut: no later line is told it again.
-    pub fn told(&self, decision: &str) {
-        if let Ok(mut decisions) = self.decisions.lock() {
-            decisions.retain(|(kept, _)| kept != decision);
-        }
+    /// Whether nothing was said after `decision`.
+    pub fn is_last(&self, decision: &str) -> bool {
+        let decisions = self.decisions.lock();
+        decisions.is_ok_and(|decisions| decisions.back().is_some_and(|last| last == decision))
+    }
+
+    /// `decision` told of its cut: no later line is told it again, nor of any before it. Whether it was the last one said:
+    /// an end can come late, and what they cut before a newer answer isn't the last.
+    pub fn told(&self, decision: &str) -> bool {
+        let Ok(mut decisions) = self.decisions.lock() else {
+            return false;
+        };
+        let Some(at) = decisions.iter().rposition(|kept| kept == decision) else {
+            return false;
+        };
+        decisions.drain(..=at);
+        decisions.is_empty()
     }
 }
 
@@ -178,7 +182,11 @@ mod tests {
         let recent = spoken.recent();
         assert_eq!(recent.len(), SPOKEN);
         assert!(!recent.contains(&"d-0".to_owned()));
-        spoken.told("d-3");
-        assert!(!spoken.recent().contains(&"d-3".to_owned()));
+        assert!(spoken.is_last(&format!("d-{SPOKEN}")) && !spoken.is_last("d-3"));
+        assert!(!spoken.told("d-3"), "others were said after it");
+        assert_eq!(spoken.recent()[0], "d-4", "nor is any before it told of");
+        assert!(!spoken.told("d-3"));
+        assert!(spoken.told(&format!("d-{SPOKEN}")), "the last one");
+        assert!(spoken.recent().is_empty());
     }
 }

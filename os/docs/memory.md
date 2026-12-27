@@ -206,6 +206,10 @@ They start with `--bus-root`.
   removed from the text before the page is read. Only the learner receives it
   as a separate field in the same answer ([0.176](contract/0.176.md)). An empty
   list with progress keeps the comment alone. Forgetting the page removes both.
+  Behind it the comment has a number for each entry: the newest exchange it can
+  have anything of. One that stands word for word as before keeps its number.
+  A new or changed one gets the highest of `through` and the numbers in the
+  list before it, as it may be made of any of those. Memory alone reads them.
 - **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
   news, as `pai-thought` hands it over while it still has the picture. Each is
   the picture and a page (when, what the lamp felt, what happened, the full
@@ -235,8 +239,12 @@ They start with `--bus-root`.
   room's learned list and every moment, since those can't yet be told apart by person.
   Another person's list stays: it holds what that person said.
   A forget about one thing (0.105) removes its lines, and a moment about it
-  whole. A forget of one thing that removed something takes every learned list
-  too, and `pai-learn` makes them again from the talk that's left.
+  whole. From each person's learned list it takes the entries about it, and
+  those whose number is not below the oldest exchange that went: what was
+  learned before that was said stays. `pai-learn` then reads the talk that's
+  left from its beginning over what stayed, as a forgotten line may have taken
+  the place of an older one. A list without numbers (from before them), and
+  every list where only a kept thing went and no exchange, goes whole.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
   the rest of the night's tidy, which would rewrite a day's page and fold what
   it learnt into the place and self pages through memory. Its routines part is

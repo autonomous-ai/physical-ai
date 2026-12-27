@@ -249,7 +249,8 @@ before that.
 - **While the body looks to someone who called** (`body/now`'s `reflex`), or a move
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
-  thinking's behind it.
+  thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
+  way may be long, and the gesture would come after its words.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
@@ -277,6 +278,7 @@ before that.
   told with its code, so the mind knows it wasn't said and may ask again. A stop
   ends it. What somebody asked to be told once something has happened (`args.asked`, contract
   [0.433](contract/0.433.md)) is no remark: it waits its turn among the skills' lines, and no newer remark takes its place.
+  The same wish asked for again, as after the thinking began anew, takes the older ask's place.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
   plays, else null for none. When the body refuses the last one sent for another
@@ -354,7 +356,8 @@ before that.
     no `asked_by`. A nod on the body can still give way to the look.
     Only the newest look waits. A stop or wait still ends the act itself and clears a pending
     look, so the end of the act names the interruption that actually stopped it.
-  - Through the turn, a move of the thinking's waits, and any other own idea is
+  - Through the turn, a move of the thinking's waits, a skill's gesture follows it (`follows`: its run
+    answers what was just said, and its words begin within that look), and any other own idea is
     `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
@@ -431,7 +434,10 @@ before that.
   - What `pai-skills` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
-  the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
+  the move under way. `pai-speak` says what has come of a talk to its end, and then the talk is over: `stopped`, why
+  `act_gone`, with how much was heard. The rest comes by `pai-act`, so nobody could bring it, and the lamp would think on
+  without an end. A talk whose last words have come ends as always, and a person's stop ends any, as `pai-gate` asks it of
+  the voice itself. Half a sentence isn't said.
 - **What holds its loop** for 50 ms or more is a line in `/run/pai-acts/stalls-act.log`, with what the lamp did
   then (`pai_ipc::stalls`). A line of its own log never does: the journal takes it or it is dropped and counted
   (`pai_ipc::log_relay`).
@@ -621,6 +627,25 @@ new one comes to that line all the same, its answer is refused (`answered`), so 
   says `voice/care`.
 
 A mind that runs and hangs is still there by this, and then nobody answers: not covered yet.
+
+**A timer or a reminder that is due** is told all the same (`rung.rs`): it is a promise, and its plain words need no
+model. `pai-act` reads `schedule/due` too. While the bus names no program that writes
+`mind/decision`, and one did since `pai-act` began, the mind is gone (`mind/state` doesn't tell: it is the thinking's,
+which goes on). Then it says what `pai-mind` says without a model (`pai_msgs::ring_words`: "Your timer is done. rice"), in
+the lamp's language and by the same turn and the same gate as the mind's own ask, so on a sleeping lamp too (`rings`).
+The sound before the words (contract [0.468](contract/0.468.md)) is the mind's alone, so there is none. Heard to its
+end, or stopped by a person, it acknowledges it to `pai-schedule`, which then names the next. Otherwise it is asked
+for again with the schedule's next word.
+
+- **Told once:** its asks begin as the mind's for the same delivery do (`ScheduleDue::asks_begin`). So it waits for one the
+  mind asked before it went, and a mind that comes back finds this one, or its end, and doesn't tell it again.
+- **How the plain words begin** is kept as sound. If the voice couldn't make the rest without the internet, they aren't
+  begun again before it is back.
+- **Not** a reminder that sounded during a call, whose words wait for the talk (`rang` on `schedule/due`, contract
+  [0.511](contract/0.511.md)). It stays due until a mind is back. A timer is over with its sound.
+- **Not** what only a mind can do: what the lamp was to do itself at that time (`yours`), and a skill's news. They wait.
+- **Not** before `pai-act` has seen a mind, as at the lamp's start: nobody is gone then. A mind that never comes up at all
+  isn't covered yet, nor one that was gone already as `pai-act` began.
 
 ## A lamp nobody can think for
 

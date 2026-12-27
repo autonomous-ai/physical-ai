@@ -976,6 +976,8 @@ pub fn heard_line(
         called,
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced,
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
