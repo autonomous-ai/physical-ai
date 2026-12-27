@@ -289,6 +289,8 @@ pub(crate) struct Fitting {
     /// A page job is worded in a new conversation without the day or the picker's reply.
     job: Option<Box<Pick>>,
     public: String,
+    /// The skills it was asked about, by name: the day tells of others too, and an answer may name one.
+    offered: Vec<String>,
     call: Call,
 }
 
@@ -319,6 +321,7 @@ impl Fitting {
         moment: String,
         public: String,
         n: u64,
+        offered: Vec<String>,
     ) -> (Self, Ask) {
         let ask = asked(opening, &moment);
         let asking = Self {
@@ -328,6 +331,7 @@ impl Fitting {
             of: None,
             job: None,
             public,
+            offered,
             call: Call::as_long_as_it_takes(model, ask.clone()),
         };
         (asking, ask)
@@ -383,7 +387,7 @@ impl Fitting {
             pick.step = Some(step.to_owned());
             return self.chosen(model, pick, text);
         }
-        let name = named(&text, skills.iter().map(|skill| skill.name.as_str()));
+        let name = named(&text, self.offered.iter().map(String::as_str));
         let Some(skill) = skills
             .iter()
             .find(|skill| Some(skill.name.as_str()) == name)

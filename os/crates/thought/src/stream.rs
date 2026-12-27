@@ -3768,6 +3768,17 @@ impl Stream {
         if fits == self.fitted.0 {
             return;
         }
+        // One whose maker's own numbers aren't met isn't asked about: that was said already.
+        let since_us = |skill: &crate::fits::Skill| did_us(skill, view);
+        let did_s = |skill: &crate::fits::Skill| since_us(skill).map(|us| us / 1_000_000);
+        let facts = self.needed(view, now_us);
+        let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
+        let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
+            .filter_map(|skill| can_be(skill).then(|| skill.clone()))
+            .collect();
+        if offered.is_empty() {
+            return;
+        }
         let mut text = String::new();
         if let Some(page) = &self.conversation.summary {
             text.push_str(&format!("{}\n\n", page.told()));
@@ -3789,13 +3800,10 @@ impl Stream {
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
-        let since_us = |skill: &crate::fits::Skill| did_us(skill, view);
         let last = |skill: &crate::fits::Skill| since_us(skill).map(ago);
         let facts = self.needed(view, now_us);
-        let now = |skill: &crate::fits::Skill| {
-            facts.told(&skill.starts, since_us(skill).map(|us| us / 1_000_000))
-        };
-        let told = crate::fits::opening(skills, last, now, page);
+        let now = |skill: &crate::fits::Skill| facts.told(&skill.starts, did_s(skill));
+        let told = crate::fits::opening(&offered, last, now, page);
         for skill in skills.iter().filter(|skill| skill.page) {
             text.push_str(&crate::fits::page_history(
                 &skill.name,
@@ -3841,7 +3849,15 @@ impl Stream {
         }
         let public = seen.occasion(&facts);
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, public, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(
+            &self.picks,
+            &told,
+            page,
+            text,
+            public,
+            n,
+            offered.into_iter().map(|skill| skill.name).collect(),
+        );
         let forgot_us = view.forgot_us();
         let about = self.given(&self.fit_id(n), "skills", view, now_us, &ask);
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));

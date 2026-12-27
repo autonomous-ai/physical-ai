@@ -1,6 +1,8 @@
 //! What a skill's own file asks for in numbers (`skills/brief`'s `starts`, contract 0.489), told beside what
-//! is so now: "in view for 75 s, it asks for 60 s (met)". The model that picks a skill read 80 s as not yet
-//! a minute, and that is a sum, no judgment. Which skill fits stays its own: nothing starts by this.
+//! is so now: "in view for 75 s, it asks for 60 s (met)". Whether that is met is a sum, and whoever made the
+//! skill set the number: one that isn't met isn't offered to whoever picks. Asked all the same, the model
+//! picked it with "(not met)" behind it, or took 80 s for not yet a minute. Whether now is good stays the
+//! model's own judgment: nothing starts by this.
 use pai_msgs::{SkillNeed, SkillStart};
 use serde_json::Value;
 
@@ -62,10 +64,9 @@ impl Over {
     }
 }
 
-/// One need: what is so and what is asked, whether that is met, and for how long it has been going on.
+/// One need that is met: what is so and what is asked, and for how long it has been going on.
 struct Held {
     text: String,
-    met: bool,
     for_s: Option<u64>,
 }
 
@@ -81,8 +82,11 @@ fn both(is: u64, asked: u64) -> (String, String) {
 }
 
 /// "in view for 75 s, it asks for 60 s", or `what` alone where no while is asked.
-fn lasts(what: &str, there: &str, is: u64, asked: u32) -> Held {
+fn lasts(what: &str, there: &str, is: u64, asked: u32) -> Option<Held> {
     let asked = u64::from(asked);
+    if is < asked {
+        return None;
+    }
     let text = match asked {
         0 => what.to_owned(),
         _ => {
@@ -90,45 +94,38 @@ fn lasts(what: &str, there: &str, is: u64, asked: u32) -> Held {
             format!("{there} for {is}, it asks for {asked}")
         }
     };
-    Held {
+    Some(Held {
         text,
-        met: is >= asked,
         for_s: Some(is),
-    }
+    })
 }
 
-fn not(text: &str) -> Held {
-    Held {
-        text: text.to_owned(),
-        met: false,
-        for_s: None,
-    }
-}
-
-fn clock(from: u16, to: u16, days: &[u8], now: Option<(u16, usize)>) -> Held {
-    let Some((minute, weekday)) = now else {
-        return not("the time isn't known");
-    };
+fn clock(from: u16, to: u16, days: &[u8], now: Option<(u16, usize)>) -> Option<Held> {
+    let (minute, weekday) = now?;
     let at = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
     let overnight = from > to;
     let open = match overnight {
         false => (from..to).contains(&minute),
         true => minute >= from || minute < to,
     };
+    if !open {
+        return None;
+    }
     let mut text = format!(
         "it is {}, it asks for {} to {}",
         at(minute),
         at(from),
         at(to)
     );
-    let mut met = open;
     if !days.is_empty() {
         // The hours after midnight are the day's it opened on.
         let day = match overnight && minute < to {
             true => (weekday + 6) % 7,
             false => weekday,
         };
-        met &= days.iter().any(|on| usize::from(*on) == day);
+        if !days.iter().any(|on| usize::from(*on) == day) {
+            return None;
+        }
         let named: Vec<&str> = (days.iter())
             .map(|on| pai_mind::time::weekday(usize::from(*on)))
             .collect();
@@ -139,11 +136,10 @@ fn clock(from: u16, to: u16, days: &[u8], now: Option<(u16, usize)>) -> Held {
         ));
     }
     let since = u64::from((minute + 1_440 - from) % 1_440) * 60;
-    Held {
+    Some(Held {
         text,
-        met,
-        for_s: open.then_some(since),
-    }
+        for_s: Some(since),
+    })
 }
 
 /// For how long `need` has been asked to go on.
@@ -159,13 +155,13 @@ fn asked_s(need: &SkillNeed) -> u64 {
     })
 }
 
-/// A start that is due once, as its first need comes to be so: how long ago that was. It is not met where the
-/// others weren't so yet just then, or within the while it waits for them, nor where it was done since.
-fn as_it_begins(start: &SkillStart, all: &mut [Held], did_s: Option<u64>) {
+/// A start that is due once, as its first need comes to be so: says how long ago that was. False where the
+/// others weren't so yet just then, or within the while it waits for them, and where it was done since.
+fn as_it_begins(start: &SkillStart, all: &mut [Held], did_s: Option<u64>) -> bool {
     let needs = &start.needs;
     // That somebody has just stood up says itself when it was.
     if matches!(needs.first(), Some(SkillNeed::StoodUp { .. })) {
-        return;
+        return true;
     }
     let since = |at: usize| {
         let (need, held): (&SkillNeed, &Held) = (needs.get(at)?, all.get(at)?);
@@ -177,14 +173,14 @@ fn as_it_begins(start: &SkillStart, all: &mut [Held], did_s: Option<u64>) {
         };
         Some(held.for_s?.checked_sub(asked_s(need))? + within)
     };
-    let Some(began) = since(0).filter(|_| all[0].met) else {
-        return;
+    let Some(began) = since(0) else {
+        return true;
     };
     let before = (1..needs.len()).all(|at| since(at).is_none_or(|is| is >= began));
     let ago = pai_mind::now::for_how_long(began * 1_000_000);
     let held = &mut all[0];
     held.text = format!("{}, and it starts as that begins, {ago} ago", held.text);
-    held.met = before && did_s.is_none_or(|did| did >= began);
+    before && did_s.is_none_or(|did| did >= began)
 }
 
 impl Facts<'_> {
@@ -192,28 +188,25 @@ impl Facts<'_> {
         Some(self.now_us.saturating_sub(at_us.as_u64()?) / 1_000_000)
     }
 
-    fn air(&self, air: Air, (name, unit): (&str, &str), line: u32, for_s: u32) -> Held {
-        let Some(is) = air.now(self.world) else {
-            return not("no reading of the air");
-        };
-        let is = is.round();
-        let Some(since) = self.over.since(air, line) else {
-            return not(&format!("{name} {is} {unit}, it asks for over {line}"));
-        };
-        let over_s = self.now_us.saturating_sub(since) / 1_000_000;
+    fn air(&self, air: Air, (name, unit): (&str, &str), line: u32, for_s: u32) -> Option<Held> {
+        let is = air.now(self.world)?.round();
+        let over_s = self.now_us.saturating_sub(self.over.since(air, line)?) / 1_000_000;
+        if over_s < u64::from(for_s) {
+            return None;
+        }
         let (long, asked) = both(over_s, u64::from(for_s));
         let text = match for_s {
             0 => format!("{name} {is} {unit}, it asks for over {line}"),
             _ => format!("{name} {is} {unit} for {long}, it asks for over {line} for {asked}"),
         };
-        Held {
+        Some(Held {
             text,
-            met: over_s >= u64::from(for_s),
             for_s: Some(over_s),
-        }
+        })
     }
 
-    fn held(&self, need: &SkillNeed) -> Held {
+    /// `need` as it is met now; none where it isn't, or where the lamp doesn't know.
+    fn held(&self, need: &SkillNeed) -> Option<Held> {
         let here = &self.world["here"];
         let someone = here["someone"] == true;
         let since = self.ago_s(&here["since_us"]);
@@ -221,60 +214,52 @@ impl Facts<'_> {
             SkillNeed::Here { for_s, away_s } => {
                 // For a minute after they are gone somebody still counts as there, whom nobody sees.
                 let seen = someone && here["unseen_since_us"].is_null();
-                let Some(is) = since.filter(|_| seen) else {
-                    return not("nobody is in view");
-                };
+                let is = since.filter(|_| seen)?;
                 if *away_s == 0 {
                     return lasts("somebody is in view", "in view", is, *for_s);
                 }
-                let gone = here["nobody_since_us"].as_u64();
-                let Some(away) = gone.zip(here["since_us"].as_u64()) else {
-                    return not("nobody has just come into view");
-                };
-                let away = away.1.saturating_sub(away.0) / 1_000_000;
+                let (gone, came) = here["nobody_since_us"]
+                    .as_u64()
+                    .zip(here["since_us"].as_u64())?;
+                let away = came.saturating_sub(gone) / 1_000_000;
+                if away < u64::from(*away_s) {
+                    return None;
+                }
                 let (long, asked) = both(away, u64::from(*away_s));
-                let mut held = lasts("", "in view", is, *for_s);
+                let mut held = lasts("", "in view", is, *for_s)?;
                 let now = pai_mind::now::for_how_long(is * 1_000_000);
                 let comes = match for_s {
                     0 => format!("in view for {now}"),
                     _ => format!("{} there", held.text),
                 };
                 held.text = format!("{comes} after {long} away, it asks for {asked} away");
-                held.met &= away >= u64::from(*away_s);
-                held
+                Some(held)
             }
-            SkillNeed::Gone { for_s } => match since.filter(|_| !someone) {
-                Some(is) => lasts("nobody is there", "nobody there", is, *for_s),
-                None => not("somebody is there"),
-            },
+            SkillNeed::Gone { for_s } => {
+                let is = since.filter(|_| !someone)?;
+                lasts("nobody is there", "nobody there", is, *for_s)
+            }
             SkillNeed::OutOfView { for_s } => {
                 let unseen = self.ago_s(&here["unseen_since_us"]);
-                match unseen.or(since.filter(|_| !someone)) {
-                    Some(is) => lasts("nobody is in view", "nobody in view", is, *for_s),
-                    None => not("somebody is in view"),
-                }
+                let is = unseen.or(since.filter(|_| !someone))?;
+                lasts("nobody is in view", "nobody in view", is, *for_s)
             }
             SkillNeed::StoodUp { sat_s } => {
-                match self.world["signals"]["stood_up"]["sitting_s"].as_u64() {
-                    Some(sat) => {
-                        let up = "somebody has just stood up";
-                        let (long, asked) = both(sat, u64::from(*sat_s));
-                        Held {
-                            text: match sat_s {
-                                0 => up.to_owned(),
-                                _ => format!("{up} after sitting {long}, it asks for {asked}"),
-                            },
-                            met: sat >= u64::from(*sat_s),
-                            for_s: Some(0),
-                        }
-                    }
-                    None => not("nobody has just stood up"),
-                }
+                let sat = self.world["signals"]["stood_up"]["sitting_s"].as_u64()?;
+                let up = "somebody has just stood up";
+                let (long, asked) = both(sat, u64::from(*sat_s));
+                (sat >= u64::from(*sat_s)).then(|| Held {
+                    text: match sat_s {
+                        0 => up.to_owned(),
+                        _ => format!("{up} after sitting {long}, it asks for {asked}"),
+                    },
+                    for_s: Some(0),
+                })
             }
-            SkillNeed::Music { for_s } => match self.world["heard"]["music_playing_s"].as_u64() {
-                Some(is) => lasts("music plays", "music", is, *for_s),
-                None => not("no music plays"),
-            },
+            SkillNeed::Music { for_s } => {
+                let is = self.world["heard"]["music_playing_s"].as_u64()?;
+                lasts("music plays", "music", is, *for_s)
+            }
             SkillNeed::Co2 { over, for_s } => self.air(Air::Co2, ("CO₂", "ppm"), *over, *for_s),
             SkillNeed::Dust { over, for_s } => {
                 self.air(Air::Dust, ("PM2.5", "µg/m³"), *over, *for_s)
@@ -286,18 +271,25 @@ impl Facts<'_> {
     /// Whether everything `start` asks for is so, the skill last done `did_s` ago. Never of one that also asks
     /// for something no number says.
     pub fn met(&self, start: &SkillStart, did_s: Option<u64>) -> bool {
-        !start.in_words && self.all(start, did_s).iter().all(|held| held.met)
+        !start.in_words && self.all(start, did_s).is_some()
     }
 
-    fn all(&self, start: &SkillStart, did_s: Option<u64>) -> Vec<Held> {
-        let mut all: Vec<Held> = start.needs.iter().map(|need| self.held(need)).collect();
-        if start.once {
-            as_it_begins(start, &mut all, did_s);
+    /// Whether a skill with these `starts` can be picked now: with none it is told in words alone, and with some
+    /// each number of one of them is met. What no number says, a pat, stays for whoever picks to tell.
+    pub fn can_be(&self, starts: &[SkillStart], did_s: Option<u64>) -> bool {
+        starts.is_empty() || (starts.iter()).any(|start| self.all(start, did_s).is_some())
+    }
+
+    /// Every number of `start`, each met; none where one of them isn't.
+    fn all(&self, start: &SkillStart, did_s: Option<u64>) -> Option<Vec<Held>> {
+        let mut all: Vec<Held> = (start.needs.iter())
+            .map(|need| self.held(need))
+            .collect::<Option<_>>()?;
+        if start.once && !as_it_begins(start, &mut all, did_s) {
+            return None;
         }
-        let Some(did) = did_s else { return all };
+        let Some(did) = did_s else { return Some(all) };
         let ago = pai_mind::now::for_how_long(did * 1_000_000);
-        // One time it goes on is one time it is done: the music that still plays was answered.
-        let began = all.iter().filter_map(|held| held.for_s).min();
         let today = (self.clock).is_some_and(|(minute, _)| did < u64::from(minute) * 60);
         let (text, met) = match (start.between_s, start.once_a_day) {
             (Some(between), _) => {
@@ -306,33 +298,30 @@ impl Facts<'_> {
                 (text, did >= u64::from(between))
             }
             (None, true) => (format!("done {ago} ago, it asks for once a day"), !today),
-            (None, false) if began.is_some_and(|began| did < began) => {
-                (format!("you did it {ago} ago, since that began"), false)
+            // A second pat is a new one, however long they have been there.
+            (None, false) if start.in_words => (format!("you did it {ago} ago"), true),
+            // One time it goes on is one time it is done: the music that still plays was answered.
+            (None, false) => {
+                let began = all.iter().filter_map(|held| held.for_s).min();
+                let before = began.is_none_or(|began| did >= began);
+                (format!("you did it {ago} ago, before that began"), before)
             }
-            (None, false) => (format!("you did it {ago} ago, before that began"), true),
         };
-        all.push(Held {
-            text,
-            met,
-            for_s: None,
-        });
-        all
+        all.push(Held { text, for_s: None });
+        met.then_some(all)
     }
 
-    /// `starts` as they stand now: "Now: in view for 75 s, it asks for 60 s (met)." None with none.
+    /// Those of `starts` that can be, as they stand now: "Now: in view for 75 s, it asks for 60 s (met)." None
+    /// with none.
     pub fn told(&self, starts: &[SkillStart], did_s: Option<u64>) -> Option<String> {
-        let each = starts.iter().map(|start| {
-            let all = self.all(start, did_s);
-            let mut all: Vec<String> = (all.iter())
-                .map(|held| match held.met {
-                    true => format!("{} (met)", held.text),
-                    false => format!("{} (not met)", held.text),
-                })
+        let each = starts.iter().filter_map(|start| {
+            let mut all: Vec<String> = (self.all(start, did_s)?.iter())
+                .map(|held| format!("{} (met)", held.text))
                 .collect();
             if start.in_words {
                 all.push("whether the rest has just happened you tell by what you are told".into());
             }
-            all.join("; ")
+            Some(all.join("; "))
         });
         let each: Vec<String> = each.collect();
         (!each.is_empty()).then(|| format!("Now: {}.", each.join(". Or: ")))
@@ -346,7 +335,7 @@ mod tests {
 
     const S: u64 = 1_000_000;
 
-    fn told(need: SkillNeed, world: Value, clock: Option<(u16, usize)>) -> String {
+    fn told(need: SkillNeed, world: Value, clock: Option<(u16, usize)>) -> Option<String> {
         let start = SkillStart {
             needs: vec![need],
             ..SkillStart::default()
@@ -359,7 +348,10 @@ mod tests {
             clock,
             over: &over,
         };
-        facts.told(&[start], None).unwrap()
+        let starts = [start];
+        let told = facts.told(&starts, None);
+        assert_eq!(facts.can_be(&starts, None), told.is_some());
+        told
     }
 
     #[test]
@@ -372,18 +364,10 @@ mod tests {
                 here(9_925),
                 "in view for 75 s, it asks for 60 s (met)",
             ),
-            (
-                view(180),
-                here(9_830),
-                "in view for 170 s, it asks for 180 s (not met)",
-            ),
-            (
-                view(300),
-                here(9_820),
-                "in view for 3 min, it asks for 5 min (not met)",
-            ),
+            (view(180), here(9_830), ""),
+            (view(300), here(9_820), ""),
             (view(0), here(9_999), "somebody is in view (met)"),
-            (view(60), json!({}), "nobody is in view (not met)"),
+            (view(60), json!({}), ""),
             (
                 SkillNeed::Here {
                     for_s: 0,
@@ -400,7 +384,7 @@ mod tests {
             (
                 SkillNeed::StoodUp { sat_s: 3_000 },
                 json!({"signals": {"stood_up": {"sitting_s": 2_700}}}),
-                "somebody has just stood up after sitting 45 min, it asks for 50 min (not met)",
+                "",
             ),
             (
                 SkillNeed::Music { for_s: 45 },
@@ -421,10 +405,11 @@ mod tests {
                     for_s: 120,
                 },
                 json!({"air": {"co2_ppm": 1_350}}),
-                "CO₂ 1350 ppm, it asks for over 1400 (not met)",
+                "",
             ),
         ] {
-            assert_eq!(told(need, world, None), format!("Now: {is}."));
+            let is = (!is.is_empty()).then(|| format!("Now: {is}."));
+            assert_eq!(told(need, world, None), is);
         }
     }
 
@@ -453,6 +438,44 @@ mod tests {
         );
     }
 
+    /// A pat and a number: it can be picked for as long as its number is met, and a second pat is a new one
+    /// though they have been there all along.
+    #[test]
+    fn what_is_asked_partly_in_words_stays_unless_its_number_is_not_met() {
+        let start = |for_s, between_s| SkillStart {
+            needs: vec![SkillNeed::Here { for_s, away_s: 0 }],
+            in_words: true,
+            between_s,
+            ..SkillStart::default()
+        };
+        let pat = SkillStart {
+            in_words: true,
+            ..SkillStart::default()
+        };
+        let world = json!({"here": {"someone": true, "since_us": 9_000 * S}});
+        let facts = Facts {
+            world: &world,
+            now_us: 10_000 * S,
+            clock: None,
+            over: &Over::default(),
+        };
+        for (starts, did_s, can_be) in [
+            (vec![start(60, None)], None, true),
+            (vec![start(60, None)], Some(300), true),
+            (vec![start(60, Some(600))], Some(300), false),
+            (vec![start(3_600, None)], None, false),
+            // One of its ways is enough, and a pat alone has no number.
+            (vec![start(3_600, None), pat.clone()], Some(300), true),
+            // Told in words alone.
+            (Vec::new(), Some(300), true),
+        ] {
+            assert_eq!(facts.can_be(&starts, did_s), can_be, "{starts:?}");
+        }
+        // Only the way that can be is told.
+        let told = facts.told(&[start(3_600, None), start(60, None)], None);
+        assert_eq!(told.unwrap().matches("(met)").count(), 1);
+    }
+
     /// After midnight it is still the day it opened on.
     #[test]
     fn an_hour_and_its_days() {
@@ -463,15 +486,21 @@ mod tests {
         };
         let at = |need, minute, day| told(need, json!({}), Some((minute, day)));
         assert_eq!(
-            at(bins(1_080, 1_100, &[]), 1_085, 0),
+            at(bins(1_080, 1_100, &[]), 1_085, 0).unwrap(),
             "Now: it is 18:05, it asks for 18:00 to 18:20 (met)."
         );
         assert_eq!(
-            at(bins(1_080, 1_100, &[5, 6]), 1_085, 0),
-            "Now: it is 18:05, it asks for 18:00 to 18:20 on Saturday or Sunday, and it is Monday (not met)."
+            at(bins(1_080, 1_100, &[5, 6]), 1_085, 6).unwrap(),
+            "Now: it is 18:05, it asks for 18:00 to 18:20 on Saturday or Sunday, and it is Sunday (met)."
         );
-        assert!(at(bins(1_350, 180, &[4]), 60, 5).ends_with("(met)."));
-        assert!(at(bins(1_350, 180, &[5]), 60, 5).ends_with("(not met)."));
+        assert_eq!(at(bins(1_080, 1_100, &[5, 6]), 1_085, 0), None);
+        assert!(at(bins(1_350, 180, &[4]), 60, 5).is_some());
+        assert_eq!(at(bins(1_350, 180, &[5]), 60, 5), None);
+        assert_eq!(
+            told(bins(0, 1_439, &[]), json!({}), None),
+            None,
+            "no clock yet"
+        );
     }
 
     #[test]
@@ -526,15 +555,9 @@ mod tests {
         };
         for (world, minute, did_s, met, says) in [
             // Gone since nine: half past ten begins nothing.
-            (left(4_600), 1_350, None, false, "1 h 30 min ago (not met)"),
+            (left(4_600), 1_350, None, false, ""),
             // Done as they left, and the hour between is over.
-            (
-                left(6_340),
-                1_412,
-                Some(3_655),
-                false,
-                "1 h 1 min ago (not met)",
-            ),
+            (left(6_340), 1_412, Some(3_655), false, ""),
             (left(9_995), 1_361, None, true, "5 s ago (met)"),
             // They left in the very minute it opened.
             (left(9_970), 1_350, None, true, "30 s ago (met)"),
@@ -545,10 +568,11 @@ mod tests {
                 clock: Some((minute, 1)),
                 over: &Over::default(),
             };
-            let text = facts.told(std::slice::from_ref(&start), did_s).unwrap();
+            let text = facts.told(std::slice::from_ref(&start), did_s);
+            assert_eq!(facts.met(&start, did_s), met, "{text:?}");
+            assert_eq!(text.is_some(), met);
             let says = format!("it starts as that begins, {says}");
-            assert!(text.contains(&says), "{text}");
-            assert_eq!(facts.met(&start, did_s), met, "{text}");
+            assert!(text.is_none_or(|text| text.contains(&says)));
         }
     }
 
@@ -623,6 +647,6 @@ mod tests {
             for_s: 60,
             away_s: 0,
         };
-        assert_eq!(told(view, world, None), "Now: nobody is in view (not met).");
+        assert_eq!(told(view, world, None), None);
     }
 }
