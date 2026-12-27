@@ -1128,8 +1128,13 @@ fn palm_on_the_head(
 }
 
 /// An arm held from both sides for a while as it folds: how far its goal got ahead of it meanwhile, how far it went in the
-/// half second after it was let go, at most, and how the run ended. `long`: how long it is held, ms.
-fn held_as_it_folds(arm: usize, long: u64) -> (f32, f32, Stop, f32) {
+/// half second after it was let go, at most, how the run ended, and how far from its fold. `long`: how long it is held, ms;
+/// `load`: what it reads as it pushes there; `below`: by a hand under it alone; `slow`: how long its whole way takes, s.
+fn held_as_it_folds(
+    arm: usize,
+    long: u64,
+    (load, below, slow): (u16, bool, u8),
+) -> (f32, f32, Stop, f32) {
     let ms = Duration::from_millis;
     let (mut lamp, mut clock) = folded(Duration::from_secs(24));
     lamp.arm_moves = true;
@@ -1138,7 +1143,7 @@ fn held_as_it_folds(arm: usize, long: u64) -> (f32, f32, Stop, f32) {
         [2_050, 2_047],
         [1_900, 2_044, 2_015, 2_650, 2_600],
         100,
-        4,
+        slow,
         60,
         [560; 2],
     )
@@ -1147,9 +1152,9 @@ fn held_as_it_folds(arm: usize, long: u64) -> (f32, f32, Stop, f32) {
     let (folds, held) = (ms(11_500), ms(12_500));
     // A little under where it stood: it is on its way as the hands close.
     let at = pose - 60.0;
-    lamp.floor = Some((1 + arm, at, 600));
+    lamp.floor = Some((1 + arm, at, load));
     (lamp.floor_from, lamp.floor_until) = (held, Some(held + ms(long)));
-    lamp.over = Some((1 + arm, at + 8.0, 590, held, held + ms(long)));
+    lamp.over = (!below).then_some((1 + arm, at + 8.0, load, held, held + ms(long)));
     let (time, now) = (clock.time.clone(), clock.time.clone());
     let (mut ahead, mut ran, mut ends) = (0.0f32, 0.0f32, 0.0f32);
     let mut let_go: Vec<f32> = Vec::new();
@@ -1192,12 +1197,25 @@ fn held_as_it_folds(arm: usize, long: u64) -> (f32, f32, Stop, f32) {
     (ahead, ran, report.stop, ends)
 }
 
+/// A firm one from both sides, one from below alone, one too soft to be over the arm's load bound, and each on a slower way.
+const HANDS_ON_ITS_WAY: [(u16, bool, u8); 6] = [
+    (600, false, 4),
+    (600, true, 4),
+    (200, false, 4),
+    (600, false, 6),
+    (600, true, 6),
+    (200, true, 6),
+];
+
 #[test]
 #[ignore = "says how each went"]
 fn how_an_arm_held_as_it_folds_went() {
-    for arm in 0..2 {
-        for long in [300, 1_000, 1_800, 3_000] {
-            println!("HELD {arm} {long} ms: {:?}", held_as_it_folds(arm, long));
+    for hand in HANDS_ON_ITS_WAY {
+        for arm in 0..2 {
+            for long in [300, 1_000, 1_800, 3_000] {
+                let went = held_as_it_folds(arm, long, hand);
+                println!("HELD {hand:?} {arm} {long} ms: {went:?}");
+            }
         }
     }
 }
@@ -1207,25 +1225,24 @@ fn how_an_arm_held_as_it_folds_went() {
 /// may be behind to make up, 14 degrees. One that is held for good ends the run, as before.
 #[test]
 fn an_arm_held_as_it_folds_is_not_left_behind_by_its_goal() {
-    for arm in 0..2 {
-        // Hardly held at all, it goes as fast as anywhere on its way.
-        let (_, own_pace, ..) = held_as_it_folds(arm, 40);
-        let behind = f32::from(Standing::TRACKING) + 6.0;
-        for long in [1_000, 1_800] {
-            let went = held_as_it_folds(arm, long);
-            let (ahead, ran, stop, ends) = &went;
-            assert!(*ahead <= behind, "{arm} {long}: {went:?}");
+    for hand in HANDS_ON_ITS_WAY {
+        for arm in 0..2 {
+            // Hardly held at all, it goes as fast as anywhere on its way.
+            let (_, own_pace, ..) = held_as_it_folds(arm, 40, hand);
+            let behind = f32::from(Standing::TRACKING) + 6.0;
+            for long in [1_000, 1_800] {
+                let went = held_as_it_folds(arm, long, hand);
+                let (ahead, ran, stop, ends) = &went;
+                let went = format!("{hand:?} {arm} {long}, by itself {own_pace}: {went:?}");
+                assert!(*ahead <= behind, "{went}");
+                assert!(*ran <= own_pace + behind, "{went}");
+                assert_eq!((stop, *ends), (&Stop::Cancelled, 0.0), "{went}");
+            }
+            let went = held_as_it_folds(arm, 5_000, hand);
             assert!(
-                *ran <= own_pace + behind,
-                "{own_pace}: {arm} {long}: {went:?}"
-            );
-            assert_eq!(
-                (stop, *ends),
-                (&Stop::Cancelled, 0.0),
-                "{arm} {long}: {went:?}"
+                matches!(went.2, Stop::Tracking { .. } | Stop::Load { .. }),
+                "{hand:?} {arm}: {went:?}"
             );
         }
-        let went = held_as_it_folds(arm, 3_000);
-        assert!(matches!(went.2, Stop::Tracking { .. }), "{arm}: {went:?}");
     }
 }

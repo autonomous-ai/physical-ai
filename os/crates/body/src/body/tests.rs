@@ -569,8 +569,17 @@ impl Lamp {
                 if there {
                     servo.position = at;
                 }
+                // Held from both sides, what pushes against the lower one goes on doing so.
+                let on_the_floor = (self.floor).is_some_and(|(rests, low, _)| {
+                    rests == index
+                        && servo.position <= low
+                        && now >= self.floor_from
+                        && self.floor_until.is_none_or(|until| now < until)
+                });
                 servo.load = if there && f32::from(servo.goal) > at + 4.0 {
                     load
+                } else if on_the_floor {
+                    servo.load
                 } else {
                     20
                 };

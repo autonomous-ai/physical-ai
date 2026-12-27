@@ -5246,6 +5246,15 @@ fn fold_plan(
     ))))
 }
 
+/// How far from its goal a joint of the arm isn't where it should be: farther in a move, and for a moment after it.
+fn arm_astray(gesture_cooling: u16) -> u16 {
+    if gesture_cooling > 0 {
+        GESTURE_ARM_TRACKING
+    } else {
+        Standing::TRACKING
+    }
+}
+
 /// Where a shoulder and an elbow at `arm` are on the way between folded
 /// and stood up: how far up, 0 to 1, by the one that travels farther, and
 /// how far each is off that point of the way, in counts.
@@ -8776,6 +8785,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // The arm after something was in its way in a move: how long each joint still stands there and pushes at nothing, and
     // whether it is on its way home from there.
     let mut arm_in_hand = [0u16; 2];
+    // The way down waits for an arm that doesn't come along.
+    let mut fold_waits_for_arm = false;
+    // What was wanted of each of its joints last, whether or not it stopped pushing.
+    let mut arm_wanted = arm_written;
     let mut home_from_hand = false;
     // Where each joint of the arm gave way last on that way. A hand lets go or goes along; what is met again in the same
     // place is a thing.
@@ -9888,15 +9901,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 wanted = stand;
             }
-            // On its way down its goal goes no further ahead of the arm than one may be that is where it should be: held, the
-            // goal went on without it, and let go, the arm jumped after it, 35 degrees in half a second.
-            let fold_waits_for_arm = wanted < stand
+            // The way down goes no further ahead of the arm than one may be that is where it should be: held, it went on without
+            // the arm, which jumped after it as it was let go, 35 degrees in half a second. By what was wanted of it, not by the
+            // goal last written: one that stops pushing is written where it is.
+            fold_waits_for_arm = wanted < stand
                 && report.last.is_some_and(|last| {
                     (0..2).any(|index| {
                         let down = i32::from(up.folded[index]) - i32::from(up.pose[3 + index]);
                         let is = i32::from(last[ARM[index].index()].position);
-                        let ahead = (i32::from(arm_written[index]) - is) * down.signum();
-                        ahead > i32::from(Standing::TRACKING)
+                        let ahead = (i32::from(arm_wanted[index]) - is) * down.signum();
+                        ahead > i32::from(arm_astray(gesture_cooling))
                     })
                 });
             if fold_waits_for_arm {
@@ -12680,6 +12694,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        arm_wanted = arm_goals;
         // A joint told to stop pushing is held where it was until something
         // else is wanted of it.
         if limits.give_way.is_some() && !blind {
@@ -13528,7 +13543,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             }
-            if standing.is_some() {
+            // While the way down waits for it, an arm that pushes at something is the fold's to judge, by its two seconds: told
+            // to stop pushing it would wait for a new goal, and the way for the arm.
+            if standing.is_some() && !fold_waits_for_arm {
                 for (index, joint) in ARM.iter().enumerate() {
                     let is = samples[joint.index()];
                     let stall = &mut stalls[3 + index];
@@ -13650,11 +13667,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 } else {
                     0
                 };
-                let astray = if gesture_cooling > 0 {
-                    GESTURE_ARM_TRACKING
-                } else {
-                    Standing::TRACKING
-                };
+                let astray = arm_astray(gesture_cooling);
                 arm_off[index] = if arm_written[index].abs_diff(is.position) > astray {
                     arm_off[index].saturating_add(1)
                 } else {
