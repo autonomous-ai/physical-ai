@@ -10,7 +10,8 @@ danger   something that can't wait, while the voice tells it, once each.
 
 now      as today: the first 300 characters
 over     its first sentence, and the fact: the voice tells all of it itself; after it: told to its end, and heard whole
-last     its last sentence alone, marked as the end of what the voice says; no word that it is over or was heard
+last     its last sentence alone; no word that it is over or was heard. While the voice tells it: "written as far as", since a
+         step isn't told whether more is still being written, and that stays true either way
 Nothing else in a request differs. One that was cut isn't asked: it is told as cut already, and no arm would change it.
 
 Read by eye, which wishes go on with the answer: they finish it, tell more of it or say its end again. A wish about something
@@ -64,7 +65,7 @@ def shown(messages, n, arm):
         during = f'Your voice is telling them this now, and says all of it itself, to its end: "{first} […]"'
         after = f'you said: "{first} […]" (a long answer, told to its end, and they heard all of it)'
     else:
-        during = f'What it says ends with: "[…] {ending}"'
+        during = f'The answer is written as far as: "[…] {ending}"'
         after = f'you said: "[…] {ending}"'
     changed, told = [], 0
     for m in messages:
