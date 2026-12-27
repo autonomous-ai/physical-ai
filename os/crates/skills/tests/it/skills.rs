@@ -15197,6 +15197,48 @@ fn a_when_over_its_bound_is_left_out() {
 }
 
 #[test]
+fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
+    let name = "not-feeling-well";
+    let mut engine = Engine::new(vec![load(&skills_root().join(name)).unwrap()]);
+    let run = engine.run_now(name, 1).unwrap();
+    let [Call::Gesture(gesture), light @ Call::Light { lasting, .. }] = run.calls.as_slice() else {
+        panic!("expected only a gesture and light: {:?}", run.calls);
+    };
+    assert_eq!(gesture, "sleepy");
+    assert_eq!(lasting.as_deref(), Some("20s"));
+    let over = |on, level| {
+        let own = Light {
+            on,
+            colour: "warm".into(),
+            level,
+        };
+        pai_skills::glow::relative(Some(&own), light)
+    };
+    assert!(over(false, 3).is_err());
+    for level in [1, 2, 3] {
+        let Call::Light {
+            colour,
+            level: asked,
+            pattern,
+            ..
+        } = over(true, level).unwrap()
+        else {
+            panic!("expected a light");
+        };
+        assert_eq!(colour, "white");
+        assert_eq!(asked, Some(level.min(2)));
+        assert_eq!(
+            pattern,
+            (level > 1).then_some(LightPattern {
+                kind: PatternKind::Breathe,
+                period_ms: 10_000,
+                low: 1,
+            })
+        );
+    }
+}
+
+#[test]
 fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
     let skill = load(&skills_root().join("dusty-air")).unwrap();
     assert!(skill.triggers.is_empty() && skill.apart.is_none());
