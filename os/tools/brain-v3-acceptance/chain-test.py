@@ -793,6 +793,11 @@ class Chain(unittest.TestCase):
         held = lambda *scopes: follow([(9.4, "gate/hold", "gate", {"scopes": list(scopes), "why": "stop"})] + rows[:2] + [(at + 9, *more) for at, *more in rows[2:]])
         self.assertEqual({how for how, _ in held("all")[2:]}, {chain.NOTHING})
         self.assertEqual({how for how, _ in held()[2:]}, {chain.WRONG})
+        # A pat with no tap: the head looks up in its own small moves, asked of nobody. That is an answer, past the shared action.
+        looks = lambda at, *names: follow([(1, "act/request", "gate", {"id": "x"})] + rows[:2] + [(at, "expression/state", "expression", {"behaviours": [*names, "breathing"]})])
+        self.assertEqual([how for how, _ in looks(10.2, "looking up at a tap")[2:]], [chain.OLD] + [chain.NOTHING] * 3)
+        self.assertEqual(looks(10.2)[2], (chain.WRONG, "nothing asked for"))
+        self.assertEqual(looks(12, "looking up at a tap")[2], (chain.WRONG, "nothing asked for"))
 
     def test_work_for_the_agent(self):
         def told(at, status, **more):

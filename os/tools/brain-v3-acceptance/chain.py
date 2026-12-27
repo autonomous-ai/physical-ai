@@ -866,6 +866,9 @@ def touched(bus, case):
     hold = bus.on("gate/hold", at - 2 * S, at - 1)[-1:]
     if not asks and hold and hold[0].body.get("why") == "stop" and "all" in (hold[0].body.get("scopes") or []):
         return steps + [(NOTHING, "a stop holds it still")] * 4
+    # The look up at a hand is drawn into the head's own small moves, with no ask and no turn: it was answered, past the shared action.
+    if not asks and bus.on("expression/state", at, at + S, lambda b: "looking up at a tap" in (b.get("behaviours") or [])):
+        return steps + [(OLD, "the head looks up, with no ask")] + [(NOTHING, "no ask")] * 3
     steps.append(by_whom(asks[:1], "act/request light") if asks else (WRONG, "nothing asked for"))
     steps.append(by_whom([t for i in given for t in bus.turns[i]][:1], "act/turns") if given else (WRONG, "none given"))
     does = [m for i in given for m in bus.starts[i] + bus.ends[i] if m.body.get("status") in ("started", "done")]
