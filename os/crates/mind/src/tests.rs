@@ -23383,11 +23383,17 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
     );
     assert!(first.contains("sit-back: paused, exact end unknown"));
     assert!(first.contains("stretch: off until turned back on"));
-    assert!(first.contains("tea: on, no current pause"));
+    assert!(!first.contains("tea:"));
+    assert!(first.contains("somebody said they already did it"));
+    let active = acts::Listed::of(&json!({"skills":[
+        {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch."}
+    ]}));
+    assert!(acts::skill_note(&active.states, 0, None).is_empty());
     let later = acts::skill_note(&listed.states, 23 * minute, None);
     assert!(later.contains("7 min left") && !later.contains("14:55"));
     let end = acts::skill_note(&listed.states, 30 * minute, None);
-    assert!(end.contains("sip-of-water: on, pause ended") && !end.contains("just drank"));
+    assert!(!end.contains("sip-of-water") && !end.contains("just drank"));
+    assert!(acts::skill_note(&listed.states[..1], 30 * minute, None).is_empty());
     let mut switches =
         json!({"sip-of-water":"off_until_tomorrow","missing":"off_until_tomorrow","stretch":"off"});
     listed.explain_switches(&mut switches, 30 * minute, None);
@@ -23436,7 +23442,9 @@ async fn the_first_question_and_the_switch_read_agree_about_a_short_pause() {
     let answer = &told_of_acts(&model)[0]["result"]["skills"]["sip-of-water"];
     for text in [first.as_str(), answer.as_str().unwrap()] {
         assert!(
-            text.contains("just drank") && text.contains("25 min left"),
+            text.contains("somebody said")
+                && text.contains("just drank")
+                && text.contains("25 min left"),
             "{text}"
         );
         assert!(!text.contains("off_until_tomorrow"), "{text}");

@@ -590,24 +590,27 @@ pub(crate) struct PauseClock {
 }
 
 impl SkillState {
-    fn status(&self, now_us: u64, here: Option<&PauseClock>) -> String {
+    fn status(&self, now_us: u64, here: Option<&PauseClock>) -> Option<String> {
         use pai_msgs::{SkillRestReason, SkillTurn};
         if self.switch == SkillTurn::Off {
-            return "off until turned back on".into();
+            return Some("off until turned back on".into());
         }
         let Some(rest) = &self.rest else {
             return match self.switch {
-                SkillTurn::OffUntilTomorrow => "paused, exact end unknown".into(),
-                _ => "on, no current pause".into(),
+                SkillTurn::OffUntilTomorrow => Some("paused, exact end unknown".into()),
+                _ => None,
             };
         };
         let left = rest.until_us.saturating_sub(now_us);
         if left == 0 {
-            return "on, pause ended".into();
+            return None;
         }
         let reason = match &rest.reason {
             SkillRestReason::Done(how) => {
-                format!("they said they already did it ({})", how.replace('_', " "))
+                format!(
+                    "somebody said they already did it ({})",
+                    how.replace('_', " ")
+                )
             }
             SkillRestReason::Snoozed => "snoozed".to_owned(),
             SkillRestReason::Unnoticed => "earlier nudges went unnoticed".to_owned(),
@@ -634,23 +637,20 @@ impl SkillState {
             (h, 0) => format!("{h} h"),
             (h, m) => format!("{h} h {m} min"),
         };
-        format!("paused because {reason}, {end}about {left} left")
+        Some(format!("paused because {reason}, {end}about {left} left"))
     }
 }
 
 pub(crate) fn skill_note(states: &[SkillState], now_us: u64, here: Option<&PauseClock>) -> String {
-    if states.is_empty() {
-        return String::new();
-    }
-    let mut text = String::from(
-        "\n\nSkills for automatic suggestions (separate from scheduled reminders). After a pause the skill can suggest again, with no fixed time to speak.",
-    );
+    let mut text = String::new();
     for state in states {
-        text.push_str(&format!(
-            "\n- {}: {}",
-            state.name,
-            state.status(now_us, here)
-        ));
+        let Some(status) = state.status(now_us, here) else {
+            continue;
+        };
+        if text.is_empty() {
+            text.push_str("\n\nSkills for automatic suggestions (separate from scheduled reminders). After a pause the skill can suggest again, with no fixed time to speak.");
+        }
+        text.push_str(&format!("\n- {}: {status}", state.name));
     }
     text
 }
@@ -697,21 +697,16 @@ impl Listed {
                 // A fresh switch read can beat skills/changed. Never infer
                 // a deadline from that switch, even with no list yet.
                 *value = state
-                    .filter(|s| {
-                        s.switch == pai_msgs::SkillTurn::OffUntilTomorrow
-                            && s.rest.as_ref().is_some_and(|r| r.until_us > now_us)
-                    })
-                    .map_or_else(
-                        || "paused, exact end unknown".to_owned(),
-                        |s| s.status(now_us, here),
-                    )
+                    .filter(|s| s.switch == pai_msgs::SkillTurn::OffUntilTomorrow)
+                    .and_then(|s| s.status(now_us, here))
+                    .unwrap_or_else(|| "paused, exact end unknown".to_owned())
                     .into();
             } else if *value == "on"
                 && let Some(s) = state
                 && s.switch == pai_msgs::SkillTurn::On
-                && s.rest.as_ref().is_some_and(|r| r.until_us > now_us)
+                && let Some(status) = s.status(now_us, here)
             {
-                *value = s.status(now_us, here).into();
+                *value = status.into();
             }
         }
     }
@@ -725,12 +720,11 @@ impl Listed {
                 .iter()
                 .filter_map(|row| {
                     let switch = row.turned?;
-                    (row.rest.is_some() || row.when.is_some() || switch != pai_msgs::SkillTurn::On)
-                        .then(|| SkillState {
-                            name: row.skill.clone(),
-                            switch,
-                            rest: row.rest.clone(),
-                        })
+                    (row.rest.is_some() || switch != pai_msgs::SkillTurn::On).then(|| SkillState {
+                        name: row.skill.clone(),
+                        switch,
+                        rest: row.rest.clone(),
+                    })
                 })
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
