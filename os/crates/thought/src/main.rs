@@ -182,6 +182,8 @@ fn with_character(opening: &str, told: Option<&str>) -> String {
     format!("{who}{told}\n{rest}")
 }
 
+/// How long memory has to tell the list without what was taken back, before it is asked again.
+const TAKEN_BACK_WAIT: Duration = Duration::from_secs(1);
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
 const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
@@ -1492,7 +1494,7 @@ fn run(args: Args) -> Result<(), String> {
                         eprintln!("pai-thought: what was asked for once isn't taken back yet: {why}");
                     }
                     // Memory tells the new list meanwhile. While it is on it, it is asked again.
-                    std::thread::sleep(Duration::from_secs(1));
+                    std::thread::sleep(TAKEN_BACK_WAIT);
                 }));
             }
             view.kept = moments.told(now);
