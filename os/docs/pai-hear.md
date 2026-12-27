@@ -100,7 +100,7 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
-   placed words before the call. A later transcript can establish that fact too.
+   placed words before the call. The call's own greeting is none of them, however slowly it is said, and the name counts from its first sign (`hearing`), not from where the ear was sure. A later transcript can establish that fact too.
 4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. Quiet of that voice
    counts only from the lamp's own last sound on: the canceller takes a softer one out with the lamp's.
 
