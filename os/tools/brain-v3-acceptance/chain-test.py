@@ -828,7 +828,11 @@ class Chain(unittest.TestCase):
             messages = bus(these)
             return chain.follow(7, messages, chain.cases_of(messages, None, 0)[7][0])
         self.breaks(7, follow(rows))
-        self.breaks(7, follow([m for m in rows if m[0] != 43.5]), "the tasks know it was told")
+        # They speak on and still count it as owed: wrong. A recording that ends before they do shows nothing of it.
+        still = [told(at, "done", untold=2) for at in (43.5, 44.5)]
+        self.breaks(7, follow([m for m in rows if m[0] != 43.5] + still), "the tasks know it was told")
+        for so_far in ([], still[:1]):
+            self.assertIn((chain.UNSEEN, "it ends before the tasks speak again"), follow([m for m in rows if m[0] != 43.5] + so_far))
         self.breaks(7, follow([m for m in rows if m[0] != 10.5 or m[1] != "act/progress"]), "the ask has one end, once the work is over")
         # Asked of the tasks themselves it needs no turn, and one that still goes on has no end yet.
         asked = (10, "tasks/request", "mind", {"id": "d1-a1", "from": "talk", "words": "g", "cause": "l1"})
