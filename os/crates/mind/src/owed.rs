@@ -1552,24 +1552,24 @@ impl Mind {
                 self.owe(|_| false, Some(one));
             }
         }
-        let Some((begins, work, word)) = untold.iter().find(|(begins, work, _)| {
-            told_to(work, &world, private).is_some() || self.had_whole(begins)
-        }) else {
-            return;
-        };
         // Theirs to hear, but not over their call, nor while somebody is in need with news from
         // before the need began (contract 0.339, and the 26 Dec word on it): it is said again each
         // second, and told after that. News asked for since the need began, the very line that began
         // it included, is told at once all the same: that is the thing they are in need of, not news
-        // of something else.
-        let waits = || {
+        // of something else. Passed over here, not returned on: an older one that waits never stands
+        // in front of a later one that doesn't (Reviewer 5, 27 Dec).
+        let waits_for = |begins: &str, work: &TaskWork| {
             crate::moment::on_a_call(&*self.senses)
-                || (self.somebody_in_need()
+                || (!self.had_whole(begins)
+                    && self.somebody_in_need()
                     && !self.since_need(work.line_us, work.cause.as_deref()))
         };
-        if !self.had_whole(begins) && waits() {
+        let Some((begins, work, word)) = untold.iter().find(|(begins, work, _)| {
+            (told_to(work, &world, private).is_some() || self.had_whole(begins))
+                && !waits_for(begins, work)
+        }) else {
             return;
-        }
+        };
         if let Some(ask) = self.press(begins, &world, &at_act) {
             let told = json!({"store_id": now.store_id, "id": work.id, "word": word});
             let call = format!("work-told-{}", clock::now_us());
@@ -4360,6 +4360,33 @@ mod tests {
         assert!(
             told.contains("Gmail isn't linked to this lamp yet."),
             "{told}"
+        );
+    }
+
+    /// The oldest untold work isn't the only one asked about: an older one from before the need
+    /// began, that waits, is passed over in the search itself, not returned on; a later one since
+    /// it is found and told in its place, the same heartbeat (Reviewer 5, 27 Dec).
+    #[tokio::test]
+    async fn an_older_waiting_ones_place_does_not_hold_up_a_newer_one_since_the_need() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line("l-1", "I can't go on."));
+        let now: TasksProgress = serde_json::from_value(json!({"store_id": "0a1b2c3d".repeat(4),
+        "tasks": [
+            {"id": 12, "status": "done", "line_us": TaskWork::BEFORE_THIS_START, "cause": "l-0",
+                "person": ANA, "goal": "the old one", "note": "From before the need.", "untold": 3},
+            {"id": 13, "status": "done", "line_us": TaskWork::BEFORE_THIS_START, "cause": "l-1",
+                "person": ANA, "goal": "write to my sister", "note": "Sent.", "untold": 3},
+        ]}))
+        .unwrap();
+        now.check().unwrap();
+        mind.work(&now);
+        let asked = room.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(
+            asked[0].id.contains("-13-"),
+            "the newer, since-the-need one, not the older one still waiting: {:?}",
+            asked[0].id
         );
     }
 
