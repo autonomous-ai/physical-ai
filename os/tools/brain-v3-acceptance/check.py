@@ -6866,7 +6866,10 @@ def scene_made_skills(messages, report, args, requests):
         wrong += [] if worded else ["the talk was never given its note"]
         why = f"you do it now because: they said that {case['words'].lower()}"
         wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
-        last = next(texts(asks[-1]), "") if asks else ""
+        # One that is told to let it be is in no question after that.
+        let_be = [ask["words"] for ask in case.get("let_be", ())]
+        before = [r for r in asks if not any(words in t for t in texts(r) for words in let_be)]
+        last = next(texts(before[-1]), "") if before else ""
         told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
         # Older recordings have a whole-run receipt. With parts, a finished
         # gesture or a light alone doesn't tell the next pick that we spoke.
