@@ -23683,10 +23683,19 @@ async fn what_the_lamp_keeps_on_every_question() {
             assert_eq!(system.contains("desk watching off"), mode == "watching_off");
             assert_eq!(system.contains("30 days"), mode != "missing");
             assert_eq!(
-                system.contains("trace not known right now"),
+                system.contains("private trace is also unknown"),
                 mode == "missing"
             );
-            assert!(system.contains("speech audio to transcribe"));
+            assert!(system.contains("Online services hear the person too"));
+            assert!(system.contains("You keep no audio on the lamp"));
+            assert_eq!(
+                system.contains("You record speech as text"),
+                mode != "missing"
+            );
+            assert_eq!(
+                system.contains("some still pictures on your own"),
+                mode != "missing"
+            );
             println!(
                 "KEEPS {}",
                 json!({"id":format!("{mode}-{n}"), "messages":ask.messages, "tools":ask.tools})

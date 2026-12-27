@@ -946,10 +946,6 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
-            system.push_str(&crate::keeping::note(crate::keeping::now(
-                world,
-                clock::now_us(),
-            )));
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
@@ -1103,6 +1099,13 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        // Keep what the lamp saves distinct from what a requested look sends.
+        if !line.is_note() {
+            system.push_str(&crate::keeping::note(crate::keeping::now(
+                world,
+                clock::now_us(),
+            )));
+        }
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools);

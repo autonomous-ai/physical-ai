@@ -1,4 +1,4 @@
-//! Two lines of facts beside the settings for every person's question.
+//! Two lines of live facts just before recent deeds for every person's question.
 //! Read only the world already taken for the line, including the owners' stamps.
 use pai_msgs::{MemoryKeeps, Observed, SenseFacts};
 use serde::Deserialize;
@@ -25,30 +25,32 @@ fn state(reading: Option<Observed<bool>>) -> &'static str {
 fn stored(keeps: MemoryKeeps) -> String {
     let days = keeps.days;
     let words = if keeps.guests_only {
-        format!("guest speech as text for {days} days, other conversations as text until forgotten")
+        format!(
+            "You record speech as text. Guests' words last {days} days, others' until forgotten."
+        )
     } else {
-        format!("speech as text for {days} days")
+        format!("You record speech as text for {days} days.")
     };
     let pictures = if keeps.pictures {
-        "selected still pictures saved without expiry"
+        "You also save some still pictures on your own, with no expiry date."
     } else {
-        "saving new pictures off"
+        "Saving new pictures is off."
     };
     let trace = match keeps.trace_hours {
-        0 => "private trace off".to_owned(),
-        hours => format!("private text trace up to {hours} hours"),
+        0 => "Private trace off".to_owned(),
+        hours => format!("Private text trace up to {hours} hours"),
     };
-    format!("{words}, {pictures}, {trace}")
+    format!("{words} {pictures} {trace}.")
 }
 
 pub(super) fn note(f: SenseFacts) -> String {
     let kept = f
         .keeps
         .map(|v| stored(v.value))
-        .unwrap_or_else(|| format!("text, pictures and private trace {UNKNOWN}"));
+        .unwrap_or_else(|| format!("Whether you record speech as text and for how long is {UNKNOWN}. Whether you save pictures or a private trace is also unknown."));
     format!(
-        "\n\nNow: mic/camera permission {}, speech mic {}, room mic {}, camera {}, desk watching {}. Internet services receive speech audio to transcribe, words to answer and a picture when asked to look.\n\
-         No audio saved locally. Memory: {kept}. For deletion, a known person can ask you to forget everything about them and confirm.",
+        "\n\nMic/camera permission {}, speech mic {}, room mic {}, camera {}, desk watching {}. Online services hear the person too. They get voice audio to transcribe and words to answer, plus a picture for a requested look.\n\
+         {kept} You keep no audio on the lamp. A recognized person can ask you to forget everything about them and confirm deletion.",
         state(f.gate),
         state(f.microphone),
         state(f.room_mic),
@@ -72,11 +74,14 @@ mod tests {
         let old = note(now(Some(&world), 7_000_000));
         assert_eq!(old, note(now(None, 7_000_000)));
         assert!(!old.contains("camera off"));
-        assert!(!old.contains("private trace off"));
+        assert!(!old.contains("Private trace off"));
         assert!(!old.contains("8 days"));
-        assert!(old.contains(UNKNOWN));
+        assert!(old.contains("and for how long is not known right now"));
+        assert!(old.contains("Whether you save pictures or a private trace is also unknown"));
+        assert!(!old.contains("You record speech"));
+        assert!(!old.contains("You also save"));
         let before = note(now(Some(&world), 2));
-        assert!(before.contains("guest speech as text for 8 days"));
+        assert!(before.contains("Guests' words last 8 days"));
         assert!(before.contains("24 hours"));
         assert!(before.contains("camera not known right now"));
         assert_eq!(before.trim().lines().count(), 2);
@@ -91,7 +96,7 @@ mod tests {
             trace_hours: 0,
         });
         assert!(message.contains("speech as text for 5 days"));
-        assert!(message.contains("saving new pictures off"));
-        assert!(message.contains("private trace off"));
+        assert!(message.contains("Saving new pictures is off."));
+        assert!(message.contains("Private trace off"));
     }
 }

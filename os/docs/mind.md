@@ -9,7 +9,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 
 ## What the lamp keeps
 
-Two lines beside the settings give every person's question the device observations, permissions, local retention and the services used for speech and vision ([0.438](contract/0.438.md)). The talk checks each source's age again before asking. A changed fact invalidates an answer begun while the person was speaking. The model chooses the words. No extra lookup or question classifier runs.
+Two lines just before the account of recent actions give every person's question the device observations, permissions, local retention and the services used for speech and vision ([0.438](contract/0.438.md)). The talk checks each source's age again before asking. A changed fact invalidates an answer begun while the person was speaking. The model chooses the words. No extra lookup or question classifier runs.
 
 ## What it reads
 
