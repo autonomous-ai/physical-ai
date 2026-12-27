@@ -180,6 +180,11 @@ struct Pause {
 }
 
 impl Pause {
+    /// The pause since `until_us` is this one, or one before it with no other word since: what was said of those words holds.
+    fn is_of(&self, until_us: u64) -> bool {
+        self.until_us == until_us || (self.since_us..self.until_us).contains(&until_us)
+    }
+
     /// `heard` has these very words, and it isn't known to be another voice that spoke since.
     fn says_the_same(&self, heard: &HearingLine) -> bool {
         let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
@@ -693,10 +698,18 @@ impl Call {
         now_us: u64,
     ) -> Option<CallPause> {
         let line = self.lines.iter_mut().find(|known| known.id == line)?;
-        let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
+        let pause = (line.pause.as_mut()).filter(|pause| pause.is_of(until_us))?;
         if line.heard || line.ended_us.is_some() {
             return None;
         }
+        // Said of the pause before a sound without a word: this one is being asked about for itself.
+        if pause.until_us != until_us && finished != Finished::Yes {
+            if finished == Finished::No {
+                pause.waited.push(quiet);
+            }
+            return None;
+        }
+        let until_us = pause.until_us;
         pause.asked = false;
         let nobodys = pause.to == ToWhom::Said(Answer::NotForIt);
         let finished = match finished {
@@ -726,7 +739,7 @@ impl Call {
     pub fn done_with(&mut self, asked: &HearingLine, until_us: u64) {
         let line = self.lines.iter_mut().find(|known| known.id == asked.line);
         let pause = line.and_then(|line| line.pause.as_mut());
-        if let Some(pause) = pause.filter(|pause| pause.until_us == until_us) {
+        if let Some(pause) = pause.filter(|pause| pause.is_of(until_us)) {
             pause.done = pause.says_the_same(asked);
         }
     }

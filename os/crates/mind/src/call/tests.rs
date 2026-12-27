@@ -2341,6 +2341,36 @@ fn a_sound_without_a_word_begins_no_new_silence() {
     assert!(ask[0].waited.is_empty());
 }
 
+/// The model answers of the pause before, and only a sound without a word came since: it was said of these very words. "Done"
+/// ends the line at the pause it is in now, and "middle" is told with the next question.
+#[test]
+fn what_is_said_after_a_sound_without_a_word_still_holds() {
+    let begun_with = |then: &str| {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "Can you fly?", 102 * S);
+        let asked = call.pauses_to_ask().remove(0).line;
+        call.turn("l-1", TurnState::Resumed, 103 * S);
+        at_a_pause(&mut call, "l-1", then, 104 * S);
+        assert_eq!(call.pauses_to_ask().len(), 1);
+        (call, asked)
+    };
+    let said = |call: &mut Call, finished| call.finished("l-1", 102 * S, QUIET, finished, 105 * S);
+    let (mut call, asked) = begun_with("Can you fly?");
+    call.done_with(&asked, 102 * S);
+    let yes = said(&mut call, Finished::Yes).unwrap();
+    assert_eq!((yes.finished, yes.until_us), (Finished::Yes, 104 * S));
+    let (mut call, _) = begun_with("Can you fly?");
+    assert_eq!(said(&mut call, Finished::No), None);
+    assert!(call.pauses_to_ask().is_empty(), "it is being asked");
+    let no = call.finished("l-1", 104 * S, 2 * QUIET, Finished::No, 106 * S);
+    assert_eq!(no.unwrap().finished, Finished::No);
+    assert_eq!(call.pauses_to_ask()[0].waited, [QUIET, 2 * QUIET]);
+    // Of other words it says nothing.
+    let (mut call, _) = begun_with("Can you fly to");
+    assert_eq!(said(&mut call, Finished::Yes), None);
+}
+
 /// A radio goes on in their line. While nobody knows whose voice it is, nobody asks again; the voice
 /// says the same pause again once it knows that it isn't theirs, and then they are asked about.
 #[test]
