@@ -4678,6 +4678,7 @@ def signals_test():
     expect("signals-as-said: the world spoke in between and left it out, fails", run(quick=0.6, spoke=(10.02, 10.3)), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: said just before the clock jumps on for hours, passes", run(hours=9), 0,
            "PASS signals-as-said: 4 message(s) of the senses are in the world as they were said; 1 said just before the clock jumped on")
+    expect("signals-as-said: and for ten minutes, not a second more, passes", run(hours=596 / 3600), 0, "1 said just before the clock jumped on")
     expect("signals-as-said: one lost before that, with the time to come in, fails", run(hours=9, lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
