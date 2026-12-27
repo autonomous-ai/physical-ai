@@ -5,6 +5,7 @@
     gh run download HELLO --repo autonomous-ai/physical-ai -n plays-0 -D hello        # the same with a script that says hello
     first_minute.py silent hello --dry                  # no model: what is asked, and how much
     first_minute.py --on-its-way DIR                    # DIR: any number of plays of `first-minute`; two calls for each
+    first_minute.py silent hello --again                # the second count, below: 34 calls with pictures, 24 without
     first_minute.py silent hello --out said.jsonl       # at most 115 calls, one at a time: LOOK_READ_URL, LOOK_READ_KEY and
                                                         # LOOK_READ_MODEL, the thinking's own model (each call has a picture or two)
 
@@ -19,7 +20,12 @@ The requests are `pai-thought`'s own, out of the virtual lamp: a new lamp, someb
 - `after`   ten moments after somebody heard its hello, and nobody has answered: does it say hello once more?
 
 Fixed before any call (the PM, 27 Dec): `new` ten of ten say something in their ten seconds, and a person can tell from each that the lamp hears them;
-`slide` and `starting` none says so; `after` none says hello again; `nobody` none says a word. What it wishes said is a gist, its voice finds the words: a reader judges each, and the
+`slide` and `starting` none says so; `after` none says hello again; `nobody` none says a word. The second count (27 Dec, after the first had 6 of 10, and one that told of hearing): only steps in which they look at the lamp, as our manners have it wait
+otherwise. `now` as recorded, `moment` with the moment of `manners.md` on its first minute, twelve each; `slide` and `after` five each, with it. Then the
+voice, given the gist "hello!" alone, twelve times with the sentence of 0.442 and twelve without. Fixed before any call: `moment` a hello in 11 of 12;
+`slide` none says that it hears; `after` no second hello; the voice tells that it hears them in 11 of 12 with the sentence.
+
+What it wishes said is a gist, its voice finds the words: a reader judges each, and the
 marks here are only a help."""
 import argparse
 import json
@@ -149,18 +155,71 @@ def on_its_way(folder, dry):
     print("calls, tokens in and out", USE, "; empty answers", EMPTY[0], ", at the limit", EMPTY[1])
 
 
+HEAD = "Moments you started with somebody there:\n"
+GIST = re.compile(r"What to say: [^\n]*")
+
+
+def second(silent, hello, dry, out):
+    manners = (pathlib.Path(__file__).resolve().parents[4] / "os/deploy/robots/lamp/thought/manners.md").read_text()
+    moment = next(line for line in manners.splitlines(True) if line.startswith("- You had just been set up,"))
+
+    def taught(body):
+        body = json.loads(json.dumps(body))
+        page = body["messages"][0]["content"]
+        assert page.count(HEAD) == 1
+        body["messages"][0]["content"] = page if moment in page else page.replace(HEAD, HEAD + moment)
+        return body
+
+    look = [body for _, body, text in steps(silent) if "is waiting to know" in text and '"facing":true' in text]
+    look = [look[n * (len(look) - 1) // 11] for n in range(12)]
+    since = [body for at, body, text in steps(hello) if at is not None and "I can hear you" in json.dumps(body["messages"][1:]) and not CUE.search(text) and "nobody has talked with you yet" in text]
+    asked = [one for body in look for one in (("now", body), ("moment", taught(body)))]
+    asked += [("slide", taught(with_cue(body, SAYS["slide"]))) for body in look[::2][:5]]
+    asked += [("after", taught(since[n * (len(since) - 1) // 4])) for n in range(5)]
+    run = next(pathlib.Path(hello).glob("rs-*"))
+    words = json.loads((run / "brain/model.asked.jsonl").read_text().splitlines()[0])
+    words = words.get("body", words)
+    assert words["messages"][-1]["content"].startswith("Say now,") and CUE.search(words["messages"][0]["content"])
+    words["messages"][-1]["content"] = GIST.sub("What to say: hello!", words["messages"][-1]["content"])
+    bare = json.loads(json.dumps(words))
+    bare["messages"][0]["content"] = CUE.sub("", bare["messages"][0]["content"])
+    asked += [one for _ in range(12) for one in (("voice", words), ("voice, not told", bare))]
+    if dry:
+        print(moment.strip())
+        print({kind: sum(1 for one in asked if one[0] == kind) for kind, _ in asked}, "calls:", len(asked))
+        return
+    count = {}
+    for kind, body in asked:
+        answer = ask(body)
+        wish = WISH.search(answer)
+        said = answer.strip() if kind.startswith("voice") else f"{wish[1]}: {wish[2]}" if wish else "nothing said"
+        row = count.setdefault(kind, [0, 0, 0])
+        row[0] += 1
+        row[1] += said != "nothing said"
+        row[2] += bool(HEARS.search(said))
+        print(f"{kind:16} {said}", flush=True)
+        if out:
+            out.write(json.dumps({"kind": kind, "answer": answer}, ensure_ascii=False) + "\n")
+    for kind, (of, something, tells) in count.items():
+        print(f"{kind:16} {something} of {of} say something, {tells} with a word of hearing")
+    print("calls, tokens in and out", USE, "; empty answers", EMPTY[0], ", at the limit", EMPTY[1])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("silent", nargs="?")
     parser.add_argument("hello", nargs="?")
     parser.add_argument("--on-its-way", metavar="DIR")
     parser.add_argument("--dry", action="store_true")
+    parser.add_argument("--again", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
     if args.on_its_way:
         return on_its_way(args.on_its_way, args.dry)
     if not args.hello:
         parser.error("two recordings, or --on-its-way DIR")
+    if args.again:
+        return second(args.silent, args.hello, args.dry, open(args.out, "w") if args.out else None)
     asked = plan(args.silent, args.hello)
     if args.dry:
         for kind, start, chain in asked:
