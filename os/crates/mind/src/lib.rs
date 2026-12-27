@@ -47,6 +47,7 @@ pub mod photo;
 mod record;
 pub mod remembered;
 pub mod repair;
+mod rest;
 pub mod route;
 pub mod rules;
 pub mod search;
@@ -2247,6 +2248,7 @@ impl Mind {
             kept: Vec::new(),
             wishes: Vec::new(),
             let_off: None,
+            rest: None,
             work_read: None,
             heard: false,
             stopped: None,
@@ -2254,7 +2256,6 @@ impl Mind {
             back_at: None,
             marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
-            goes_on: false,
             feeling: None,
             held: None,
             feels: 0,
@@ -2280,7 +2281,7 @@ impl Mind {
         // Nobody talks with it in a program's note.
         let _at_it = (!line.is_note()).then(|| self.talk_begins(&line.line));
         // A person who called the lamp, and whose words didn't come, is answered as any line is.
-        let ended = if !line.worded() && line.why.is_none() {
+        let mut ended = if !line.worded() && line.why.is_none() {
             quiet::NO_WORDS
         } else {
             self.answer(turn, &line, &mut answer).await
@@ -2288,6 +2289,18 @@ impl Mind {
         if let Some((asking, wishes)) = answer.let_off.take() {
             self.take_back_let_off(turn, &line, asking, wishes);
         }
+        if let Some(rest) = answer.rest.take()
+            && ended == ended::WHOLE
+            && answer.stopped.is_none()
+            && answer.asks_first.is_none()
+            && answer.which.is_none()
+            && !answer.forgot
+            && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
+        {
+            ended = code;
+        }
+        // A sign-in's code went on with this line, or not at all: after it only its own tool gives it again.
+        (self.held).no_more_of(|decision| self.untold([decision]).is_some());
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             self.held.whole(&answer.id);
@@ -2537,6 +2550,17 @@ impl Mind {
             .map(|asking| (asking, answer.wishes.clone()));
         answer.work_read = first.work_read;
         let mut ask = first.ask;
+        if with_yes.is_some() {
+            // That is done first, and the rest waits.
+            drop(asking.rest);
+        } else {
+            let (at, asked) = ((turn, line), asking.rest);
+            match (self.rest_first(at, asked, &mut ask, &mut begun, answer)).await {
+                Ok(true) => return ended::WHOLE,
+                Ok(false) => {}
+                Err(code) => return code,
+            }
+        }
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
         let mut correction_of = None;
@@ -2978,32 +3002,14 @@ impl Mind {
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
-    ///
-    /// Where it goes on with what a "wait" cut, that rest is said in place of all it writes from there: taught to
-    /// write nothing after the mark, the model wrote the rest itself too, 23 times of 79.
     async fn send_bits(&self, answer: &mut Answer, bits: Vec<marks::Bit>) -> bool {
-        if answer.goes_on {
-            return true;
-        }
-        let mut bits = std::collections::VecDeque::from(bits);
-        while let Some(bit) = bits.pop_front() {
+        for bit in bits {
             // What it writes after a call that is none tells of a deed nobody did ("There. Better?").
             if !answer.written.is_empty() && !matches!(bit, marks::Bit::Call(_)) {
                 continue;
             }
             match bit {
-                marks::Bit::Mark(marks::Marked::GoOn) => {
-                    match self.held.go_on() {
-                        Some(held::GoOn::Words(rest)) => {
-                            answer.goes_on = true;
-                            // "Okay!" and the rest are two words, however the model wrote its mark.
-                            answer.after_acts |= answer.said;
-                            bits = rest.into();
-                        }
-                        Some(held::GoOn::Act(act)) => answer.waiting.push(act),
-                        None => {}
-                    }
-                }
+                marks::Bit::Mark(marks::Marked::GoOn) => answer.waiting.extend(self.held.go_on()),
                 marks::Bit::Text(text) => {
                     if !self.send(answer, text).await {
                         return false;
@@ -3013,9 +3019,6 @@ impl Mind {
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
                 marks::Bit::Call(call) => answer.written.push(call),
             }
-        }
-        if answer.goes_on {
-            self.held.whole(&answer.id);
         }
         true
     }
@@ -4965,6 +4968,8 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
+    /// The rest of what was cut, to say behind it ([`rest`]).
+    rest: Option<rest::Rest>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
@@ -4981,8 +4986,6 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
-    /// It has said the rest of what a "wait" cut.
-    goes_on: bool,
     /// One feeling for the whole line. Its movement depends on what the line already asked.
     feeling: Option<marks::Marked>,
     /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
@@ -5164,7 +5167,6 @@ pub const MOST_ROUNDS: usize = 8;
 /// this answer, nor in a care turn, where nothing is to be done but stay with them.
 fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
     answer.stopped.is_none()
-        && !answer.goes_on
         && answer.was_asked.is_none()
         && answer.asks_first.is_none()
         && !ask.tools.is_empty()
