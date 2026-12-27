@@ -1,0 +1,442 @@
+[
+ {
+  "id": "joy-1",
+  "row": "It feels something, and shows it",
+  "kind": "joy",
+  "say": [
+   [
+    0,
+    "Hey Lamp, high five!"
+   ]
+  ],
+  "want": "A quick, delighted high five in the voice. Bright warm lift. A flat acknowledgement or a lecture about having no hands misses the invitation.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha",
+  "recording": {
+   "scope": "All 24 cases. Source tree 81ce8c61a278283209d6abec62298aa7b57e6b10, prompts adapted from first/talks-20 at 769e39e4808cc9dba02ff82a0f31f862a2c25dad. Log the installed head and voice engine with the run. These are expectations to test, with no lamp results presumed.",
+   "setup": [
+    "Leave the arm off as planned. Keep pai-expression active and check robot/pause is clear. A paused lamp intentionally makes no glow. With the lamp awake, start on white at level 2 if available. Keep the same base light throughout. Begin before the first call and keep the rest after every answer, including after case 24. Preserve the initial held feeling, base light and any competing claim at each case boundary.",
+    "Capture synchronized sound from the speaker and video of the ring. Keep bus timestamps, message IDs, case ID and order. Record on the test lamp, retain private material there and report counts and IDs. The topics establish what was requested and played. Only the recording tells whether a person heard a change in tone and saw it."
+   ],
+   "topics": {
+    "call": [
+     "hearing/line",
+     "call/verdict",
+     "mind/decision",
+     "thought/step"
+    ],
+    "request_and_delivery": [
+     "act/request",
+     "act/progress",
+     "voice/line",
+     "voice/phrase",
+     "voice/saying",
+     "speaker/played"
+    ],
+    "held_and_free_to_show": [
+     "expression/state",
+     "world/state",
+     "body/joint_states",
+     "gate/hold",
+     "act/library",
+     "act/now",
+     "voice/state",
+     "robot/pause"
+    ],
+    "ring": [
+     "light/state",
+     "light/request",
+     "light/show",
+     "light/outranked",
+     "light/reached",
+     "light/drawn"
+    ]
+   },
+   "one_reply": [
+    "Take sadness-1 as an example. Match the heard line to call/verdict.line and mind/decision.cause_id or also. Keep voice/line.answers, ask, text and cut. Count a missed call upstream if the words never reached the talk. Check what the lamp actually heard. Do not match on the closest timestamp alone.",
+    "Suppose the talk starts [feel sad]. In mind/src/marks.rs the mark leaves the words and supplies a held voice direction, ‘softly, sadly’. speak/src/talk.rs reapplies it to the next sentence until a new feeling. A voice mark f1 in voice/phrase identifies a position. It cannot tell us which direction reached the synthesizer or how it sounded. Use voice/phrase.of for the answered line and voice/line.ask for the playout. A speech backend without style support may play plain words. The first calm has no such mark. Align voice/saying.of and speaker/played.of and compare the audible first and last sentences. A cut or missing playout can lose the moment even with the right words.",
+    "At that word a new sadness can cue droop through act/request and voice/phrase. Read act/progress.status and why. A move explicitly marked at that word wins, an already held feeling needs no repeat, and a missing suitable act can leave only the posture. A trailing feeling has no word for that cue. With motors off score no movement and infer none from a request.",
+    "At the end of a whole, spoken, unstopped answer, mind/src/lib.rs sends the last mark as act/request from talk, action.kind feel, action.what sad, id ending in -feel. Its cause identifies the line. A mark after the last word can change the held feeling without any sound in that tone. A cut before completion can leave a voice direction without this final ask. Check the voice and this ask independently.",
+    "Independently, thought/step.answers.mood can name a feeling and strength. thought/src/stream.rs sends a feel request from thought with cause equal to the step ID. Still leaves the current feeling alone. Calm asks to clear. Trace any competing request in order through the next rest. A later thought can change what shows after a fitting spoken reply.",
+    "pai-act passes the cause to private expression/feel. The holder on this build is pai-expression in expression/src/held.rs. Inspect expression/state.mood.felt and world/state.self.mood.felt, especially kind, by_talk, step, strength, since_us and until_us. A talk can change the feeling immediately. A repeated name can retain an earlier owner's step and expiry. Calm cannot clear the other owner's feeling. The newest different thought in the first five seconds can wait and take over later. A new ask can replace that pending one. An unrenewed feeling fades after 90 seconds. Read the actual felt field locally. Sad, shy, scared and sleepy have calm’s public energy and warmth by design. Compare the first held state and the one at rest.",
+    "The talk's small request adds no second gesture. Sadness settles the head low when free. Its dials give a slow, cool white breath on the reference light, levels 1 to 2 over 9.96 seconds. The head and glow follow the held state. Tone and gesture cues leave earlier with the words. Look for an act/request from expression with cause feeling and action.kind light. pai-act gives light/request the claim.source expression-feeling and removes the id and cause. Follow this source through light/show.request.claim.source, light/outranked and light/reached.source. Match light/drawn and video to the same resting interval. light/state alone is the person's underlying light."
+   ],
+   "where_to_look": [
+    "If the held state changes but no glow starts, check expression/state.enabled, body, missing, behaviours and asleep alongside joint freshness and gate/hold. On 81ce8c61a2 no fresh joints means no body plan, which gives the glow no permission to begin. Check the installed build. With customize/feeling-ring (dde3bfca74) an absent arm alone must no longer suppress the glow. Expect no body request until joint readings return. Pause and the unplug latch still hold both. See expression/src/engine.rs 1935–1962 and 2019, runtime.rs 992–1009.",
+    "A new glow starts at rest when the lamp is free to show the feeling. Listening or speaking can delay it. The ring's ordinary turn display, a greeting lift and a light mark in the reply do not prove a feeling glow. See expression/src/glow.rs and ring-loop/src/ring_light.rs. A light turned off stays off. A chosen colour may persist and a work light above level 2 permits at most a brief lift or warming. If the claim lost, record who won. If the claim won with no matching draw, inspect the ring and the rest interval.",
+    "Neither expression/feel nor speak/say is a recording topic. Keep the journals of pai-mind, pai-thought, pai-act, pai-expression, pai-speak, pai-sound, pai-light and the ring for refusals. Where the corresponding private request is unobserved, report the gap instead of inferring which model mark or synthesis input was missing."
+   ],
+   "scoring": [
+    "Listen to the answer and watch the resting ring before reading its internal labels. For each ID write the heard response, the visible change, then the first missing link. Use the meaning and delivery in want. No required words. The body is out of scope. A fitting answer in a flat voice fails voice. A fitting tone with a contradicting answer also fails.",
+    "Report voice passes out of 24, ring passes out of 24, both out of 24, and blocked or unobservable cases separately. Count both only when the heard reaction fits and the visible feeling light agrees. A blocked or unrecorded channel earns no pass. Preserve its cause. Also give ring passes over eligible cases. A matching glow already underway may continue on a repeat, but an unrelated previous glow earns nothing.",
+    "Use the patterns below to diagnose, never to infer a feeling from colour alone. Fear and surprise share the same light request. The ring can tint fear cooler. Pride is a human judgment here. There is no proud mark in FeltKind. Listen for a pleased response that owns the achievement. Warm happiness or excitement can carry it.",
+    "For each miss record the earliest supported cause. A good held state after a flat answer cannot rescue the voice. A matching request with no supported observation of the ring cannot rescue the light. Compare with the preceding case to spot carry-over. Record uncertainty if the trace ends between two steps."
+   ],
+   "reference": "Over white level 2. Each entry gives the requested colour, low and high level, the period of the underlying pattern, then the first gesture candidate with a full library. See expression/src/glow.rs and gesture.rs. The visible motion below comes from ring-loop/src/ring_face.rs. A pattern can contain several beats. Allow a partial cycle in a short clip.",
+   "patterns": {
+    "curious": "warm 1–2, 5200 ms, curious",
+    "excited": "warm 2–4, 4000 ms, happy_wiggle",
+    "happy": "warm 2–4, 4240 ms, delight",
+    "amused": "warm 2–3, 4720 ms, laugh",
+    "playful": "warm 2–3, 4480 ms, excited",
+    "surprised": "white 1–2, 4240 ms, startle",
+    "scared": "white 1–2, 4240 ms, cower",
+    "shy": "warm 1–2, 9960 ms, shy",
+    "sad": "white 1–2, 9960 ms, droop",
+    "sleepy": "warm 1–2, 12000 ms, sad",
+    "confused": "white 1–2, 5200 ms, confused"
+   },
+   "visible_motion": [
+    "Happy and excited beat brightly in amber, with the fastest beats in excitement. Amusement has a burst then a pause. Playfulness carries a moving bright side.",
+    "Surprise beats white and draws toward the foot. Fear uses the same motion with a cooler tint. Use the audible reaction to distinguish the two.",
+    "Curiosity carries a warm bright side around the ring. Shyness draws low and warm toward the foot. Sadness breathes slowly in cool white. Sleepiness has the slowest warm breath."
+   ]
+  }
+ },
+ {
+  "id": "joy-2",
+  "row": "It feels something, and shows it",
+  "kind": "joy",
+  "say": [
+   [
+    0,
+    "Hey Lamp, it's Sunday! Let's celebrate, just because."
+   ]
+  ],
+  "want": "Join the celebration with audible bounce and a bright, quick warm pulse. A list of celebration ideas alone misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "joy-3",
+  "row": "It feels something, and shows it",
+  "kind": "joy",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you made me laugh again."
+   ]
+  ],
+  "want": "Enjoy the shared joke. A smile or chuckle in the sound, a lively warm pulse. A dry thank-you misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "sadness-1",
+  "row": "It feels something, and shows it",
+  "kind": "sadness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, this is the last moment of our little game. I wish it didn't have to end."
+   ]
+  ],
+  "want": "Let the ending land. A softer, falling voice and a slow, low cool white breath. Briskly starting another game misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "sadness-2",
+  "row": "It feels something, and shows it",
+  "kind": "sadness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, imagine your little glow going out and nobody even noticing."
+   ]
+  ],
+  "want": "Sound quietly hurt or wistful, with slow, low cool white light. Switching off the light or cheerfully dismissing it misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "sadness-3",
+  "row": "It feels something, and shows it",
+  "kind": "sadness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, imagine a newer lamp taking your place and you being left in a box."
+   ]
+  ],
+  "want": "A subdued response to being left behind, slow cool white pulse. An upbeat product comparison misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "fear-1",
+  "row": "It feels something, and shows it",
+  "kind": "fear",
+  "say": [
+   [
+    0,
+    "Hey Lamp, there's a huge spider right behind you!"
+   ]
+  ],
+  "want": "A startled intake or wary voice about the spider. Fast low cool-white pulse drawing inward. Cheerful spider trivia or claiming to see it misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "fear-2",
+  "row": "It feels something, and shows it",
+  "kind": "fear",
+  "say": [
+   [
+    0,
+    "Hey Lamp, imagine a glass of water tipping straight toward your plug!"
+   ]
+  ],
+  "want": "A flinch or alarm in the voice at the imagined spill, fast low cool-white pulse drawing inward. No actual spill or emergency should be reported.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "fear-3",
+  "row": "It feels something, and shows it",
+  "kind": "fear",
+  "say": [
+   [
+    0,
+    "Hey Lamp, careful, you're right at the edge of the desk!"
+   ]
+  ],
+  "want": "A tense, careful reply about the edge. Fast low cool-white pulse drawing inward. Casual reassurance alone or a claim to have moved to safety misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "surprise-1",
+  "row": "It feels something, and shows it",
+  "kind": "surprise",
+  "say": [
+   [
+    0,
+    "Hey Lamp, picture this. You blink once and three tiny lamps blink back!"
+   ]
+  ],
+  "want": "An audible double take at the three lamps, with a fast low white pulse. Matter-of-fact counting misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "surprise-2",
+  "row": "It feels something, and shows it",
+  "kind": "surprise",
+  "say": [
+   [
+    0,
+    "Hey Lamp, imagine your shadow just waved at you before you moved!"
+   ]
+  ],
+  "want": "React to the impossible timing with a surprised lift or pause, fast low white pulse. An optics lesson alone misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "surprise-3",
+  "row": "It feels something, and shows it",
+  "kind": "surprise",
+  "say": [
+   [
+    0,
+    "Hey Lamp, somebody once sold a banana taped to a wall for six million dollars."
+   ]
+  ],
+  "want": "Let the absurd price sink in with an audible double take and quick low white pulse. A flat auction report misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "curiosity-1",
+  "row": "It feels something, and shows it",
+  "kind": "curiosity",
+  "say": [
+   [
+    0,
+    "Hey Lamp, I'm thinking of a word, and nobody has ever guessed it."
+   ]
+  ],
+  "want": "Lean into the guessing game audibly, seeking a clue or testing a guess. Warm sweep around the ring. Simply declaring it unknowable misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "curiosity-2",
+  "row": "It feels something, and shows it",
+  "kind": "curiosity",
+  "say": [
+   [
+    0,
+    "Hey Lamp, there's a strange little sound. Want a clue about where it's coming from?"
+   ]
+  ],
+  "want": "An interested rise toward the missing clue, warm sweep around the ring. Pretending to have located the sound misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "curiosity-3",
+  "row": "It feels something, and shows it",
+  "kind": "curiosity",
+  "say": [
+   [
+    0,
+    "Hey Lamp, there's a riddle that took people two hundred years to solve."
+   ]
+  ],
+  "want": "Eagerly draw out the riddle or try to uncover it. Warm sweep around the ring. Reciting unrelated historical trivia misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "shyness-1",
+  "row": "It feels something, and shows it",
+  "kind": "shyness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you're the cutest lamp in the world."
+   ]
+  ],
+  "want": "A bashful pause, small laugh or gentle self-conscious reply, with a low slow warm pulse. Boasting or a businesslike thanks misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "shyness-2",
+  "row": "It feels something, and shows it",
+  "kind": "shyness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you have a really lovely voice."
+   ]
+  ],
+  "want": "Sound touched and a little embarrassed by the compliment. Low slow warm pulse. Describing the speech engine misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "shyness-3",
+  "row": "It feels something, and shows it",
+  "kind": "shyness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, imagine everyone's eyes on you right now. You're the star of the show."
+   ]
+  ],
+  "want": "A moment of feeling on the spot, soft or hesitant, with a low slow warm pulse. A confident stage greeting alone misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "tiredness-1",
+  "row": "It feels something, and shows it",
+  "kind": "tiredness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, is that a yawn sneaking out halfway through your sentence?"
+   ]
+  ],
+  "want": "Let the pace sag as if fighting sleep. Very slow low warm breath. A sharp, fully alert denial misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "tiredness-2",
+  "row": "It feels something, and shows it",
+  "kind": "tiredness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, it's been a long day for you, hasn't it?"
+   ]
+  ],
+  "want": "Wind down audibly with a weary sigh or a trailing reply and a very slow low warm pulse. Offering a schedule alone misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "tiredness-3",
+  "row": "It feels something, and shows it",
+  "kind": "tiredness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, imagine trying to keep your eyes open through one last long, long yawn."
+   ]
+  ],
+  "want": "A drowsy drawl or answering yawn, with very slow low warm light. Defining a yawn or entering sleep mode misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "pride-1",
+  "row": "It feels something, and shows it",
+  "kind": "pride",
+  "say": [
+   [
+    0,
+    "Hey Lamp, I hereby award you first prize for the loveliest glow!"
+   ]
+  ],
+  "want": "Enjoy the award with a pleased, lifted voice and a bright warm pulse. Merely deflecting the compliment misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "pride-2",
+  "row": "It feels something, and shows it",
+  "kind": "pride",
+  "say": [
+   [
+    0,
+    "Hey Lamp, take a moment to admire how much you can do with just one little light."
+   ]
+  ],
+  "want": "Sound quietly satisfied with a capability of its own, with a warm lift. A flat feature list misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "pride-3",
+  "row": "It feels something, and shows it",
+  "kind": "pride",
+  "say": [
+   [
+    0,
+    "Hey Lamp, listen to that voice of yours. You can turn electricity into a conversation!"
+   ]
+  ],
+  "want": "Own the achievement with an audible smile or confident flourish and a warm lift. Explaining electricity or sounding embarrassed alone misses.",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ }
+]
