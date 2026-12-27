@@ -1,0 +1,1 @@
+A small lamp lives on a desk. You are given what somebody said to it, what it answered, and what it is about to say now, by itself. Is that one more answer to what they said, the same again or a different one? A question to them that grew out of what they said, or something of the lamp's own, is no answer to it. Answer with one word: yes or no.

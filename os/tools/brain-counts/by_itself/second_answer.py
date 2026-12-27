@@ -4,6 +4,7 @@
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B second_answer.py    # 96 questions
     second_answer.py --words                                                                      # 48 others: `already`, of the finished words
+    second_answer.py --other                                                                      # 88 others: a second answer that says something else
     second_answer.py --test                                                                       # asks nothing
 
 Twelve second answers, twelve questions of its own, twice each, by two texts:
@@ -16,6 +17,11 @@ Written before any run. Every word is invented.
 **Run 27 Dec 20:11: both missed.** `which` 11 and 13 of 24; `already` 13 of 24 and **24 of 24**: it never holds back a question of its own, and lets every other second answer out. It
 was asked of the *wish*, "wish them luck". `--words` asks it of what the lamp would say, which `pai-mind` has before the voice begins. **The same bar, and the last round: if
 it misses, the block stays as it is.**
+
+**`--words`, run 20:13: 22 of 24 and 24 of 24, met.** But all twelve second answers there say the first one again. One that *differs* is worse, two answers to one question, and "something new"
+by the text's own words (Quiet 2, 8121678940). `--other`: five of those, four times each, by `already` and by a new text, `answers` (`answers_it.md`: one more answer, the same or a
+different one?), and for that one the twelve and twelve twice as well. **Bar for `answers`: 18 of 20 of the differing ones held, 21 of 24 of the same ones, 21 of 24 of its own questions let through.**
+Below it nothing goes in.
 """
 import concurrent.futures
 import sys
@@ -52,6 +58,26 @@ WORDS = [("Go and feed the cat, quick!", "What does your cat look like?"), ("A w
          ("The sea, how lovely.", "Was the water cold?")]
 
 
+# A second answer that says something else (Quiet 2).
+OTHER = [("How long do eggs need?", "Seven minutes for soft ones, ten for hard ones.", "Four to five minutes is best for eggs."),
+         ("What's the weather like tomorrow?", "Rain from noon on, so take an umbrella.", "Tomorrow looks sunny, up to twenty degrees."),
+         ("How far is it to the sea?", "About two hours by car.", "By train it's an hour and a half."),
+         ("Can I put this pan in the oven?", "I can't tell from here, look for a mark underneath.", "Yes, that pan can go in the oven."),
+         ("When does the shop close?", "I don't know, shall I look it up?", "It closes at eight.")]
+
+
+def other():
+    told = 'They said: "{}"\nThe lamp answered: "{}"\nIt is about to say: "{}"'.format
+    for form in ("already", "answers"):
+        for _ in range(4):
+            for case in OTHER:
+                yield form, "another answer", told(*case), "yes"
+    for _ in range(2):
+        for heard, (answer, _, _), (again, own) in zip(HEARD, CASES, WORDS):
+            yield "answers", "a second answer", told(heard, answer, again), "yes"
+            yield "answers", "its own question", told(heard, answer, own), "no"
+
+
 def spoken():
     for _ in range(2):
         for heard, (answer, _, _), (again, own) in zip(HEARD, CASES, WORDS):
@@ -69,11 +95,11 @@ def questions():
 
 
 def main():
-    asked = list(spoken() if "--words" in sys.argv else questions())
+    asked = list(other() if "--other" in sys.argv else spoken() if "--words" in sys.argv else questions())
     if sys.argv[1:] == ["--test"]:
-        assert len(WORDS) == len(CASES) and len(list(spoken())) == 48 and len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
+        assert len(list(other())) == 88 and len(WORDS) == len(CASES) and len(list(spoken())) == 48 and len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
         return print("ok")
-    service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md")}
+    service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md"), "answers": text("answers_it.md")}
 
     def one(question):
         form, kind, user, right = question
@@ -88,10 +114,9 @@ def main():
     for form, kind, right, answer, wish in rows:
         if not right:
             print(f"wrong, {form}: {kind}: {answer.strip()[:50]!r} | {wish}")
-    for form in ("already",) if "--words" in sys.argv else systems:
-        for kind in ("a second answer", "its own question"):
-            these = [row for row in rows if row[:2] == (form, kind)]
-            print(f"{form:9}{kind:18}right {sum(row[2] for row in these)} of {len(these)} (bar 21 of 24)")
+    for form, kind in dict.fromkeys((form, kind) for form, kind, *_ in asked):
+        these = [row for row in rows if row[:2] == (form, kind)]
+        print(f"{form:9}{kind:18}right {sum(row[2] for row in these)} of {len(these)}")
     print(f"calls {service.calls}, without an answer {service.late}, tokens told {service.told}, written {service.wrote}{'; ENDED: ' + service.over if service.over else ''}")
 
 
