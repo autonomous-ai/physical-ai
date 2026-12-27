@@ -1074,8 +1074,8 @@ impl ActRequest {
     /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder;
     /// `pai-skills` of a warning, that the air reads like smoke. No model and no skill says it itself.
     pub const RINGS: &str = "rings";
-    /// On an ask of the voice: words of the lamp's own that are a warning and no remark. They aren't over when somebody
-    /// talks into them (contract 0.476).
+    /// A talk's arg, and on an ask of the voice: a warning, as somebody may be hurt. It is said at once, into any talk and
+    /// into the lamp's own words, and isn't over when somebody talks into it (contract 0.476). No model says it.
     pub const WARNS: &str = "warns";
     /// A talk's arg: the names of what it is asked for to tell: a timer's delivery, a job's word, a look-up
     /// (`due-…`, `work-…`, `found-…`). Whoever owes the thing says it, no model. `pai-act` alone reads it, to see
@@ -1299,6 +1299,14 @@ impl ActRequest {
             said_us: None,
             caller: None,
         }
+    }
+
+    /// Whether it is a warning ([`Self::WARNS`]): it waits for no turn. A skill's or a part's alone.
+    pub fn warns(&self) -> bool {
+        matches!(self.from, ActFrom::Skill | ActFrom::Part)
+            && self.action.kind == ActionKind::Talk
+            && (self.action.args.get(Self::WARNS))
+                .is_some_and(|warns| *warns == serde_json::json!(true))
     }
 
     /// Whether it is a line that can't stand in a row behind the others: the air reads like smoke, or the lamp is about

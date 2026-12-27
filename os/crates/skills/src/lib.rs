@@ -47,6 +47,7 @@ pub mod did;
 pub mod gate;
 pub mod glow;
 pub mod grants;
+pub mod heeded;
 pub mod holds;
 pub mod impulses;
 pub mod installed;
@@ -2965,11 +2966,11 @@ impl Skill {
             .any(|(_, step)| *step == Step::Call(Call::PrepareUnplug))
     }
 
-    /// Whether a step holds something until its trigger stops holding.
+    /// Whether a step holds something until its trigger stops holding, or it calls again until then ([`heeded`]).
     fn holds_until_ends(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
+        let mut steps = self.steps.iter();
+        gate::warning(&self.name)
+            || steps.any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
     }
 
     /// Whether its run is a read of a linked service, its only step (#5288).

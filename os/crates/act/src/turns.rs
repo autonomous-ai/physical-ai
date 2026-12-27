@@ -75,6 +75,8 @@ pub enum Device {
     /// A scheduled line prepared for the next sentence break. The answer
     /// still owns Voice, including all its later pieces and its stop.
     BetweenSentences,
+    /// A warning goes into whatever the voice says ([`ActRequest::warns`]), which keeps its turn.
+    Warning,
     Skills,
 }
 
@@ -757,7 +759,7 @@ impl Turns {
             return Taken::Passed("seen");
         }
         self.saw(request);
-        let queues = a_line(request) || asked_for_once(request);
+        let queues = (a_line(request) || asked_for_once(request)) && !request.warns();
         if queues && (!self.lines.is_empty() || self.weighed_first(request)) {
             self.line_waits(request);
             return Taken::Waits;
@@ -1463,6 +1465,9 @@ impl Turns {
     /// a part and what somebody asked for, anything else what somebody set to sound at its time.
     /// Only the speaker knows which sentence can finish before it sounds.
     fn turn_for(&self, request: &ActRequest) -> Option<Device> {
+        if request.warns() {
+            return Some(Device::Warning);
+        }
         let says = self.held.get(&Device::Voice);
         if request.from == ActFrom::Talk
             && request.rings()
@@ -2201,6 +2206,11 @@ impl Turns {
                 voice.now = Some(grant.act.clone());
             }
         }
+        if let Some(warning) = self.held.get(&Device::Warning)
+            && let Some(under_it) = voice.now.replace(warning.act.clone())
+        {
+            voice.waiting.insert(0, under_it);
+        }
         ActNow {
             head: queue(Device::Head),
             voice,
@@ -2774,6 +2784,8 @@ pub struct Whose {
     pub voice: Option<String>,
     /// A warning, heard on a sleeping lamp too.
     pub rings: bool,
+    /// It waits for nobody who speaks.
+    pub warns: bool,
 }
 
 impl Whose {
@@ -2802,6 +2814,7 @@ impl Whose {
             file: request.file().map(str::to_owned),
             voice: request.voice().map(str::to_owned),
             rings: request.rings(),
+            warns: request.warns(),
         })
     }
 }
@@ -5173,6 +5186,46 @@ mod tests {
             turns.withdraw("c", ActFrom::Skill),
             Withdrawn::Waited(_)
         ));
+    }
+
+    /// The air reads like smoke while the lamp answers somebody and a reminder waits: the warning is given at once, what the
+    /// voice says keeps its turn, and nothing that waits is lost.
+    #[test]
+    fn a_warning_waits_for_no_turn() {
+        let no = &judged;
+        let line = |id: &str, warns: bool| {
+            let mut line = req(id, "run-1", "skill", "talk", "say");
+            let piece =
+                json!({"talk": id, "n": 1, "text": "The air reads like smoke.", "ended": "whole"});
+            line.piece = serde_json::from_value(piece).unwrap();
+            line.action.args = [("source".to_owned(), json!("skill:smoky-air"))].into();
+            if warns {
+                for arg in [ActRequest::RINGS, ActRequest::WARNS] {
+                    line.action.args.insert(arg.to_owned(), json!(true));
+                }
+            }
+            line
+        };
+        let mut turns = Turns::new();
+        turns.answering(Some(("line-2", 2)));
+        assert_eq!(
+            turns.request(&line("tea", false), &open(), no, 3),
+            Taken::Waits
+        );
+        let given = turns.request(&line("smoke", true), &open(), no, 4);
+        assert!(
+            matches!(&given, Taken::Given(Ask::Say { between: false, whose: Some(whose), .. }) if whose.warns),
+            "{given:?}"
+        );
+        assert_eq!(turns.now().voice.now.unwrap().id, "smoke");
+        turns.outcome("smoke", &Went::Did, &open(), 50);
+        let voice = turns.now().voice;
+        assert_eq!(voice.now.unwrap().id, "line-2", "the answer goes on");
+        assert_eq!(voice.waiting[0].id, "tea");
+        // A model's own talk can't make itself one.
+        let mut own = req("s1-0", "s1", "thought", "talk", "smoke!");
+        own.action.args = [(ActRequest::WARNS.to_owned(), json!(true))].into();
+        assert_eq!(turns.request(&own, &open(), no, 60), Taken::Waits);
     }
 
     /// The thinking picks a skill, and the skill asks for its line, as both come in a scene.
