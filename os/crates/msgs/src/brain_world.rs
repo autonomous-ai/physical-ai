@@ -991,8 +991,6 @@ impl WorldView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorldEventKind {
-    /// A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was.
-    Sign,
     Arrived,
     Left,
     Paused,
@@ -1058,6 +1056,8 @@ pub enum WorldEventKind {
     Judged,
     /// The lamp said something.
     Said,
+    /// A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was.
+    Sign,
 }
 
 impl WorldEventKind {
