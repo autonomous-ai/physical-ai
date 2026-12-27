@@ -721,7 +721,7 @@ impl Mind {
             return false;
         };
         let (world, judged) = (self.senses.world(), self.senses.judged());
-        let speaks = crate::held::Speaks::of(line, world.as_ref());
+        let speaks = crate::held::Speaks::of(line, world.as_ref(), self.senses.private_room());
         let open = (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier);
         open.iter().any(|open| open.care)
     }
@@ -1016,6 +1016,9 @@ impl Mind {
                 self.keep_cut(&answers, if lost { Said::Unheard } else { said });
                 if let Ok(mut way) = self.on_its_way.lock() {
                     way.take_if(|way| way.line == answers);
+                }
+                if said == Said::Whole {
+                    self.held.said(&answers);
                 }
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(said);
