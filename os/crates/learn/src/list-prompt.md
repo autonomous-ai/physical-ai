@@ -32,8 +32,8 @@ How to judge:
   nothing in `said` is ever a fact about the person, not what the lamp said it saw, guessed or
   remembered, even when it sounds sure. The `notes` are what the lamp noticed itself: take them
   only for what it saw (what is on the desk, how the person seemed), never as the person's
-  words. One of them was seen once: write it as that once, with its day ("worked by warm light on Friday 26 December"),
-  never as what they like or always do. Questions, jokes and hypotheticals are not facts.
+  words. One of them was seen once: write it as that once, with its day ("the light was warm as they worked on
+  Friday 26 December"), never as what they like or always do. That they were there doesn't say that they did it. Questions, jokes and hypotheticals are not facts.
 - What is repeated, or said with strong feeling, matters most. Keep the plain facts and their
   details: what they eat and drink, what happened to their things, what part of their work is
   hard or going well. A detail the lamp could ask about later ("how did the hard part of the
