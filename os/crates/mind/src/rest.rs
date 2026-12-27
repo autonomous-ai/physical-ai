@@ -1,25 +1,27 @@
 //! Whether an answer that was cut goes on now. "A bit louder" over a story set the sound, and the story was gone.
 //!
-//! - **A question of its own,** and only while a rest is kept ([`crate::held`]). As a mark that the talk was to write
+//! - **Questions of their own,** and only while a rest is kept ([`crate::held`]). As a mark that the talk was to write
 //!   behind its words, it came in 16 of 30 that wanted the rest (Bench M2 (b), 27 Dec): "Okay, louder!" beside the
-//!   setting is a whole answer, and ended before the mark. Asked by itself: 53 of 54 lines that wanted it, and 1 of 26
-//!   that didn't. Told what each answer leads to: without that it went on over 9 and 6 of 13.
-//! - **It is answered first, and the talk is told what came of it.** Asked beside each other, the talk told the rest
-//!   itself as well, in 8 and 9 of 27. The talk begins with it all the same, and nothing of that is said or done before.
-//! - **The rest and nothing else:** it is said as it was written, and the talk's own answer is thrown away. **The rest
-//!   and something else:** the talk is told that the rest follows, and it is said behind that answer. **"No", and no
-//!   answer:** the talk's answer, and the rest stays for the next line. It goes when it was heard, at a stop, a forget, or
-//!   after a while.
-//! - **Nobody waits for it.** It goes out at a pause in the line, as the talk does. Where the talk's own answer is whole
-//!   and the question has none, that is a "no".
-//! - **One question at a time.** Of two rests the newer one is asked of first, and the older only after its "no". It ends
-//!   with its answer: a newer line, or a stop, leaves nothing running that nobody reads.
+//!   setting is a whole answer, and ended before the mark.
+//! - **Two, side by side, each a yes or no:** do they want the rest, and is there anything to do or answer before it? The
+//!   first alone was right in 69 of 70 lines (the same count).
+//! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
+//!   is said, the talk hasn't its words.
+//! - **The rest and nothing else:** it is said as it was written, and nothing of the talk's. **The rest and something
+//!   else,** also where the second question has no answer: the talk is asked anew, without the words and told that they
+//!   follow, and they are said behind its answer. **"No", and no answer:** the talk's answer, with the words before it, and
+//!   the rest stays for the next line. It goes when it was heard, at a stop, a forget, or after a while.
+//! - **Nobody waits for them.** They go out at a pause in the line, as the talk does, and nothing of that is said or done
+//!   before. Where the talk's own answer is whole and the questions have none, that is a "no".
+//! - **One rest at a time.** Of two the newer one is asked of first, and the older only after its "no". It ends with its
+//!   answer: a newer line, or a stop, leaves nothing running that nobody reads.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
 //! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
+use crate::held::squeezed;
 use crate::let_off::{answered, quoted};
 use crate::model::{Ask, Piece};
-use crate::{Answer, Line, Mind, Sayer, marks, quiet};
+use crate::{Answer, Line, Mind, Own, Sayer, marks, quiet};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -27,13 +29,15 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-const QUESTION: &str = include_str!("rest.md");
-/// Told the talk, asked anew, where the rest is said behind its answer.
-const FOLLOWS: &str = "(For you to know, not said by anybody: they want the rest, and it is said right after your \
-answer, just as you had it. Your answer is only for what else they said now, and ends as a statement.)";
-/// Told the talk where the rest was wanted, and somebody came in meanwhile.
-const WAITS: &str = "(For you to know, not said by anybody: somebody else has just come in, so the rest waits until \
-they are gone. If they ask for it, say so.)";
+/// Whether they want the rest.
+const WANTED: &str = include_str!("rest.md");
+/// Whether there is anything to change, do or answer before it.
+const FIRST: &str = include_str!("rest_first.md");
+/// Told the talk where the rest is said behind its answer.
+const FOLLOWS: &str = "You had more to say, and they want it: it comes by itself right after your answer, word for \
+word as you had it. Your answer is only for what else they say now, and ends as a statement.";
+/// Told the talk where the rest is wanted, and somebody came in meanwhile.
+const WAITS: &str = "You had more to say, and it waits until whoever came in since is gone. If they ask for it, say so.";
 
 /// What is asked of one rest.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +51,35 @@ pub struct Rest {
     /// Whose answer it is, and when it began.
     pub by: Sayer,
     pub began: Instant,
+    /// The ask that told them what their agent brought, where it is the rest of that.
+    pub job: Option<String>,
+}
+
+impl Rest {
+    /// What the talk is told of it in place of its words: how far they heard it, and what comes of the rest, `then`.
+    fn without_its_words(&self, then: &str) -> String {
+        // A program's note was said to nobody's words.
+        let of = match self.about.as_str() {
+            "" => "an answer of yours".to_owned(),
+            about => format!("your answer to {}", quoted(about)),
+        };
+        format!(
+            "(For you to know: {of}, begun {}, was cut off as you were speaking. They heard: {} {then})",
+            crate::ago(self.began.elapsed()),
+            quoted(&self.heard)
+        )
+    }
+
+    /// Takes its words out of `own`, the last lines the talk is told.
+    pub(crate) fn leave_out(&self, own: &mut [Own]) {
+        let words = squeezed(&self.unheard);
+        for line in own.iter_mut() {
+            let theirs = squeezed(&line.unheard);
+            if words.contains(&theirs) || theirs.contains(&words) {
+                line.unheard.clear();
+            }
+        }
+    }
 }
 
 /// Whether somebody else than `by` is there in `world` who came in less than `ago` ago.
@@ -64,7 +97,7 @@ pub(crate) fn somebody_came(by: &Sayer, ago: Duration, world: Option<&Value>) ->
 
 /// What a line wants of a rest: that alone, or something else before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Wants {
+pub(crate) enum Wants {
     Rest,
     Both,
 }
@@ -110,8 +143,8 @@ impl Asking {
     }
 }
 
-fn ask(rest: &Rest, words: &str) -> Ask {
-    let (mut text, mut left) = (String::new(), QUESTION.trim_end());
+fn ask(question: &str, rest: &Rest, words: &str) -> Ask {
+    let (mut text, mut left) = (String::new(), question.trim_end());
     // Each place is filled once: words that look like one stay words.
     for (place, told) in [
         ("{about}", quoted(&rest.about)),
@@ -129,14 +162,41 @@ fn ask(rest: &Rest, words: &str) -> Ask {
     }
 }
 
-/// The answer by its first word, and a reason may stand behind it; none for a "no" and for anything else.
-fn wants(answer: &str) -> Option<Wants> {
+/// The answer by its first word, and a reason may stand behind it; none for anything but a yes or a no.
+fn is_yes(answer: &str) -> Option<bool> {
     let mut words = answer.split(|c: char| !c.is_alphanumeric());
     let word = words.find(|word| !word.is_empty())?.to_ascii_lowercase();
     match word.as_str() {
-        "rest" => Some(Wants::Rest),
-        "both" => Some(Wants::Both),
+        "yes" => Some(true),
+        "no" => Some(false),
         _ => None,
+    }
+}
+
+/// What `words` want of `rest`; none without a yes to it, and then the other question is let go. With no answer to that
+/// one, the talk is asked: what somebody asks for isn't lost.
+async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants> {
+    let wanted = answered(model, ask(WANTED, rest, words));
+    let first = answered(model, ask(FIRST, rest, words));
+    tokio::pin!(wanted, first);
+    let mut before = None;
+    let wanted = loop {
+        tokio::select! {
+            biased;
+            answer = &mut wanted => break answer,
+            answer = &mut first, if before.is_none() => before = Some(answer),
+        }
+    };
+    if is_yes(&wanted?) != Some(true) {
+        return None;
+    }
+    let before = match before {
+        Some(answer) => answer,
+        None => first.await,
+    };
+    match before.and_then(|answer| is_yes(&answer)) {
+        Some(false) => Some(Wants::Rest),
+        _ => Some(Wants::Both),
     }
 }
 
@@ -163,8 +223,7 @@ impl Mind {
         let (of, said) = (rests.clone(), words.clone());
         let task = tokio::spawn(async move {
             for rest in of.into_iter().rev() {
-                let answer = answered(model.as_ref(), ask(&rest, &said)).await;
-                if let Some(wants) = answer.and_then(|answer| wants(&answer)) {
+                if let Some(wants) = wanted_of(model.as_ref(), &rest, &said).await {
                     return Some((rest, wants));
                 }
             }
@@ -173,28 +232,26 @@ impl Mind {
         Some(Asking { rests, words, task })
     }
 
-    /// Before anything is said to `line`, in `turn`: whether they want the rest of what was cut, as `asked` at a pause or
-    /// asked now. True where that was all, and it is said. Else `ask` goes to the talk; told more than what is with the
-    /// talk already, `begun` is let go. An error is how the answer ended.
+    /// Before anything is said to `line`, in `turn`: whether they want the rest of what was cut, as asked at a pause or
+    /// asked now. Given is the one that is all they want. One that follows the talk's answer is in `answer`: then the talk
+    /// is asked anew, without its words, and `begun` is let go.
     pub(crate) async fn rest_first(
         &self,
         (turn, line): (u64, &Line),
-        asked: Option<Asking>,
-        ask: &mut Ask,
+        first: &mut crate::begun::Asking,
         begun: &mut Option<mpsc::Receiver<Piece>>,
         answer: &mut Answer,
-    ) -> Result<bool, &'static str> {
+    ) -> Option<Rest> {
+        let asked = first.rest.take();
         let rests = self.held.rests();
         // The same words about the same rests are asked of once.
         let same = asked.filter(|asked| {
             asked.rests == rests && crate::aloud::same_words(&asked.words, &said_now(line))
         });
-        let Some(mut asking) = same.or_else(|| self.ask_rest(line, rests)) else {
-            return Ok(false);
-        };
+        let mut asking = same.or_else(|| self.ask_rest(line, rests))?;
         let mut pieces = begun
             .take()
-            .unwrap_or_else(|| (self.model).ask_telling(ask.clone(), answer.telling.by().taken()));
+            .unwrap_or_else(|| (self.model).ask_telling(first.first.ask.clone(), first.by.taken()));
         let (mut came, turned) = (Vec::new(), self.turned.notified());
         let wanted = if self.newest.load(Ordering::SeqCst) != turn {
             Ok(None)
@@ -213,21 +270,16 @@ impl Mind {
                 line.line
             );
         }
-        let Some((rest, wants)) = wanted.ok().flatten() else {
-            return Ok(false);
-        };
-        let told = if self.waits_for_them_to_go(&rest) {
-            WAITS
-        } else if wants == Wants::Rest {
-            // Let go of meanwhile, the talk's answer is there.
-            return self.say_rest(turn, &rest, answer).await;
-        } else {
-            answer.rest = Some(rest);
-            FOLLOWS
-        };
+        let (rest, wants) = wanted.ok().flatten()?;
+        let waits = self.waits_for_them_to_go(&rest);
+        if wants == Wants::Rest && !waits {
+            return Some(rest);
+        }
         *begun = None;
-        ask.messages.push(json!({"role": "user", "content": told}));
-        Ok(false)
+        let told = rest.without_its_words(if waits { WAITS } else { FOLLOWS });
+        self.first_without(line, first, rest.clone(), told).await;
+        answer.rest = (!waits).then_some(rest);
+        None
     }
 
     fn waits_for_them_to_go(&self, rest: &Rest) -> bool {
@@ -283,26 +335,64 @@ mod tests {
             unheard: "Three {words}.".to_owned(),
             by: Sayer::default(),
             began: Instant::now(),
+            job: None,
         };
-        let ask = ask(&rest, "Louder.\nPlease.");
-        let text = ask.messages[0]["content"].as_str().unwrap();
-        let told = "\nThey had said: \"a story\"\nThey heard: \"One 'two'.\"\nThey have not heard yet: \"Three {words}.\"\n\
+        for question in [WANTED, FIRST] {
+            let ask = ask(question, &rest, "Louder.\nPlease.");
+            let text = ask.messages[0]["content"].as_str().unwrap();
+            let told = "\nThey had said: \"a story\"\nThey heard: \"One 'two'.\"\nThey have not heard yet: \"Three {words}.\"\n\
                     Somebody says now: \"Louder. Please.\"\n";
-        assert!(text.contains(told), "{text}");
-        assert!(text.ends_with("\nno: no."), "{text}");
+            assert!(text.contains(told), "{text}");
+            assert!(text.ends_with("one word: yes or no."), "{text}");
+        }
+    }
+
+    /// The talk that a rest follows hasn't its words from anywhere, and knows what they heard.
+    #[test]
+    fn the_talk_before_a_rest_has_none_of_its_words() {
+        let rest = Rest {
+            decision: "d-1".to_owned(),
+            about: "a story".to_owned(),
+            heard: "One day.".to_owned(),
+            unheard: "Then a whale came.".to_owned(),
+            by: Sayer::default(),
+            began: Instant::now(),
+            job: None,
+        };
+        let own = |text: &str, unheard: &str| Own {
+            ago: Duration::from_secs(5),
+            theirs: false,
+            by: Sayer::default(),
+            text: text.to_owned(),
+            cut: true,
+            as_is: false,
+            of: vec!["l-1".to_owned()],
+            unheard: unheard.to_owned(),
+        };
+        let mut lines = [
+            own("One day.", "Then a  whale came."),
+            own("It's", "ten o'clock."),
+        ];
+        rest.leave_out(&mut lines);
+        assert_eq!(lines, [own("One day.", ""), own("It's", "ten o'clock.")]);
+        let told = rest.without_its_words(FOLLOWS);
+        assert!(
+            told.contains("They heard: \"One day.\" You had more to say"),
+            "{told}"
+        );
+        assert!(!told.contains("whale"), "{told}");
     }
 
     #[test]
     fn its_first_word_is_the_answer() {
         for (answer, told) in [
-            ("rest", Some(Wants::Rest)),
-            ("**Both**: louder, then the story.", Some(Wants::Both)),
-            ("No. The rest would be too soon.", None),
-            ("They may still want it: rest", None),
-            ("yes", None),
+            ("yes", Some(true)),
+            ("**Yes**: louder, then the story.", Some(true)),
+            ("No. Yes would be too soon.", Some(false)),
+            ("They may still want it: yes", None),
             ("", None),
         ] {
-            assert_eq!(wants(answer), told, "{answer}");
+            assert_eq!(is_yes(answer), told, "{answer}");
         }
     }
 

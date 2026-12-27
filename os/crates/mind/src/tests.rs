@@ -10916,7 +10916,12 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             Arc::new(Kept::default()),
             Arc::new(Stage::default()),
         );
-        let thinks = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["rest"])]);
+        let thinks = Scripted::new(
+            // Whether they want it, and whether anything comes before it.
+            (["no", "yes", "yes", "no"].iter())
+                .map(|word| Turn::says(&[word]))
+                .collect(),
+        );
         mind.thinks_first_with(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         senses.0.keep(&judged_as("l-2", kind));
@@ -10944,8 +10949,9 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         assert_eq!(said.concat().trim(), rest, "{kind:?}");
         // Asked at each line while it is kept, and at no other.
         let asked_of_it = thinks.asked();
-        assert_eq!(asked_of_it.len(), if holds { 2 } else { 0 }, "{kind:?}");
-        for (asked, now) in asked_of_it.iter().zip(["what time is it", "go on"]) {
+        assert_eq!(asked_of_it.len(), if holds { 4 } else { 0 }, "{kind:?}");
+        let now = ["what time is it", "what time is it", "go on", "go on"];
+        for (asked, now) in asked_of_it.iter().zip(now) {
             for told in ["tell me a story", "Then a ship came.", now] {
                 assert!(asked.words.contains(told), "{told}: {}", asked.words);
             }
@@ -10955,21 +10961,32 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
 }
 
 /// The rest and nothing else, or what was asked over a story and then the rest. The talk is asked anew for that, told that
-/// the rest follows. Without a yes it is kept, and what the talk had begun is said.
+/// the rest follows and none of its words: it told them as well. Without a yes it is kept, and what the talk had begun is
+/// said.
 #[tokio::test]
 async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     let setting = || Turn::says(&["Okay, quieter!"]).calling(acts::SET_SETTING, quieter_asked());
     let begun = || Turn::says(&["Shall I go on?"]).ending(End::Hang);
     for (talk, thinks, said) in [
-        (vec![begun()], "rest", "Then a ship came."),
+        (vec![begun()], ["yes", "no"], "Then a ship came."),
         (
             vec![begun(), setting()],
-            "both",
+            ["yes", "yes"],
             "Okay, quieter! Then a ship came.",
         ),
-        (vec![setting()], "no", "Okay, quieter!"),
-        (vec![setting()], "", "Okay, quieter!"),
-        (vec![setting()], "They want it quieter.", "Okay, quieter!"),
+        // What they ask for isn't lost where nobody knows whether they did.
+        (
+            vec![begun(), setting()],
+            ["yes", ""],
+            "Okay, quieter! Then a ship came.",
+        ),
+        (vec![setting()], ["no", "no"], "Okay, quieter!"),
+        (vec![setting()], ["", "yes"], "Okay, quieter!"),
+        (
+            vec![setting()],
+            ["They want it quieter.", "yes"],
+            "Okay, quieter!",
+        ),
     ] {
         let asks = talk.len();
         let mut turns = vec![Turn::says(&["Once upon a time. ", "Then a ship came."])];
@@ -10983,7 +11000,8 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
             .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
             .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
         );
-        mind.thinks_first_with(Scripted::new(vec![Turn::says(&[thinks])]));
+        let answers = thinks.iter().map(|word| Turn::says(&[word]));
+        mind.thinks_first_with(Scripted::new(answers.collect()));
         hear(&mind, line("l-1", "tell me a story")).await;
         let cut = Some(CutHeard {
             line: "l-1".into(),
@@ -10995,13 +11013,18 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
             ..line("l-2", "a bit quieter")
         };
         let (_, came) = hear(&mind, over).await;
-        assert_eq!(came.concat().trim(), said, "{thinks}");
-        assert_eq!(mind.held.rests().len(), 1, "until it was heard: {thinks}");
+        assert_eq!(came.concat().trim(), said, "{thinks:?}");
+        assert_eq!(mind.held.rests().len(), 1, "until it was heard: {thinks:?}");
         let asked = model.asked();
-        assert_eq!(asked.len(), 1 + asks, "{thinks}");
-        let follows = |at: usize| asked[at].words.contains("said right after your answer");
-        assert!(!follows(1), "{thinks}");
-        assert!(asks == 1 || follows(2), "{thinks}");
+        assert_eq!(asked.len(), 1 + asks, "{thinks:?}");
+        for (at, asked) in asked.iter().enumerate().skip(1) {
+            let told = json!(asked.messages).to_string();
+            let follows = at == 2;
+            let says = told.contains("it comes by itself right after your answer");
+            assert_eq!(says, follows, "{thinks:?}");
+            assert_eq!(told.contains("Then a ship came."), !follows, "{thinks:?}");
+            assert!(told.contains("Once upon a time."), "{thinks:?}");
+        }
     }
 }
 
@@ -11019,7 +11042,9 @@ async fn nobody_waits_for_the_question_of_the_rest() {
     );
     mind.thinks_first_with(Scripted::new(vec![
         Turn::says(&[]).ending(End::Hang),
-        Turn::says(&["rest"]),
+        Turn::says(&["no"]),
+        Turn::says(&["yes"]),
+        Turn::says(&["no"]),
     ]));
     hear(&mind, line("l-1", "tell me a story")).await;
     let cut = Some(CutHeard {
@@ -11051,7 +11076,11 @@ async fn the_question_of_the_rest_goes_out_at_a_pause() {
             ],
             Stage::default(),
         );
-        let thinks = Scripted::new(vec![Turn::says(&["rest"]), Turn::says(&["rest"])]);
+        let thinks = Scripted::new(
+            (["yes", "no", "yes", "no"].iter())
+                .map(|word| Turn::says(&[word]))
+                .collect(),
+        );
         mind.thinks_first_with(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         let over = |words: &str| Line {
@@ -11064,10 +11093,10 @@ async fn the_question_of_the_rest_goes_out_at_a_pause() {
         };
         mind.begin(over("go on"), &tokio::runtime::Handle::current());
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(thinks.asked().len(), 1, "at the pause");
+        assert_eq!(thinks.asked().len(), 2, "at the pause");
         let (_, came) = hear(&mind, over(words)).await;
         assert_eq!(came.concat().trim(), "Then a ship came.", "{words}");
-        assert_eq!(thinks.asked().len(), asks, "{words}");
+        assert_eq!(thinks.asked().len(), 2 * asks, "{words}");
     }
 }
 

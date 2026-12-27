@@ -2058,6 +2058,16 @@ impl Mind {
         one.rest.is_some()
     }
 
+    /// The work whose words `rest` is of, if an agent wrote them.
+    pub(crate) fn work_of_rest(&self, rest: &crate::rest::Rest) -> Option<u64> {
+        let (job, owed) = (rest.job.as_ref()?, self.owed.lock().ok()?);
+        let one = owed.iter().find(|one| one.rest.as_ref() == Some(job))?;
+        match one.of {
+            Of::Work { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+
     /// How what was being told went by now, before the next line is told of it: of one that was cut the rest is kept.
     pub(crate) fn settle_told(&self, world: Option<&Value>) {
         if let Ok(mut owed) = self.owed.lock() {
@@ -4026,6 +4036,8 @@ mod tests {
         assert_eq!(rests.len(), 1);
         assert_eq!(rests[0].heard, "Once upon a time.");
         assert_eq!(rests[0].unheard, "A fox ran home.");
+        // Its words stand in the list of its work too: the talk that the rest follows is told that without them.
+        assert_eq!(mind.work_of_rest(&rests[0]), Some(now.tasks[0].id));
         // It isn't begun again meanwhile.
         for _ in 0..2 {
             mind.work(&now);

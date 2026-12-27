@@ -91,6 +91,8 @@ struct Left {
     questions: Vec<Asked>,
     /// The question of their agent's that this line has just answered.
     answered: Option<work::Answered>,
+    /// What is said by itself behind this answer: the talk is told nothing of its words.
+    follows: Option<crate::rest::Rest>,
 }
 
 /// What the line is told of the last answer: a "wait", or else the lines whose answer nobody heard, or else any other
@@ -582,6 +584,20 @@ impl Mind {
         asking.first = self.first(line, read, &asking.left, &asking.care);
     }
 
+    /// The first ask for `line` once more, where `rest` is said by itself: in place of its words the talk has `told`.
+    pub(crate) async fn first_without(
+        &self,
+        line: &Line,
+        asking: &mut Asking,
+        rest: crate::rest::Rest,
+        told: String,
+    ) {
+        let read = self.read_for(line).await;
+        asking.left.follows = Some(rest);
+        asking.left.held = Some(Cut::Paused(told));
+        asking.first = self.first(line, read, &asking.left, &asking.care);
+    }
+
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
@@ -697,6 +713,7 @@ impl Mind {
             cut,
             held,
             answered: None,
+            follows: None,
             open,
         }
     }
@@ -750,6 +767,7 @@ impl Mind {
             cut: cut.is_some(),
             held: held.or(act),
             answered: None,
+            follows: None,
             open,
         }
     }
@@ -933,7 +951,12 @@ impl Mind {
             system.push_str(&looked);
         }
         let mut work_read = None;
-        let shown = world.and_then(work::of);
+        let mut shown = world.and_then(work::of);
+        // What an agent wrote stands in the list of its work too.
+        let read_out = (left.follows.as_ref()).and_then(|rest| self.work_of_rest(rest));
+        for job in shown.iter_mut().flatten() {
+            job.note.take_if(|_| Some(job.id) == read_out);
+        }
         let now_us = clock::now_us();
         let pending = self
             .tasks
@@ -1016,6 +1039,9 @@ impl Mind {
         // What still waits for its answer is in the talk below, and what nobody heard was never said.
         let mut own = read.own;
         own.retain(|one| !left.open.iter().any(|open| one.of.contains(&open.line)));
+        if let Some(rest) = &left.follows {
+            rest.leave_out(&mut own);
+        }
         // Such words themselves come with how to answer them.
         let hard = match line.care {
             true => String::new(),

@@ -1350,6 +1350,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             unheard: unheard.to_owned(),
             by: paused.told.whose.by.clone(),
             began: paused.told.began,
+            job: paused.told.job.clone(),
         })
     };
     let offered = paused.iter().filter(|paused| paused.offered);
@@ -1477,7 +1478,7 @@ pub fn you(pictured: bool) -> (&'static str, &'static str) {
 }
 
 /// `text` with its spaces left out, as what was heard is counted.
-fn squeezed(text: &str) -> String {
+pub(crate) fn squeezed(text: &str) -> String {
     text.split_whitespace().collect()
 }
 

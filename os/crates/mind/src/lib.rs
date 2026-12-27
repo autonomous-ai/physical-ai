@@ -2530,6 +2530,14 @@ impl Mind {
                 None => begun = Some(pieces),
             }
         }
+        // With a yes to that, it is done first and the rest waits.
+        let only_the_rest = match with_yes {
+            Some(_) => {
+                asking.rest = None;
+                None
+            }
+            None => (self.rest_first((turn, line), &mut asking, &mut begun, answer)).await,
+        };
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -2550,12 +2558,9 @@ impl Mind {
             .map(|asking| (asking, answer.wishes.clone()));
         answer.work_read = first.work_read;
         let mut ask = first.ask;
-        if with_yes.is_some() {
-            // That is done first, and the rest waits.
-            drop(asking.rest);
-        } else {
-            let (at, asked) = ((turn, line), asking.rest);
-            match (self.rest_first(at, asked, &mut ask, &mut begun, answer)).await {
+        if let Some(rest) = only_the_rest {
+            // Let go of meanwhile, the talk's answer is there.
+            match self.say_rest(turn, &rest, answer).await {
                 Ok(true) => return ended::WHOLE,
                 Ok(false) => {}
                 Err(code) => return code,

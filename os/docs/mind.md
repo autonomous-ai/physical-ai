@@ -119,12 +119,15 @@ no stop: the person may want the rest.
 - The next line is given a note in place of the cut-in's: what the person heard of the last
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
-- **Whether the rest is said now is a question of its own** (`src/rest.rs`), asked at each line while a rest is kept, of the
-  model that thinks first: what they had said, what they heard, what they did not, what is said now. It goes out at a pause in the
-  line already, beside the talk that is begun there, and nothing of that is said or done before the question is answered. Nobody waits
-  longer than the talk itself needs: once its answer is whole and the question has none, that is a "no". The rest and nothing else: the mind says it as it was
-  written, its gestures with it, from the phrase it was cut in, and the talk's own answer is thrown away. The rest and something
-  else too: the talk is asked anew, told that the rest follows, and the mind says it behind that answer. "No", no answer, or a
+- **Whether the rest is said now are two questions of their own** (`src/rest.rs`), asked at each line while a rest is kept, of the
+  model that thinks first, side by side and each a yes or no: do they want the rest, and is there anything to change, do or answer
+  before it? Both are given what they had said, what they heard, what they did not, and what is said now. They go out at a pause in the
+  line already, beside the talk that is begun there, and nothing of that is said or done before they are answered. Nobody waits
+  longer than the talk itself needs: once its answer is whole and the questions have none, that is a "no". The rest and nothing else: the mind says it as it was
+  written, its gestures with it, from the phrase it was cut in, and nothing of the talk's own answer. The rest and something
+  else, also where only the second question has no answer: the talk is asked anew, without the words of the rest and told that it
+  follows, and the mind says it behind that answer. So the rest has one teller: the talk, given its words, told them as well in 14 of 39
+  lines. "No", no answer, or a
   question of the lamp's own that waits for their yes: the rest stays for the next line. Only the line right after the cut is given
   the words; each one after it is told that a rest is still kept. Two rests are asked of one after the other, the newer first, and a
   newer line ends the question. The rest of a sign-in's code is for the next line only: after it the tool gives the code again.

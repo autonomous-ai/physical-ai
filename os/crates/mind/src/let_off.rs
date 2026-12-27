@@ -107,10 +107,13 @@ fn over(answer: &str, wishes: usize) -> Vec<usize> {
     over
 }
 
-/// All that `model` answers, if it does.
-pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
+/// All that `model` answers, if it does. It is asked at once.
+pub(crate) fn answered(
+    model: &dyn Model,
+    ask: Ask,
+) -> impl Future<Output = Option<String>> + use<> {
     let (mut pieces, mut text) = (model.ask(ask), String::new());
-    let whole = async {
+    let whole = async move {
         loop {
             match pieces.recv().await? {
                 Piece::Text(more) => text.push_str(&more),
@@ -119,7 +122,7 @@ pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
             }
         }
     };
-    tokio::time::timeout(WITHIN, whole).await.ok().flatten()
+    async { tokio::time::timeout(WITHIN, whole).await.ok().flatten() }
 }
 
 impl Mind {
