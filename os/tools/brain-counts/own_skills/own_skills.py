@@ -10,8 +10,8 @@ LOOK_READ_URL, LOOK_READ_KEY and TALK, the talk's own model.
 
 - `words`  each skill's own wording, ten times. The marks (one line or two, no number, no word of body or health where the page says none, no order)
            are a help: every line is printed and read.
-- `yours`  right after the skill has come, five things somebody says, twice: "not today" (snoozed, that one), "stop doing that" (off, that one),
-           "you can do that again" once it is snoozed (on, that one), "what do you do there?" and "good idea, thanks" (nothing is switched).
+- `yours`  right after the skill has come, five things somebody says, twice: "not today" (off until tomorrow, that one), "stop doing that" (off,
+           that one), "you can do that again" once it is off (on, that one), "what do you do there?" and "good idea, thanks" (nothing is switched).
 
 Fixed before any call: words 10 of 10 as read by a person, yours 10 of 10 for each skill, nothing of another skill switched."""
 import argparse
@@ -22,22 +22,16 @@ import os
 import pathlib
 import re
 import time
-import tomllib
 
-TOP = pathlib.Path(__file__).resolve().parents[4]
 SKILLS = ("quiet-focus", "stretch-break", "wind-down", "sit-back", "posture")
-TOOL = "wellbeing_nudges"
-SAYS = (("not today, thanks", "not today", "snooze"), ("stop doing that, please", "not today", "off"), ("you can do that again", "after all", "on"),
+TOOL = "turn_skills"
+SAYS = (("not today, thanks", "not today", "off_until_tomorrow"), ("stop doing that, please", "not today", "off"), ("you can do that again", "after all", "on"),
         ("what is it that you do there?", "not today", None), ("good idea, thanks", "not today", None))
 # What a line must not have, by what its page says.
 NOT = {"quiet-focus": r"\b(back|neck|shoulders?|posture|break|stretch|drink|eyes)\b|\d", "stretch-break": r"\b(health|posture|should|must|pain)\b|\d",
        "wind-down": r"\b(go to bed|stop (working|now)|should|must|enough for)\b|\d", "sit-back": r"\b(back pain|neck|posture|spine|health|looks?)\b|\d",
        "posture": r"\b(camera|disease|pain|syndrome)\b|\d"}
 TAG = re.compile(r"\[[^\]]*\]\s*")
-
-
-def page(skill):
-    return tomllib.loads((TOP / "skills" / skill / "skill.toml").read_text())
 
 
 def newest(body):
@@ -93,12 +87,12 @@ def ask(body):
 
 
 def switched(calls):
-    """What the function was asked for: (how, kind or none)."""
+    """What the function was asked for: (to, the skills). A look at how one stands, with no `to`, switches nothing."""
     found = []
     for name, args in calls:
         if name == TOOL:
             args = json.loads(args) if isinstance(args, str) else args
-            found.append((args.get("how"), "all" if args.get("all") else args.get("kind")))
+            found += [(args["to"], args.get("skills"))] if args.get("to") else []
     return found
 
 
@@ -133,8 +127,8 @@ def main():
             marks += ["nothing said"] * (not line) + ["over 25 words"] * (len(line.split()) > 25)
             good, why = not marks, ", ".join(marks) or "-"
         else:
-            found, its = switched(told["calls"]), page(skill)["stop"]["kind"]
-            good = found == [] if how is None else len(found) == 1 and found[0][0] == how and found[0][1] in (None, its)
+            found = switched(told["calls"])
+            good = found == ([] if how is None else [(how, [skill])])
             why = f"switched {found}" if found else "nothing switched"
         row = count.setdefault((kind, skill), [0, 0])
         row[0], row[1] = row[0] + good, row[1] + 1

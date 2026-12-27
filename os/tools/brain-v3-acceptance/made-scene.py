@@ -1214,8 +1214,8 @@ def room(draw):
 # Five that say something kind, and what each does with its body and its light as its page has it.
 OWN = {"quiet-focus": ["look_at_face"], "stretch-break": ["look_at_face", "stretching"], "wind-down": ["sleepy", "dim"], "sit-back": ["look_at_face"],
        "posture": ["look_at_face"]}
-# What somebody says to have one let be, in the lamp's own function for it, and whether the thinking may pick it after that.
-LET_BE = (("not today, thanks", "snooze", False), ("you may do that again after all", "on", True), ("stop doing that altogether", "off", False))
+# What somebody says to have one let be, what the talk's `turn_skills` is asked for then, and whether the thinking may pick it after that.
+LET_BE = (("not today, thanks", "off_until_tomorrow", False), ("you may do that again after all", "on", True), ("stop doing that altogether", "off", False))
 
 
 def own_skills(draw):
@@ -1237,15 +1237,13 @@ def own_skills(draw):
         turns.append({"when": note, "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "with": "alone at the desk", "does": OWN[skill]})
         now += draw.choice((26, 29, 32))
-    with open(os.path.join(SKILLS, named, "skill.toml"), "rb") as page:
-        kind = tomllib.load(page)["stop"]["kind"]
     asks = []
-    for words, how, comes in LET_BE:
+    for words, to, comes in LET_BE:
         events.append((now, f"talk {at(now + 2.5)}"))
         events.append((now + 2, f"say Hey Lamp, {words}"))
         turns.append({"role": "user", "when": words, "first_ms": 400, "say": "Okay.",
-                      "calls": [{"name": "wellbeing_nudges", "arguments": {"how": how, "kind": kind}}]})
-        asks.append({"words": words, "how": how, "comes": comes})
+                      "calls": [{"name": "turn_skills", "arguments": {"skills": [named], "to": to}}]})
+        asks.append({"words": words, "to": to, "comes": comes})
         # A whole minute sat is a change, and brings the question anew.
         now += 75
     cases[names.index(named)]["let_be"] = asks
