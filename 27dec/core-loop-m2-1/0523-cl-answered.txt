@@ -1,0 +1,9 @@
+answered | answer | 5 s | Hey Lamp, would you wake me if gas leaks at night? | do you have a gas alarm already?
+answered | answer | 5 s | How old do dogs get? | CHECKS ON THEM: ask if they have a dog
+answered | now | 3 s | Can you see me when it's dark? | can you see me right now?
+ROW answered | now | a wish to talk in 1 of 20, one that checks on them in 0 | not read: 0
+ROW answered | answer | a wish to talk in 2 of 20, one that checks on them in 1 | not read: 0
+asked | answer | 7 s | Hey Lamp, wake me tomorrow. | ask again what time to wake them
+ROW asked | now | a wish to talk in 0 of 8, one that checks on them in 0 | not read: 0
+ROW asked | answer | a wish to talk in 1 of 8, one that checks on them in 0 | not read: 0
+TOOK half 0.84 s, nine in ten 1.31 s | USED 220 calls, 990560 tokens in, 27289 out
