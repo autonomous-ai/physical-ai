@@ -12041,6 +12041,51 @@ async fn current_work_reaches_the_next_line_before_the_world_catches_up() {
     );
 }
 
+/// The last look at an agent on their computer reaches "How far is it?", and only as a look at this very store's job.
+#[tokio::test]
+async fn how_an_agent_was_last_found_reaches_the_talk() {
+    struct Looked(char);
+    impl Senses for Looked {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["self"]["tasks"] = json!([]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
+            let read = clock::wall_ms().unwrap() - 20 * 60_000;
+            let status = json!({"store_id": self.0.to_string().repeat(32), "run": 1, "tasks": [
+                {"task": 7, "engine": "codex", "state": "working", "read_unix_ms": read, "changes": 0,
+                    "changed": false, "new_share": 0.0, "signs": [], "signs_seen": []}]});
+            Some(serde_json::from_value(status).unwrap())
+        }
+    }
+    for (store, told) in [('a', true), ('b', false)] {
+        let model = Scripted::new(vec![Turn::says(&["I am checking."])]);
+        let (kept, handed) = (Arc::new(Kept::default()), Handed::answering(Ok(())));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Looked(store)),
+            kept,
+            Stage::none(),
+            handed,
+        );
+        let report = json!({"store_id": "a".repeat(32),
+            "tasks": [{"id": 7, "ask": "d-1", "line_us": 7, "status": "started", "on": "Mac"}]});
+        mind.work(&serde_json::from_value(report).unwrap());
+        hear(&mind, said_by("l-2", "How far is it?", None)).await;
+        let page = &model.asked()[0].system;
+        assert!(page.contains("number 7"));
+        assert_eq!(
+            page.contains("its agent was last looked at 20 min ago: at work"),
+            told,
+            "{page}"
+        );
+    }
+}
+
 /// A slow stop is no reason to tell the next line that its replacement already runs.
 #[tokio::test]
 async fn a_stop_without_confirmation_leaves_the_next_line_free_to_start_other_work() {

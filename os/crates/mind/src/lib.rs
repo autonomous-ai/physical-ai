@@ -963,6 +963,10 @@ pub trait Senses: Send + Sync + 'static {
     fn places(&self) -> Vec<String> {
         Vec::new()
     }
+    /// How the agents at work were found as `pai-tasks` last looked (`tasks/status`): none by default.
+    fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
+        None
+    }
     /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
     /// before one was read.
     fn agent(&self) -> Option<String> {
