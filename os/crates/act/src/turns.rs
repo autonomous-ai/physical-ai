@@ -2296,6 +2296,7 @@ impl Turns {
             }
             if let Some(mut ask) = self.ask(&request, now_us) {
                 self.say_instead(&mut ask, true, gate);
+                self.moves_the_head(&request);
                 self.held.insert(
                     Device::Head,
                     Turn {
@@ -6921,8 +6922,13 @@ mod tests {
     #[test]
     fn a_skills_gesture_waits_out_the_turn_to_who_spoke() {
         let no = &unjudged;
-        let turned = |why: &str| {
+        let fresh = || {
             let mut turns = Turns::new();
+            turns.library = std::iter::once("sleepy".to_owned()).collect();
+            turns
+        };
+        let turned = |why: &str| {
+            let mut turns = fresh();
             let look = turns.request(&turn_to("t1-0", Some(why)), &open(), no, 0);
             assert!(matches!(look, Taken::Given(_)), "{look:?}");
             turns
@@ -6957,7 +6963,7 @@ mod tests {
             head_reflex: true,
             ..open()
         };
-        let mut turns = Turns::new();
+        let mut turns = fresh();
         let taken = turns.request(&gesture("g1"), &looking, no, 10);
         assert_eq!(taken, Taken::Follows);
         assert!(turns.poll(&looking, no, 500_000).is_empty());
@@ -6970,10 +6976,36 @@ mod tests {
             head_elsewhere: true,
             ..looking
         };
-        let taken = Turns::new().request(&gesture("g1"), &nods, no, 10);
+        let taken = fresh().request(&gesture("g1"), &nods, no, 10);
         assert_eq!(taken, Taken::Passed("busy"));
+        // Its run moves the head from its first move on, also where that one waited: no idea of the thinking's comes between it
+        // and the next (Arena, 28 Dec).
+        let mut turns = fresh();
+        let run = req("fits-0", "fits", "thought", "skill", "stretch-break");
+        assert!(matches!(
+            turns.request(&run, &open(), no, 0),
+            Taken::Given(_)
+        ));
+        let look = turns.request(&turn_to("t1-0", Some("heard")), &open(), no, 0);
+        assert!(matches!(look, Taken::Given(_)), "{look:?}");
+        assert_eq!(
+            turns.request(&gesture("g1"), &open(), no, 10),
+            Taken::Follows
+        );
+        assert!(
+            turns
+                .outcome("t1-0", &Went::Did, &open(), 1_000_000)
+                .is_some()
+        );
+        assert!(
+            turns
+                .outcome("g1", &Went::Did, &open(), 2_000_000)
+                .is_none()
+        );
+        let glance = req("s1-0", "s1", "thought", "body", "look_up");
+        assert_eq!(turns.request(&glance, &open(), no, 2_000_010), Taken::Waits);
         // Behind a dance somebody asked for it would come long after its words: passed over, as before.
-        let mut turns = Turns::new();
+        let mut turns = fresh();
         let mut dance = req("a1", "line-1", "talk", "body", "aim_desk");
         dance.asked_by = Some("line-1".into());
         assert!(matches!(
