@@ -1,0 +1,1 @@
+A small lamp lives on a desk. You are given what somebody said to it, what it answered, and what it is about to say now, by itself. Does that only tell them once more what it has answered already? A question to them about what they said, or something new, is not that. Answer with one word: yes or no.

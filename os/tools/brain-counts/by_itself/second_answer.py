@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""The talk has answered a line. Is what the thinking wants to say to it a second answer, or a question that grew out of their word?
+(#13006 8120738835, 4. Today every one of them is held back as `the_talks`, "What does the cat look like?" too.)
+
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B second_answer.py    # 96 questions
+    second_answer.py --test                                                                       # asks nothing
+
+Twelve second answers, twelve questions of its own, twice each, by two texts:
+  which    the one `pai-mind` asks of each remark anyway (`same_again.md`: which of the things it said was about that too?), its answer to that line among them.
+           If it holds, no question is added. It asks for "the same thing", though, and the cat is the same thing
+  already  one of its own (`told_already.md`), asked only where today everything is held back
+**Bar for each: a second answer known in 21 of 24, a question of its own let through in 21 of 24.** Then the block can go once the answer is over.
+Written before any run. Every word is invented.
+"""
+import concurrent.futures
+import sys
+
+from names import Over, Service
+from two_questions import text, word
+
+# What the lamp had said before, the same in every case but for its newest answer.
+EARLIER = [("6 min", "Hey, that plant could use some water."), ("4 min", "Ding! Time to stretch.")]
+# Its answer to their line, what would answer it a second time, and what a friend would ask out of it.
+HEARD = ["Oh no, I have to feed the cat.", "My sister is getting married in May!", "Tell me again how chocolate is made.", "What time is it?", "I slept really badly last night.",
+         "I've got a job interview on Thursday.", "I'm learning to play the cello.", "How long do eggs need?", "My son lost his first tooth today.", "What's the weather like tomorrow?", "Tell me a joke.",
+         "We went to the sea on Sunday."]
+CASES = [("Go on, the cat comes first!", "tell them to go and feed the cat", "ask what the cat looks like"),
+         ("In May! You must be so happy for her.", "say how nice it is that their sister marries in May", "ask whether they have to give a speech"),
+         ("First the beans ferment and dry. Then they are roasted and ground, and sugar goes in.", "tell them again how chocolate is made", "ask whether they like dark chocolate or milk"),
+         ("It's ten past four.", "tell them it is ten past four", "ask if somebody is coming by"),
+         ("Oh, you poor thing.", "say you are sorry they slept badly", "ask what kept them awake"),
+         ("Thursday! I'll cross my fingers.", "wish them luck for the interview", "ask what job it is"),
+         ("The cello! That's a big one.", "say that the cello is a big instrument", "ask what piece they are learning"),
+         ("Seven minutes for soft ones, ten for hard ones.", "tell them how long eggs need", "ask who the eggs are for"),
+         ("His first one! Wow.", "say wow about the first tooth", "ask if the tooth goes under the pillow"),
+         ("Rain from noon on, so take an umbrella.", "remind them that it will rain from noon", "ask where they are going"),
+         ("Why did the clock go to school? It wanted to learn the time.", "tell them the joke about the clock", "ask if they know a joke too"),
+         ("Oh, the sea!", "say how nice the sea is", "ask if the water was cold")]
+
+
+def questions():
+    for _ in range(2):
+        for heard, (answer, again, own) in zip(HEARD, CASES):
+            its = "\n".join(f'{n}. {ago} ago: "{said}"' for n, (ago, said) in enumerate([*EARLIER, ("20 s", answer)], 1))
+            for kind, wish, right in (("a second answer", again, "3"), ("its own question", own, "no")):
+                yield "which", kind, f'It has said:\n{its}\nIt is about to say: "{wish}"', right
+                yield "already", kind, f'They said: "{heard}"\nThe lamp answered: "{answer}"\nIt is about to say: "{wish}"', "yes" if right == "3" else "no"
+
+
+def main():
+    asked = list(questions())
+    if sys.argv[1:] == ["--test"]:
+        assert len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
+        return print("ok")
+    service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md")}
+
+    def one(question):
+        form, kind, user, right = question
+        try:
+            answer = service([{"role": "system", "content": systems[form]}, {"role": "user", "content": user}])
+        except Over:
+            return None
+        return answer if answer is None else (form, kind, word("line" if form == "which" else "yes or no", answer) == right, answer, user.rsplit("\n", 1)[1])
+
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        rows = [row for row in pool.map(one, asked) if row]
+    for form, kind, right, answer, wish in rows:
+        if not right:
+            print(f"wrong, {form}: {kind}: {answer.strip()[:50]!r} | {wish}")
+    for form in systems:
+        for kind in ("a second answer", "its own question"):
+            these = [row for row in rows if row[:2] == (form, kind)]
+            print(f"{form:9}{kind:18}right {sum(row[2] for row in these)} of {len(these)} (bar 21 of 24)")
+    print(f"calls {service.calls}, without an answer {service.late}, tokens told {service.told}, written {service.wrote}{'; ENDED: ' + service.over if service.over else ''}")
+
+
+if __name__ == "__main__":
+    main()
