@@ -133,14 +133,19 @@ fn begins(trigger: &Trigger) -> String {
 
 /// What a hand, a sound or the air is called in the facts beside the question: with the topic's name instead
 /// ("controls pet says ended is true") a model had to guess that it is the pat it is told of. None for what they
-/// don't tell.
+/// don't tell, and for a condition the words would tell wider than it is: one for two presses would read as one
+/// for any.
 fn felt_or_heard(topic: &str, test: &Test) -> Option<&'static str> {
     Some(match (topic, test) {
         (pai_msgs::HeadPet::TOPIC, Test::Equals(field, Value::Bool(true))) if field == "ended" => {
             "somebody has just stopped patting your head"
         }
-        (pai_msgs::HeadPet::TOPIC, _) => "somebody pats your head",
-        (pai_msgs::NameHeard::TOPIC, _) => "somebody says your name",
+        (pai_msgs::HeadPet::TOPIC, Test::Equals(field, Value::Bool(false))) if field == "ended" => {
+            "somebody pats your head"
+        }
+        (pai_msgs::NameHeard::TOPIC, Test::Above(field, _)) if field == "score" => {
+            "somebody says your name"
+        }
         (pai_msgs::TouchEvent::TOPIC, Test::Equals(field, on)) if field == "source" => {
             match on.as_str()? {
                 "head" => "somebody touches your head",
@@ -149,14 +154,20 @@ fn felt_or_heard(topic: &str, test: &Test) -> Option<&'static str> {
                 _ => return None,
             }
         }
-        (pai_msgs::TouchEvent::TOPIC, _) => "somebody touches you",
         (pai_msgs::ControlGesture::TOPIC, Test::Equals(field, on))
             if (field.as_str(), on.as_str()) == ("source", Some("headpad"))
                 || (field.as_str(), on.as_str()) == ("gesture", Some("pet")) =>
         {
             "somebody touches your head"
         }
-        (pai_msgs::ControlGesture::TOPIC, _) => "somebody presses the button on your base",
+        (pai_msgs::ControlGesture::TOPIC, Test::Equals(field, on)) if field == "gesture" => {
+            match on.as_str()? {
+                "tap" => "somebody presses the button on your base once",
+                "double_tap" => "somebody presses the button on your base twice",
+                "long_press" => "somebody holds the button on your base",
+                _ => return None,
+            }
+        }
         (pai_msgs::SoundClasses::TOPIC, Test::Above(field, _)) => match field.as_str() {
             "scores.laughter" => "somebody laughs",
             "scores.music" => "music plays",
@@ -375,7 +386,8 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// What a public skill may start by is told as the facts tell it, and never by a topic's name.
+    /// What a public skill may start by is told as the facts tell it. By a topic's name only where the words
+    /// would tell more than the condition.
     #[test]
     fn a_pat_a_laugh_and_dust_are_told_as_the_facts_tell_them() {
         let is = |field: &str, value: Value| Test::Equals(field.into(), value);
@@ -388,8 +400,8 @@ mod tests {
             ),
             (
                 "controls/pet",
-                Test::Above("swaps".into(), 3.0),
-                "somebody pats your head",
+                Test::Below("swaps".into(), 2.0),
+                "controls pet says swaps is under 2",
             ),
             (
                 "controls/touch",
@@ -398,13 +410,28 @@ mod tests {
             ),
             (
                 "controls/touch",
-                is("gesture", "tap".into()),
-                "somebody touches you",
+                not("source", "strip".into()),
+                "controls touch says source is not strip",
             ),
             (
                 "controls/gesture",
                 is("gesture", "double_tap".into()),
-                "somebody presses the button on your base",
+                "somebody presses the button on your base twice",
+            ),
+            (
+                "controls/gesture",
+                is("gesture", "long_press".into()),
+                "somebody holds the button on your base",
+            ),
+            (
+                "controls/gesture",
+                is("enabled", true.into()),
+                "controls gesture says enabled is true",
+            ),
+            (
+                "name/heard",
+                Test::Below("score".into(), 0.6),
+                "name heard says score is under 0.6",
             ),
             (
                 "name/heard",
