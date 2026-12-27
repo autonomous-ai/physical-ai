@@ -75,12 +75,12 @@ pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
     match LocalTime::zone(place) {
         Ok(zone @ LocalTime::Zone(_)) => {
             let far = |at| from_here(zone.offset_minutes_at(at) - home.offset_minutes_at(at));
-            if let Some(at) = args["at"]
-                .as_str()
-                .map(str::trim)
-                .filter(|at| !at.is_empty())
-            {
-                return match unix_ms_of(&zone, at) {
+            if let Some(value) = args.get("at") {
+                // A local minute in the spring gap has no instant. A conversion
+                // must give the very same minute back in the page's zone.
+                let at = value.as_str().unwrap_or_default().trim();
+                let instant = unix_ms_of(&zone, at).filter(|ms| local_of(&zone, *ms) == at);
+                return match instant {
                     Some(at) => {
                         json!({"ok": true, "place": place, "there": format!("{}.", said(&zone, at)),
                         "here": format!("{}.", said(home, at)), "from_here": far(at)})
@@ -746,6 +746,18 @@ mod tests {
             "{summer}"
         );
         assert_eq!(at("Asia/Jakarta", "two o'clock")["why"], "no_such_time");
+        let ny = |stamp: Value| there(&json!({"place":"America/New_York", "at":stamp}), here);
+        for valid in ["2027-03-14T01:30", "2027-03-14T03:30"] {
+            assert_eq!(ny(json!(valid))["ok"], true);
+        }
+        for invalid in [
+            json!("2027-03-14T02:30"),
+            json!("2027-03-14T03:30wrong"),
+            json!(""),
+            json!(42),
+        ] {
+            assert_eq!(ny(invalid)["why"], "no_such_time");
+        }
         // Never the lamp's own as another's, nor one of a clock that isn't set.
         for none in [
             json!({}),
