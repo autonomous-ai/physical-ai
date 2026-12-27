@@ -84,7 +84,7 @@ refused (unknown fields are refused).
 | Field | Required | What |
 |---|---|---|
 | `llm_base_url` | yes | OpenAI-compatible base URL of the text model |
-| `llm_model` | yes | model name, not empty |
+| `llm_model` | yes | model name, not empty. With `llm_base_url` on the company relay `pai-mind` does not ask it: it asks DeepSeek there (`Settings::route`). The key stays, since builds before this one need it |
 | `llm_credential_file` | yes | file holding the text model's key |
 | `stt_base_url` | no | the company's speech-to-text proxy; empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_LISTENING_BASE_URL` goes over it (#2882) |
 | `stt_credential_file` | no | its key; empty or absent: `llm_credential_file` |

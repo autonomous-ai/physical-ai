@@ -139,8 +139,7 @@ pub use memory_told::{
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
-/// (#7685), what the lamp did and why (#7757), how the near face seems
-/// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
+/// (#7685), what the lamp did and why (#7757),
 /// and what the person at the desk is doing as the lamp's eyes read it
 /// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
 /// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
@@ -164,7 +163,6 @@ pub use memory_told::{
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,
-    HumanSeems::TOPIC,
     HumanDoingNow::TOPIC,
     WorldDoing::TOPIC,
     FacesMarks::TOPIC,
@@ -388,8 +386,6 @@ mod familiar;
 pub use familiar::*;
 mod seen_opt_in;
 pub use seen_opt_in::*;
-mod seems;
-pub use seems::*;
 mod doing;
 pub use doing::*;
 mod doing_now;
@@ -4000,7 +3996,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(familiar_topics())
         .chain(seen_opt_in_topics())
         .chain(activity_topics())
-        .chain(seems_topics())
         .chain(doing_topics())
         .chain(doing_now_topics())
         .chain(devices_topics())
@@ -4093,7 +4088,6 @@ mod tests {
             [
                 super::BodySound::TOPIC,
                 super::LampDid::TOPIC,
-                super::HumanSeems::TOPIC,
                 super::HumanDoingNow::TOPIC,
                 super::WorldDoing::TOPIC,
                 super::FacesMarks::TOPIC,
@@ -4126,7 +4120,6 @@ mod tests {
                 super::SkillsWaiting::TOPIC,
             ]
         );
-        assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
         assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");

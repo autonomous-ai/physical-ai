@@ -3707,7 +3707,8 @@ ask pai-npu for none and say nothing on the topic. `--seems` and
 and ignored, and so is `,expression` in an older `PAI_EYES_NPU`; each is said
 in the journal at start. pai-npu's `expression` op, asked by this read alone,
 went with it (npu.md). How the read worked and what it measured are in this
-file's history.
+file's history. The topic's type went on 27 December 2026; the bridge tells an
+older program that names it that nothing is sent.
 
 ### The activity read: what the person at the desk is doing (`,activity`, #10529, on in the product)
 

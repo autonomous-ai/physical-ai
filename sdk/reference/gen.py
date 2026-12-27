@@ -721,11 +721,8 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 
 
 # What stays on the lamp: what the lamp did (#7757), a person's body
-# sounds (#7685), how a face seems (`humans/seems`, #1671: a mood is read
-# on the lamp and never sent out) and what the person at the desk is doing
-# as the eyes read it (`humans/doing_now`, #10529); `humans/seems` has no
-# guard test of its own yet: the bridge never lists it and pai-skills
-# never gives it to a skill. Only the
+# sounds (#7685) and what the person at the desk is doing
+# as the eyes read it (`humans/doing_now`, #10529). Only the
 # crates their guards name
 # (`crates/msgs/tests/lamp_did_stays_home.rs`,
 # `crates/ears/tests/body_sounds_stay_home.rs`,
@@ -739,7 +736,6 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
 STAYS_HOME = [
     "LampDid", "did_history", "DidHistory",
     "BodySound", "BodyClass", "BodyScores", "throat_clear",
-    "HumanSeems", "SeemsKind", "SeemsReader", "SeemsMood",
     "HumanDoingNow", "DoingNow",
 ]
 # The topics of an ask between two programs that carries a person's words
@@ -1567,9 +1563,6 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
     # A hidden line shows no face, so not every field at once (expression.rs,
     # `RingTurn::check`).
     "RingTurn": {"face": "listening"},
-    # A read that names a mood is the expression read's (#1671): FER+ never
-    # says one.
-    "HumanSeems": {"kind": "negative", "confidence": 0.7, "from": "expression", "mood": "sad"},
     # A yes from the app, a kept no, and no file read as the default's yes: never a yes that is also a kept no
     # (consent_state.rs, `Consent::check`).
     "ConsentState": {
@@ -1662,8 +1655,6 @@ TOPIC_NOTES: dict[str, str] = {
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
                    "program's `pai.light()` included, which shows here only.",
     "ears/body": "The bridge excludes this reserved topic (#7685).",
-    "humans/seems": "How the near face seems, never through the bridge: a mood is read on the lamp and never "
-                    "leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).",
     "humans/doing_now": "What the person at the desk is doing now as the lamp's own eyes read it, never through the "
                         "bridge: it stays on the lamp (#10529), so no client is told of this topic. Nothing on the "
                         "lamp reads it yet.",
@@ -2347,8 +2338,6 @@ def gone_names(catalog: dict) -> list[tuple[str, str]]:
     said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
     # Not gone: the bridge makes it, and no page lists it.
     said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
-    # Not gone either: what stays on the robot by its own rule, never a program's.
-    said.append(("humans/seems", "Stays on the robot: no program gets it."))
     return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
 
 

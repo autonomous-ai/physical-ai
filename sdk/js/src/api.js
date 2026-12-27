@@ -419,7 +419,7 @@ export const topics = Object.freeze({
   goals_set: new Topic("goals/set"),
   /** No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone. */
   goals_state: new Topic("goals/state"),
-  /** Stays on the robot: no program gets it. */
+  /** No longer sent: the robot does not read how a face seems any more, and nothing replaces this. */
   humans_seems: new Topic("humans/seems"),
   /** No longer sent: a program cannot push the robot's mood any more. */
   mood_nudge: new Topic("mood/nudge"),
