@@ -2132,6 +2132,7 @@ mod tests {
         /// When each that is due was for, and how late it is, as `pai-schedule` has it now.
         stands: Mutex<Stands>,
         no_call: AtomicBool,
+        during_call: Mutex<Option<(&'static str, f32)>>,
         /// What `pai-tasks` reads of a work's words.
         whole: Mutex<Option<Value>>,
         waiting_reason: Mutex<Option<String>>,
@@ -2186,7 +2187,14 @@ mod tests {
             *self.0.said_to.lock().unwrap()
         }
         fn doing(&self) -> Option<(String, f32)> {
-            (!self.0.no_call.load(Ordering::SeqCst)).then(|| ("on_a_call".into(), 1.0))
+            self.0
+                .during_call
+                .lock()
+                .unwrap()
+                .map(|(label, sure)| (label.into(), sure))
+                .or_else(|| {
+                    (!self.0.no_call.load(Ordering::SeqCst)).then(|| ("on_a_call".into(), 1.0))
+                })
         }
         fn voice_asks(&self) -> Vec<String> {
             self.0.voice_asks.lock().unwrap().clone()
@@ -3657,6 +3665,50 @@ mod tests {
 
     /// Ended work is owed as a reminder is: asked for with none of its words, worded by the model,
     /// and `pai-tasks` is told once they heard it, not before.
+    #[tokio::test]
+    async fn count_work_in_a_quiet_part_of_a_video_call() {
+        // The caller is still there throughout. Vary just the activity
+        // reading at two different positions in the delivery path.
+        for activity in [
+            Some(("on_a_call", 1.0)),
+            Some(("on_a_call", 0.50)),
+            Some(("on_a_call", 0.49)),
+            Some(("working", 1.0)),
+            Some(("resting", 1.0)),
+            None,
+        ] {
+            for waiting in [false, true] {
+                for restored in [false, true] {
+                    let (room, mind, _) =
+                        lamp(vec![Turn::says(&["Your trains: take the night one."])]);
+                    ana_there(&room);
+                    let signal = |value| *room.during_call.lock().unwrap() = value;
+                    let progress = works(Some(3));
+                    signal(Some(("on_a_call", 1.0)));
+                    if waiting {
+                        mind.work(&progress);
+                        assert!(room.asked.lock().unwrap().is_empty());
+                    }
+                    signal(activity);
+                    mind.work(&progress);
+                    let ask = room.asked.lock().unwrap().first().cloned();
+                    if restored {
+                        signal(Some(("on_a_call", 1.0)));
+                    }
+                    let spoken = match &ask {
+                        Some(request) => worded(&mind, request).await.said,
+                        None => false,
+                    };
+                    eprintln!(
+                        "CALL_COUNT {activity:?} waiting={waiting} restored={restored} asked={} spoken={spoken}",
+                        ask.is_some()
+                    );
+                    assert!(room.told.lock().unwrap().is_empty());
+                }
+            }
+        }
+    }
+
     #[tokio::test]
     async fn what_came_of_their_work_is_told_once_heard() {
         let (room, mind, model) = lamp(vec![Turn::says(&["Your trains: take the night one."])]);
