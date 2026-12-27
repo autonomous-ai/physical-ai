@@ -3,6 +3,7 @@
 //! said. The better reader hears the line from its start ([`crate::since_name`]), and its words are told to the mind as they come.
 //! The mind reads which of them are the caller's (`call/pause`), and the line is cut where they were said: what came before is a
 //! line of its own, the caller's is over, and the rest belongs to a voice that goes on beside them (contract 0.331).
+//! Where the name wasn't sure, it is a call once the words so far seem to be for the lamp (`call/verdict`, [`Maybe`]).
 //! A voice that begins only after the call is known by the words: the mind's answer at a pause says so (contract 0.450).
 use super::{Ear, monotonic_us};
 use crate::{
@@ -17,6 +18,24 @@ pub(super) struct Called {
     /// Which hearing: a report of the same one is no other call ([`NameHeard::hearing`]).
     hearing: u64,
     pub(super) began_us: u64,
+}
+
+/// What sounded like the lamp's name in the open line, and not surely. In a kitchen the name itself may sound so. The mind may
+/// say meanwhile that the words so far seem to be for the lamp: both together are a call, neither is alone.
+#[derive(Default)]
+pub(super) struct Maybe {
+    /// Each as it was told, and when.
+    calls: Vec<(NameHeard, u64)>,
+    seems_for_it: bool,
+}
+
+impl Maybe {
+    /// Another line begins at `spoke_us`: what sounded before it is of none any more.
+    pub(super) fn line_begins(&mut self, spoke_us: u64) {
+        self.calls
+            .retain(|(heard, sent_us)| heard.began_us(*sent_us) > spoke_us);
+        self.seems_for_it = false;
+    }
 }
 
 /// Whose voice called the lamp and whose speaks since, as passing numbers (`voices/whose`): that two are plainly another's
@@ -104,6 +123,32 @@ impl Ear {
             // The room reader gives no word times. Listen from the call on for the first following words.
             let from = (began_us.saturating_sub(self.began_us) * 16 / 1_000) as usize;
             self.give(Sound::Following { from, service });
+        }
+    }
+
+    /// Something like the lamp's name was `heard`, as told at `sent_us`.
+    pub(super) fn maybe_named(&mut self, heard: NameHeard, sent_us: u64) {
+        let same = |(before, _): &&mut (NameHeard, u64)| {
+            heard.hearing != 0 && before.hearing == heard.hearing
+        };
+        match self.maybe.calls.iter_mut().find(same) {
+            Some(before) => *before = (heard, sent_us),
+            None => self.maybe.calls.push((heard, sent_us)),
+        }
+        self.calls_after_all();
+    }
+
+    /// Whether the open line's words so far seem to be for the lamp, as the mind has it.
+    pub(super) fn seems_for_it(&mut self, seems: bool) {
+        self.maybe.seems_for_it = seems;
+        self.calls_after_all();
+    }
+
+    fn calls_after_all(&mut self) {
+        if self.maybe.seems_for_it {
+            for (heard, sent_us) in std::mem::take(&mut self.maybe.calls) {
+                self.named(heard, sent_us);
+            }
         }
     }
 
