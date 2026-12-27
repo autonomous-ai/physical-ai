@@ -618,8 +618,7 @@ out another one, the line is asked anew (`the_last_answer`, `an_older_line`).
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
 line), `answered` (the line had its answer already), `no_words` (its second reading found none), `said_on` (begun at a pause,
-and then the person went on: a new one is begun with all their words), `asked_again` (nobody could say at the pause whether it
-was for the lamp, and that is asked once more with the same words: a new one is begun too), `a_forget`,
+and then the person went on: a new one is begun with all their words, and the journal says how many ms the old one was ahead), `a_forget`,
 `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
 says the line with a place to turn has changed), what the model was told of the room and is no longer so (`the_light`,
@@ -630,6 +629,9 @@ so time alone changes nothing, nor the lamp's own small moves or where they look
 where the model is told the same), `an_older_line` (one waits with it now, or no longer), `the_last_answer` (cut meanwhile),
 `said_over`, `a_face`, `words_as_first_heard`, `a_voice`, `care` or `another_line`. After all of these from `a_forget` on the line is
 asked anew.
+
+**The same words at a later pause** leave the begun talk as it is, with what it is ahead, though it is asked once more whom they were
+said to. It gives way only where something of the above has changed, and is then begun anew at that pause.
 
 A better reading often has other words and still asks the same: a word is misheard, or a number is written otherwise.
 By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec. So when the words alone

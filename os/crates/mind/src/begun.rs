@@ -132,6 +132,13 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
     (person_of(line, world), told)
 }
 
+/// Whether `one` calls somebody else than `other` does, or the lamp at another place of its words. The request may be the
+/// same, but an answer begun for another addressee can greet them by the wrong name.
+fn called_otherwise(one: &Line, other: &Line) -> bool {
+    crate::call::opening(&one.words).names != crate::call::opening(&other.words).names
+        || one.call_within() != other.call_within()
+}
+
 /// One face in view, and memory's id of whom it knows by it.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct InView {
@@ -246,6 +253,32 @@ misheard and doesn't matter. A different number, name, day, place, thing, colour
 does, and so does a word that turns the sense round, or anything asked for in only one of \
 them: when, how much, for whom, on what condition. Answer with one word: yes or no.";
 
+/// What an answer is told besides the line, and what may change while it is begun.
+struct Around {
+    forgot_us: u64,
+    /// How many calls the answers had made ([`held::Held::calls`]).
+    calls: u64,
+    whose: Whose,
+    room: Room,
+}
+
+impl Around {
+    /// What of it is no longer so, `now`, as the journal names it.
+    fn told_otherwise(&self, now: &Self) -> Option<&'static str> {
+        if self.forgot_us != now.forgot_us {
+            Some("a_forget")
+        } else if self.whose != now.whose {
+            Some("who_said_it")
+        } else if self.calls != now.calls {
+            // The answer before did something behind its words since ([`crate::undone`]): told without it, this one would do
+            // it again.
+            Some("something_done")
+        } else {
+            self.room.told_otherwise(&now.room)
+        }
+    }
+}
+
 /// `came`, and then what `rest` still brings.
 fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
     let (out, pieces) = mpsc::channel(rest.max_capacity());
@@ -268,14 +301,10 @@ fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver
 struct Begun {
     line: Line,
     at: Instant,
-    forgot_us: u64,
     left: Left,
     care: String,
     own: Vec<Own>,
-    /// How many calls the answers had made as it began ([`held::Held::calls`]).
-    calls: u64,
-    whose: Whose,
-    room: Room,
+    around: Around,
     first: First,
     pieces: mpsc::Receiver<Piece>,
     by: By,
@@ -286,19 +315,25 @@ struct Begun {
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
 pub(crate) struct Beginning {
     line: Line,
+    at: Instant,
+    around: Around,
     task: JoinHandle<Begun>,
 }
 
 impl Beginning {
-    /// Why it gives way to one begun for `line`, the same line later. Its words may be the same: then
-    /// nobody could say at the pause whether it was for the lamp, and that is asked once more.
-    fn gives_way_to(&self, line: &Line) -> &'static str {
+    /// Why it gives way to one begun for `line`, the same line later, with `now` around it. Nothing while both are told
+    /// the same: the line is asked about at each of its pauses, and begun anew at each it lost what it was ahead (47 of
+    /// 261 answers, 27 Dec).
+    fn gives_way_to(&self, line: &Line, now: &Around) -> Option<&'static str> {
         // A question mark that came with the line's end is no word more.
         let words = |line: &Line| line.words.replace(['?', '？', '؟'], " ");
-        match crate::aloud::same_words(&words(&self.line), &words(line)) {
-            true => "asked_again",
-            false => "said_on",
+        if !crate::aloud::same_words(&words(&self.line), &words(line)) {
+            return Some("said_on");
         }
+        if called_otherwise(&self.line, line) {
+            return Some("called_otherwise");
+        }
+        (self.line.told_otherwise(line)).or_else(|| self.around.told_otherwise(now))
     }
 }
 
@@ -322,22 +357,39 @@ impl Mind {
             self.drop_begun(&line.line, "awaiting_address");
             return;
         }
-        let (mind, of) = (Arc::clone(self), line.clone());
-        let task = runtime.spawn(async move { mind.begun(of).await });
+        let around = self.around(&line, self.senses.world().as_ref());
         if let Ok(mut begun) = self.begun.lock() {
-            // More was said since it was begun at a pause: that one answers half a line.
-            begun.retain(|begun| {
-                let other = begun.line.line != line.line;
-                if !other {
-                    thrown_away(&line.line, begun.gives_way_to(&line));
-                }
-                other
+            if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
+                // More was said since it was begun at a pause: that one answers half a line.
+                let Some(why) = begun[at].gives_way_to(&line, &around) else {
+                    return;
+                };
+                let ahead = begun[at].at.elapsed().as_millis();
+                thrown_away(&line.line, &format!("{why}, {ahead} ms after it was begun"));
+                begun.remove(at);
+            }
+            let (mind, of) = (Arc::clone(self), line.clone());
+            let task = runtime.spawn(async move { mind.begun(of).await });
+            begun.push_back(Beginning {
+                line,
+                at: Instant::now(),
+                around,
+                task,
             });
-            begun.push_back(Beginning { line, task });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
                 begun.pop_front();
             }
+        }
+    }
+
+    /// What is around `line` now, as `world` tells it.
+    fn around(&self, line: &Line, world: Option<&Value>) -> Around {
+        Around {
+            forgot_us: self.senses.forgot_us(),
+            calls: self.held.calls(),
+            whose: whose(line, world),
+            room: Room::of(world, self.senses.set_now()),
         }
     }
 
@@ -352,8 +404,12 @@ impl Mind {
         read.own
             .extend(stands.as_ref().and_then(|stands| stands.said.clone()));
         let own = read.own.clone();
-        let whose = whose(&line, read.world.as_ref());
-        let room = Room::of(read.world.as_ref(), self.senses.set_now());
+        // The forget and the calls as they were before anything was read.
+        let around = Around {
+            forgot_us,
+            calls,
+            ..self.around(&line, read.world.as_ref())
+        };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -373,13 +429,10 @@ impl Mind {
         Begun {
             line,
             at,
-            forgot_us,
             left,
             care,
             own,
-            calls,
-            whose,
-            room,
+            around,
             first,
             pieces,
             by,
@@ -470,29 +523,16 @@ impl Mind {
             words: line.words.clone(),
             ..begun.line.clone()
         };
-        let changed = if begun.forgot_us != self.senses.forgot_us() {
-            Some("a_forget")
-        } else if crate::call::opening(&begun.line.words).names
-            != crate::call::opening(&line.words).names
-            || begun.line.call_within() != line.call_within()
-        {
-            // The request may be the same, but an answer begun for another addressee can greet them by the wrong name.
+        let changed = if called_otherwise(&begun.line, line) {
             Some("called_otherwise")
         } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
-        } else if begun.whose != whose(line, world.as_ref()) {
-            Some("who_said_it")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
             Some("something_said")
-        } else if begun.calls != self.held.calls() {
-            // The answer before did something behind its words since ([`crate::undone`]): told without it, this one would do
-            // it again.
-            Some("something_done")
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            let now = Room::of(world.as_ref(), self.senses.set_now());
-            begun.room.told_otherwise(&now)
+            (begun.around).told_otherwise(&self.around(line, world.as_ref()))
         };
         if let Some(why) = changed {
             thrown_away(&line.line, why);
@@ -1208,23 +1248,40 @@ fn thrown_away(line: &str, why: &str) {
 mod begun_again {
     use super::*;
 
-    /// Whether a person went on after the pause is told by the words alone.
+    /// Whether a person went on after the pause is told by the words alone. The same again leaves the begun talk as it is,
+    /// unless something else it is told has changed.
     #[tokio::test]
-    async fn a_begun_talk_gives_way_to_more_words_or_to_the_same_asked_again() {
+    async fn a_begun_talk_gives_way_to_more_words_or_to_a_changed_room_alone() {
         let line = |words: &str| Line {
             words: words.to_owned(),
             ..crate::tests::line("l-1", "")
         };
-        for (now, why) in [
-            ("where are my keys?", "asked_again"),
-            ("Where are my keys", "asked_again"),
-            ("where are my keys? I need them", "said_on"),
+        let around = |forgot_us, calls| Around {
+            forgot_us,
+            calls,
+            whose: (None, ""),
+            room: Room::of(None, Vec::new()),
+        };
+        for (now, then, why) in [
+            ("where are my keys?", around(0, 0), None),
+            ("Where are my keys?", around(0, 0), None),
+            // Asked as a question it is told otherwise: begun with the words it will be answered by.
+            ("Where are my keys", around(0, 0), Some("other_words")),
+            (
+                "where are my keys? I need them",
+                around(0, 0),
+                Some("said_on"),
+            ),
+            ("where are my keys?", around(1, 0), Some("a_forget")),
+            ("where are my keys?", around(0, 1), Some("something_done")),
         ] {
             let begun = Beginning {
                 line: line("where are my keys?"),
+                at: Instant::now(),
+                around: around(0, 0),
                 task: tokio::spawn(std::future::pending()),
             };
-            assert_eq!(begun.gives_way_to(&line(now)), why, "{now}");
+            assert_eq!(begun.gives_way_to(&line(now), &then), why, "{now}");
         }
     }
 }
