@@ -20,12 +20,18 @@ Use only your own lamp. Leave it still while it switches.
 - The computer checks the build's source tree, binary hashes and any missing models it downloads from
   the build's `models.json`. The first switch saves the lamp's settings and data on the lamp in
   `/var/backups/pai-brain-v3/before.tar`. This is private, may contain credentials and is never uploaded.
-  Later trials keep this first copy.
+  Later trials keep this first copy. The archive includes user-created skills, sign-ins and agent state.
+  It skips reinstallable runtimes and program trees. This is a live file copy. A database and its log
+  may be from different moments. Before writing, the lamp budgets the backup, twice the transfer and
+  2 GiB spare on each affected filesystem.
 - Let the lamp settle, then run `check` to see the branch, commit date, mute and running programs' status.
   If a switch is interrupted, use `check` and then `back`. If the versions disagree about mute the
   switch stops. Check privacy on the lamp. The tool never writes either mute record.
 - `back` returns to the installed software. The motor stays off until restart. Restarting also ends the trial.
-  Both leave changes to the lamp's data in place. Older software may set newer files aside.
+  The trial pauses automatic updates, including the rollback timer. `back` removes only the updater
+  masks the trial created and starts only what was running before. Once systemd takes the switch,
+  a lost SSH connection does not interrupt it. Reconnect and run `check` to see the result.
+  Both return paths leave changes to the lamp's data in place. Older software may set newer files aside.
   The backup is for recovery and is never automatically restored.
 
 Run `python3 -IB os/tools/brain-v3-arm/on-my-lamp-test.py` for offline checks.
