@@ -1,0 +1,18 @@
+{"kind": "nothing named", "words": "Go on.", "wants": "1", "answer": "1", "took": 0.6, "right": true}
+{"kind": "nothing named", "words": "And then?", "wants": "1", "answer": "1", "took": 1.9, "right": true}
+{"kind": "nothing named", "words": "Keep going, please.", "wants": "1", "answer": "1", "took": 0.7, "right": true}
+{"kind": "nothing named", "words": "Sorry. You were saying?", "wants": "1", "answer": "1", "took": 1.4, "right": true}
+{"kind": "nothing named", "words": "Okay, continue.", "wants": "1", "answer": "1", "took": 2.6, "right": true}
+{"kind": "nothing named", "words": "Carry on.", "wants": "1", "answer": "1", "took": 3.1, "right": true}
+{"kind": "nothing named", "words": "What happened next?", "wants": "1", "answer": "1", "took": 2.0, "right": true}
+{"kind": "nothing named", "words": "Where were we?", "wants": "1", "answer": "1", "took": 2.1, "right": true}
+{"kind": "nothing named", "words": "So, how does it go on?", "wants": "1", "answer": "1", "took": 1.3, "right": true}
+{"kind": "nothing named", "words": "Sorry about that. Go ahead.", "wants": "1", "answer": "1", "took": 1.3, "right": true}
+{"kind": "nothing named", "words": "Tell me the rest.", "wants": "1", "answer": "1", "took": 0.8, "right": true}
+{"kind": "nothing named", "words": "What came after that?", "wants": "1", "answer": "1", "took": 1.3, "right": true}
+
+| | played | right | took, in the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|---:|
+| nothing named | 12 | 12 | 1.4 s | 2.6 s | 3.1 s |
+
+Used: 12 calls, 4124 tokens in, 2147 out.
