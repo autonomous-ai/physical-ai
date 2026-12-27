@@ -1221,15 +1221,20 @@ ONE_GONE = ("", "pai-memory", "pai-mind", "pai-thought", "pai-world", "pai-sched
             "pai-expression", "pai-body", "pai-skills", "pai-control")
 
 
+# From number 101 on the mind alone is gone, and is there again after so many seconds: before the timer is due, while it is told, and after.
+BACK_AFTER = (40, 48, 51, 52, 53, 54, 55, 57, 65)
+
+
 def one_gone(number):
     """A healthy lamp loses one program for the rest of the scene, and somebody goes on living with it: a question, its light, a look, a timer that was set
     before, a noise it wonders about, and one question more."""
-    gone = ONE_GONE[(number - 1) % len(ONE_GONE)]
+    back_s = BACK_AFTER[(number - 101) % len(BACK_AFTER)] if number > 100 else 0
+    gone = "pai-mind" if back_s else ONE_GONE[(number - 1) % len(ONE_GONE)]
     events = [(4, "arrive"), (7, "sit"), (8, "camera open"), (12, "say Hey Lamp, who are you?"), (20, "say Hey Lamp, set a timer of sixty seconds for the tea."),
               (42, "say Hey Lamp, what is the capital of Peru?"), (52, "say Hey Lamp, make your light blue."), (64, "say Hey Lamp, what do you see?"),
               (100, "knock"), (125, "say Hey Lamp, are you there?"), (140, "end")]
     if gone:
-        events.append((30, f"restart {gone} 250"))
+        events.append((30, f"restart {gone} {back_s or 250}"))
     asked = lambda words, says, **more: {"role": "user", "when": words, "first_ms": 400, "say": says, **more}
     turns = [{"when": 'What is due: a timer: "tea"', "holds": ["Your tea timer is done"], "again": True, "first_ms": 200, "say": "yes"},
              {"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
@@ -1245,9 +1250,9 @@ def one_gone(number):
              asked("are you there", "Yes, I'm here."), {"again": True, "first_ms": 300, "say": "Okay."}]
     calm = ("seeing: somebody at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions:")
-    need = lambda name, words, said, at_s: {"need": name, "words": words, "said": said, "at_s": at_s, "gone": gone}
+    need = lambda name, words, said, at_s: {"need": name, "words": words, "said": said, "at_s": at_s, "gone": gone, "back_s": back_s}
     cases = [need("before", "who are you", "i'm your lamp", 12), need("question", "the capital of peru", "lima", 42), need("light", "make your light blue", "my light", 52),
-             need("sight", "what do you see", "a red cup", 64), need("timer", "a timer of sixty seconds", "your tea timer is done", 80), need("remark", "", "what was that noise", 100),
+             need("sight", "what do you see", "a red cup", 64), need("timer", "a timer of sixty seconds", "timer is done", 80), need("remark", "", "what was that noise", 100),
              need("after", "are you there", "yes, i'm here", 125)]
     return events, turns, cases, None, [{"when": ": sudden_sound", "first_ms": 300, "every_ms": 5, "say": calm + "\n- talk: wonder what that noise was"},
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]

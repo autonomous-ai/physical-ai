@@ -6027,7 +6027,7 @@ def scene_made_one_gone(messages, report, args, requests):
     """What somebody still has with one program gone: each need met, or lost. With none gone each must be met. With one gone a loss is told and no more:
     whether it is that program's own work, or goes beyond it, is for a reader."""
     cases, said = the_cases(report, args), lines_of_its_own(messages)
-    gone = cases[0]["gone"] if cases else ""
+    gone, back_us = (cases[0]["gone"], (cases[0].get("back_s") or 0) * 1_000_000) if cases else ("", 0)
     for case in cases:
         name = case["need"]
         if name == "remark":
@@ -6048,8 +6048,12 @@ def scene_made_one_gone(messages, report, args, requests):
             blue = now is not None and now[0] and now[1] == "blue"
             told += ", and it is blue" if blue else f", and the light is {now}"
             met = met and blue
+        # Told by one program or by another, it is told once.
+        if name == "timer" and its:
+            report.check(len(its) == 1, "timer-once", f"the timer was told {len(its)} time(s)")
         print(f"NEED {gone or 'all there'} | {name} | {'met' if met else 'LOST'} | {told}")
-        if not gone or name == "before":
+        # What comes due, and what is asked once it is there again, isn't lost by a program that was only started anew.
+        if not gone or name == "before" or back_us and name in ("timer", "after"):
             report.check(met, name, told)
         elif not met:
             report.say("WARN", f"lost-{name}", f"without {gone}: {told}")
@@ -6057,7 +6061,11 @@ def scene_made_one_gone(messages, report, args, requests):
         cut = next((m.recv_us for m in heard_lines(messages) if "a timer of sixty seconds" in m.payload["text"].lower()), 0) + 13_000_000
         # A program is named on the bus without its `pai-`, and `pai-world` as the world of the lamp.
         its = [m for m in messages if m.source == {"pai-world": "lamp_world"}.get(gone, gone.removeprefix("pai-"))]
-        after = [m for m in its if m.recv_us > cut]
+        # It is stopped ten seconds after that line, and is there again so long after.
+        back = cut - 3_000_000 + back_us
+        after = [m for m in its if m.recv_us > cut and (not back_us or m.recv_us < back)]
+        if back_us:
+            report.check(any(m.recv_us > back for m in its), "back", f"{gone} is there again after {back_us / 1e6:g} s")
         report.check(bool(its) and not after, "gone", f"{gone} was never heard on the bus: whether it ran, and was gone, isn't shown" if not its
                      else f"{gone} said {len(after)} more, it was never gone" if after else f"{gone} says nothing more ({len(its)} messages before)")
 
