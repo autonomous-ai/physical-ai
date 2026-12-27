@@ -20151,7 +20151,11 @@ async fn a_job_being_prepared_is_not_told_as_undone_behind_its_promise() {
         mind.thinks_first_with(Arc::new(Counts(Mutex::default())));
         let (_, out) = hear(&mind, said_by("l-20", "Send the mail.", Some(1))).await;
         assert_eq!(out.concat(), said, "{what}");
-        assert_eq!(mind.preparing().pop().unwrap().words, "Send the mail", "{what}");
+        assert_eq!(
+            mind.preparing().pop().unwrap().words,
+            "Send the mail",
+            "{what}"
+        );
         assert!(model.asked().len() >= asks, "{what}");
     }
 }
