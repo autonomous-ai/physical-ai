@@ -1107,12 +1107,6 @@ impl World {
             self.grown.music_stopped_at = None;
         }
         let playing = &mut self.grown.music;
-        if playing
-            .as_ref()
-            .is_some_and(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US)
-        {
-            *playing = None;
-        }
         if lamps_own(own_voice, lamp_quiet) {
             if let Some(music) = playing {
                 music.missed = None;
@@ -1120,6 +1114,8 @@ impl World {
             return;
         }
         if score > MUSIC_ABOVE {
+            // After so long under the lamp's words nobody knows whether it is the same music.
+            playing.take_if(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US);
             let music = playing.get_or_insert(MusicSeen {
                 since: at_us,
                 last: at_us,
@@ -1137,7 +1133,7 @@ impl World {
         } else if let Some(music) = playing {
             let missed = *music.missed.get_or_insert(at_us);
             if at_us.saturating_sub(missed) >= MUSIC_GAP_US {
-                // Here alone it is known to have stopped: let go above, nobody knows whether it plays on.
+                // Here alone it is known to have stopped, however long the lamp's own words went before.
                 if music.is_told() {
                     self.grown.music_stopped_at = Some(music.last);
                 }
@@ -2044,7 +2040,8 @@ impl World {
             });
         let ago = |at: u64| now_us.saturating_sub(at) / 1_000;
         let sound_known = grown.scored_at.is_some_and(|at| fresh(at, SOUND_US));
-        let music = (grown.music.as_ref()).filter(|music| sound_known && music.is_told());
+        let music = (grown.music.as_ref())
+            .filter(|music| sound_known && music.is_told() && fresh(music.last, MUSIC_UNSURE_US));
         let heard = WorldHeard {
             laughed_ms_ago: grown
                 .laughed_at
