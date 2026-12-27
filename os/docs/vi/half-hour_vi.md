@@ -27,6 +27,10 @@ Bảng các bước chỉ có trong [trang tiếng Anh](../half-hour.md), vì c�
 
 Dùng tên Sam, không dùng tên thật, để không có gì của bạn ở lại trên đèn. Nếu đèn đã biết bạn, hãy đổi chỗ với người bạn.
 
+## Loa (chỉ người điều khiển, thêm 15 phút, trước khi mọi người đến hoặc sau khi họ về)
+
+Không ai phải nói: một chiếc loa phát các câu đã ghi, đèn đứng yên, thân tắt. A: một loa khác, cách đầu đèn 30 cm, ba mươi câu. B, C, D: loa của phòng ở 0,6 m, 1,3 m và ở cửa 4 m, cùng hai mươi câu, không đổi âm lượng. Ghi khoảng cách vào tên bản ghi, ví dụ `far-4.0`: đó là điều duy nhất không topic nào biết.
+
 ## Sau đó (người điều khiển, 2 phút)
 
 1. Kết thúc ghi, chép về máy tính.

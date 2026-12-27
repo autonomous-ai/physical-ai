@@ -49,10 +49,23 @@ If the lamp gets something wrong, don't repeat it and don't help it. Go on. A wr
 
 **Two things for the voice and the name:** use the name Sam, not your own, so that nothing of yours stays on the lamp. And if the lamp already knows you, change places with your friend.
 
+## The loudspeaker (the operator alone, 15 minutes more, before the people come or after they have gone)
+
+Nobody has to speak here: a loudspeaker plays recorded lines, and the lamp stands still with its body off. Lines and their right words come from Pipeline's list, so the count needs nobody's ear.
+
+| Step | Do | Play | It counts for |
+|---|---|---|---|
+| A | Another loudspeaker than the one in the room, 30 centimetres from the lamp's head. | thirty lines | Another voice in the room |
+| B | The room's loudspeaker, 0.6 metres from the lamp. Leave its volume as it is for B, C and D. | twenty lines | From near |
+| C | The same, 1.3 metres away. | the same twenty | From the chair behind |
+| D | The same, at the door, 4 metres away. | the same twenty | From across the room |
+
+Write the three distances into the name of each recording, as `far-4.0`. That is the one thing no topic knows.
+
 ## After it (the operator, 2 minutes)
 
 1. End the recording, copy it to the computer.
 2. `python3 -B -I os/tools/half-hour/half-hour.py steps.json --count recording.jsonl` prints one line for each row. It prints numbers only, never a word that was said.
 3. Put those lines on the issue where the lamp is talked about. The recording stays where it is.
 
-What didn't fit into the half hour, by what it's worth: a name over the lamp's own voice, a yes that is said while the face turns away, the same steps in the evening with little light, a child's voice.
+What didn't fit into the half hour, by what it's worth: five lines in a low voice beside the lamp, a name over the lamp's own voice, a yes that is said while the face turns away, the same steps in the evening with little light, a child's voice.
