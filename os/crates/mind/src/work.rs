@@ -59,10 +59,10 @@ fn is_theirs(one: &TaskWork, to: To<'_>, sole_speaker: Option<&str>) -> bool {
 
 /// The private reply records the request separately from the first report.
 /// A requested computer need not be where the job actually runs.
-pub(crate) fn job_reply(reply: &mut Value, args: &Value) {
+pub(crate) fn job_reply(reply: &mut Value, args: &Value, on: Option<&str>) {
     let tell = args["tell"] == true;
     let mut was = json!({"state":"asked","tell":tell});
-    if let Some(place) = args["on"].as_str().and_then(pai_msgs::place_named) {
+    if let Some(place) = on {
         was["on"] = place.into();
     }
     let mut now = json!({"state":reply["state"], "tell":tell});
@@ -478,9 +478,9 @@ mod tests {
 
     #[test]
     fn job_change_matches_one_ask_and_keeps_the_work_itself_private() {
-        let args = json!({"task":"private request","tell":true,"on":"Studio"});
+        let args = json!({"task":"private request","tell":true});
         let mut prior = json!({"ask":"a","state":"taken"});
-        job_reply(&mut prior, &args);
+        job_reply(&mut prior, &args, Some("Studio"));
         let owner = To::One(Some(ANA));
         let mut jobs = work();
         jobs[0].ask = Some("another".into());
@@ -523,7 +523,7 @@ mod tests {
         jobs[2].status = WorkStatus::Started;
         jobs[2].why = None;
         prior["state"] = "failed".into();
-        job_reply(&mut prior, &args);
+        job_reply(&mut prior, &args, Some("Studio"));
         assert_eq!(
             job_change(&prior, &jobs, owner, None).unwrap()["now"]["state"],
             "failed"
