@@ -3,7 +3,7 @@
     python3 when.py CASES.json [CASE …]        a list's cases ({"id", "events": [[s, topic, body]]}), or a recording's events in that form
 
 For each delivery that fell due: what sounded then and for whom (an answer to a person's line, or the lamp's own), each word of `pai-act` and
-the voice on it, who else spoke meanwhile, and how long it took until its first word. `voice/now` and `act/now` are told where they were recorded."""
+the voice on it, who else spoke meanwhile, who set a timer then and for which line, and how long it took until its first word. `voice/now` and `act/now` are told where they were recorded."""
 import json, re, sys
 
 
@@ -30,6 +30,11 @@ def main(path, *names):
                     # Of whom it is: the decision's cause, a line of a person's or a moment of the lamp's own.
                     cause = (decided.get(re.sub(r"(-p\d+)?-s\d+$", "", str(b.get("id")))) or {}).get("cause", "")
                     name = f"speech {b.get('id')} {b.get('status')} {b.get('why') or ''} {cause}"
+                elif topic == "act/request" and ((b.get("action") or {}).get("kind") == "timer" or (b.get("action") or {}).get("what") in ("set_timer", "set_reminder")):
+                    act = b["action"]
+                    name = f"A TIMER IS SET by {b.get('from')}: {(act.get('args') or {}).get('seconds')} s, for {b.get('asked_by') or act.get('answers')}"
+                    name = None if b.get("id") in last.setdefault("set", set()) else name
+                    last["set"].add(b.get("id"))
                 elif topic == "act/request" and its.match(str(b.get("id"))):
                     name = "pai-act is asked for it" if at - last.get("asked", -99) > 10 else None
                     last["asked"] = at if name else last["asked"]
