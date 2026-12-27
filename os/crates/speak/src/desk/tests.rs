@@ -2121,3 +2121,57 @@ fn a_remark_waits_for_no_radio_and_no_noise() {
         }
     }
 }
+
+/// A timer rings while the lamp tells somebody a story, and others talk beside it: each time the story stands still, so its
+/// sentence takes longer than the timer's words may wait for their beginning. They were given up four times over, 38 s long
+/// (the lamp, 27 Dec, 21:40). They come at the end of that sentence, or once the story is over, whichever is first, and the
+/// clock counts only from there.
+#[test]
+fn what_is_due_waits_for_the_end_of_the_sentence_and_no_clock_gives_it_up() {
+    let sentence = "And so the old lamp went down to the harbour every evening to look at the boats and the birds there.";
+    for (story, begins) in [
+        ([sentence, sentence, sentence].join(" "), "in it"),
+        (sentence.to_owned(), "behind it"),
+    ] {
+        let mut room = Room::new();
+        let words = piece("t-story", 1, &story, Some(AnswerEnd::Whole));
+        room.desk.ask(answer("story"), words).unwrap();
+        room.steps(50);
+        let due_us = room.now;
+        let timer = Ask {
+            asked_us: due_us,
+            by_us: due_us + 8 * S,
+            answers_nobody: true,
+            rings: true,
+            between: true,
+            whose: ActFor::Person,
+            ..answer("timer")
+        };
+        room.desk.ask(timer, line("t-timer")).unwrap();
+        // Its sound is made while the story still sounds.
+        let words = room.desk.words("timer").unwrap();
+        while let Some((nth, text)) = words.to_ask() {
+            words.sound(nth, &vec![9; text.len() * 1_600]);
+            words.sounded(nth);
+        }
+        // Two seconds of theirs in every four, as long as the timer hasn't sounded.
+        for n in 0..20 {
+            let id = format!("l-other-{n}");
+            room.desk.talks(of_line(&id, TurnState::Speaking, None));
+            room.steps(100);
+            room.desk.talks(of_line(&id, TurnState::Ended, Some(true)));
+            room.desk.judged(&verdict(&id, false));
+            if room
+                .steps(100)
+                .iter()
+                .any(|told| told.starts_with("timer: "))
+            {
+                break;
+            }
+        }
+        let told: Vec<_> = room.told.iter().map(String::as_str).collect();
+        assert!(told.contains(&"timer: begun"), "{begins}: {told:?}");
+        let over = told.iter().any(|told| told.starts_with("story: Did"));
+        assert_eq!(over, begins == "behind it", "{told:?}");
+    }
+}

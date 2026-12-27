@@ -60,7 +60,9 @@ Another sound is another `telling` there.
 `speaker/play.before`. The player keeps the answer's sample position while the call sounds,
 then continues the answer. Each ask reports its own words and ends once.
 It is the same over the news of a job and a skill's line: what somebody set to sound at its time comes after the sentence,
-and the rest follows. A remark of the lamp's own ends with that sentence (`outranked`): nobody waits for the rest of it. A
+and the rest follows. A remark of the lamp's own ends with that sentence (`outranked`): nobody waits for the rest of it.
+Words that have that place keep it: people who talk into a story make its sentence long, and the time by which they were to begin
+(`start_before_us`) counts from the break, not from the ask. On the lamp a timer was given up four times over so, 38 s long (27 Dec, #13006). A
 timer lets in no other, and news only what was set, never other news.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
