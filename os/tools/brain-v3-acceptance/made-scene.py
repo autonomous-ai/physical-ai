@@ -1136,7 +1136,33 @@ def moments(draw):
         {"again": True, "first_ms": 300, "every_ms": 5, "say": said.format("nothing new", " nothing")}]
 
 
-KINDS = {"timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def room(draw):
+    """What happens in a room with nobody speaking: somebody comes, a sudden sound, they go, and a sound in the empty room. The thinking's script does
+    nothing at all, so whatever moves is what the lamp does by itself, and each of its requests is the real one, to put to a real model."""
+    events, cases, now = [], [], 12.0
+    if draw.random() < 0.5:
+        events.append((4, "known p-00000000000000a1"))
+    comes = draw.choice(("arrive", "arrive left there", "arrive right there"))
+    events += [(now, comes), (now + draw.choice((2, 4)), "sit")]
+    cases.append({"moment": "comes", "at_s": now})
+    if draw.random() < 0.6:
+        events.append((now + 8, "look away"))
+    now += draw.choice((30, 40, 50))
+    events.append((now, "knock"))
+    cases.append({"moment": "sound", "at_s": now})
+    now += draw.choice((25, 35))
+    events += [(now, "stand"), (now + 2, "leave")]
+    cases.append({"moment": "goes", "at_s": now + 2})
+    now += 105
+    events.append((now, "knock"))
+    cases.append({"moment": "sound, nobody there", "at_s": now})
+    events.append((now + 20, "end"))
+    nothing = ("seeing: nothing\nlistening: nothing\nthe people: nobody new\nthe mood: calm\nawareness: the room\nthought: nothing\nattending: nothing\n"
+               "habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nactions: none")
+    return events, [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [{"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}]
+
+
+KINDS = {"room": room, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
