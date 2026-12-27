@@ -3678,6 +3678,7 @@ impl Tasks {
         let place = pai_skills::task::Place {
             state: self.state.as_deref(),
             control: &self.control,
+            yes_within: TOOL_TIMEOUT,
             socket: self.socket.as_deref(),
             asked_aloud: false,
         };
@@ -7708,6 +7709,7 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
         let place = pai_skills::task::Place {
             state: state.as_deref(),
             control: &control,
+            yes_within: pai_skills::grants::HELPER_WAIT,
             socket: socket.as_deref(),
             asked_aloud,
         };
@@ -7924,6 +7926,7 @@ fn hand_run(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks) {
         let place = pai_skills::task::Place {
             state: state.as_deref(),
             control: &control,
+            yes_within: pai_skills::grants::HELPER_WAIT,
             socket: socket.as_deref(),
             asked_aloud,
         };
