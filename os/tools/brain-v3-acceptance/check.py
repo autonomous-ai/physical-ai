@@ -3288,8 +3288,14 @@ def scene_desk_tutor(messages, report, args, requests):
     told, pictures = tutor_told(requests)
     report.check(pictures == 1, "sees-the-page", f"{pictures} picture(s) in what the talk was given")
     report.check(any("Tutor, don't solve" in t for t in told), "has-the-note", f"told {[t[:80] for t in told]}")
-    report.check(not any("was moving" in t for t in told), "the-head-rests", "the picture is from a resting head" if told else "nothing told")
     asked = heard_lines(messages)[0].at_us
+    # Where the arm stood when the picture was taken, and where the pose held it before the mark moved it.
+    taken = next((float(t.split('"taken":"')[1].split(" ")[0]) for t in told if '"taken":"' in t), None)
+    joints = [(m.at_us - asked, m.payload.get("position") or m.payload.get("positions")) for m in on(messages, "body/joint_states")]
+    mark = next((m.at_us - asked for m in on(messages, "act/progress") if m.payload.get("status") == "started" and str(m.payload.get("what")).endswith("tilt")), None)
+    held, then = ([j for at, j in joints if at <= until][-1:] if until else [] for until in (mark, taken and taken * 1e6))
+    off = max(abs(a - b) for a, b in zip(held[0], then[0])) if held and then else None
+    report.check(off is not None and off < 0.05, "taken-over-the-page", f"the picture is from {taken} s after the line, the arm then {off if off is None else round(off, 3)} rad from where the pose held it")
     ends = [m for m in on(messages, "act/progress") if m.payload.get("status") == "done"]
     pose = [m for m in ends if m.payload.get("what") == "pose.reading"]
     report.check(len(pose) == 1 and 119e6 < pose[0].payload.get("took_ms", 0) * 1e3 < 123e6, "over-the-page", f"the reading pose ended {len(pose)} time(s), after {[m.payload.get('took_ms') for m in pose]} ms")
@@ -3299,11 +3305,14 @@ def scene_desk_tutor(messages, report, args, requests):
     took = [m.payload.get("took_ms") for m in ends if str(m.payload.get("what")).endswith("tilt")]
     report.check(len(marks) == 1, "one-mark", f"the tilt began {len(marks)} time(s), and lasted {took} ms")
     if looks and hint:
-        report.say("INFO", "times", f"'let me look' was over {(looks[0].at_us - asked) / 1e6:.1f} s after the line, the hint {(hint[0].at_us - asked) / 1e6:.1f} s")
+        # The virtual lamp's voice speaks an answer once it is whole, so what is timed is when its words went to the voice.
+        begun = [next((m.at_us for m in on(messages, "talk/state") if words in (m.payload.get("said") or "").lower()), None) for words in ("let me look", "the first")]
+        late = [round((at - asked) / 1e6, 1) if at else None for at in begun]
+        report.check(late[0] is not None and late[0] < 1.5, "says-at-once-it-looks", f"'let me look' went to the voice {late[0]} s after the line, the hint {late[1]} s")
 
 
 def scene_desk_tutor_shut(messages, report, args, requests):
-    """With the camera shut nothing is judged: the talk isn't given the skill's note, and is told why it has no picture."""
+    """With no picture nothing is judged: the talk isn't given the skill's note, and is told why it has no picture."""
     told, pictures = tutor_told(requests)
     report.check(pictures == 0 and bool(told), "no-picture", f"{pictures} picture(s)")
     report.check(any("Judge nothing" in t for t in told) and not any("Tutor, don't solve" in t for t in told), "judges-nothing", f"told {[t[:300] for t in told]}")
