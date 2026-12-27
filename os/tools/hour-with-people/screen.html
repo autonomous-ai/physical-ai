@@ -54,6 +54,7 @@ function draw(at) {
     if (at.first > 1) put("p", "", `This begins at step ${at.first}.`);
     put("p", "", "If the lamp loses its power by mistake: everybody a metre away, and nobody touches it until the body is held again.");
     put("p", "", "You are Sam today. Never push, hold or bend the lamp. If it gets something wrong, don't help it: go on.");
+    put("p", "", "While it talks, it hears you badly. Let it finish, or touch its head for a moment, and then ask. Where a step wants you to speak into its voice, the step says so.");
     put("p", "", "Enter shows the first step. The clock at the top says how long it has been.");
   } else if (at.step === "over") {
     put("p", "do", at.was_over ? "This hour is over already." : "That was all. Thank you!");

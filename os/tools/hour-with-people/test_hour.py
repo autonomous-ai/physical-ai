@@ -38,7 +38,7 @@ def good():
     rows += [event(s(1), "arrived"), said(s(1, 500))]
     many = {2: 3, 7: 2, 9: 1, 10: 1, 13: 6, 14: 10, 15: 1, 16: 1, 17: 1, 18: 6, 19: 5, 20: 4, 25: 2, 26: 6, 28: 6, 30: 4}
     for n, answers in many.items():
-        rows += [said(s(n, 3000 * i), "h-1") for i in range(answers)]
+        rows += [said(s(n, 3000 * i), "q-1") for i in range(answers)]
     rows += [said(s(3, 22_000)), said(s(3, 45_000)), said(s(17, 61_000))]
     for i in range(3):
         rows += [(s(4, 6000 * i), "controls/touch", {"source": "head", "gesture": "tap"}), act(s(4, 6000 * i + 50), "hm")]
@@ -50,7 +50,7 @@ def good():
     rows += stop(s(6)) + stop(s(6, 20_000))
     for n in (8, 15, 16):
         rows += [event(s(n), "left"), event(s(n, 60_000), "arrived"), said(s(n, 61_000))]
-    rows += [(s(22), "gate/senses", {"why": "slide"}), (s(22, 9000), "gate/senses", {"why": "slide"}), said(s(22, 20_000), "h-1")]
+    rows += [(s(22), "gate/senses", {"why": "slide"}), (s(22, 9000), "gate/senses", {"why": "slide"}), said(s(22, 20_000), "q-1")]
     rows += [(s(21, 9000 * i), "call/verdict", {"line": f"h-{i}", "called": {"open": False}, "settled": True}) for i in range(4)]
     rows += [(s(23), "gate/muted", {"muted": True, "reason": "sleep"}), (s(23, 9000), "gate/senses", {"why": "touched"}),
              (s(23, 40_000), "gate/muted", {"muted": False})]
@@ -116,6 +116,19 @@ class AnHour(unittest.TestCase):
             press = (24 * MIN + 1000 + seconds * 1000, "controls/touch", {"source": "primary", "gesture": "tap"})
             mine = sorted([*other, press], key=lambda row: row[0])
             self.assertEqual(self.told(mine, log)[24], how, seconds)
+
+    def test_an_answer_belongs_to_the_step_of_its_question(self):
+        rows, log = good()
+        asked, over = 9 * MIN + 90_000, 10 * MIN + 500
+        late = [row for row in rows if not (row[1] == "voice/line" and 9 * MIN <= row[0] < 11 * MIN)]
+        late += [said(over, "h-9")]
+        # Asked in step 9 and told as over in step 10: it is no answer to what step 10 asks.
+        for topic in ("hearing/line", "call/verdict"):
+            told = self.told(sorted([*late, (asked, topic, {"line": "h-9"})], key=lambda row: row[0]), log)
+            self.assertEqual((told[9], told[10]), ("SHOW", "WRONG"), topic)
+        # A question nobody finds in the recording: by when its answer was told.
+        told = self.told(sorted(late, key=lambda row: row[0]), log)
+        self.assertEqual((told[9], told[10]), ("WRONG", "SHOW"))
 
     def test_again_counts_the_last_time_alone_and_skip_not_at_all(self):
         at = lambda *all_of: [{"step": step, "what": what, "at": at} for step, what, at in all_of]

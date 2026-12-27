@@ -88,7 +88,7 @@ def count(rows, log):
                         looks["to it" if one.get("facing") else "away" if one.get("turned") == "away" else "can't tell"] += 1
             told.append("saw you turned " + ", ".join(f"{how} {looks[how]}" for how in ("to it", "away", "can't tell")))
             # Two answers to one question are one question answered.
-            to = {body["answers"] for _, body in step.on("voice/line") if body.get("by") not in (None, "person") and body.get("answers")}
+            to = {line for _, line in step.answered}
             asked = {entry.get("ref") for entry in mine} - {None}
             answers = len(to & asked) if ASKED[n] else len(to)
             told.append(f"{answers} questions answered of {said_by[n] if ASKED[n] else 0}")

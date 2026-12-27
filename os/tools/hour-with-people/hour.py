@@ -182,7 +182,7 @@ def windows(log):
     return out
 
 
-TOPICS = {"world/state", "world/events", "voice/state", "voice/line", "call/verdict", "controls/touch", "controls/pet", "act/request", "act/progress",
+TOPICS = {"world/state", "world/events", "voice/state", "voice/line", "hearing/line", "call/verdict", "controls/touch", "controls/pet", "act/request", "act/progress",
           "body/posture", "gate/senses", "gate/muted"}
 
 
@@ -200,16 +200,30 @@ def read(path):
     return sorted(rows, key=lambda row: row[0])
 
 
+def answered(rows):
+    """Each answer of the lamp's: when its question was first heard, when the answer was told, and the question's line. A long answer
+    is told when it is over, and somebody may have gone on to the next step by then."""
+    asked = {}
+    for at, topic, body in rows:
+        if topic in ("hearing/line", "call/verdict") and body.get("line"):
+            asked.setdefault(body["line"], at)
+    return [(asked.get(b["answers"], at), at, b["answers"]) for at, topic, b in rows
+            if topic == "voice/line" and b.get("by") not in (None, "person") and b.get("answers")]
+
+
 class Step:
     def __init__(self, rows, begins, ends):
         self.rows, self.begins, self.ends = [row for row in rows if begins <= row[0] < ends], begins, ends
+        self.answered = [(at, line) for asked, at, line in answered(rows) if begins <= asked < ends]
 
     def on(self, topic):
         return [(at, body) for at, kind, body in self.rows if kind == topic]
 
     def lines(self, answers):
-        """What the lamp said: answers to somebody, or by itself. A remark of its own is told as by a skill."""
-        return [at for at, b in self.on("voice/line") if b.get("by") not in (None, "person") and bool(b.get("answers")) == answers]
+        """What the lamp said: answers to what was asked in this step, or by itself. A remark of its own is told as by a skill."""
+        if answers:
+            return [at for at, _ in self.answered]
+        return [at for at, b in self.on("voice/line") if b.get("by") not in (None, "person") and not b.get("answers")]
 
     def stops(self):
         """When each was said, or the hand laid on: not when the lamp had made up its mind. One "Stop." is told twice, from its

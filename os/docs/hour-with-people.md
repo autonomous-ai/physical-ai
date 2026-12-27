@@ -2,6 +2,8 @@
 
 Some thirty things can only be shown by people in front of a real lamp. This is the hour for them. One person does it from the first step to the last, a second one comes for the steps with two. You don't need to know the lamp, and nobody has to help you: a screen says what to do.
 
+**While it talks, it hears you badly. Let it finish, or touch its head for a moment, and then ask.** Where a step wants you to speak into its voice, the step says so.
+
 **You have only a quarter of an hour?** Then do steps 1 to 10 and 25. They are the ones that matter most.
 
 | Part | Minutes | People | Body |
