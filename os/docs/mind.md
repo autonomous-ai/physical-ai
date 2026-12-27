@@ -259,7 +259,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    lamp for from then on, one small question goes beside the answer: does this line let it off (`let_off.rs`, contract
    0.419)? What is over is taken back once the answer is out, by the ask of `not_any_more`; "only this once" changes
    nothing. A next line of the same person that comes before that is known is asked together with it, and only that
-   answer counts ("No, wait, not yet."). "Later" ends nothing yet, and words before the lamp's name are left out, as they may have been for somebody else. Each act of an answer has its own id, counted through its
+   answer counts ("No, wait, not yet."). "Later" ends nothing yet, and words before the lamp's name are left out, as they may have been for somebody else. `remind_when` ("remind me to call the bank when I'm back") is kept as a wish to be done once (contract 0.433): it is on their list with its number, and no line lets the lamp off it but by `not_any_more`. The talk that does it names it (`args.asked`), and it is taken back once somebody heard that. Each act of an answer has its own id, counted through its
    rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
    picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. What
    a round said is whole when it ends with a call: a space goes after it before the call is made, since the voice begins

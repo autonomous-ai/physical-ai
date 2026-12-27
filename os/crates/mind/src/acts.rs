@@ -117,6 +117,16 @@ pub(crate) const BETWEEN_US: &str = "between_us";
 pub(crate) const CHANGES_WISH: &str = "asked_number";
 /// When the wish that a [`CORRECT`] changes ends: the mind writes it, null for one with no end.
 pub(crate) const OLD_ENDS: &str = "old_ends_unix_ms";
+/// Keeps one thing to say once something happens ("when I'm back"): a wish to be done once, then.
+pub(crate) const REMIND_WHEN: &str = "remind_when";
+/// Whether they want it every time that happens.
+const EACH_TIME: &str = "each_time";
+/// What has to happen first, in their words.
+pub(crate) const WHEN: &str = "when";
+/// Whether the one a wish takes the place of waits for something, in the call as the mind hands it on.
+pub(crate) const OLD_WAITS: &str = "old_waits";
+/// The function for one reminder at a time, which `pai-schedule` keeps.
+const SET_REMINDER: &str = "set_reminder";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
@@ -296,6 +306,7 @@ pub fn is_a_persons(name: &str) -> bool {
         FORGET_ME,
         crate::set_up::NAME,
         FROM_NOW_ON,
+        REMIND_WHEN,
         NOT_ANY_MORE,
         CORRECT,
         SET_SETTING,
@@ -862,7 +873,7 @@ pub(crate) fn keeps(name: &str) -> bool {
 
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
-    [FROM_NOW_ON, NOT_ANY_MORE].contains(&name)
+    [FROM_NOW_ON, REMIND_WHEN, NOT_ANY_MORE].contains(&name)
 }
 
 /// `call`, or, for a correction of what somebody asked of the lamp ([`CHANGES_WISH`]), that wish as it is
@@ -876,7 +887,40 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
         call.name = FROM_NOW_ON.to_owned();
         call.args["number"] = number;
     }
+    if call.name == REMIND_WHEN {
+        // With no occasion it is refused, never kept as what holds from now on.
+        let when = call.args[WHEN].as_str().unwrap_or_default().trim();
+        let between_us = call.args[BETWEEN_US] == true;
+        call.args = match (call.args[EACH_TIME] == true, call.args["text"].as_str()) {
+            // What is to be so whenever it happens holds from now on, as any wish does.
+            (true, Some(text)) if !when.is_empty() && !text.trim().is_empty() => {
+                json!({"text": format!("Each time ({when}): {}", text.trim())})
+            }
+            (_, text) => json!({"text": text, WHEN: when}),
+        };
+        if between_us {
+            call.args[BETWEEN_US] = true.into();
+        }
+        call.name = FROM_NOW_ON.to_owned();
+    }
     call
+}
+
+/// What `set_reminder` is told of [`REMIND_WHEN`].
+const AN_OCCASION: &str = "What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`, never this. ";
+/// The schedule's own sentence on words without a time.
+const NO_TIME: &str = "If the person's words give no time,";
+
+/// `set_reminder`, told that what waits for something to happen has a function of its own. With one function for both,
+/// a time and an occasion, the talk asked for the time in one of four, or made one up (Qwen, 27 Dec). It stands before
+/// what the schedule says of words without a time, so that this comes last: of lines with neither, a time was made up in
+/// 0 of 60, and in 11 of 80 with it at the end (6 of 100 without it).
+fn or_for_an_occasion(mut reminder: Value) -> Value {
+    if let Some(Value::String(described)) = reminder.get_mut("description") {
+        let at = described.find(NO_TIME).unwrap_or(described.len());
+        described.insert_str(at, AN_OCCASION);
+    }
+    reminder
 }
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
@@ -955,6 +999,24 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
             }, "required": ["text"]}),
+        ),
+        function(
+            REMIND_WHEN,
+            "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
+             something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
+             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
+             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
+             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
+             without this you have forgotten it.",
+            json!({"type": "object", "properties": {
+                WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
+                    they are back', 'when Ben is here', 'when the music stops'."},
+                "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."},
+                EACH_TIME: {"type": "boolean", "description": "true when they want it every time that happens \
+                    (\"whenever I come home\"), and not only the next time"},
+                BETWEEN_US: {"type": "boolean", "description": "true when it is to stay between the two of you: you \
+                    say it only when they are alone with you"}},
+                "required": [WHEN, "text"]}),
         ),
         function(
             NOT_ANY_MORE,
@@ -1048,6 +1110,7 @@ fn fixed(name: &str) -> bool {
             | "run_skill"
             | "remember"
             | FROM_NOW_ON
+            | REMIND_WHEN
             | NOT_ANY_MORE
             | CORRECT
             | FORGET
@@ -1412,6 +1475,17 @@ pub fn act(
                 Ok(until) => until,
                 Err(why) => return refused(why),
             };
+            let when = call.args[WHEN].as_str();
+            // One that waited for something and was changed to hold from now on would never be said.
+            if when.is_none() && call.args[OLD_WAITS] == true {
+                let mut said = not_taken("when_is_missing");
+                said["next"] = format!(
+                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
+                     as it is now with {REMIND_WHEN}"
+                )
+                .into();
+                return (None, said);
+            }
             // One that had an end and was corrected with none named would hold for good.
             if until.is_none()
                 && let Some(ends) = call.args[OLD_ENDS].as_u64()
@@ -1430,8 +1504,11 @@ pub fn act(
             let person = call.args[SPEAKER].as_str();
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
-                let keep = Keep::of(person, at_unix_ms, &text)?.until(until);
-                Ok(keep.secret(call.args[BETWEEN_US] == true))
+                let keep = match when {
+                    Some(when) => Keep::once(person, at_unix_ms, when, &text)?,
+                    None => Keep::of(person, at_unix_ms, &text)?,
+                };
+                Ok(keep.until(until).secret(call.args[BETWEEN_US] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
@@ -2100,6 +2177,12 @@ pub fn settings() -> Vec<Value> {
             .and_then(|catalog| catalog["tools"].as_array().cloned())
             .unwrap_or_default(),
     );
-    settings.extend(pai_schedule::tools::catalog().iter().map(|f| json!(f)));
+    settings.extend(pai_schedule::tools::catalog().iter().map(|function| {
+        let told = json!(function);
+        match function.name == SET_REMINDER {
+            true => or_for_an_occasion(told),
+            false => told,
+        }
+    }));
     settings
 }

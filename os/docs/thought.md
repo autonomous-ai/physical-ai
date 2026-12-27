@@ -86,6 +86,16 @@ with whose it is, by name where the lamp has one (`day::Day::told_alone`). That 
 them all, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
 another, whoever comes in meanwhile.
 
+**"Remind me to call the bank when I'm back"** (contract 0.433) is no wish that holds now, so neither the opening nor a
+moment has it. It waits (`once.rs`, `deploy/robots/lamp/thought/once.md`). Whether what they named has happened is a
+short question of its own beside the steps, to the steps' own model: only while something waits, and only once who is
+there, what they do, what was said or how long they have sat has changed. It is told each wait in their words, who asked
+and when, and whether it has seen them all the time since, which is a sum of three numbers and so the program's. A step that
+judged it beside all else said it too early in 8 to 17 of 80 moments; the question in 1 of 100, and in 46 of 50 at the
+right one (Qwen, 27 Dec). Somebody its eyes lost for 10 s was still taken for back in 11 of 42. What has happened goes out as a `talk` on `act/request`, as any other line of the lamp's
+own, with what takes it back in `args.asked`. It isn't asked about again while that is on its way or once it was heard;
+if nobody heard it, it is. The day's record has the question with the cause `once`.
+
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
