@@ -2814,7 +2814,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     let many = Fresh {
         said: (0..fit + 5)
             .map(|n| {
-                let text = format!("line {n} {}", "x".repeat(SAID_CHARS));
+                let text = format!("{} line {n}", "x".repeat(SAID_CHARS));
                 said(641_000_000, &text, false)
             })
             .collect(),
@@ -2825,7 +2825,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     until_said(&mut stream, 642_000_001, &awake()).await;
     let words = all_told(&stream, &model);
     assert!(
-        words.contains("\"line 84 ") && !words.contains("\"line 4 "),
+        words.contains(" line 84\"") && !words.contains(" line 4\""),
         "{words}"
     );
     assert_eq!(words.matches("you said: \"").count(), fit, "{words}");
@@ -2834,7 +2834,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     stream.poll(643_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 643_000_001, &awake()).await;
     let words = all_told(&stream, &model);
-    assert!(words.contains("\"line 84 "), "{words}");
+    assert!(words.contains(" line 84\""), "{words}");
     // A forget lets every one go.
     stream.afresh("opening".into());
     stream.forget_said();
@@ -2842,6 +2842,61 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     until_said(&mut stream, 644_000_001, &awake()).await;
     let words = all_told(&stream, &model);
     assert!(!words.contains("you said"), "{words}");
+}
+
+/// An answer too long to be told whole is told by its last sentence, while its voice says it and after: by its first
+/// characters it looked broken off, and the thinking told its end once more. One that fits is told whole, and of one
+/// that was cut, what they heard and what they didn't, as before.
+#[tokio::test]
+async fn a_long_answer_is_told_by_its_end() {
+    use crate::stream::{SAID_CHARS, Said, Talk};
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let begins = format!("Once there was a boat. {}", "It sailed on. ".repeat(30));
+    let story = format!("{begins}It came home to the \"old\" harbour at last. The end.");
+    let fits = "y".repeat(SAID_CHARS);
+    let unread = format!("{}end", "z".repeat(SAID_CHARS));
+    let said = |at_us: u64, text: &str, cut: bool| Said {
+        at_us,
+        text: text.into(),
+        cut,
+        heard: None,
+        ask: None,
+        own: true,
+    };
+    let fresh = Fresh {
+        said: vec![
+            said(31_000_000, &story, false),
+            said(32_000_000, &fits, false),
+            said(33_000_000, &unread, false),
+            said(34_000_000, &story, true),
+        ],
+        ..Fresh::default()
+    };
+    let talking = View {
+        talk: Some(Talk {
+            words: "tell me a story".into(),
+            said: story.clone(),
+            withheld: None,
+            forgot_us: None,
+        }),
+        ..awake()
+    };
+    stream.poll(151_000_000, &talking, fresh);
+    until_said(&mut stream, 640_000_000, &talking).await;
+    let words = model.asked()[0].words.clone();
+    let end = "\"[…] It came home to the 'old' harbour at last. The end.\"";
+    for told in [
+        format!(" The answer is written as far as: {end}\n"),
+        format!("you said: {end}\n"),
+        format!("you said: \"{fits}\"\n"),
+        format!("you said: \"[…] {}end\"\n", "z".repeat(SAID_CHARS - 3)),
+    ] {
+        assert!(words.contains(&told), "{told}\n{words}");
+    }
+    assert!(!words.contains("It has said so far"), "{words}");
+    let cut = words.matches("you said: \"Once there was a boat.").count();
+    assert_eq!(cut, 1, "the cut one alone, by its beginning: {words}");
 }
 
 /// The feeling its steps name is said with every step, since the first of them (seam 4): named

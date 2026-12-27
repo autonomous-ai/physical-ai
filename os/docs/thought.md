@@ -789,6 +789,9 @@ asleep it is aware of nothing. It is said before the step's acts are asked, and 
 **What its own voice is doing** comes the other way, from `world/state`'s `signals.talk` (0.162, `stream::Talk`). While the
 voice answers somebody each moment says so: `They are talking with you, and your voice is answering them: "why is the sky
 blue?". It has said so far: "Blue light scatters"`. What to do about it is the model's to judge.
+An answer over 300 characters is told by its last sentence, `The answer is written as far as: "[…] …"`, and once it is said
+`you said: "[…] …"`. By its first 300 it looked broken off in the middle, and the thinking told its end once more in 9 runs of 10,
+against 0 of 10 (`os/tools/brain-counts/long_story`). A cut one is told as before: what they heard, and what they didn't.
 
 **What its own voice still owes** (`signals.looking`, 0.315, `stream::Owed`): a look-up goes on after the answer that said "let me
 look". `Your voice is answering "will it rain in London tomorrow?": it has been looking "rain London 27 December" up for 3 s, and tells

@@ -169,7 +169,11 @@ impl Talk {
         }
         text.push('.');
         if !self.said.is_empty() {
-            text.push_str(&format!(" It has said so far: \"{}\"", quoted(&self.said)));
+            // Whether more is still being written isn't told here, so a long one is told as far as it is written.
+            text.push_str(&match by_its_end(&self.said) {
+                Some(end) => format!(" The answer is written as far as: \"{end}\""),
+                None => format!(" It has said so far: \"{}\"", quoted(&self.said)),
+            });
         }
         text.push('\n');
         text
@@ -1608,6 +1612,34 @@ impl Act {
     }
 }
 
+/// A last sentence up to this long, "The end.", says nothing alone: the one before goes with it.
+const SHORT_END: usize = 20;
+
+/// The last sentence of an answer too long to be told whole ([`SAID_CHARS`]), after a mark that there was more; none of
+/// one that fits. Told by its first characters, a story told to its end looked broken off in the middle, and the thinking
+/// finished it once more in 9 runs of 10; by its last sentence in 0 of 10 (`os/tools/brain-counts/long_story`, 27 Dec).
+fn by_its_end(words: &str) -> Option<String> {
+    let words = words.trim();
+    let long = words.chars().count() > SAID_CHARS;
+    long.then(|| {
+        let mut ends = words.char_indices().rev().filter_map(|(at, mark)| {
+            let after = at + mark.len_utf8();
+            let next = words[after..].chars().next()?;
+            let ends = match mark {
+                '.' | '!' | '?' => next.is_whitespace(),
+                '。' | '！' | '？' => true,
+                _ => false,
+            };
+            ends.then_some(after)
+        });
+        let from = ends.find(|at| words[*at..].trim().chars().count() > SHORT_END);
+        let last = words[from.unwrap_or(0)..].trim();
+        let past = last.chars().count().saturating_sub(SAID_CHARS);
+        let last: String = last.chars().skip(past).collect();
+        format!("[…] {}", quoted(&last))
+    })
+}
+
 /// Words of a line in a moment: on one line, at most [`SAID_CHARS`], with no quote mark of their own.
 fn quoted(words: &str) -> String {
     let words: String = words.chars().take(SAID_CHARS).collect();
@@ -2628,7 +2660,9 @@ impl Stream {
                     if heard.is_empty() && unheard.is_empty() {
                         continue;
                     }
-                    let told = pai_mind::held::you_said(&quoted(heard), &quoted(unheard), said.cut);
+                    let end = by_its_end(heard).filter(|_| !said.cut);
+                    let heard = end.unwrap_or_else(|| quoted(heard));
+                    let told = pai_mind::held::you_said(&heard, &quoted(unheard), said.cut);
                     Line {
                         came_to: vec![(String::new(), 1)],
                         ..line(told)
