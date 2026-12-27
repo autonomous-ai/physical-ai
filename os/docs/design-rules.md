@@ -50,6 +50,11 @@ model.
   and the voice, and one door to the models.
 - A judgment is made in one place. If two programs judge the same thing, one of
   them is wrong.
+- **Three answers stay three.** "Yes", "no" and "I don't know" are different
+  facts, and each reaches the decision as itself. Eyes that can't tell where
+  somebody looks have not said that they look away; an act whose end nobody
+  knows has not failed. The test: a correction, a "couldn't look" and a plain
+  "no" arrive with three different meanings.
 - [architecture.md](architecture.md) is the full design. A change that departs
   from it goes to the product owner before it is built.
 
@@ -70,3 +75,33 @@ model.
 - A change that removes a rule says what the model is given in its place.
 - Good code and good design over a quick patch. A scene that passes because of
   a special case has not been fixed.
+
+## 6. When you ask a model something
+
+What some forty counts of 27 December 2026 say about how to ask
+([the PM's table](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8119629062)).
+It is a help for whoever writes a question, not a rule for the robot. The numbers
+are from our Qwen, that day.
+
+1. **Whoever words something, words it.** A judgment or a second deed that stands
+   beside the words is passed over. Ask it for itself, small, beside the wording,
+   and let the program put the two together. *Beside the words: 1 of 8, 3 of 10,
+   0 of 12. "May somebody be hurt?", asked by itself: 19 of 20.*
+2. **What it wrote last stands before it, and it goes on as it reads.** Give it the
+   thing itself to compare with, not its own sentence about it. *A box that was
+   gone: 0 of 12 with its last words, 12 of 12 with the picture from before.*
+3. **A sentence about how something ended pushes,** one way or the other. Tell what
+   was said, and when. *"They did not hear the rest": it went on in 10 of 10.*
+4. **What a text names, it brings,** also when it names it as not wanted. *A note
+   that shouldn't speak of the timer: 0 of 14 before, 6 of 14 once the sentence
+   named it.*
+5. **Never let it copy a number or a state back.** Give the deed a name; the program
+   knows the rest. *"Put it back": 3 of 10 with the values, 8 to 9 of 10 as an
+   action of its own.*
+6. **Repetition may go, a fact may not.** Half as long was better, until facts had
+   fallen out with the words. *50 to 66 of 100; and one request 4 to 0 of 6 where a
+   fact was lost.*
+7. **An empty answer isn't an answer.** A model that thinks aloud first may have no
+   words left. Count it as none, not as "no".
+
+If your design hangs on the first, turn it round before you count.
