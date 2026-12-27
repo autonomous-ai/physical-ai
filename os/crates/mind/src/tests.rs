@@ -11772,6 +11772,26 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
     );
 }
 
+/// A stay with a shut slide in it is told as what was seen: somebody then, and somebody now.
+#[test]
+fn a_stay_nobody_looked_at_is_told_as_seen() {
+    let told = |more: Value| {
+        let mut here = json!({"someone": true, "since_us": 1_000_000_000u64, "nobody_since_us": 1});
+        let more = more.as_object().unwrap().clone();
+        here.as_object_mut().unwrap().extend(more);
+        now::Now::of(&json!({"here": here})).words(8_800_000_000)
+    };
+    assert!(
+        told(json!({})).starts_with(
+            "Someone has been here with you for 2 h 10 min; before that you saw nobody"
+        )
+    );
+    assert_eq!(
+        told(json!({"unwatched": true})),
+        "Someone is here with you now. Somebody was 2 h 10 min ago too, and you weren't looking for a part of the time between.\n"
+    );
+}
+
 /// Which way they went is told while the chair is empty, and only when it was seen.
 #[test]
 fn which_way_they_went_is_told_when_it_was_seen() {

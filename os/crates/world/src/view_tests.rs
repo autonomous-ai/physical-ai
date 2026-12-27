@@ -1178,6 +1178,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             someone,
             since_us,
             nobody_since_us: None,
+            unwatched: false,
             heard_us: None,
             felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
@@ -7717,4 +7718,67 @@ fn it_has_watched_since_the_eyes_last_began_to_look() {
     };
     assert_eq!((60..=90).map(&mut watching).last(), Some(Some(30)));
     assert_eq!((3_700..=3_710).map(&mut watching).last(), Some(Some(10)));
+}
+
+/// Somebody was here before the slide was shut for two hours. There as it opens, they are here, and nobody says that
+/// they have been all the while. Nobody there, they are gone, and that is no news of now: a leaving is what it saw.
+#[test]
+fn a_stay_nobody_looked_at_is_not_told_as_seen() {
+    for (gap, again, someone, unwatched, left) in [
+        (0, true, true, false, false),
+        (30, true, true, false, false),
+        (7_200, true, true, true, false),
+        (0, false, false, false, true),
+        (30, false, false, false, true),
+        (7_200, false, false, false, false),
+    ] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        for s in 1..=600 {
+            run.presence(T0 + s * S, true, 0);
+            run.world.view(T0 + s * S, false);
+        }
+        let from = 601 + gap;
+        // They find the face again only after some seconds: that is nobody's coming.
+        let sees = |s: u64| again && s >= from + 5;
+        for s in from..from + 120 {
+            let nobody_s = if sees(s) { 0 } else { s - from };
+            run.presence(T0 + s * S, sees(s), u32::try_from(nobody_s).unwrap());
+            run.world.view(T0 + s * S, false);
+        }
+        let view = run.world.view(T0 + (from + 119) * S, false);
+        let here = view.here.unwrap();
+        let case = format!("{gap} s, {again}");
+        assert_eq!(
+            (here.someone, here.unwatched),
+            (someone, unwatched),
+            "{case}"
+        );
+        if someone {
+            assert_eq!(
+                here.since_us,
+                T0 + S,
+                "one stay: whoever says hello goes by it, {case}"
+            );
+        }
+        let entries = serde_json::to_value(view.happened).unwrap()["entries"].clone();
+        let kinds: Vec<&str> = entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["kind"].as_str().unwrap())
+            .collect();
+        let told: &[&str] = if left { &["left"] } else { &[] };
+        assert_eq!(kinds, told, "{case}");
+        if again {
+            // Whom it saw since, it sees leave.
+            for s in from + 120..from + 240 {
+                run.presence(T0 + s * S, false, u32::try_from(s - from - 119).unwrap());
+                run.world.view(T0 + s * S, false);
+            }
+            let view = run.world.view(T0 + (from + 239) * S, false);
+            let entries = serde_json::to_value(view.happened).unwrap()["entries"].clone();
+            assert_eq!(entries[0]["kind"], "left", "{case}");
+        }
+    }
 }
