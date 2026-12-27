@@ -116,6 +116,8 @@ pub struct Quiet {
     /// When watching began: quiet for 45 s needs 45 s of watching.
     since_ms: u64,
     ready: bool,
+    /// Words were said to it, or it began to answer. That it listens is none: a noise in the room does that.
+    turn: bool,
     /// The last moment someone was in a turn.
     noise_ms: Option<u64>,
     /// The last state said, and when.
@@ -131,6 +133,7 @@ impl Quiet {
         Self {
             since_ms: now_ms,
             ready: false,
+            turn: false,
             noise_ms: None,
             state: None,
             mute: None,
@@ -141,8 +144,12 @@ impl Quiet {
     pub fn hear(&mut self, heard: Heard, at_ms: u64) {
         match heard {
             Heard::Ready => self.ready = true,
-            Heard::Speech => self.noise(at_ms),
+            Heard::Speech => {
+                self.turn = true;
+                self.noise(at_ms);
+            }
             Heard::State(state) => {
+                self.turn |= matches!(state, Voice::Thinking | Voice::Speaking);
                 if state != Voice::Resting {
                     self.noise(at_ms);
                 }
@@ -156,7 +163,7 @@ impl Quiet {
     /// Once the lamp could welcome someone, or either side began a turn,
     /// a missed heartbeat cannot reinstate the factory shortcut this round.
     pub(crate) fn can_welcome(&self) -> bool {
-        self.ready || self.noise_ms.is_some()
+        self.ready || self.turn
     }
 
     fn noise(&mut self, at_ms: u64) {

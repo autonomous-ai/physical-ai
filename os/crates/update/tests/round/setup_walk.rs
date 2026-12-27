@@ -616,3 +616,48 @@ fn a_robots_walk_does_not_hold_its_agents_and_a_lamps_still_does() {
     fs::remove_file(lamp.root.join("etc/pai/ROBOT.md")).unwrap();
     assert_eq!(window(&lamp), Err(walk::UNDER_WAY.to_owned()));
 }
+
+/// A room that is only noisy: the old voice looks up every 20 s, and nobody has said a word to the lamp.
+#[test]
+fn a_noisy_room_keeps_no_factory_lamp_from_its_first_update() {
+    struct Room {
+        ears: FakeEars,
+        now: Rc<Cell<u64>>,
+        every_ms: u64,
+        last_ms: u64,
+    }
+    impl Ears for Room {
+        fn listen(&mut self, wait: Duration) -> Vec<Heard> {
+            let mut heard = self.ears.listen(wait);
+            if self.last_ms == 0 || self.now.get() >= self.last_ms + self.every_ms {
+                self.last_ms = self.now.get().max(1);
+                heard.insert(0, Heard::State(Voice::Listening));
+            }
+            heard
+        }
+        fn health(&mut self) -> Option<Health> {
+            self.ears.health()
+        }
+    }
+    let mut lamp = owed();
+    lamp.config.quiet_wait = Duration::from_secs(600);
+    let mut room = Room {
+        ears: FakeEars {
+            now: Rc::clone(&lamp.now),
+            talking: Box::new(|_| false),
+            root: lamp.root.clone(),
+        },
+        now: Rc::clone(&lamp.now),
+        every_ms: 20_000,
+        last_ms: 0,
+    };
+    let began = lamp.now.get();
+    let outcome = lamp.round_hearing(&mut room, &mut |_| {});
+    let took = (lamp.now.get() - began) / 1000;
+    assert_eq!(
+        outcome,
+        Outcome::Switched(2),
+        "after {took} s: {:?}",
+        lamp.said
+    );
+}
