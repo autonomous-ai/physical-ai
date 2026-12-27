@@ -1760,7 +1760,8 @@ impl Mind {
     pub(crate) fn refused_since(&self) {
         let Some(tasks) = &self.tasks else { return };
         let forgot_us = self.senses.forgot_us();
-        let refused = tasks.refused_since(forgot_us);
+        let mut refused = tasks.refused_since(forgot_us);
+        refused.extend(self.early_refusals(forgot_us));
         let private = self.senses.private_room();
         self.owe(
             |of| matches!(of, Of::Refused { at_us, .. } if *at_us <= forgot_us),

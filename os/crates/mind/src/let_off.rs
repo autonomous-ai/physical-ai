@@ -27,12 +27,12 @@ use crate::{Line, Mind};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::task::JoinHandle;
+use tokio::sync::watch;
 
 const QUESTION: &str = include_str!("let_off.md");
 
 /// The longest of 648 took 72 s, and nobody waits for it. A service that hangs holds nothing.
-const WITHIN: Duration = Duration::from_secs(90);
+pub(super) const WITHIN: Duration = Duration::from_secs(90);
 
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place.
@@ -68,7 +68,26 @@ fn said_to_it(words: &str, why: Option<pai_msgs::CalledWhy>) -> &str {
 }
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
-pub(crate) type Asking = JoinHandle<Vec<usize>>;
+/// The talk and any job from this line use the same answer. Dropping a job's
+/// reader leaves the question alive for the talk, which alone changes memory.
+#[derive(Clone)]
+pub(crate) struct Asking(watch::Receiver<Option<Vec<usize>>>);
+
+impl Asking {
+    pub(crate) fn new(answer: impl Future<Output = Vec<usize>> + Send + 'static) -> Self {
+        let (send, receive) = watch::channel(None);
+        tokio::spawn(async move {
+            let _ = send.send(Some(answer.await));
+        });
+        Self(receive)
+    }
+
+    pub(crate) async fn removed(&self) -> Vec<usize> {
+        let mut answer = self.0.clone();
+        let ready = answer.wait_for(Option::is_some).await;
+        ready.ok().and_then(|a| a.clone()).unwrap_or_default()
+    }
+}
 
 fn quoted(words: &str) -> String {
     let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
@@ -133,16 +152,14 @@ impl Mind {
         }
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
-        let theirs = line.earlier.iter();
         let by = (&line.face, line.voice);
-        let theirs = theirs.filter(|before| one_persons((&before.face, before.voice), by));
-        let theirs = theirs.map(|before| {
-            let words = said_to_it(&before.words, before.called.why);
-            (before.line.clone(), words.to_owned())
-        });
-        let to_it = said_to_it(&line.words, line.why);
-        let now: Vec<_> = theirs
-            .chain([(line.line.clone(), to_it.to_owned())])
+        let pieces = line.said().pieces.into_iter();
+        let now: Vec<_> = pieces
+            .filter(|piece| one_persons((&piece.face, piece.voice), by))
+            .map(|piece| {
+                let words = said_to_it(&piece.words, piece.called.why);
+                (piece.line, words.to_owned())
+            })
             .collect();
         let words = {
             let mut open = self.let_off_open.lock().ok()?;
@@ -161,7 +178,7 @@ impl Mind {
             words
         };
         let (ask, most) = (ask(wishes, &words), wishes.len());
-        Some(tokio::spawn(async move {
+        Some(Asking::new(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
             over(&answer, most)
@@ -188,7 +205,7 @@ impl Mind {
         };
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
-            let over = asking.await.unwrap_or_default();
+            let over = asking.removed().await;
             for at in over {
                 // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
                 if !mind.let_off_counts(turn) {
