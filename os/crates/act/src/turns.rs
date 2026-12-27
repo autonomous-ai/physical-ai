@@ -1652,6 +1652,19 @@ impl Turns {
 
     /// A skill's line waits behind those asked before it; one that goes first, behind such ones alone.
     fn line_waits(&mut self, line: &ActRequest) {
+        // The thinking began anew and asks for the same again: nobody is left who would strike the older one off.
+        let wish = |request: &ActRequest| {
+            (request.action.args.get(pai_msgs::MindTalk::ASKED).cloned())
+                .filter(|_| asked_for_once(request))
+        };
+        if let Some(asked) = wish(line)
+            && let Some(older) =
+                (self.lines.iter_mut()).find(|older| wish(older).as_ref() == Some(&asked))
+        {
+            let older = std::mem::replace(older, line.clone());
+            self.passed_over.push((older, "withdrawn"));
+            return;
+        }
         let ahead = match line.goes_first() {
             true => self
                 .lines
@@ -5075,6 +5088,25 @@ mod tests {
             matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { .. }))] if next.id == "s1-once-0"),
             "{done:?}"
         );
+
+        // The thinking began anew while it waits, and asks for it under another name: it is said once. Another wish is
+        // another reminder.
+        let mut turns = Turns::new();
+        turns.answering(Some(("line-2", 2)));
+        let mut again = bank.clone();
+        again.id = "r2-once-0".into();
+        let mut plants = bank.clone();
+        plants.id = "r2-once-1".into();
+        let other = json!({"op": "asked_back", "id": 8});
+        (plants.action.args).insert(pai_msgs::MindTalk::ASKED.into(), other);
+        for request in [&bank, &plants, &again] {
+            assert_eq!(turns.request(request, &open(), no, 3), Taken::Waits);
+        }
+        let over = turns.passed_over();
+        assert!(matches!(&over[..], [(older, "withdrawn")] if older.id == "s1-once-0"));
+        let waits = turns.now().voice.waiting.into_iter();
+        let waits: Vec<_> = waits.map(|act| act.id).collect();
+        assert_eq!(waits, ["r2-once-0", "r2-once-1"]);
     }
 
     /// Two reminders fall due while the lamp answers: both wait, in order, whatever remark comes since, and neither a
