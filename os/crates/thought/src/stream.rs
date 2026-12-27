@@ -720,6 +720,8 @@ pub struct Said {
     pub ask: Option<String>,
     /// Whether they were the lamp's own, and not ones a skill or a computer had it say.
     pub own: bool,
+    /// It told a timer or a reminder that somebody had set.
+    pub due: bool,
 }
 
 impl Said {
@@ -738,6 +740,7 @@ impl Said {
                 pai_msgs::LineBy::Skill => by_mind,
                 pai_msgs::LineBy::Computer => false,
             },
+            due: line.own == Some(pai_msgs::OwnLine::Reminder),
         }
     }
 }
@@ -871,6 +874,9 @@ impl Happening {
         }
     }
 }
+
+/// Behind a timer's or a reminder's line that sounded to its end, in the thinking's list.
+const TOLD_THEM: &str = " (the timer or reminder they had set: they have been told now)";
 
 /// How long the notes the stream wrote are told in each moment, so it doesn't write the same one
 /// again (the PM's 13:46 on #12464: 97 notes in 10 minutes in an empty room).
@@ -2628,7 +2634,13 @@ impl Stream {
                     if heard.is_empty() && unheard.is_empty() {
                         continue;
                     }
-                    let told = pai_mind::held::you_said(&quoted(heard), &quoted(unheard), said.cut);
+                    let mut told =
+                        pai_mind::held::you_said(&quoted(heard), &quoted(unheard), said.cut);
+                    // As any other of its lines it left the thinking with half of it: "the oven timer rang" went on in its
+                    // notes, and 39 s later it told them once more (#13006, 27 Dec).
+                    if said.due && !said.cut {
+                        told.push_str(TOLD_THEM);
+                    }
                     Line {
                         came_to: vec![(String::new(), 1)],
                         ..line(told)

@@ -879,6 +879,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         did: vec![
             asked("dropped, on_a_call, your ask"),
@@ -1241,6 +1242,7 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -2732,6 +2734,7 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
         heard: None,
         ask: Some(ask.into()),
         own: true,
+        due: false,
     };
     // The end of the second is told before its line, that of the first after it.
     let end = Fresh {
@@ -2774,6 +2777,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
         heard: None,
         ask: None,
         own: true,
+        due: false,
     };
     // Said two minutes and a minute ago, the newest cut short; the first step tells both.
     let both = Fresh {
@@ -4616,6 +4620,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -4760,6 +4765,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -4858,6 +4864,7 @@ async fn what_people_did_after_its_acts_follows_them_in_order() {
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         ..worded(14_000_000, "Stop, I know.")
     };
@@ -5798,6 +5805,7 @@ async fn the_lamp_is_told_it_spoke_last() {
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -5880,6 +5888,7 @@ async fn what_the_radio_says_is_nobodys_answer() {
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -5916,6 +5925,7 @@ async fn a_stop_or_a_wait_is_an_answer() {
                 heard: None,
                 ask: None,
                 own: true,
+                due: false,
             }],
             ..Fresh::default()
         };
@@ -7402,6 +7412,7 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
             heard: None,
             ask: None,
             own: true,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -7618,6 +7629,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
             heard: None,
             ask: None,
             own: false,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -8203,6 +8215,7 @@ async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
             heard: None,
             ask: None,
             own: false,
+            due: false,
         }],
         ..Fresh::default()
     };
@@ -8585,6 +8598,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
         assert!(!asks[0].words.contains("takes that one picture"));
     }
 }
+mod told;
 mod wake;
 
 #[tokio::test]
