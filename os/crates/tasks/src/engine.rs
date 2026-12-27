@@ -10637,6 +10637,15 @@ mod tests {
 
     #[test]
     fn a_full_store_with_every_result_owed_to_an_absent_visitor() {
+        seventeen_after_restart(None);
+    }
+
+    #[test]
+    fn a_full_store_reuses_the_result_heard_out_of_order_before_any_absent_persons_result() {
+        seventeen_after_restart(Some(8));
+    }
+
+    fn seventeen_after_restart(heard: Option<u64>) {
         let (mut engine, memory) = opened();
         for n in 1..=MAX_TASKS as u64 {
             let now = clock(10 * n);
@@ -10708,10 +10717,53 @@ mod tests {
         // A speaker not yet seen is still here.
         let same = start(&engine, "a-17", "Review my book", Some("computer 1"));
         assert_eq!(engine.handle(&same, &next, true).unwrap_err().code, "full");
-        engine.handle(&other(&engine), &next, true).unwrap();
+        assert_eq!(engine.progress(&next, &BTreeSet::new(), None), progress);
+        assert!(engine.begin_launch(&next).unwrap().is_none());
+
+        // Prefer the result actually heard. Only if all are owed may the
+        // oldest result for a person known to be away give up its slot.
+        if let Some(id) = heard {
+            engine.close_told(true);
+            let job = progress.tasks.iter().find(|w| w.id == id).unwrap();
+            engine
+                .work_told(STORE, id, job.untold.unwrap(), &next)
+                .unwrap();
+        }
+        let accepted = engine.handle(&other(&engine), &next, true).unwrap();
+        assert_eq!(accepted["id"], 17);
         assert_eq!(engine.state.tasks.len(), MAX_TASKS);
-        assert_eq!(engine.state.tasks[0].id, 2);
-        assert_eq!(engine.state.tasks.last().unwrap().id, 17);
+        assert_eq!(engine.begin_launch(&next).unwrap().unwrap().task_id, 17);
+        engine
+            .finish_launch(
+                17,
+                LaunchOutcome::Created {
+                    agent_id: AGENT.into(),
+                },
+                &next,
+            )
+            .unwrap();
+        let request = Request::Observe {
+            guard: guard(&engine, "observe-17"),
+            id: 17,
+        };
+        engine.handle(&request, &next, false).unwrap();
+        let read = engine.begin_observation(&next).unwrap().unwrap();
+        engine
+            .finish_observation(&read, data("The review is ready."), &next)
+            .unwrap();
+
+        let after = engine.progress(&next, &BTreeSet::new(), None);
+        assert_eq!(after.tasks.len(), MAX_TASKS);
+        for job in &progress.tasks {
+            let kept = after.tasks.iter().find(|w| w.id == job.id);
+            if job.id == heard.unwrap_or(1) {
+                assert!(kept.is_none());
+            } else {
+                assert_eq!(kept, Some(job));
+            }
+        }
+        assert!(after.tasks.iter().any(|w| w.id == 17 && w.untold.is_some()));
+        assert!(engine.state.check().is_ok());
     }
 
     #[test]
