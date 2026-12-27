@@ -9388,6 +9388,91 @@ async fn a_talk_begun_early_leaves_the_work_going_for_the_line_that_says_which()
     }
 }
 
+#[tokio::test]
+async fn adding_a_link_uses_the_speakers_job_or_sends_nothing() {
+    struct Desk(Arc<Handed>);
+    impl Tasks for Desk {
+        fn stop(&self, _: &TaskAsk, _: Option<u64>) -> Result<Value, NotStopped> {
+            unreachable!()
+        }
+        fn sign_in(&self, _: &TaskAsk, _: Value) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn answer(&self, _: &TaskAsk, _: Value, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+        fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+            let work:pai_msgs::TasksProgress=serde_json::from_value(json!({
+                "store_id":"a".repeat(32),
+                "tasks":[{"id":7, "status":"started", "on":"desk", "person":"p-00000000000000aa", "line_us":1}]})).unwrap();
+            work.check().unwrap();
+            Some(Arc::new(work))
+        }
+        fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+            self.0.start(ask, skill, task)
+        }
+    }
+    for (who, args, ok) in [
+        (Some(1), json!({"continues":7}), true),
+        (Some(1), json!({"continues":7,"on":tasks::NOT_SAID}), true),
+        (Some(1), json!({"continues":7,"on":false}), false),
+        (Some(2), json!({"continues":7}), false),
+        (None, json!({"continues":7}), false),
+        (Some(1), json!({"continues":8}), false),
+        (Some(1), json!({"continues":"7"}), false),
+        (Some(1), json!({"continues":7,"on":"office"}), false),
+        (Some(1), json!({"continues":7,"beside":true}), false),
+    ] {
+        let mut call = args.clone();
+        call["task"] = "Also fix the password-reset link.".into();
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, call),
+            Turn::says(&["Okay."]),
+        ]);
+        let mut world = standing();
+        world["people"] = json!([{"track":"f2","ids":["f2"],"person":"p-00000000000000aa","face":{"n":2,"ids":["f2"]}},
+                               {"track":"f3","ids":["f3"],"person":"p-00000000000000bb","face":{"n":3,"ids":["f3"]}}]);
+        let handed = Handed::with_start(Ok(()), Start::Asked);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Given {
+                world: Some(world),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Arc::new(Desk(handed.clone())),
+        );
+        let mut line = said_by("add-link", "Fix the other link too.", who);
+        line.was = Some(LineWas {
+            ended_us: Some(500),
+            ..Default::default()
+        });
+        hear(&mind, line).await;
+        let requests = handed.asks();
+        assert_eq!(requests.len(), usize::from(ok), "{who:?} {args}");
+        if ok {
+            let address = json!({"continues":7,"on":tasks::NOT_SAID});
+            let desk = Desk(handed.clone());
+            assert!(
+                requests[0]
+                    .1
+                    .address(&address, &["Not said".into()], desk.progress().as_deref())
+                    .is_none()
+            );
+            let wire = requests[0].1.request(None, &requests[0].2);
+            wire.check().unwrap();
+            assert_eq!(json!(wire)["on"], json!({"id":7,"store_id":"a".repeat(32)}));
+            assert!(
+                model.asked()[1].messages.last().unwrap()["content"]
+                    .to_string()
+                    .contains("waiting")
+            );
+        }
+    }
+}
+
 /// A number that is none stops nothing: never the only work going in its place.
 #[tokio::test]
 async fn a_work_number_that_is_none_stops_nothing() {
@@ -11775,6 +11860,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     let kept = Arc::new(crate::outcomes::Kept::default());
     let act = tasks::ActTasks::new(bus.clone(), Arc::clone(&kept));
     let ask = |id: &str, on: Option<&str>| tasks::TaskAsk {
+        continues: None,
         handover: Default::default(),
         id: id.to_owned(),
         cause: Some("l-1".to_owned()),
@@ -11852,8 +11938,11 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         let lost = scope.spawn(|| start("d-3-a1", Some("office")));
         let first = seen();
         assert_eq!(
-            (first.skill.as_deref(), first.on.as_deref()),
-            (None, Some("office"))
+            (first.skill.as_deref(), first.on),
+            (
+                None,
+                Some(pai_msgs::TaskDestination::Place("office".into()))
+            )
         );
         works(first.at_us + 1, json!([]));
         let again = seen();
@@ -11983,6 +12072,7 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         let kept = Arc::new(crate::outcomes::Kept::default());
         let act = Arc::new(tasks::ActTasks::new(bus.clone(), kept.clone()));
         let ask = TaskAsk {
+            continues: None,
             handover: Default::default(),
             id: "d-1-a1".into(),
             cause: Some("l-1".into()),
@@ -24342,6 +24432,7 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
             show_pending: true,
         });
         let sent = TaskAsk {
+            continues: None,
             handover: Default::default(),
             id: "d-1-a1".into(),
             cause: Some("l-1".into()),

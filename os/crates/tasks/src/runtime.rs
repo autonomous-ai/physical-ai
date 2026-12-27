@@ -1504,6 +1504,9 @@ pub(crate) fn launch_skill(
     skills: impl FnOnce() -> io::Result<pai_bus::service::Client>,
     job: &LaunchJob,
 ) -> LaunchOutcome {
+    if job.follow {
+        return adapter.follow(&job.launch);
+    }
     let Some(skill) = &job.skill else {
         return adapter.launch_work(job.task_id, &job.launch);
     };
@@ -1519,6 +1522,11 @@ pub(crate) fn launch_skill(
 
 pub trait Adapter: Send + 'static {
     fn launch(&self, launch: &Launch) -> LaunchOutcome;
+    fn follow(&self, _launch: &Launch) -> LaunchOutcome {
+        LaunchOutcome::NotSent {
+            code: "no_harness".into(),
+        }
+    }
     /// [`Self::launch`] of the store's task `work`.
     fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
         let _ = work;
@@ -1646,6 +1654,9 @@ pub trait Adapter: Send + 'static {
     }
 }
 impl Adapter for Cli {
+    fn follow(&self, launch: &Launch) -> LaunchOutcome {
+        self.follow_job(launch)
+    }
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         match self.lane() {
             Ok(lane) => Some(Arc::new(lane)),
@@ -1782,6 +1793,15 @@ pub(crate) fn around(directs: Vec<Arc<crate::direct::Direct>>) -> impl Adapter {
     })
 }
 impl Adapter for Production {
+    fn follow(&self, launch: &Launch) -> LaunchOutcome {
+        match self {
+            Self::Cli(cli) => cli.follow_job(launch),
+            Self::Absent => LaunchOutcome::NotSent {
+                code: "no_harness".into(),
+            },
+            Self::Direct(_, inside) => inside.follow(launch),
+        }
+    }
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         match self {
             Self::Cli(cli) => Adapter::wait_lane(&**cli),

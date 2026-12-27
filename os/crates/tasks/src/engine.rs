@@ -177,7 +177,10 @@ fn persistence_kept<P: Persistence>(persistence: &P) -> Option<String> {
 /// 9: a task's launch may be attempted past its `expires_monotonic_ms`,
 /// within [`QUEUED_MS`] (#8105's hold): a build before refuses the store.
 /// Only a state holding such a task is written as 9, by the same rule.
-const SCHEMA: u32 = 9;
+///
+/// 10: a follow-up reserves an existing session. Older readers must not
+/// launch it as an ordinary named session while its first turn is busy.
+const SCHEMA: u32 = 10;
 /// The oldest `schema` this build reads and writes: a state with no Devin
 /// task.
 const OLDEST_SCHEMA: u32 = 1;
@@ -991,6 +994,54 @@ fn ours_there(task: &Task) -> bool {
         && task.closable
         && !task.dispatch.agent_id.as_ref().is_some_and(cloud)
 }
+fn continues(task: &Task) -> Option<&pai_msgs::ContinueJob> {
+    task.asked.as_ref()?.occasion.as_ref()?.continues.as_ref()
+}
+
+// Like the lamp's own kept session, each turn has a separate header.
+// Harness can acknowledge queuing before the agent reads the new input.
+fn follow_header(task: &Task) -> String {
+    format!("Follow-up {}\n", task.launch.name)
+}
+
+fn awaits_input(task: &Task) -> bool {
+    continues(task).is_some()
+        && task.dispatch.state == DispatchState::Accepted
+        && task.observations.is_empty()
+}
+
+/// The same person, the same live agent, and no question to answer.
+/// Only a settled idle turn can take the next line.
+fn followable(task: &Task, person: Option<&str>) -> bool {
+    person.is_some()
+        && task.person.as_deref() == person
+        && task
+            .asked
+            .as_ref()
+            .is_some_and(|a| a.person.as_deref() == person)
+        && task.dispatch.state == DispatchState::Accepted
+        && ours_there(task)
+        && task.dispatch.agent_id.is_some()
+        && task.dispatch.joined_on.is_none()
+        && task.stop.is_none()
+        && task.close.is_none()
+        && !task.taken_up
+        && task
+            .observations
+            .last()
+            .is_none_or(|v| !matches!(v.data.state.as_str(), "needs-input" | "failed" | "stopped"))
+}
+
+fn reserved(state: &State, before: &Task) -> bool {
+    state.tasks.iter().any(|t| {
+        matches!(
+            t.dispatch.state,
+            DispatchState::Queued | DispatchState::Attempting
+        ) && t.launch.session.is_some()
+            && t.launch.session == before.dispatch.agent_id
+    })
+}
+
 /// How long an answer to the last word of ended work on a computer still goes to its agent, once
 /// that was told (#12992): an agent may end its turn with "Shall I delete them?".
 const ANSWER_MS: u64 = 120_000;
@@ -1246,7 +1297,7 @@ fn task_label(store_id: &str, id: u64) -> String {
 
 impl State {
     /// The `schema` this state is written with: the lowest that reads every
-    /// task in it: 8 with a task given on untold (#7600), 7 with an OpenClaw task, 6 with a task joined on another
+    /// task in it: 10 for a follow-up, 9 for a later launch, 8 with a task given on untold (#7600), 7 with an OpenClaw task, 6 with a task joined on another
     /// machine, 5 with a task whose launch names a session, 4 with a
     /// Hermes task, 3 with a Devin Cloud one, 2 with a Devin one, else
     /// [`OLDEST_SCHEMA`].
@@ -1254,6 +1305,9 @@ impl State {
         self.tasks
             .iter()
             .map(|task| {
+                if continues(task).is_some() {
+                    return 10;
+                }
                 if task
                     .dispatch
                     .attempted
@@ -1434,7 +1488,9 @@ impl State {
                         && finished
                         && d.agent_id.is_none()
                         && d.creation_id.is_none()
-                        && matches!(d.code.as_deref(), Some("restart" | "expired"))
+                        && (matches!(d.code.as_deref(), Some("restart" | "expired"))
+                            || continues(task).is_some()
+                                && d.code.as_deref() == Some("session_unavailable"))
                 }
             };
             if !valid {
@@ -1603,6 +1659,8 @@ impl State {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaunchJob {
     pub task_id: u64,
+    /// Reply by exact machine and agent only. Never create, search or resume.
+    pub follow: bool,
     /// The skill it runs, whose page goes before the prompt.
     pub skill: Option<String>,
     pub launch: Launch,
@@ -2384,17 +2442,46 @@ impl<P: Persistence> Engine<P> {
         self.state = next;
         Ok(())
     }
+    fn parent(&self, task: &Task) -> Option<&Task> {
+        let job = continues(task)?;
+        self.state.tasks.iter().find(|p| {
+            p.id == job.id
+                && self.store_id() == job.store_id
+                && followable(p, task.person.as_deref())
+                && p.launch.target == task.launch.target
+                && p.dispatch.agent_id == task.launch.session
+        })
+    }
+
+    fn ready(&self, task: &Task) -> bool {
+        task.dispatch.state == DispatchState::Queued
+            && (continues(task).is_none() || self.parent(task).is_some_and(spent))
+    }
+
     pub fn tick(&mut self, now: &Clock) -> Result<bool, Error> {
         self.clock(now)?;
-        if !self.state.tasks.iter().any(|t| expired(t, now)) {
+        let lost = |t: &Task| {
+            t.dispatch.state == DispatchState::Queued
+                && continues(t).is_some()
+                && self.parent(t).is_none()
+        };
+        if !self.state.tasks.iter().any(|t| expired(t, now) || lost(t)) {
             return Ok(false);
         }
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
         for task in &mut next.tasks {
-            if expired(task, now) {
+            let missing = lost(task);
+            if expired(task, now) || missing {
                 task.dispatch.state = DispatchState::Invalidated;
-                task.dispatch.code = Some("expired".into());
+                task.dispatch.code = Some(
+                    if missing {
+                        "session_unavailable"
+                    } else {
+                        "expired"
+                    }
+                    .into(),
+                );
                 task.dispatch.finished = Some(at.clone());
                 task.updated = at.clone();
             }
@@ -2419,6 +2506,7 @@ impl<P: Persistence> Engine<P> {
                     DispatchState::Pending => "failed",
                     DispatchState::Uncertain if checking(task) => "checking",
                     DispatchState::Cancelled => "cancelled",
+                    DispatchState::Accepted if awaits_input(task) => "queued",
                     DispatchState::Accepted => match latest {
                         Some(o) if stopped_by_person(&o.data) => "cancelled",
                         Some(o) if settled(&o.data) => match o.data.state.as_str() {
@@ -2940,15 +3028,45 @@ impl<P: Persistence> Engine<P> {
                 {
                     return Err(err("bad_skill", "A skill is named by its name."));
                 }
-                let (target, engine) = match skill {
-                    Some(_) => (crate::runtime::PAI_TARGET.to_owned(), None),
-                    None => self.place(on.as_deref())?,
+                let unavailable =
+                    || err("session_unavailable", "That job cannot take a follow-up.");
+                let parent = if let Some(job) = occasion.as_ref().and_then(|o| o.continues.as_ref())
+                {
+                    let p = self
+                        .state
+                        .tasks
+                        .iter()
+                        .find(|t| t.id == job.id)
+                        .ok_or_else(unavailable)?;
+                    if job.store_id != self.store_id()
+                        || skill.is_some()
+                        || on.is_some()
+                        || cause.is_none()
+                        || line_us.is_none()
+                        || !followable(p, person.as_deref())
+                        || self.forgotten(forgotten, p)
+                        || spent(p)
+                        || reserved(&self.state, p)
+                    {
+                        return Err(unavailable());
+                    }
+                    Some(p)
+                } else {
+                    None
+                };
+                let (target, engine) = match (parent, skill) {
+                    (Some(p), _) => (
+                        p.target_alias.clone(),
+                        Some(p.launch.target.engine.bus_name().to_owned()),
+                    ),
+                    (_, Some(_)) => (crate::runtime::PAI_TARGET.to_owned(), None),
+                    _ => self.place(on.as_deref())?,
                 };
                 let new = New {
                     request_id: &guard.request_id,
                     text: words,
                     target: &target,
-                    session: None,
+                    session: parent.and_then(|p| p.dispatch.agent_id.as_deref()),
                     engine: engine.as_deref(),
                     no_news: false,
                     person: person.as_deref(),
@@ -2960,6 +3078,9 @@ impl<P: Persistence> Engine<P> {
                     ));
                 }
                 let (task, lost) = self.add(&mut next, &new, now, &at, forgotten)?;
+                if parent.is_some_and(|p| p.launch.target != task.launch.target) {
+                    return Err(unavailable());
+                }
                 displaced = lost;
                 task.skill.clone_from(skill);
                 task.dispatch.state = DispatchState::Queued;
@@ -3362,7 +3483,7 @@ impl<P: Persistence> Engine<P> {
         if next.tasks.len() + next.unread.len() >= MAX_TASKS {
             let stops = BTreeSet::new();
             let available = |task: &Task| {
-                if !spent(task) {
+                if !spent(task) || reserved(&self.state, task) {
                     return false;
                 }
                 let Some(work) = self.work(task, now, &stops, forgotten, |_| None) else {
@@ -3382,7 +3503,7 @@ impl<P: Persistence> Engine<P> {
                 // speaker too, even if the eyes haven't seen them yet.
                 let here = (self.company)().ok_or_else(exhausted)?;
                 let away = |task: &Task| {
-                    if !spent(task) {
+                    if !spent(task) || reserved(&self.state, task) {
                         return false;
                     }
                     let Some(work) = self.work(task, now, &stops, forgotten, |_| None) else {
@@ -3532,7 +3653,10 @@ impl<P: Persistence> Engine<P> {
             return Err(err("answered_already", "That question had its answer."));
         }
         let before = (self.state.tasks.iter().find(|task| task.id == id)).ok_or_else(not_asked)?;
-        if !self.answer_ended || answerable(before, now) != Some(word) {
+        if !self.answer_ended
+            || answerable(before, now) != Some(word)
+            || reserved(&self.state, before)
+        {
             return Err(not_asked());
         }
         let newest = before.observations.last().ok_or_else(not_asked)?;
@@ -3755,7 +3879,7 @@ impl<P: Persistence> Engine<P> {
         self.state
             .tasks
             .iter()
-            .filter(|task| task.dispatch.state == DispatchState::Queued)
+            .filter(|task| self.ready(task))
             .map(|task| &task.launch)
             .collect()
     }
@@ -3948,10 +4072,7 @@ impl<P: Persistence> Engine<P> {
     /// Whether a launch waits in the queue: a start being checked yields to
     /// it (#8170).
     pub fn launch_queued(&self) -> bool {
-        self.state
-            .tasks
-            .iter()
-            .any(|task| task.dispatch.state == DispatchState::Queued)
+        self.state.tasks.iter().any(|task| self.ready(task))
     }
 
     /// The worker may check readiness for this task, but has no permission
@@ -3960,7 +4081,7 @@ impl<P: Persistence> Engine<P> {
         self.state
             .tasks
             .iter()
-            .find(|t| t.dispatch.state == DispatchState::Queued)
+            .find(|t| self.ready(t))
             .map(|task| (task.id, &task.launch))
     }
 
@@ -3977,22 +4098,30 @@ impl<P: Persistence> Engine<P> {
         if self.active() {
             return Ok(None);
         }
-        let Some(index) = self
-            .state
-            .tasks
-            .iter()
-            .position(|t| t.dispatch.state == DispatchState::Queued)
-        else {
+        let Some(index) = self.state.tasks.iter().position(|t| self.ready(t)) else {
             return Ok(None);
         };
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
         let task = &mut next.tasks[index];
+        if continues(task).is_some()
+            && (self.forgotten(forgotten, task)
+                || self
+                    .parent(task)
+                    .is_none_or(|p| self.forgotten(forgotten, p)))
+        {
+            task.dispatch.state = DispatchState::Cancelled;
+            task.dispatch.finished = Some(at.clone());
+            task.updated = at;
+            self.save(next)?;
+            return Ok(None);
+        }
         task.dispatch.state = DispatchState::Attempting;
         task.dispatch.attempted = Some(at.clone());
         task.updated = at;
         let mut job = LaunchJob {
             task_id: task.id,
+            follow: continues(task).is_some(),
             skill: task.skill.clone(),
             launch: task.launch.clone(),
         };
@@ -4003,6 +4132,9 @@ impl<P: Persistence> Engine<P> {
         {
             let related = self.related_work(task, now, forgotten);
             job.launch.prompt = occasion.prompt(&job.launch.prompt, &related);
+            if job.follow {
+                job.launch.prompt.insert_str(0, &follow_header(task));
+            }
         }
         self.save(next)?;
         Ok(Some(job))
@@ -4064,6 +4196,15 @@ impl<P: Persistence> Engine<P> {
         };
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
+        let addressed = &self.state.tasks[index];
+        let wrong_session = continues(addressed).is_some()
+            && match &outcome {
+                LaunchOutcome::NotSent { .. } | LaunchOutcome::Uncertain { .. } => false,
+                LaunchOutcome::Joined { agent_id, .. } => {
+                    joined_on.is_some() || addressed.launch.session.as_ref() != Some(agent_id)
+                }
+                _ => true,
+            };
         let reused = match &outcome {
             LaunchOutcome::Created { agent_id } => next
                 .tasks
@@ -4084,7 +4225,7 @@ impl<P: Persistence> Engine<P> {
                 .any(|task| task.dispatch.creation_id.as_ref() == Some(creation_id)),
             _ => false,
         };
-        let outcome = if reused {
+        let outcome = if reused || wrong_session {
             LaunchOutcome::Uncertain {
                 code: "reused_remote_id".into(),
             }
@@ -4101,8 +4242,9 @@ impl<P: Persistence> Engine<P> {
                     && one.dispatch.agent_id.as_ref() == Some(&agent)
                     && ours_there(one)
             };
-            (task.prepare_request_id.starts_with("answer-") && next.tasks.iter().any(ours))
-                .then_some(agent)
+            ((continues(task).is_some() || task.prepare_request_id.starts_with("answer-"))
+                && next.tasks.iter().any(ours))
+            .then_some(agent)
         });
         // A follow-up the router typed into a session an earlier, spent task
         // of the lamp's had: that task gives the session to this one, so the
@@ -4534,7 +4676,8 @@ impl<P: Persistence> Engine<P> {
             // A launch being checked might already be running remotely.
             (state, _)
                 if matches!(state, DispatchState::Queued | DispatchState::Attempting)
-                    || checking(task) =>
+                    || checking(task)
+                    || awaits_input(task) =>
             {
                 waits_for = Some(WaitsFor::Turn);
                 WorkStatus::Started
@@ -4779,6 +4922,7 @@ impl<P: Persistence> Engine<P> {
                     DispatchState::Cancelled
                     | DispatchState::NotSent
                     | DispatchState::Uncertain => return None,
+                    DispatchState::Accepted if awaits_input(task) => Some(State::Queued),
                     DispatchState::Accepted => match settled_seen {
                         Some(seen) if this_boot(&seen.observed) => {
                             Some(State::of_settled(&seen.data.state))
@@ -4838,7 +4982,7 @@ impl<P: Persistence> Engine<P> {
             .iter()
             .filter_map(|task| {
                 // Confirmed, waiting for its hand-over: going, not begun.
-                if task.dispatch.state == DispatchState::Queued {
+                if task.dispatch.state == DispatchState::Queued || awaits_input(task) {
                     return Some(Recent {
                         task_id: task.id,
                         engine: engine_of(task).bus_name(),
@@ -4925,7 +5069,12 @@ impl<P: Persistence> Engine<P> {
         if self.active() {
             return Ok(None);
         }
-        let Some(index) = self.state.tasks.iter().position(due) else {
+        let Some(index) = self
+            .state
+            .tasks
+            .iter()
+            .position(|t| due(t) && (stop || !reserved(&self.state, t)))
+        else {
             return Ok(None);
         };
         let mut next = self.state.clone();
@@ -5100,10 +5249,24 @@ impl<P: Persistence> Engine<P> {
         self.clock(now)?;
         self.read_job(job)?;
         let index = find(&self.state, job.task_id)?;
-        let (observation, background_since) =
+        let (mut observation, background_since) =
             background_held(&self.state.tasks[index], observation, now);
         if !valid_observation(&observation) || observation.agent_id != job.agent_id {
             return self.observation_failed(job, "invalid_reply", now);
+        }
+        let task = &self.state.tasks[index];
+        if continues(task).is_some()
+            && !observation
+                .ask
+                .as_deref()
+                .is_some_and(|ask| ask.starts_with(&follow_header(task)))
+        {
+            if !matches!(observation.state.as_str(), "stopped" | "failed") {
+                return self.observation_failed(job, "awaiting_input", now);
+            }
+            // The session ended. Never quote an earlier turn as its answer.
+            observation.ask = None;
+            observation.answer.clear();
         }
         let mut observation = never_began(&self.state.tasks[index], observation, now);
         // Its close went through and the answer to it was lost.
@@ -5133,7 +5296,12 @@ impl<P: Persistence> Engine<P> {
             // A direct turn's answer comes whole from the run's final event
             // (`crate::direct`): settled at once, no second look.
             let whole = crate::direct::lamp_owns(&observation.agent_id).is_some();
-            if !settled(&observation) || (idle && !whole && seen != Some(&observed_digest)) {
+            // Keep the first matching working turn too. A queue receipt
+            // alone leaves a follow-up waiting in all three reports.
+            let took = awaits_input(task) && observation.state == "working";
+            if (!settled(&observation) && !took)
+                || (idle && !whole && seen != Some(&observed_digest))
+            {
                 let watch_idle = idle.then(|| observed_digest.clone());
                 let failure = if idle { "idle_once" } else { "working" };
                 return self.watch_looked(job, watch_idle, background_since, failure, now);
@@ -5452,12 +5620,14 @@ fn is_start(task: &Task, start: &Request) -> bool {
         words,
         cause,
         person,
+        occasion,
         ..
     } = start
     else {
         return false;
     };
     task.launch.prompt == *words
+        && continues(task) == occasion.as_ref().and_then(|o| o.continues.as_ref())
         && task.skill == *skill
         && (task.asked.as_ref())
             .is_some_and(|by| (&by.cause, &by.person, &by.on) == (cause, person, on))
@@ -9604,6 +9774,212 @@ mod tests {
         assert!(engine.state.check().is_ok());
     }
 
+    fn page_and_addition() -> (Engine<Memory>, u64, Request) {
+        const WHO: &str = "p-00000000000000aa";
+        let (mut engine, _) = opened();
+        engine.answers_ended(true);
+        engine.set_remote_default(Some(RemoteDefault {
+            computer: "desk".into(),
+            agent: EngineKind::Codex,
+        }));
+        let start = Request::Start {
+            occasion: None,
+            guard: guard(&engine, "start"),
+            skill: None,
+            on: None,
+            words: "Fix the login page.".into(),
+            cause: Some("line-1".into()),
+            line_us: Some(1),
+            person: Some(WHO.into()),
+            tell: false,
+        };
+        let first = engine.handle(&start, &clock(0), true).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        engine.begin_launch(&clock(1)).unwrap().unwrap();
+        engine
+            .finish_launch(
+                first,
+                LaunchOutcome::Created {
+                    agent_id: AGENT.into(),
+                },
+                &clock(1),
+            )
+            .unwrap();
+        let follow: pai_msgs::TasksRequest = serde_json::from_value(json!({
+            "id":"add-link","at_us":2000,"from":"talk","cause":"line-2","person":WHO,
+            "words":"Also fix the password-reset link.","line_us":2000,
+            "on":{"store_id":engine.store_id(),"id":first}
+        }))
+        .unwrap();
+        follow.check().unwrap();
+        let next = Request::Start {
+            occasion: Some(Box::new(crate::handover::Occasion::new(&follow, false))),
+            guard: guard(&engine, &follow.id),
+            skill: None,
+            on: None,
+            words: follow.words,
+            cause: follow.cause,
+            line_us: follow.line_us,
+            person: follow.person,
+            tell: false,
+        };
+        (engine, first, next)
+    }
+
+    #[test]
+    fn an_addition_cannot_move_to_another_job_machine_or_person() {
+        for change in [
+            "speaker",
+            "no_person",
+            "store",
+            "number",
+            "target",
+            "question",
+            "stop",
+        ] {
+            let (mut engine, first, mut next) = page_and_addition();
+            let Request::Start {
+                occasion, person, ..
+            } = &mut next
+            else {
+                unreachable!()
+            };
+            let address = occasion.as_mut().unwrap().continues.as_mut().unwrap();
+            match change {
+                "speaker" => *person = Some("p-00000000000000bb".into()),
+                "no_person" => *person = None,
+                "store" => address.store_id = "f".repeat(32),
+                "number" => address.id = first + 1,
+                "target" => {
+                    let task = &engine.state.tasks[0];
+                    engine
+                        .targets
+                        .get_mut(&task.target_alias)
+                        .unwrap()
+                        .project
+                        .push_str("-elsewhere");
+                }
+                _ => {
+                    let id = engine.handle(&next, &clock(2), true).unwrap()["id"]
+                        .as_u64()
+                        .unwrap();
+                    let job = request_read(&mut engine, first, 3);
+                    let mut before = data("Should I overwrite it?");
+                    before.state = if change == "question" {
+                        "needs-input"
+                    } else {
+                        "stopped"
+                    }
+                    .into();
+                    engine.finish_observation(&job, before, &clock(3)).unwrap();
+                    assert!(engine.begin_launch(&clock(4)).unwrap().is_none());
+                    let stopped = engine
+                        .progress(&clock(4), &BTreeSet::new(), None)
+                        .tasks
+                        .into_iter()
+                        .find(|w| w.id == id)
+                        .unwrap();
+                    assert_eq!(stopped.status, WorkStatus::Failed);
+                    assert_eq!(stopped.why.as_deref(), Some("session_unavailable"));
+                    continue;
+                }
+            }
+            assert!(engine.handle(&next, &clock(2), true).is_err(), "{change}");
+            assert!(engine.begin_launch(&clock(3)).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn a_stop_of_the_queued_addition_leaves_the_first_job_alone() {
+        let (mut engine, first, next) = page_and_addition();
+        let second = engine.handle(&next, &clock(2), true).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(
+            stop_word(&stop(&mut engine, second, 3).unwrap()),
+            "not_started"
+        );
+        observe(&mut engine, first, "Original page done.", 4);
+        assert!(engine.begin_launch(&clock(5)).unwrap().is_none());
+        assert_eq!(dispatch(&engine, first), DispatchState::Accepted);
+        assert_eq!(dispatch(&engine, second), DispatchState::Cancelled);
+    }
+
+    #[test]
+    fn adding_a_link_to_the_page_stays_with_its_agent() {
+        let (mut engine, first, next) = page_and_addition();
+        let second = engine.handle(&next, &clock(2), true).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        assert_ne!(first, second);
+        assert_eq!(engine.state.schema, 10);
+        let mut old = engine.state.clone();
+        old.schema = 9;
+        assert!(old.check().is_err());
+        assert_eq!(engine.handle(&next, &clock(2), true).unwrap()["id"], second);
+        assert_eq!(engine.state.tasks.len(), 2);
+        assert!(!engine.launch_queued());
+        let waiting = engine.state.tasks.iter().find(|t| t.id == second).unwrap();
+        assert_eq!(waiting.launch.session.as_deref(), Some(AGENT));
+        assert!(engine.begin_launch(&clock(3)).unwrap().is_none());
+        observe(&mut engine, first, "The login page is fixed.", 10);
+        let launch = engine.begin_launch(&clock(11)).unwrap().unwrap();
+        assert_eq!(launch.task_id, second);
+        assert_eq!(launch.launch.session.as_deref(), Some(AGENT));
+        assert!(launch.launch.prompt.contains("password-reset"));
+        assert!(launch.follow);
+        engine
+            .finish_launch(
+                second,
+                LaunchOutcome::Joined {
+                    agent_id: AGENT.into(),
+                    session: None,
+                },
+                &clock(12),
+            )
+            .unwrap();
+        let latest = |engine: &Engine<Memory>, at| {
+            engine
+                .progress(&clock(at), &BTreeSet::new(), None)
+                .tasks
+                .into_iter()
+                .find(|t| t.id == second)
+                .unwrap()
+        };
+        assert_eq!(latest(&engine, 12).waits_for, Some(WaitsFor::Turn));
+        // A remote queue receipt and the preceding answer prove no delivery.
+        let job = request_read(&mut engine, second, 13);
+        engine
+            .finish_observation(&job, data("The login page is fixed."), &clock(13))
+            .unwrap();
+        assert_eq!(latest(&engine, 13).waits_for, Some(WaitsFor::Turn));
+        assert!(engine.begin_launch(&clock(14)).unwrap().is_none());
+        let job = request_read(&mut engine, second, 15);
+        let mut active = data("");
+        active.ask = Some(launch.launch.prompt.clone());
+        active.state = "working".to_owned();
+        engine.finish_observation(&job, active, &clock(15)).unwrap();
+        assert_eq!(latest(&engine, 15).waits_for, None);
+        assert_eq!(latest(&engine, 15).status, WorkStatus::Started);
+        let job = request_read(&mut engine, second, 16);
+        let mut reply = data("The reset link now works.");
+        reply.ask = Some(launch.launch.prompt);
+        engine.finish_observation(&job, reply, &clock(16)).unwrap();
+        let told = latest(&engine, 16);
+        assert_eq!(told.status, WorkStatus::Done);
+        assert_eq!(told.note.as_deref(), Some("The reset link now works."));
+        assert!(
+            engine
+                .state
+                .tasks
+                .iter()
+                .find(|t| t.id == second)
+                .unwrap()
+                .closable
+        );
+    }
+
     /// An agent on a computer ends its turn with a question (#12992): what they say to that goes to that
     /// same agent as work of its own, once, and it is still the lamp's to stop and close.
     #[test]
@@ -13572,7 +13948,7 @@ mod tests {
         assert_eq!(
             (SCHEMA, vocabulary.as_str()),
             (
-                9,
+                10,
                 "dispatch: prepared queued attempting accepted pending not_sent uncertain cancelled invalidated; \
                  read: requested attempting finished failed; speech: claimed spoken uncertain; \
                  close: attempting closed refused left failed handed_on; engine: codex claude opencode devin devin-cloud hermes openclaw"

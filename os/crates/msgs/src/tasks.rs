@@ -614,6 +614,24 @@ pub enum TaskAnswer {
     Silent,
 }
 
+/// An addition addresses an existing job in its own store. A number alone
+/// may have a different owner after a store change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContinueJob {
+    pub store_id: String,
+    pub id: u64,
+}
+
+/// A string still names a place. An existing job is a distinct destination
+/// so a reader expecting a string rejects it before launching anything.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TaskDestination {
+    Place(String),
+    Job(ContinueJob),
+}
+
 /// A skill on the robot, asked for by either mind (`tasks/request`, contract
 /// 0.217): `pai-tasks` starts it at once, with no offer before it. That it
 /// began is on `tasks/progress`, by this ask's id ([`TaskWork::ask`]); that
@@ -630,10 +648,10 @@ pub struct TasksRequest {
     /// The skill to run. With none it is other work, for a person's line alone, from the talk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill: Option<String>,
-    /// Where they said that work is to be done ([`crate::place_named`]); with none it goes where their
-    /// work goes. A skill is done on the robot.
+    /// A place ([`crate::place_named`]) or the person's existing computer job (0.461).
+    /// With neither, use their usual destination. Skills run on the robot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<String>,
+    pub on: Option<TaskDestination>,
     /// What it is for: the person's words, or the thinking's own.
     pub words: String,
     /// The line a person asked for it in; none when the lamp starts it by
@@ -677,10 +695,21 @@ impl TasksRequest {
             Some(skill) => crate::is_skill(skill),
             None => self.from == ActFrom::Talk && self.cause.is_some(),
         };
-        let place = self
-            .on
-            .as_deref()
-            .is_none_or(|on| self.skill.is_none() && crate::place_named(on).as_deref() == Some(on));
+        let place = match &self.on {
+            Some(TaskDestination::Place(on)) => {
+                self.skill.is_none() && crate::place_named(on).as_ref() == Some(on)
+            }
+            Some(TaskDestination::Job(job)) => {
+                self.skill.is_none()
+                    && self.from == ActFrom::Talk
+                    && self.cause.is_some()
+                    && self.person.is_some()
+                    && self.line_us.is_some()
+                    && job.id != 0
+                    && store_named(&job.store_id)
+            }
+            None => true,
+        };
         if !ids.into_iter().flatten().all(|id| crate::is_id(id))
             || !matches!(self.from, ActFrom::Talk | ActFrom::Thought)
             || !whose
@@ -895,6 +924,33 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
 mod request_tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[test]
+    fn a_follow_up_has_one_destination_and_a_known_speaker() {
+        let wire = json!({"id":"s-1","at_us":7,"from":"talk","cause":"l-1","line_us":3,
+            "person":"p-0123456789abcdef","words":"Fix the other link too.",
+            "on":{"store_id":"a".repeat(32),"id":7}});
+        let read = |v: serde_json::Value| serde_json::from_value::<TasksRequest>(v);
+        let ask = read(wire.clone()).unwrap();
+        ask.check().unwrap();
+        assert_eq!(json!(ask), wire);
+        assert!(serde_json::from_value::<String>(wire["on"].clone()).is_err());
+        for (field, value) in [
+            ("person", json!(null)),
+            ("cause", json!(null)),
+            ("skill", json!("books")),
+            ("on", json!({"id":0,"store_id":"a".repeat(32)})),
+            ("on", json!({"id":7,"store_id":"bad"})),
+            (
+                "on",
+                json!({"id":7,"store_id":"a".repeat(32),"agent":"other"}),
+            ),
+        ] {
+            let mut bad = wire.clone();
+            bad[field] = value;
+            assert!(!read(bad).is_ok_and(|ask| ask.check().is_ok()));
+        }
+    }
 
     #[test]
     fn a_listener_is_only_for_an_autonomous_spoken_result() {

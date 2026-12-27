@@ -15,6 +15,8 @@ enum Origin {
 pub struct Occasion {
     origin: Origin,
     pub(crate) context: TaskHandover,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) continues: Option<pai_msgs::ContinueJob>,
 }
 
 impl Occasion {
@@ -31,6 +33,10 @@ impl Occasion {
         Self {
             origin,
             context: request.handover.clone(),
+            continues: match &request.on {
+                Some(pai_msgs::TaskDestination::Job(job)) => Some(job.clone()),
+                _ => None,
+            },
         }
     }
 
