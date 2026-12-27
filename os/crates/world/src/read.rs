@@ -2,9 +2,7 @@
 //! each message is taken, and what a source gone means for the states that
 //! only it says.
 use crate::World;
-use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision,
-};
+use crate::contract::{BodyPosture, FocusSeen, GateHold, HearingTurn, LineSeen, MindDecision};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     AccountState, ActProgress, ActRequest, ActTurn, AirState, Bodies, BodyGesture, BodyMotors,
@@ -96,8 +94,6 @@ pub enum Input {
     Mood,
     /// Brain v3: `robot/health`.
     Health,
-    /// Brain v3: `skills/impulses`, what the lamp waits on.
-    Impulses,
     /// Brain v3: `gate/hold`.
     GateHold,
     /// A person's stop, as `pai-gate` asks it on `act/request`.
@@ -195,7 +191,6 @@ impl Input {
         Input::Decision,
         Input::Mood,
         Input::Health,
-        Input::Impulses,
         Input::GateHold,
         Input::Stop,
         Input::Focus,
@@ -265,7 +260,6 @@ impl Input {
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
-            Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Stop => (ActRequest::TOPIC, ActRequest::TYPE),
             Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
@@ -566,7 +560,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             }
         }),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
-        Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
         // What anybody else asks there is no stop.
         Input::Stop => message.parse::<ActRequest>().map(|_| {

@@ -6,10 +6,10 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
-    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace,
-    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
-    WorldTouch, WorldTurn, WorldView, to_code,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, LastAct, LineSeen, RobotOutcome, SelfPosture,
+    TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace, WorldFocus, WorldHeard,
+    WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf, WorldTouch, WorldTurn,
+    WorldView, to_code,
 };
 use crate::signals::us;
 use crate::speaker::{Mouth, SaidBy};
@@ -262,7 +262,6 @@ pub(crate) struct Grown {
     health: Option<(u64, String)>,
     /// The parts that aren't well, as `health` came with them.
     unwell: Vec<SelfUnwell>,
-    impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
     /// The eyes' newest reading of what the person at the desk is doing:
     /// when, the kind and how sure. Dropped at once when the seen-activity
@@ -1252,11 +1251,6 @@ impl World {
             .and_then(|item| at_us.checked_sub(item.age_ms.saturating_mul(1_000)));
     }
 
-    /// `skills/impulses`: what the lamp holds to start.
-    pub fn impulses(&mut self, impulses: &Impulses, at_us: u64) {
-        self.grown.impulses = Some((at_us, impulses.impulses.clone()));
-    }
-
     /// `gate/hold`.
     pub fn gate_hold(&mut self, hold: &GateHold, at_us: u64) {
         if hold.check().is_ok() {
@@ -1925,7 +1919,7 @@ impl World {
             ..here
         });
         let people = self.people(&state, now_us);
-        let waiting = self.waiting(now_us);
+        let waiting = self.waiting();
         let grown = &self.grown;
         let mood = grown
             .mood
@@ -2153,36 +2147,15 @@ impl World {
             .collect()
     }
 
-    /// What the lamp is waiting on: each impulse held, as its kind and
-    /// skill (`owed:reminders`), and an answer while the voice thinks.
-    fn waiting(&self, now_us: u64) -> Vec<Waiting> {
-        let mut waiting: Vec<Waiting> = self
-            .grown
-            .impulses
-            .as_ref()
-            .filter(|(at, _)| now_us.saturating_sub(*at) <= crate::contract::IMPULSES_US)
-            .map(|(_, impulses)| {
-                impulses
-                    .iter()
-                    .filter_map(|impulse| {
-                        crate::contract::wire_name(&impulse.kind)
-                            .and_then(|kind| to_code(&format!("{kind}:{}", impulse.skill)))
-                            .map(|kind| Waiting {
-                                kind,
-                                since_us: impulse.since_us,
-                            })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if let Some(since) = self.grown.under_way.voice_since(Voice::Thinking) {
-            waiting.push(Waiting {
+    /// What the lamp is waiting on: an answer, while the voice thinks.
+    fn waiting(&self) -> Vec<Waiting> {
+        (self.grown.under_way.voice_since(Voice::Thinking))
+            .map(|since_us| Waiting {
                 kind: "answer".into(),
-                since_us: since,
-            });
-        }
-        waiting.truncate(WorldSelf::LIST_MOST);
-        waiting
+                since_us,
+            })
+            .into_iter()
+            .collect()
     }
 }
 

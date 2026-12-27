@@ -80,7 +80,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `schedule/next` | – | `pai-schedule` |
 | `setup/meeting` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
-| `skills/impulses` | kept | `pai-skills` |
+| `skills/impulses` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-skills` |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
 | `stop/heard` | event | `pai-hear`, `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
