@@ -461,6 +461,14 @@ struct Turn {
     to_begin_us: Option<u64>,
 }
 
+/// Only a clear yes lets an unsolicited skill line go to the voice.
+#[derive(Debug)]
+enum LineFit {
+    Fits,
+    OthersTalk,
+    Unknown,
+}
+
 /// The devices' turns.
 #[derive(Debug, Default)]
 pub struct Turns {
@@ -485,7 +493,7 @@ pub struct Turns {
     /// `pai-skills` takes back those that aren't owed.
     lines: VecDeque<ActRequest>,
     /// The line `pai-mind` is asked of, whether it fits now, and what it said ([`Self::fits`]).
-    weighed: Option<(String, Option<bool>)>,
+    weighed: Option<(String, Option<LineFit>)>,
     /// The moves of the thinking's newest step, waiting for the head behind everything a person asked
     /// for: a living thing finishes its nod, then peeks. A newer step's take their place.
     idea: VecDeque<ActRequest>,
@@ -1577,7 +1585,11 @@ impl Turns {
         if why.is_none() && self.weighed_first(&line) {
             match &self.weighed {
                 Some((id, Some(fits))) if *id == line.id => {
-                    why = (!fits).then_some(OTHERS_TALK);
+                    why = match fits {
+                        LineFit::Fits => None,
+                        LineFit::OthersTalk => Some(OTHERS_TALK),
+                        LineFit::Unknown => Some("held"),
+                    };
                 }
                 // The answer to this one, or to one that is gone, is to come.
                 Some((_, None)) => return done,
@@ -1618,12 +1630,16 @@ impl Turns {
             && self.runs.iter().any(of_nobody)
     }
 
-    /// `pai-mind` has said whether the line `id` fits now. With no answer it is said, as the lamp's own remark is.
+    /// `pai-mind` has said whether the line `id` fits now. An unanswered check leaves it unsaid.
     pub fn fits(&mut self, id: &str, fits: Option<bool>) {
         if let Some((asked, answer)) = &mut self.weighed
             && asked == id
         {
-            *answer = Some(fits.unwrap_or(true));
+            *answer = Some(match fits {
+                Some(true) => LineFit::Fits,
+                Some(false) => LineFit::OthersTalk,
+                None => LineFit::Unknown,
+            });
         }
     }
 
@@ -5144,7 +5160,7 @@ mod tests {
     }
 
     /// A skill's line that nobody asked for waits for `pai-mind` to say whether it fits: said, or left unsaid while others
-    /// talk. No answer is a yes. An answer to a person goes first, and then it is asked anew. What a person asked for or may
+    /// talk. No answer leaves it unsaid. An answer to a person goes first, and then it is asked anew. What a person asked for or may
     /// have, a note, a program's and one for safety are asked of nobody.
     #[test]
     fn a_skills_line_nobody_asked_for_is_weighed_first() {
@@ -5171,7 +5187,11 @@ mod tests {
             turns
         };
         let asks = |done: &[(Option<ActRequest>, Taken)], of: &str| matches!(done, [(None, Taken::Given(Ask::Fits { id, .. }))] if id == of);
-        for (says, said) in [(Some(true), true), (None, true), (Some(false), false)] {
+        for (says, why) in [
+            (Some(true), None),
+            (None, Some("held")),
+            (Some(false), Some(OTHERS_TALK)),
+        ] {
             let mut turns = picked(None);
             assert_eq!(
                 turns.request(&line("a", "skill"), &open(), &judged, 1),
@@ -5190,12 +5210,11 @@ mod tests {
                 panic!("{says:?}: {done:?}")
             };
             assert_eq!(one.id, "a");
-            assert_eq!(
-                matches!(taken, Taken::Given(Ask::Say { .. })),
-                said,
-                "{taken:?}"
-            );
-            assert_eq!(*taken == Taken::Passed(OTHERS_TALK), !said, "{taken:?}");
+            if let Some(why) = why {
+                assert_eq!(*taken, Taken::Passed(why));
+            } else {
+                assert!(matches!(taken, Taken::Given(Ask::Say { .. })), "{taken:?}");
+            }
         }
         // Somebody is answered as the yes comes: later the talk may be another.
         let mut turns = picked(None);
