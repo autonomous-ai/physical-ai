@@ -22048,6 +22048,94 @@ async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
     }
 }
 
+/// The first face is unnamed. World can find it later only by the requesting line.
+/// Try the same request directly, after an unheard answer, and after the second
+/// person interrupted an answer to both of them and spoke again.
+#[tokio::test]
+async fn handover_keeps_the_requesting_face_and_end_across_an_unheard_answer() {
+    let request = "Find my books.";
+    let ben = "p-00000000000000b2";
+    for (cut, end) in [
+        (None, Some(13)),
+        (Some("l-2"), Some(13)),
+        (Some("l-1"), Some(13)),
+        (None, None),
+        (Some("l-1"), None),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([
+            {"track":"f1","ids":["f1"],"face":{"n":1,"ids":["f1"]}},
+            {"track":"f2","ids":["f2"],"person":ben,"face":{"n":2,"ids":["f2"]}}
+        ]);
+        let senses = Given {
+            world: Some(world),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mut turns = Vec::new();
+        if cut.is_some() {
+            turns.push(Turn::says(&["A moment."]));
+        }
+        turns.push(Turn::says(&[]).calling(START_TASK, json!({"task":request,"asked_in":request})));
+        turns.push(Turn::says(&["Okay."]));
+        let jobs = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            Scripted::new(turns),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            jobs.clone(),
+        );
+        let first = Line {
+            face: Some("f1".into()),
+            was: Some(LineWas {
+                ended_us: end,
+                ..Default::default()
+            }),
+            ..line("l-1", request)
+        };
+        let mut next = Line {
+            face: Some("f2".into()),
+            cut: cut.map(|id| CutHeard {
+                line: id.into(),
+                heard: 0,
+                unheard: true,
+            }),
+            was: Some(LineWas {
+                ended_us: Some(33),
+                ..Default::default()
+            }),
+            ..line("l-3", "What time is it?")
+        };
+        let earlier = EarlierLine::of(&first);
+        match cut {
+            Some("l-1") => {
+                hear(&mind, first).await;
+            }
+            Some(_) => {
+                let both = Line {
+                    face: Some("f2".into()),
+                    earlier: vec![earlier],
+                    was: Some(LineWas {
+                        ended_us: Some(23),
+                        ..Default::default()
+                    }),
+                    ..line("l-2", "Is it late?")
+                };
+                hear(&mind, both).await;
+            }
+            None => next.earlier.push(earlier),
+        }
+        hear(&mind, next).await;
+        let asks = jobs.asks();
+        assert_eq!(asks.len(), 1, "{cut:?} {end:?}");
+        let ask = &asks[0].1;
+        assert_eq!(ask.cause.as_deref(), Some("l-1"), "{cut:?} {end:?}");
+        assert_eq!(ask.person, None);
+        assert_eq!(ask.line_us, end, "{cut:?} {end:?}");
+    }
+}
+
 #[tokio::test]
 async fn handover_an_unseen_speakers_short_addition_keeps_their_preferences() {
     let first = "Find a book on bees.";
