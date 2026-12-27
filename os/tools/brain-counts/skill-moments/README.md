@@ -21,3 +21,6 @@ is expected of them: SHA-256 `64c7dbec29a76aba2f2adee9216b460ebae69461a1af1d0cd2
 
 `asks-moves-2.jsonl`: fresh ones for `move` (where it looks, nod, shake), `pose` (how tall it stands) and `act-it-out` (being something),
 after the first were read. Ten and ten each, and five that take it back, ask about it or want it again (`yours`, with what went `before`).
+
+`moments-meal.jsonl`: the meal check, ten and ten (numbers 241 to 260), long mornings among them; `room` tells when they last ate and drank.
+Expected: SHA-256 `808294237832fddcdf6de2eadee501aa1073cb1e7bada33dc7e7eaa197f20db0`.
