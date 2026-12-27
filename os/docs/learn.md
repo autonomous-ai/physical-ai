@@ -30,6 +30,11 @@ about the people it talks with, as a short list of plain sentences. Who the pers
 things, their days, and what they like and don't like from the lamp. Its whole contract is
 "read what's new, write the list", so another engine (Mem0, for one) can take its place.
 
+The writer is asked to replace a plan or worry with one entry that includes its outcome.
+A tentative plan keeps its conditions. A feeling stays with the occasion and the person's
+later account of it. The prompt gives no example names or relatives for the model to copy.
+These are instructions to the writer. The store checks the list's shape and size.
+
 **On the lamp** (contract 0.100), a thread of its own
 makes the list. Every 5 seconds it checks whether the conversation is closed.
 It starts a round on the first eligible check and at most once every 5 minutes after that.
