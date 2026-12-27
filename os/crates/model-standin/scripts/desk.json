@@ -1,9 +1,11 @@
 {
   "model": "lamp-mind",
   "turns": [
+    {"when": "is due now", "again": true, "first_ms": 400, "say": "Your timer is up."},
     {"when": "timer", "first_ms": 900, "every_ms": 60,
      "say": "One minute, starting now.",
-     "calls": [{"name": "set_timer", "arguments": {"seconds": 60}}]},
+     "calls": [{"name": "set_timer", "arguments": {"text": "timer", "seconds": 60}}]},
+    {"role": "tool", "when": "\"ok\":false", "again": true, "first_ms": 400, "say": "I couldn't set it."},
     {"role": "tool", "first_ms": 400, "say": "It's set."},
     {"when": "think", "first_ms": 3500, "say": "This one comes past three seconds, on purpose."},
     {"when": "relay down", "first_ms": 200, "status": 503},

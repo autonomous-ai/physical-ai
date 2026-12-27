@@ -619,3 +619,46 @@ fn a_turn_may_ask_for_what_the_model_was_told_first() {
     assert!(turn.fits(&last("You are a lamp, and these are your skills: none.")));
     assert!(!turn.fits(&last("You are a lamp. Answer with the record.")));
 }
+
+/// The script a virtual lamp with no voice key answers from: its timer is one the schedule takes, a refused call is not
+/// told as done, and the ring is told.
+#[test]
+fn the_desk_script_sets_a_timer_the_schedule_takes_and_tells_how_it_went() {
+    let desk = script(include_str!("../scripts/desk.json"));
+    // `pai-schedule` refuses a `set_timer` with no label (docs/schedule.md, "Model tools").
+    let timers: Vec<&Call> = (desk.turns.iter().flat_map(|turn| &turn.calls))
+        .filter(|call| call.name == "set_timer")
+        .collect();
+    assert!(!timers.is_empty());
+    for call in timers {
+        let label = call.arguments["text"].as_str().unwrap_or_default();
+        assert!(!label.is_empty(), "set_timer with no text: {call:?}");
+    }
+    let standin = Standin::start(desk).unwrap();
+    let said = |body: &Value| {
+        let (status, reply, _) = post(
+            &standin,
+            "/v1/chat/completions",
+            Some(standin.token()),
+            body,
+        );
+        assert_eq!(status, 200);
+        let reply: Value = serde_json::from_str(&reply).unwrap();
+        reply["choices"][0]["message"]["content"].clone()
+    };
+    let tool = |result: &str| {
+        json!({"model": "lamp-mind", "stream": false,
+            "messages": [{"role": "tool", "tool_call_id": "call_1_0", "content": result}]})
+    };
+    assert_eq!(
+        said(&tool(
+            r#"{"ok":false,"state":"not_done","why":"bad_arguments"}"#
+        )),
+        "I couldn't set it."
+    );
+    assert_eq!(said(&tool(r#"{"ok":true,"state":"done"}"#)), "It's set.");
+    let due = r#"Something the person asked you to tell them is due now. {"kind":"timer","text":"timer"}"#;
+    for _ in 0..2 {
+        assert_eq!(said(&user(due, false)), "Your timer is up.");
+    }
+}
