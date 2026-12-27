@@ -1014,6 +1014,10 @@ def note_of(skill):
     return (say if isinstance(say, str) else say["note"])[:60], step.get("on")
 
 
+# How `pai-thought` tells a line that was for another person (`Stream::addressed_to`); `run-scene-test.py` reads it there.
+TO_SOMEBODY_ELSE = "said to somebody else"
+
+
 def skills(draw):
     """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
     play each at least once. Somebody else comes in for one of them, and he is up from his chair for another."""
@@ -1031,8 +1035,8 @@ def skills(draw):
         events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
         # The first hearing is still unaddressed. When the call verdict arrives the
         # stream can drop that question and ask again. Save the one pick for the
-        # words as heard in the room, even if the earlier question was cancelled.
-        heard = f'heard in the room: "{FITS[skill]}"'
+        # words as told once it is known whom they were for, even if the earlier question was cancelled.
+        heard = f'{TO_SOMEBODY_ELSE}: "{FITS[skill]}"'
         thoughts.append({"first": "these are your skills, each with what it is for", "when": heard, "whole": True,
                          "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
         if kind:
