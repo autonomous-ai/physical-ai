@@ -608,10 +608,19 @@ impl Local {
             .map(|rid| Ok((rid, words.query_row([rid], |r| r.get(0))?)))
             .collect::<Result<_>>()?;
         self.fill(&missing);
-        found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        found.truncate(k);
-        Ok(found)
+        Ok(best(found, k))
     }
+}
+
+fn best(mut found: Vec<(u64, f32)>, k: usize) -> Vec<(u64, f32)> {
+    let order = |a: &(u64, f32), b: &(u64, f32)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
+    // The same total order picks the prefix and breaks score ties by id.
+    if found.len() > k {
+        found.select_nth_unstable_by(k, order);
+        found.truncate(k);
+    }
+    found.sort_unstable_by(order);
+    found
 }
 
 /// A question's vector and its length, measured once.
@@ -636,12 +645,21 @@ impl<'a> Question<'a> {
             return 0.0;
         }
         let (mut dots, mut squares) = ([0f32; ABREAST], [0f32; ABREAST]);
-        for (ours, theirs) in (self.vector.chunks(ABREAST)).zip(stored.chunks(ABREAST)) {
-            for (at, (x, y)) in ours.iter().zip(theirs).enumerate() {
-                let y = f32::from_le_bytes(*y);
-                dots[at] += x * y;
+        // Full lanes have a known width. Keep the same accumulation order
+        // in the tail so the selected ids cannot drift at equal scores.
+        let (ours, our_tail) = self.vector.as_chunks::<ABREAST>();
+        let (theirs, their_tail) = stored.as_chunks::<ABREAST>();
+        for (xs, ys) in ours.iter().zip(theirs) {
+            for at in 0..ABREAST {
+                let y = f32::from_le_bytes(ys[at]);
+                dots[at] += xs[at] * y;
                 squares[at] += y * y;
             }
+        }
+        for (at, (x, y)) in our_tail.iter().zip(their_tail).enumerate() {
+            let y = f32::from_le_bytes(*y);
+            dots[at] += x * y;
+            squares[at] += y * y;
         }
         let both = self.length * squares.iter().sum::<f32>().sqrt();
         if both == 0.0 {
@@ -836,10 +854,38 @@ mod tests {
         }
     }
 
-    /// A find's question goes ahead of the queued fill (#9388), by order
-    /// alone: with fill line 1 held in the model and line 2 queued,
-    /// `vector` raises `asking` before it waits for the model, and once
-    /// line 1 ends the question runs before line 2 starts.
+    #[test]
+    fn a_partial_sort_takes_the_same_prefix_even_among_ties() {
+        let mut lines: Vec<_> = (1..305u64).rev().map(|n| (n, (n % 7) as f32)).collect();
+        lines.push((0, -0.0));
+        let mut all = lines.clone();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        for k in [0, 1, 41, 200, 304, 305, 306] {
+            assert_eq!(best(lines.clone(), k), all[..k.min(all.len())]);
+        }
+    }
+
+    #[test]
+    fn the_same_cosine_bits_at_full_width_and_with_partial_lanes() {
+        for n in [1, 7, 8, 9, 17, 383, 384, 385] {
+            let xs: Vec<_> = (0..n)
+                .map(|i| ((i * 37) % 29) as f32 / 17.0 - 0.5)
+                .collect();
+            let ys: Vec<_> = (0..n)
+                .map(|i| ((i * 31) % 23) as f32 / 19.0 - 0.25)
+                .collect();
+            let q = Question::new(&xs);
+            let (mut dots, mut squares) = ([0f32; 8], [0f32; 8]);
+            for (i, (x, y)) in xs.iter().zip(&ys).enumerate() {
+                dots[i % 8] += x * y;
+                squares[i % 8] += y * y;
+            }
+            let expected =
+                dots.iter().sum::<f32>() / (q.length * squares.iter().sum::<f32>().sqrt());
+            assert_eq!(q.cosine(&bytes_of(&ys)).to_bits(), expected.to_bits());
+        }
+    }
+
     /// A question's likeness to a stored vector is their cosine, however many numbers they have.
     #[test]
     fn the_likeness_is_the_cosine_at_any_width() {
@@ -862,6 +908,10 @@ mod tests {
         }
     }
 
+    /// A find's question goes ahead of the queued fill (#9388), by order
+    /// alone: with fill line 1 held in the model and line 2 queued,
+    /// `vector` raises `asking` before it waits for the model, and once
+    /// line 1 ends the question runs before line 2 starts.
     #[test]
     fn a_question_starts_before_the_next_queued_line() {
         let started: Arc<Mutex<Vec<String>>> = Default::default();
