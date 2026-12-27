@@ -7377,6 +7377,48 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
     );
 }
 
+/// "Ten minutes, and a bit less light": each deed carries what is said of it, heard once it is done, and the model is
+/// asked once. Not done, or so already, nobody hears it: the model is told, without those words, and says what came.
+/// Words of its own beside the call stand alone, as before.
+#[tokio::test]
+async fn what_is_said_of_a_deed_is_heard_once_it_is_done() {
+    let light = json!({"to": "dimmer", "say": "[feel calm] There, a bit less."});
+    let timer = json!({"text": "tea", "seconds": 600, "say": "Ten minutes."});
+    for (went, effect, own_words, heard, rounds) in [
+        (Went::Did, None, "", "There, a bit less. Ten minutes. ", 1),
+        (Went::Did, None, "Both, then.", "Both, then. ", 1),
+        (Went::Did, Some(Effect::Already), "", "Hm. ", 2),
+        (Went::Failed, None, "", "Hm. ", 2),
+    ] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .ending(ACT_CALL, Duration::from_millis(5), went, None)
+        .having_changed(effect);
+        let words = Vec::from_iter((!own_words.is_empty()).then_some(own_words));
+        let turns = vec![
+            Turn::says(&words)
+                .calling("light", light.clone())
+                .calling("set_timer", timer.clone()),
+            Turn::says(&["Hm."]),
+        ];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let (_, out) = hear(&mind, line("l-71", "ten minutes, and less light")).await;
+        assert_eq!(out.concat(), heard, "{went:?} {effect:?}");
+        assert_eq!(model.asked().len(), rounds, "{went:?} {effect:?}");
+        assert!(model.asked()[0].system.contains(crate::once_done::TOLD));
+        for (_, _, body) in stage.asked() {
+            assert!(!body.to_string().contains("\"say\""), "{body}");
+        }
+        if rounds == 2 {
+            let told = format!("{:?}", model.asked()[1].messages);
+            assert!(!told.contains("Ten minutes."), "{told}");
+        }
+    }
+}
+
 /// A key file that isn't there is named, by its path and the setting that
 /// names it, never by anything in it: on a guest with no account it took a
 /// source read to find (Bench M2 b on #11876).

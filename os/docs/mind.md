@@ -228,7 +228,11 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    because pai-world gives a reply to the decision said before it began.
 5. The acts it asked, all of them, are asked of their actors, one by one, each checked against the
    rules first.
-6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
+6. A function on offer that changes something (a light, the volume, a timer; none that only reads) takes what is said of
+   it in the call, `say` (`once_done.rs`). It is heard once the deed did what was asked, and the model isn't asked again.
+   Not done, already so, or with something to be asked, nobody hears it, and the model is told what came without it.
+   Words it wrote beside the call stand alone. A note and a care turn have no `say`.
+   Else, if it acted, the model is asked again, told what the acts came to and with its functions still there: it words
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
    the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Once an answer to a person has said its words, a look
    back goes: the model is shown them, all that was called and what came of it, and that nothing else was done

@@ -39,6 +39,7 @@ pub mod model;
 pub mod moment;
 pub mod now;
 pub mod old_monitor;
+mod once_done;
 pub mod outcomes;
 pub mod owed;
 pub mod own;
@@ -2626,7 +2627,10 @@ impl Mind {
             // As the model asked them, which it is told them back as, and as the acts they are.
             // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
             // the words before the calls had said they were gone.
-            let asked = calls;
+            let mut asked = calls;
+            // What they hear of each deed once it is done ([`once_done`]), unless the model has just said something.
+            let says = once_done::taken(&mut asked, &settings);
+            let wrote = !answer.text[told..].trim().is_empty();
             let calls: Vec<Call> = asked
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
@@ -2658,6 +2662,15 @@ impl Mind {
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
             }
+            let heard = if wrote || looks || answer.forgot || answer.stopped.is_some() {
+                Vec::new()
+            } else {
+                once_done::true_now(&says, &calls, &results)
+            };
+            // What nobody hears isn't in the call as it is told from here on, or it would pass for said.
+            for &at in &heard {
+                asked[at].args[once_done::SAY] = serde_json::json!(says[at]);
+            }
             for act in &mut answer.acts[before..] {
                 act.looked_back = looks;
             }
@@ -2681,6 +2694,16 @@ impl Mind {
             // more is said.
             if let Some(stopped) = answer.stopped {
                 return stopped;
+            }
+            if self.newest.load(Ordering::SeqCst) == turn {
+                for say in heard.iter().filter_map(|at| says[*at].as_deref()) {
+                    let mut bits = answer.marks.push(say);
+                    bits.extend(answer.marks.finish());
+                    if !self.send_bits(answer, bits).await {
+                        return quiet::CUT;
+                    }
+                    self.whole_so_far(answer, told).await;
+                }
             }
             // Its words of this round came after what the rounds before brought in, and told it. A look back's went
             // before it.

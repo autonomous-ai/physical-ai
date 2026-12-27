@@ -1034,6 +1034,10 @@ impl Mind {
                 system.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
+            // Words of harm are answered in words of their own, whatever is done beside.
+            if !line.care && crate::once_done::offer(&mut tools, &read.settings) {
+                system.push_str(crate::once_done::TOLD);
+            }
             tools.extend(acts::turn_skills(&read.turnable));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
