@@ -1,0 +1,14 @@
+[
+ {"line": "Turn your light on, and what's seven times eight?", "deeds": ["light"], "answer": "56|fifty.?six"},
+ {"line": "Set a timer for ten minutes. And what's the capital of Portugal?", "deeds": ["set_timer"], "answer": "lisbon"},
+ {"line": "Speak a bit louder. How many legs does a spider have?", "deeds": ["set_setting"], "answer": "eight|\\b8\\b"},
+ {"line": "Make your light warmer, and tell me what the opposite of cold is.", "deeds": ["light"], "answer": "\\bhot\\b|\\bheat|warm is|is warm"},
+ {"line": "Cancel the tea timer. Who wrote Hamlet?", "deeds": ["cancel_reminder"], "answer": "shakespeare"},
+ {"line": "Light off, please. How many minutes are there in two hours?", "deeds": ["light"], "answer": "120|hundred.and.twenty|hundred.twenty"},
+ {"line": "Remind me at nine tonight to lock the door. What's the French word for door?", "deeds": ["set_reminder"], "answer": "porte"},
+ {"line": "Give the tea two more minutes. What colour do blue and yellow make?", "deeds": ["change_timer"], "answer": "green"},
+ {"line": "Remember that I'm allergic to nuts. What could I cook tonight?", "deeds": ["remember"], "answer": "pasta|rice|soup|chicken|curry|risotto|salad|fish|salmon|vegetable|egg|potato|stir|omelet|lentil|taco|noodle"},
+ {"line": "Remember that my boat is called Runa. How many days has a leap year?", "deeds": ["remember"], "answer": "366|sixty.?six"},
+ {"line": "Keep in mind that Edda takes no sugar. What could I sweeten her tea with?", "deeds": ["remember"], "answer": "honey|stevia|syrup|cinnamon|fruit|date|milk|nothing|erythritol|xylitol|agave"},
+ {"line": "Remember that my exam is on Friday. Which day comes after it?", "deeds": ["remember"], "answer": "saturday"}
+]
