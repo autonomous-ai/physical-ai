@@ -1529,6 +1529,8 @@ def work_told_once(messages, report):
         return
     ends = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "talk"
             and (m.payload.get("ask") or "").startswith("work-")]
+    # Asked for it once more, the lamp keeps quiet as they have had it: that is no telling.
+    ends = [m for m in ends if (m.payload.get("outcome"), m.payload.get("why")) != ("dropped", "already_said")]
     heard = [m for m in ends if m.payload.get("outcome") == "did"]
     report.check(len(heard) == 1 and ends[-1] is heard[0], "work-told-once",
                  f"told once, heard whole at n={heard[0].n}" if len(heard) == 1 and ends[-1] is heard[0]

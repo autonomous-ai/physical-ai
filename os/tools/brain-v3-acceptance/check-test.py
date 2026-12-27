@@ -252,7 +252,7 @@ FAILED = []
 
 
 def task_scene(ran="accepted", ended="did", cause="l1", ask="d1-a1", twice=False, other=False, news=True, settles=True,
-               work_told=1, let_go=True, begun=1):
+               work_told=1, let_go=True, begun=1, asked_again=None):
     """Scene 11: the ask at 10 s runs the task, `begun` works for it, and the tasks end the run at 14 s."""
     r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
                                                          "finished": True})
@@ -277,6 +277,8 @@ def task_scene(ran="accepted", ended="did", cause="l1", ask="d1-a1", twice=False
         r.add(15.1, "tasks/progress", {"store_id": "s", "tasks": [{**work, "untold": 1}]})
         for n in range(work_told):
             r.outcome(17.0 + n, f"work-57a7d1e0-1-1-{n}", None, took_ms=1500, who="act", what="talk")
+        if asked_again:
+            r.outcome(18.5, "work-57a7d1e0-1-1-9", None, took_ms=10, who="act", what="talk", outcome="dropped", why=asked_again)
         r.add(20.0, "tasks/progress", {"store_id": "s", "tasks": [work if let_go else {**work, "untold": 1}]})
     return r
 
@@ -5680,6 +5682,8 @@ def main():
     expect("task: a result nobody owes them fails", task_scene(work_told=None).run("task"), 1, "FAIL work-owed")
     expect("task: a result nobody told fails", task_scene(work_told=0).run("task"), 1, "FAIL work-told-once")
     expect("task: a result told twice fails", task_scene(work_told=2).run("task"), 1, "FAIL work-told-once")
+    expect("task: kept quiet about once more, as they have had it, passes", task_scene(asked_again="already_said").run("task"), 0, "PASS work-told-once")
+    expect("task: told, and then lost once more, fails", task_scene(asked_again="late").run("task"), 1, "FAIL work-told-once")
     expect("task: a result told and still owed fails", task_scene(let_go=False).run("task"), 1, "FAIL work-let-go")
     expect("task: a run that failed fails", task_scene(ended="failed").run("task"), 1, "FAIL task-did")
     expect("task: an outcome for another decision's act fails", task_scene(ask="d9-a1").run("task"), 1,
