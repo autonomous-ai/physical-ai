@@ -52,17 +52,10 @@ pub fn ask_first(owner: Option<bool>, monitored: bool) -> Value {
                  wait."})
 }
 
-/// All that goes with their yes, which they have to have been told ([`Asked::will`]).
-pub fn will(owner: Option<bool>, monitored: bool) -> String {
-    format!(
-        "Forgotten for good: {}.",
-        would_go(owner, monitored).join("; ")
-    )
-}
-
-/// The parts of it, each in the same words before their yes and once it is gone ([`forget`]): what only
-/// the second list named would go without their knowing (Reviewer 1 on #12964, 8087582072).
-fn would_go(owner: Option<bool>, monitored: bool) -> Vec<String> {
+/// The parts of all that goes with their yes, which they have to have been told ([`Asked::will`]), each in
+/// the same words before their yes and once it is gone ([`forget`]): what only the second list named would go
+/// without their knowing (Reviewer 1 on #12964, 8087582072).
+pub fn would_go(owner: Option<bool>, monitored: bool) -> Vec<String> {
     let mut would_go: Vec<String> = [THEIRS, REMINDERS, EVERYBODYS].map(str::to_owned).into();
     if monitored {
         would_go.push(MONITORED.to_owned());

@@ -2205,6 +2205,7 @@ impl Mind {
             asks_first: None,
             was_asked: None,
             their_yes: None,
+            left_out: Vec::new(),
             person: None,
             several: whose::Several::default(),
             face_n,
@@ -3707,7 +3708,7 @@ impl Mind {
                 if may_be {
                     ask["if_they_set_you_up"] = set_up::more_would_go(&forget_me::owners()).into();
                 }
-                return answer.asks_of(&yes, forget_me::will(owner, monitored), ask);
+                return answer.asks_of(&yes, forget_me::would_go(owner, monitored), ask);
             }
         }
         let actors = self.actors.clone();
@@ -3828,7 +3829,7 @@ impl Mind {
             reply = Reply::TooSoon;
         } else if reply == Reply::Yes && !will.is_empty() {
             let ask = asked_first::all_told(&will, &told);
-            reply = asked_first::yes_to_all(self.model.ask(ask)).await;
+            (reply, answer.left_out) = asked_first::yes_to_all(self.model.ask(ask), &will).await;
         }
         // A question back and an early yes both leave the job open. Link the
         // answer by its line. Only what the voice reports can count as heard.
@@ -3868,7 +3869,7 @@ impl Mind {
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.
             (For::Work { id, .. }, Reply::TooSoon) => {
-                let told = tasks::not_all_heard(&will, &judging.missing);
+                let told = tasks::not_all_heard(&will.concat(), &judging.missing);
                 (self.newest.load(Ordering::SeqCst) == turn)
                     .then_some(Came::Agent(work::Answered { id, told }))
             }
@@ -4078,7 +4079,7 @@ impl Mind {
                     Yes::Already(told) => Some(told),
                     Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
                     Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
-                        let will = format!("The skill \"{work}\" is deleted for good.");
+                        let will = vec![format!("The skill \"{work}\" is deleted for good.")];
                         Some(answer.asks_of(&yes, will, asked_first::ask_first(&whether)))
                     }
                 };
@@ -4809,6 +4810,8 @@ struct Answer {
     was_asked: Option<Asked>,
     /// What they answered in this answer, what that was to it, and whether it has been done.
     their_yes: Option<(Asked, Reply, bool)>,
+    /// The parts of it they weren't told before their yes, which so came too soon.
+    left_out: Vec<String>,
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
     work_stopped: Vec<Option<u64>>,
@@ -5067,14 +5070,21 @@ impl Answer {
 
     /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of
     /// which they have to have been told. `yes`: what they have said to it by now.
-    fn asks_of(&mut self, yes: &Yes, will: String, ask: Value) -> Value {
+    fn asks_of(&mut self, yes: &Yes, mut will: Vec<String>, ask: Value) -> Value {
+        let too_soon = matches!(yes, Yes::TooSoon);
+        // What they were told before that yes stays told: only the rest is still to tell, and asked about.
+        if too_soon && let Some((before, ..)) = &self.their_yes {
+            let before = before.will.as_deref().unwrap_or_default();
+            will.retain(|part| self.left_out.contains(part) || !before.contains(part));
+        }
+        let ask = match too_soon {
+            true => asked_first::ask_again(ask, &will),
+            false => ask,
+        };
         if let Some(asked) = &mut self.asks_first {
             asked.will = Some(will);
         }
-        match yes {
-            Yes::TooSoon => asked_first::ask_again(ask),
-            _ => ask,
-        }
+        ask
     }
 
     /// Its decision as its first words go: what it has done so far.

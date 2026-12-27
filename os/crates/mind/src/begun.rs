@@ -795,7 +795,7 @@ impl Mind {
                 if !ended || !say.is_empty() {
                     read_back = Some(mind.readbacks.lock().ok()?.heard(&asked, &own, now_us, say));
                 }
-                asked.will = Some(question);
+                asked.will = Some(vec![question]);
             }
             let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
             let (missing, told) =

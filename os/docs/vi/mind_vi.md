@@ -264,8 +264,9 @@ tôi xong chưa?" có câu trả lời.
 
 **Điều đang chờ họ trả lời** (`asked_first.rs`, hợp đồng [0.320](../contract/0.320.md)) là một danh sách duy nhất: điều agent hỏi, và điều đèn hỏi trước khi làm.
 Mỗi câu của họ được mô hình xét riêng (`they_said.md`): đồng ý, từ chối, muốn khác đi, trả lời, hay chuyện khác. Với việc không thể hoàn lại và với câu hỏi của
-agent, sau lời đồng ý còn một câu hỏi riêng nữa (`heard_all.md`): trong việc sắp làm (`Asked::will`) có điều gì họ chưa được cho biết kể từ lần hỏi đầu tiên
-không? Nếu có thì không làm gì, và họ được hỏi lại kèm phần còn thiếu.
+agent, sau lời đồng ý còn một câu hỏi riêng nữa (`heard_all.md`): với từng phần, có đánh số, của việc sắp làm (`Asked::will`), họ đã được cho biết kể từ lần hỏi đầu
+tiên chưa? Nếu thiếu phần nào thì không làm gì: cuộc nói chuyện chỉ nhận đúng phần đó (`you_left_out`), nói ra rồi hỏi lại. Sau lời đồng ý kế tiếp chỉ xét phần
+đó, dựa trên tất cả những gì họ đã nghe ở cả hai lần. Câu hỏi của agent là một phần duy nhất, nên cả câu hỏi được đưa lại. Nếu mô hình không trả lời cho một phần nào đó thì cũng không làm gì.
 
 **Việc chính đèn làm vào một giờ hẹn** (`yours.rs`; hợp đồng [0.382](../contract/0.382.md)): "bảy giờ thì tra xem tám giờ có gì".
 Các hàm đặt hẹn giờ hay lời nhắc có `yours`, dùng khi chính đèn là người làm việc đó. Lời gọi ấy do chính bộ óc gửi tới

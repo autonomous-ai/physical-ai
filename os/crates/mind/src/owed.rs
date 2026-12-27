@@ -2963,7 +2963,7 @@ mod tests {
         }
         let open = mind.asked_first.lock().unwrap()[0].clone();
         assert_eq!(open.whose, crate::asked_first::Whose::Person(ANA.into()));
-        assert!(open.will.unwrap().contains("uses the camera"));
+        assert!(open.will.unwrap()[0].contains("uses the camera"));
         assert_eq!(told("heard"), 0);
         *room.end.lock().unwrap() = Some((Went::Did, None));
         mind.skill_waits(&waiting);

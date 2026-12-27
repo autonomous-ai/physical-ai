@@ -15,9 +15,11 @@
 //! - **Words that may mean harm** are no answer to anything, and wait for nothing: they aren't judged, and
 //!   what the lamp asked before them is over (Reviewer 1 on #12964, 26 Dec).
 //! - **A yes to half of it is none.** What can't be undone, and what an agent asks, is compared with what
-//!   they were told of it, by a question of its own once they said yes ([`all_told`]): with anything left out
-//!   nothing is done, and they are asked again (0 of 20 such yeses were caught before it, core-loop-m2 on
-//!   #12964, 26 Dec).
+//!   they were told of it, part by part, by a question of its own once they said yes ([`all_told`]): with
+//!   anything left out nothing is done, the talk is told which part it was, and they are asked again (0 of 20
+//!   such yeses were caught before it, core-loop-m2 on #12964, 26 Dec). Asked about all parts at once, whether
+//!   anything was left out, it sent back whoever had been told all of it in other words (10 of 12, hear-m2 on
+//!   #12992, 27 Dec).
 //! - **With their yes** to its own question the mind makes the call that asked; the agent's question takes
 //!   any answer, word for word. The talk goes on from what came of it.
 //!   It is never asked for the yes itself: with an answer to give and a function to choose besides, it said
@@ -54,9 +56,9 @@ pub struct Asked {
     pub of: For,
     /// What they were asked, as it goes on from "You asked somebody".
     pub whether: String,
-    /// What will be done with their yes, whole: they have to have been told all of it. None where a yes to
-    /// the question is enough.
-    pub will: Option<String>,
+    /// What will be done with their yes, whole, in its parts: they have to have been told each. None where a
+    /// yes to the question is enough.
+    pub will: Option<Vec<String>>,
     /// Whose answer it waits for.
     pub whose: Whose,
     /// It is over once the lamp has said anything else: for what can't be undone, so that a yes a while
@@ -359,7 +361,7 @@ pub struct Judging {
     /// ([`Readbacks::heard`]).
     pub missing: Vec<String>,
     /// What will be done with a yes, and what they were told of it.
-    pub will: Option<(String, String)>,
+    pub will: Option<(Vec<String>, String)>,
     /// Of the last word of work that ended: whether it asks them anything ([`to_ask`]).
     pub asks: Option<mpsc::Receiver<Piece>>,
 }
@@ -430,30 +432,52 @@ pub async fn reply(pieces: mpsc::Receiver<Piece>) -> Reply {
 /// with whether it was a yes, a yes to half a mail was taken each time (core-loop-m2's words and count).
 const HEARD_ALL: &str = include_str!("heard_all.md");
 
-/// Asks whether anything is in what `will` be done that they weren't `told`.
-pub fn all_told(will: &str, told: &str) -> Ask {
+/// Asks of each part of what `will` be done whether they were `told` it.
+pub fn all_told(will: &[String], told: &str) -> Ask {
     let quoted = |words: &str| words.trim().replace('"', "'");
+    let parts = (1..).zip(will);
+    let parts: Vec<String> = parts
+        .map(|(n, part)| format!("{n}. {}", part.trim()))
+        .collect();
     let given = format!(
-        "What will be done: \"{}\"\nWhat they were told: \"{}\"",
-        quoted(will),
+        "The parts:\n{}\n\nWhat you said: \"{}\"",
+        parts.join("\n"),
         quoted(told)
     );
-    Ask::line(HEARD_ALL, &given, Vec::new())
+    Ask::line(HEARD_ALL.trim_end(), &given, Vec::new())
 }
 
-/// What their yes is, by the pieces of [`all_told`]. With no answer to that nobody can say.
-pub async fn yes_to_all(pieces: mpsc::Receiver<Piece>) -> Reply {
-    match crate::for_me::first_word_of(pieces).await {
-        Ok(word) if word.eq_ignore_ascii_case("no") => Reply::Yes,
-        Ok(word) if word.eq_ignore_ascii_case("yes") => Reply::TooSoon,
-        Ok(_) => Reply::Other,
-        Err(why) => {
-            eprintln!(
-                "pai-mind: whether they were told all of it isn't known: {}",
-                why.0
-            );
-            Reply::Other
-        }
+/// What their yes is, by the pieces of [`all_told`], and the parts of what `will` be done that they weren't
+/// told. With no word to one of the parts nobody can say.
+pub async fn yes_to_all(pieces: mpsc::Receiver<Piece>, will: &[String]) -> (Reply, Vec<String>) {
+    let said = whole_of(pieces).await.unwrap_or_default();
+    let mut words = said
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty());
+    let mut told = vec![None; will.len()];
+    while let Some(word) = words.next() {
+        let part = word.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+        let Some(part) = part.and_then(|n| told.get_mut(n)) else {
+            continue;
+        };
+        *part = match words.next().map(str::to_ascii_lowercase).as_deref() {
+            Some("told") => Some(true),
+            Some("missing") => Some(false),
+            _ => None,
+        };
+    }
+    if told.contains(&None) {
+        eprintln!("pai-mind: whether they were told all of it isn't known");
+        return (Reply::Other, Vec::new());
+    }
+    let parts = will.iter().zip(told);
+    let left_out: Vec<String> = parts
+        .filter(|(_, told)| *told == Some(false))
+        .map(|(part, _)| part.clone())
+        .collect();
+    match left_out.is_empty() {
+        true => (Reply::Yes, left_out),
+        false => (Reply::TooSoon, left_out),
     }
 }
 
@@ -530,12 +554,13 @@ pub fn ask_first(whether: &str) -> Value {
                          them shortly {whether}. Then wait.")})
 }
 
-/// The same (`ask`), after a yes to less than all of it.
-pub fn ask_again(mut ask: Value) -> Value {
-    ask["their_yes"] =
-        "They have just said yes, but you hadn't told them all of this yet. Nothing is done \
-                        with that yes. Tell them what you had left out, and ask them again."
-            .into();
+/// The same once their yes came too soon: only what they weren't told, `left_out`, is still to tell.
+pub fn ask_again(mut ask: Value, left_out: &[String]) -> Value {
+    ask["you_left_out"] = json!(left_out);
+    ask["next"] = "They have just said yes, but you hadn't told them yet what stands in you_left_out. \
+                   Nothing is done with that yes. Say that you had left it out, tell them all of it in few \
+                   and plain words, and ask them again. The rest they know. Then wait."
+        .into();
     ask
 }
 
@@ -1203,28 +1228,34 @@ mod tests {
         // Cut with nothing told of where.
         lines[2].cut = true;
         assert_eq!(told(&lines), "All you told me goes.");
-        let given = all_told("Your \"timers\" go.", &told(&lines)).messages;
-        let given = json!(given).to_string();
-        assert!(given.contains("Your 'timers' go."), "{given}");
-        assert!(given.contains("All you told me goes."), "{given}");
+        let will = ["their talks", "their timers"].map(str::to_owned);
+        let given = all_told(&will, &told(&lines)).messages;
+        let given = given[1]["content"].as_str().unwrap();
+        assert_eq!(
+            given,
+            "The parts:\n1. their talks\n2. their timers\n\nWhat you said: \"All you told me goes.\""
+        );
     }
 
-    /// Only a clear word that nothing was left out makes it a yes.
+    /// Only a clear word to each part makes it a yes, and one that was left out is named.
     #[tokio::test]
-    async fn a_yes_counts_once_nothing_was_left_out() {
-        for (says, was) in [
-            (vec!["No", "."], Reply::Yes),
-            (vec!["yes"], Reply::TooSoon),
-            (vec!["hm"], Reply::Other),
-            (vec![], Reply::Other),
+    async fn a_yes_counts_once_no_part_was_left_out() {
+        let will = ["their talks", "their timers"].map(str::to_owned);
+        let (none, timers) = will.split_at(1);
+        let none = &none[1..];
+        for (says, was, left_out) in [
+            (vec!["1 told\n2", " told"], Reply::Yes, none),
+            (vec!["**1.** Told.\n**2.** Told."], Reply::Yes, none),
+            (vec!["1 told\n2 missing"], Reply::TooSoon, timers),
+            (vec!["1 told"], Reply::Other, none),
+            (vec!["1 told\n2 hm"], Reply::Other, none),
+            (vec!["told"], Reply::Other, none),
+            (vec![], Reply::Other, none),
         ] {
             let model = crate::model::Scripted::new(vec![crate::model::Turn::says(&says)]);
-            let ask = all_told("It goes.", "It goes.");
-            assert_eq!(
-                yes_to_all(crate::Model::ask(&*model, ask)).await,
-                was,
-                "{says:?}"
-            );
+            let ask = all_told(&will, "Your talks go.");
+            let (reply, left) = yes_to_all(crate::Model::ask(&*model, ask), &will).await;
+            assert_eq!((reply, left.as_slice()), (was, left_out), "{says:?}");
         }
     }
 
