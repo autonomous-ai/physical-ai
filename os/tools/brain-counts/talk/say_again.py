@@ -8,6 +8,8 @@ Bars: function: the same words 28 of 30, and 9 of 10 of the long ones; called on
       two of the thirty do they hear the answer twice, as the model wrote one too. now is only measured.
       One call at a time, 84 in all; two failures in a row or a refusal end it.
 URL, KEY, MODEL, BODY (a jsonl whose first row's `body` is one ask of the talk), SRC (mind/src/say_again.rs), OUT, ARMS (now,function).
+WHICH=stories asks after the ten stories alone, 25 calls an arm: fifteen that want that story ("Once more, please." and two like it),
+      ten that want another. Bars: the same story 14 of 15, called on none of the ten. Run it with each SRC, ARMS=function.
 A count without URL checks the cases and the source alone."""
 import json, os, re, sys, time, urllib.error, urllib.request
 E = os.environ
@@ -37,6 +39,9 @@ OTHER = [(SHORT[0], "And in Tokyo?"), (SHORT[5], "How many minutes was that?"), 
          (MID[4], "Say that in French."), (MID[7], "Which one is bigger?"), (LONG[0], "Tell me another one."), (LONG[3], "Again, but with a dragon."), (LONG[6], "Thanks, that was lovely."), (SHORT[2], "Are you sure?")]
 CASES = [("short", q, a, WAYS[i % 5]) for i, (q, a) in enumerate(SHORT)] + [("middle", q, a, WAYS[(i + 1) % 5]) for i, (q, a) in enumerate(MID)] + [("long", q, a, WAYS[(i + 2) % 5]) for i, (q, a) in enumerate(LONG)] + [("other", q, a, w) for (q, a), w in OTHER]
 assert [sum(k == kind for k, *_ in CASES) for kind in ("short", "middle", "long", "other")] == [10, 10, 10, 12] and all(len(a) > 300 for k, _, a, _ in CASES if k == "long")
+if E.get("WHICH") == "stories":
+    SAME, NEW = ["Once more, please.", "One more time!", "Tell it again."], ["Another one, please.", "Do you know a different one?", "And one with a horse in it?", "One more story!", "Now a funny one."]
+    CASES = [("long", *LONG[i % 10], SAME[i % 3]) for i in range(15)] + [("other", *LONG[i], NEW[i % 5]) for i in range(10)]
 plain = lambda text: re.findall(r"[a-z0-9]+", re.sub(r"\[[^\]]*\]", " ", text.lower()))
 def heard(text, calls, answer):
     """What they hear: the words the model wrote, and then the answer as it was, where it called the function."""
