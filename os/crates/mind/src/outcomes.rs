@@ -588,7 +588,7 @@ pub(crate) fn settles(told: &mut Value) {
 pub fn not_known(mut taken: Value) -> Value {
     if let Some(told) = taken.as_object_mut() {
         // Nor what it waited for, or what was to be said once it was taken: neither is so any more.
-        for field in ["state", WAITS_FOR, "next"] {
+        for field in ["state"] {
             told.remove(field);
         }
     }
