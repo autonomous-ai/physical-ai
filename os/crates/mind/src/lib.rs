@@ -1424,11 +1424,12 @@ pub fn now_note(world: &Value) -> String {
     // The talk is told more of the touch below.
     let now = now::Now::of(world).without_the_touch(world);
     let words = now.words(now_us);
-    // Only the talk is told these three. The thinking shares Now::words, never this addition.
+    // Only the talk is told these four. The thinking shares Now::words, never this addition.
     let words: String = words
         .lines()
         .chain(now::head(world, now_us).as_deref())
         .chain(now::touched(world).as_deref())
+        .chain(now::air(world, now_us).as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();
@@ -1492,7 +1493,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 36] = [
+const NOT_TOLD: [&str; 37] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1506,8 +1507,9 @@ const NOT_TOLD: [&str; 36] = [
     "/self/timers",
     // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
-    // Told in words ([`now::Now::air`]).
+    // Told in words ([`now::air`]).
     "/air/since_us",
+    "/air/stuffy_since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
     "/self/first_start",
