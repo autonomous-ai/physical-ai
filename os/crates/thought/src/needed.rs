@@ -290,25 +290,56 @@ impl Facts<'_> {
         }
         let Some(did) = did_s else { return Some(all) };
         let ago = pai_mind::now::for_how_long(did * 1_000_000);
-        let today = (self.clock).is_some_and(|(minute, _)| did < u64::from(minute) * 60);
-        let (text, met) = match (start.between_s, start.once_a_day) {
-            (Some(between), _) => {
-                let (is, asked) = both(did, u64::from(between));
-                let text = format!("done {is} ago, it asks for {asked} between");
-                (text, did >= u64::from(between))
-            }
-            (None, true) => (format!("done {ago} ago, it asks for once a day"), !today),
-            // A second pat is a new one, however long they have been there.
-            (None, false) if start.in_words => (format!("you did it {ago} ago"), true),
-            // One time it goes on is one time it is done: the music that still plays was answered.
-            (None, false) => {
+        // Each limit by itself: a skill may ask for both.
+        let between = start.between_s.map(|between| {
+            let (is, asked) = both(did, u64::from(between));
+            let text = format!("done {is} ago, it asks for {asked} between");
+            (text, did >= u64::from(between))
+        });
+        let daily = (start.once_a_day).then(|| {
+            let text = format!("done {ago} ago, it asks for once a day");
+            (text, !self.done_today(start, did))
+        });
+        let mut limits: Vec<(String, bool)> = between.into_iter().chain(daily).collect();
+        if limits.is_empty() {
+            limits.push(if start.in_words {
+                // A second pat is a new one, however long they have been there.
+                (format!("you did it {ago} ago"), true)
+            } else {
+                // One time it goes on is one time it is done: the music that still plays was answered.
                 let began = all.iter().filter_map(|held| held.for_s).min();
                 let before = began.is_none_or(|began| did >= began);
                 (format!("you did it {ago} ago, before that began"), before)
-            }
-        };
-        all.push(Held { text, for_s: None });
+            });
+        }
+        let met = limits.iter().all(|(_, met)| *met);
+        all.extend(
+            limits
+                .into_iter()
+                .map(|(text, _)| Held { text, for_s: None }),
+        );
         met.then_some(all)
+    }
+
+    /// Whether what was done `did_s` ago was done on the day it is now, as `pai-skills` counts the days of a skill done
+    /// once a day (`Window::occurrence_day`): the hours after midnight are the day's its window opened on.
+    fn done_today(&self, start: &SkillStart, did_s: u64) -> bool {
+        const DAY_S: i64 = 24 * 60 * 60;
+        let Some((minute, _)) = self.clock else {
+            return false;
+        };
+        let overnight = start.needs.iter().find_map(|need| match need {
+            SkillNeed::Clock { from, to, .. } if from > to => Some(i64::from(*to) * 60),
+            _ => None,
+        });
+        // Seconds from this midnight on.
+        let day = |at_s: i64| {
+            let early = overnight.is_some_and(|to_s| at_s.rem_euclid(DAY_S) < to_s);
+            at_s.div_euclid(DAY_S) - i64::from(early)
+        };
+        // The clock reads whole minutes: taken at its end, what was done within this one is never yesterday's.
+        let now_s = i64::from(minute) * 60 + 59;
+        day(now_s.saturating_sub_unsigned(did_s)) == day(now_s)
     }
 
     /// Those of `starts` that can be, as they stand now: "Now: in view for 75 s, it asks for 60 s (met)." None
@@ -535,6 +566,61 @@ mod tests {
         ] {
             let text = facts.told(std::slice::from_ref(&start), did_s);
             assert_eq!(facts.met(&start, did_s), met, "{text:?}");
+        }
+    }
+
+    /// A skill may ask for a while between and for once a day, and each holds by itself. A day whose window goes on after
+    /// midnight is the one it opened on (Arena, 28 Dec: asked for twice in one evening).
+    #[test]
+    fn once_a_day_is_once_in_the_window_that_goes_on_after_midnight() {
+        let world =
+            json!({"here": {"someone": true, "since_us": 9_990 * S, "nobody_since_us": 8_000 * S}});
+        let start = |between_s, once_a_day, from, to| SkillStart {
+            needs: vec![
+                SkillNeed::Here {
+                    for_s: 0,
+                    away_s: 0,
+                },
+                SkillNeed::Clock {
+                    from,
+                    to,
+                    days: Vec::new(),
+                },
+            ],
+            once: true,
+            between_s,
+            once_a_day,
+            ..SkillStart::default()
+        };
+        let (night, half) = ((1_200, 180), Some(1_800));
+        let at = |h: u16, m: u16| h * 60 + m;
+        for (between, daily, window, now, did_s, met) in [
+            (None, true, night, at(22, 0), 3_600, false),
+            (half, false, night, at(22, 0), 3_600, true),
+            (half, true, night, at(22, 0), 600, false),
+            (half, true, night, at(22, 0), 3_600, false),
+            (None, true, night, at(0, 30), 3_600, false),
+            (half, true, night, at(0, 30), 3_600, false),
+            (half, true, night, at(22, 0), 25 * 3_600, true),
+            // Done at half past midnight, that was last evening's: this evening is a new one.
+            (None, true, night, at(21, 0), 73_800, true),
+            // A window within one day turns at midnight.
+            (None, true, (0, 1_380), at(0, 30), 3_600, true),
+            (None, true, (0, 1_380), at(0, 30), 1_200, false),
+            // Within the minute it was done.
+            (None, true, (0, 1_380), at(0, 0), 20, false),
+        ] {
+            let facts = Facts {
+                world: &world,
+                now_us: 10_000 * S,
+                clock: Some((now, 1)),
+                over: &Over::default(),
+            };
+            let start = start(between, daily, window.0, window.1);
+            let text = facts.told(std::slice::from_ref(&start), Some(did_s));
+            let case = (between, daily, window, now, did_s);
+            assert_eq!(facts.met(&start, Some(did_s)), met, "{case:?} {text:?}");
+            assert_eq!(facts.can_be(std::slice::from_ref(&start), Some(did_s)), met);
         }
     }
 
