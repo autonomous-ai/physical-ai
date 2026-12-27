@@ -8361,7 +8361,7 @@ fn air_nobody_knew_of_has_not_changed() {
         let news = run.world.take_events();
         told.extend(
             news.iter()
-                .filter(|one| one.kind == WorldEventKind::AirFeel FamiliarLevel, Invalid, Light, MusicStyle, PatternKind, TouchGesture, WorldState,)
+                .filter(|one| one.kind == WorldEventKind::Air)
                 .map(|_| n),
         );
     }
