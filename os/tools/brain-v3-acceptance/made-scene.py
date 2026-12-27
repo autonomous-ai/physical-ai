@@ -1051,6 +1051,8 @@ SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".
 
 
 # The two questions of `pai-mind` before the lamp goes into a talk of others (`guest.md`, `guest-wait.md`): `run-scene-test.py` reads them there.
+# What the talk asks itself about a remark before it words it, each with the answer for an ordinary one (`mind/src/asked_before.rs`, `guest.rs`).
+HURT, SAME_AGAIN = "May somebody there be hurt, ill, frightened", "Write what that is about, in one or two words"
 GOES_ON, CANT_WAIT = "Is that talk still going on?", "what the lamp means to say. Must it be said right now"
 
 
@@ -1093,7 +1095,7 @@ def skills(draw):
         if kind:
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
-        turns.append({"when": note, "first_ms": 400, "say": line})
+        turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "parts": parts,
                       "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
         now += draw.choice((26, 29, 32))
@@ -1101,7 +1103,9 @@ def skills(draw):
     events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    asked = [{"first": question, "again": True, "first_ms": 200, "say": answer}
+             for question, answer in ((HURT, "no"), (SAME_AGAIN, "this: no"), (GOES_ON, "no"), (CANT_WAIT, "no"))]
+    return events, asked + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
