@@ -292,6 +292,8 @@ struct Stage {
     monitored: Option<bool>,
     /// How each say ends on `act/progress`, as soon as it is taken: never by default.
     says_end: Option<Went>,
+    /// Since then nobody cuts one: each is heard to its end.
+    heard_out: AtomicBool,
     /// How much of a talk was heard, as its end tells it.
     heard: Option<u32>,
     /// A talk's first part goes on until it is taken back, `heard` so far.
@@ -306,6 +308,10 @@ impl Stage {
     /// Ends the say `ask` as `says_end`.
     fn say_ends(&self, ask: &str, cause: &str) {
         let Some(went) = self.says_end else { return };
+        let went = match self.heard_out.load(Ordering::SeqCst) {
+            true => Went::Did,
+            false => went,
+        };
         self.outcomes.keep(RobotOutcome {
             ask: ask.to_owned(),
             cause: Some(cause.to_owned()),
@@ -494,7 +500,8 @@ impl acts::Actors for Stage {
             return Err(why.to_owned());
         }
         let answers = Some(answers.to_owned());
-        let well = self.says_end.is_none_or(|went| went == Went::Did);
+        let well = self.heard_out.load(Ordering::SeqCst)
+            || self.says_end.is_none_or(|went| went == Went::Did);
         self.pieces
             .lock()
             .unwrap()
@@ -17226,6 +17233,8 @@ async fn words_of_need_from_somebody_nobody_saw_leave_nobody_known_to_be_in_need
     there(ana);
     mind.hear_aloud(said("h-1.2-4", None, "I want to die", true))
         .await;
+    // Cut with its first words, this one could be over before the place it ends with is there.
+    stage.heard_out.store(true, Ordering::SeqCst);
     mind.hear_aloud(said("h-1.2-5", Some("f1"), "what time is it?", false))
         .await;
     let to_turn = mind.place.line();
