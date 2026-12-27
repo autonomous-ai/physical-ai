@@ -2,9 +2,9 @@
 grants = []
 
 [[do]]
-task = { task = "One short, gentle line suggesting they start to wind down for the night.", run = "scripts/agent.py" }
+task = { task = "One short, gentle line saying that you are getting sleepy yourself.", run = "scripts/agent.py" }
 
 [[do]]
 body = { gesture = "sleepy" }          # one slow droop
 light = { dim = 1 }                    # a shade dimmer, given back when the line ends
-say = "In one short, gentle line, suggest starting to wind down for the night."
+say = "In one short, gentle line, say that you are getting sleepy yourself. Don't tell them to stop or to go to bed."

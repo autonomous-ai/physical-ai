@@ -137,12 +137,12 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "wind-down",
-        fire: "it is the hour before bedtime and someone has been at the desk twenty minutes, \
+        fire: "it is late in the evening and someone still at the desk is slowing down, \
                and the lamp droops sleepily",
-        says: "one short, gentle line suggesting they start to wind down for the night",
+        says: "one short, gentle line saying that you are getting sleepy yourself",
         tasks: &[Task {
             on: None,
-            task: "One short, gentle line suggesting they start to wind down for the night.",
+            task: "One short, gentle line saying that you are getting sleepy yourself.",
         }],
     },
     Pilot {

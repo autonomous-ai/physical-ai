@@ -1,7 +1,7 @@
 ---
 name: stretch-break
 description: When someone has been at the desk a long time without getting up, the lamp stretches once and says one short, playful line, as an invitation to take a break; never a lecture.
-when: Stretches once and invites them to do the same, for somebody who has sat for a long while.
+when: Stretches itself and playfully asks them along, for somebody who has sat for a long while and is between two things.
 ---
 
 # Stretch break
