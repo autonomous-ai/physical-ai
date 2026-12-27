@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The voice begins a second late, 32 of 277 short sentences on the lamp (28 Dec). Does it do so for a Mac too?
+"""The voice begins a second late, one short sentence in ten on the lamp (28 Dec). Does it do so for a Mac too?
 
     BASE=https://… KEY=… VOICE=<voice id> [MODEL=eleven_v4_turbo] python3 -B -I from_a_mac.py
 
 BASE ends before `/text-to-speech`. 120 short sentences, all invented, one at a time on one kept connection, as `pai-speak`
-asks for them (`service.rs`); some 2,000 letters. Every sixth waits 16 s first, the others 1 s: after a break the lamp's were
-late twice as often. No sound is kept. Some five minutes. Two in a row that fail end it, a refusal at once.
+asks for them (`service.rs`); some 2,700 letters. Every sixth waits 16 s first, the others 1 s: after a break the lamp's were
+late twice as often. No sound is kept. Some eight minutes. Two in a row that fail end it, a refusal at once.
 
 How it is read, written down before any run. On the lamp some one in ten of such sentences is late (from 900 ms):
   6 and more late of 120    it is behind us both: the relay, or the voice's maker
