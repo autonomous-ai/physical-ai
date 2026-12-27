@@ -2737,8 +2737,7 @@ impl Stream {
                 "not said, and your voice said nothing to it".to_owned()
             }
             (Some((_, Became::BrokenOff)), _) => {
-                "not said: your voice had begun to answer them, and they haven't heard all of it"
-                    .to_owned()
+                "not said: your voice was cut short as it answered them".to_owned()
             }
             (Some((_, Became::Answering)), _) if voice != ANSWERS_NOW => {
                 "not said, your voice was answering them then".to_owned()

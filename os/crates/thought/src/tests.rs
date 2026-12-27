@@ -1753,7 +1753,7 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
             Some(true),
             Some(Became::BrokenOff),
             "not said, your voice is answering them now",
-            "not said: your voice had begun to answer them, and they haven't heard all of it",
+            "not said: your voice was cut short as it answered them",
         ),
         (
             Some(true),
