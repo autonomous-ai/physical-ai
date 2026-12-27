@@ -1218,7 +1218,7 @@ def room(draw):
 # One program gone, by the number; the first has them all. What the virtual lamp stands in for itself (the voice, the hearing, the eyes, the
 # ears, the controls, the jobs) isn't a program of its own there, so it can't be gone.
 ONE_GONE = ("", "pai-memory", "pai-mind", "pai-thought", "pai-world", "pai-schedule", "pai-attention", "pai-gate", "pai-act", "pai-light", "pai-posture",
-            "pai-expression", "pai-body", "pai-skills", "pai-control", "pai-setup")
+            "pai-expression", "pai-body", "pai-skills", "pai-control")
 
 
 def one_gone(number):

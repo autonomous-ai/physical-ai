@@ -4670,7 +4670,22 @@ def happened_talk_test():
     expect("happened-once: as a world of before told it, by its end, passes", run(end), 0, "PASS happened-once")
     remark = {**words, "said": {**words["said"], "by": "skill", "app": "mind"}}
     expect("happened-once: a remark of its own is told by its words, passes", run(remark), 0, "PASS happened-once")
+    expect("happened-once: its start is told to the millisecond, passes", run({**remark, "at_us": int(9.0 * S) - 806}), 0, "PASS happened-once")
+    expect("happened-once: words of two milliseconds before are not its own", run({**remark, "at_us": int(9.0 * S) - 2000}), 1, "voice talk did is there 0 time(s)")
     expect("happened-once: a skill's words beside it are not its own", run({**remark, "said": {**remark["said"], "app": "short-break"}}), 1, "voice talk did is there 0 time(s)")
+    # A skill's line that the talk worded: the skill's end is the entry, and the words beside it are of the talk it asked for.
+    def skill(*entries):
+        r = Recording()
+        r.add(9.0, "act/turns", {"id": "skill.1.0", "from": "skill", "kind": "talk", "cause": "fits-0", "turn": "given"}, source="act")
+        r.outcome(12.0, "skill.1.0", "fits-0", took_ms=3000, who="voice", what="talk", outcome="did")
+        r.outcome(12.02, "fits-0", "fits", took_ms=4000, who="skills", what="say", outcome="did")
+        for at in (5.0, 12.5, 20.0):
+            r.add(at, "world/state", {"signals": {"turn": None}, "happened": {"n": 3, "entries": list(entries) if at > 12 else []}}, source="lamp_world")
+        _, printed = r.run("thought-step")
+        return int("FAIL happened-once" in printed), printed
+    its_end = {"n": 2, "kind": "outcome", "at_us": int(12.02 * S), "ref": "fits-0", "went": {"who": "skills", "what": "say", "outcome": "did", "cause": "fits"}}
+    expect("happened-once: a skill's line by its words and the skill's end, passes", skill(remark, its_end), 0, "PASS happened-once")
+    expect("happened-once: a skill's end told twice fails", skill(remark, its_end, {**its_end, "n": 3}), 1, "skills say did is there 2 time(s)")
     expect("happened-once: a talk told by nothing fails", run(), 1, "voice talk did is there 0 time(s)")
     expect("happened-once: words of long before it are not its own", run({**words, "at_us": int(6.0 * S)}), 1, "voice talk did is there 0 time(s)")
 
