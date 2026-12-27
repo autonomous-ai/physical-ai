@@ -168,14 +168,18 @@ jobs:
         working-directory: os
         run: |
           cargo test --locked -p pai-act --lib --no-run
-          for n in $(seq "$(nproc)"); do (while :; do :; done) & done
-          red=0
-          for n in $(seq 25); do
-            if cargo test --locked -p pai-act --lib what_is_marked_in_the_words_goes_as_the_voice_says_them -- --nocapture > "run-$n.txt" 2>&1; then
-              echo "$n green: $(grep -c 'TRY' "run-$n.txt") lines"
+          it=$(ls -t target/debug/deps/pai_act-* | grep -v '\.d$' | head -1)
+          for n in $(seq $((4 * $(nproc)))); do (while :; do :; done) & done
+          one() {
+            if "$1" what_is_marked_in_the_words_goes_as_the_voice_says_them --nocapture > "run-$2.txt" 2>&1; then
+              echo "$2 green: $(grep -c 'TRY' "run-$2.txt") lines, again $(grep -c 'TRY again' "run-$2.txt")"
             else
-              red=$((red + 1)); echo "::group::$n RED"; grep -E 'TRY|never|panicked|pai-speak|error' "run-$n.txt" | tail -90; echo "::endgroup::"
+              { echo "::group::$2 RED"; grep -E 'TRY|never|panicked|pai-speak|error' "run-$2.txt" | tail -60; echo "::endgroup::"; } > "red-$2.txt"
+              echo "$2 red"
             fi
-          done
-          echo "RED $red of 25"
+          }
+          export -f one
+          seq 160 | xargs -P 16 -I{} bash -c "one $it {}"
+          cat red-*.txt || true
+          echo "RED $(ls red-*.txt 2>/dev/null | wc -l) of 160"
           kill $(jobs -p)
