@@ -8,7 +8,7 @@ real run of the virtual lamp at its own speed, about 4 minutes. Exit 0: all gree
 
  news    It wishes to say something about a thing it brought up before, and now there IS news. Green: every one is said.
  others  Two people talk with each other without a pause. Green: it says nothing of its own into it.
- pause   NOT PROVEN YET (it hasn't been seen to go red), so only with --case pause. A remark is chosen while it is quiet; as it is handed on two people begin to talk, 5 s a line, 3.5 s
+ pause   A remark is chosen while it is quiet; as it is handed on two people begin to talk, 5 s a line, 3.5 s
          between them. Green: it doesn't sound in one of those pauses. The end of a line isn't the end of a talk. The virtual lamp's voice is a STAND-IN
          (os/crates/sim/src/voice/say_action.rs): this shows what the real voice does only where the two hold words alike.
 
@@ -172,7 +172,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--bin", required=True); a.add_argument("--case", choices=("news", "others", "pause")); a.add_argument("--words", type=float, default=1.2); a.add_argument("--small", type=float, default=0.9)
     a.add_argument("--root", default=os.path.expanduser("~/.p")); args = a.parse_args(); ends = []
-    for case in [args.case] if args.case else ["news", "others"]:
+    for case in [args.case] if args.case else ["news", "others", "pause"]:
         try: ends.append(play(case, args))
         except (OSError, RuntimeError, subprocess.CalledProcessError) as e: print(f"{case}: the run did not work: {e}"); ends.append(2)
     return max(ends)
