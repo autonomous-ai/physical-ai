@@ -131,6 +131,10 @@ fn comparable(mut state: Value) -> Value {
                 person.remove("person");
             }
         }
+        // By when pai-world itself looked.
+        if let Some(Value::Object(lamp)) = fields.get_mut("self") {
+            lamp.remove("ready_us");
+        }
         if let Some(Value::Object(signals)) = fields.get_mut("signals") {
             // By a change that has held a moment, as `news`.
             signals.remove("stirred_us");

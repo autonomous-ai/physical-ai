@@ -8163,10 +8163,21 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
                 let at_work = tenth >= 90 && missing != "name";
                 run.feed(Input::Health, "health", at, its_name(at_work));
             }
-            if tenth >= 50 && tenth % 10 == 0 && !(missing == "voice" && tenth > 120) {
+            let away = missing == "voice" && tenth > 120
+                || missing == "voice for a while" && (121..180).contains(&tenth);
+            if tenth >= 50 && tenth % 10 == 0 && !away {
                 run.feed(Input::VoiceState, "speak", at, voice.clone());
             }
-            told.push(run.world.view(at, false).lamp.unwrap().ready == Some(true));
+            let lamp = run.world.view(at, false).lamp.unwrap();
+            // Since when: from the last of them, and anew once one was gone.
+            let since = if tenth < 180 || missing != "voice for a while" {
+                90
+            } else {
+                180
+            };
+            let since = (lamp.ready == Some(true)).then_some(T0 + since * 100 * MS);
+            assert_eq!(lamp.ready_us, since, "{missing} {tenth}");
+            told.push(lamp.ready == Some(true));
         }
         assert_eq!(run.counts.unreadable, 0);
         told
@@ -8181,6 +8192,7 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
     for missing in ["sound", "mind", "name"] {
         assert!(play(missing).iter().all(|ready| !ready), "{missing}");
     }
+    assert!(play("voice for a while")[180..].iter().all(|ready| *ready));
     let went = play("voice");
     assert!(went[90..=150].iter().all(|ready| *ready));
     assert!(went[151..].iter().all(|ready| !ready), "the voice is gone");
