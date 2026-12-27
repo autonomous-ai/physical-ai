@@ -482,7 +482,10 @@ impl Notice {
             // From the light one sees: over another's the person's own would ask for what is there already.
             let shows = said.light.as_ref().or(person);
             let light = at_its_name(shows.unwrap_or(&first))?;
-            let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
+            // What it was for is told later: a hand is no call, whatever they say after it.
+            let called = sign.is_some() || calls.is_some();
+            let cause = if called { CALLED } else { ActRequest::TOUCHED };
+            let mut ask = lift(cause, &light, clock_id, now_us, LOOK_US);
             for_line(&mut ask, its);
             for_name(&mut ask, sign);
             self.named = Some(ask);
@@ -761,6 +764,8 @@ mod tests {
         let asks = named(&mut notice, (S, 5 * S), &touched(S), &person);
         assert_eq!((asks[0].0, asks[0].1), (S, Why::Called), "at once");
         assert_eq!(asks[0].2.action.args["level"], 3);
+        assert_eq!(asks[0].2.cause.as_deref(), Some(ActRequest::TOUCHED));
+        assert!(asks[0].2.answers_a_call(), "it ranks as one");
         assert!(asks.iter().all(|(_, _, ask)| ask.id == asks[0].2.id));
         assert!(asks.windows(2).all(|two| two[1].0 - two[0].0 < LOOK_US));
         assert!(asks.last().unwrap().0 + LOOK_US > 5 * S, "to the end");
