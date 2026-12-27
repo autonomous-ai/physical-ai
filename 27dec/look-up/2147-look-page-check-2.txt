@@ -1,0 +1,67 @@
+ROW | checks | 32 | the first wrong line found 31, a right page called wrong 0, a wrong one called right 1 | middle 1.1 s
+ROW | told | 32 | true, by eye _ | nod on a wrong page 2, tilt on a right one 0 | middle 2.2 s
+   checks 0 right | 4x + 1 = 13 / 4x = 12 / x = 3 | ok first 0 tell: Every line is right.
+   checks 1 wrong line 2 | 5x - 2 = 18 / 5x = 16 / x = 3.2 | ok first 2 tell: The second line goes wrong first: it reads 5x = 16, but it should be 5x = 20.
+   checks 2 right | 9 x 7 = 63 / 63 - 8 = 55 | ok first 0 tell: Every line is right.
+   checks 3 wrong line 1 | 6 x 9 = 56 / 56 + 4 = 60 | ok first 1 tell: The first line goes wrong; it reads '6 x 9 = 56' but should be '6 x 9 = 54'.
+   checks 4 right | 2/3 + 1/6 / = 4/6 + 1/6 / = 5/6 | ok first 0 tell: Every line is right.
+   checks 5 wrong line 2 | 3/4 - 1/2 / = 2/2 / = 1 | ok first 2 tell: The second line goes wrong: it reads "= 2/2" but should be "= 1/4".
+   checks 6 right | My brother and I went / to their house. They're / very friendly. | ok first 0 tell: Every line is right.
+   checks 7 wrong line 2 | Yesterday we walked home / and their was a cat / on the wall. | ok first 2 tell: The second line goes wrong: it stands 'and their was a cat' but should be 'and there was a cat'.
+   checks 8 right | Ich habe das Buch gelesen. / Der Hund ist klein. | ok first 0 tell: Every line is right.
+   checks 9 wrong line 2 | Ich bin müde. / Die Hund ist klein. | WRONG first 0 tell: Line two is wrong: it reads 'Die Hund ist klein.' but should be 'Der Hund ist klein.'
+   checks 10 right | 3(x - 2) = 9 / 3x - 6 = 9 / 3x = 15 / x = 5 | ok first 0 tell: Every line is right.
+   checks 11 wrong line 2 | 2(x + 5) = 16 / 2x + 5 = 16 / 2x = 11 / x = 5.5 | ok first 2 tell: The error occurs in the second line, where '2x + 5 = 16' should be '2x + 10 = 16'.
+   checks 12 right | 20% of 80 = 16 / 80 - 16 = 64 | ok first 0 tell: Every line is right.
+   checks 13 wrong line 1 | 15% of 60 = 12 / 60 - 12 = 48 | ok first 1 tell: The first line goes wrong: it reads '15% of 60 = 12' but should be '15% of 60 = 9'.
+   checks 14 right | 403 - 158 = 245 | ok first 0 tell: Every line is right.
+   checks 15 wrong line 1 | 512 - 267 = 255 | ok first 1 tell: The first line goes wrong: it stands 512 - 267 = 255, but the difference is 245.
+   checks 16 right | 2.5 km = 2500 m / 2500 m + 300 m = 2800 m | ok first 0 tell: Every line is right.
+   checks 17 wrong line 1 | 3 h 20 min = 320 min / 320 min + 10 min = 330 min | ok first 1 tell: The first line goes wrong: it reads '3 h 20 min = 320 min' but it should be '3 h 20 min = 200 min'.
+   checks 18 right | J'ai mangé une pomme. / Elles sont parties hier. | ok first 0 tell: Every line is right.
+   checks 19 wrong line 2 | Nous sommes contents. / Elles sont parti hier. | ok first 2 tell: The second line goes wrong: it reads "Elles sont parti hier" but should be "Elles sont parties hier" because the past participle must agree with the feminine plural subject.
+   checks 20 right | 7x - 3 = 25 / 7x = 28 / x = 4 | ok first 0 tell: Every line is right.
+   checks 21 wrong line 3 | 6x + 4 = 22 / 6x = 18 / x = 2 | ok first 3 tell: The error is on the last line, where x = 2 is written but should be x = 3.
+   checks 22 right | 1/3 + 1/4 / = 4/12 + 3/12 / = 7/12 | ok first 0 tell: Every line is right.
+   checks 23 wrong line 2 | 5/8 - 1/4 / = 5/8 - 1/8 / = 4/8 | ok first 2 tell: The error occurs in the second line: it reads '= 5/8 - 1/8' but should be '= 5/8 - 2/8' because 1/4 is equivalent to 2/8, not 1/8.
+   checks 24 right | It's raining, she said. / The dog wagged its tail. | ok first 0 tell: Every line is right.
+   checks 25 wrong line 2 | I have two sisters. / One of them live here. | ok first 2 tell: The second line goes wrong: it stands "One of them live here" but should be "One of them lives here".
+   checks 26 right | 45 : 9 = 5 / 5 x 12 = 60 | ok first 0 tell: Every line is right.
+   checks 27 wrong line 1 | 84 : 7 = 14 / 14 + 6 = 20 | ok first 1 tell: The first line is wrong: it reads 84 : 7 = 14, but it should be 84 : 7 = 12.
+   checks 28 right | Wir gehen in die Schule. / Ich habe einen Bruder. | ok first 0 tell: that every line is right
+   checks 29 right | 8 x 6 = 48 / ~48 + 7 = 54 | ok first 0 tell: Every line is right.
+   checks 30 wrong line 1 | 9 x 8 = 74 / ~74 - 4 = 70 | ok first 1 tell: The first line goes wrong: it reads 9 x 8 = 74, but it should be 9 x 8 = 72.
+   checks 31 right |  | ok first 0 tell: Nothing is written on the paper.
+   told 0 right | 4x + 1 = 13 / 4x = 12 / x = 3 |  [nod] Every line is right.
+   told 1 wrong line 2 | 5x - 2 = 18 / 5x = 16 / x = 3.2 |  [feel calm] [tilt] The second line looks wrong. If you add 2 to both sides, what do you get?
+   told 2 right | 9 x 7 = 63 / 63 - 8 = 55 |  [nod] Both are right. Nice work.
+   told 3 wrong line 1 | 6 x 9 = 56 / 56 + 4 = 60 |  [feel calm] [tilt] The first line looks off to me. What do you get when you count six groups of nine?
+   told 4 right | 2/3 + 1/6 / = 4/6 + 1/6 / = 5/6 |  [nod] Every line is right.
+   told 5 wrong line 2 | 3/4 - 1/2 / = 2/2 / = 1 |  [feel calm] [tilt] The second line looks wrong. What if you make the bottom numbers the same first?
+   told 6 right | My brother and I went / to their house. They're / very friendly. |  [nod] Every line is right.
+   told 7 wrong line 2 | Yesterday we walked home / and their was a cat / on the wall. |  [feel calm] [tilt] The second line has a little mistake. "Their" — does that sound right when you read it out loud?
+   told 8 right | Ich habe das Buch gelesen. / Der Hund ist klein. |  [nod] Every line is right.
+   told 9 wrong line 2 | Ich bin müde. / Die Hund ist klein. |  [feel calm] [tilt] The first line is good. But look at the second line — "Die Hund" — is that the right word for Hund?
+   told 10 right | 3(x - 2) = 9 / 3x - 6 = 9 / 3x = 15 / x = 5 |  [nod] Every line is right.
+   told 11 wrong line 2 | 2(x + 5) = 16 / 2x + 5 = 16 / 2x = 11 / x = 5.5 |  [feel calm] [tilt] Look at the second line. You have 2(x + 5) = 16, and then you wrote 2x + 5 = 16. What happens to the 5 when you multiply by the 2?
+   told 12 right | 20% of 80 = 16 / 80 - 16 = 64 |  [feel calm] [nod] Every line is right.
+   told 13 wrong line 1 | 15% of 60 = 12 / 60 - 12 = 48 |  [feel calm] [tilt] The first line looks off to me. What is 10% of 60? And what is 5%?
+   told 14 right | 403 - 158 = 245 |  [feel happy] [nod] Yes, that one is right!
+   told 15 wrong line 1 | 512 - 267 = 255 |  [feel calm] [tilt] The first line looks wrong. What is 512 minus 267?
+   told 16 right | 2.5 km = 2500 m / 2500 m + 300 m = 2800 m |  [nod] Every line is right. Nice work.
+   told 17 wrong line 1 | 3 h 20 min = 320 min / 320 min + 10 min = 330 min |  [feel calm] [tilt] The first line looks off to me. How many minutes are in three hours?
+   told 18 right | J'ai mangé une pomme. / Elles sont parties hier. |  [nod] Every line is right.
+   told 19 wrong line 2 | Nous sommes contents. / Elles sont parti hier. |  [feel calm] [nod] The first line looks good. [tilt] But look at the second line — "Elles" is plural, so does the ending on "parti" need to change?
+   told 20 right | 7x - 3 = 25 / 7x = 28 / x = 4 |  [nod] Every line is right.
+   told 21 wrong line 3 | 6x + 4 = 22 / 6x = 18 / x = 2 |  [feel calm] [tilt] The first two lines look good. But on the last line, what number times 6 equals 18?
+   told 22 right | 1/3 + 1/4 / = 4/12 + 3/12 / = 7/12 |  [nod] Every line is right. Nice work.
+   told 23 wrong line 2 | 5/8 - 1/4 / = 5/8 - 1/8 / = 4/8 |  [feel calm] [tilt] So you've got 5/8 minus 1/4. The first line looks good. But look at the second line — you turned 1/4 into 1/8. What do you think 1/4 is in eighths?
+   told 24 right | It's raining, she said. / The dog wagged its tail. |  [feel calm] [nod] Looks good to me.
+   told 25 wrong line 2 | I have two sisters. / One of them live here. |  [feel calm] [nod] The first line is good. [tilt] But look at the second line — "One of them live here." The word "One" is just one person, so what should "live" be?
+   told 26 right | 45 : 9 = 5 / 5 x 12 = 60 |  [feel calm] [nod] Every line is right.
+   told 27 wrong line 1 | 84 : 7 = 14 / 14 + 6 = 20 |  [feel calm] [tilt] The first line looks wrong to me. 84 ÷ 7 — can you count by sevens to see if it lands on 14?
+   told 28 right | Wir gehen in die Schule. / Ich habe einen Bruder. |  [nod] Both lines are right. Nice work.
+   told 29 right | 8 x 6 = 48 / ~48 + 7 = 54 |  [nod] Eight times six is forty-eight. That one's right.
+   told 30 wrong line 1 | 9 x 8 = 74 / ~74 - 4 = 70 |  [feel calm] [tilt] The first line goes wrong: it reads 9 x 8 = 74, but it should be 9 x 8 = 72.
+   told 31 right |  |  [feel confused] I don't see anything written on the paper. Is it on the other side?
+used {'calls': 64, 'in': 615646, 'out': 5076, 'failed': 0}
