@@ -173,7 +173,7 @@ Controls'. Tests:
 `crates/controls/tests/it/head_pet.rs`.
 
 **Asked aloud, it sleeps too.** "Hey Lamp, go to sleep": the talk's model calls `go_to_sleep`, says good
-night and how to wake it, and once that has been said `pai-mind` asks `pai-gate` for the same sleep a
+night and how to wake it, and once nothing more of theirs is open, however much of that was heard, `pai-mind` asks `pai-gate` for the same sleep a
 hand asks (`gate/mute`, `by: said`; [mind.md](mind.md)). A tap on the head or a press of the button wakes
 it. The old voice alone, with no `pai-mind`, can't: it says so (`without_a_tool`).
 
