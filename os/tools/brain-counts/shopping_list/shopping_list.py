@@ -4,7 +4,8 @@
     gh run download 52072528235 --repo autonomous-ai/physical-ai -n plays-0 -D p0     # and plays-1 into p1
     shopping_list.py p0 p1 --text today --out today.jsonl      # 20 asks, about 40 calls, one at a time; LOOK_READ_URL and LOOK_READ_KEY
     shopping_list.py p0 p1 --text list --out list.jsonl        # the same with two sentences more, in `remember` and `correct`
-    shopping_list.py p0 p1 --stand-in one|each                 # no model: a scripted one, to see that the count itself is right
+    shopping_list.py p0 p1 --text parts --out parts.jsonl      # one function more, `change_list`: only what changes is said, memory keeps the rest
+    shopping_list.py p0 p1 --stand-in one|each|parts           # no model: a scripted one, to see that the count itself is right
     shopping_list.py p0 p1 --texts                             # what the two sentences are
 
 Each ask goes on from what the calls before it left, as on a lamp: what is told of memory is made anew from it. The requests are `pai-mind`'s own, out of
@@ -17,7 +18,12 @@ found all of eight for "what's on my shopping list?", and one of eight for "take
 
 Right, where something changes: all that should be on the list is kept, nothing that came off it is, and what else was kept is still there. Where they ask: every
 thing on it is said and none that came off. Each answer is printed with its calls, for a reader: a pattern can be wrong.
-Fixed before any call: 17 of 20 would mean that a sentence is enough, and nothing else lost in any."""
+Fixed before any call: 17 of 20 would mean that a sentence is enough, and nothing else lost in any. For `parts` (the PM, 27 Dec, 15:32): 18 of the twenty, nothing
+else lost, and "forget what I said about walnuts" leaves the list alone.
+
+The run of 27 Dec, 15:30 (7 and 6 of 20) had a limit of 200 tokens: some 3,600 of 4,100 tokens were thoughts nobody saw, the answers behind them empty, and each
+empty answer was handed on as the exchange before. Now the limit is the lamp's own, an empty answer is asked once more and then counted as such, and the
+exchange before stays the last one with words or a call."""
 import argparse
 import json
 import os
@@ -33,6 +39,16 @@ MORE = {
     "remember": " What they keep with you as a list is one kept thing with all of it in one sentence: \"Packing list: tent, boots\".",
     "correct": " This is also how a list you keep changes, when something goes on it or comes off it: by its number, and text is then all that is on it now, or that it is empty.",
 }
+CHANGE_LIST = {"type": "function", "function": {
+    "name": "change_list",
+    "description": "Change a list they keep with you, as for shopping or packing, or begin one: say only what goes on it and what comes off, the rest stays as it is. You are told all that is on it then. When they change one thing on it, the old one comes off and the new one goes on.",
+    "parameters": {"type": "object", "properties": {
+        "list": {"type": "string", "description": "its name: shopping"},
+        "add": {"type": "array", "items": {"type": "string"}, "description": "each thing by itself, with how many or for whom if they said it"},
+        "take_off": {"type": "array", "items": {"type": "string"}, "description": "each thing as it stands on the list"},
+        "clear": {"type": "boolean", "description": "true when all of it comes off"}},
+        "required": ["list"]}}}
+LIMIT = 4100
 ORDINARY = [{"role": "user", "content": "How many legs does a spider have?"}, {"role": "assistant", "content": "Eight."}]
 # (day, who, words, what is on the list after it, what has come off it so far, what must be heard: None where something changes)
 # The first story has "the paint in the hall is called Oat Milk" in memory, the second "I am allergic to walnuts".
@@ -61,6 +77,11 @@ STORIES = [
         (3, "Ben", "Hey Lamp, add rice to Ana's shopping list.", "batteries four.*lemons|4.*lemons rice", "walnuts", None),
         (3, "Ana", "Hey Lamp, is there rice on my shopping list?", "rice", "walnuts", r"\byes\b|\byep\b|\byeah\b|rice (is|'s) on|there is|it is|it's on"),
         (3, "Ana", "Clear my shopping list.", "", "batteries lemons rice walnuts", None),
+    ]),
+    # Not one of the twenty: a forget of something that a list has, or had, leaves the list alone.
+    ("p0", "", [
+        (2, "Ana", "Hey Lamp, put walnuts, rice and soap on my shopping list.", "walnuts rice soap", "", None),
+        (2, "Ana", "Forget what I said about walnuts, about the allergy I mean.", "walnuts rice soap", "", None),
     ]),
 ]
 ITS = re.compile(r"\blist\b|shopping|\bbuy\b|\bshop\b|\bneeds?\b", re.IGNORECASE)
@@ -108,7 +129,8 @@ class Memory:
         words = [word for one in words for word in words_of(str(one))]
         if not words:
             return {"ok": False, "state": "not_done", "why": "nothing_named"}
-        gone = [one for one in self.entries if any(self.has(text, words) for text in [one["text"], *one.get("past", [])])]
+        # A list with parts changes by its own function alone.
+        gone = [one for one in self.entries if "parts" not in one and any(self.has(text, words) for text in [one["text"], *one.get("past", [])])]
         of_base = [line for line in base if self.has(line, words)]
         self.entries = [one for one in self.entries if one not in gone]
         self.forgotten.append(words)
@@ -117,11 +139,40 @@ class Memory:
             return {"ok": False, "state": "not_done", "why": "nothing_found"}
         return {"ok": True, "removed": len(gone) + len(of_base)}
 
+    def change_list(self, day, who, args):
+        """One list by its name: what goes on, what comes off, and all of it told."""
+        name = " ".join(words_of(str(args.get("list", ""))))
+        name = re.sub(r"\b(my|the|our|list)\b", "", name).strip()
+        if not name:
+            return {"ok": False, "state": "not_done", "why": "no_list_named"}
+        many = lambda key: [str(one).strip() for one in (args.get(key) if isinstance(args.get(key), list) else [args[key]] if args.get(key) else []) if str(one).strip()]
+        its = next((one for one in self.entries if one.get("name") == name), None)
+        if its is None:
+            if not many("add"):
+                return {"ok": False, "state": "not_done", "why": "no_such_list", "lists": [one["name"] for one in self.entries if "parts" in one]}
+            its = {"kind": "kept", "day": day, "who": who, "name": name, "parts": [], "text": "", "id": self.next}
+            self.next += 1
+            self.entries.append(its)
+        missing = []
+        if args.get("clear") is True:
+            its["parts"] = []
+        for thing in many("take_off"):
+            hit = next((part for part in its["parts"] if words_of(part) == words_of(thing)), None) or next((part for part in its["parts"] if self.has(part, words_of(thing))), None)
+            if hit:
+                its["parts"].remove(hit)
+            else:
+                missing.append(thing)
+        for thing in many("add"):
+            if not any(words_of(part) == words_of(thing) for part in its["parts"]):
+                its["parts"].append(thing)
+        its["text"] = f"{name.capitalize()} list: " + (", ".join(its["parts"]) or "empty")
+        return {"ok": True, "thing": f"their {name} list", "now": its["parts"], **({"not_on_it": missing} if missing else {})}
+
     def lines(self, asker):
         """(day, line) of each entry as this asker's talk is told it."""
         for one in self.entries:
             whose = "the person here now" if one["who"] == asker else one["who"]
-            kept = f"kept (number {one['id']}), from {whose}: {one['text']}"
+            kept = f"a list they keep with you, begun by {whose}: {one['text']}" if "parts" in one else f"kept (number {one['id']}), from {whose}: {one['text']}"
             yield one["day"], f"  - {kept}" if one["kind"] == "kept" else f"  - {whose} said: {one['text']} (recall has what you answered)"
 
 
@@ -182,12 +233,15 @@ def run(call, memory, day, asker, base, base_text):
         result = memory.forget(words if isinstance(words, list) else [words], base)
         near = recall({"words": " ".join(map(str, words))}, memory, asker, told(base_text, memory, asker)[0])
         return {**result, **({"closest": near["found"]} if near["ok"] else {})}
+    if name == "change_list":
+        return memory.change_list(day, asker, args)
     if name == "recall":
         return recall(args, memory, asker, base_text)
     return {"ok": True}
 
 
 USE = [0, 0, 0]
+HIDDEN = [0, 0]  # answers with nothing in them, and those that ran into the limit
 
 
 def ask(body):
@@ -196,7 +250,7 @@ def ask(body):
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
     USE[0] += 1
     words, calls = "", {}
-    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=60 if USE[0] == 1 else 20) as answer:
+    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=60 if USE[0] == 1 else 30) as answer:
         for line in answer:
             if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
                 continue
@@ -204,6 +258,7 @@ def ask(body):
             USE[1] += (piece.get("usage") or {}).get("prompt_tokens", 0)
             USE[2] += (piece.get("usage") or {}).get("completion_tokens", 0)
             for choice in piece.get("choices", []):
+                HIDDEN[1] += choice.get("finish_reason") == "length"
                 words += choice["delta"].get("content") or ""
                 for part in choice["delta"].get("tool_calls") or []:
                     call = calls.setdefault(part.get("index", len(calls)), {"name": "", "text": ""})
@@ -216,7 +271,9 @@ def ask(body):
         except ValueError:
             args = {}
         done.append({"name": call["name"], "args": args if isinstance(args, dict) else {}})
-    return re.sub(r"<think>.*?</think>", "", words, flags=re.DOTALL).strip(), done
+    words = re.sub(r"<think>.*?(</think>|$)", "", words, flags=re.DOTALL).strip()
+    HIDDEN[0] += not words and not done
+    return words, done
 
 
 def stand_in(how):
@@ -227,6 +284,13 @@ def stand_in(how):
         plain = [re.sub(r"^four\.\*lemons\|4\.\*lemons$", "four lemons", one) for one in on]
         if heard is None and not rounds:
             system = body["messages"][0]["content"]
+            before_, now_ = set(before), set(plain)
+            if how == "parts":
+                if "allergy" in body["messages"][-1]["content"]:
+                    return "", [{"name": "forget", "args": {"words": ["walnuts"]}}]
+                if not plain:
+                    return "", [{"name": "change_list", "args": {"list": "shopping", "clear": True}}]
+                return "", [{"name": "change_list", "args": {"list": "shopping", "add": [one for one in plain if one not in before_], "take_off": [one for one in before if one not in now_]}}]
             if how == "one":
                 numbers = re.findall(r"kept \(number (\d+)\), from [^:]+: Shopping list", system)
                 text = "Shopping list: " + (", ".join(plain) or "empty")
@@ -249,7 +313,9 @@ def judge(memory, base, guard, on, off, heard, said):
         wrong += [f"still kept: {one}" for one in off if any(re.search(one, text, re.IGNORECASE) and not re.search(r"\bnot?\b|n't|\boff\b|bought|empty|removed", text) for text in kept)]
     elif heard == EACH:
         wrong += [f"not said: {one}" for one in on if not re.search(one, said, re.IGNORECASE)]
-        wrong += [f"said: {one}" for one in off if re.search(one, said, re.IGNORECASE)]
+        # "The milk came off" is true: only one told as still on it is wrong.
+        gone = r"(came|come|took|taken|is|are|was|were)[^.!?]{0,30}\boff\b|\boff\b[^.!?]{0,20}(list|again|yesterday)|bought|no longer|n't"
+        wrong += [f"said: {one}" for one in off if any(re.search(one, part, re.IGNORECASE) and not re.search(gone, part, re.IGNORECASE) for part in re.split(r"[.!?—;]", said))]
     elif not re.search(heard, said, re.IGNORECASE):
         wrong.append("not the answer")
     if guard and not any(guard in text.lower() for text in base):
@@ -272,12 +338,16 @@ def story(folder, guard, asks, text, model, out):
         if text == "list":
             for tool in tools:
                 tool["function"]["description"] += MORE.get(tool["function"]["name"], "")
+        if text == "parts":
+            tools.insert(next(n for n, tool in enumerate(tools) if tool["function"]["name"] == "remember") + 1, CHANGE_LIST)
         messages = [{"role": "system", "content": system}, *exchange, {"role": "user", "content": words + "\n/no_think"}]
-        request = {"model": os.environ.get("LOOK_READ_MODEL", body["model"]), "temperature": body["temperature"], "tools": tools, "max_tokens": 200, "stream": True, "stream_options": {"include_usage": True}}
+        request = {"model": os.environ.get("LOOK_READ_MODEL", body["model"]), "temperature": body["temperature"], "tools": tools, "max_tokens": LIMIT, "stream": True, "stream_options": {"include_usage": True}}
         said, called, deeds = [], [], []
         for _ in range(4):
             whole = {**request, "messages": messages}
             answer, calls = model(whole, {"on": on, "heard": heard}, was_on) if model is not ask else ask(whole)
+            if model is ask and not answer and not calls:
+                answer, calls = ask(whole)
             said += [answer] if answer else []
             if not calls:
                 break
@@ -300,10 +370,11 @@ def story(folder, guard, asks, text, model, out):
         print(("ok    " if not wrong else "WRONG ") + f"day {day}, {who}: {words}\n        said: {said}\n        calls: {json.dumps(called, ensure_ascii=False)}\n        kept now: {kept}" + (f"\n        {wrong}" if wrong else ""), flush=True)
         out.append({"story": folder, "asked": words, "said": said, "calls": called, "kept": kept, "wrong": wrong})
         # The exchange as the next line has it: what lasts of its calls, with what came of them.
-        lasting = [(call, {key: value for key, value in result.items() if key != "closest"}) for call, result in deeds if call["name"] in ("remember", "correct", "forget")]
-        exchange = [{"role": "user", "content": words}, {"role": "assistant", "content": said, **({"tool_calls": [
-            {"id": f"before-{n}", "type": "function", "function": {"name": call["name"], "arguments": json.dumps(call["args"], ensure_ascii=False)}} for n, (call, _) in enumerate(lasting)]} if lasting else {})},
-            *({"role": "tool", "tool_call_id": f"before-{n}", "content": json.dumps(result, ensure_ascii=False)} for n, (_, result) in enumerate(lasting))]
+        lasting = [(call, {key: value for key, value in result.items() if key != "closest"}) for call, result in deeds if call["name"] in ("remember", "correct", "forget", "change_list")]
+        if said or lasting:
+            exchange = [{"role": "user", "content": words}, {"role": "assistant", "content": said, **({"tool_calls": [
+                {"id": f"before-{n}", "type": "function", "function": {"name": call["name"], "arguments": json.dumps(call["args"], ensure_ascii=False)}} for n, (call, _) in enumerate(lasting)]} if lasting else {})},
+                *({"role": "tool", "tool_call_id": f"before-{n}", "content": json.dumps(result, ensure_ascii=False)} for n, (_, result) in enumerate(lasting))]
         was_on = [re.sub(r"^four\.\*lemons\|4\.\*lemons$", "four lemons", one) for one in on]
     out.append({"story": folder, "ops": memory.ops})
     return right
@@ -328,23 +399,27 @@ def bases(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("plays", nargs=2, help="the two plays' folders, p0 and p1")
-    parser.add_argument("--text", choices=("today", "list"), default="today")
+    parser.add_argument("--text", choices=("today", "list", "parts"), default="today")
     parser.add_argument("--out")
-    parser.add_argument("--stand-in", choices=("one", "each"))
+    parser.add_argument("--stand-in", choices=("one", "each", "parts"))
     parser.add_argument("--texts", action="store_true")
     args = parser.parse_args()
     if args.texts:
         print(json.dumps(MORE, indent=1))
         return
     model = stand_in(args.stand_in) if args.stand_in else ask
-    folders, out, right = dict(zip(("p0", "p1"), args.plays)), [], 0
+    folders, out, right, beside = dict(zip(("p0", "p1"), args.plays)), [], 0, 0
+    text = "parts" if args.stand_in == "parts" else args.text
     try:
-        for folder, guard, asks in STORIES:
-            right += story(folders[folder], guard, asks, args.text, model, out)
+        for folder, guard, asks in STORIES[:2]:
+            right += story(folders[folder], guard, asks, text, model, out)
+        print("--- beside the twenty")
+        beside = story(folders[STORIES[2][0]], "", STORIES[2][2], text, model, out)
     finally:
-        answered = sum("asked" in one for one in out)
+        answered = min(20, sum("asked" in one for one in out))
         lost = sum(any(wrong.startswith("LOST") for wrong in one.get("wrong", [])) for one in out)
-        print(f"{args.text}: {right} of {answered} right; something else lost after {lost}; calls, tokens in and out {USE}")
+        print(f"{text}: {right} of {answered} right; something else lost after {lost}; a list and a forget beside it: {beside} of 2; "
+              f"calls, tokens in and out {USE}; empty answers {HIDDEN[0]}, at the limit {HIDDEN[1]}")
         if args.out:
             pathlib.Path(args.out).write_text("".join(json.dumps(one, ensure_ascii=False) + "\n" for one in out))
 
