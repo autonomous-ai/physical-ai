@@ -3281,12 +3281,12 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
-    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None):
+    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None, may=None):
         r = Recording().world(4.0)
         needs = [("before", "who are you", "i'm your lamp", 12.0), ("question", "the capital of peru", "lima", 42.0), ("light", "make your light blue", "my light", 52.0)]
         if rings is not None:
             needs.append(("timer", "a timer of sixty seconds", "timer is done", 80.0))
-        r.files = {"cases.json": json.dumps({"cases": [{"need": n, "words": w, "said": s, "at_s": a, "gone": gone, "back_s": back_s} for n, w, s, a in needs]})}
+        r.files = {"cases.json": json.dumps({"cases": [{"need": n, "words": w, "said": s, "at_s": a, "gone": gone, "back_s": back_s, "asleep": may is not None} for n, w, s, a in needs]})}
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, who are you?", "finished": True}).add(13.0, "voice/line", {"by": "lamp", "text": "I'm your lamp."})
         r.add(20.0, "voice/heard", {"text": "Hey Lamp, set a timer of sixty seconds for the tea.", "finished": True})
         r.add(42.0, "voice/heard", {"text": "Hey Lamp, what is the capital of Peru?", "finished": True})
@@ -3298,6 +3298,8 @@ def restarts_test():
             r.add(21.0, "light/show", {}, source=gone.removeprefix("pai-"))
         if still:
             r.add(60.0, "light/show", {}, source=gone.removeprefix("pai-"))
+        if may:
+            r.add(30.0, "gate/may_say", {"may": may}, source="gate")
         for at in rings or ():
             r.add(at, "voice/line", {"by": "lamp", "text": "Your timer is done. tea"})
         if again_s:
@@ -3308,6 +3310,11 @@ def restarts_test():
     expect("made-one-gone: with one gone a loss is told", one_gone(blue=False), 0, "WARN lost-light: without pai-light")
     expect("made-one-gone: a timer told by another program is met", one_gone("pai-mind", rings=(82.0,)), 0, "NEED pai-mind | timer | met")
     expect("made-one-gone: a timer told twice fails", one_gone("pai-mind", rings=(82.0, 88.0)), 1, "FAIL timer-once: the timer was told 2 time(s)")
+    expect("made-one-gone: a timer told half a minute early isn't met", one_gone("pai-mind", rings=(50.0,)), 0, "WARN lost-timer")
+    expect("made-one-gone: back again, a timer told early fails", one_gone("pai-mind", rings=(75.0,), back_s=40, again_s=74.0), 1, "FAIL timer: said -5.0 s after")
+    expect("made-one-gone: it rings on a sleeping lamp passes", one_gone("pai-mind", rings=(82.0,), may="set"), 0, "PASS asleep")
+    expect("made-one-gone: a sleeping lamp that doesn't ring fails", one_gone("pai-mind", rings=(), may="set"), 1, "FAIL timer: never said")
+    expect("made-one-gone: a lamp that was awake shows nothing of sleep", one_gone("pai-mind", rings=(82.0,), may="anything"), 1, "FAIL asleep")
     expect("made-one-gone: back again, the timer told once passes", one_gone("pai-mind", rings=(84.0,), back_s=52, again_s=83.0), 0, "PASS back")
     expect("made-one-gone: back again, and the timer lost, fails", one_gone("pai-mind", rings=(), back_s=52, again_s=83.0), 1, "FAIL timer: never said")
     expect("made-one-gone: never back again fails", one_gone("pai-mind", rings=(84.0,), back_s=52), 1, "FAIL back")

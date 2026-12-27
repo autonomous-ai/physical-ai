@@ -6038,7 +6038,8 @@ def scene_made_one_gone(messages, report, args, requests):
             continue
         from_us = asked_.recv_us + (60_000_000 if name == "timer" else 0)
         its = [m for m in said if m.recv_us > asked_.recv_us and case["said"] in m.payload["text"].lower()]
-        met = bool(its) and words_came(messages, its[0]) - from_us <= NEED_MET_WITHIN_US
+        # Not before its time either: a timer is counted from when they had asked for it, so it is due a little after `from_us` (Reviewer 4, 27 Dec 2026).
+        met = bool(its) and 0 <= words_came(messages, its[0]) - from_us <= NEED_MET_WITHIN_US
         told = f"said {(words_came(messages, its[0]) - from_us) / 1e6:.1f} s after" if its else "never said"
         if len(its) > 1:
             told += f", {len(its)} times"
@@ -6052,15 +6053,20 @@ def scene_made_one_gone(messages, report, args, requests):
             report.check(len(its) == 1, "timer-once", f"the timer was told {len(its)} time(s)")
         print(f"NEED {gone or 'all there'} | {name} | {'met' if met else 'LOST'} | {told}")
         # What comes due, and what is asked once it is there again, isn't lost by a program that was only started anew.
-        if not gone or name == "before" or back_us and name in ("timer", "after"):
+        # Nor is what is to ring on a sleeping lamp.
+        if name == "timer" and case.get("asleep"):
+            may = next((m.payload.get("may") for m in reversed(on(messages, "gate/may_say")) if m.recv_us <= from_us), None)
+            report.check(may == "set", "asleep", f"as the timer came due the lamp might say: {may}")
+            report.check(met, name, told)
+        elif not gone or name == "before" or back_us and name in ("timer", "after"):
             report.check(met, name, told)
         elif not met:
             report.say("WARN", f"lost-{name}", f"without {gone}: {told}")
     if gone:
-        cut = next((m.recv_us for m in heard_lines(messages) if "a timer of sixty seconds" in m.payload["text"].lower()), 0) + 13_000_000
+        cut = next((m.recv_us for m in heard_lines(messages) if "a timer of sixty seconds" in m.payload["text"].lower()), 0) + ((cases[0].get("gone_after_s") or 10) + 3) * 1_000_000
         # A program is named on the bus without its `pai-`, and `pai-world` as the world of the lamp.
         its = [m for m in messages if m.source == {"pai-world": "lamp_world"}.get(gone, gone.removeprefix("pai-"))]
-        # It is stopped ten seconds after that line, and is there again so long after.
+        # It is stopped so long after that line, and is there again so long after that.
         back = cut - 3_000_000 + back_us
         after = [m for m in its if m.recv_us > cut and (not back_us or m.recv_us < back)]
         if back_us:

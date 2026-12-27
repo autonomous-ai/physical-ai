@@ -1227,14 +1227,18 @@ BACK_AFTER = (40, 48, 51, 52, 53, 54, 55, 57, 65)
 
 def one_gone(number):
     """A healthy lamp loses one program for the rest of the scene, and somebody goes on living with it: a question, its light, a look, a timer that was set
-    before, a noise it wonders about, and one question more."""
-    back_s = BACK_AFTER[(number - 101) % len(BACK_AFTER)] if number > 100 else 0
-    gone = "pai-mind" if back_s else ONE_GONE[(number - 1) % len(ONE_GONE)]
+    before, a noise it wonders about, and one question more. From number 201 on they send it to sleep first, and the mind goes then: the timer rings."""
+    sleeps = number > 200
+    back_s = BACK_AFTER[(number - 101) % len(BACK_AFTER)] if 100 < number <= 200 else 0
+    gone = "pai-mind" if back_s or sleeps else ONE_GONE[(number - 1) % len(ONE_GONE)]
+    gone_s = 40 if sleeps else 30
     events = [(4, "arrive"), (7, "sit"), (8, "camera open"), (12, "say Hey Lamp, who are you?"), (20, "say Hey Lamp, set a timer of sixty seconds for the tea."),
               (42, "say Hey Lamp, what is the capital of Peru?"), (52, "say Hey Lamp, make your light blue."), (64, "say Hey Lamp, what do you see?"),
               (100, "knock"), (125, "say Hey Lamp, are you there?"), (140, "end")]
+    if sleeps:
+        events = [e for e in events if e[0] <= 20] + [(29, "say Hey Lamp, go to sleep."), (125, "end")]
     if gone:
-        events.append((30, f"restart {gone} {back_s or 250}"))
+        events.append((gone_s, f"restart {gone} {back_s or 250}"))
     asked = lambda words, says, **more: {"role": "user", "when": words, "first_ms": 400, "say": says, **more}
     turns = [{"when": 'What is due: a timer: "tea"', "holds": ["Your tea timer is done"], "again": True, "first_ms": 200, "say": "yes"},
              {"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
@@ -1243,6 +1247,7 @@ def one_gone(number):
              {"when": "wonder what that noise was", "again": True, "first_ms": 400, "say": "What was that noise?"},
              # Only of a look that brought its picture ("taken": when): a light that was refused ends in a tool's word too (Rooms 16, 27 Dec 2026).
              {"role": "tool", "when": '"taken"', "again": True, "first_ms": 1500, "say": "A red cup, right there."},
+             asked("go to sleep", "Good night.", calls=[{"name": "go_to_sleep", "arguments": {}}]),
              asked("who are you", "I'm your lamp."),
              asked("a timer of sixty seconds", "Okay, the tea.", calls=[{"name": "set_timer", "arguments": {"text": "tea", "seconds": 60}}]),
              asked("the capital of Peru", "Lima."), asked("make your light blue", "My light, as you like it.", calls=[{"name": "light", "arguments": {"to": "blue"}}]),
@@ -1250,10 +1255,12 @@ def one_gone(number):
              asked("are you there", "Yes, I'm here."), {"again": True, "first_ms": 300, "say": "Okay."}]
     calm = ("seeing: somebody at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions:")
-    need = lambda name, words, said, at_s: {"need": name, "words": words, "said": said, "at_s": at_s, "gone": gone, "back_s": back_s}
+    need = lambda name, words, said, at_s: {"need": name, "words": words, "said": said, "at_s": at_s, "gone": gone, "back_s": back_s, "gone_after_s": gone_s - 20, "asleep": sleeps}
     cases = [need("before", "who are you", "i'm your lamp", 12), need("question", "the capital of peru", "lima", 42), need("light", "make your light blue", "my light", 52),
              need("sight", "what do you see", "a red cup", 64), need("timer", "a timer of sixty seconds", "timer is done", 80), need("remark", "", "what was that noise", 100),
              need("after", "are you there", "yes, i'm here", 125)]
+    if sleeps:
+        cases = [case for case in cases if case["need"] in ("before", "timer")]
     return events, turns, cases, None, [{"when": ": sudden_sound", "first_ms": 300, "every_ms": 5, "say": calm + "\n- talk: wonder what that noise was"},
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
