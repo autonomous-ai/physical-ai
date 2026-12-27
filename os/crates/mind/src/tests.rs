@@ -18071,8 +18071,8 @@ async fn a_mute_ends_the_answers_to_all_that_was_heard_before_it() {
     );
 }
 
-/// "Go to sleep": the gate is asked when the answer has been said, or a mute would end it. A cut leaves
-/// the lamp awake, and so does a gate that refuses: the next line is told so in words.
+/// "Go to sleep": the gate is asked when the answer is over, or a mute would end it. One cut in its middle takes nothing
+/// back of what they asked. A gate that refuses leaves the lamp awake, and the next line is told so in words.
 #[tokio::test]
 async fn a_lamp_told_to_sleep_says_good_night_first() {
     for (went, shuts, told) in [
@@ -18082,7 +18082,7 @@ async fn a_lamp_told_to_sleep_says_good_night_first() {
             false,
             Some("you said you would sleep and did not"),
         ),
-        (Went::Cut, true, Some("your answer was cut before its end")),
+        (Went::Cut, true, None),
     ] {
         let turns = vec![
             Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
@@ -18093,11 +18093,13 @@ async fn a_lamp_told_to_sleep_says_good_night_first() {
         let reply = shuts.then(|| json!({})).ok_or("not_there".to_owned());
         (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, reply);
         mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)).await;
+        mind.sleep_seen_to().await;
         assert_eq!(stage.said.lock().unwrap().len(), 1, "{went:?}");
         let asked = stage.asked();
         let mutes: Vec<_> =
             (asked.iter().filter(|(service, ..)| *service == "gate/mute")).collect();
-        assert_eq!(mutes.is_empty(), went == Went::Cut, "{went:?}: {mutes:?}");
+        // One that refuses is asked twice.
+        assert!(!mutes.is_empty(), "{went:?}");
         let ask = json!({"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "said"});
         assert!(mutes.iter().all(|(_, _, body)| *body == ask), "{mutes:?}");
         mind.hear_aloud(said_ago("h-1.2-4", "are you there?", 0))
@@ -18161,6 +18163,7 @@ async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
         ];
         let (mind, model, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
         (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+        mind.thinks_first_with(Scripted::new(vec![Turn::says(&["awake"])]));
         let mutes = || {
             let asked = stage.asked();
             let mutes = asked.iter().filter(|(service, ..)| *service == "gate/mute");
@@ -18178,9 +18181,11 @@ async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
                 mind.hear_aloud(said_ago("h-1.2-4", "no, stay awake", 0))
                     .await;
             }
+            room.beside.store(false, Ordering::SeqCst);
         };
         let good_night = mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1));
         tokio::join!(good_night, tea);
+        mind.sleep_seen_to().await;
         assert_eq!(mutes(), usize::from(told));
         if told {
             mind.hear_aloud(said_ago("h-1.2-4", "good morning", 0))
@@ -18189,7 +18194,124 @@ async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
         let asked = model.asked();
         let last = asked.last().unwrap();
         let heard = format!("{} {}", last.system, last.words);
-        assert_eq!(heard.contains("still awake"), !told, "{heard}");
+        assert_eq!(
+            heard.contains("unless they want you awake after all"),
+            !told,
+            "{heard}"
+        );
+    }
+}
+
+/// What they say into the good night is answered first, and the lamp sleeps after that: "Thanks." takes nothing back. It stays
+/// awake where they want it to, where somebody speaks in need, and where somebody muted it since. Where the question has no
+/// answer, what they asked for stands. The talk is told that it still is to sleep, and the last line decides.
+#[tokio::test]
+async fn what_is_said_into_the_good_night_is_answered_and_then_the_lamp_sleeps() {
+    let awake = "they want you awake after all";
+    for (what, said, judged, sleeps, told) in [
+        (
+            "thanks",
+            vec!["Thanks."],
+            vec!["sleep"],
+            true,
+            "You sleep once this answer is over",
+        ),
+        (
+            "not yet",
+            vec!["No, wait, not yet."],
+            vec!["awake"],
+            false,
+            awake,
+        ),
+        ("nobody can tell", vec!["Thanks."], vec!["Hm."], true, awake),
+        (
+            "both",
+            vec!["Thanks.", "Oh, stay awake."],
+            vec!["sleep", "awake"],
+            false,
+            awake,
+        ),
+        (
+            "the other way",
+            vec!["No, wait.", "All right, sleep."],
+            vec!["awake", "sleep"],
+            true,
+            awake,
+        ),
+        (
+            "in need",
+            vec!["I don't want to live any more."],
+            vec!["sleep"],
+            false,
+            "spoke to you in need",
+        ),
+        ("muted", vec!["Thanks."], vec!["sleep"], false, awake),
+    ] {
+        let mut turns = vec![
+            Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+            Turn::says(&["Good night.", " Tap my head", " to wake me."])
+                .every(Duration::from_millis(200)),
+        ];
+        turns.extend(
+            said.iter()
+                .map(|_| Turn::says(&["Yes.", " All right."]).every(Duration::from_millis(200))),
+        );
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+        let judge = Scripted::new(judged.iter().map(|word| Turn::says(&[word])).collect());
+        mind.thinks_first_with(judge.clone());
+        let mutes = || {
+            let asked = stage.asked();
+            asked
+                .iter()
+                .filter(|(service, ..)| *service == "gate/mute")
+                .count()
+        };
+        let speaks = async {
+            asked_times(&model, 2).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let mut answers = Vec::new();
+            for (n, words) in said.iter().enumerate() {
+                let mut next = said_ago(&format!("h-1.2-{}", n + 4), words, 0);
+                next.care = what == "in need";
+                let mind = mind.clone();
+                answers.push(tokio::spawn(async move { mind.hear_aloud(next).await }));
+                asked_times(&model, n + 3).await;
+                assert_eq!(mutes(), 0, "{what}: answered first");
+            }
+            if what == "muted" {
+                room.judged.keep_may_say(&may_say(false));
+            }
+            for answer in answers {
+                answer.await.unwrap();
+            }
+        };
+        tokio::join!(
+            mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)),
+            speaks
+        );
+        mind.sleep_seen_to().await;
+        assert_eq!(mutes(), usize::from(sleeps), "{what}");
+        let last = model
+            .asked()
+            .last()
+            .map(|ask| format!("{:?}", ask.messages))
+            .unwrap();
+        let of_sleep = last
+            .find("go_to_sleep")
+            .map(|at| &last[at..(at + 400).min(last.len())]);
+        assert!(last.contains(told), "{what}: {of_sleep:?}");
+        let asked = judge.asked();
+        assert_eq!(
+            asked.len(),
+            if what == "in need" { 0 } else { said.len() },
+            "{what}"
+        );
+        // What was said before counts with it.
+        let whole = asked
+            .last()
+            .is_none_or(|ask| said.iter().all(|words| format!("{ask:?}").contains(words)));
+        assert!(whole, "{what}: {asked:?}");
     }
 }
 
@@ -18230,6 +18352,7 @@ async fn a_stop_for_the_due_timer_after_the_good_night_ends_the_ring_and_the_lam
         };
         let good_night = mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1));
         tokio::join!(good_night, stop);
+        mind.sleep_seen_to().await;
         let asked = stage.asked();
         let mutes = asked.iter().filter(|(service, ..)| *service == "gate/mute");
         assert_eq!(mutes.count(), 1);
@@ -18259,6 +18382,7 @@ async fn a_note_in_the_middle_of_the_good_night_takes_no_sleep_back() {
         mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)),
         noted
     );
+    mind.sleep_seen_to().await;
     let asked = stage.asked();
     let mutes = asked.iter().filter(|(service, ..)| *service == "gate/mute");
     assert_eq!(mutes.count(), 1);
@@ -18300,6 +18424,7 @@ async fn a_good_night_that_made_room_is_said_to_its_end_before_it_sleeps() {
     };
     let good_night = mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1));
     tokio::join!(good_night, tea);
+    mind.sleep_seen_to().await;
     let said = stage.said.lock().unwrap().clone();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].1, format!("{first}{rest} "));

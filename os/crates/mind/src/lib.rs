@@ -3566,11 +3566,7 @@ impl Mind {
                     continue;
                 }
                 if let Ok(mut to_sleep) = self.to_sleep.lock() {
-                    *to_sleep = Some(aloud::ToSleep {
-                        line: cause.to_owned(),
-                        call: call.id.clone(),
-                        ask: answer.ask_id(at),
-                    });
+                    *to_sleep = Some(aloud::ToSleep::asked(cause, &call.id, answer.ask_id(at)));
                 }
                 let mut sleeps = serde_json::json!({
                     "ok": true,
