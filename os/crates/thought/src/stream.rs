@@ -1113,8 +1113,8 @@ pub enum Out {
     Failed(u64, String),
     /// Falling asleep or a forget let the step go; its half answer is dropped.
     Cut(u64),
-    /// The step left out this many actions, a move the body doesn't have or a timer without its
-    /// seconds; the step itself goes on, and the next moment says so to the model.
+    /// The step left out this many actions, a move the body doesn't have or a light with no such name;
+    /// the step itself goes on, and the next moment says so to the model.
     Dropped(u64, usize),
     /// The day so far was swapped in for this many older exchanges.
     Summarised(usize),
@@ -4711,8 +4711,8 @@ fn answered(
     let started_by_a_line =
         about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
-        // A timer beside a line is that line's as much as work is, whether or not it says so.
-        if matches!(action.kind, record::Kind::Task | record::Kind::Timer) {
+        // Work beside a line is that line's, whether or not it says so.
+        if action.kind == record::Kind::Task {
             action.answers = started_by_a_line.clone();
             continue;
         }
@@ -4773,12 +4773,16 @@ fn its_own(
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
+        // A timer rings for a person, so it is never the lamp's own idea: the talk sets it, as they ask for it. A minute
+        // after "remind me in one minute to stretch" one set here rang once more (27 Dec, #13006).
+        if action.kind == record::Kind::Timer {
+            theirs.extend(written);
+            return false;
+        }
         let Some(line) = action.answers.take() else {
-            // Said to the lamp, and in no line this step was told: it is one of before, and the talk has done that.
-            // A minute after "remind me in one minute to stretch" it was set once more (27 Dec, #13006).
-            // So is work: handed over again, a person had their job done twice.
-            let of_before =
-                for_me && matches!(action.kind, record::Kind::Task | record::Kind::Timer);
+            // Work said to the lamp, and in no line this step was told: it is of one before, and the talk has done
+            // that. Handed over again, a person had their job done twice.
+            let of_before = for_me && action.kind == record::Kind::Task;
             theirs.extend(written.filter(|_| of_before));
             return !of_before;
         };

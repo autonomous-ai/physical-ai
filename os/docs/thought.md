@@ -215,7 +215,7 @@ by its own name. So the stream knows it is already looking at someone (the PM's 
 one still face in 7 minutes), and what it was refused. The same act with the same end again, and nothing
 between, is counted on the one before. A line that was said is told by its words, not as an act too.
 They start no step. `pai-world`'s own `outcome` event, which has only the id, is left out.
-An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
+An action the record leaves out, a move the body doesn't have or a light's time that is none, reaches
 no part, so the stream tells its end itself, the same way: `your act: body somersault (dropped,
 unknown move, your ask)`.
 
@@ -550,10 +550,7 @@ not on the contract's list (body, light, skill, talk, task, note, intention, tim
 to say, and the talker words it). The model writes a tool by the name the one list has, `act`, `look` and `web_search`
 ([0.195](contract/0.195.md)), and those are read as `body` and `search`. It refuses it also for args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
-checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
-whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-schedule`'s
-`set_timer` (`pai-act` asks it); one without seconds the contract takes is left out, and the rest of
-the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
+checked by `ThoughtStep::check` before it goes out. A `timer` is read and never goes out (below). A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
 
 **Did the wake-up call work?** When a scheduled call finishes, World reports `signals.rang` while
@@ -809,9 +806,10 @@ one due later than in an hour has its clock time too: beside "It is 7:29", "at 7
 reminder as soon as it guessed that the time was over. From the moment one is due until it was heard (`signals.due`) it is told:
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
-**A timer somebody asks for is the talk's to set** (`answered`, `its_own`), as work is: a step's `timer` beside a line said to the lamp is left out, marked
-"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before; a job too. One of its own idea is set. A minute after "remind me in one
-minute to stretch" the step wrote the words down again and set it once more, and it rang twice (27 December).
+**No step sets a timer** (`its_own`): it rings for a person, so it is the talk's to set as they ask for it, and `record.md` offers none. One the model writes all the same is
+left out, whatever the step says of it, and out of its history too. A minute after "remind me in one minute to stretch" a step wrote the words down again and set it once more, and
+it rang twice (27 December). **A job somebody asked for** is the talk's as well: beside a line said to the lamp, and in a step that says `for me` with no new line, as their words are
+of before. One of its own idea goes out.
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
