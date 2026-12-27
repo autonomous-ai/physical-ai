@@ -21708,6 +21708,24 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     assert!(lamp.asked(5).await.contains("Set a timer."));
 }
 
+/// Speech to text failed on a line that called the lamp by its name, as with the internet away. Nothing reads it once more, so it
+/// is answered at once, whoever was to read it: it waited for that reading until somebody spoke again (28 Dec).
+#[tokio::test]
+async fn a_call_that_speech_to_text_failed_on_waits_for_no_second_reading() {
+    let turns = (0..2).map(|_| Turn::says(&["Yes."])).collect();
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    for (n, by) in [(1, "nova"), (2, "parakeet")] {
+        let id = format!("h-1.2-{n}");
+        let sound = json!({"for_ms": 900, "heard_by": by});
+        lamp.heard(&id, json!({"words_unknown": true, "sound": sound}));
+        lamp.settled(&id, Some("name"));
+        assert_eq!(lamp.asks_come_to(n).await, n, "{by}");
+        let asked = lamp.asked(n).await;
+        assert!(asked.contains("your hearing failed on it"), "{by}: {asked}");
+    }
+    assert_eq!(lamp.mind.readings_waiting(), (0, 0));
+}
+
 /// A second reading that found no words in a line's sound: one only the stream took as for the lamp
 /// is no line, whichever of the two comes first; one the person called the lamp by keeps its first
 /// words, and so does one of a care turn, and any that was not read again.

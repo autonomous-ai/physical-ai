@@ -174,6 +174,8 @@ no stop: the person may want the rest.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
   called, that none of it came as words, and what is known of the sound; it asks for it again, or stays quiet and the lamp only looks. It gets
   no functions, as nothing readable was asked, unless an older line that waits had words. One only the stream took as the lamp's is answered by nobody.
+  One that speech to text failed on (`words_unknown`) is answered at once, as nothing reads it again. With the internet away the model fails too, and
+  the lamp says so in its kept voice. Until 28 December it waited for a second reading that nobody made: five calls of five got nothing.
 - A sound with no words is no line: nothing is said to it.
 - The words stay in the mind's memory: on no topic, in no log.
 
