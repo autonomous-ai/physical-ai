@@ -745,12 +745,15 @@ struct JustSaid {
 }
 
 /// A line heard lately: its id, its words, who said it, and when it came.
+#[derive(Clone)]
 struct LineKept {
     id: String,
     words: String,
     by: Sayer,
     /// As [`Line::care`].
     care: bool,
+    /// The speaker's end, independent of when the answer began.
+    ended_us: Option<u64>,
     at_us: u64,
 }
 
@@ -2217,23 +2220,29 @@ impl Mind {
         if !line.is_note() && line.care && (own.harm || own.turn || !theirs) {
             self.held.needs(&line.line, &by, own.harm);
         }
-        if let Ok(mut lines) = self.lines.lock() {
-            for (earlier, care) in earlier {
-                lines.push_back(LineKept {
-                    id: earlier.line.clone(),
-                    words: earlier.words.clone(),
-                    by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
-                    care: care.turn,
-                    at_us: clock::now_us(),
-                });
-            }
-            lines.push_back(LineKept {
-                id: line.line.clone(),
-                words: line.words.clone(),
-                by: by.clone(),
-                care: line.care,
+        // Keep the same view of each speaker in recent lines and in an answer nobody heard.
+        let beside: Vec<_> = earlier
+            .into_iter()
+            .map(|(earlier, care)| LineKept {
+                id: earlier.line.clone(),
+                words: earlier.words.clone(),
+                by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
+                care: care.turn,
+                ended_us: earlier.ended_us,
                 at_us: clock::now_us(),
-            });
+            })
+            .collect();
+        let newest = LineKept {
+            id: line.line.clone(),
+            words: line.words.clone(),
+            by,
+            care: line.care,
+            ended_us: line.was.as_ref().and_then(|was| was.ended_us),
+            at_us: clock::now_us(),
+        };
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.extend(beside.iter().cloned());
+            lines.push_back(newest.clone());
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
@@ -2252,15 +2261,7 @@ impl Mind {
         }
         // A sound with no words asks nothing of its own, unless the lamp was called by it.
         if line.worded() || line.why.is_some() {
-            let care = line.care;
-            let whose = held::Whose { by, care };
-            (self.held).answering(
-                &line.line,
-                whose,
-                &line.words,
-                &line.earlier,
-                clock::now_us(),
-            );
+            self.held.answering(newest, beside);
         }
         let asked = std::time::Instant::now();
         let mut answer = Answer {
@@ -4329,7 +4330,7 @@ impl Mind {
         let mut ask = self.task_ask(id, line, person.clone());
         if let Some((one, _)) = named {
             ask.cause = Some(one.line.clone());
-            ask.line_us = one.ended_us.or(ask.line_us);
+            ask.line_us = one.ended_us;
         }
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {

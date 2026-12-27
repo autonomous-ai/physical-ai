@@ -21,7 +21,7 @@
 //! no topic, and in no log.
 use crate::marks::{Bit, Marked};
 use crate::model::Call;
-use crate::{CutHeard, EarlierLine, Line, LineWas, Sayer};
+use crate::{CutHeard, EarlierLine, Line, LineKept, LineWas, Sayer};
 use pai_msgs::{
     CallKind, CallVerdict, CalledWhy, GateMaySay, GateStop, HearingLine, OverWhat, StopBy,
 };
@@ -362,13 +362,15 @@ pub fn act_ended(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StillOpen {
     pub line: String,
-    /// Its words, after those of the lines its answer was to beside it that are told nowhere else.
+    /// Its own words, even when several lines shared the answer.
     pub words: String,
     /// It waits beside the newest line too, and is told there: its words aren't here.
     pub waits: bool,
     pub by: Sayer,
     /// Whether the one who speaks now said it; none when nobody can tell.
     pub theirs: Option<bool>,
+    /// When the line ended. `at_us` is when its answer began.
+    pub ended_us: Option<u64>,
     pub at_us: u64,
     /// What was asked for it already ([`asked_for`]).
     pub asked_for: String,
@@ -409,8 +411,9 @@ struct Asked {
     whose: Whose,
     /// The person's own words.
     words: String,
-    /// The lines before it that the same answer is to, each with its words, the oldest first.
-    beside: Vec<(String, String)>,
+    ended_us: Option<u64>,
+    /// The lines before it that the same answer is to, each with its speaker, the oldest first.
+    beside: Vec<LineKept>,
     began: Instant,
     /// The same on the bus's clock, which a forget is told by.
     at_us: u64,
@@ -525,29 +528,23 @@ impl Held {
         need.clone().filter(|need| !need.is_over())
     }
 
-    /// The person's `words`, the line `line`, are answered from now, `at_us`: `whose` they are. The lines `beside`
-    /// it have the same answer.
-    pub fn answering(
-        &self,
-        line: &str,
-        whose: Whose,
-        words: &str,
-        beside: &[EarlierLine],
-        at_us: u64,
-    ) {
+    /// The newest line and those before it have one answer. Each keeps its own speaker and end.
+    pub(super) fn answering(&self, newest: LineKept, beside: Vec<LineKept>) {
         if let Ok(mut asked) = self.asked.lock() {
             while asked.len() >= ASKED_KEPT {
                 asked.pop_front();
             }
             asked.push_back(Asked {
-                line: line.to_owned(),
-                whose,
-                words: words.trim().to_owned(),
-                beside: (beside.iter())
-                    .map(|one| (one.line.clone(), one.words.trim().to_owned()))
-                    .collect(),
+                line: newest.id,
+                whose: Whose {
+                    by: newest.by,
+                    care: newest.care,
+                },
+                words: newest.words.trim().to_owned(),
+                ended_us: newest.ended_us,
+                beside,
                 began: Instant::now(),
-                at_us,
+                at_us: newest.at_us,
                 acts: Vec::new(),
                 unheard: false,
             });
@@ -850,34 +847,53 @@ impl Held {
         let waits = |line: &str| wait.iter().any(|one| one.line == line);
         let its_own = |line: &str| asked.range(from..=at).any(|asked| asked.line == line);
         let mut told: Vec<&str> = Vec::new();
-        let open = asked.range(from..=at).filter_map(|asked| {
+        let mut open = Vec::new();
+        for asked in asked.range(from..=at) {
             let theirs = speaks.is(&asked.whose);
             if theirs == Some(false) && asked.whose.care {
-                return None;
+                continue;
             }
-            let mut words = Vec::new();
-            for (line, said) in &asked.beside {
-                if !waits(line) && !its_own(line) && !told.contains(&line.as_str()) {
-                    told.push(line);
-                    words.push(said.as_str());
+            // One answer can be for two people. Joining their words under the last
+            // line here makes a later job belong to whoever happened to speak last.
+            for one in &asked.beside {
+                if waits(&one.id) || its_own(&one.id) || told.contains(&one.id.as_str()) {
+                    continue;
                 }
+                let same = one.by.is(&speaks.by, speaks.world);
+                if same == Some(false) && one.care {
+                    continue;
+                }
+                told.push(&one.id);
+                open.push(StillOpen {
+                    line: one.id.clone(),
+                    words: one.words.trim().to_owned(),
+                    waits: false,
+                    by: one.by.clone(),
+                    theirs: same,
+                    ended_us: one.ended_us,
+                    at_us: one.at_us,
+                    asked_for: String::new(),
+                    care: one.care,
+                });
             }
             let waits = waits(&asked.line);
-            if !waits {
-                words.push(&asked.words);
-            }
-            Some(StillOpen {
+            open.push(StillOpen {
                 line: asked.line.clone(),
-                words: words.join("\n"),
+                words: if waits {
+                    String::new()
+                } else {
+                    asked.words.clone()
+                },
                 waits,
                 by: asked.whose.by.clone(),
                 theirs,
+                ended_us: asked.ended_us,
                 at_us: asked.at_us,
                 asked_for: asked_for(asked),
                 care: asked.whose.care,
-            })
-        });
-        open.collect()
+            });
+        }
+        open
     }
 
     /// `text` of the answer to `line` goes out now.
@@ -1405,6 +1421,17 @@ mod tests {
         assert!(!has("l-100") && has("l-101"));
     }
 
+    fn kept(id: &str, words: &str, at_us: u64) -> LineKept {
+        LineKept {
+            id: id.into(),
+            words: words.into(),
+            by: Sayer::default(),
+            care: false,
+            ended_us: None,
+            at_us,
+        }
+    }
+
     fn beside(line: &str, words: &str) -> EarlierLine {
         EarlierLine {
             line: line.into(),
@@ -1433,10 +1460,10 @@ mod tests {
             unheard: true,
         };
         let (sea, hill) = (beside("l-1", "The sea?"), beside("l-2", "The hill?"));
-        held.answering("l-1", Whose::default(), "The sea?", &[], 10);
+        held.answering(kept("l-1", "The sea?", 10), vec![]);
         held.told_unheard(Some(&cut("l-1")));
-        let both = std::slice::from_ref(&sea);
-        held.answering("l-2", Whose::default(), "The hill?", both, 20);
+        let both = vec![kept("l-1", "The sea?", 10)];
+        held.answering(kept("l-2", "The hill?", 20), both);
         held.told_unheard(Some(&cut("l-2")));
         let open = |wait: &[EarlierLine]| -> Vec<(String, String, bool)> {
             let open = held.unheard(&cut("l-2"), None, &somebody(), wait);
@@ -1458,9 +1485,51 @@ mod tests {
 
         // The first had no answer of its own yet: only the one to both was let go.
         let held = Held::default();
-        let sea = [beside("l-1", "The sea?")];
-        held.answering("l-2", Whose::default(), "The hill?", &sea, 20);
+        let sea = vec![kept("l-1", "The sea?", 10)];
+        held.answering(kept("l-2", "The hill?", 20), sea);
         assert_eq!(told(&held, &cut("l-2")), "The sea?\nThe hill?");
+    }
+
+    /// The first line waited beside the second. Its words stay with their speaker,
+    /// and a deed of the shared answer is reported only once.
+    #[test]
+    fn an_unheard_shared_answer_keeps_each_line_and_the_deed_once() {
+        for care in [false, true] {
+            let held = Held::default();
+            let first = LineKept {
+                by: says(Some("ana")).by,
+                care,
+                ended_us: Some(13),
+                ..kept("l-1", "Find my books.", 25)
+            };
+            let second = LineKept {
+                by: says(Some("ben")).by,
+                care,
+                ended_us: Some(23),
+                ..kept("l-2", "Set a timer.", 25)
+            };
+            held.answering(second, vec![first]);
+            held.acted("l-2", ("c-1", "a-1".into()), "set_timer {}".into());
+            let cut = CutHeard {
+                line: "l-2".into(),
+                heard: 0,
+                unheard: true,
+            };
+            let open = held.unheard(&cut, None, &says(Some("ben")), &[]);
+            assert_eq!(open.len(), if care { 1 } else { 2 });
+            if !care {
+                assert_eq!(open[0].line, "l-1");
+                assert_eq!(open[0].theirs, Some(false));
+                assert_eq!(open[0].ended_us, Some(13));
+                assert!(open[0].asked_for.is_empty());
+            }
+            let last = open.last().unwrap();
+            assert_eq!(last.line, "l-2");
+            assert_eq!(last.theirs, Some(true));
+            assert_eq!(last.ended_us, Some(23));
+            assert_eq!(last.words, "Set a timer.");
+            assert!(last.asked_for.contains("set_timer"));
+        }
     }
 
     /// The lines still open, as the talk has them.
@@ -1481,13 +1550,7 @@ mod tests {
             heard: 0,
             unheard: true,
         };
-        held.answering(
-            "l-1",
-            Whose::default(),
-            "What do I have to do today?",
-            &[],
-            10,
-        );
+        held.answering(kept("l-1", "What do I have to do today?", 10), vec![]);
         held.acted(
             "l-1",
             ("c-1", String::new()),
@@ -1540,7 +1603,7 @@ mod tests {
     fn a_call_that_waits_for_the_persons_answer_stays_told() {
         let held = Held::default();
         let ask = "Ask for it, then call this again with it.";
-        held.answering("l-1", Whose::default(), "Remember my face.", &[], 5);
+        held.answering(kept("l-1", "Remember my face.", 5), vec![]);
         held.acted("l-1", ("c-1", String::new()), "remember_face {}".to_owned());
         held.not_done("l-1", "c-1", "no_name", Some(ask));
         held.acted("l-1", ("c-2", String::new()), "look_at {}".to_owned());
@@ -1556,7 +1619,7 @@ mod tests {
             )]
         );
         assert!(told("l-1").is_empty());
-        held.answering("l-2", Whose::default(), "Tom.", &[], 6);
+        held.answering(kept("l-2", "Tom.", 6), vec![]);
         held.acted(
             "l-2",
             ("c-3", String::new()),
@@ -1639,14 +1702,8 @@ moving too, which makes a sound of its own. "
             held.unheard(one, last, &somebody(), &[]).is_empty()
         };
         assert!(none(&cut(true), None), "a line not kept");
-        held.answering(
-            "l-1",
-            Whose::default(),
-            "Set a timer for ten minutes.",
-            &[],
-            10,
-        );
-        held.answering("l-2", Whose::default(), "And turn on the light.", &[], 20);
+        held.answering(kept("l-1", "Set a timer for ten minutes.", 10), vec![]);
+        held.answering(kept("l-2", "And turn on the light.", 20), vec![]);
         let note = told(&held, &cut(true));
         assert_eq!(note, "Set a timer for ten minutes.");
         held.acted(
@@ -1849,7 +1906,14 @@ moving too, which makes a sound of its own. "
     fn for_ana(care: bool) -> Held {
         let held = Held::default();
         let by = says(Some("ana")).by;
-        held.answering("l-1", Whose { by, care }, "Tell me.", &[], 1);
+        held.answering(
+            LineKept {
+                by,
+                care,
+                ..kept("l-1", "Tell me.", 1)
+            },
+            vec![],
+        );
         held.telling("l-1", "d-1", "One two. Three four.");
         held.whole("d-1");
         let cut = CutHeard {
@@ -1910,14 +1974,20 @@ moving too, which makes a sound of its own. "
             (true, Some("ben"), false),
         ] {
             let held = Held::default();
-            let bens = says(Some("ben")).by;
-            let first = Whose {
-                by: bens,
-                care: false,
+            let first = LineKept {
+                by: says(Some("ben")).by,
+                ..kept("l-0", "Turn on the light.", 1)
             };
-            held.answering("l-0", first, "Turn on the light.", &[], 1);
+            held.answering(first, vec![]);
             let by = says(Some("ana")).by;
-            held.answering("l-1", Whose { by, care }, "Cancel my reminders.", &[], 2);
+            held.answering(
+                LineKept {
+                    by,
+                    care,
+                    ..kept("l-1", "Cancel my reminders.", 2)
+                },
+                vec![],
+            );
             let cut = |line: &str| CutHeard {
                 line: line.into(),
                 heard: 0,
