@@ -68,6 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("made-one-gone",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -695,7 +696,7 @@ def happened_once(messages, report):
         # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
         by_words = p.get("outcome") in ("did", "cut") and bool(p.get("ask") in talked and not there or what in ("reply", "exact", "cached", "recording")
                                                           or what == "say" and any(ref == p.get("ask") or by_skill(p, s) for ref, s in said)
-                                                          or p.get("who") == "skills" and what == "say" and lines_of.get(p.get("ask"), set()) & (set(went) | talked)
+                                                          or p.get("who") == "skills" and what == "say" and not there and lines_of.get(p.get("ask"), set()) & (set(went) | talked)
                                                           or what == "say" and p.get("ask") in went_with)
         # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
         # can't say. Words that tell their own end (`ended`) leave none for it, but where the words were told first: then the end is put to
@@ -6074,6 +6075,62 @@ def count_timer_ids(kept, wrong):
         wrong.append(f"one request set {len(ids)} different timers")
 
 
+NEED_MET_WITHIN_US = 15_000_000
+
+
+def scene_made_one_gone(messages, report, args, requests):
+    """What somebody still has with one program gone: each need met, or lost. With none gone each must be met. With one gone a loss is told and no more:
+    whether it is that program's own work, or goes beyond it, is for a reader."""
+    cases, said = the_cases(report, args), lines_of_its_own(messages)
+    gone, back_us = (cases[0]["gone"], (cases[0].get("back_s") or 0) * 1_000_000) if cases else ("", 0)
+    for case in cases:
+        name = case["need"]
+        if name == "remark":
+            asked_ = next(iter(on(messages, "ears/sudden")), None)
+        else:
+            asked_ = next((m for m in heard_lines(messages) if case["words"] in m.payload["text"].lower()), None)
+        if asked_ is None:
+            report.check(False, name, "it never happened in this play: nothing is shown")
+            continue
+        from_us = asked_.recv_us + (60_000_000 if name == "timer" else 0)
+        its = [m for m in said if m.recv_us > asked_.recv_us and case["said"] in m.payload["text"].lower()]
+        # Not before its time either: a timer is counted from when they had asked for it, so it is due a little after `from_us` (Reviewer 4, 27 Dec 2026).
+        met = bool(its) and 0 <= words_came(messages, its[0]) - from_us <= NEED_MET_WITHIN_US
+        told = f"said {(words_came(messages, its[0]) - from_us) / 1e6:.1f} s after" if its else "never said"
+        if len(its) > 1:
+            told += f", {len(its)} times"
+        if name == "light":
+            now = setting_now(messages, "light", asked_.recv_us + NEED_MET_WITHIN_US)
+            blue = now is not None and now[0] and now[1] == "blue"
+            told += ", and it is blue" if blue else f", and the light is {now}"
+            met = met and blue
+        # Told by one program or by another, it is told once.
+        if name == "timer" and its:
+            report.check(len(its) == 1, "timer-once", f"the timer was told {len(its)} time(s)")
+        print(f"NEED {gone or 'all there'} | {name} | {'met' if met else 'LOST'} | {told}")
+        # What comes due, and what is asked once it is there again, isn't lost by a program that was only started anew.
+        # Nor is what is to ring on a sleeping lamp.
+        if name == "timer" and case.get("asleep"):
+            may = next((m.payload.get("may") for m in reversed(on(messages, "gate/may_say")) if m.recv_us <= from_us), None)
+            report.check(may == "set", "asleep", f"as the timer came due the lamp might say: {may}")
+            report.check(met, name, told)
+        elif not gone or name == "before" or back_us and name in ("timer", "after"):
+            report.check(met, name, told)
+        elif not met:
+            report.say("WARN", f"lost-{name}", f"without {gone}: {told}")
+    if gone:
+        cut = next((m.recv_us for m in heard_lines(messages) if "a timer of sixty seconds" in m.payload["text"].lower()), 0) + ((cases[0].get("gone_after_s") or 10) + 3) * 1_000_000
+        # A program is named on the bus without its `pai-`, and `pai-world` as the world of the lamp.
+        its = [m for m in messages if m.source == {"pai-world": "lamp_world"}.get(gone, gone.removeprefix("pai-"))]
+        # It is stopped so long after that line, and is there again so long after that.
+        back = cut - 3_000_000 + back_us
+        after = [m for m in its if m.recv_us > cut and (not back_us or m.recv_us < back)]
+        if back_us:
+            report.check(any(m.recv_us > back for m in its), "back", f"{gone} is there again after {back_us / 1e6:g} s")
+        report.check(bool(its) and not after, "gone", f"{gone} was never heard on the bus: whether it ran, and was gone, isn't shown" if not its
+                     else f"{gone} said {len(after)} more, it was never gone" if after else f"{gone} says nothing more ({len(its)} messages before)")
+
+
 def scene_made_timers(messages, report, args, requests):
     """Each timer asked for is kept with its own length, and told once by its name: not early, and within ten seconds of its time or of the
     pause after it. One that was called off is gone, and is never told."""
@@ -6902,7 +6959,7 @@ def scene_made_airs(messages, report, args, requests):
         ends = [m.payload.get("outcome") for m in its]
         wrong += [] if ends == ["did"] else [f"its line ended {ends or 'nowhere'}"]
         words = SMOKE_LINE if skill == "smoky-air" else case["line"]
-        lines = [m for m in here("voice/line") if m.payload.get("by") == "lamp"]
+        lines = [m for m in here("voice/line") if m.payload.get("by") in ("lamp", "skill")]
         texts_said = [m.payload.get("text") for m in lines]
         wrong += [] if texts_said == [words] else [f"said {texts_said}"]
         took = (its[0].at_us - since) / 1e6 if its else 0

@@ -10089,6 +10089,10 @@ fn a_warning_is_turned_off_by_nobodys_word() {
     assert_eq!(both.skills["sip"], SkillTurn::Off);
     assert_eq!(both.skills["smoky-air"], SkillTurn::On);
     assert_eq!(both.effect, Some(Effect::Partly));
+    // Said once more, nothing changes, and it isn't "so already": one of the two is still on.
+    let again = turn(&["sip", "smoky-air"], Some(SkillTurn::Off)).unwrap();
+    assert_eq!(again.skills, both.skills);
+    assert_eq!(again.effect, Some(Effect::Partly));
     // Off in the app: how it stands is told, and a word turns it on.
     fs::write(state.path().join(pai_skills::OFF_FILE), "smoky-air\n").unwrap();
     let now = turn(&["smoky-air"], None).unwrap();

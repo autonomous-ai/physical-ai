@@ -8967,6 +8967,9 @@ impl Engine {
         let skills = states(self);
         let effect = if until_restart {
             None
+        } else if (skills.iter()).any(|(name, now)| stays(name) && *now == SkillTurn::On) {
+            // Never "it was so already": what was to go off is on.
+            Some(Effect::Partly)
         } else if was == skills {
             Some(Effect::Already)
         } else if was.iter().any(|(name, before)| skills[name] == *before) {
