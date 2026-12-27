@@ -29,6 +29,7 @@ SOCKET = "/run/pai-control/control.sock"
 
 # One call through the robot's door: the work it is for, a tool's name and its inputs, and what came of
 # it, ``{"ok": true, "result": ..., "pictures": [base64 JPEG, ...]}`` or ``{"ok": false, "why": ...}``.
+# On the latter, ``unsure: true`` means the change may already have been made.
 Door = Callable[[int, str, dict[str, Any]], dict[str, Any]]
 
 # How long the door may take to answer the hello, as `pai.connect` gives the bridge.
@@ -143,7 +144,10 @@ class AgentTools(Server):
         if came.get("ok") is not True:
             # What was done before it ended is part of the answer: two moves of three, say.
             done = f" (so far: {json.dumps(came['result'], ensure_ascii=False)})" if came.get("result") else ""
-            return f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}"
+            why = came.get("why") or "the robot gave no reason"
+            if came.get("unsure") is True:
+                return f"{name} may have gone through. Check before trying again. {why}{done}"
+            return f"{name} wasn't done: {why}{done}"
         return WithPictures(came.get("result"), came["pictures"]) if came.get("pictures") else came.get("result")
 
     def _reach(self) -> Door:

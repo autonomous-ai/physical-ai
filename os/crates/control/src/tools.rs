@@ -575,18 +575,25 @@ impl Tools {
         if self.is_over(task) {
             return failed("stopped");
         }
-        let mut not = match ask(Some(would)) {
+        let (mut not, unsure) = match ask(Some(would)) {
             Ok(ServicesChangeReply {
                 done: Some(done), ..
             }) => {
                 said["done"] = done;
                 return json!({"ok": true, "result": said});
             }
-            Ok(ServicesChangeReply { why: Some(why), .. }) => failed(&why),
-            // It may be done all the same.
-            Err(error) if error.kind() != io::ErrorKind::TimedOut => failed("away"),
-            _ => failed("uncertain"),
+            Ok(ServicesChangeReply {
+                why: Some(why),
+                unsure,
+                ..
+            }) => (failed(&why), unsure),
+            Err(error) if error.kind() != io::ErrorKind::TimedOut => (failed("away"), false),
+            _ => (failed("uncertain"), true),
         };
+        // The service may have made the change even though no confirmation came.
+        if unsure {
+            not["unsure"] = true.into();
+        }
         not["result"] = said;
         not
     }
@@ -1992,6 +1999,7 @@ pub(crate) mod tests {
         assert_eq!(send(7), json!({"ok": true, "result": done}));
         let told = send(7);
         assert_eq!((&told["ok"], &told["result"]), (&json!(false), &unsure));
+        assert_eq!(told["unsure"], true);
         assert!(told.to_string().contains("No answer came."), "{told}");
         assert_eq!(send(7), failed("It isn't linked."));
         assert_eq!(send(7), failed("stopped"));
