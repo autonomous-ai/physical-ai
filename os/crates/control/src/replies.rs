@@ -7,8 +7,8 @@ use crate::{
 };
 use pai_bus::{Bus, Writer};
 use pai_msgs::{
-    ActProgress, ActSort, ActStatus, LineBy, LineSource, SaidLine, SlideState, WorldEventKind,
-    WorldState, WorldView,
+    ActProgress, ActSort, ActStatus, LineBy, LineSource, MindCause, MindDecision, SaidLine,
+    SlideState, WorldEventKind, WorldState, WorldView,
 };
 use serde_json::json;
 use std::{collections::VecDeque, io, sync::Arc};
@@ -26,7 +26,9 @@ struct Audience {
     alone: Option<(u64, String)>,
     since: u64,
     last: u64,
-    starts: VecDeque<(String, u64)>,
+    starts: VecDeque<(String, u64, String)>,
+    // Decision id and the question it may answer. None is a permanent veto.
+    decisions: VecDeque<(String, Option<String>)>,
     lines: VecDeque<(SaidLine, u64)>,
 }
 
@@ -80,13 +82,45 @@ impl Audience {
             && act.began
             && pai_msgs::is_id(&act.id)
             && act.at_us >= self.since
-            && !self.starts.iter().any(|(id, _)| *id == act.id)
+            && !self.starts.iter().any(|(id, ..)| *id == act.id)
+            && let Some(cause) = act.cause.filter(|id| pai_msgs::is_id(id))
         {
             if self.starts.len() == QUEUE {
                 self.starts.pop_front();
             }
-            self.starts.push_back((act.id, act.at_us));
+            self.starts.push_back((act.id, act.at_us, cause));
         }
+    }
+
+    // A sign-in may be marked only after an ordinary opening sentence.
+    // Wait for the final decision. A withheld decision cannot be undone.
+    fn decided(&mut self, d: MindDecision) {
+        let veto = d.withheld.is_some()
+            || d.check().is_err()
+            || d.cause != MindCause::Line
+            || !d.said
+            || !d.also.is_empty();
+        if !veto && d.over.is_none() {
+            return;
+        }
+        if let Some((_, question)) = self.decisions.iter_mut().find(|(id, _)| *id == d.id) {
+            if veto || question.as_ref() != Some(&d.cause_id) {
+                *question = None;
+            }
+            return;
+        }
+        if self.decisions.len() == QUEUE {
+            self.decisions.pop_front();
+        }
+        self.decisions
+            .push_back((d.id, (!veto).then_some(d.cause_id)));
+    }
+
+    fn decision(&self, id: &str) -> Option<&Option<String>> {
+        self.decisions
+            .iter()
+            .find(|(decision, _)| decision == id)
+            .map(|(_, question)| question)
     }
 
     fn line(&mut self, line: SaidLine, at: u64) {
@@ -112,12 +146,15 @@ impl Audience {
     ) -> Option<Out> {
         let (face, person) = self.alone.as_ref()?;
         let ask = line.ask.as_deref()?;
-        let index = self.starts.iter().position(|(id, _)| id == ask)?;
-        let (_, start) = self.starts.remove(index)?;
+        let index = self.starts.iter().position(|(id, ..)| id == ask)?;
+        let (_, start, cause) = self.starts.remove(index)?;
         if !(self.since..=end).contains(&start) || end > self.last || self.last - end >= LASTS {
             return None;
         }
         let question = line.answers.as_deref().filter(|id| pai_msgs::is_id(id))?;
+        if self.decision(&cause)?.as_deref()? != question {
+            return None;
+        }
         let history = view.happened.as_ref()?;
         let mut matches = history.entries.iter().filter(|entry| {
             entry.kind == WorldEventKind::Heard && entry.r#ref.as_deref() == Some(question)
@@ -153,6 +190,7 @@ impl Audience {
         snapshot: pai_bus::Message,
         progress: &mut pai_bus::Subscriber,
         lines: &mut pai_bus::Subscriber,
+        decisions: &mut pai_bus::Subscriber,
         owner: impl Fn(&str) -> bool,
     ) -> io::Result<Vec<Out>> {
         let at = snapshot.header.at_us;
@@ -182,12 +220,26 @@ impl Audience {
             }
             self.line(line.parse()?, line.header.at_us);
         }
+        while let Some(decision) = decisions.recv_queued(&mut budget)? {
+            if decision.gap != 0 || decision.publisher_restarted {
+                *self = Self::default();
+            }
+            self.decided(decision.parse()?);
+        }
         if budget == 0 || self.alone.is_none() {
             *self = Self::default();
             return Ok(vec![]);
         }
         let mut outs = vec![];
         while self.lines.front().is_some_and(|(_, end)| *end <= at) {
+            let (line, end) = self.lines.front().expect("line just checked");
+            if at - *end < LASTS
+                && self.starts.iter().any(|(id, _, cause)| {
+                    Some(id) == line.ask.as_ref() && self.decision(cause).is_none()
+                })
+            {
+                break;
+            }
             let (line, end) = self.lines.pop_front().expect("line just checked");
             if let Some(out) = self.allowed(&view, line, end, &owner)
                 && pai_bus::monotonic_us().saturating_sub(end) < LASTS
@@ -207,6 +259,12 @@ pub(crate) fn start(bus: &Bus, shared: Arc<Shared>) -> io::Result<()> {
     let mut progress =
         bus.subscribe_from(ActProgress::TOPIC, "replies", ActProgress::TYPE, SPEAK)?;
     let mut lines = bus.subscribe_from(SaidLine::TOPIC, "replies", SaidLine::TYPE, SPEAK)?;
+    let mut decisions = bus.subscribe_from(
+        MindDecision::TOPIC,
+        "replies",
+        MindDecision::TYPE,
+        MindDecision::WRITERS,
+    )?;
     let bus = bus.clone();
     std::thread::spawn(move || {
         let mut audience = Audience::default();
@@ -221,7 +279,7 @@ pub(crate) fn start(bus: &Bus, shared: Arc<Shared>) -> io::Result<()> {
                     continue;
                 }
             };
-            match audience.take(snapshot, &mut progress, &mut lines, |id| {
+            match audience.take(snapshot, &mut progress, &mut lines, &mut decisions, |id| {
                 shared.wants_replies() && is_owner(&bus, id)
             }) {
                 Ok(outs) if !outs.is_empty() => shared.deliver(outs),
@@ -284,17 +342,70 @@ mod tests {
         .unwrap()
     }
 
+    fn decision() -> MindDecision {
+        serde_json::from_value(
+            json!({"id":"d","cause":"line","cause_id":"q","said":true,"over":"cut"}),
+        )
+        .unwrap()
+    }
+
     fn speaking() -> Audience {
         let mut audience = Audience::default();
         audience.observe(&room(), 12);
+        audience.decided(decision());
         audience.progress(ActProgress::started(
-            ("a", None),
+            ("a", Some("d")),
             ActSort::Speech,
             "say".into(),
             15,
             0,
         ));
         audience
+    }
+
+    #[test]
+    fn a_withheld_sign_in_cannot_be_released_even_by_a_later_unmarked_decision() {
+        let mut audience = speaking();
+        audience.decisions.clear();
+        let mut notice = decision();
+        notice.over = None;
+        audience.decided(notice.clone());
+        notice.withheld = Some(pai_msgs::memory_record::Withheld::SignIn);
+        audience.decided(notice);
+        audience.decided(decision());
+        audience.observe(&room(), 24);
+        let mut code = reply();
+        code.text = "Your example code is 000000".to_owned();
+        assert!(
+            audience
+                .allowed(&room(), code, 22, |_| panic!("no lookup"))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn no_decision_an_open_answer_or_another_questions_decision_stays_private() {
+        for change in 0..5 {
+            let mut audience = speaking();
+            audience.decisions.clear();
+            let mut d = decision();
+            match change {
+                0 => (),
+                1 => d.over = None,
+                2 => d.id = "other".into(),
+                3 => d.cause_id = "other".into(),
+                _ => d.also.push("other".into()),
+            }
+            if change != 0 {
+                audience.decided(d);
+            }
+            audience.observe(&room(), 24);
+            assert!(
+                audience
+                    .allowed(&room(), reply(), 22, |_| panic!("no lookup"))
+                    .is_none()
+            );
+        }
     }
 
     #[test]
@@ -412,17 +523,24 @@ mod tests {
         let read = |topic: &str, kind: &'static str, writer: &'static [Writer]| {
             let unit = unit.clone();
             const W: &[Writer] = &[Writer::new(WORLD[0].unit, "root")];
+            const M: &[Writer] = &[Writer::new(MindDecision::WRITERS[0].unit, "root")];
             const S: &[Writer] = &[Writer::new(SPEAK[0].unit, "root")];
             bus.subscribe_from_naming(
                 topic,
                 "replies",
                 kind,
-                if writer == WORLD { W } else { S },
+                if writer == WORLD {
+                    W
+                } else if writer == SPEAK {
+                    S
+                } else {
+                    M
+                },
                 Box::new(move |_| {
                     Some(pai_bus::caller::Caller {
                         unit: Some(
-                            if writer == WORLD {
-                                WORLD[0].unit
+                            if writer != SPEAK {
+                                writer[0].unit
                             } else {
                                 *unit.lock().unwrap()
                             }
@@ -438,6 +556,14 @@ mod tests {
         let mut world = read(WorldState::TOPIC, WorldState::TYPE, WORLD);
         let mut progress = read(ActProgress::TOPIC, ActProgress::TYPE, SPEAK);
         let mut lines = read(SaidLine::TOPIC, SaidLine::TYPE, SPEAK);
+        let mut decisions = read(
+            MindDecision::TOPIC,
+            MindDecision::TYPE,
+            MindDecision::WRITERS,
+        );
+        let mut mind = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
         let mut rooms = bus
             .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "lamp_world")
             .unwrap();
@@ -453,7 +579,9 @@ mod tests {
             let mut snapshot = world.recv(WorldState::EVERY).unwrap().unwrap();
             snapshot.gap = gap;
             audience
-                .take(snapshot, &mut progress, &mut lines, |id| id == PERSON)
+                .take(snapshot, &mut progress, &mut lines, &mut decisions, |id| {
+                    id == PERSON
+                })
                 .unwrap()
         };
         let t = pai_bus::monotonic_us() - 5000;
@@ -465,13 +593,18 @@ mod tests {
             } else {
                 SPEAK[0].unit
             };
-            let began = ActProgress::started(("a", None), ActSort::Speech, "say".into(), start, 0);
+            let began =
+                ActProgress::started(("a", Some("d")), ActSort::Speech, "say".into(), start, 0);
             acts.publish_json(start, &began).unwrap();
             said.publish_json(start + 200, &reply()).unwrap();
             // The reply arrived before the last room update for this speech.
             assert!(tick(start + 100, 0).is_empty());
             let sent = tick(start + 300, u64::from(i == 2));
-            assert_eq!(sent.len(), usize::from(i == 3), "attempt {i}");
+            assert!(sent.is_empty());
+            if i == 3 {
+                mind.publish_json(start + 400, &decision()).unwrap();
+                assert_eq!(tick(start + 500, 0).len(), 1);
+            }
         }
     }
 }
