@@ -155,9 +155,6 @@ pub struct Desk {
     owed: Option<Owed>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
-    /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
-    /// line was parted: `owed` keeps the newest alone.
-    called: Vec<String>,
     tell: Vec<Tell>,
 }
 
@@ -350,7 +347,6 @@ impl Desk {
 
     fn no_longer_owed(&mut self, answered: impl Fn(&str) -> bool) {
         self.owed.take_if(|owed| answered(&owed.line));
-        self.called.retain(|line| !answered(line));
     }
 
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
@@ -366,7 +362,6 @@ impl Desk {
     /// The mind that owed an answer is gone, and the answer with it.
     pub fn mind_gone(&mut self) {
         self.owed = None;
-        self.called.clear();
     }
 
     /// Whether what it says answers nobody: a remark of the lamp's own, or a line somebody else had it say. One that
@@ -427,7 +422,6 @@ impl Desk {
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
-            self.called.clear();
             return;
         };
         let new = turn.state != TurnState::Ended && self.newest.as_ref() != Some(&turn.line);
@@ -502,9 +496,6 @@ impl Desk {
             let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
             if verdict.called.open && !quiet && !verdict.line.is_empty() {
                 self.owes(verdict);
-                if !verdict.settled && !self.called.contains(&verdict.line) {
-                    self.called.push(verdict.line.clone());
-                }
             } else {
                 self.no_longer_owed(|line| line == verdict.line);
             }
@@ -513,7 +504,6 @@ impl Desk {
         if !verdict.settled {
             return;
         }
-        self.called.retain(|line| *line != verdict.line);
         self.settled(&verdict.line, verdict.called.open);
     }
 
@@ -587,11 +577,6 @@ impl Desk {
     fn quiet(&self, saying: &Saying) -> bool {
         if saying.ended_by.is_some() || saying.ask.gives_way {
             return false;
-        }
-        // Somebody called in a line, and it isn't known yet whether it was for the lamp. That may be an older line than the
-        // newest, or one in a voice that was there already: a long line is parted where they called (contract 0.331).
-        if self.called.iter().any(|line| !saying.answers(line)) {
-            return true;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
         // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too. A remark of the
