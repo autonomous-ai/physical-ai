@@ -135,7 +135,10 @@ async fn learned_lists_for_a_remark_and_a_reply_have_different_addressees() {
     talk.answers = Some("unseen".into());
     mind.talk_by(mind.talk_of(&talk), by(), |_| {}).await;
     hear(&mind, line("no-face", "Hi")).await;
-    let asks = model.asked();
+    // Whether its remark is a warning is asked without a word of anybody's lists.
+    let hurt = include_str!("may_be_hurt.md").trim_end();
+    let mut asks = model.asked();
+    asks.retain(|ask| ask.system != hurt);
     assert_eq!(asks.len(), 4);
     for (ask, person) in asks.iter().zip([Some(ANA), Some(ANA), None, None]) {
         check_learned(&ask.system, person);
@@ -265,6 +268,8 @@ struct Stage {
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
     said_answers: Mutex<Vec<Option<String>>>,
+    /// Whether each was asked as a warning.
+    said_warns: Mutex<Vec<bool>>,
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
@@ -481,6 +486,7 @@ impl acts::Actors for Stage {
         self.said_marks.lock().unwrap().push(marks.to_vec());
         let answers = to.line().map(str::to_owned);
         self.said_answers.lock().unwrap().push(answers);
+        (self.said_warns.lock().unwrap()).push(to == acts::SaidFor::Danger);
         self.say_ends(call_id, cause);
         Ok(format!("goal-{call_id}"))
     }
@@ -4506,7 +4512,7 @@ async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
         assert_eq!(decision.said, said, "{what}");
         let quiet = (!said).then_some(moment::quiet::THE_TALKS);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
-        assert_eq!(model.asked().len(), usize::from(said), "{what}");
+        assert_eq!(model.asked().len(), 2 * usize::from(said), "{what}");
     }
 }
 
@@ -5990,8 +5996,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     assert_eq!(told_rounds(&[]), "");
     assert_eq!(
-        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(3), ms(1)]),
-        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, own lines 3 ms, learned 1 ms"
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(3), ms(1), ms(5)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, own lines 3 ms, learned 1 ms, names 5 ms"
     );
 }
 
@@ -6730,6 +6736,26 @@ async fn a_rest_not_written_soon_follows_the_first_words() {
     assert_eq!(decision.says, asks);
 }
 
+/// Somebody talked into its first half: that was a remark, and its moment is over. The rest isn't said alone.
+#[tokio::test]
+async fn the_rest_of_a_remark_that_was_broken_off_isnt_said() {
+    for (went, said) in [(None, 2), (Some(Went::Did), 2), (Some(Went::Cut), 1)] {
+        let turn = Turn::says(&["What a day. ", "The rain ", "has stopped."]);
+        let stage = Stage {
+            says_end: went,
+            ..Stage::default()
+        };
+        let (mind, _, _, stage) = remembering(vec![turn.every(Duration::from_millis(400))], stage);
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-1-0", "what": "the weather"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(decision.said, "{went:?}");
+        assert_eq!(stage.said.lock().unwrap().len(), said, "{went:?}");
+        assert_eq!(decision.says.len(), said, "{went:?}");
+    }
+}
+
 /// A person's line that comes while the words are written: the moment says nothing.
 #[tokio::test]
 async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
@@ -7087,6 +7113,94 @@ async fn whose_job_it_is_then_is_kept_with_it() {
             );
         }
     }
+}
+
+/// "Look up the weather now and once more in fifty minutes, and tell me what has changed." One answer gives
+/// the agent the part for now and the schedule the later one. At its time the first finding stands before the
+/// talk, so there is something to compare with. On the lamp the agent had both, and promised the second (27 Dec).
+#[tokio::test]
+async fn work_for_now_and_once_more_later_has_each_part_with_its_owner() {
+    let later = "look up the weather in Lisbon again and tell them what has changed";
+    let room = Arc::new(Room {
+        world: Mutex::new(Some(json!({"people": [{"track": "f1", "ids": ["f1"],
+            "person": "p-00000000000000aa", "face": {"n": 1, "ids": ["f1"]}}],
+            "self": {"tasks": [{"id": 12, "status": "done", "line_us": 5, "person": "p-00000000000000aa",
+                "goal": "the weather in Lisbon", "note": "Fourteen degrees and dry."}]}}))),
+        ..Room::default()
+    });
+    let model = Scripted::new(vec![
+        Turn::says(&[])
+            .calling(
+                tasks::START_TASK,
+                json!({"task": "Look up the weather in Lisbon."}),
+            )
+            .calling(
+                "set_timer",
+                json!({"text": later, "seconds": 3000, "yours": true}),
+            ),
+        Turn::says(&["I'm on it, and I look again in fifty minutes."]),
+        Turn::says(&["It's raining there now."]),
+    ]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        settings: (pai_schedule::tools::catalog().iter())
+            .map(|tool| json!(tool))
+            .collect(),
+        ..Stage::default()
+    };
+    let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has(later))));
+    let handed = Handed::answering(Ok(()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::with_tasks(
+        model.clone(),
+        room.clone(),
+        kept,
+        stage.clone(),
+        handed.clone(),
+    );
+    let wish = "Look up the weather in Lisbon now and once more in fifty minutes.";
+    hear(&mind, said_by("l-7", wish, Some(1))).await;
+    let now: Vec<String> = handed.asks().into_iter().map(|(.., task)| task).collect();
+    assert_eq!(now, ["Look up the weather in Lisbon."]);
+    let sets = |stage: &Stage| {
+        let mut sets = stage.asked();
+        sets.retain(|(_, _, body)| body["op"] == "set_yours");
+        sets
+    };
+    assert_eq!(sets(&stage).len(), 1);
+    assert_eq!(sets(&stage)[0].2["when"]["seconds"], 3000);
+    // Both keep the ask they came from, so the talk knows at its time which work that was.
+    let ids = [
+        handed.asks()[0].1.id.clone(),
+        sets(&stage)[0].2["guard"]["request_id"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+    ];
+    let mut got = schedule_has(later);
+    got["item"]["request_id"] = json!(ids[1]);
+    let service = acts::SCHEDULE_CALL.name;
+    stage.replies.lock().unwrap().insert(service, Ok(got));
+    room.world.lock().unwrap().as_mut().unwrap()["self"]["tasks"][0]["ask"] = json!(ids[0]);
+    let due = yours_due(1);
+    let on = tokio::runtime::Handle::current();
+    for _ in 0..200 {
+        mind.due_yours(&due, &on);
+        if model.asked().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let asked = &model.asked()[2];
+    assert!(asked.words.contains(later), "{}", asked.words);
+    assert!(
+        asked.words.contains("for the same wish before: number 12."),
+        "{}",
+        asked.words
+    );
+    let told = json!(asked.messages).to_string();
+    assert!(told.contains("Fourteen degrees and dry."), "{told}");
+    assert!(asked.tools.iter().any(|tool| tool == tasks::START_TASK));
 }
 
 /// Come due, the lamp does it as the line of theirs it is, with all its functions, and once. It waits
@@ -13218,9 +13332,49 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
 
 #[test]
 fn first_start_only_says_what_is_live() {
-    let mut world = json!({"self":{"meeting":{"updating":true},"first_start":{"hearing":"listening"}},"signals":{"camera":true}});
+    let mut world = json!({"self":{"meeting":{"updating":true},"first_start":{"hearing":"listening"},"ready":true},"signals":{"camera":true}});
+    // To an empty room there is nobody who waits.
+    let told = now::Now::of(&world).words(1);
+    assert!(told.contains("you hear by now") && !told.contains("is waiting to know"));
+    world["here"] = json!({"someone": true, "since_us": 1});
     let now = now::Now::of(&world);
-    assert!(now.words(1).contains("you hear by now"));
+    assert!(
+        now.words(1)
+            .contains("is waiting to know whether they can talk to you")
+    );
+    // Said to them since they came: they know. Cut short, or said before they came, they don't.
+    for (at_us, cut, waits) in [(2, false, false), (2, true, true), (0, false, true)] {
+        let mut said = world.clone();
+        said["happened"] =
+            json!({"n": 1, "entries": [{"at_us": at_us, "said": {"text": "Hi!", "cut": cut}}]});
+        let told = now::Now::of(&said).words(3);
+        assert_eq!(
+            told.contains("is waiting to know"),
+            waits,
+            "{at_us} {cut}: {told}"
+        );
+    }
+    // "I'm still starting", said to them before it could hear: they wait to know that by now it does.
+    let mut early = world.clone();
+    early["self"]["ready_us"] = json!(5);
+    for (at_us, waits) in [(3, true), (6, false)] {
+        early["happened"] =
+            json!({"n": 1, "entries": [{"at_us": at_us, "said": {"text": "I'm starting."}}]});
+        let told = now::Now::of(&early).words(9);
+        assert_eq!(
+            told.contains("is waiting to know"),
+            waits,
+            "{at_us}: {told}"
+        );
+    }
+    // It hears, and its mind or its voice isn't there yet.
+    let mut starts = world.clone();
+    starts["self"]["ready"] = json!(false);
+    assert!(
+        now::Now::of(&starts)
+            .words(1)
+            .contains("you are still starting")
+    );
     assert!(!now.words_with_gate(1, false).contains("you hear by now"));
     // In words alone, never as a name beside them.
     let told = prompt(&library::todays(), Some(&world), None, &[]);
@@ -14160,7 +14314,11 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
                 "d-1.ab-2-s1",
                 "d-1.ab-2",
                 &[],
-                acts::SaidFor::Due { rings: true },
+                acts::SaidFor::Due {
+                    rings: true,
+                    ring: Some(pai_msgs::Ring::Timer),
+                    asks: false,
+                },
             ),
         )
     });
@@ -14203,6 +14361,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         }
     };
     assert_eq!(due.body["claim"]["priority"], "person");
+    assert_eq!(due.body["ring"], "timer");
     // As a talk of one piece, so that its end tells how much was heard (0.209).
     let piece: pai_msgs::TalkPiece = serde_json::from_value(due.body.clone()).unwrap();
     piece.check().unwrap();
@@ -14248,7 +14407,14 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
         let say = |(nth, text): (usize, &String)| {
             let at = u32::try_from(text.chars().count() - 1).unwrap();
             let marks = [word_mark("m1", 3), word_mark("m2", at)];
-            let (id, due) = (format!("d-{nth}-s1"), acts::SaidFor::Due { rings: false });
+            let (id, due) = (
+                format!("d-{nth}-s1"),
+                acts::SaidFor::Due {
+                    rings: false,
+                    ring: None,
+                    asks: nth % 2 == 1,
+                },
+            );
             actors.say(&id, "d-1", text, &marks, due, Duration::from_secs(3))
         };
         told.iter().enumerate().map(say).collect::<Vec<_>>()
@@ -14265,6 +14431,8 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
             let piece: pai_msgs::TalkPiece = serde_json::from_value(goal.body.clone()).unwrap();
             piece.check().unwrap();
             n += 1;
+            // A question stays whole. News lets in what somebody set.
+            assert_eq!(piece.unbroken, nth % 2 == 1);
             assert_eq!((piece.talk, piece.n), (format!("d-{nth}-s1"), n));
             let from = said.chars().count();
             said.push_str(&piece.text);
@@ -14307,7 +14475,14 @@ fn a_long_result_whose_next_piece_gets_no_answer_is_taken_back() {
     .unwrap();
     let actors = acts::BusActors::with_outcomes(bus, Default::default());
     let asked = std::thread::spawn(move || {
-        let (text, due) = ("A train. ".repeat(300), acts::SaidFor::Due { rings: false });
+        let (text, due) = (
+            "A train. ".repeat(300),
+            acts::SaidFor::Due {
+                rings: false,
+                ring: None,
+                asks: false,
+            },
+        );
         actors.say("d-1-s1", "d-1", &text, &[], due, Duration::from_secs(1))
     });
     let (mut taken, mut unanswered) = (None, Vec::new());
@@ -14422,7 +14597,11 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
     const { assert!(acts::REST_START_WITHIN_US < acts::CLAIM_US) };
     for to in [
         acts::SaidFor::Line("h-1.2-3"),
-        acts::SaidFor::Due { rings: false },
+        acts::SaidFor::Due {
+            rings: false,
+            ring: None,
+            asks: false,
+        },
     ] {
         let within = acts::start_within_us("d-1.ab-1-s1", to);
         assert_eq!(within, acts::ANSWER_START_WITHIN_US, "{to:?}");
@@ -23135,6 +23314,11 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert_eq!(decision.said, said, "{what}");
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
+        // The voice hears that it is a warning, which goes on when somebody talks into it, and of no other that it is one.
+        let warns = what.contains("somebody may be hurt") || what.contains("with danger");
+        let told = stage.said_warns.lock().unwrap();
+        assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
+        drop(told);
         // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
         let about = match what {
             "they took it up" | "somebody quotes the lamp" => Some(Some(true)),
@@ -23639,7 +23823,8 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
             "{what}"
         );
         let asked = model.asked();
-        assert_eq!(asked.len(), if new { 1 } else { 6 }, "{what}");
+        // Of the first to somebody only whether it is a warning is asked.
+        assert_eq!(asked.len(), if new { 2 } else { 6 }, "{what}");
         if !new {
             assert_eq!(asked[1].words.matches("Is that your bag?").count(), 1);
         }
@@ -23857,6 +24042,14 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             "{what}"
         );
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        // Let in because it can't wait, it is a warning to the voice too, which goes on when somebody talks into it.
+        let warns = [
+            "a talk, and it can't wait",
+            "a talk, and the warning cannot wait",
+        ]
+        .contains(&what);
+        let told = stage.said_warns.lock().unwrap().clone();
+        assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
         let asks = model.asked();
         if what.starts_with("a talk") {
             assert_eq!(asks.len(), 4, "{what}");
@@ -23875,8 +24068,38 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             assert!(!asks[1].words.contains(remark), "{what}");
             assert!(asks[3].words.ends_with(&means), "{what}");
         } else {
-            assert_eq!(asks.len(), 1, "{what}");
+            // Of its own words, whether they are a warning; of an answer nothing.
+            let own = what != "an answer to a line";
+            assert_eq!(asks.len(), 1 + usize::from(own), "{what}");
         }
+    }
+}
+
+/// The very first words of a visit, and nobody talks: a warning is told as one. Its hello doesn't wait for a model that hangs.
+#[tokio::test]
+async fn the_first_words_of_a_visit_can_be_a_warning() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    for (hurt, warns) in [
+        (Turn::says(&["yes"]), true),
+        (Turn::says(&["no"]), false),
+        (hangs(), false),
+    ] {
+        let first = Turn::says(&["Careful, ", "the cup!"]).every(Duration::from_millis(50));
+        let turns = vec![first, hurt];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "the cup"})).unwrap();
+        let from = std::time::Instant::now();
+        let by = from + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(
+            decision.said && from.elapsed() < Duration::from_secs(1),
+            "{warns}"
+        );
+        assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
+        let hurt = include_str!("may_be_hurt.md").trim_end();
+        assert!(model.asked().iter().any(|ask| ask.system == hurt));
     }
 }
 
@@ -24007,10 +24230,11 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         let moves = asked_of_act(&stage).len();
         assert_eq!(moves, usize::from(!in_need), "{what}");
         let asks = model.asked();
-        assert_eq!(asks.len(), if in_need { 3 } else { 1 }, "{what}");
+        // With nobody in need, only whether they are a warning.
+        assert_eq!(asks.len(), if in_need { 3 } else { 2 }, "{what}");
         let warned = asks[0].words.contains("Only a warning of a danger");
         assert_eq!(warned, in_need, "{what}");
-        for ask in &asks[1..] {
+        for ask in asks[1..].iter().filter(|_| in_need) {
             let words = says.concat().replace("[nod] ", "");
             let means = format!("The lamp means to say: \"{words}\"");
             assert_eq!(ask.words, means, "{what}");

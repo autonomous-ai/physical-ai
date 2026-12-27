@@ -443,6 +443,34 @@ fn what_the_talk_waits_for_is_told_for_as_long_as_it_says_so() {
     assert_eq!(told(&mut run, T0 + 5 * s), Value::Null);
 }
 
+/// Whose the rest of a cut answer is (contract 0.480): told while the talk says that it keeps it, and lives.
+#[test]
+fn what_the_talk_keeps_the_rest_of_is_told_for_as_long_as_it_says_so() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let says = |run: &mut Replay, at: u64, keeps: Option<&str>| {
+        let mut talk = json!({"at_us": at, "answers": "l-1", "said": "One day a whale came."});
+        if let Some(decision) = keeps {
+            talk["keeps"] = json!([decision]);
+        }
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        view.signals.unwrap().keeps
+    };
+    says(&mut run, T0, Some("d-1"));
+    assert_eq!(told(&mut run, T0 + 3 * s), ["d-1"]);
+    assert!(
+        told(&mut run, T0 + 3 * s + MS).is_empty(),
+        "the talk is gone"
+    );
+    says(&mut run, T0 + 4 * s, Some("d-1"));
+    says(&mut run, T0 + 5 * s, None);
+    assert!(told(&mut run, T0 + 5 * s).is_empty());
+}
+
 /// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
 /// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
 #[test]
@@ -8167,10 +8195,17 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
                 let at_work = tenth >= 90 && missing != "name";
                 run.feed(Input::Health, "health", at, its_name(at_work));
             }
-            if tenth >= 50 && tenth % 10 == 0 && !(missing == "voice" && tenth > 120) {
+            let away = missing == "voice" && tenth > 120
+                || missing == "voice for a while" && (121..180).contains(&tenth);
+            if tenth >= 50 && tenth % 10 == 0 && !away {
                 run.feed(Input::VoiceState, "speak", at, voice.clone());
             }
-            told.push(run.world.view(at, false).lamp.unwrap().ready == Some(true));
+            let lamp = run.world.view(at, false).lamp.unwrap();
+            // Since when: from the last of them, also while one is gone for a moment.
+            let was = tenth >= 90 && !["sound", "mind", "name"].contains(&missing);
+            let since = was.then_some(T0 + 90 * 100 * MS);
+            assert_eq!(lamp.ready_us, since, "{missing} {tenth}");
+            told.push(lamp.ready == Some(true));
         }
         assert_eq!(run.counts.unreadable, 0);
         told
@@ -8185,6 +8220,7 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
     for missing in ["sound", "mind", "name"] {
         assert!(play(missing).iter().all(|ready| !ready), "{missing}");
     }
+    assert!(play("voice for a while")[180..].iter().all(|ready| *ready));
     let went = play("voice");
     assert!(went[90..=150].iter().all(|ready| *ready));
     assert!(went[151..].iter().all(|ready| !ready), "the voice is gone");
@@ -8240,6 +8276,67 @@ fn a_line_from_before_the_gate_opened_is_no_hearing() {
                 (true, true),
                 "{why}, {reopened}"
             );
+            // Its ears were shut between: it begins anew.
+            let lamp = run.world.view(T0 + (reopened + 30) * MS, false).lamp;
+            let since = lamp.unwrap().ready_us.unwrap();
+            assert!(since > T0 + reopened * MS, "{why}, {reopened}: {since}");
         }
     }
+}
+
+/// A visit has a name of its own: the same through a look aside, a face found again under another id and the eyes knowing
+/// it only then; another once they come back. And it says whether the lamp has said something in it that was heard.
+#[test]
+fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
+    let mut run = Replay::new();
+    let ana = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let visit = |run: &mut Replay, from: u64, to: u64, face: &str, known: bool| {
+        for s in from..to {
+            seen_here(run, T0 + s * S, &[face_json(face, 0.3, true, None)]);
+            run.world
+                .known_faces(if known { ana(face) } else { vec![] });
+        }
+        let one = run
+            .world
+            .view(T0 + (to - 1) * S + MS, false)
+            .people
+            .remove(0);
+        one.visit.unwrap()
+    };
+    let nobody = |run: &mut Replay, from: u64, to: u64| {
+        run.world.known_faces(vec![]);
+        for s in from..to {
+            seen_here(run, T0 + s * S, &[]);
+        }
+    };
+    let first = visit(&mut run, 1, 10, "f1", true);
+    assert!(!first.spoken);
+    nobody(&mut run, 10, 13);
+    let found = visit(&mut run, 13, 20, "f3", true);
+    assert_eq!(found, first, "a look aside");
+    // Cut before a sound of it: nobody has heard a word.
+    run.feed(Input::Line, "voice", T0 + 19 * S, announcement("a-1"));
+    run.world.happened();
+    run.ended("voice", T0 + 19 * S, interrupt(0));
+    assert!(!visit(&mut run, 19, 20, "f3", true).spoken);
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 20 * S,
+        spoke("Hi.", None, "a-2", false),
+    );
+    let spoken = visit(&mut run, 20, 24, "f3", true);
+    assert_eq!((spoken.id, spoken.spoken), (first.id.clone(), true));
+    nobody(&mut run, 24, 700);
+    let back = visit(&mut run, 700, 710, "f9", true);
+    assert_ne!(back.id, first.id, "back after long");
+    assert!(!back.spoken);
+    let world = json!({"people": [{"visit": first}, {"visit": back}, {"visit": {"id": "visit-1-f2", "spoken": true}}, {}]});
+    let open = [first.id, back.id];
+    assert_eq!(pai_msgs::WorldVisit::without_a_word(&world), open);
 }

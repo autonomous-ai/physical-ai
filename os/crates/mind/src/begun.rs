@@ -708,7 +708,7 @@ impl Mind {
         let person = person_of(line, world.0.as_ref());
         let (time, names, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
-            self.names_of(world.0.as_ref(), person.as_deref()),
+            timed(self.names_of(world.0.as_ref(), person.as_deref())),
             self.remembered_and(
                 person.clone(),
                 timed(self.recall(&line.line, &words, person.clone(), true))
@@ -727,7 +727,9 @@ impl Mind {
             timed(self.last_lines(&answering)),
             timed(self.learned(person.clone()))
         );
-        let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
+        let took = [
+            world.1, time.1, recalled.1, offered.1, own.1, learned.1, names.1,
+        ];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
             offered.0;
@@ -742,7 +744,7 @@ impl Mind {
             time: time.0,
             recalled: recalled.0,
             remembered,
-            names,
+            names: names.0,
             skills: acts::skills_for(&catalog, &settings, owner),
             settings,
             running,
