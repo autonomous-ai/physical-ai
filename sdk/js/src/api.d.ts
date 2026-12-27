@@ -191,6 +191,8 @@ export declare const topics: {
   readonly light_request: Topic<"light/request", LightRequest>;
   /** What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s… */
   readonly light_show: Topic<"light/show", LightShow>;
+  /** What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, th… */
+  readonly light_sign: Topic<"light/sign", LightSign>;
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   readonly light_state: Topic<"light/state", Light>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
@@ -1004,6 +1006,9 @@ export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern 
 /** What the ring of light shows at rest (`light/show`), as `pai-light` settled it from `light/command` and every `light/request`: the person's own light, and the one light asked for that is shown over… */
 export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null };
 
+/** What the ring shows over the light, why and since when (`light/sign`): said by the program that draws, after the ring took the frame, as it changes and once a second. */
+export type LightSign = { what?: SignWhat | null; since_us?: number | null; looks?: SignLooks | null; of?: string | null };
+
 /** Who had the lamp say a line (`voice/line`). */
 export type LineBy = "lamp" | "computer" | "skill";
 
@@ -1262,6 +1267,14 @@ export type Side = "left" | "right";
 /** A cheap sign, read without any model from the agent's progress line, that its work took a step forward. */
 export type Sign = "tests_pass" | "build_works" | "fixed" | "found" | "done" | "pull_request";
 
+/** How a sign was drawn, for somebody who asks after "that red light". */
+export type SignLooks = { colour?: string | null; moves: SignMoves };
+
+export type SignMoves = "still" | "brighter" | "darker" | "breathes" | "round" | "blinks" | "with_voice" | "dark";
+
+/** Why a sign shows, by whoever chose to show it. */
+export type SignWhat = "called" | "touched" | "notice" | "startled" | "thinks" | "waits_for_them" | "speaks" | "offline" | "slide" | "muted" | "asleep" | "updating" | "updated" | "update_failed" | "hand" | "will_sleep" | "will_turn_off" | "will_open_setup" | "will_reset" | "folds";
+
 /** A skill asks "may the lamp do this now?". */
 export type SkillAsk = { ask: number; skill: string; act: string; person?: string | null; away_min?: number | null; there_s?: number | null };
 
@@ -1517,7 +1530,7 @@ export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_r
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

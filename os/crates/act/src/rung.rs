@@ -74,6 +74,10 @@ impl Rung {
         {
             return None;
         }
+        // It sounded during a call: its words are held until the talk can say them.
+        if notice.rang {
+            return None;
+        }
         // One with no words is no line of the lamp's: only a mind can do it.
         let words = notice.words.as_ref()?;
         let kind = match words.kind {
@@ -188,6 +192,30 @@ mod tests {
                 "You have a reminder. tea".into()
             ))
         );
+    }
+
+    /// Rebrand on #13006: it rang during a call, its words were to wait, and the mind went.
+    #[test]
+    fn what_rang_during_a_call_isnt_said_and_a_fresh_one_is() {
+        let mut rung = Rung::default();
+        let reminder = json!({"kind": "reminder", "text": "Check the calendar"});
+        rung.read(due(1, 4, reminder.clone()));
+        // The mind's own ring, without words.
+        rung.ended(&end(&format!("{BEGINS}55"), "did", json!({"heard": 0})));
+        let mut held = due(1, 5, reminder.clone());
+        held.oldest.as_mut().unwrap().rang = true;
+        rung.read(held.clone());
+        assert_eq!(rung.due(&[], Some(true)), None);
+        rung.read(held.clone());
+        assert_eq!(rung.due(&[], Some(true)), None, "nor later");
+        // The next alert goes before it, and is told.
+        rung.read(due(2, 6, json!({"kind": "timer", "text": "rice"})));
+        assert!(matches!(rung.due(&[], Some(true)), Some(Do::Say(..))));
+        // Said whole already, it is let go.
+        rung.read(held.clone());
+        rung.ended(&end(&format!("{BEGINS}77"), "did", json!({"heard": 40})));
+        rung.read(held);
+        assert!(matches!(rung.due(&[], Some(true)), Some(Do::Told(..))));
     }
 
     #[test]
