@@ -280,6 +280,8 @@ struct Stage {
     voice_late: bool,
     /// How each service's asks end on `act/progress`: this long after the ask, so.
     ends: Mutex<HashMap<&'static str, Ending>>,
+    /// Each act taken is told to have begun, as a light for a while is while it shines.
+    begins: bool,
     /// What an act of [`Self::ending`] that was done changed.
     effect: Option<Effect>,
     /// The outcomes told so far, as the mind's reader keeps them.
@@ -423,6 +425,11 @@ impl acts::Actors for Stage {
         let reply = self.ask(part, &request.id, &asked)?;
         // As the action layer passes its part's answer on.
         let taken = reply["accepted"] == true || reply["ok"] == true;
+        if taken && self.begins {
+            let (ask, sort) = ((&*request.id, None), pai_msgs::ActSort::Light);
+            let what = "light.green".to_owned();
+            (self.outcomes).goes(pai_msgs::ActProgress::started(ask, sort, what, 5, 0));
+        }
         let error = (reply.get("error")).map(|error| json!({"error": error}));
         let turn = match self.behind {
             _ if !taken => "refused",
@@ -3377,14 +3384,10 @@ async fn a_light_for_a_while_that_shines_has_begun() {
     for shines in [true, false] {
         let stage = Stage {
             settings: acts::settings(),
+            begins: shines,
             ..Stage::default()
         }
         .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"ok": true}})));
-        if shines {
-            let (ask, sort) = (("d-0-a1", None), pai_msgs::ActSort::Light);
-            let begun = pai_msgs::ActProgress::started(ask, sort, "light.green".to_owned(), 5, 0);
-            stage.outcomes.goes(begun);
-        }
         let green = json!({"to": "green", "seconds": 60});
         let turns = vec![
             Turn::says(&["Green for a minute."]).calling("light", green),
