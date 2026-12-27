@@ -15,11 +15,11 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ActNow, ActProgress, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow, BodyPosture,
-    CallKind, CallPause, CallVerdict, Called, Diagnostic, Finished, GateHold, HearingHeard,
-    HearingLine, HearingTurn, HearingWord, Level, LineSource, MindHearRequest, NameHeard,
-    ReadAgain, SaidLine, SkillEvent, StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture,
-    TouchSource, TurnState, VoiceState, WorldState, WorldView,
+    ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
+    BodyPosture, CallKind, CallPause, CallVerdict, Called, Diagnostic, Finished, GateHold,
+    GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level, LineSource,
+    MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard, StopSettled, StopWord,
+    TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -112,6 +112,20 @@ fn word_reads(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(HearingWord::TOPIC, SUBSCRIBER, HearingWord::TYPE)
 }
 
+/// The stops the gate asks, taken from `pai-gate` alone, as the kernel names it (Linux, every lamp): a hand
+/// that stopped the lamp calls nothing.
+#[cfg(all(target_os = "linux", not(test)))]
+fn stops_asked(bus: &Bus) -> std::io::Result<Subscriber> {
+    let (topic, of) = (ActRequest::TOPIC, ActRequest::TYPE);
+    bus.subscribe_from(topic, SUBSCRIBER, of, GateStop::WRITERS)
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
+fn stops_asked(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(ActRequest::TOPIC, SUBSCRIBER, ActRequest::TYPE)
+}
+
 /// What the gate holds the lamp for, taken from `pai-gate` alone, as the kernel names it (Linux, every
 /// lamp): a word in it that this judge never read is a stop.
 #[cfg(all(target_os = "linux", not(test)))]
@@ -120,7 +134,7 @@ fn held(bus: &Bus) -> std::io::Result<Subscriber> {
         GateHold::TOPIC,
         SUBSCRIBER,
         GateHold::TYPE,
-        pai_msgs::GateStop::WRITERS,
+        GateStop::WRITERS,
     )
 }
 
@@ -687,6 +701,7 @@ pub fn serve(
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
+    let mut asked_stops = stops_asked(bus)?;
     let mut heard = bus.subscribe_typed(HearingHeard::TOPIC, SUBSCRIBER, HearingHeard::TYPE)?;
     let mut read_words = word_reads(bus)?;
     let mut own = Saying::on(bus)?;
@@ -934,22 +949,37 @@ pub fn serve(
                 _ => false,
             }
         });
+        // The hands first and the gate's stops after them: it asks its stop as a hand arrives, so the one
+        // for a hand let go by now is there to read.
+        let mut taps = Vec::new();
         any |= take(&mut touches, &mut counts, |message| {
             match message.parse::<TouchEvent>() {
                 Ok(touch) => {
-                    if a_tap(&touch) {
-                        let released_us = touch.released_us.unwrap_or(touch.observed_us);
-                        if !call.tapped(touch.began_us, released_us, clock_now()) {
-                            eprintln!(
-                                "pai-call: a tap that stopped the lamp's speech, or read too late, is no call"
-                            );
-                        }
-                    }
+                    taps.extend(Some(touch).filter(a_tap));
                     true
                 }
                 Err(_) => false,
             }
         });
+        any |= take(&mut asked_stops, &mut counts, |message| {
+            if let Some(stop) = GateStop::read(message) {
+                call.gate_stopped(stop.said());
+            }
+            true
+        });
+        for tap in taps {
+            let (began_us, now_us) = (tap.began_us, clock_now());
+            let released_us = tap.released_us.unwrap_or(tap.observed_us);
+            let calls = match tap.source {
+                TouchSource::Primary => call.pressed(began_us, released_us, now_us),
+                _ => call.tapped(began_us, released_us, now_us),
+            };
+            if !calls {
+                eprintln!(
+                    "pai-call: a tap that stopped the lamp's speech, or read too late, is no call"
+                );
+            }
+        }
         for answer in answers.try_iter() {
             any = true;
             match answer {
