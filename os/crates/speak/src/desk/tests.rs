@@ -1306,7 +1306,7 @@ fn a_line_that_waits_lets_the_person_talk_and_the_answer_go_first() {
 }
 
 /// The mind hears a stop as soon as the voice does, and its taking back may be here before the gate's stop: the words end as
-/// that person's all the same. Of a line that asks for no quiet, or a verdict that isn't settled yet, it is the asker's.
+/// that person's all the same. Of a line that asks for no quiet it is the asker's.
 #[test]
 fn words_taken_back_for_a_stop_end_by_the_person() {
     for (kind, settled, end) in [
@@ -1316,7 +1316,13 @@ fn words_taken_back_for_a_stop_end_by_the_person() {
             true,
             "a: Cut user_interrupted person 0",
         ),
-        (Some(CallKind::Pause), false, "a: Cut cancelled mind 0"),
+        // The gate stops at the first verdict, long before the line is settled (Reviewer 6 on #13006).
+        (Some(CallKind::Stop), false, "a: Cut stopped person 0"),
+        (
+            Some(CallKind::Pause),
+            false,
+            "a: Cut user_interrupted person 0",
+        ),
         (None, true, "a: Cut cancelled mind 0"),
     ] {
         let mut room = Room::new();

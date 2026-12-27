@@ -381,24 +381,30 @@ impl Desk {
                 self.no_longer_owed(|line| line == verdict.line);
             }
         }
+        self.quieted(verdict);
         if !verdict.settled {
             return;
         }
-        // The stop itself comes from the gate (`Desk::stop`). The mind hears this verdict too and takes its words back,
-        // which may be here first: it was that person all the same.
-        let by = match verdict.kind {
-            Some(CallKind::Stop) => Some(StopBy::Said),
-            Some(CallKind::Pause) => Some(StopBy::Wait),
-            _ => None,
-        };
-        if let Some(by) = by {
-            // What was asked since they said it isn't what they stopped.
-            let before = |ask: &Ask| verdict.ended_us.is_none_or(|said| ask.asked_us <= said);
-            for saying in self.asks.iter_mut().filter(|saying| before(&saying.ask)) {
-                saying.quieted = Some(why_stopped(by));
-            }
-        }
         self.settled(&verdict.line, verdict.called.open);
+    }
+
+    /// The stop itself comes from the gate ([`Self::stop`]), at the first verdict that says so. The mind hears that one too and
+    /// takes its words back, which may be here first: it was that person all the same.
+    fn quieted(&mut self, verdict: &CallVerdict) {
+        let by = match verdict.kind {
+            Some(CallKind::Stop) => StopBy::Said,
+            Some(CallKind::Pause) => StopBy::Wait,
+            _ => return,
+        };
+        // What was asked since they said it isn't what they stopped.
+        let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
+        for saying in self
+            .asks
+            .iter_mut()
+            .filter(|one| one.ask.asked_us <= said_us)
+        {
+            saying.quieted = Some(why_stopped(by));
+        }
     }
 
     /// The answer to that line is owed. Each line is settled by itself, so one said earlier may be settled
