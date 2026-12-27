@@ -274,6 +274,38 @@ mod tests {
         assert!(!at(200, 210), "nothing sounded");
     }
 
+    #[test]
+    fn try_questions() {
+        for pieces in [
+            &["Do you want tea or milk?"][..],
+            &["Should I make it ", "brighter?"],
+            &["Do you want tea ", "or some milk?"],
+            &["Is it 3.5 or four?"],
+            &["Did Mr. Smith call?"],
+            &["At seven a.m. or eight?"],
+            &["Tea or milk…?"],
+            &["Which one: tea, or milk"],
+        ] {
+            let mut own = Own::default();
+            let (mut at, mut from) = (0, 0);
+            for words in pieces {
+                own.says(piece(
+                    at,
+                    words,
+                    from,
+                    Some(from + words.len() as u64 * 24_000),
+                ));
+                at += words.chars().count() as u32;
+                from += words.len() as u64 * 24_000;
+            }
+            sounds(&mut own, 0, from / 24_000, 100 * S);
+            println!(
+                "TRY {pieces:?}: over its first two words, asking: {}",
+                own.asks_between(100 * S, 105 * S)
+            );
+        }
+    }
+
     /// An answer is in the room's list only once it is over. Until then its words are told from here, and then no more.
     #[test]
     fn its_words_that_the_list_does_not_have_yet_are_told_up_to_the_line() {
