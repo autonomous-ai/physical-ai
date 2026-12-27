@@ -335,22 +335,18 @@ pub fn another_person(whose: Option<&str>, who: Option<&str>) -> bool {
     whose.zip(who).is_some_and(|(whose, who)| whose != who)
 }
 
-/// The work that is going as a person asks for more (`cause`, their line): of that `skill`, or with none the
-/// agent's other work. Not what the same line asked for, nor another known person's.
+/// Ongoing work of the same kind, excluding another known person's work.
 pub fn under_way<'a>(
     work: &'a [TaskWork],
     skill: Option<&str>,
-    cause: Option<&str>,
     person: Option<&str>,
 ) -> impl Iterator<Item = &'a TaskWork> {
     work.iter().filter(move |one| {
         let another = another_person(one.person.as_deref(), person);
-        let same_line = cause.is_some() && one.cause.as_deref() == cause;
         one.status == WorkStatus::Started
             && !one.awaiting_stop()
             && one.skill.as_deref() == skill
             && !another
-            && !same_line
     })
 }
 
