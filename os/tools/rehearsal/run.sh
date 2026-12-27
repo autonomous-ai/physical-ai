@@ -33,7 +33,7 @@ docker export "$cid" | sudo tar --numeric-owner -xf - -C "$root"
 docker rm "$cid" >/dev/null
 echo lamp-7071 | sudo tee "$root/etc/hostname" >/dev/null
 sudo mkdir "$root/rehearsal"
-sudo cp "$here/guest.py" "$here/standin.py" "$here/ready.py" "$root/rehearsal/"
+sudo cp "$here/../brain-v3-arm/lamp_side.py" "$here/guest.py" "$here/standin.py" "$here/ready.py" "$root/rehearsal/"
 sudo tee "$root/etc/systemd/system/rehearsal.service" >/dev/null <<UNIT
 [Unit]
 Description=The rehearsal
@@ -83,7 +83,16 @@ trial() {
     sleep 35
     check
     guest test -f /run/pai-b-arm/placed
-    guest systemctl show -p LoadState -p ActiveState pai-body.service
+    for unit in pai-body.service lamp-update.service lamp-update-back.timer lamp-update-back.service; do
+        guest systemctl show -p LoadState -p ActiveState "$unit"
+        [[ $(guest systemctl show -p LoadState --value "$unit") == masked ]]
+        [[ $(guest systemctl show -p ActiveState --value "$unit") == inactive ]]
+    done
+    guest tar -tf /var/backups/pai-brain-v3/before.tar > "$out/packed"
+    for kept in pai-hermes/.hermes/memories pai-openclaw/state pai-tasks/.harness/auth pai/skills/handmade; do
+        grep -Fx "var/lib/$kept/rehearsal-proof" "$out/packed"
+    done
+    [[ $(grep -c /rehearsal-proof "$out/packed") == 4 ]]
     guest grep -Eq '"muted":[[:space:]]*true' /var/lib/pai-gate/mute.json
     guest cmp /var/lib/pai-rehearsal/withheld /opt/pai-brain-trial/shown/opt/eyes/models/face_detection_yunet_2023mar.onnx
     guest tar -xOf /var/backups/pai-brain-v3/before.tar var/lib/pai-rehearsal/memory | grep -x before
@@ -91,6 +100,17 @@ trial() {
 saved() { guest sha256sum /var/backups/pai-brain-v3/before.tar; }
 boot
 check
+owner_mask=$(guest stat -c %i /run/systemd/system.control/lamp-update-back.service)
+guest python3 -c 'import sys
+sys.path.insert(0,"/rehearsal")
+import lamp_side as m
+print("archive estimate",m.archive_size())
+try: m.run("on","wrong",str(1024**5))
+except SystemExit as e:
+    print(e)
+    assert "Not enough space" in str(e)
+else: raise AssertionError()
+assert not m.BACKUP.exists() and not m.TRIAL.exists()'
 trial
 first=$(saved)
 echo "First trial and mute passed"
@@ -101,7 +121,11 @@ check
 guest test ! -e /run/pai-b-arm/placed
 guest grep -q changed /var/lib/pai-rehearsal/memory
 guest grep -Eq '"muted":[[:space:]]*true' /var/lib/pai-gate/mute.json
-echo "Back passed"
+guest systemctl is-active --quiet lamp-update.service
+guest systemctl is-active --quiet lamp-update-back.timer
+[[ $(guest stat -c %i /run/systemd/system.control/lamp-update-back.service) == "$owner_mask" ]]
+[[ $(guest systemctl show -p LoadState --value pai-body.service) == masked ]]
+echo "Back passed, updater resumed, previous mask preserved"
 trial
 [[ $(saved) == "$first" ]]
 stop

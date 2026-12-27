@@ -8,6 +8,12 @@ guest.provision()
 proof = Path("/var/lib/pai-rehearsal")
 if not proof.exists():
     proof.mkdir()
+    for item in ("pai-hermes/.hermes/hermes-agent", "pai-hermes/.hermes/memories",
+                 "pai-openclaw/node", "pai-openclaw/state", "pai-tasks/.harness/runtime",
+                 "pai-tasks/.harness/auth", "pai/skills/handmade"):
+        folder = Path("/var/lib") / item
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "rehearsal-proof").write_text("ours")
     (proof / "memory").write_text("before")
     mute = Path("/var/lib/pai/voice/mute/record.json")
     mute.parent.mkdir(mode=0o700, exist_ok=True)
@@ -18,6 +24,12 @@ if not proof.exists():
     Path("/opt/pai/eyes/models/face_detection_yunet_2023mar.onnx").rename(proof / "withheld")
 # A running, harmless stand-in for the original motor unit. Its mask must disappear on boot.
 Path("/etc/systemd/system/pai-body.service").write_text("[Service]\nExecStart=/bin/sleep infinity\n")
+units = Path("/etc/systemd/system")
+(units / "lamp-update.service").write_text("[Service]\nExecStart=/bin/sleep infinity\n")
+(units / "lamp-update-back.timer").write_text("[Timer]\nUnit=rehearsal-standin.service\nOnActiveSec=1d\n")
+mask = Path("/run/systemd/system.control/lamp-update-back.service")
+mask.parent.mkdir(exist_ok=True)
+mask.symlink_to("/dev/null")
 subprocess.run(["systemctl","daemon-reload"],check=True)
-subprocess.run(["systemctl","start","pai.target","pai-body.service"],check=True)
+subprocess.run(["systemctl","start","pai.target","pai-body.service","lamp-update.service","lamp-update-back.timer"],check=True)
 Path("/run/rehearsal-ready").touch()
