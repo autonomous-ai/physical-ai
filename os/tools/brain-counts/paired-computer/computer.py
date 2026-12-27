@@ -52,7 +52,7 @@ elif op == "machines":
     if case["kind"] in ("second", "omit"):
         emit(machineId=desk, current=False, name="Desk", status="online")
     if case["kind"] != "unpaired":
-        emit(machineId=mac, current=False, name="Mac",
+        emit(machineId=mac, current=False, name="Windows" if case["kind"] == "second" else "Mac",
              status="offline" if case["kind"] == "asleep" else "online")
 elif op == "new":
     if case["kind"] == "refused" or flag("--machine") != mac:
@@ -68,7 +68,7 @@ elif op == "new":
     emit(ok=True, machineId=mac, agent=dict(id=item["id"], name=item["name"], engine=args[1],
          permissionMode=flag("--mode") or None, bypassPermission="--mode" in args))
 elif op == "ps":
-    emit(you=None, machine="Mac", harnesses=[show()] if job.exists() else [], next=[])
+    emit(you=None, machine="Windows" if case["kind"] == "second" else "Mac", harnesses=[show()] if job.exists() else [], next=[])
 elif op == "watch" and job.exists() and show()["id"] in args:
     emit(event="working", id=show()["id"])
     while show()["state"] == "working":

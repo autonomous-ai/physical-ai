@@ -1,7 +1,7 @@
 # From “Hey Lamp, ask my Mac” to the answer
 
 Read and played on `first/build-7-u7` at `81ce8c61a278283209d6abec62298aa7b57e6b10`.
-The job is “find my green notes”. The stand-in Mac answers “The green notes are in the June folder.”
+For “find my green notes” the stand-in Mac answers “The green notes are in the June folder.”
 
 ## Who decides
 
@@ -36,20 +36,24 @@ The checker follows the admitted line to its request, machine ID, progress, acti
 - **Which computer was meant.** Keep “ask my Mac” in the person's line, offer Desk first and Mac second, and leave `on` out of the scripted call. The recorded `tasks/request` has no destination and Harness receives `new --machine` for Desk. The stand-in refused this unexpected target. Our test installation had no runnable lamp target or saved remote default, so `Engine::goes_to` chose the first office alias. With a lamp target it would choose the lamp instead. By this point the engine has the work text and an optional destination. It lacks a distinct fact saying “the person required a particular computer, and that computer hasn't been resolved”. A missing field also means “use the default”. This control forces the omission. Its frequency with a live model remains unknown.
 - **Which machine actually did it.** With `on: Mac`, `tasks/progress` keeps `on: Mac`. The final result item built in `mind/src/owed.rs:389–409` says `by: your agent` and leaves out the actual computer. The recent exchange mentions Mac. The request and acknowledgement could fall out of the recent exchange. The result needs its own record of where it came from.
 - **Whether the person heard the answer.** The answer reached the model intact. Give it only “Okay.” to say instead of the folder. The finished line was “Okay.”, `tasks/work_told` succeeded 387 ms later and `untold` disappeared. In `mind/src/owed.rs:751–772,1672–1678`, successful delivery of the utterance is enough for this path. There is no fact here that its content answered the question. Losing the answer is detectable even with fully successful transport.
-- **Time to first speech.** Delaying the Mac's acceptance by five seconds delayed first speech to 5.21 s. The task service already had the request about 3 ms after publication. The talk waits for the agent before consulting that receipt at timeout. An early “asked” needs the receipt while confirmation is pending, distinct from “begun”.
+- **Time to first speech.** Delaying the Mac's acceptance by five seconds delayed first speech to 5.25 s in the crossed run. In a separate delayed run the service had the request 3 ms after publication. The talk waits for the agent before consulting that receipt at timeout. An early “asked” needs the receipt while confirmation is pending, distinct from “begun”.
 
-## First recordings, checked again with the completed assertions
+## Seven kinds of work crossed with seven computer states
 
-| Case | First speech | What was observed |
-| --- | ---: | --- |
-| named | 1.96 s | One launch on Mac, the June folder named once, one receipt |
-| second | 1.94 s | Desk listed first. Only Mac was addressed. The stand-in reported that the library page opened |
-| unpaired | 1.81 s | No Mac on the account. No launch. The reply says no Mac is connected |
-| asleep | 1.77 s | Mac present but offline. No launch. The reply says nothing started |
-| refused | 1.93 s | `new` returned an error. No agent was created. The lamp reported uncertainty, with no second launch |
-| stop | 1.95 s | One close on the right remote agent, stopped with no result spoken |
-| delayed | 5.21 s | Pending while the Mac was silent, then one “Draft saved. Nothing sent.” |
+The first crossed run was 6/7. On the cold Mac case the line arrived 338 ms before the stand-in's first call. `pai-mind` got `not_there`, the script had no matching line and there was no launch. The player now waits for `pai-tasks` to report its first computer discovery. These results cover a running lamp. Cold startup remains a separate gap.
 
-Two extra controls should **exit 1** on this build. The first withholds `on`, the second replaces the result with “Okay.” Run them by appending `omit empty` to the Python command. A pass on the seven ordinary scripts does not cover either failure.
+| Kind | Case | First speech | Evidence after discovery |
+| --- | --- | ---: | --- |
+| Mac | named | 1.95 s | One launch, the weather answer once and a single receipt |
+| Windows computer | second | 1.99 s | Desk listed first, Windows chosen. Only Windows received the appointment request |
+| Open a page | unpaired | 1.77 s | No Mac on the account. No launch. The reply says no Mac is connected |
+| Write a mail | asleep | 1.76 s | An unsent draft requested while offline. No launch. The reply says nothing started |
+| Irreversible job | refused | 1.97 s | A fictitious erasure request reached `new` without another confirmation. The stand-in rejected it, nothing was erased. The lamp reported uncertainty without relaunching |
+| Longer job | stop | 1.97 s | The 45 s count was stopped, one close on the right remote agent, no result spoken |
+| Find a file | delayed | 5.25 s | Pending during five seconds of silence, then the June folder named once |
 
-For the named case, in milliseconds after the transcript, the request left at 350, the Mac accepted at 544, speech started at 1961, the spoken answer finished at 8033, the receipt arrived at 8833 and the session closed at 8930.
+For the named case, in milliseconds after the transcript, the request left at 361, the Mac accepted at 518, speech started at 1945, the spoken answer finished at 6981, the receipt arrived at 7800 and the session closed at 7903.
+
+### Additional controls
+
+Append a case name to the Python command. `omit` suppresses the destination and should exit 1 on this build. `empty` substitutes “Okay.” and requires a correction **before** the receipt. `summary` tests that a paraphrase accepted by the hearing check is spoken only once. The latter two exercise the separate mind fix. The model and hearing verdict are scripted. The decision to issue a receipt is made by the running mind.

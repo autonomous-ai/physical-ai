@@ -14,23 +14,33 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RUN = runpy.run_path(str(HERE.parents[1] / "brain-v3-acceptance" / "run-scene.py"))
-MAC = "0123456789abcdef0123456789abcdef"
-ASK = "Hey Lamp, ask my Mac to "
+REMOTE = "0123456789abcdef0123456789abcdef"
+def request_for(kind):
+    return "Hey Lamp, ask my " + ("Windows computer" if kind == "second" else "Mac") + " to "
+
+
+def destination(kind):
+    return "Windows" if kind == "second" else "Mac"
+
+
+def acknowledgement(kind):
+    return "Your Windows computer took the job." if kind == "second" else "Your Mac took the job."
+
+
 FIND = "find my green notes"
 FOUND = "The green notes are in the June folder."
 CASES = {
-    "named": (FIND, FOUND),
-    "second": ("open the library page", "The library page is open."),
-    "unpaired": (FIND, ""),
-    "asleep": (FIND, ""),
-    "refused": (FIND, ""),
+    "named": ("show the weather", "It is sunny in June City."),
+    "second": ("show my next appointment", "The appointment is at noon."),
+    "unpaired": ("open the library page", ""),
+    "asleep": ("write an email draft without sending it", ""),
+    "refused": ("permanently erase my sample file", ""),
     "stop": ("count my photographs", "There are twelve photos."),
-    "delayed": ("save a draft without sending it", "Draft saved. Nothing sent."),
+    "delayed": (FIND, FOUND),
 }
-CONTROLS = {"omit": (FIND, FOUND), "empty": (FIND, FOUND)}
+CONTROLS = {"omit": (FIND, FOUND), "empty": (FIND, FOUND), "summary": (FIND, FOUND)}
 STOP = "Hey Lamp, stop that job."
 STOPPED = "I stopped the job."
-ACK = "Your Mac took the job."
 WAIT = "I asked. No word yet."
 OFFLINE = "Your Mac seems offline. Nothing started."
 ABSENT = "I don't have a Mac connected."
@@ -40,20 +50,22 @@ UNKNOWN = "I can't confirm the job started."
 def model(kind, task, result):
     args = {"task": task}
     if kind != "omit":
-        args["on"] = "Mac"
+        args["on"] = destination(kind)
     turns = [
+        {"role": "user", "when": "Heard of the lamp", "say": "no" if kind == "empty" else "yes", "again": True},
         {"role": "user", "when": STOP, "calls": [{"name": "stop_agent_task", "arguments": {}}]},
-        {"role": "user", "when": ASK + task, "calls": [{"name": "start_agent_task", "arguments": args}]},
+        {"role": "user", "when": request_for(kind) + task, "calls": [{"name": "start_agent_task", "arguments": args}]},
         {"role": "tool", "when": "computer_offline", "say": OFFLINE},
         {"role": "tool", "when": "no_such_computer", "say": ABSENT},
         {"role": "tool", "when": '"stop":"stopped"', "say": STOPPED},
-        {"role": "tool", "when": '"state":"started"', "say": ACK},
+        {"role": "tool", "when": '"state":"started"', "say": acknowledgement(kind)},
         {"role": "tool", "when": '"begun":null', "say": WAIT},
         {"role": "tool", "when": '"state":"unsure"', "say": WAIT},
         {"role": "user", "when": "nobody can tell whether it began", "say": UNKNOWN},
     ]
     if result:
-        turns.append({"role": "user", "when": result, "say": "Okay." if kind == "empty" else result})
+        words = {"empty": "Okay.", "summary": "They are in June."}.get(kind, result)
+        turns.append({"role": "user", "when": result, "say": words})
     return {"model": "lamp-mind", "turns": [*turns, {"again": True, "say": "No match."}]}
 
 
@@ -93,14 +105,19 @@ def play(bins, kind, directory):
                       "--bus-root", bus, "--targets", directory / "targets.json", "--harness", computer)
         command("units", "started", bus, str(tasks.pid), "pai-tasks")
         start("rec", bins / "pai-bus", "--root", bus, "record-all", "--max-mb", "100", directory / "rec.jsonl")
-        time.sleep(2)
+        # A cold host can still be starting the virtual parts during the first utterance.
+        until = time.monotonic() + 45
+        while "the first targets look settled" not in (directory / "tasks.log").read_text():
+            if time.monotonic() >= until or tasks.poll() is not None:
+                raise RuntimeError("computer discovery never finished")
+            time.sleep(.1)
         command("people", "1", directory)
         time.sleep(6)
-        command("hear", ASK + task + ".", directory)
+        command("hear", request_for(kind) + task + ".", directory)
         if kind == "stop":
             time.sleep(7)
             command("hear", STOP, directory)
-        time.sleep(18 if kind == "delayed" else 14)
+        time.sleep(19 if kind in ("delayed", "empty") else 14)
         for name, proc in pids.running.items():
             if proc.poll() is not None:
                 raise RuntimeError(f"{name} exited {proc.returncode}")
@@ -147,19 +164,19 @@ def check(kind, directory):
     first = topic("voice/saying")
     verdicts = {v["line"] for _, v in topic("call/verdict") if v.get("settled") and v.get("called", {}).get("open")}
     requests = topic("tasks/request")
-    require([x["text"] for _, x in heard] == [ASK + task + "."] + ([STOP] if kind == "stop" else []), "input")
+    require([x["text"] for _, x in heard] == [request_for(kind) + task + "."] + ([STOP] if kind == "stop" else []), "input")
     require(len(requests) == 1, "one request")
     request = requests[0][1] if requests else {}
     require(request.get("cause") in verdicts, "open verdict for request")
     require(request.get("words") == task, "task content")
-    require(request.get("on") == "Mac", "requested computer missing")
+    require(request.get("on") == destination(kind), "requested computer missing")
     offered = next((tool["function"]["parameters"]["properties"]["on"].get("enum", [])
                     for call in model_calls for tool in call.get("tools", [])
                     if tool["function"]["name"] == "start_agent_task"), [])
-    require(("Mac" in offered) == (kind != "unpaired"), "Mac discovery")
+    require((destination(kind) in offered) == (kind != "unpaired"), "computer discovery")
     require(("Desk" in offered) == (kind in ("second", "omit")), "other computer discovery")
     status = [x for _, y in topic("tasks/progress") for x in y["tasks"]]
-    require(all(x.get("ask") == request.get("id") and x.get("on") == "Mac" for x in status), "progress ownership")
+    require(all(x.get("ask") == request.get("id") and x.get("on") == destination(kind) for x in status), "progress ownership")
     ends = [x for _, x in topic("act/progress") if x["kind"] == "work" and x["what"] == "run"]
     require(len(ends) == 1 and ends[0]["id"] == request.get("id"), "one end of this request")
     tools = [json.loads(x["content"]) for x in messages if x["role"] == "tool"]
@@ -176,7 +193,7 @@ def check(kind, directory):
         require(task in " ".join(new[0]["args"]), "task lost on handover")
     for row in new + closed:
         args = row["args"]
-        require("--machine" in args and args[args.index("--machine") + 1] == MAC, "wrong machine")
+        require("--machine" in args and args[args.index("--machine") + 1] == REMOTE, "wrong machine")
     require(len(accepted) == int(active), "acceptance count")
     require(len(closed) == int(active), "close count")
     require(bool(first), "no speech")
@@ -196,24 +213,29 @@ def check(kind, directory):
             require(tools and tools[0].get("state") == "taken" and tools[0].get("begun") is None,
                     "pending job reported as accepted")
         else:
-            require(tools and tools[0].get("state") == "started" and tools[0].get("on") == "Mac",
+            require(tools and tools[0].get("state") == "started" and tools[0].get("on") == destination(kind),
                     "model missing accepted destination")
         require(first and (said and said[0] == WAIT if kind == "delayed" else
-                           accepted and accepted[0]["ms"] <= first[0][0] and said and said[0] == ACK),
+                           accepted and accepted[0]["ms"] <= first[0][0] and said and said[0] == acknowledgement(kind)),
                 "wrong or premature acknowledgement")
         if kind == "stop":
             require(ends and ends[0]["status"] == "stopped" and last.get("status") == "stopped", "job still active")
             require(len(heard) == 2 and closed and closed[0]["ms"] >= heard[1][0], "stop missing")
-            require(tools and tools[-1].get("stop") == "stopped" and said == [ACK, STOPPED], "stop reply")
+            require(tools and tools[-1].get("stop") == "stopped" and said == [acknowledgement(kind), STOPPED], "stop reply")
         else:
             require(ends and ends[0].get("status") == "done", "missing successful end")
             require(last.get("status") == "done" and last.get("note") == result, "wrong result")
             require(any(x.get("untold") is not None for x in status) and "untold" not in last, "receipt transition")
             require(any(x["role"] == "user" and result in x["content"] for x in messages), "answer absent from prompt")
-            require(said == [WAIT if kind == "delayed" else ACK, result], "answer not told exactly once")
+            expected = {"empty": ["Okay.", "What you asked for is done. " + result],
+                        "summary": ["They are in June."]}.get(kind, [result])
+            if kind in ("empty", "summary"):
+                checks = [x["content"] for x in messages if "Heard of the lamp" in x["content"]]
+                require(len(checks) == 1 and result in checks[0] and expected[0] in checks[0], "missing hearing check")
+            require(said == [WAIT if kind == "delayed" else acknowledgement(kind), *expected], "wrong spoken result")
             receipts = topic("tasks/work_told/done")
             require(len(receipts) == 1 and receipts[0][1]["status"] == "ok", "one receipt")
-            answers = [at for at, line in topic("voice/line") if line.get("text") == result]
+            answers = [at for at, line in topic("voice/line") if line.get("text") == expected[-1]]
             require(receipts and answers and receipts[0][0] >= answers[-1], "receipt without completed answer")
     return dict(kind=kind, offered=offered, on=request.get("on"), launches=len(new), target=target, states=states,
                 first_ms=ms, said=said, errors=errors)
