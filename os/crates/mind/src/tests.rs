@@ -30516,6 +30516,22 @@ async fn two_skills_asked() {
             "Have you had lunch yet?",
             "asking me about lunch and dinner",
         ),
+        // For `three-airs`.
+        (
+            "stuffy-air",
+            "It's getting a bit stuffy in here, some fresh air would be nice.",
+            "telling me about the stuffy air",
+        ),
+        (
+            "dusty-air",
+            "The air's gotten pretty dusty in here.",
+            "telling me about the dust",
+        ),
+        (
+            "smoky-air",
+            "The air reads like smoke. If something's burning, please check it.",
+            "the smoke warning",
+        ),
     ];
     for (skill, line, called) in skills {
         let words = [
@@ -30536,7 +30552,14 @@ async fn two_skills_asked() {
             (false, "what", "What do you do there, exactly?".to_owned()),
             (false, "what", format!("How do {called} work?")),
             (true, "is_it_on", format!("Did I turn off {called}?")),
-            (false, "nothing", "I just had some.".to_owned()),
+            (
+                false,
+                "nothing",
+                match skill.ends_with("-air") {
+                    true => "I know, I've just been cooking.".to_owned(),
+                    false => "I just had some.".to_owned(),
+                },
+            ),
         ];
         for (off, wants, words) in words {
             let model = whole();
@@ -30563,6 +30586,9 @@ async fn two_skills_asked() {
                 "YOURS {}",
                 json!({"skill": skill, "wants": wants, "words": words, "messages": ask.messages, "tools": ask.tools})
             );
+        }
+        if skill.ends_with("-air") {
+            continue;
         }
         // Its own words, for each of the moments that are right for it, with why as the key has it.
         let folder = concat!(
