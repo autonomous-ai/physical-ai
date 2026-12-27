@@ -459,6 +459,15 @@ impl TaskWork {
         self.asks.filter(|_| self.may_act())
     }
 
+    /// It waits for the person at the computer it is done on, with something no answer given to the lamp
+    /// reaches: a prompt of that computer's own, which has no number here ([`Self::asks`]).
+    pub fn asks_there(&self) -> bool {
+        self.may_act()
+            && self.waits_for == Some(WaitsFor::Person)
+            && self.asks.is_none()
+            && self.on.as_deref().is_some_and(|on| on != crate::ROBOT)
+    }
+
     /// Whether `note` was cut, and `tasks/read` has more of it.
     pub fn goes_on(&self) -> bool {
         let note = self.note.as_deref().unwrap_or_default();

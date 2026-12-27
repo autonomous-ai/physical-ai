@@ -419,6 +419,7 @@ That they asked to be told as it ends ("let me know when it's done") is a part o
 [0.363](contract/0.363.md)) and stays with the work.
 An agent on a computer may end its turn with a question (`last_word.rs`, contract [0.485](contract/0.485.md)). The mind reads the last word
 before anybody is told of it, and `pai-tasks` then says that the work waits for the person, or that it is done.
+What the computer asks by itself, on its own screen, no answer to the lamp reaches. The person hears that it waits for them there, with what it is about as far as the agent wrote it.
 
 **[Coming back to news.](contract/0.310.md)** The talker tells the model how long the listener was away and how long they have been back, when
 `world/state` knows both. It includes the last words heard from the lamp in this stay, so the model can judge

@@ -25,6 +25,10 @@ pub(crate) const STOP_REQUESTED: &str = "a stop was requested and has not been c
 /// How work stands that goes on though its stop was asked for.
 pub(crate) const NOT_STOPPED: &str = "is still under way: its stop was asked for and didn't work";
 
+/// How work stands whose agent asks for something at the computer itself, where no answer given here goes.
+pub(crate) const ASKS_THERE: &str =
+    "waits for them at that computer, and can only be answered there";
+
 /// How work stands that was handed over while nobody can tell whether it began.
 pub(crate) const UNSURE: &str =
     "handed over, but nobody can tell whether it began: it may be going on there or not";
@@ -391,6 +395,7 @@ pub fn stands(work: &TaskWork, answered: Option<&Answered>) -> Cow<'static, str>
     let known = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
         _ if work.stop_requested => STOP_REQUESTED,
+        _ if work.asks_there() => ASKS_THERE,
         (WorkStatus::Started, Some(WaitsFor::Person)) => {
             "waits for an answer, which it hasn't got yet"
         }
@@ -560,6 +565,29 @@ mod tests {
              - \"the glasses\" (number 14), asked for 6 min ago: done: \"On the shelf.\"\n\
              - work (number 15), asked for 5 min ago: stopped, as somebody asked"
         );
+    }
+
+    /// What a computer asks by itself has no number, and a yes said to the lamp goes nowhere: so it says where
+    /// it is answered. One with a number is answered here, on a computer too, and so is the robot's own.
+    #[test]
+    fn what_a_computer_asks_by_itself_is_answered_there() {
+        let mut job = work().remove(0);
+        for (on, asks, there) in [
+            (Some("Mac"), None, true),
+            (Some("Mac"), Some(3), false),
+            (Some(pai_msgs::ROBOT), None, false),
+            (None, None, false),
+        ] {
+            (job.on, job.asks) = (on.map(str::to_owned), asks);
+            let told = each(&job, To::One(Some(ANA)), 12 * MIN_US);
+            assert_eq!(told.contains(ASKS_THERE), there, "{told}");
+            assert_eq!(told.contains("hasn't got yet"), !there, "{told}");
+            assert!(told.contains("day train or"), "{told}");
+        }
+        job.on = Some("Mac".into());
+        job.asks = None;
+        job.stop_requested = true;
+        assert_eq!(stands(&job, None), STOP_REQUESTED);
     }
 
     /// "Where did you look?" is asked of what is told here: the computer that did it, to whoever asked for it. The robot

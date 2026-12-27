@@ -4093,7 +4093,11 @@ impl<P: Persistence> Engine<P> {
             && let Some(occasion) = task.asked.as_ref().and_then(|a| a.occasion.as_ref())
         {
             let related = self.related_work(task, now, forgotten);
-            job.launch.prompt = occasion.prompt(&job.launch.prompt, &related);
+            let answered = self.answer_ended
+                && ours_there(task)
+                && task.launch.session.is_none()
+                && !task.launch.target.engine.cloud();
+            job.launch.prompt = occasion.prompt(&job.launch.prompt, &related, answered);
         }
         self.save(next)?;
         Ok(Some(job))
@@ -6735,6 +6739,36 @@ mod tests {
         let progress = engine.progress(&clock(1200), &BTreeSet::new(), None);
         let text = json!(progress).to_string();
         assert!(!text.contains("Large print") && !text.contains("compare them"));
+    }
+
+    /// Only an agent whose question reaches the person is told to ask one: with the switch that takes them
+    /// the answer, and where the agent is the lamp's own to go on with.
+    #[test]
+    fn an_agent_is_told_to_ask_only_where_its_question_is_answered() {
+        for (ours, answers, told) in [
+            (true, true, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let (mut engine, _) = opened();
+            engine.close_told(ours);
+            engine.answers_ended(answers);
+            let mut ask = start(&engine, "a-1", "Delete them", Some("computer 1"));
+            let request = serde_json::from_value(json!({
+                "id":"a-1","at_us":7,"from":"talk","cause":"line-1","words":"Delete them"
+            }))
+            .unwrap();
+            if let Request::Start { occasion, .. } = &mut ask {
+                *occasion = Some(Box::new(crate::handover::Occasion::new(&request, false)));
+            }
+            engine.handle(&ask, &clock(1000), true).unwrap();
+            let job = engine.begin_launch(&clock(1100)).unwrap().unwrap();
+            let asks = job
+                .launch
+                .prompt
+                .contains("end your turn with that question");
+            assert_eq!(asks, told, "{ours} {answers}: {}", job.launch.prompt);
+        }
     }
 
     /// That they asked to be told as it ends is kept with the work, over a restart of `pai-tasks`, and

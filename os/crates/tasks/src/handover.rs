@@ -17,6 +17,10 @@ pub struct Occasion {
     pub(crate) context: TaskHandover,
 }
 
+/// The way to the person that an agent on a computer has: a prompt on its screen is seen by nobody at the lamp.
+const ASK_AT_THE_END: &str = " If you can't go on without a decision or a yes from the person, end your turn \
+with that question. They hear it at the lamp, and their answer is your next message.";
+
 impl Occasion {
     pub(crate) fn new(request: &TasksRequest, scheduled: bool) -> Self {
         let origin = if scheduled {
@@ -34,9 +38,18 @@ impl Occasion {
         }
     }
 
-    pub(crate) fn prompt(&self, words: &str, related: &[String]) -> String {
+    /// `answered`: an answer to the last word of its turn reaches this agent.
+    pub(crate) fn prompt(&self, words: &str, related: &[String], answered: bool) -> String {
         let zone = LocalTime::zone("system").ok();
-        self.at(words, related, zone.as_ref(), crate::runtime::unix_ms())
+        let mut text = self.at(words, related, zone.as_ref(), crate::runtime::unix_ms());
+        // Whoever hears no answer hears no question either.
+        if answered
+            && self.origin == Origin::Person
+            && self.context.then != Some(TaskAnswer::Silent)
+        {
+            text.push_str(ASK_AT_THE_END);
+        }
+        text
     }
 
     fn at(&self, words: &str, related: &[String], zone: Option<&LocalTime>, ms: u64) -> String {
@@ -147,6 +160,27 @@ mod tests {
         assert!(
             text.ends_with("Answer the request in your first sentence, then give the details.")
         );
+    }
+
+    /// An agent is told the way to the person where there is one.
+    #[test]
+    fn an_agent_that_can_be_answered_knows_how_to_ask() {
+        let request = |cause: Option<&str>, then: &str| -> TasksRequest {
+            serde_json::from_value(json!({"id":"ask-1","at_us":1,"from":"talk","cause":cause,
+                "words":"Delete my old invoices","then":then}))
+            .unwrap()
+        };
+        for (cause, then, answered, told) in [
+            (Some("l-1"), "summary", true, true),
+            (Some("l-1"), "verbatim", true, true),
+            (Some("l-1"), "summary", false, false),
+            (Some("l-1"), "silent", true, false),
+            (None, "summary", true, false),
+        ] {
+            let request = request(cause, then);
+            let text = Occasion::new(&request, false).prompt(&request.words, &[], answered);
+            assert_eq!(text.ends_with(ASK_AT_THE_END), told, "{text}");
+        }
     }
 
     #[test]

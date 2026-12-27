@@ -208,6 +208,8 @@ pub enum OwedFrom {
     Question,
     /// Its agent asked them something, and they were told that.
     TheirAnswer,
+    /// Its computer asks them something by itself, and whether they were told that.
+    AskedThere(bool),
 }
 
 /// Told after what its voice will tell them: only that is the voice's. Without it a pan on fire beside a
@@ -280,6 +282,9 @@ impl Owed {
                     from: stop_of(work).map(OwedFrom::Stop).unwrap_or(
                         match (work.untold, work.waits_for) {
                             (_, Some(Turn)) => OwedFrom::Turn,
+                            (untold, Some(Person)) if work.asks_there() => {
+                                OwedFrom::AskedThere(untold.is_none())
+                            }
                             (Some(_), Some(Person)) => OwedFrom::Question,
                             (Some(_), None) => OwedFrom::AgentSaid(work.status),
                             (None, Some(Person)) => OwedFrom::TheirAnswer,
@@ -339,6 +344,13 @@ impl Owed {
                 "your agent asks them something back, and your voice asks them that itself as soon as \
                  they are there, and says hello to them with it"
                     .to_owned()
+            }
+            OwedFrom::AskedThere(told) => {
+                let tells = match told {
+                    true => "your voice has told them",
+                    false => "your voice tells them that itself as soon as they are there",
+                };
+                format!("your agent waits for them at their computer, where alone it can be answered, and {tells}")
             }
             OwedFrom::TheirAnswer => {
                 "your agent asked them something back, your voice has asked them that, and their answer \
