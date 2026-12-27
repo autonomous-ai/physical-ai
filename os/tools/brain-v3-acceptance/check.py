@@ -3292,13 +3292,11 @@ def due_in_a_story(messages, report):
     timer = next((m for m in ends if m.payload.get("ask") == told[0].payload.get("ask")), None)
     if not need(report, [timer] if timer else [], "timer-end", "the end of the timer's words"):
         return
-    began = words_began(messages, timer)
-    began = min(began, timer.at_us) if began else timer.at_us
     # The longest of what else was said: the story, or the rest of it behind its first sentence.
     story = max((m for m in ends if m is not timer and m not in given_up), key=lambda m: m.payload.get("took_ms") or 0, default=None)
     if not need(report, [story] if story else [], "story", "the end of the story"):
         return
-    whole = story.payload.get("outcome") == "did" and story.at_us <= began
+    whole = story.payload.get("outcome") == "did" and story.at_us < timer.at_us
     report.check(story.at_us > due[0].at_us, "due-in-the-story", "it fell due before the story was over")
     report.check(not whole, "in-the-story", f"told {(timer.at_us - due[0].at_us) / 1e6:.1f} s after it fell due, " +
                  ("once the story had been told to its end" if whole else "at a sentence's end"))

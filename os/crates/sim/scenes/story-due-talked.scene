@@ -6,7 +6,7 @@
 0:08 sit
 0:15 say Hey Lamp, tell me a long story.
 0:20 another arrives
-0:35 say We could go by the shop later.
-0:39 say Did you bring the keys?
-0:43 say They are in the car.
-1:10 end
+0:35 speak 0:38 We could go by the shop later.
+0:39 speak 0:42 Did you bring the keys?
+0:43 speak 0:46 They are in the car.
+1:20 end
