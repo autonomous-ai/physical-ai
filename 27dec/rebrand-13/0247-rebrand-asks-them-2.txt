@@ -1,0 +1,14 @@
+wrong ('Yes'): a report that ends politely: The bakery opens at seven tomorrow. Is there anything else I can help you with?
+wrong ('**Yes**'): a report that ends politely: Thời tiết ngày mai ở Đà Nẵng nắng, 29 độ. Chị có muốn biết thêm gì không?
+wrong ('Yes'): a report: The quiz has ten questions now. The last one is: which planet has the most moons?
+wrong ('**Yes**'): a report: Die Mail von Jonas fragt, ob du am Samstag Zeit hast. Sonst ist nichts Neues da.
+pair 4 wrong ('Yes'): a report: The team is asking who will open the meeting. I added that question to the agenda.
+pair 11 wrong ('Yes'): a report: The claim form asks whether the cracked screen is on the tablet or the phone. I copied the blank form into your folder.
+pair 17 wrong ('**Yes**'): a report: Nhà xe hỏi anh có đồng ý chuyển giờ đón sang tám giờ không. Đó là tin nhắn mới nhất.
+needs an answer: 16 of 16 right, 0 with no answer
+a report that ends politely: 10 of 12 right, 0 with no answer
+a report: 10 of 12 right, 0 with no answer
+fresh needs an answer: 20 of 20 right, 0 with no answer
+fresh a report: 17 of 20 right, 0 with no answer
+both right: 17 of 20 pairs
+80 calls, 11849 tokens in, 1588 tokens out
