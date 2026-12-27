@@ -2,7 +2,7 @@
 """How often a skill is picked by itself, and how often it begins, with a television on.
 
     python3 play.py ROOT BIN KIND SEED      one evening (KIND: tv or silent), about five minutes
-    python3 play.py --count ROOT            the table of all evenings under ROOT
+    python3 play.py --count ROOT...         the table of all evenings under these folders
 
 Somebody sits at the desk for ten minutes and says nothing. With `tv` a voice talks nearly all the time: lines of 2 to 12 s with
 0.7 to 3 s between them, by the seed. The scripted model says yes to the same skill each time it is asked, so what is counted is
@@ -98,13 +98,15 @@ def counted(folder):
     return Counter(asked=asked, lost=lost, begun=len(sent), lines=lines), ends
 
 
-def count(root):
+def count(roots):
     print("| evening | lines heard | asked | let go again | begun | said to its end | what became of the rest |\n|---|---:|---:|---:|---:|---:|---|")
     for kind in ("tv", "silent"):
         total, became, evenings = Counter(), Counter(), 0
-        for path in sorted(glob.glob(os.path.join(root, f"{kind}-*.run"))):
+        found = [path for root in roots for path in glob.glob(os.path.join(root, f"{kind}-*.run"))]
+        for path in sorted(found, key=os.path.basename):
             with open(path) as its:
-                one, ends = counted(its.read())
+                # Beside it, wherever both were copied to since.
+                one, ends = counted(os.path.join(os.path.dirname(path), os.path.basename(its.read())))
             row(os.path.basename(path)[:-4], one, ends)
             total, became, evenings = total + one, became + ends, evenings + 1
         row(f"**{kind}, {evenings}**", total, became)
@@ -117,6 +119,6 @@ def row(name, one, ends):
 
 if __name__ == "__main__":
     if sys.argv[1] == "--count":
-        count(sys.argv[2])
+        count(sys.argv[2:])
     else:
         sys.exit(play(*sys.argv[1:5]))
