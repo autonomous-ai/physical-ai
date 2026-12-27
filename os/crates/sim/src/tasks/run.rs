@@ -152,7 +152,7 @@ impl Door {
         }
         let place = match &asked.skill {
             Some(_) => Ok(pai_msgs::ROBOT.to_owned()),
-            None => super::place(store, asked.on.as_deref()),
+            None => super::place(store, asked.on.as_ref()),
         };
         let on = match place {
             Ok(on) => on,
