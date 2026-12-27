@@ -54,7 +54,7 @@ at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
 the call, a stop or a pause, and the name when it is heard in a line something
 else called first. The name in an open line's first words is one too (contract 0.350): `pai-hear`
 reads the line better meanwhile, and the lamp looks up while they still speak. If the whole words open with
-another name, and its sound was not heard, the line is judged like any that nothing called. The judge is then told that the same sound was written "Hey Lamp" before: a fact beside the others, which calls nothing by itself. **One `settled: true`** follows for every line (contract
+another name, and its sound was not heard, the line is judged like any that nothing called. Where its name was heard under the bar, the judge is then told, beside how sure that was, that the same sound was written "Hey Lamp" before. It calls nothing by itself, and without such a sound it isn't told: with next to nothing to read, a reader writes what it was told to expect. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes

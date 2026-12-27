@@ -1878,7 +1878,15 @@ impl Call {
             }),
             over_words: known.is_some_and(|line| line.over_words),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
-            read_as: known.and_then(|line| line.read_as.filter(|_| !line.opening.names)),
+            // Only beside a sound like the name: where next to nothing can be read, a reader writes what it was told to expect,
+            // in 21 of 578 lines of an office where nobody called, and in 19 of them the name's ear had heard nothing (Echo on
+            // #13006, 27 Dec). And only of what the reader wrote: from the bar on `pai-hear` writes the name itself, for
+            // that sound, and one sign would be told as two.
+            read_as: known.and_then(|line| {
+                let (_, score) = self.best_hearing(line)?;
+                line.read_as
+                    .filter(|_| !line.opening.names && score < LEAST_SCORE)
+            }),
         }
     }
 

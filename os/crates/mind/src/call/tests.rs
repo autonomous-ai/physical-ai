@@ -310,30 +310,54 @@ fn what_the_line_was_read_as_before_is_kept_for_the_judge() {
         };
         call.words(&heard, 102 * S);
     };
-    for (first, then, read_as) in [
+    let (hey, hi) = (Some("Hey Lamp"), Some("Hi Lamp"));
+    for (first, then, score, read_as) in [
         (
             "Hey Lamp. What's new?",
             "Hey, Lynn. What's new?",
-            Some("Hey Lamp"),
+            Some(0.87),
+            hey,
+        ),
+        ("Hi Lamp, what's new?", "Kayla, what's new?", Some(0.54), hi),
+        (
+            "Hey Lamp. What's new?",
+            "Hey Lamp, what's new?",
+            Some(0.87),
+            None,
         ),
         (
-            "Hi Lamp, what's new?",
-            "Kayla, what's new?",
-            Some("Hi Lamp"),
+            "Hey Lynn. What's new?",
+            "Hey, Lynn. What's new?",
+            Some(0.87),
+            None,
         ),
-        ("Hey Lamp. What's new?", "Hey Lamp, what's new?", None),
-        ("Hey Lynn. What's new?", "Hey, Lynn. What's new?", None),
-        ("The lamp is new.", "The lab is new.", None),
+        ("The lamp is new.", "The lab is new.", Some(0.87), None),
+        // A reader with next to nothing to read writes what it was told to expect.
+        ("Hey Lamp.", "Yeah.", None, None),
+        // `pai-hear` itself may have written the name for a sound so sure.
+        (
+            "Hey Lamp. What's new?",
+            "What's new, Lynn?",
+            Some(0.95),
+            None,
+        ),
     ] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
-        call.heard(0.87, 100 * S + 200 * MS, 0);
+        if let Some(score) = score {
+            call.heard(score, 100 * S + 200 * MS, 0);
+        }
         read(&mut call, first, false);
         read(&mut call, then, true);
-        assert_eq!(call.sounds("l-1").read_as, read_as, "{first} {then}");
+        assert_eq!(
+            call.sounds("l-1").read_as,
+            read_as,
+            "{first} {then} {score:?}"
+        );
         let named = |verdict: &CallVerdict| verdict.called.why == Some(CalledWhy::Name);
         let called = take(&mut call, 103 * S).iter().any(named);
-        assert_eq!(called, then.contains("Lamp"), "{first} {then}");
+        let calls = then.contains("Lamp") || score.is_some_and(|score| score >= LEAST_SCORE);
+        assert_eq!(called, calls, "{first} {then} {score:?}");
     }
 }
 
