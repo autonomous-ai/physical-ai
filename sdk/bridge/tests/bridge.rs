@@ -1540,6 +1540,9 @@ async fn only_a_topic_clients_made_is_declared_as_they_ask() {
 /// Two people's own topics (`pai_msgs::person_topic`), which no list names.
 const PERSON: &str = "memory/people/p_0123456789abcdef";
 const LATER: &str = "memory/people/p_fedcba9876543210_2";
+/// Stays on the lamp, and nothing says it any more: an older program finds a channel of it and is told
+/// so there, and no message ever comes on it.
+const CLOSED_AND_GONE: &str = "humans/seems";
 
 /// What stays on the lamp never leaves it through the bridge (#7685, #7757):
 /// each topic of `pai_msgs::STAYS_ON_THE_LAMP`, published on the bus with a
@@ -1568,8 +1571,18 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
         .unwrap();
     // Past a few of the bridge's reads of the bus.
     client.hear_for(Duration::from_millis(500)).await;
-    for topic in pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON, LATER]) {
+    let stays = pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON, LATER]);
+    for topic in stays.filter(|topic| **topic != CLOSED_AND_GONE) {
         assert!(!client.has_channel(topic), "{topic} is a channel");
+    }
+    client.subscribe(7, CLOSED_AND_GONE).await;
+    let until = Instant::now() + Duration::from_millis(500);
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        let Ok(event) = tokio::time::timeout(left, client.next()).await else {
+            break;
+        };
+        let came = matches!(event, Event::Data { subscription: 7, .. });
+        assert!(!came, "a message of {CLOSED_AND_GONE} left the lamp");
     }
     // The sound of the lamp's own words isn't one either.
     assert!(!client.has_channel(pai_msgs::SpeakerPlay::TOPIC));
