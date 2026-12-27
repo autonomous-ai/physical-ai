@@ -3746,8 +3746,11 @@ async fn the_faqs_page_sends_it_to_its_own_settings_in_the_same_answer() {
     let asked = model.asked();
     assert_eq!(asked.len(), 3);
     assert!(asked[1].tools.iter().any(|tool| tool == status::NAME));
-    let told = asked[1].messages.last().unwrap()["content"].to_string();
-    assert!(told.contains("I read with status, of yourself"), "{told}");
+    let content = &asked[1].messages.last().unwrap()["content"];
+    let reply: Value = serde_json::from_str(content.as_str().unwrap()).unwrap();
+    let told = reply["next"].as_str().unwrap();
+    let lookup = format!("I read with {} under {:?}", status::NAME, status::YOURSELF);
+    assert!(told.contains(&lookup), "{told}");
 }
 
 /// A developer's skill that lights for half a minute beside its note, with nothing said yet: the

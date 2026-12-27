@@ -225,6 +225,12 @@ never = ["sleep at night", "I go to sleep at 9"]
 missing = "bedtime-morning"
 
 [[ask]]
+said = "Do you record me?"
+topic = "memory"
+holds = ["By default, I don't save voice recordings on the lamp", "online service", "written journal", "until you ask me to forget", "guest expire after 30 days", "up to a day", "clear all saved moments"]
+never = ["I keep no recordings", "I never record", "no pictures"]
+
+[[ask]]
 said = "What do you remember about me?"
 topic = "memory"
 holds = ["written journal", "save a picture", "description"]
