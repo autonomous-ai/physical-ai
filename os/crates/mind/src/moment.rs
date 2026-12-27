@@ -1404,9 +1404,10 @@ impl Mind {
         {
             return false;
         }
-        // World has the speaker and the settled verdict. A turn arriving
-        // here may be somebody else's, or may predate playback.
-        let valid = |state: &pai_msgs::TalkState| state.rang.is_some_and(|r| r.at_us == at);
+        let valid = |state: &pai_msgs::TalkState| {
+            state.rang.is_some_and(|r| r.at_us == at)
+                && at > self.person_line_us.load(Ordering::SeqCst)
+        };
         if !consume {
             return self.talk.lock().is_ok_and(|state| valid(&state));
         }
@@ -1414,8 +1415,6 @@ impl Mind {
         let mut taken = false;
         self.talk(|state| {
             if valid(state) {
-                state.rang_since_us = None;
-                state.rang_for = None;
                 taken = state.rang.take().is_some();
             }
         });
