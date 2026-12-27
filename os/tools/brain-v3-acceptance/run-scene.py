@@ -495,7 +495,7 @@ SCENES = {
                              run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS)),
     "night-rest": dict(file="night-rest.scene", at="23:00", speed=1,
                        run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS, "--thought-script", NIGHT_REST_THOUGHT)),
-    "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
+    "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--thought-script", os.path.join(SCENE_FILES, "story-due.thought.json"), "--mind-script", STORY_DUE)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
     "see-unwatched": dict(file="see-unwatched.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SEE_UNWATCHED)),
