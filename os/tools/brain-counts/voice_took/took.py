@@ -79,6 +79,11 @@ def told(asked):
     of("up to 15 letters", lambda one: one["letters"] <= 15)
     of("more than 15 letters", lambda one: one["letters"] > 15)
     of("asked for again", lambda one: one["again"])
+    # Whether a sentence could be made as loud as the others before it is heard: how long after its first sound it is all here.
+    for name, some in (("up to 15 letters", lambda one: one["letters"] <= 15), ("more than 15 letters", lambda one: one["letters"] > 15)):
+        rests = sorted(one["whole"] for one in came if some(one) and one.get("whole") is not None)
+        if rests:
+            out.append(f"  {name}: all of it is here {middle(rests)} ms after its first sound, nine of ten within {rests[len(rests) * 9 // 10]} ms, of {len(rests)}")
     return out
 
 

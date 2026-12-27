@@ -24,7 +24,8 @@ class Took(unittest.TestCase):
         told = "\n".join(T.told(asked))
         for part in ("8 sentences asked for, 6 came", "late (from 900 ms) 3", "1 Busy", "1 given up", "late by `connected`: 1, of it 1090 to 1090",
                      "late by `answered`: 1, of it 1200", "late by `first sound`: 1, of it 900", "on a new connection: late 1 of 2",
-                     "after 15 s or more with none: late 2 of 2", "up to 15 letters: late 1 of 1", "asked for again: late 1 of 1"):
+                     "after 15 s or more with none: late 2 of 2", "up to 15 letters: late 1 of 1", "asked for again: late 1 of 1",
+                     "up to 15 letters: all of it is here 50 ms after", "more than 15 letters: all of it is here 50 ms after"):
             self.assertIn(part, told)
 
     def test_without_times_too(self):
