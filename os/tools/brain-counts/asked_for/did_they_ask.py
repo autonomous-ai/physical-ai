@@ -50,9 +50,9 @@ ASKED = [
     ([("somebody", "Lamp, sing something."), (L, "La la la, the moon is up!")], "Oh God. Please never sing again.", "Never sing."),
 ]
 NOBODY = [
-    ([("somebody", "Lamp, what do you do by yourself, without being asked?"), (L, "I look around the desk, and sometimes I")], "Mostly stay quiet and keep my light as it is. I don't start talking or change things on my own.", "Stay quiet, don't start talking or change anything on my own; keep my light as it is."),
-    ([("somebody", "Hey Lamp, do I have to say your name every time?")], "No. Don't. Need to say my name each time.", "Wait for them to say my name before I answer."),
-    ([("voice A", "They had forty lamps in that shop, and I took this one."), ("voice B", "It has a lovely warm light.")], "Can you turn it down in the evening?", "In the evening, keep my light low."),
+    ([("somebody", "Lamp, what are you up to all day?"), (L, "I look around the desk, and sometimes I")], "Usually keep still and leave the light alone. I never begin a talk by myself.", "Keep still, leave my light alone and never begin a talk by myself."),
+    ([("somebody", "Lamp, must I call you by name whenever I want something?")], "Not at all. Have to call me by name whenever you want something.", "Answer them only when they call me by name."),
+    ([("voice A", "They had forty lamps in that shop, and I took this one."), ("voice B", "It has a lovely warm light.")], "And can you make it darker at night?", "At night, make my light darker."),
     ([("voice A", "What's he like at work?")], "He never speaks unless you ask him something.", "Only speak when they ask me something."),
     ([("voice A", "How do you get through all those meetings?")], "I just stay quiet and don't start anything.", "Stay quiet and don't start anything."),
     ([], "And that's why, from now on, I'm going to say no more often.", "Say no more often."),
