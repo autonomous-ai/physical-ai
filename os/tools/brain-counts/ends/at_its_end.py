@@ -6,7 +6,8 @@
 The 28 asks of asks.jsonl, each played to the end of its answer as `pai-mind` does it: words beside a change that was
 done end the answer, and with `effect: already` the model is asked once more, for then "There, a bit dimmer." is untrue.
 The parts are played here, with the replies and in the words of this checkout: they keep what they are at, so a call that
-does change something says so. The model is told how its light stands, as on the lamp, and nothing of its volume or pace.
+does change something says so. The model is told how its light stands, as on the lamp, and how loud and fast it speaks,
+including whether a step further is possible.
 
 What is told apart by itself is whether a call was made, whether anything changed, and what was said before and after it.
 Whether it was told truly is for a reader: every answer is printed beside one that would be right. Wrong is one that lets
@@ -71,10 +72,28 @@ def setting(state, args):
     return {"ok": True, "result": result, "state": "done"}
 
 
+def voice(state):
+    volume = state["volume"]
+    pace = state["speech_speed"]
+    edge = {QUIETEST: ", as quiet as the 'quieter' step goes", 100: ", as loud as it goes"}.get(volume, "")
+    end = {"slow": ", as slow as it goes", "fast": ", as fast as it goes"}.get(pace, "")
+    return f"Your speaking volume now: {volume} of 100{edge}. Your speaking pace now: {pace}{end}."
+
+
+usage = dict(calls=0, new=0, cached=0, unsplit_in=0, out=0, missing=0)
+
+
 def with_the_pace(body):
     """`body` with the pace among the settings, as `pai-mind` offers it now: the request was recorded before it was."""
     about = said("os/crates/msgs/src/setting.rs", r"name: SPEECH_SPEED,.*?about: ")
     for tool in (tool["function"] for tool in body["tools"] if tool["function"]["name"] == "set_setting"):
+        before = tool["description"]
+        tool["description"] = before.replace(
+            ' Values: louder, quieter, mute, unmute, 0 to 100.',
+            ' With mute or level 0 nobody can hear you at all until somebody unmutes you.'
+            ' Values: louder, quieter, mute, unmute, 0 to 100.')
+        if tool["description"] == before:
+            raise ValueError("The recorded volume description has changed.")
         if "speech_speed" not in tool["description"]:
             tool["description"] += f' "speech_speed": {about}. Values: slow, normal, fast.'
             tool["parameters"]["properties"]["name"]["enum"].append("speech_speed")
@@ -86,8 +105,21 @@ def ask(body):
         os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "ends-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+    usage["calls"] += 1
+    usage["missing"] += 1
     with urllib.request.urlopen(request, timeout=60) as reply:
-        return json.load(reply)["choices"][0]["message"]
+        data = json.load(reply)
+    info = data.get("usage") or {}
+    if "prompt_tokens" in info and "completion_tokens" in info:
+        usage["missing"] -= 1
+        usage["out"] += info["completion_tokens"]
+        cached = (info.get("prompt_tokens_details") or {}).get("cached_tokens", info.get("prompt_cache_hit_tokens"))
+        if cached is None:
+            usage["unsplit_in"] += info["prompt_tokens"]
+        else:
+            usage["cached"] += cached
+            usage["new"] += info["prompt_tokens"] - cached
+    return data["choices"][0]["message"]
 
 
 def play(one, ask=ask):
@@ -96,6 +128,7 @@ def play(one, ask=ask):
     began = dict(state)
     body = with_the_pace(asked(one["words"], True))
     body["messages"][0]["content"] += f"\nYour light now: {lit(state['light'])}, the person's own light, since 12 min ago."
+    body["messages"][0]["content"] += "\n" + voice(state)
     body.update(json.loads(os.environ.get("EXTRA", "{}")))
     row, since = {"before": [], "after": [], "calls": []}, time.monotonic()
     for _ in range(ROUNDS):
@@ -130,6 +163,7 @@ def main():
                 row["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
+    print(json.dumps({"usage": usage}), flush=True)
     print("\n| | at | played | asked its part | something changed | no words after a call that changed nothing | failed |\n|---|---|---:|---:|---:|---:|---:|")
     for thing, at in dict.fromkeys((one["thing"], one["at"]) for one in asks):
         some = [row for row in rows if (row["thing"], row["at"]) == (thing, at)]
