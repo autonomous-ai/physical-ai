@@ -66,16 +66,66 @@ def same_mute():
                 "The two versions disagree about mute. No switch made. Check privacy on the lamp.")
 
 
+# Program trees the agent installers replace. Keep the neighboring user homes,
+# credentials, sessions, hooks, workspace files and locally authored skills.
+INSTALLED = (
+    "hermes/.hermes/hermes-agent", "hermes/.hermes/tools", "hermes/.hermes/installs",
+    "hermes/.local/share/uv/python", "hermes/.cache", "hermes/.npm",
+    "openclaw/node", "openclaw/npm", "openclaw/pkg", "openclaw/.npm", "openclaw/.cache",
+    "codex/npm", "claude/npm", "tasks/.harness/runtime", "tasks/.local/share/harness/cli",
+    "tasks/.local/share/harness/node", "tasks/.cache", "tasks/.npm",
+)
+GIB = 1024 ** 3
+
+
+def packing():
+    paths = [str(p.relative_to("/")) for pattern in ("etc/pai*", "etc/lamp*", "var/lib/pai*", "var/lib/lamp*")
+             for p in Path("/").glob(pattern)]
+    require("var/lib/pai" in paths, "Cannot find the lamp's data.")
+    skip = ["--exclude=var/lib/" + prefix + name for prefix in ("pai-", "lampos-") for name in INSTALLED]
+    return ["tar", "--acls", "--xattrs", "--numeric-owner", "--anchored", "--no-wildcards",
+            *skip, "-C", "/", *paths]
+
+
+def archive_size():
+    if BACKUP.exists():
+        return 0
+    # GNU tar can count even sparse files and archive headers without writing a byte to disk.
+    cmd = packing()
+    result = subprocess.run(["tar", "--totals", "-cf", "/dev/null", *cmd[1:]], env=dict(os.environ, LC_ALL="C"),
+                            stderr=subprocess.PIPE, text=True, check=True)
+    for line in result.stderr.splitlines():
+        if line.startswith("Total bytes written: "):
+            return int(line.split()[3])
+    raise SystemExit("Cannot measure the backup. No change.")
+
+
+def capacity(build, saved):
+    # During upload: packet plus extracted files. During the switch: extracted files plus shown copy.
+    # Count both together with the first backup when /opt and /var share a filesystem.
+    volumes = {}
+    for path, amount in ((TRIAL, 2 * build), (BACKUP.parent, saved)):
+        if not amount:
+            continue
+        while not path.exists():
+            path = path.parent
+        device = path.stat().st_dev
+        _, total = volumes.get(device, (path, 0))
+        volumes[device] = (path, total + amount)
+    for path, amount in volumes.values():
+        free = shutil.disk_usage(path).free
+        require(free >= amount + 2 * GIB,
+                f"Not enough space on {path}: need {(amount / GIB + 2):.2f} GiB including 2 GiB spare, "
+                f"have {free / GIB:.2f} GiB. Nothing switched.")
+
+
 def backup():
     # Never stream personal data to the computer. Publish only a complete archive.
     BACKUP.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not BACKUP.is_symlink(), "Unexpected backup link.")
     if not BACKUP.exists():
-        paths = [str(p.relative_to("/")) for pattern in ("etc/pai*", "etc/lamp*", "var/lib/pai*", "var/lib/lamp*")
-                 for p in Path("/").glob(pattern)]
-        require("var/lib/pai" in paths, "Cannot find the lamp's data.")
         with tempfile.NamedTemporaryFile(dir=BACKUP.parent) as tmp:
-            subprocess.run(["tar", "--acls", "--xattrs", "--numeric-owner", "-cf", "-", "-C", "/", *paths],
+            subprocess.run(["tar", "-cf", "-", *packing()[1:]],
                            stdout=tmp, check=True)
             os.fsync(tmp.fileno())
             subprocess.run(["tar", "-tf", tmp.name], stdout=subprocess.DEVNULL, check=True)
@@ -84,12 +134,17 @@ def backup():
     print(f"First backup on this lamp: {BACKUP}", flush=True)
 
 
-def receive(expected):
+def receive(expected, size):
     TRIAL.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TRIAL) as tmp:
         packet = Path(tmp) / "upload"
         with packet.open("wb") as out:
-            shutil.copyfileobj(sys.stdin.buffer, out)
+            remaining = size
+            while remaining:
+                data = sys.stdin.buffer.read(min(remaining, 1024 * 1024))
+                require(data, "Incomplete transfer. No switch made.")
+                out.write(data)
+                remaining -= len(data)
         require(digest(packet) == expected, "Incomplete transfer. No switch made.")
         dest = Path(tmp) / "ready"
         dest.mkdir()
@@ -101,7 +156,6 @@ def receive(expected):
                 with bundle.extractfile(member) as src, path.open("xb") as out:
                     shutil.copyfileobj(src, out)
                 path.chmod(0o644)
-        info = json.loads((dest / "build.json").read_bytes())
         require((dest / "switch.sh").is_file(), "Missing switch.")
         # Reuse a slot only when there is no trial on. Keep arm.py's bench runs separate.
         slot = TRIAL / "home"
@@ -109,13 +163,10 @@ def receive(expected):
             require((slot / "build.json").is_file(), "Cannot reuse the staging folder.")
             shutil.rmtree(slot)
         dest.rename(slot)
-        return info
 
 
 def body_off():
-    def prop(name):
-        return subprocess.check_output(["systemctl", "show", "-p", name, "--value", MASK.name], text=True).strip()
-    require(prop("LoadState") == "masked" and prop("ActiveState") in ("inactive", "failed") and prop("MainPID") == "0",
+    require(prop(MASK.name, "LoadState") == "masked" and prop(MASK.name, "ActiveState") in ("inactive", "failed") and prop(MASK.name, "MainPID") == "0",
             "Cannot confirm the arm is off. Stop here.")
 
 
@@ -149,6 +200,93 @@ def installed():
     print("The installed software is running. No trial is on.")
 
 
+UPDATES = ("lamp-update-back.timer", "lamp-update-back.service", "lamp-update.service")
+WORKER = "pai-home-switch.service"
+
+
+def prop(unit, name):
+    return subprocess.check_output(["systemctl", "show", "-p", name, "--value", unit], text=True).strip()
+
+
+def updates_off():
+    for unit in UPDATES:
+        require(prop(unit, "LoadState") == "masked" and prop(unit, "ActiveState") in ("inactive", "failed"),
+                f"{unit} is not held off. Use back before another trial.")
+
+
+def pause_updates(info):
+    MASK.parent.mkdir(exist_ok=True)
+    made, resume = [], []
+    for unit in UPDATES:
+        path = MASK.parent / unit
+        if path.is_symlink():
+            require(os.readlink(path) == "/dev/null", f"{unit} has a different override.")
+        else:
+            require(not path.exists(), f"{unit} has a different override.")
+            made.append(unit)
+        state = prop(unit, "ActiveState")
+        if state == "active" and unit != "lamp-update-back.service":
+            resume.append(unit)
+        else:
+            require(state in ("inactive", "failed"), "An update is in progress. Try again later.")
+    require(prop("lamp-update-apply.service", "ActiveState") in ("inactive", "failed"),
+            "An update is in progress. Try again later.")
+    info.update(made=made, resume=resume)
+    STATE.write_text(json.dumps(info))
+    for name in made:
+        (MASK.parent / name).symlink_to("/dev/null")
+    hold_body()  # one reload, with all four masks in place
+    subprocess.run(["systemctl", "stop", *UPDATES], check=True)
+    updates_off()
+
+
+def resume_updates(info):
+    for name in info["made"]:
+        path = MASK.parent / name
+        if path.is_symlink() and os.readlink(path) == "/dev/null":
+            path.unlink()
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    if info["resume"]:
+        subprocess.run(["systemctl", "start", *info["resume"]], check=True)
+    STATE.unlink()
+
+
+def apply(action):
+    same_mute()
+    if action == "on":
+        info = json.loads((TRIAL / "home/build.json").read_bytes())
+        try:
+            pause_updates(info)
+            switch("on")
+            updates_off()
+        except (Exception, SystemExit):
+            # Before the switch touched a unit, put the updater back even on a failed precondition.
+            if STATE.exists() and not (MARK / "found").exists():
+                resume_updates(info)
+            raise
+        print("Brain v3 is on. Use check once the lamp has settled.")
+    else:
+        info = json.loads(STATE.read_bytes())
+        hold_body()
+        if (MARK / "found").exists():
+            switch("back")
+        resume_updates(info)
+        installed()
+
+
+def supervised(action):
+    # The switch and its diagnostics belong to systemd, not the SSH session.
+    logs = Path("/run/pai-home-switch")
+    logs.mkdir(mode=0o700, exist_ok=True)
+    log = logs / "result"
+    result = subprocess.run(["systemd-run", "--quiet", "--wait", "--collect", "--unit=" + WORKER,
+                             "-p", "StandardOutput=truncate:" + str(log), "-p", "StandardError=inherit",
+                             "/usr/bin/python3", "-IB", TRIAL / "home/lamp_side.py", "apply", action])
+    if log.exists():
+        print(log.read_text(), end="")
+    require(not result.returncode, "Switch did not complete. Use check to see what is running.")
+
+
 def run(action, *args):
     live = (MARK / "placed").exists()
     foreign = any(Path("/run/systemd/system").glob("*.service.d/*b-arm.conf"))
@@ -159,13 +297,12 @@ def run(action, *args):
         if action == "inventory":
             print(json.dumps(inventory(json.loads(args[0]))))
             return
-        info = receive(args[0])
+        size = int(args[1])
+        require(size > 0, "Empty build.")
+        capacity(size, archive_size())
+        receive(args[0], size)
         backup()
-        same_mute()
-        hold_body()
-        STATE.write_text(json.dumps(info))
-        switch("on")
-        print("Brain v3 is on. Use check once the lamp has settled.")
+        supervised("on")
     elif not STATE.exists():
         require(not MARK.exists(), "An interrupted trial needs attention. Restart the lamp.")
         installed()
@@ -174,22 +311,23 @@ def run(action, *args):
         print(f"Brain v3: {info['branch']} {info['sha'][:10]} from {info['date']}", flush=True)
         require(live, "The switch was interrupted. Use back or restart.")
         body_off()
+        updates_off()
         switch("check")
         print(f"The build is running. Arm off. First backup: {BACKUP}")
     elif action == "back":
-        same_mute()
-        hold_body()
-        switch("back")
-        STATE.unlink()
-        installed()
+        supervised("back")
 
 
 if __name__ == "__main__":
     require(os.geteuid() == 0 and PARTS.is_dir() and Path("/etc/systemd/system/pai.target").exists(),
             "A lamp with sudo access is required.")
     try:
+        if sys.argv[1] == "apply":
+            apply(sys.argv[2])
+            sys.exit(0)
         lock = os.open("/run", os.O_RDONLY)  # released on exit, including an interrupted transfer
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        require(prop(WORKER, "ActiveState") in ("inactive", "failed"), "A switch is still running. Check again later.")
         run(*sys.argv[1:])
     except BlockingIOError:
         sys.exit("Another lamp command is in progress.")
