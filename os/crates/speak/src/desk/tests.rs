@@ -600,6 +600,45 @@ fn whoever_talks_over_it_is_let_talk_and_only_the_lamps_line_ends_it() {
     }
 }
 
+/// Nobody waits for the rest of a remark of the lamp's own: with somebody's words its moment is over, whoever they were for.
+/// After a noise it goes on, and so does what is owed to somebody.
+#[test]
+fn a_remark_that_somebody_talks_into_is_over() {
+    use ActFor::{Owed, Own};
+    for (words, whose, rings) in [
+        (true, Own, false),
+        (false, Own, false),
+        (true, Owed, false),
+        (true, Own, true),
+    ] {
+        let mut room = Room::new();
+        let own = Ask {
+            own: true,
+            whose,
+            rings,
+            ..minds("r")
+        };
+        room.desk.ask(own, line("t-r")).unwrap();
+        assert_eq!(room.steps(4), ["r: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        assert_eq!(room.steps(20), ["r: begun"]);
+        // Its first word is told while they still speak.
+        room.desk
+            .talks(of_line("l-2", TurnState::Pausing, Some(words)));
+        let heard = room.heard();
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(words)));
+        room.desk.judged(&verdict("l-2", false));
+        let told = room.steps(100).last().unwrap().clone();
+        if words && whose == Own && !rings {
+            assert_eq!(told, "r: Cut user_interrupted person 2");
+            assert_eq!(room.heard(), heard);
+        } else {
+            assert_eq!(told, "r: Did - - 8");
+        }
+    }
+}
+
 /// Three sentences through the real speaker, and somebody speaks for a while from `at` on, where so many samples have been
 /// heard. Gives what was heard, where the words were told to lie, and how many characters were heard as they paused, as the
 /// sentence had begun again, and in the end.
