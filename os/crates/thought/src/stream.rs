@@ -595,6 +595,8 @@ pub struct Fresh {
     pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
     pub answered: Vec<(String, Became)>,
+    /// The lines that got one answer together, by `mind/decision`: a question said in two pieces is one.
+    pub together: Vec<Vec<String>>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -1656,6 +1658,8 @@ pub struct Stream {
     looking: Vec<(u64, crate::lookup::Ask)>,
     /// The lines the talk looked something up for (`signals.looking`), the newest last.
     looked_for: Vec<String>,
+    /// The lines that got one answer together ([`Fresh::together`]).
+    together: Vec<Vec<String>>,
     /// What it keeps to say until somebody turns to it: the ask as its voice will have it. One, the
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
@@ -1923,6 +1927,7 @@ impl Stream {
             saying: Vec::new(),
             looking: Vec::new(),
             looked_for: Vec::new(),
+            together: Vec::new(),
             to_say: None,
             over: None,
             before_waking: Vec::new(),
@@ -3926,11 +3931,21 @@ impl Stream {
             self.keep_act(now_us, did);
         }
         let looks = Vec::<pai_msgs::TalkLook>::deserialize(&view.world["signals"]["looking"]);
-        for look in looks.unwrap_or_default() {
-            if !self.looked_for.contains(&look.line) {
-                let of = |ask: &crate::lookup::Ask| ask.line.as_ref() == Some(&look.line);
-                self.looking.retain(|(_, ask)| !of(ask));
-                self.looked_for.push(look.line);
+        let looks = looks.unwrap_or_default().into_iter().map(|look| look.line);
+        self.together.append(&mut fresh.together);
+        keep_newest(&mut self.together, MOST_KEPT);
+        let mut lines: Vec<String> = looks.collect();
+        // It looks for one of them and answers them all.
+        for of in &self.together {
+            if (of.iter()).any(|line| lines.contains(line) || self.looked_for.contains(line)) {
+                lines.extend(of.iter().cloned());
+            }
+        }
+        for line in lines {
+            if !self.looked_for.contains(&line) {
+                self.looking
+                    .retain(|(_, ask)| ask.line.as_ref() != Some(&line));
+                self.looked_for.push(line);
             }
         }
         keep_newest(&mut self.looked_for, MOST_KEPT);
