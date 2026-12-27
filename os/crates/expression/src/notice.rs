@@ -342,7 +342,15 @@ fn point(clock_id: &str, now_us: u64, standing: Option<&Light>) -> ActRequest {
         low: 1,
     };
     let id = glow::ask_id("thinks", clock_id, now_us);
-    glow::ask(id, CALLED, now_us, &light, Some(pattern), None, LOOK_US)
+    glow::ask(
+        id,
+        ActRequest::THINKS,
+        now_us,
+        &light,
+        Some(pattern),
+        None,
+        LOOK_US,
+    )
 }
 
 impl Notice {

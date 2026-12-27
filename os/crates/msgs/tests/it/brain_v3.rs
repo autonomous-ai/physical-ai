@@ -3549,6 +3549,20 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             ..read.clone()
         },
         MindState {
+            chose: vec![
+                pai_msgs::MindReason {
+                    step: "r1-7".into(),
+                    notice: pai_msgs::MindNotice {
+                        at_us: 5,
+                        what: "Somebody came.".into(),
+                        forgot_us: None,
+                    },
+                };
+                pai_msgs::WorldSelf::LAST_MOST + 1
+            ],
+            ..read.clone()
+        },
+        MindState {
             withheld: Some(pai_msgs::MindWithheld {
                 at_us: read.at_us + 1,
                 why: pai_msgs::memory_record::Withheld::Care,

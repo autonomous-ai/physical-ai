@@ -277,8 +277,8 @@ the light answers first (`crates/expression/src/notice.rs`).
 - **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, a
   point goes round in that colour (`pattern: circle`, every 1.15 s). At level 1 its peak
   rounds to the same brightness as the tail, so the point uses at least level 2. With the
-  light off the point is amber. It has the same `cause` and needs no turn of the voice's.
-  Called again meanwhile, the ring lifts for that first. For
+  light off the point is amber. It is asked with `cause: "thinks"` and in the place of the answer to
+  the call, and needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
   some seconds after its answer the voice says so of every line: one that follows a line to somebody else
   shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
   still owed, goes on whatever they say to each other.
