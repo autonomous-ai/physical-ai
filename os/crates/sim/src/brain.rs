@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakerPlayed,
-    SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying, VoiceState,
-    WordMark, WorldView,
+    Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine, HearingTurn, Level,
+    LineBy, LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
+    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
+    VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -578,6 +578,23 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// `robot/health` of a lamp whose ear for its name is at work. No other part is told of here.
+fn its_name_is_heard() -> Health {
+    let name = HealthItem {
+        name: "name".to_owned(),
+        level: Level::Ok,
+        message: String::new(),
+        age_ms: 0,
+    };
+    Health {
+        level: Level::Ok,
+        message: String::new(),
+        items: vec![name],
+        missing: Vec::new(),
+        quiet_ms: 0,
+    }
+}
+
 /// The stand-in voice's hearing, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT DIR`,
 /// the page's phrase, a scene's `say` when `bus` is on the scene's clock) is said on `hearing/turn` and `hearing/line` as the real
 /// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs until the bus goes.
@@ -592,6 +609,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut listened =
         bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
     listened.stamp_monotonic_clock();
+    // The ear for its name, played with this one (`name/heard`), is at work, as `pai-health` says it on a lamp.
+    let mut health = bus.publisher_declared(Health::TOPIC, &Health::declaration(), "health")?;
+    health.stamp_monotonic_clock();
+    let mut health_said: Option<Instant> = None;
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
     let mut controls =
         bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
@@ -675,6 +696,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             }),
         };
         listened.publish_json(now_us, &decided)?;
+        if health_said.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
+            health_said = Some(Instant::now());
+            health.publish_json(now_us, &its_name_is_heard())?;
+        }
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);
@@ -951,6 +976,8 @@ pub fn heard_line(
         called,
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced,
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
@@ -1125,7 +1152,7 @@ pub(crate) fn say_answer(
         if !marks.is_empty() {
             scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases, gives_way));
         }
-        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound, gives_way));
+        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound, gives_way, false));
         let mut on_begun = || {
             begun_us = bus.now().monotonic_us;
             let _ = held(said).publish_json(begun_us, &begun);
@@ -1262,6 +1289,36 @@ fn sentences(words: &str) -> Vec<(u32, u32)> {
     found
 }
 
+/// Exact skill speech has the same sentence and playback facts as an answer.
+pub(crate) fn exact_sound(
+    bus: &Bus,
+    words: &str,
+    of: &str,
+    sound: &Mutex<Sound>,
+    private_read: bool,
+    speak: impl FnOnce(&mut dyn FnMut()) -> Option<&'static str>,
+) -> Option<&'static str> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            tell_sound(
+                bus,
+                words,
+                of,
+                receive,
+                sound,
+                &Break::default(),
+                private_read,
+            )
+        });
+        let stopped = speak(&mut || {
+            let _ = send.send(PhraseCue::Begun(bus.now().monotonic_us));
+        });
+        let _ = send.send(PhraseCue::Over(stopped.is_none()));
+        stopped
+    })
+}
+
 /// Tells where each sentence of `words` lies in the sound of the ask `of` (`voice/saying`), and that sound as it plays
 /// (`speaker/played`), as `pai-speak` and `pai-sound` do, at the pace a line with no speech engine is said.
 fn tell_sound(
@@ -1271,6 +1328,7 @@ fn tell_sound(
     cues: std::sync::mpsc::Receiver<PhraseCue>,
     sound: &Mutex<Sound>,
     gives_way: &Break,
+    private_read: bool,
 ) {
     let Ok(PhraseCue::Begun(begun_us)) = cues.recv() else {
         return;
@@ -1302,6 +1360,7 @@ fn tell_sound(
                 for (at, characters) in sentences(words) {
                     let its = words.chars().skip(at as usize);
                     let sentence = VoiceSaying {
+                        private_read,
                         of: of.to_owned(),
                         at,
                         words: its.take(characters as usize).collect(),
@@ -1324,6 +1383,7 @@ fn tell_sound(
 /// request, the line `of` it answers, and `cut` when it was not spoken to its end.
 pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
+        private_read: false,
         text: words.to_owned(),
         by: LineBy::Lamp,
         source: LineSource::Reply,
@@ -1538,7 +1598,7 @@ mod tests {
                 }
                 pieces
             });
-            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &sound, &Break::default()));
+            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &sound, &Break::default(), true));
             std::thread::sleep(Duration::from_millis(300));
             cue.send(PhraseCue::Over(false)).unwrap();
             hears.join().unwrap()
@@ -1548,6 +1608,7 @@ mod tests {
             let one: VoiceSaying = message.parse().unwrap();
             one.check().unwrap();
             assert_eq!(one.of, "a-7");
+            assert!(one.private_read);
             lie.push((one.at, one.words, one.from / 24, one.to.map(|to| to / 24)));
         }
         assert_eq!(

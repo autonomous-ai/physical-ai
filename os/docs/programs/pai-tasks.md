@@ -1,4 +1,4 @@
-# `pai-tasks`: the agents: long work
+# `pai-tasks`: runs longer jobs and reports their progress
 
 ## What it owns
 
@@ -12,10 +12,12 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 - **The agent's part of a skill:** the steps of a skill that need an agent, kept inside limits.
 - **A tidy when the room is empty:** it asks a model for the person's routines, for the lamp's memory.
 
+The `tasks/` service list includes operations available only with app support or an answering port enabled.
+
 ## What it never does
 
 - It doesn't decide that work is wanted, or word it: `pai-mind` does.
-- It doesn't say the news aloud: `pai-voice` does.
+- It doesn't say the news aloud: `pai-speak` does.
 - It doesn't do a quick look on the web: `pai-search` does.
 - It doesn't keep a reminder: `pai-schedule` does.
 
@@ -25,7 +27,8 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
+| `call/verdict` | kept | `pai-mind` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `schedule/due` | – | `pai-schedule` |
@@ -36,20 +39,52 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `agent/step` | – | `pai-control` |
-| `skills/tasks` | – | no program |
-| `tasks/engines` | – | no program |
+| `act/holds/tasks` | – | `pai-act`, `pai-mind`, `pai-thought` |
+| `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `agent/step` | – | `pai-bridge`, `pai-control` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+| `skills/tasks` | – | – |
+| `tasks/engines` | – | – |
 | `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
 | `tasks/sign_in` | kept | `pai-thought`, `pai-world` |
-| `tasks/status` | – | `pai-control`, `pai-voice`, `pai-world` |
+| `tasks/status` | – | `lamp-update`, `pai-control`, `pai-world` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
-| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control` |
-| `tasks/stop` | `pai-act`, `pai-cloud`, `pai-control` |
+| `tasks/ack_speech` | – |
+| `tasks/answer` | – |
+| `tasks/answer_ask` | `pai-act` |
+| `tasks/app_engine_default` | `pai-cloud` |
+| `tasks/app_engine_default_state` | `lamp-update`, `pai-cloud` |
+| `tasks/ask_person` | `pai-control` |
+| `tasks/asked` | `pai-control` |
+| `tasks/cancel` | – |
+| `tasks/claim_speech` | – |
+| `tasks/forget_sessions` | `pai-mind` |
+| `tasks/get_observation` | `pai-mind` |
+| `tasks/get_progress` | – |
+| `tasks/get_task` | `pai-act` |
+| `tasks/list` | – |
+| `tasks/observe` | – |
+| `tasks/prepare` | – |
+| `tasks/read` | `pai-mind` |
+| `tasks/remote_default` | `pai-act` |
+| `tasks/remote_default_clear` | `pai-act` |
+| `tasks/run` | – |
+| `tasks/session` | – |
+| `tasks/sign_in_confirm` | `pai-act` |
+| `tasks/sign_in_start` | `pai-act` |
+| `tasks/sign_in_state` | `pai-act` |
+| `tasks/status` | `pai-act`, `pai-control` |
+| `tasks/stop` | `pai-act` |
+| `tasks/targets` | `pai-act`, `pai-control`, `pai-mind` |
+| `tasks/tasks_now` | `pai-act` |
+| `tasks/told` | – |
+| `tasks/work` | – |
+| `tasks/work_list` | – |
+| `tasks/work_told` | `pai-mind` |
 
 | It asks | Answered by |
 |---|---|
@@ -60,11 +95,11 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 ## Its code and tests
 
-- **Code:** `os/crates/tasks`
+- Start in [`os/crates/tasks/src/main.rs`](../../../os/crates/tasks/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-tasks`
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `task-long`, `thought-gave-way`, `thought-skill-twice`
+- From `os/` run `cargo test --locked -p pai-tasks --lib bus_tasks::`.
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `task-long`, `task-long-talk`, `thought-gave-way`, `thought-skill-twice`
 
 <!-- /facts -->
 

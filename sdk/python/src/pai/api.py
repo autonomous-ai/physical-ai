@@ -198,6 +198,8 @@ class topics:
     """A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t…"""
     light_show = Topic("light/show")
     """What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s…"""
+    light_sign = Topic("light/sign")
+    """What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, th…"""
     light_state = Topic("light/state")
     """The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`."""
     light_test = Topic("light/test")
@@ -211,7 +213,7 @@ class topics:
     memory_forgot = Topic("memory/forgot")
     """Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md)."""
     memory_forgot_one = Topic("memory/forgot_one")
-    """Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about."""
+    """Memory was asked to forget one thing (`forget_about`) and is done, found or not (0.108, 0.493)."""
     memory_pages = Topic("memory/pages")
     """How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske…"""
     memory_rules = Topic("memory/rules")
@@ -290,7 +292,7 @@ class topics:
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
     setup_meeting = Topic("setup/meeting")
-    """What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat…"""
+    """What a new lamp has met since it was set up (`{began_ms?, ended_ms?, greeted_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether th…"""
     setup_voice = Topic("setup/voice")
     """The voice the lamp speaks in (`{voice: 'Brian' | null, own?: 'HeyGen'}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser…"""
     setup_zone = Topic("setup/zone")

@@ -199,6 +199,115 @@ fn absent_voice_neither_consumes_due_nor_rewrites_the_store_on_every_tick() {
     assert_eq!(disk.0.lock().unwrap().writes, writes);
 }
 #[test]
+fn a_ring_cannot_settle_a_wake_call_or_a_snoozed_occurrence() {
+    for wake in [false, true] {
+        let mut e = open(Disk::default(), &now(0));
+        e.answer(
+            Request::Set {
+                wake,
+                person: None,
+                guard: guard(&e),
+                text: "Train".into(),
+                when: When::At {
+                    time: "00:01".into(),
+                    day: None,
+                    zone: None,
+                    fold: None,
+                },
+            },
+            &now(0),
+        )
+        .unwrap();
+        let deadline = get(&mut e, &now(0), 1)["due_unix_ms"].as_i64().unwrap();
+        let at = now((deadline - WALL) as u64);
+        e.tick(&at).unwrap();
+        let heard = Request::Rung {
+            guard: guard(&e),
+            id: 1,
+            delivery: 1,
+        };
+        assert_eq!(e.answer(heard.clone(), &at).is_err(), wake);
+        assert_eq!(due(&e, &at).pending, 1);
+        e.answer(
+            Request::Snooze {
+                asker: None,
+                guard: guard(&e),
+                id: 1,
+                delivery: 1,
+                seconds: 300,
+            },
+            &at,
+        )
+        .unwrap();
+        assert!(e.answer(heard, &at).is_err());
+        let later = now(at.boot_ms + 300_000);
+        e.tick(&later).unwrap();
+        assert_eq!(due(&e, &later).oldest.unwrap().delivery, 2);
+        e.answer(
+            Request::Cancel {
+                asker: None,
+                guard: guard(&e),
+                id: 1,
+            },
+            &later,
+        )
+        .unwrap();
+        assert_eq!(due(&e, &later).pending, 0);
+        assert!(due(&e, &later).told.is_empty());
+    }
+}
+
+#[test]
+fn a_phone_call_does_not_hide_the_next_alert_or_consume_a_reminders_words() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::At {
+            time: "00:01".into(),
+            day: None,
+            zone: None,
+            fold: None,
+        },
+    );
+    let deadline = get(&mut e, &now(0), 1)["due_unix_ms"].as_i64().unwrap();
+    let at = now((deadline - WALL) as u64);
+    e.tick(&at).unwrap();
+    let heard = Request::Rung {
+        guard: guard(&e),
+        id: 1,
+        delivery: 1,
+    };
+    let receipt = e.answer(heard.clone(), &at).unwrap();
+    assert_eq!(receipt["rung"], true);
+    let mut e = open(disk.clone(), &at);
+    assert_eq!(e.answer(heard, &at).unwrap(), receipt);
+    assert!(due(&e, &at).told.is_empty());
+    set(&mut e, &at, 1);
+    let later = now(at.boot_ms + 1000);
+    e.tick(&later).unwrap();
+    assert_eq!(due(&e, &later).oldest.unwrap().id, 2);
+    let timer = Request::Rung {
+        guard: guard(&e),
+        id: 2,
+        delivery: 1,
+    };
+    e.answer(timer.clone(), &later).unwrap();
+    let mut e = open(disk, &later);
+    assert_eq!(e.answer(timer, &later).unwrap()["rung"], true);
+    let state = due(&e, &later);
+    assert_eq!(state.oldest.unwrap().id, 1);
+    assert_eq!(state.told.len(), 1);
+    assert!(state.told[0].ring_only);
+    ack(&mut e, &later, 1, 1);
+    let state = due(&e, &later);
+    assert_eq!(state.pending, 0);
+    assert_eq!(state.told.len(), 2);
+    assert!(!state.told[1].ring_only);
+}
+
+#[test]
 fn due_items_are_oldest_first_and_ack_does_not_consume_its_neighbours() {
     let mut e = open(Disk::default(), &now(0));
     set(&mut e, &now(0), 3);
@@ -206,10 +315,24 @@ fn due_items_are_oldest_first_and_ack_does_not_consume_its_neighbours() {
     set(&mut e, &now(0), 2);
     e.tick(&now(5000)).unwrap();
     assert_eq!(due(&e, &now(5000)).pending, 3);
+    assert!(due(&e, &now(5000)).told.is_empty());
     for id in [2, 3, 1] {
         assert_eq!(due(&e, &now(5000)).oldest.unwrap().id, id);
+        let words = due(&e, &now(5000)).oldest.unwrap().words.unwrap();
         ack(&mut e, &now(5000), id, 1);
+        let after = due(&e, &now(5000));
+        let last = after.told.last().unwrap();
+        assert_eq!(last.words, words);
+        assert_eq!(
+            (last.id, last.delivery, last.said_unix_ms),
+            (id, 1, now(5000).unix_ms)
+        );
     }
+    let after = due(&e, &now(5000));
+    assert_eq!(
+        after.told.iter().map(|d| d.id).collect::<Vec<_>>(),
+        [2, 3, 1]
+    );
     assert_eq!(e.counts(&now(5000)), (0, 0, 0));
 }
 #[test]
@@ -575,7 +698,11 @@ fn a_lost_recurring_ack_receipt_cannot_ack_the_next_occurrence_after_restart() {
     e.tick(&at).unwrap();
     assert_eq!(due(&e, &at).oldest.unwrap().delivery, 2);
     assert_eq!(e.answer(request, &at).unwrap(), receipt);
-    assert_eq!(due(&e, &at).oldest.unwrap().delivery, 2);
+    let state = due(&e, &at);
+    assert_eq!(state.oldest.unwrap().delivery, 2);
+    assert_eq!(state.told.len(), 1);
+    assert_eq!(state.told[0].delivery, 1);
+    assert_eq!(state.told[0].words.kind, pai_msgs::ScheduledKind::Reminder);
 }
 
 #[test]
@@ -2423,6 +2550,9 @@ fn a_line_hears_its_own_and_the_rooms_said_ones_and_a_forget_takes_theirs() {
         .collect::<Vec<_>>();
     ann.sort();
     assert_eq!(ann, ["Pasta", "Water the plant"]);
+    let told = due(&e, &at).told;
+    assert_eq!(told.len(), 3);
+    assert!(told.iter().all(|d| d.words.person.as_deref() != Some(ANN)));
     assert_eq!(said(&mut e, &at, None).len(), 3);
     drop(e);
     let stored = String::from_utf8(disk.0.lock().unwrap().bytes.clone().unwrap()).unwrap();
@@ -2449,6 +2579,10 @@ fn the_said_record_keeps_the_last_twenty_and_none_past_a_week() {
     assert_eq!(kept.len(), pai_schedule::engine::SAID_KEPT);
     assert_eq!(kept[0]["text"], "Timer 24");
     assert_eq!(kept[19]["text"], "Timer 5");
+    let deeds = due(&e, &at).told;
+    assert_eq!(deeds.len(), pai_msgs::ScheduleNext::MOST);
+    assert_eq!(deeds.first().unwrap().words.text, "Timer 9");
+    assert_eq!(deeds.last().unwrap().words.text, "Timer 24");
     // A plain list, the app's, is as it was: no said record.
     let plain = e
         .answer(
@@ -2494,6 +2628,10 @@ fn a_store_without_a_said_record_or_with_one_entry_unread_loads() {
     stored = serde_json::from_slice(disk.0.lock().unwrap().bytes.as_ref().unwrap()).unwrap();
     assert_eq!(stored["said"].as_array().unwrap().len(), 1);
     // A newer build's entry this build can't read is dropped, not the store.
+    stored["told"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"future":true}));
     stored["said"]
         .as_array_mut()
         .unwrap()
@@ -2501,6 +2639,7 @@ fn a_store_without_a_said_record_or_with_one_entry_unread_loads() {
     disk.0.lock().unwrap().bytes = Some(serde_json::to_vec(&stored).unwrap());
     let mut e = open(disk, &now(600_000));
     assert_eq!(said(&mut e, &now(600_000), None).len(), 1);
+    assert_eq!(due(&e, &now(600_000)).told.len(), 1);
 }
 
 /// The engine sets what it is asked to, twice if asked twice: the same

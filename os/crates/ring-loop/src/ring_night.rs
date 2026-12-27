@@ -175,6 +175,11 @@ impl RingNight {
         })
     }
 
+    /// Whether any of the asleep face was on the ring at the last [`Self::tick`].
+    pub fn shows(&self) -> bool {
+        self.said.shown
+    }
+
     /// Call from the ring's loop with its clock: how much of the asleep
     /// face shows now, where it may (`allowed`: not over the person's light
     /// on). It reads no bus and never waits.

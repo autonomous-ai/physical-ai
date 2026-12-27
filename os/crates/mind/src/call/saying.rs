@@ -54,9 +54,14 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
-    /// Its words that sounded before `until_us` and that `told`, the room's list, doesn't have yet.
-    pub(super) fn so_far(&self, told: Option<&WorldHappened>, until_us: u64) -> Option<String> {
-        self.own.so_far(told, until_us)
+    /// Its words that sounded before `until_us` and that `told`, the room's list, didn't have yet at `now_us`.
+    pub(super) fn so_far(
+        &self,
+        told: Option<&WorldHappened>,
+        now_us: u64,
+        until_us: u64,
+    ) -> Option<String> {
+        self.own.so_far(told, now_us, until_us)
     }
 }
 
@@ -77,7 +82,11 @@ struct Played {
 
 impl Own {
     /// A piece is told as its sound begins to come, and once more with its end.
-    fn says(&mut self, piece: VoiceSaying) {
+    fn says(&mut self, mut piece: VoiceSaying) {
+        // Only the on-device echo detectors need these words. Drop them before keeping any history.
+        if piece.private_read {
+            piece.words.clear();
+        }
         let known =
             (self.pieces.iter_mut()).find(|known| known.of == piece.of && known.at == piece.at);
         if let Some(known) = known {
@@ -115,11 +124,12 @@ impl Own {
 
     /// Behind the last of its words that the list has, and behind what somebody had it forget. What is older than all the
     /// list has may have been in it. An ask that is in the list is told there, also when its end was told a moment before
-    /// its last sound.
-    fn so_far(&self, told: Option<&WorldHappened>, until_us: u64) -> Option<String> {
+    /// its last sound. A line asked about once more is told of the room as it was at its end, `now_us`: an answer that was
+    /// over later isn't among what was said before there.
+    fn so_far(&self, told: Option<&WorldHappened>, now_us: u64, until_us: u64) -> Option<String> {
         let said = || {
             let entries = told.into_iter().flat_map(|list| &list.entries);
-            entries.filter(|entry| entry.said.is_some())
+            entries.filter(move |entry| entry.said.is_some() && entry.at_us <= now_us)
         };
         let forgot_us = told.and_then(|list| list.forgot_us);
         let oldest_us = told
@@ -154,6 +164,16 @@ impl Own {
             .collect();
         let mut heard: Vec<&str> = Vec::new();
         for piece in &self.pieces {
+            if piece.private_read {
+                const READING: &str = "[reading from a private account]";
+                if sounded.iter().any(|(of, from, to)| {
+                    *of == piece.of && *to > piece.from && piece.to.is_none_or(|end| *from < end)
+                }) && heard.last() != Some(&READING)
+                {
+                    heard.push(READING);
+                }
+                continue;
+            }
             let letters = piece.words.len() as u64;
             let mut from = 0;
             for word in piece.words.split_inclusive(char::is_whitespace) {
@@ -187,6 +207,7 @@ mod tests {
 
     fn piece(at: u32, words: &str, from: u64, to: Option<u64>) -> VoiceSaying {
         VoiceSaying {
+            private_read: false,
             of: "say-1".into(),
             at,
             words: words.into(),
@@ -207,6 +228,28 @@ mod tests {
             coming: Vec::new(),
             ended: None,
         });
+    }
+
+    #[test]
+    fn the_call_judge_gets_the_fact_of_a_private_read_and_none_of_its_words() {
+        let mut own = Own::default();
+        for to in [None, Some(48_000)] {
+            let mut line = piece(0, "Tea with Sam.", 0, to);
+            line.private_read = true;
+            own.says(line);
+            assert!(own.pieces.iter().all(|p| p.words.is_empty()));
+        }
+        sounds(&mut own, 0, 2, 100 * S);
+        assert_eq!(own.between(99 * S, 100 * S), None);
+        assert_eq!(
+            own.between(100 * S, 101 * S).as_deref(),
+            Some("[reading from a private account]")
+        );
+        assert_eq!(
+            own.so_far(None, 104 * S, 103 * S).as_deref(),
+            Some("[reading from a private account]")
+        );
+        assert_eq!(own.between(102 * S, 103 * S), None);
     }
 
     #[test]
@@ -242,7 +285,7 @@ mod tests {
             let list = serde_json::json!({"n": 1, "entries": [said], "forgot_us": forgot_us});
             serde_json::from_value(list).unwrap()
         };
-        let until = |told: Option<&WorldHappened>, at_us: u64| own.so_far(told, at_us);
+        let until = |told: Option<&WorldHappened>, at_us: u64| own.so_far(told, 103 * S, at_us);
         let all = Some("once upon that time".to_owned());
         assert_eq!(until(None, 103 * S), all);
         assert_eq!(until(None, 101 * S).as_deref(), Some("once upon"));
@@ -255,6 +298,14 @@ mod tests {
             until(Some(&list("say-0", 90 * S, Some(102 * S))), 103 * S),
             None
         );
+        // Asked once more of a line that was over before it was: the list has it by now, and the room as it was hadn't.
+        let mut since = list("say-0", 90 * S, None);
+        since.entries.extend(list("say-1", 102 * S, None).entries);
+        assert_eq!(
+            own.so_far(Some(&since), 101 * S, 101 * S).as_deref(),
+            Some("once upon")
+        );
+        assert_eq!(own.so_far(Some(&since), 103 * S, 101 * S), None);
         // The list goes back to then only: its words may have been in it and are gone.
         let mut later = list("say-0", 102 * S, None);
         later.entries[0].said = None;

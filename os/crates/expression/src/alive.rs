@@ -2170,6 +2170,7 @@ mod routine_tests {
                     enabled: true,
                 }),
                 3 => life.due(&ScheduleDue {
+                    told: Vec::new(),
                     stamp: stamp(now),
                     store_id: "0123456789abcdef0123456789abcdef".into(),
                     revision: 1,
@@ -2181,6 +2182,7 @@ mod routine_tests {
                     yours: Vec::new(),
                     missed_skill: false,
                     oldest: Some(ScheduleNotice {
+                        words: None,
                         id: 1,
                         delivery: 1,
                         due_unix_ms: 1_000,

@@ -17,9 +17,9 @@ use pai_bus::{
 use pai_ipc::{act_ends::ActEnds, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
-    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome,
-    SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase, VoiceSaying,
-    VoiceState, Went,
+    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
+    RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
+    VoiceSaying, VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -404,6 +404,7 @@ impl Serve {
                 self.desk.played(&played);
             }
         }
+        self.desk.rings_out();
         self.make();
         // Asked again: what came since the first look may have taken a while (a file read, an ask written down).
         self.holds();
@@ -488,24 +489,32 @@ impl Serve {
                     }
                 }
                 Ok(Read::Own(ask, sound)) => {
-                    let id = ask.id.clone();
-                    let taken = writes_down(&self.ends, &ask, goal.deadline);
-                    match taken.and_then(|()| self.desk.play(*ask)) {
-                        Ok(()) => {
-                            let Some(goal) = self.accepts(goal, &id) else {
-                                continue;
-                            };
-                            if let Some(talk) = self.desk.words(&id) {
-                                talk.sound(0, &own_sound::samples(sound));
-                                talk.sounded(0);
-                            }
-                            self.takes(id, goal, None);
-                        }
-                        Err(why) => self.says_no(goal, why)?,
-                    }
+                    let samples = own_sound::samples(sound, &ask.id);
+                    self.sounds(goal, ask, &samples)?;
+                }
+                Ok(Read::Ring(ask)) => {
+                    self.sounds(goal, ask, &own_sound::ring(Ring::Timer).samples)?;
                 }
             }
         }
+        Ok(())
+    }
+
+    /// `goal` is a sound made here, with no words.
+    fn sounds(&mut self, goal: Goal, ask: Box<Ask>, samples: &[i16]) -> io::Result<()> {
+        let id = ask.id.clone();
+        let taken = writes_down(&self.ends, &ask, goal.deadline);
+        if let Err(why) = taken.and_then(|()| self.desk.play(*ask)) {
+            return self.says_no(goal, why);
+        }
+        let Some(goal) = self.accepts(goal, &id) else {
+            return Ok(());
+        };
+        if let Some(talk) = self.desk.words(&id) {
+            talk.sound(0, samples);
+            talk.sounded(0);
+        }
+        self.takes(id, goal, None);
         Ok(())
     }
 
@@ -770,6 +779,10 @@ impl Serve {
             }
         }
         for message in waiting(&mut self.doors.verdicts) {
+            // Another mind than before counts anew: what the last one had still to say nobody says.
+            if message.gap > 0 || message.publisher_restarted {
+                self.desk.missed_a_verdict();
+            }
             let verdict = message.parse::<CallVerdict>().ok();
             if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
                 self.desk.judged(&verdict);

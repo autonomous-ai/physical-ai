@@ -60,7 +60,7 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
       try {
         await link.call('sim/scene', { scene: sending });
       } catch (error) {
-        console.warn(`The simulator has no room ${sending}; showing it in Mirror only`, error);
+        console.warn(`The simulator has no room ${sending}; showing it in the viewer only`, error);
       } finally {
         sending = undefined;
       }

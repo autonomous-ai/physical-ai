@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import runpy
 import socket
 import stat
 import subprocess
@@ -123,6 +124,33 @@ class Table(unittest.TestCase):
                 if part.endswith(".json"):
                     self.assertTrue(os.path.isfile(part), (name, part))
 
+    def test_no_script_says_a_field_twice(self):
+        """The stand-in for the model refuses such a script, and the lamp ends at once; Python takes the last and says nothing."""
+        def once(fields):
+            names = [name for name, _ in fields]
+            self.assertEqual(len(names), len(set(names)), names)
+            return dict(fields)
+        for name in sorted(os.listdir(runner.SCENE_FILES)):
+            if name.endswith(".json"):
+                with self.subTest(name):
+                    json.loads(slurp(os.path.join(runner.SCENE_FILES, name)), object_pairs_hook=once)
+
+    def test_every_scripted_talk_answers_whatever_it_is_asked(self):
+        """A question no turn fits is refused (500), and the lamp then rightly goes past that model for the next ones too (contract 0.422): the small
+        questions' script answered a person with "person" (27 Dec 2026)."""
+        narrows = {"when", "first", "role", "holds", "ends", "each", "status", "whole"}
+        def answers(turns):
+            return any(turn.get("again") and not narrows & set(turn) for turn in turns)
+        for name in sorted(os.listdir(runner.SCENE_FILES)):
+            if name.endswith(".model.json"):
+                with self.subTest(name):
+                    self.assertTrue(answers(json.loads(slurp(os.path.join(runner.SCENE_FILES, name)))["turns"]))
+        made = runpy.run_path(runner.MADE)
+        for kind in made["KINDS"]:
+            with self.subTest(kind), tempfile.TemporaryDirectory() as folder:
+                made["make"](kind, "1", folder)
+                self.assertTrue(answers(json.loads(slurp(os.path.join(folder, "made.model.json")))["turns"]))
+
     def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
         # pai-mind's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
         for name, spec in runner.SCENES.items():
@@ -140,8 +168,8 @@ class Table(unittest.TestCase):
 
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
-        hours = {"sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
-                 "sleep-muted": "14:00", "alone-awake": "14:00"}
+        hours = {"made-room-night": "02:10", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
+                 "sleep-muted": "14:00", "alone-awake": "14:00", "night-rest": "23:00"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 
@@ -296,11 +324,16 @@ class Runs(Bench):
         here = os.path.dirname(os.path.abspath(__file__))
         os_folder = os.path.join(here, "..", "..")
         asks = re.search(r'const WORK_ASK: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
+        had = re.search(r'const HAD_RESULT: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
+        had = re.sub(r"\\\n\s*", "", had)
         waits = re.search(r'^TELLS_WORK = "([^"]*)"', slurp(os.path.join(here, "check.py")), re.M).group(1)
         self.assertIn(waits, asks.lower())
-        for name in ("task", "task-fails", "task-long", "task-plan", "task-two", "task-write", "slide-job"):
+        for name in ("task", "task-fails", "task-long", "task-long-talk", "task-long-cut", "task-long-company", "task-plan", "task-two", "task-write", "slide-job"):
             turns = json.loads(slurp(os.path.join(os_folder, "crates/sim/scenes", name + ".model.json")))["turns"]
             self.assertIn(waits, [turn.get("when") for turn in turns], name)
+            # And whether they have had it: with no answer the lamp tells it a second time, in plain words.
+            knows = [turn["first"] for turn in turns if turn.get("say") == "yes" and turn.get("again") and turn.get("first")]
+            self.assertTrue(knows and all(words in had for words in knows), name)
 
     def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
         code, said = self.go("made-timers", "--seed", "7")

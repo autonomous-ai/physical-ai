@@ -527,13 +527,21 @@ impl SaidLately {
                     let at_us = message.header.at_us;
                     let answers = line.answers.as_ref();
                     let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
+                    // In a skill's own fixed words nothing else tells whose it is.
+                    let skill = (line.app.as_deref())
+                        .filter(|app| {
+                            line.by == pai_msgs::LineBy::Skill && *app != crate::acts::SAY_SKILL
+                        })
+                        .map(|app| format!("{}{app}", crate::held::A_SKILLS));
                     let line_kept = Kept {
                         at_us,
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
                         heard: None,
-                        of: line.answers.iter().chain(&line.ask).cloned().collect(),
+                        of: (line.answers.iter().chain(&line.ask).cloned())
+                            .chain(skill)
+                            .collect(),
                     };
                     // Not what a reminder or a skill has it say.
                     let said = line
@@ -992,6 +1000,24 @@ impl BusSenses {
         (!message.expired).then(|| message.parse().ok())?
     }
 
+    /// Which skill keeps the volume low now, and until when (`output/caps`). Nothing once somebody asked for more.
+    fn held_quiet(&self) -> Option<String> {
+        let caps: pai_msgs::OutputCaps = self.kept(pai_msgs::OutputCaps::TOPIC)?;
+        let now_ms = crate::clock::wall_ms()?;
+        let holds = caps.entries.iter().filter(|cap| cap.active_at(now_ms));
+        let tightest = holds
+            .filter(|cap| cap.volume_raw_max.is_some())
+            .min_by_key(|cap| cap.volume_raw_max)?;
+        let who = tightest.source.strip_prefix("skill-")?;
+        let until = crate::time::zone_now().map_or_else(String::new, |(zone, _)| {
+            let at = crate::time::local_of(&zone, tightest.valid_until_unix_ms);
+            format!(" until {}", &at[at.len() - 5..])
+        });
+        Some(format!(
+            " Your voice is quiet now because your skill {who} keeps it so{until}, unless somebody asks for louder."
+        ))
+    }
+
     fn consents(&self) -> Option<pai_msgs::ConsentState> {
         let held = self.consents.lock().ok()?;
         let (at, said) = held.as_ref()?;
@@ -1420,6 +1446,9 @@ impl Senses for BusSenses {
                 _ => "",
             };
             text = format!("Your speaking volume now: {volume} of 100{limit}.");
+            if volume > 0 {
+                text.push_str(&self.held_quiet().unwrap_or_default());
+            }
         }
         if let Some(voice) = self.kept::<SetupVoice>(SetupVoice::TOPIC)
             && voice.check().is_ok()

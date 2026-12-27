@@ -236,6 +236,11 @@ def write_carried(files, path):
 
 
 def make(artifact, root, take=(), leave=None):
+    return plan(artifact, root, take, leave)[0]
+
+
+def plan(artifact, root, take=(), leave=None):
+    """The switch script, its input files and the models the lamp must have."""
     texts, kept = units(root, list(take), dict(leave or {}))
     of, parts = programs(texts)
     install = read(root, INSTALL).decode()
@@ -250,7 +255,8 @@ def make(artifact, root, take=(), leave=None):
     names = sorted({p for part in parts.values() for p in part} | set(TOOLS))
     listed = sums(artifact, names)
     carried = os.path.join(artifact, CARRIED)
-    write_carried(carried_files(root, texts, of, parts), carried)
+    files = carried_files(root, texts, of, parts)
+    write_carried(files, carried)
     tree = "unknown"
     if os.path.isfile(os.path.join(artifact, "TREE")):
         tree = read(artifact, "TREE").decode().strip()
@@ -270,7 +276,7 @@ def make(artifact, root, take=(), leave=None):
         if text.count(key) != 1:
             raise Refused("the template's %s is not there exactly once" % key)
         text = text.replace(key, value)
-    return text
+    return text, names + [CARRIED], files["models"].decode().splitlines()
 
 
 def reasoned(text):

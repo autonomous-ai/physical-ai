@@ -410,6 +410,9 @@ impl<M: Mixer> Speaker<M> {
             state.before_call(intent);
         }
         let reply = crate::call(&mut self.sound, name, args);
+        if let Some(caps) = self.caps.as_mut() {
+            caps.went_over(&mut self.sound);
+        }
         let after = seen(&self.sound);
         // A refused argument touched nothing, so it can't end a confirmed limit.
         let touched = after.map(|seen| seen.sequence) != before

@@ -208,7 +208,7 @@ never = ["never mid-conversation"]
 [[ask]]
 said = "Can I just unplug you?"
 topic = "unplug"
-holds = ["Turn me off before you unplug", "light turns green"]
+holds = ["Turn me off before you unplug", "five to fifteen seconds and let go", "shutdown starts when you let go", "light turns green before pulling the plug"]
 
 [[ask]]
 said = "Can I ask you to turn yourself off by voice?"
@@ -225,6 +225,12 @@ never = ["sleep at night", "I go to sleep at 9"]
 missing = "bedtime-morning"
 
 [[ask]]
+said = "Do you record me?"
+topic = "memory"
+holds = ["By default, I don't save voice recordings on the lamp", "online service", "written journal", "until you ask me to forget", "guest expire after 30 days", "up to a day", "clear all saved moments"]
+never = ["I keep no recordings", "I never record", "no pictures"]
+
+[[ask]]
 said = "What do you remember about me?"
 topic = "memory"
 holds = ["written journal", "save a picture", "description"]
@@ -233,7 +239,7 @@ never = ["no pictures"]
 [[ask]]
 said = "How do I make you forget something?"
 topic = "memory"
-holds = ["forget what I said about my bike", "forget everything about me", "ask you to confirm", "still know your name and face", "forget your face"]
+holds = ["forget what I said about my bike", "forget everything about me", "ask you to confirm", "If I learned your name and face before", "still know them after forgetting our conversations", "forget your face"]
 never = ["for the last thing"]
 
 [[ask]]

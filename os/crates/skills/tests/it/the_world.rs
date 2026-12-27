@@ -105,6 +105,7 @@ impl Sense {
                         since_us: line.start_us,
                         r#ref: Some(line.line),
                         face: None,
+                        person: None,
                         heard: Some(HappenedLine {
                             words: line.words,
                             opened: line.opened,
@@ -116,6 +117,8 @@ impl Sense {
                         judged: None,
                         said: None,
                         went: None,
+                        sign: None,
+                        unlike: Vec::new(),
                     });
                 }
                 RoomPresence::TOPIC => {

@@ -1,4 +1,4 @@
-# `pai-schedule`: what is due
+# `pai-schedule`: keeps track of what is due and announces it
 
 ## What it owns
 
@@ -13,7 +13,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 
 ## What it never does
 
-- It doesn't say a reminder aloud: `pai-mind` asks for it and `pai-voice` speaks. This program makes no sound.
+- It doesn't say a reminder aloud: `pai-mind` asks for it and `pai-speak` speaks. This program makes no sound.
 - It doesn't understand "in ten minutes": `pai-mind` turns the words into a number or a time.
 - It doesn't choose a good moment for the lamp's own ideas: `pai-thought` does.
 
@@ -29,28 +29,31 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-skills` |
+| `act/holds/schedule` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+| `schedule/due` | – | `pai-mind`, `pai-tasks`, `pai-world` |
 | `schedule/next` | – | `pai-world` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-schedule`, `pai-skills`, `pai-tasks` |
 
 | It asks | Answered by |
 |---|---|
-| `schedule/call` | – |
+| `act/ask` | `pai-act` |
+| `schedule/call` | `pai-schedule` |
 | `skills/brief` | `pai-skills` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/schedule`
+- Start in [`os/crates/schedule/src/main.rs`](../../../os/crates/schedule/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `act-two-marks`, `due-no-model`, `light-at-its-lowest`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`, `thought-gave-way`, `yours-later`
+- From `os/` run `cargo test --locked -p pai-schedule --lib`.
+- **Scenes that check a topic it writes:** `act-two-marks`, `due-no-model`, `light-at-its-lowest`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`, `task-long-talk`, `thought-gave-way`, `yours-later`
 
 <!-- /facts -->
 

@@ -2,10 +2,11 @@
 //! or somebody on the phone, aren't broken into for what can wait. The question whom a line was said to
 //! ([`crate::for_me`]) has its answer a second after the thinking chose to say something, and the thinking
 //! wasn't told of it: of forty lines between two people it put a remark into ten (the test lamp, 26 Dec;
-//! #12964). So it is asked here, once the words are there, of the room as it is by then, and by itself: a
+//! #12964). So it is asked here, separately, and checked against the room once the words are there: a
 //! model that words a remark and judges at once whether to say it says it.
-use crate::for_me::{To, one_word, quoted};
-use crate::model::{A_WORD, Ask};
+use crate::for_me::{To, first_word_of, quoted};
+use crate::model::{A_WORD, Ask, Piece};
+use crate::moment::quiet;
 use crate::{Mind, ago, clock, lately};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
@@ -38,14 +39,46 @@ fn whom(to: Option<To>) -> Option<&'static str> {
     })
 }
 
+type Answer = tokio::sync::mpsc::Receiver<Piece>;
+
+/// Compare the time of the sound, not its changing age in the question.
+#[derive(PartialEq)]
+struct Talk(Vec<(u64, &'static str, String)>);
+
+impl Talk {
+    fn question(&self, now_us: u64) -> String {
+        self.0
+            .iter()
+            .map(|(at, whom, words)| {
+                let since = Duration::from_micros(now_us.saturating_sub(*at));
+                format!("- {}, {whom}: {}", ago(since), quoted(words))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// Whether the lamp's own words go into a talk of others.
+#[derive(Default)]
+pub(crate) struct Guest {
+    /// Why they are left unsaid.
+    pub(crate) quiet: Option<&'static str>,
+    /// They can't wait, by the model's clear word: a warning, and no remark.
+    pub(crate) cant_wait: bool,
+    /// What the question about the wish heard, if the draft can still change its answer.
+    recheck: Option<String>,
+}
+
+/// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
+pub(crate) struct Checking {
+    talk: Talk,
+    goes_on: Answer,
+    urgent: Option<Answer>,
+}
+
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
 /// `to` knows whom each was said to. None when there is nothing.
-fn told(
-    world: &Value,
-    to: impl Fn(&str) -> Option<To>,
-    forgot_us: u64,
-    now_us: u64,
-) -> Option<String> {
+fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Option<Talk> {
     let list = WorldHappened::deserialize(world.get("happened")?).ok()?;
     let mut lines = Vec::new();
     for entry in list.entries.iter().rev() {
@@ -66,12 +99,11 @@ fn told(
         let judged = said_to.is_some_and(To::for_others)
             || lately::said_to_it(entry, heard, &list).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
-            let since = Duration::from_micros(now_us.saturating_sub(entry.at_us));
-            lines.push(format!("- {}, {whom}: {}", ago(since), quoted(words)));
+            lines.push((entry.at_us, whom, words.to_owned()));
         }
     }
     lines.reverse();
-    (!lines.is_empty()).then(|| lines.join("\n"))
+    (!lines.is_empty()).then_some(Talk(lines))
 }
 
 impl Mind {
@@ -106,41 +138,127 @@ impl Mind {
         self.senses.said_to(line).or_else(others)
     }
 
-    /// Whether the lamp's own `words` may be said now, known by `until`: they are left unsaid when a talk
-    /// of others goes on and they can wait. With no talk of others lately nobody is asked. With no answer
-    /// they are said: nothing it did before is lost to a question.
-    pub(crate) async fn may_say(&self, words: &str, until: Instant) -> bool {
-        let Some(world) = self.world().await else {
-            return true;
-        };
+    fn their_talk(&self, world: &Value) -> Option<Talk> {
         let to = |line: &str| {
             let said = self.said_to.lock().ok()?;
             said.iter().find(|(id, _)| id == line).map(|(_, to)| *to)
         };
-        let Some(told) = told(&world, to, self.senses.forgot_us(), clock::now_us()) else {
-            return true;
+        told(world, to, self.senses.forgot_us())
+    }
+
+    /// Even a first remark can break into a conversation.
+    pub(crate) fn others_talked(&self, world: Option<&Value>) -> bool {
+        world.is_some_and(|world| self.their_talk(world).is_some())
+    }
+
+    fn urgency(&self, said: &str, wish: &str) -> Answer {
+        let means = format!("Said:\n{said}\nThe lamp means to say: {}", quoted(wish));
+        self.guest_ask(CANT_WAIT, means)
+    }
+
+    /// Ask about their talk and the thinking's choice while finding the words.
+    pub(crate) fn check_talk(&self, world: Option<&Value>, wish: Option<&str>) -> Option<Checking> {
+        let talk = self.their_talk(world?)?;
+        let said = talk.question(clock::now_us());
+        Some(Checking {
+            talk,
+            goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
+            urgent: wish.map(|wish| self.urgency(&said, wish)),
+        })
+    }
+
+    /// Why the lamp's own words must wait. With no talk to weigh, ask nothing.
+    pub(crate) async fn guest_quiet(
+        &self,
+        words: &str,
+        until: Instant,
+        checking: Option<Checking>,
+    ) -> Option<&'static str> {
+        self.guest(words, until, checking).await.quiet
+    }
+
+    /// The same, with why its words may be said.
+    pub(crate) async fn guest(
+        &self,
+        words: &str,
+        until: Instant,
+        checking: Option<Checking>,
+    ) -> Guest {
+        let Some(world) = self.world().await else {
+            let quiet = checking.map(|_| quiet::MODEL);
+            return Guest {
+                quiet,
+                ..Guest::default()
+            };
+        };
+        let Some(talk) = self.their_talk(&world) else {
+            return Guest::default();
         };
         let began = Instant::now();
-        let means = format!("Said:\n{told}\nThe lamp means to say: {}", quoted(words));
-        // Side by side: neither needs the other's answer.
-        let (goes_on, cant_wait) = tokio::join!(
-            self.guest_word(GOES_ON, format!("Said:\n{told}"), until),
-            self.guest_word(CANT_WAIT, means, until)
-        );
-        let is = |word: &Option<String>, it: &str| {
-            word.as_deref()
-                .is_some_and(|word| word.eq_ignore_ascii_case(it))
+        let told = talk.question(clock::now_us());
+        // Somebody may have spoken, or the judge settled whom a line was for.
+        // Never use an answer about the earlier talk in that case.
+        let (answer, urgent) = match checking {
+            Some(check) if check.talk == talk => (check.goes_on, check.urgent),
+            _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
         };
-        let may = !(is(&goes_on, "yes") && is(&cant_wait, "no"));
+        let asked_of_wish = urgent.is_some();
+        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words));
+        let (goes_on, cant_wait) = tokio::join!(
+            Self::guest_word(answer, until),
+            Self::guest_word(urgent, until)
+        );
+        // Only an end to their talk or a warning that cannot wait lets the
+        // lamp break in. A missing verdict tells us neither.
+        let why = match (goes_on.as_deref(), cant_wait.as_deref()) {
+            (Some("no"), _) | (_, Some("yes")) => None,
+            (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
+            _ => Some(quiet::MODEL),
+        };
+        let recheck =
+            (asked_of_wish && why.is_some() && cant_wait.as_deref() == Some("no")).then_some(told);
         let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
             "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
             told(&goes_on),
             told(&cant_wait),
-            if may { "said" } else { "left unsaid" },
+            if why.is_none() {
+                "allowed"
+            } else if recheck.is_some() {
+                "held for the draft"
+            } else {
+                "left unsaid"
+            },
             began.elapsed().as_millis()
         );
-        may
+        Guest {
+            quiet: why,
+            cant_wait: cant_wait.as_deref() == Some("yes"),
+            recheck,
+        }
+    }
+
+    /// Only a remark held for their conversation can gain anything here.
+    /// The draft may name a danger that the wish left out.
+    pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
+        if let Some(said) = guest.recheck.take()
+            && Instant::now() < until
+        {
+            let answer = Self::guest_word(self.urgency(&said, words), until).await;
+            match answer.as_deref() {
+                Some("yes") => {
+                    guest.cant_wait = true;
+                    guest.quiet = None;
+                }
+                Some("no") => {}
+                _ => guest.quiet = Some(quiet::MODEL),
+            }
+            eprintln!(
+                "pai-mind: the finished words can't wait: {}",
+                answer.as_deref().unwrap_or("not known")
+            );
+        }
+        guest
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
@@ -148,8 +266,8 @@ impl Mind {
     pub(crate) async fn fits_beside_somebody_in_need(&self, words: &str, until: Instant) -> bool {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
-            self.guest_word(IN_DANGER, means.clone(), until),
-            self.guest_word(ABOUT_SOMEBODY, means, until)
+            Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
+            Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
         let fits = danger.as_deref() == Some("yes") && somebody.as_deref() == Some("no");
         eprintln!(
@@ -159,11 +277,15 @@ impl Mind {
         fits
     }
 
-    /// The model's yes or no to one of a guest's two questions, or none by `until`.
-    async fn guest_word(&self, question: &str, asked: String, until: Instant) -> Option<String> {
+    fn guest_ask(&self, question: &str, asked: String) -> Answer {
         let ask =
             Ask::line(question.trim_end(), &asked, Vec::new()).of("whether a guest may", A_WORD);
-        let word = tokio::time::timeout_at(until.into(), one_word(&*self.model, ask)).await;
+        self.model.ask(ask)
+    }
+
+    /// The model's yes or no to one of a guest's two questions, or none by `until`.
+    async fn guest_word(answer: Answer, until: Instant) -> Option<String> {
+        let word = tokio::time::timeout_at(until.into(), first_word_of(answer)).await;
         match word {
             Ok(Ok(word)) => ["yes", "no"]
                 .into_iter()
@@ -211,7 +333,7 @@ mod tests {
             ];
             said.iter().find(|(id, _)| *id == line).map(|(_, to)| *to)
         };
-        told(&world, to, forgot_s * S, 100 * S)
+        told(&world, to, forgot_s * S).map(|talk| talk.question(100 * S))
     }
 
     #[test]

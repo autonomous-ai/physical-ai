@@ -4,7 +4,7 @@
 //! someone is here and where their line is. Each added part is left out while
 //! it is not known. Facts only: whether now is a good moment for anything is
 //! not said here.
-use crate::changes::Changes;
+use crate::changes::{Changes, Told};
 use crate::contract::{
     BodyPosture, FocusSeen, GateHold, HearingTurn, LastAct, LineSeen, RobotOutcome, SelfPosture,
     TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace, WorldFocus, WorldHeard,
@@ -99,9 +99,24 @@ struct FaceSeen {
     id: String,
     track: String,
     height: f32,
-    facing: bool,
+    /// Turned to the lamp or away from it, where the eyes could tell.
+    turned: Option<bool>,
     speaking: Option<SpeakingState>,
     lips: Option<LipsRead>,
+}
+
+/// How far a face moved is told over this long, up to when it was last in view.
+const MOVED_US: u64 = 1_000_000;
+
+/// The middle of `face` in the picture.
+fn middle_of(face: &pai_msgs::Face) -> WorldPlace {
+    let middle = |low: f32, high: f32| {
+        (f64::from(f32::midpoint(low, high)).clamp(0.0, 1.0) * 100.0).round() / 100.0
+    };
+    WorldPlace {
+        x: middle(face.xmin, face.xmax),
+        y: middle(face.ymin, face.ymax),
+    }
 }
 
 /// A face's passing id, as it is kept.
@@ -128,6 +143,12 @@ struct FaceKept {
     /// It is told as another by its place or by the time alone, and no print or name has said so since:
     /// good enough to go on with, and no proof of whose words or name are whose.
     guessed: bool,
+    /// The numbers it had before, by its print ([`pai_msgs::WorldFace::was`]).
+    was: Vec<u64>,
+    /// Where it was in the last second it was in view, and how wide: the oldest first.
+    places: VecDeque<(u64, WorldPlace, f64)>,
+    /// The numbers of those it is plainly not, by the eyes' prints.
+    unlike: Vec<u64>,
 }
 
 impl FaceKept {
@@ -153,6 +174,7 @@ impl FaceKept {
         }
         if another {
             (self.came, self.since, self.away) = (from, from, None);
+            self.was.clear();
         }
         another
     }
@@ -199,6 +221,13 @@ struct MusicSeen {
     styles: Vec<MusicStyle>,
 }
 
+impl MusicSeen {
+    /// Whether it has played long enough to be told.
+    fn is_told(&self) -> bool {
+        self.last.saturating_sub(self.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
+    }
+}
+
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
@@ -213,6 +242,15 @@ pub(crate) struct Grown {
     zone: Option<String>,
     /// What the lamp has met since it was set up.
     meeting: Option<pai_msgs::SetupMeeting>,
+    update: Option<(u64, pai_msgs::FirstUpdatePhase)>,
+    /// The first open gate report, last progress and whether input advanced.
+    gate_since: Option<u64>,
+    /// The ear for its name is at work, by the last `robot/health`: it says its first word once its model is loaded, and is
+    /// the last to be up after a start.
+    knows_its_name: bool,
+    /// When it first heard, understood and spoke, all of it, since then.
+    ready_since: Option<u64>,
+    heard_through: Option<(u64, bool)>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
@@ -282,6 +320,8 @@ pub(crate) struct Grown {
     laughed_at: Option<u64>,
     /// The music playing, however short yet.
     music: Option<MusicSeen>,
+    /// When music that was long enough to be told was last heard, once it has stopped.
+    music_stopped_at: Option<u64>,
     /// When the ears' newest scores came, the lamp's own voice in them or not.
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
@@ -294,6 +334,10 @@ pub(crate) struct Grown {
     spoke_at: Option<u64>,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
+    /// The same without what was only heard: a radio talks and laughs too.
+    seen_to_stir: Option<u64>,
+    /// When the camera was last shut, by the gate's word.
+    camera_shut_us: u64,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -304,6 +348,8 @@ pub(crate) struct Grown {
     person_lit: Option<(u64, u64)>,
     /// The light the ring last drew, and when.
     drawn: Option<(u64, Light)>,
+    /// The sign over it, as said last.
+    sign: Option<(u64, pai_msgs::LightSign)>,
     /// The light the lamp chose as the ring is given it, with what it feels breathing in it (`light/show`'s `chosen`).
     breathes: Option<Light>,
     /// When its name was last heard.
@@ -365,6 +411,19 @@ impl Grown {
         since_us: u64,
         face: Option<HappenedFace>,
     ) {
+        self.keep(kind, at_us, reference.clone(), since_us, face);
+        self.tell(kind, at_us, reference, since_us);
+    }
+
+    /// Kept for the lamp itself: its news, what has happened, and whether somebody stirred.
+    fn keep(
+        &mut self,
+        kind: WorldEventKind,
+        at_us: u64,
+        reference: Option<String>,
+        since_us: u64,
+        face: Option<HappenedFace>,
+    ) {
         use WorldEventKind as Event;
         // A gesture of the lamp itself, a change of light and an anonymous sound are no
         // evidence that somebody got up. A hand or a turn of a person is.
@@ -385,6 +444,9 @@ impl Grown {
                 | Event::Laughed
         ) {
             self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
+            if !matches!(kind, Event::Talking | Event::Called | Event::Laughed) {
+                self.seen_to_stir = self.seen_to_stir.max(Some(since_us.min(at_us)));
+            }
         }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
@@ -398,9 +460,29 @@ impl Grown {
         }
         // An outcome is told there with what it came to ([`Self::outcome`]).
         if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
+            // Whose it was, as nobody can ask once they have gone: a number is one person's alone. Never by a guess.
+            let theirs = |n: u64| {
+                let sure = (self.tracks.iter()).filter(|kept| kept.n == n && !kept.guessed);
+                sure.max_by_key(|kept| kept.seen)?.person()
+            };
+            let person = (face.and_then(|face| theirs(face.n)))
+                .filter(|id| pai_msgs::known::is_person_id(id))
+                .map(str::to_owned);
             self.happened
-                .room(kind, at_us, reference.clone(), since_us.min(at_us), face);
+                .room(kind, at_us, reference, since_us.min(at_us), (face, person));
+            let sure = face.and_then(|face| {
+                self.tracks
+                    .iter()
+                    .find(|kept| kept.n == face.n && !kept.unlike.is_empty())
+            });
+            if let Some((n, others)) = sure.map(|kept| (kept.n, kept.unlike.clone())) {
+                self.happened.unlike(n, &others);
+            }
         }
+    }
+
+    /// Told on `world/events`.
+    fn tell(&mut self, kind: WorldEventKind, at_us: u64, reference: Option<String>, since_us: u64) {
         self.events.push(WorldEvent {
             kind,
             at_us,
@@ -665,6 +747,9 @@ impl Grown {
                     names: Vec::new(),
                     away,
                     guessed,
+                    was: Vec::new(),
+                    places: VecDeque::new(),
+                    unlike: Vec::new(),
                 });
             }
             let Some(kept) = self.tracks.iter_mut().find(|kept| kept.id == id) else {
@@ -674,11 +759,17 @@ impl Grown {
                 kept.back = at_us;
             }
             kept.seen = at_us;
+            let wide = f64::from((face.xmax - face.xmin).clamp(0.0, 1.0));
+            kept.places.push_back((at_us, middle_of(face), wide));
+            while (kept.places.front()).is_some_and(|(at, ..)| at_us.saturating_sub(*at) > MOVED_US)
+            {
+                kept.places.pop_front();
+            }
             seen.push(FaceSeen {
                 id,
                 track: kept.track.clone(),
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
-                facing: face.turned_to_lamp() == Some(true),
+                turned: face.turned_to_lamp(),
                 speaking: face.speaking.map(|speaking| speaking.state),
                 lips: face.speaking.and_then(|speaking| speaking.lips),
             });
@@ -705,17 +796,82 @@ impl Grown {
             .iter()
             .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
         {
-            let middle = |low: f32, high: f32| {
-                (f64::from(f32::midpoint(low, high)).clamp(0.0, 1.0) * 100.0).round() / 100.0
-            };
-            let place = WorldPlace {
-                x: middle(face.xmin, face.xmax),
-                y: middle(face.ymin, face.ymax),
-            };
-            self.face_at = Some((at_us, place));
+            self.face_at = Some((at_us, middle_of(face)));
         }
         self.faces = Some((at_us, seen));
         self.two_are_two();
+    }
+
+    /// Whether the one told as `track` is in view for certain, under another passing id than `but`. One taken for them by
+    /// their place or by the time alone is somebody, and no proof that they are there.
+    fn surely_here(&self, track: &str, but: &str) -> bool {
+        let seen = self.faces.iter().flat_map(|(_, seen)| seen);
+        let mut theirs = seen.filter(|one| one.track == track && one.id != but);
+        theirs.any(|one| self.kept(&one.id).is_some_and(|kept| !kept.guessed))
+    }
+
+    /// Whose face has gone out of view, as of the look at `now_us` or just before it: each person once, where they were seen
+    /// last under any of their numbers. Nobody while the camera is shut, nor whom it saw before that.
+    fn gone(&self, now_us: u64) -> Vec<pai_msgs::WorldGone> {
+        let looked = self.faces.as_ref().map(|(at, _)| *at);
+        let Some(looked) = looked
+            .filter(|at| now_us.saturating_sub(*at) <= crate::SEEN_US && *at > self.camera_shut_us)
+        else {
+            return Vec::new();
+        };
+        let person = |kept: &FaceKept| {
+            let known = kept.person().filter(|id| pai_msgs::known::is_person_id(id));
+            known.map(str::to_owned)
+        };
+        let here: Vec<&FaceKept> = self
+            .tracks
+            .iter()
+            .filter(|kept| kept.seen == looked)
+            .collect();
+        let is_here = |kept: &FaceKept| {
+            let theirs = person(kept);
+            self.surely_here(&kept.track, &kept.id)
+                || here.iter().any(|one| {
+                    one.n == kept.n
+                        || one.was.contains(&kept.n)
+                        || theirs.is_some() && person(one) == theirs
+                })
+        };
+        let mut gone: Vec<&FaceKept> = (self.tracks.iter())
+            .filter(|kept| kept.seen < looked && kept.seen > self.camera_shut_us && !is_here(kept))
+            .collect();
+        gone.sort_by_key(|kept| std::cmp::Reverse(kept.seen));
+        let mut told: Vec<pai_msgs::WorldGone> = Vec::new();
+        for kept in gone {
+            let (Some((_, from, _)), Some((last_us, at, wide))) =
+                (kept.places.front(), kept.places.back())
+            else {
+                continue;
+            };
+            let person = person(kept);
+            // Seen again since, under another number: that is where they were last.
+            let since = told.iter_mut().find(|one| {
+                one.n == kept.n
+                    || one.was.contains(&kept.n)
+                    || person.is_some() && one.person == person
+            });
+            if let Some(since) = since {
+                since.person = since.person.take().or(person);
+                continue;
+            }
+            let share = |of: f64| (of * 100.0).round() / 100.0;
+            told.push(pai_msgs::WorldGone {
+                n: kept.n,
+                was: kept.was.clone(),
+                person,
+                last_us: *last_us,
+                at: *at,
+                wide: share(*wide),
+                moved: share(at.x - from.x),
+            });
+        }
+        told.truncate(WorldView::PEOPLE_MOST);
+        told
     }
 
     /// Whether `face` shows someone, or did in a look before: who was told stays, however unsure the
@@ -812,7 +968,55 @@ impl Grown {
             return;
         }
         let track = before.track.clone();
+        let mut numbers = before.was.clone();
+        numbers.push(before.n);
+        // Two faces in one look are two people, however alike.
+        let both = self.surely_here(&track, id);
+        // The eyes let go of every print as the camera shuts: nobody from before then is known again.
+        let since = before.seen > self.camera_shut_us;
+        if since
+            && !both
+            && let Some(now) = self.tracks.iter_mut().find(|kept| kept.id == id)
+        {
+            numbers.retain(|n| *n != now.n && !now.was.contains(n));
+            now.was.extend(numbers);
+            let over = now.was.len().saturating_sub(TRACKS_KEPT);
+            now.was.drain(..over);
+        }
         self.goes_on_as(id, &track);
+    }
+
+    /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
+    /// for one of them by its place or by the time alone, it is told as itself, since it came. What was only guessed
+    /// of another id says nothing here. A name beats a print where both have the same one. Alone it says whose this face
+    /// is, and never that the unnamed one before it was theirs (Rooms 16).
+    pub(crate) fn somebody_else(&mut self, id: &str, others: &[String]) {
+        let not = |kept: &&FaceKept| !kept.guessed && others.contains(&kept.id);
+        let of_them: Vec<&FaceKept> = self.tracks.iter().filter(not).collect();
+        let Some(now) = self.kept(id) else { return };
+        let named_alike =
+            |other: &FaceKept| now.person().is_some() && other.person() == now.person();
+        let of_them: Vec<&FaceKept> = of_them
+            .into_iter()
+            .filter(|other| !named_alike(other))
+            .collect();
+        let mistaken = now.guessed && of_them.iter().any(|other| other.track == now.track);
+        let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
+        let changed = now.unlike != numbers;
+        if mistaken {
+            self.as_itself(id);
+        }
+        if !changed && !mistaken {
+            return;
+        }
+        let mut n = None;
+        for kept in self.tracks.iter_mut().filter(|kept| kept.id == id) {
+            kept.unlike.clone_from(&numbers);
+            n = Some(kept.n);
+        }
+        if let Some(n) = n {
+            self.happened.unlike(n, &numbers);
+        }
     }
 
     /// `face` is told as `track` from now on, by a name or a print: a guess that said so already is none
@@ -892,6 +1096,9 @@ impl Grown {
             for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
                 kept.n = self.face_n;
             }
+        }
+        for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
+            kept.was.clear();
         }
         self.tell_as(face, face, came, None);
     }
@@ -1095,14 +1302,9 @@ impl World {
         let before = self.grown.scored_at.replace(at_us);
         if before.is_none_or(|at| at_us.saturating_sub(at) > SOUND_US) {
             self.grown.music = None;
+            self.grown.music_stopped_at = None;
         }
         let playing = &mut self.grown.music;
-        if playing
-            .as_ref()
-            .is_some_and(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US)
-        {
-            *playing = None;
-        }
         if lamps_own(own_voice, lamp_quiet) {
             if let Some(music) = playing {
                 music.missed = None;
@@ -1110,6 +1312,8 @@ impl World {
             return;
         }
         if score > MUSIC_ABOVE {
+            // After so long under the lamp's words nobody knows whether it is the same music.
+            playing.take_if(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US);
             let music = playing.get_or_insert(MusicSeen {
                 since: at_us,
                 last: at_us,
@@ -1121,9 +1325,16 @@ impl World {
             if !styles.is_empty() {
                 music.styles = styles.to_vec();
             }
+            if music.is_told() {
+                self.grown.music_stopped_at = None;
+            }
         } else if let Some(music) = playing {
             let missed = *music.missed.get_or_insert(at_us);
             if at_us.saturating_sub(missed) >= MUSIC_GAP_US {
+                // Here alone it is known to have stopped, however long the lamp's own words went before.
+                if music.is_told() {
+                    self.grown.music_stopped_at = Some(music.last);
+                }
                 *playing = None;
             }
         }
@@ -1237,6 +1448,8 @@ impl World {
             _ => level.into(),
         };
         self.grown.health = Some((at_us, code));
+        self.grown.knows_its_name = (health.items.iter())
+            .any(|item| item.name == "name" && matches!(item.level, Level::Ok | Level::Warn));
         let before = std::mem::take(&mut self.grown.unwell);
         let one = |name: &str, level: Level, says: &str, heard_us: u64| {
             let part = to_code(name)?;
@@ -1309,6 +1522,26 @@ impl World {
         self.grown.zone = said.zone;
     }
 
+    pub(crate) fn update_phase(&mut self, phase: Option<(u64, pai_msgs::FirstUpdatePhase)>) {
+        self.grown.update = phase;
+    }
+
+    pub(crate) fn hearing_stopped(&mut self) {
+        self.grown.heard_through = None;
+    }
+
+    /// A heartbeat alone can repeat the microphone's final stamp forever. One that goes back, as a stop word or an
+    /// earlier line is still being read, takes nothing away from what was heard.
+    pub(crate) fn heard_through(&mut self, until: u64, now: u64) {
+        if until > now || self.grown.gate_since.is_none_or(|since| until <= since) {
+            return;
+        }
+        let before = self.grown.heard_through;
+        let moving = before.is_some_and(|(last, moving)| moving || until > last);
+        let newest = before.map_or(until, |(last, _)| last.max(until));
+        self.grown.heard_through = Some((newest, moving));
+    }
+
     /// `setup/meeting`: kept, and said again when a fact of it comes true.
     pub fn meeting(&mut self, said: pai_msgs::SetupMeeting) {
         self.grown.meeting = Some(said);
@@ -1337,6 +1570,16 @@ impl World {
                 Some((line.clone(), face))
             })
             .collect();
+        let happened = &self.grown.happened;
+        let voices = said.tasks.iter().filter_map(|work| {
+            let line = work.cause.as_ref()?;
+            if work.goal.is_none() || work.line_us <= happened.forgot_us {
+                return None;
+            }
+            let known = happened.task_voices.get(line).copied();
+            Some((line.clone(), known.or_else(|| happened.voice_of(line))?))
+        });
+        self.grown.happened.task_voices = voices.collect();
         self.grown.work = Some(said.tasks);
     }
 
@@ -1558,6 +1801,24 @@ impl World {
         self.grown.drawn = Some((at_us, light));
     }
 
+    /// `light/sign`: what the ring shows over the light. The same one with other looks goes on; another, or none, ends it.
+    pub fn light_sign(&mut self, sign: pai_msgs::LightSign, at_us: u64) {
+        let same = |(_, was): &(u64, pai_msgs::LightSign)| {
+            (was.what, was.since_us) == (sign.what, sign.since_us)
+        };
+        if !self.grown.sign.as_ref().is_some_and(same) {
+            self.sign_over(at_us);
+        }
+        self.grown.sign = Some((at_us, sign));
+    }
+
+    /// The sign shown until `at_us` is over. The next one began as the ring took it, and nobody saw this one after that.
+    fn sign_over(&mut self, at_us: u64) {
+        if let Some((_, sign)) = self.grown.sign.take() {
+            self.grown.happened.signed(sign, at_us);
+        }
+    }
+
     /// The hearing is gone, or began again: nobody will say what becomes of a line it was at. One whose
     /// words are there waits for the mind alone.
     pub fn hearing_gone(&mut self) {
@@ -1653,6 +1914,8 @@ impl World {
             let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
             self.mouths.over(&line.line, line.start_us, end_us, whose);
         }
+        line.seen_by = self.mouths.said_by(&line.line).and_then(SaidBy::told);
+        line.not_by = self.not_by(&line.line);
         if let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line) {
             (line.face, line.who) = (Some(face.clone()), *who);
         }
@@ -1664,23 +1927,37 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
+        signals.stirred_us = self.grown.seen_to_stir;
+        signals.gone = self.grown.gone(now_us);
         let last = self.grown.stirred_at.max(self.grown.spoke_at);
         signals.rang = signals
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
         if let Some(line) = signals.line.as_mut()
-            && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
+            && let Some(by) = self.mouths.said_by(&line.line)
         {
-            (line.face, line.who) = (Some(face.clone()), *who);
+            line.seen_by = by.told();
+            line.not_by = self.not_by(&line.line);
+            if let SaidBy::Face { face, who, .. } = by {
+                (line.face, line.who) = (Some(face.clone()), *who);
+            }
         }
         signals
     }
 
     /// The camera is open, or shut: the ids of the faces it saw are nobody's once it opens again.
     pub fn camera(&mut self, senses: &pai_msgs::GateSenses, at_us: u64) {
+        if !self.signals.gate_open(at_us) || !senses.open || senses.check().is_err() {
+            (self.grown.gate_since, self.grown.ready_since) = (None, None);
+            self.hearing_stopped();
+        }
+        if senses.open && senses.check().is_ok() {
+            self.grown.gate_since.get_or_insert(at_us);
+        }
         self.signals.camera(senses, at_us);
         if !senses.open {
             self.mouths.forget(at_us);
+            self.grown.camera_shut_us = at_us;
         }
     }
 
@@ -1690,10 +1967,33 @@ impl World {
         self.heard(line, at_us);
         if line.r#final {
             let (face_n, person) = self.whose_line(&line.line);
-            let unseen = self.mouths.said_by(&line.line) == Some(&SaidBy::Unseen);
+            let unseen = matches!(self.mouths.said_by(&line.line), Some(SaidBy::Unseen(_)));
             let list = &mut self.grown.happened;
             list.heard(line, unseen, face_n, person, at_us);
         }
+    }
+
+    /// The numbers of the faces that were in view while `line` was said and didn't say it, where it is known that nobody there
+    /// did: every number each of them has had.
+    fn not_by(&self, line: &str) -> Vec<u64> {
+        let Some(SaidBy::Unseen(there)) = self.mouths.said_by(line) else {
+            return Vec::new();
+        };
+        let mut numbers: Vec<u64> = (there.iter())
+            .filter_map(|id| self.grown.kept(id))
+            .flat_map(|one| {
+                let sure = |kept: &&FaceKept| kept.id == one.id || !kept.guessed && !one.guessed;
+                let theirs = self
+                    .grown
+                    .tracks
+                    .iter()
+                    .filter(|kept| kept.track == one.track);
+                theirs.filter(sure).map(|kept| kept.n)
+            })
+            .collect();
+        numbers.sort_unstable();
+        numbers.dedup();
+        numbers
     }
 
     /// The number and the person of the face that said `line`, each when it is known.
@@ -1712,8 +2012,9 @@ impl World {
         let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
         for line in self.mouths.told_late(whose) {
             let (n, person) = self.whose_line(&line);
+            let not_by = self.not_by(&line);
             if let Some(by) = self.mouths.said_by(&line) {
-                self.grown.happened.said_by(&line, by, n, person);
+                self.grown.happened.said_by(&line, by, (n, person), not_by);
             }
         }
     }
@@ -1855,6 +2156,13 @@ impl World {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
+        // The program that draws is gone: its sign ended when it was last said.
+        if let Some(said_us) = (self.grown.sign.as_ref())
+            .map(|(at, _)| *at)
+            .filter(|at| !fresh(*at, LIGHT_US))
+        {
+            self.sign_over(said_us);
+        }
         let grown = &self.grown;
         let posture = grown
             .posture
@@ -2026,13 +2334,9 @@ impl World {
                 })
             });
         let ago = |at: u64| now_us.saturating_sub(at) / 1_000;
-        let music = grown
-            .music
-            .as_ref()
-            .filter(|_| grown.scored_at.is_some_and(|at| fresh(at, SOUND_US)))
-            .filter(|music| {
-                music.last.saturating_sub(music.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
-            });
+        let sound_known = grown.scored_at.is_some_and(|at| fresh(at, SOUND_US));
+        let music = (grown.music.as_ref())
+            .filter(|music| sound_known && music.is_told() && fresh(music.last, MUSIC_UNSURE_US));
         let heard = WorldHeard {
             laughed_ms_ago: grown
                 .laughed_at
@@ -2041,6 +2345,7 @@ impl World {
             spoke_ms_ago: grown.spoke_at.map(ago),
             called_ms_ago: grown.called_at.map(ago),
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
+            music_stopped_ms_ago: grown.music_stopped_at.filter(|_| sound_known).map(ago),
             music_style_guess_best_first: music
                 .map(|music| music.styles.clone())
                 .unwrap_or_default(),
@@ -2062,6 +2367,20 @@ impl World {
                 .map(|light| light.seen),
         };
         let seen = (seen != WorldSeen::default()).then_some(seen);
+        // Somebody's line being told shows it as well: the stamp waits for its words. One that began before the gate
+        // opened says nothing of this opening (Arena).
+        let signals = self.signals_at(now_us, begun_at);
+        let said_now = turn.zip(grown.gate_since);
+        let hears = signals.camera
+            && (said_now.is_some_and(|(turn, since)| turn.since_us >= since)
+                || grown.heard_through.is_some_and(|(at, moving)| {
+                    moving && fresh(at, us(pai_msgs::HearingHeard::LASTS))
+                }));
+        let speaks = (self.voice).is_some_and(|(at, _)| fresh(at, crate::VOICE_STATE_US));
+        let knows_its_name = health.is_some() && grown.knows_its_name;
+        let ready = hears && knows_its_name && speaks && self.signals.talk_is_there(now_us);
+        let ready_us = grown.ready_since.or(ready.then_some(now_us));
+        let meeting = grown.meeting.filter(pai_msgs::SetupMeeting::open);
         let mut view = WorldView {
             state,
             people,
@@ -2079,11 +2398,30 @@ impl World {
                 hand,
                 motors,
                 light,
+                sign: (grown.sign.as_ref())
+                    .map(|(_, sign)| sign.clone())
+                    .filter(|sign| sign.what.is_some()),
                 timers: (grown.timers.as_ref())
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
-                meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
+                ready: Some(ready),
+                ready_us,
+                meeting,
+                first_start: meeting.map(|met| {
+                    use pai_msgs::{EyesShutBy, FirstHearing};
+                    let hearing = match signals.eyes_shut.map(|shut| shut.why) {
+                        Some(EyesShutBy::Slide) => FirstHearing::Slide,
+                        Some(EyesShutBy::Mute) => FirstHearing::Muted,
+                        _ if hears => FirstHearing::Listening,
+                        _ => FirstHearing::Starting,
+                    };
+                    let update = grown
+                        .update
+                        .filter(|(until, _)| met.updating && now_us < *until)
+                        .map(|(_, phase)| phase);
+                    pai_msgs::FirstStart { hearing, update }
+                }),
                 sign_in: grown.sign_in.clone(),
                 // Nobody saying it any more is no word that it is signed out.
                 signed_out_since_us: (grown.signed_out)
@@ -2112,22 +2450,28 @@ impl World {
                 .filter(|_| (self.seen_here).is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US)))
                 .map(|since| now_us.saturating_sub(since) / 1_000_000),
             zone: self.grown.zone.clone(),
-            signals: Some(self.signals_at(now_us, begun_at)),
+            signals: Some(signals),
             happened: None,
         };
         let called = self
             .called_at
             .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
         let person_in = called || view.turn.is_some();
-        for (kind, about, since) in self.grown.changes.take(&view, person_in, now_us) {
+        for (kind, about, since, told) in self.grown.changes.take(&view, person_in, now_us) {
             let face = (about.as_deref()).and_then(|track| self.grown.face_of(track, &view.people));
             let face = face.map(|(n, away_s)| HappenedFace {
                 n,
                 away_s: away_s.filter(|_| kind == WorldEventKind::Known),
             });
-            self.grown.event_since(kind, now_us, about, since, face);
+            if told != Told::EventsAlone {
+                self.grown.keep(kind, now_us, about.clone(), since, face);
+            }
+            if told != Told::LampAlone {
+                self.grown.tell(kind, now_us, about, since);
+            }
         }
         // Last: a change seen in this look is news in it, and has happened.
+        self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);
         view.happened = Some(self.grown.happened.told());
         view
@@ -2169,6 +2513,7 @@ impl World {
                     .collect();
                 let own = self.grown.kept(&face.id).map(|own| WorldFace {
                     n: own.n,
+                    was: own.was.clone(),
                     ids: (self.grown.tracks.iter())
                         .filter(|kept| kept.n == own.n && !kept.id.is_empty())
                         .map(|kept| kept.id.clone())
@@ -2186,7 +2531,11 @@ impl World {
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,
-                    facing: face.facing,
+                    facing: face.turned == Some(true),
+                    turned: face.turned.map(|to| match to {
+                        true => pai_msgs::SeenTurned::To,
+                        false => pai_msgs::SeenTurned::Away,
+                    }),
                     speaking: match face.speaking {
                         Some(SpeakingState::Yes) => true,
                         Some(SpeakingState::No) => false,
@@ -2198,6 +2547,10 @@ impl World {
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
                     photo: self.photo_of(&face.id),
+                    visit: kept.map(|kept| pai_msgs::WorldVisit {
+                        id: format!("visit-{since}-{}", kept.track),
+                        spoken: self.grown.happened.said_since(since),
+                    }),
                 }
             })
             .collect()
@@ -2276,12 +2629,13 @@ fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
 /// what order the music's styles come.
 fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
     let kinds = |heard: Option<&WorldHeard>| {
-        heard.map_or((false, false, false, false), |heard| {
+        heard.map_or((false, false, false, false, false), |heard| {
             (
                 heard.laughed_ms_ago.is_some(),
                 heard.spoke_ms_ago.is_some(),
                 heard.called_ms_ago.is_some(),
                 heard.music_playing_s.is_some(),
+                heard.music_stopped_ms_ago.is_some(),
             )
         })
     };

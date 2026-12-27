@@ -151,7 +151,7 @@ def _viewer(folder: Path, name: str, *, target=None, trusted=False):
     from . import env_preview, sim_background, testing
     pages = testing.mirror_pages()
     if not pages:
-        raise ValueError("This SDK has no Mirror build. Install the SDK wheel or build sdk/apps/mirror.")
+        raise ValueError("This SDK has no viewer build. Install the SDK wheel or build sdk/apps/mirror.")
     folder = folder.resolve()
     picture = _source(folder, "picture.jpg")
     room = list(_assets(folder, "room"))

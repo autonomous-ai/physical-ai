@@ -477,6 +477,10 @@ class Rust:
             for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
+                # Contract 0.430. leaving_the_lamp strips these from schedule/due
+                # before the bridge sends it. Keep them out of client types and examples.
+                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleDue", "told")}:
+                    continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
                 if any("flatten" in a for a in fattrs):
                     wire = f"(the fields of {rust})"
@@ -1771,7 +1775,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     made = {
         "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152)",
                         "meaning": "The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:\"camera\", data:<base64 JPEG>, format:\"jpeg\"}`.",
-                        "who": ("the bridge, from `pai-eyes`' newest frame", "Mirror, Foxglove's Image panel, any client")},
+                        "who": ("the bridge, from `pai-eyes`' newest frame", "the viewer, Foxglove's Image panel, any client")},
         "think/slow/events": {"type": "json", "kind": "event", "rate": "as a job goes",
                               "meaning": "Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`).",
                               "who": ("the bridge's `think/slow`", "any client that asked")},

@@ -459,6 +459,7 @@ impl Subscriber {
                 let _ = held.remove_socket(&own_name, own_id);
                 return Err(error);
             }
+            clear_earlier(&held, &own_name);
             let now = Instant::now();
             return Ok(Self {
                 topic: topic.into(),
@@ -1327,11 +1328,30 @@ pub(crate) fn cleared_at(held: &crate::files::Held, name: &str) -> bool {
     refused && held.remove_socket(name, id).is_ok()
 }
 
+/// Remove what earlier subscribers of `own`'s name left in `held` as they were killed: a topic nobody
+/// publishes on any more has no publisher to do it, and kept one more with every restart (176 on one, on
+/// a lamp of 27 Dec). One that lives answers the probe and stays, as does another name's. What can't be
+/// removed is left: nobody needs it gone.
+fn clear_earlier(held: &crate::files::Held, own: &str) {
+    let Some((named, _)) = own.split_once('.').filter(|_| own != "service.sock") else {
+        return;
+    };
+    for (name, kind) in held.names().unwrap_or_default() {
+        let same = name
+            .strip_prefix(named)
+            .is_some_and(|rest| rest.starts_with('.'));
+        // One that is only being bound has no `.sock` yet, and may refuse for a moment.
+        if same && name != own && name.ends_with(".sock") && kind == crate::files::FileType::Socket
+        {
+            cleared_at(held, &name);
+        }
+    }
+}
+
 impl Drop for Subscriber {
     /// Publishers stop sending when the file has gone. A subscriber that
     /// dies without getting here leaves it, and the next publish that finds
-    /// nobody behind it removes it, as does the next subscriber of the same
-    /// pid that is given its name.
+    /// nobody behind it removes it, as does the next subscriber of its name.
     fn drop(&mut self) {
         let (name, id) = &self.socket_name_id;
         let _ = self.subs_dir.remove_socket(name, *id);
@@ -1799,6 +1819,41 @@ mod tests {
         assert!(first.path.exists() && second.path.exists());
         assert_ne!(first.path, second.path);
         drop((first, second));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_subscriber_clears_what_killed_ones_of_its_name_left_and_nothing_else() {
+        let root = std::env::temp_dir().join(format!("lbc{}", process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        // Nobody ever publishes here, so no publisher clears it.
+        let living = bus.subscribe("ears/voice", "world").unwrap();
+        let subs = root.join("ears/voice/subs");
+        for (n, name) in ["world", "world", "world_two", "mind"].iter().enumerate() {
+            dead_socket(&subs.join(format!("{name}.90000{n}.7.sock")));
+        }
+        // One that is being bound isn't whole yet: it may refuse, and is left alone.
+        dead_socket(&subs.join("world.900009.7.new"));
+        let next = bus.subscribe("ears/voice", "world").unwrap();
+        let mut left: Vec<_> = fs::read_dir(&subs)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.contains(".90000"))
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "mind.900003.7.sock",
+                "world.900009.7.new",
+                "world_two.900002.7.sock"
+            ]
+        );
+        assert!(living.path.exists() && next.path.exists());
+        let mut publisher = bus.publisher("ears/voice", Kind::Event, "ears").unwrap();
+        assert_eq!(publisher.publish_json(1, &1).unwrap().delivered, 2);
+        drop((living, next));
         fs::remove_dir_all(&root).unwrap();
     }
 

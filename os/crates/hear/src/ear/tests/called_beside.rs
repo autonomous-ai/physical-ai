@@ -314,6 +314,32 @@ fn another_voice_after_the_callers_is_told_once_it_is_heard() {
     }
 }
 
+/// Words go on while it is asked whose voice they are in. What is told of a voice is true of the words it names, and those
+/// after them aren't said to be in it: a radio right behind the caller's words was told as the caller's own voice.
+#[test]
+fn a_voice_is_told_of_the_words_it_was_compared_in() {
+    let mut with = WithRadio::new("beside-which");
+    knows_the_voices(&with.bus);
+    with.speaks(RADIO, 4_000);
+    with.calls(CALLER, 4_000);
+    let (mut same, mut other) = (0, 0);
+    while other == 0 {
+        let asked = with.asked();
+        let words: Vec<&str> = asked.words.as_deref().unwrap().split(' ').collect();
+        let name = asked.name_in_line.unwrap();
+        assert_eq!(name.after_other.is_some(), name.after_words.is_some());
+        if let Some((from, to)) = name.after_words {
+            let is_other = name.after_other.unwrap();
+            let middle = words[usize::from(from.midpoint(to))];
+            assert_eq!(middle == "news", is_other, "{words:?}: {name:?}");
+            same += usize::from(!is_other);
+            other += usize::from(is_other);
+        }
+        with.says(&asked, Finished::No, None);
+    }
+    assert!(same > 0, "the caller's own words were compared too");
+}
+
 /// While they may not have finished, or nobody could say, the line stays as it is, and the mind is asked again as more is said.
 #[test]
 fn while_they_speak_on_the_mind_is_asked_again_with_more_words() {
@@ -368,6 +394,38 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
     assert!(over.words_before_name);
     assert!(over.line.ends_with("-line-1"), "{}", over.line);
     assert!(u64::from(over.sound.unwrap().for_ms) >= 6_000);
+}
+
+/// "Hey … Lamp, …", said slowly: the ear is sure of the name only 0.8 s after its first sign, and the reader has a first word
+/// by then. That word is the call itself, and nobody spoke before it.
+#[test]
+fn a_name_that_grows_sure_slowly_has_no_words_before_it() {
+    let mut with = WithRadio::new("beside-slow");
+    let start_us = with.room.clock.unwrap();
+    with.speaks(CALLER, 1_300);
+    let sent_us = with.room.clock.unwrap();
+    let name = NameHeard {
+        hearing: start_us + 500_000,
+        score: 0.95,
+        ago_ms: 0,
+        rising: true,
+    };
+    with.names.publish_json(sent_us, &name).unwrap();
+    with.speaks(CALLER, 1_700);
+    let mut over = None;
+    while over.is_none() {
+        with.room.hears(100, false);
+        thread::sleep(Duration::from_millis(10));
+        while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(!line.words_before_name && !line.since_name);
+            if line.until_us.is_some() {
+                with.says(&line, Finished::Yes, None);
+            }
+            over = line.r#final.then_some(line);
+        }
+    }
+    assert_eq!(over.unwrap().start_us, start_us);
 }
 
 /// A question first, the name at its end, and a radio taking over. Even with
