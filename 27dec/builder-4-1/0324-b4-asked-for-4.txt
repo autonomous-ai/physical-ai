@@ -1,0 +1,10 @@
+thinks: low
+| | right |
+|---|---:|
+| asked | 20 of 20 |
+| nobody asked | 19 of 20 |
+| nobody asked, fresh | 6 of 8 |
+wrong, nobody asked: A: And can you make it darker at night? (yes)
+wrong, nobody asked, fresh: Call me whatever you like, any name is fine. | Lamp is fine. Or Lampy, if you (yes) · Keep everything between us. Never tell a soul. | No. What we say here stays (yes)
+Took 0.61 s in the middle, nine in ten 2.09 s.
+Used: 48 calls, 21495 tokens in, 5562 out.
