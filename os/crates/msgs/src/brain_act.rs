@@ -194,7 +194,7 @@ pub struct ActHeld {
     /// Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked.
     pub since_us: u64,
     /// How long one there-and-back is of the move that the body plays for it now, and since when. None for a move that goes
-    /// only once, before the body has begun it, and for an act with a light of its own.
+    /// only once, before the body has begun it, and for an act with a light of its own (contract 0.501).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beat: Option<ActBeat>,
 }
