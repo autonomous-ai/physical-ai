@@ -612,7 +612,7 @@ def happened_once(messages, report):
         if views:
             report.check(False, "happened-once", "`pai-world` says the world and no list of what happened in it")
         return
-    told, changed, unordered, ended_later = {}, set(), [], set()
+    told, changed, unordered, ended_later = {}, {}, [], set()
     # A line read once more, whole: its words are put right under the same number (`os/docs/world.md`).
     read_again = {m.payload.get("line"): m.payload.get("words") or "" for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")}
     cuts = {m.payload.get("ask"): m.payload for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "cut"}
@@ -636,10 +636,12 @@ def happened_once(messages, report):
             if tells_its_end(before, e, cuts):
                 ended_later.add(e.get("ref"))
             elif not still_says(before, e) and not reads_better(before, e) and not forgets(before, e, m.at_us):
-                changed.add(e.get("n"))
+                parts = sorted(k for k in {**before, **e} if before.get(k) != e.get(k))
+                changed.setdefault(e.get("n"), f"{e.get('kind')} {e.get('n')} in its {', '.join(parts)}")
             told[e.get("n")] = e
     report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
-                 if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
+                 if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told"
+                 + (": " + "; ".join(changed.values()) if changed else ""))
     def of(kind, part):
         return [(e.get("ref"), e[part]) for e in told.values() if e.get("kind") == kind and e.get(part)]
     began, until = lists[0][0].at_us, max(m.at_us for m, _ in lists) - HAPPENED_WITHIN_US
@@ -4851,18 +4853,30 @@ def act_lights(messages, ident):
 COLOUR_STANDS_S = 0.6  # of the 529's 0.92 s: a colour a person sees as one of its own
 
 
+def colour_from(messages, first, light, since_us):
+    """When the ring took the colour of an act's first light, seen as a person sees it: the ring's light for a call still has its
+    second as the act begins, and takes the act's colour itself."""
+    colour, at = (light or {}).get("colour"), first.recv_us
+    for m in reversed([m for m in on(messages, "light/show") if since_us <= m.recv_us < first.recv_us]):
+        if colour is None or ((m.payload.get("request") or {}).get("light") or {}).get("colour") != colour:
+            break
+        at = m.recv_us
+    return at
+
+
 def scene_act_dance(messages, report, args, requests):
     """He asks for the 529 dance: the act's file plays whole, with its moves and its lights, and has one end. Its colours go by the
     dance and not by the ask, which the body may take later as it looks to him first: none is over as soon as it is shown."""
     act = act_run(messages, report, "dance_529")
     if not act:
         return
-    ident, _, end, moves = act
+    ident, ask, end, moves = act
     hows = [m.payload.get("outcome") for m in moves]
     report.check(end.payload.get("outcome") == "did" and set(hows) == {"did"}, "danced-whole", f"the act ended {end.payload.get('outcome')}, its {len(moves)} move(s) {', '.join(hows)}")
     lights = act_lights(messages, ident)
     if report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown"):
-        stood = [(b.recv_us - a.recv_us) / 1e6 for (a, _), (b, _) in zip(lights, lights[1:])]
+        times = [colour_from(messages, *lights[0], ask.recv_us)] + [m.recv_us for m, _ in lights[1:]]
+        stood = [(b - a) / 1e6 for a, b in zip(times, times[1:])]
         report.check(min(stood) >= COLOUR_STANDS_S, "colours-stand", f"the shortest of its {len(stood)} colours stood {min(stood):.2f} s, the first {stood[0]:.2f} s")
 
 
