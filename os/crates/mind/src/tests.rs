@@ -13787,6 +13787,77 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     }
 }
 
+/// The lamp after a story was cut and a timer was asked for: the last lines, as the voice tells them, the story's own too.
+struct Since;
+
+impl Senses for Since {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let own = |of: &str, theirs: bool, text: &str| Own {
+            ago: Duration::ZERO,
+            theirs,
+            by: Sayer::default(),
+            text: text.to_owned(),
+            cut: of == "l-1",
+            as_is: false,
+            of: vec![of.to_owned()],
+            unheard: String::new(),
+        };
+        vec![
+            own("l-1", false, "Once upon a time."),
+            own("l-2", true, "three minutes for the tea"),
+            own("l-2", false, "It'll ring."),
+        ]
+    }
+}
+
+/// Whether they want the rest is asked with how long ago it was cut and what was said since, without the answer it is the
+/// rest of. On the lamp "can you hear me?" brought back a story from before a timer (27 Dec).
+#[tokio::test]
+async fn whether_they_want_the_rest_is_asked_with_what_was_said_since() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["Yes, I can."]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Since),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let thinks = Scripted::new(
+        (["no", "nothing"].iter())
+            .map(|word| Turn::says(&[word]))
+            .collect(),
+    );
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let cut = Some(CutHeard {
+        line: "l-1".into(),
+        heard: 14,
+        unheard: false,
+    });
+    let after = Line {
+        cut,
+        ..line("l-3", "can you hear me?")
+    };
+    hear(&mind, after).await;
+    let asked = thinks.asked();
+    let wanted = (asked.iter()).find(|asked| asked.words.contains("That was "));
+    let wanted = &wanted.expect("told how long ago").words;
+    let (_, since) = wanted.split_once("That was").unwrap();
+    for told in ["three minutes for the tea", "you said: \"It'll ring.\""] {
+        assert!(since.contains(told), "{told}: {wanted}");
+    }
+    assert!(!since.contains("Once upon a time"), "{wanted}");
+    assert_eq!(since.matches("can you hear me?").count(), 1, "{wanted}");
+}
+
 /// The rest and nothing else, or what was asked over a story and then the rest. The talk is asked anew for that, told that
 /// the rest follows and none of its words: it told them as well. Without a yes it is kept, and what the talk had begun is
 /// said.

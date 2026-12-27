@@ -20,6 +20,8 @@
 //! - **All that are kept are asked of at once,** and the newest with a yes is said: somebody who asks one thing after
 //!   another over its answers waits as long at the seventh as at the first. It ends with its answer: a newer line, or a
 //!   stop, leaves nothing running that nobody reads.
+//! - **The first is told how long ago the answer began and what was said since,** as the talk is told it: a rest is kept for
+//!   minutes, and without that each was asked of as if it had been cut just now.
 //! - **Not of words that no line after them is told,** a sign-in's code: the talk gives it again by its own tool.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
@@ -51,6 +53,8 @@ const WAITS: &str = "You had more to say, and it waits until whoever came in sin
 pub struct Rest {
     /// The decision whose words they are.
     pub decision: String,
+    /// The line it answered.
+    pub line: String,
     /// What the person had said to it.
     pub about: String,
     pub heard: String,
@@ -146,16 +150,19 @@ impl Asking {
     }
 }
 
-fn ask(question: &str, rest: &Rest, words: &str) -> Ask {
+fn ask(question: &str, (rest, since): &(Rest, String), words: &str) -> Ask {
     let (mut text, mut left) = (String::new(), question.trim_end());
-    // Each place is filled once: words that look like one stay words.
+    // Each place a question has is filled once: words that look like one stay words.
     for (place, told) in [
         ("{about}", quoted(&rest.about)),
         ("{heard}", quoted(&rest.heard)),
         ("{unheard}", quoted(&rest.unheard)),
+        ("{since}", since.clone()),
         ("{words}", quoted(words)),
     ] {
-        let (before, after) = left.split_once(place).unwrap_or((left, ""));
+        let Some((before, after)) = left.split_once(place) else {
+            continue;
+        };
         text = text + before + &told;
         left = after;
     }
@@ -182,7 +189,7 @@ fn wants(wanted: Option<&str>, first: Option<&str>) -> Option<Wants> {
 fn answer(
     model: &dyn Model,
     question: &str,
-    rest: &Rest,
+    rest: &(Rest, String),
     words: &str,
 ) -> impl Future<Output = Option<String>> + use<> {
     let pieces = model.ask(ask(question, rest, words));
@@ -201,7 +208,7 @@ fn answer(
 }
 
 /// What `words` want of `rest`; none without a yes to it, and then the other question is let go.
-async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants> {
+async fn wanted_of(model: &dyn Model, rest: &(Rest, String), words: &str) -> Option<Wants> {
     let wanted = answer(model, WANTED, rest, words);
     let first = answer(model, FIRST, rest, words);
     tokio::pin!(wanted, first);
@@ -222,11 +229,11 @@ async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants>
 }
 
 /// The newest of `rests` that `words` want, which come newest first and are asked of side by side: known once each newer
-/// one is answered. Where they want to hear the newest once more, no older rest is said in its place: the talk has all the
-/// words for that. Dropped, none is asked any more.
+/// one is answered. With each comes what is told of the time since ([`Mind::since`]). Where they want to hear the newest
+/// once more, no older rest is said in its place: the talk has all the words for that. Dropped, none is asked any more.
 async fn newest_wanted(
     model: Arc<dyn Model>,
-    mut rests: Vec<Rest>,
+    mut rests: Vec<(Rest, String)>,
     words: String,
 ) -> Option<(Rest, Wants)> {
     let mut asked = JoinSet::new();
@@ -240,7 +247,7 @@ async fn newest_wanted(
         let refused = answers.iter().take_while(|one| **one == Some(None));
         let newest = refused.count();
         if let Some(Some(Some(wants))) = answers.get(newest) {
-            return (*wants != Wants::Again).then(|| (rests.swap_remove(newest), *wants));
+            return (*wants != Wants::Again).then(|| (rests.swap_remove(newest).0, *wants));
         }
     }
     None
@@ -256,15 +263,37 @@ impl Mind {
         let model = Arc::clone(self.thinks_first.get()?);
         let words = line.said().theirs().words();
         let of = rests.iter().rev();
-        let of: Vec<Rest> = of
+        let of: Vec<&Rest> = of
             .filter(|rest| self.untold([&rest.decision]).is_none())
-            .cloned()
             .collect();
         if of.is_empty() {
             return None;
         }
+        let (own, world) = (self.senses.own_lines(), self.senses.world());
+        let of = of.into_iter().map(|rest| {
+            let since = self.since(rest, line, &own, world.as_ref());
+            (rest.clone(), since)
+        });
+        let of = of.collect();
         let task = tokio::spawn(newest_wanted(model, of, words.clone()));
         Some(Asking { rests, words, task })
+    }
+
+    /// How long ago `rest`'s answer began, and what was said since, before `line`. Without it each rest was asked of as if
+    /// it had been cut just now: "can you hear me?" brought back a story from before a timer (the lamp, 27 Dec).
+    fn since(&self, rest: &Rest, line: &Line, own: &[Own], world: Option<&Value>) -> String {
+        let ago = rest.began.elapsed();
+        let own: Vec<Own> = (own.iter())
+            .filter(|own| own.theirs || !own.of.contains(&rest.line))
+            .cloned()
+            .collect();
+        let answering: Vec<&str> = (line.earlier.iter())
+            .map(|earlier| earlier.line.as_str())
+            .chain([line.line.as_str()])
+            .collect();
+        let now = Sayer::seen(line.face.as_deref(), world);
+        let said = self.lately_since(&own, &now, world, ago, &answering);
+        format!("That was {}.{said}", crate::ago(ago))
     }
 
     /// Before anything is said to `line`, in `turn`: whether they want the rest of what was cut, as asked at a pause or
@@ -360,6 +389,7 @@ mod tests {
     fn a_rest_is_asked_with_what_was_heard_of_it() {
         let rest = Rest {
             decision: "d-1".to_owned(),
+            line: "l-1".to_owned(),
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
             unheard: "Three {words}.".to_owned(),
@@ -367,12 +397,21 @@ mod tests {
             began: Instant::now(),
             job: None,
         };
-        for (question, one_word) in [(WANTED, "yes or no."), (FIRST, "again, first or nothing.")] {
-            let ask = ask(question, &rest, "Louder.\nPlease.");
+        // The first alone is told of the time since.
+        let since = "That was 3 min ago.\n- 2 min ago, they said: \"{words}\"";
+        let told = (rest, since.to_owned());
+        let since = format!("{since}\n");
+        for (question, one_word, since) in [
+            (WANTED, "yes or no.", since.as_str()),
+            (FIRST, "again, first or nothing.", ""),
+        ] {
+            let ask = ask(question, &told, "Louder.\nPlease.");
             let text = ask.messages[0]["content"].as_str().unwrap();
-            let told = "\nThey had said: \"a story\"\nThey heard: \"One 'two'.\"\nThey have not heard yet: \"Three {words}.\"\n\
-                    Somebody says now: \"Louder. Please.\"\n";
-            assert!(text.contains(told), "{text}");
+            let told = format!(
+                "\nThey had said: \"a story\"\nThey heard: \"One 'two'.\"\nThey have not heard yet: \"Three {{words}}.\"\n\
+                 {since}Somebody says now: \"Louder. Please.\"\n"
+            );
+            assert!(text.contains(&told), "{text}");
             assert!(text.ends_with(&format!("one word: {one_word}")), "{text}");
         }
     }
@@ -382,6 +421,7 @@ mod tests {
     fn the_talk_before_a_rest_has_none_of_its_words() {
         let rest = Rest {
             decision: "d-1".to_owned(),
+            line: "l-1".to_owned(),
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
             unheard: "Then a whale came.".to_owned(),

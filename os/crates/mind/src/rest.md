@@ -3,6 +3,7 @@ A small robot, a desk lamp that talks, lives with a person. It was cut off in th
 They had said: {about}
 They heard: {heard}
 They have not heard yet: {unheard}
+{since}
 Somebody says now: {words}
 
 What was asked for just now, the robot does or answers first, whatever you say here. Then: should it go on with what they haven't heard yet?

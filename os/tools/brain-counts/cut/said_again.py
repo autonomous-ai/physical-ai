@@ -33,7 +33,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-QUESTION = (HERE.parents[2] / "crates/mind/src/rest.md").read_text(encoding="utf-8").rstrip()
+QUESTION = (HERE.parents[2] / "crates/mind/src/rest.md").read_text(encoding="utf-8").rstrip().replace("{since}\n", "")
 SIXTY = [json.loads(line) for line in (HERE.parent / "talk/go-on-forty.jsonl").read_text(encoding="utf-8").splitlines() if line]
 NO = "No, if they want it told another way, "
 WITH = "No, if they want to hear again what it said, or want it told another way, "

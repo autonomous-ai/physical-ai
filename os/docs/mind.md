@@ -126,7 +126,7 @@ no stop: the person may want the rest.
   answers what they say now.
 - **Whether the rest is said now are two questions of their own** (`src/rest.rs`), asked at each line while a rest is kept, of the
   model that thinks first (without thinking it kept 6 of 20 requests), side by side: do they want the rest, and what
-  before it: something to change, do or answer first, what they have heard once more, or nothing? Both are given what they had said, what they heard, what they did not, and what is said now. They go out at a pause in the
+  before it: something to change, do or answer first, what they have heard once more, or nothing? Both are given what they had said, what they heard, what they did not, and what is said now; the first also how long ago that answer began and what was said since, as the talk is told it (a rest is kept for minutes). They go out at a pause in the
   line already, beside the talk that is begun there, and nothing of that is said or done before they are answered, also where
   the talk's answer is whole first. They end as every question does: answered, or failed as the service goes silent. The rest and nothing else: the mind says it as it was
   written, its gestures with it, from the phrase it was cut in, and nothing of the talk's own answer. The rest and something

@@ -1462,6 +1462,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
         let (heard, unheard) = split(&paused.told.words, paused.told.heard?);
         Some(Rest {
             decision: paused.told.decision.clone(),
+            line: paused.told.line.clone(),
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),

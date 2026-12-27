@@ -436,13 +436,14 @@ impl Mind {
         lines
     }
 
-    /// The same as [`Self::lately`], of what came less than `since` ago.
+    /// The same as [`Self::lately`], of what came less than `since` ago, without the lines `answering`.
     pub(crate) fn lately_since(
         &self,
         own: &[Own],
         now: &Sayer,
         world: Option<&Value>,
         since: Duration,
+        answering: &[&str],
     ) -> String {
         let own: Vec<Own> = own.iter().filter(|own| own.ago < since).cloned().collect();
         let now_us = crate::clock::now_us();
@@ -450,7 +451,7 @@ impl Mind {
         let told = Told {
             now: Some(now),
             world,
-            answering: &[],
+            answering,
             spoke: false,
             // Nothing from before then, as nothing from before a forget.
             forgot_us: now_us.saturating_sub(since_us).max(self.senses.forgot_us()),
