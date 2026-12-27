@@ -15624,7 +15624,7 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
         [
             json!({"ok": true, "volume": 40}),
             // The scripted model has no name.
-            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model"]}),
+            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model", "first_talk_with_anybody"]}),
             json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
