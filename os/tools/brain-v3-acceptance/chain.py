@@ -987,13 +987,17 @@ def senses(bus, case):
                 held[-1][2] = m.at_us
             if not held or held[-1][0] != what:
                 held.append([what, m.at_us, m.at_us])
-        whole = [(what, since) for what, since, last in held if what is not None and last - since >= S]
+        whole = [(what, since, last) for what, since, last in held if what is not None and last - since >= S]
         if not whole:
             return UNSEEN, "nothing told for a second"
-        for what, since in whole:
-            # Any word of the world's from then on, up to its first one a second later: that one alone may tell what came after.
+        for what, since, last in whole:
+            # What it told last may still be so, until it says something else.
+            over = next((m.at_us for m in bus.on(topic, last, z + 2 * S) if says(m.body) != what), z + 3 * S)
             after = next((m for m in worlds if m.at_us >= since + S), None)
-            if after and not any(tells(m.body) == what for m in worlds if since <= m.at_us <= after.at_us):
+            if after and after.at_us >= over:
+                # It was over before the world's next word, which may tell what came after: its last word until then counts.
+                after = next((m for m in reversed(worlds) if m.at_us < over), after)
+            if after and tells(after.body) != what:
                 return WRONG, "none of it within a second" if not tells(after.body) else "another one after a second"
         return by_whom(worlds[-1:], "world/state") if worlds else (WRONG, "no world told")
 

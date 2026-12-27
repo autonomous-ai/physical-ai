@@ -316,6 +316,11 @@ class Chain(unittest.TestCase):
         both = [told(at + .01, stand=stand) for at, stand in fold[::2]]
         self.breaks(13, follow(sorted(folds + both, key=lambda m: m[0])))
         self.breaks(13, follow(sorted(folds + both[1:], key=lambda m: m[0])), "how it stands is in the world")
+        # Told, and taken back while it is still so: within its second as it folds for 1.4 s, or as it stays folded.
+        back = told(20.5, stand="standing")
+        self.breaks(13, follow(sorted(folds + both + [back], key=lambda m: m[0])), "how it stands is in the world")
+        stays = [m for m in rows if m[1] != "body/posture" and not (m[1] == "world/state" and 20 <= m[0] < 21)] + [(n, "body/posture", "posture", {"stand": "standing" if n < 20 else "folded"}) for n in range(62)]
+        self.breaks(13, follow(sorted(stays + [told(20.01, stand="folded")], key=lambda m: m[0])), "how it stands is in the world")
         self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
         whole = "all of the air a person could ask for: dust, damp, warmth"
         self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world", whole)
