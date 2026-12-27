@@ -4127,7 +4127,12 @@ async fn a_picked_page_has_a_job_and_no_invented_caller() {
     let mut view = awake();
     let wishes = ["No flashing.", "Only short poems."]
         .map(|text| pai_msgs::memory_asked::Asked::of_kept(45, text));
-    crate::handover::Choices::example(&mut view, Some("vi".into()), &wishes, None);
+    crate::handover::Choices::example(
+        &mut view,
+        Some("vi".into()),
+        &wishes,
+        Some("p-1234567890abcdef"),
+    );
     let picks = picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
     let start = picks[0].skill_request().unwrap();
     start.check().unwrap();
@@ -4145,7 +4150,13 @@ async fn a_picked_page_has_a_job_and_no_invented_caller() {
     for key in ["cause", "person", "said", "before", "tell", "line_us"] {
         assert!(wire.get(key).is_none(), "{wire}");
     }
+    assert_eq!(wire["for_person"], "p-1234567890abcdef");
     let prompts = model.asked();
+    assert!(
+        prompts
+            .iter()
+            .all(|prompt| !prompt.contains("p-1234567890abcdef"))
+    );
     assert!(prompts[0].contains("No word on how I sit."));
     assert!(!prompts[0].contains("what to do this time"));
     assert!(prompts[2].contains("Wish 2: Only short poems."));

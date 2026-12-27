@@ -2317,10 +2317,12 @@ impl<P: Persistence> Engine<P> {
             return mark;
         }
         let theirs = |task: &Task| {
-            let asker = task
-                .asked
-                .as_ref()
-                .and_then(|asked| asked.person.as_deref());
+            let asker = task.asked.as_ref().and_then(|asked| {
+                asked
+                    .person
+                    .as_deref()
+                    .or_else(|| asked.occasion.as_ref()?.context.for_person.as_deref())
+            });
             matches!(what, Forgot::Person(person) if asker == Some(person.as_str()))
         };
         mark.under_way = (self.state.tasks.iter())
@@ -3165,6 +3167,7 @@ impl<P: Persistence> Engine<P> {
                     untold: None,
                     asks: None,
                     then: None,
+                    for_person: None,
                     tell: false,
                 });
                 self.save(next)?;
@@ -4506,6 +4509,11 @@ impl<P: Persistence> Engine<P> {
             asks: answerable(task, now)
                 .filter(|_| self.answer_ended && theirs && status == WorkStatus::Done),
             then: then.filter(|_| kept),
+            for_person: asked
+                .occasion
+                .as_ref()
+                .filter(|_| kept)
+                .and_then(|a| a.context.for_person.clone()),
             tell: asked.tell,
         })
     }
@@ -5692,6 +5700,7 @@ mod tests {
             untold: None,
             asks: None,
             then: None,
+            for_person: None,
             tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
@@ -5944,6 +5953,54 @@ mod tests {
             engine.progress(&clock(22), &BTreeSet::new(), None).tasks,
             progress.tasks[1..]
         );
+    }
+
+    #[test]
+    fn a_skill_chosen_by_the_lamp_keeps_the_answer_it_owes_through_completion() {
+        use pai_msgs::TaskAnswer::{Silent, Summary, Verbatim};
+        for mode in [Summary, Verbatim, Silent] {
+            let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+            let request:pai_msgs::TasksRequest = serde_json::from_value(json!({
+                "id":"a-1","at_us":1,"from":"thought","skill":"break",
+                "words":"Suggest a stretch", "because":"A call ended.", "then":mode, "for_person": (mode!=Silent).then_some("p-1234567890abcdef")
+            }))
+            .unwrap();
+            request.check().unwrap();
+            let ask = Request::Start {
+                occasion: Some(Box::new(crate::handover::Occasion::new(&request, false))),
+                guard: guard(&engine, "a-1"),
+                skill: Some("break".into()),
+                on: None,
+                words: "Suggest a stretch".into(),
+                cause: None,
+                line_us: None,
+                person: None,
+                tell: false,
+            };
+            engine.handle(&ask, &clock(2), true).unwrap();
+            let job = engine.begin_launch(&clock(3)).unwrap().unwrap();
+            assert!(job.launch.prompt.contains("A call ended."));
+            assert!(!job.launch.prompt.contains("p-1234567890abcdef"));
+            engine
+                .finish_launch(
+                    job.task_id,
+                    LaunchOutcome::Created {
+                        agent_id: AGENT.into(),
+                    },
+                    &clock(4),
+                )
+                .unwrap();
+            observe(&mut engine, job.task_id, "The sky lit up.", 30);
+            let work = engine.progress(&clock(31), &BTreeSet::new(), None);
+            work.check().unwrap();
+            let done = &work.tasks[0];
+            assert_eq!(done.status, pai_msgs::WorkStatus::Done);
+            assert_eq!(done.then, Some(mode));
+            assert_eq!(done.for_person, request.handover.for_person);
+            assert_eq!(done.person, None);
+            assert_eq!(done.untold.is_some(), mode != Silent);
+            assert_eq!(done.cause, None);
+        }
     }
 
     #[test]

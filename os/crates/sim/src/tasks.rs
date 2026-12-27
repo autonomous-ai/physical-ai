@@ -164,6 +164,7 @@ struct Work {
     /// They asked to be told as it ends.
     tell: bool,
     then: Option<pai_msgs::TaskAnswer>,
+    for_person: Option<String>,
     lasts: Duration,
     fails: bool,
     /// What its agent answers as it ends, whole.
@@ -226,6 +227,7 @@ impl Work {
             asks: None,
             tell: self.tell,
             then: self.then,
+            for_person: self.for_person.clone(),
         }
     }
 
@@ -543,6 +545,7 @@ fn reply(
                         ask: named("ask"),
                         tell: request["tell"] == true,
                         then: serde_json::from_value(request["then"].clone()).ok(),
+                        for_person: named("for_person"),
                         lasts: store.lasts,
                         fails: store.fails,
                         answer: store.answer.clone(),
@@ -822,10 +825,13 @@ mod tests {
         assert_eq!(now, [WorkStatus::Stopped, WorkStatus::Started]);
         let mut chosen = store.started[&own.id].clone();
         chosen.stands = Arc::new(AtomicU8::new(ENDED));
+        chosen.for_person = Some("p-1234567890abcdef".into());
         chosen.then = Some(pai_msgs::TaskAnswer::Verbatim);
         let result = chosen.told(own.id);
         assert_eq!(result.untold, Some(LAST_WORD));
         assert_eq!(result.then, chosen.then);
+        assert_eq!(result.for_person, chosen.for_person);
+        chosen.for_person = None;
         chosen.cause = Some("l-3".into());
         chosen.then = Some(pai_msgs::TaskAnswer::Silent);
         assert_eq!(chosen.told(own.id).untold, None);
@@ -872,6 +878,7 @@ mod tests {
             ask: None,
             tell: false,
             then: None,
+            for_person: None,
             lasts: LASTS,
             fails: false,
             answer: None,

@@ -8,7 +8,7 @@ use serde_json::Value;
 pub struct Choices {
     enabled: bool,
     language: Option<String>,
-    // Only for rechecking the audience. Never in the prompt or request.
+    // Only for rechecking the audience and routing an answer. Never in a prompt.
     person: Option<String>,
     wishes: Vec<One>,
 }
@@ -137,6 +137,13 @@ For a named task choose the answer and wishes in its arguments, like {"skill":"N
                 .wishes
                 .iter()
                 .all(|wish| now.choices.wishes.contains(wish))
+    }
+
+    pub fn listener(&self, now: &View) -> Option<String> {
+        self.choices
+            .person
+            .clone()
+            .filter(|id| now.choices.person.as_ref() == Some(id))
     }
 
     pub fn handover(

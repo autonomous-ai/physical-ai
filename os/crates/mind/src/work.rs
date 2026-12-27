@@ -46,8 +46,10 @@ pub(crate) fn tool() -> Value {
 /// Whether `one` is theirs to hear of, who said the line.
 fn is_theirs(one: &TaskWork, to: To<'_>) -> bool {
     match to {
-        To::Room => true,
-        To::One(person) => person.is_some() && one.person.as_deref() == person,
+        To::Room => one.for_person.is_none(),
+        To::One(person) => {
+            person.is_some() && one.person.as_deref().or(one.for_person.as_deref()) == person
+        }
     }
 }
 

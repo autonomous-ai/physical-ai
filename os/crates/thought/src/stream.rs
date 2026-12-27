@@ -3108,7 +3108,13 @@ impl Stream {
                 .unwrap_or_else(|| format!("Carry out {} as its page describes.", skill.name));
             // The authorisation to share the answer can disappear with the
             // audience. A generic autonomous job owes no public speech.
-            let handover = extra.unwrap_or_else(crate::handover::silent);
+            let mut handover = extra.unwrap_or_else(crate::handover::silent);
+            if matches!(
+                handover.then,
+                Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim)
+            ) {
+                handover.for_person = asking.seen.listener(view);
+            }
             Some(Box::new((goal, handover)))
         } else {
             None
@@ -4043,7 +4049,7 @@ pub(crate) fn skill_requests(
                     Default::default()
                 }
             };
-            let handover = if step.withheld.is_some() {
+            let mut handover = if step.withheld.is_some() {
                 fallback()
             } else {
                 seen.handover(
@@ -4054,6 +4060,14 @@ pub(crate) fn skill_requests(
                 )
                 .unwrap_or_else(fallback)
             };
+            if action.answers.is_none()
+                && matches!(
+                    handover.then,
+                    Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim)
+                )
+            {
+                handover.for_person = seen.listener(view);
+            }
             pai_msgs::TasksRequest {
                 handover,
                 id: format!("{}-{n}", step.id),

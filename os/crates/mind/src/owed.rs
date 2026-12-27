@@ -181,6 +181,7 @@ enum Of {
         cause: Option<String>,
         /// Memory's id of who asked for it.
         person: Option<String>,
+        for_person: Option<String>,
     },
     /// The eyes: whether somebody whose face came from a photo may be remembered.
     Photo {
@@ -559,6 +560,14 @@ pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Op
     }
 }
 
+/// A skill the lamp chose for somebody waits for them. A private
+/// room alone cannot identify them or give anyone permission to answer.
+fn listener_here(id: &str, world: &Value) -> bool {
+    world["people"]
+        .as_array()
+        .is_some_and(|people| matches!(people.as_slice(),[one] if one["person"]==id))
+}
+
 /// Whether the listener for this work is here. `Some(false)` permits just
 /// the status, without the person's words. `None` means the news waits.
 /// A question is for whoever gave the work: with others there and them not, it waits.
@@ -572,12 +581,19 @@ pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
         )
         .then_some(true);
     }
+    if let Some(id) = &work.for_person {
+        return listener_here(id, world).then_some(true);
+    }
     audience(work.person.as_deref(), world, private)
 }
 
 impl Of {
     fn person(&self) -> Option<&str> {
         match self {
+            Self::Work {
+                for_person: Some(id),
+                ..
+            } => Some(id),
             Self::Waiting { person } | Self::Work { person, .. } | Self::Refused { person, .. } => {
                 person.as_deref()
             }
@@ -589,6 +605,10 @@ impl Of {
     fn present(&self, world: &Value, private: bool) -> bool {
         match self {
             Self::Schedule => true,
+            Self::Work {
+                for_person: Some(id),
+                ..
+            } => listener_here(id, world),
             // The question is for that very face: whoever stands there instead isn't in the photo.
             Self::Photo { face } => crate::photo::to_ask(world) == Some(*face),
             // A private room can't stand in for the owner who was there when we asked for the turn.
@@ -1312,6 +1332,13 @@ impl Mind {
                 }
             }
             let theirs = match (&one.of, to) {
+                (
+                    Of::Work {
+                        for_person: Some(id),
+                        ..
+                    },
+                    To::One(who),
+                ) => Some(id.as_str()) == who && listener_here(id, &room),
                 (Of::Schedule, _) => true,
                 (_, To::Room) | (Of::Photo { .. }, _) => one.there(&room, true),
                 (
@@ -1519,9 +1546,15 @@ impl Mind {
                     id: work.id,
                     word: *word,
                     person: work.person.clone(),
+                    for_person: work
+                        .for_person
+                        .clone()
+                        .filter(|_| work.waits_with().is_none()),
                     cause: work.cause.clone(),
                 };
-                let theirs = work.person.is_some() || private;
+                let theirs = work.person.is_some()
+                    || (work.for_person.is_some() && work.waits_with().is_none())
+                    || private;
                 let mut item = work_item(work, theirs);
                 // What an agent asks is told to the letter, by the question's own number.
                 if theirs
@@ -3661,6 +3694,42 @@ mod tests {
             assert_eq!(told.contains("bus 86"), read, "{told}");
             assert_eq!(told.contains(GOES_ON), !read, "{told}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_poem_waits_for_the_listener_without_inventing_a_request() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["The night train is the cheapest."])]);
+        let mut news = works(Some(3));
+        let work = &mut news.tasks[0];
+        work.cause = None;
+        work.person = None;
+        work.for_person = Some(ANA.into());
+        work.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        work.skill = Some("read-a-poem".into());
+        for others in [
+            json!([{}]),
+            json!([{"person":"somebody-else"}]),
+            json!([{"person":ANA},{}]),
+        ] {
+            let world = json!({"people":others,"voices_recent":0});
+            for private in [true, false] {
+                assert_eq!(told_to(work, &world, private), None);
+            }
+        }
+        news.check().unwrap();
+        ana_there(&room);
+        *room.world.lock().unwrap() = json!({"people":[{}],"voices_recent":0});
+        mind.work(&news);
+        assert!(room.asked.lock().unwrap().is_empty());
+        ana_there(&room);
+        mind.work(&news);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        let told = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            told.contains("word for word") && told.contains("lamp chose") && !told.contains(ANA),
+            "{told}"
+        );
     }
 
     #[tokio::test]
