@@ -1497,6 +1497,11 @@ impl Mind {
         // late. The choice waits for this answer before it runs the skill itself, so words the
         // voice took by the choice's deadline are taken; any it took past it are stopped: the lamp
         // never says a hello twice.
+        if matches!(to, SaidFor::Due { .. }) && self.work_on_call(&ids).await {
+            return self
+                .quiet(reply, nothing, decide(false, Some(quiet::ON_A_CALL)))
+                .await;
+        }
         // Reserved, all at once, just before they are said: if another moment said any of them
         // meanwhile, or is saying it now, these words (which name it) are not said, and only what
         // was said is answered taken, so the choice still has the rest (Reviewer 4's P3 on
