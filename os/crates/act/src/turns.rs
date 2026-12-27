@@ -2973,7 +2973,12 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // anything has said that the quiet is over.
     let act = if by_a_person(request) || request.answers_a_call() {
         ActFor::Person
-    } else if a_line(request) && request.from != ActFrom::Program {
+    } else if (a_line(request) && request.from != ActFrom::Program)
+        || (request.from == ActFrom::Thought && request.rings())
+    {
+        // A follow-up carries the first wake-up call's receipt instead
+        // of a new line. It still owes the person the scheduled call.
+        // The gate checks mute and slide for every speaker below.
         ActFor::Owed
     } else {
         ActFor::Own
@@ -6551,6 +6556,37 @@ mod tests {
             .action
             .args
             .insert(pai_msgs::MindTalk::RANG_US.into(), json!(1));
+        // Put to sleep, World reports the mute even though the gate
+        // lets scheduled words through. Exercise both checks together.
+        let sleeping = Gate {
+            may_say: Some(GateMaySay::of(MaySay::Set)),
+            world_holds: pai_ipc::start_asks::world_holds(&json!({"muted":true})),
+            ..open()
+        };
+        let mut turns = Turns::new();
+        let first = due(true, "talk");
+        let given = turns.request(&first, &sleeping, &unjudged, 1);
+        assert!(matches!(given, Taken::Given(Ask::Talk { .. })), "{given:?}");
+        turns.outcome(&first.id, &Went::Did, &sleeping, 2);
+        again.id = "call-again".into();
+        let next = turns.request(&again, &sleeping, &unjudged, 3);
+        assert!(
+            matches!(&next, Taken::Given(Ask::Talk { args, .. })
+                if args.get(pai_msgs::MindTalk::RANG_US) == Some(&json!(1))),
+            "{next:?}"
+        );
+        let mut ordinary = again.clone();
+        ordinary.action.args.remove(pai_msgs::MindTalk::RANG_US);
+        assert_eq!(held(&ordinary, &sleeping), Some("shut"));
+        for why in [json!({"muted":true}), json!({"privacy":"closed"})] {
+            let quiet = Gate {
+                may_say: Some(GateMaySay::of(MaySay::Nothing)),
+                world_holds: pai_ipc::start_asks::world_holds(&why),
+                ..open()
+            };
+            assert_eq!(held(&first, &quiet), Some("shut"));
+            assert_eq!(held(&again, &quiet), Some("shut"));
+        }
         for (request, asleep) in [
             (again, true),
             (due(true, "talk"), true),
