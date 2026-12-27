@@ -905,6 +905,10 @@ impl Held {
         match telling.as_mut() {
             Some(told) if told.decision == decision => told.words.push_str(text),
             _ => {
+                // An answer before it to the same line may have been whole: this one isn't yet.
+                if let Ok(mut written) = self.written.lock() {
+                    written.retain(|one| one != line);
+                }
                 *telling = Some(Telling {
                     line: line.to_owned(),
                     whose,
