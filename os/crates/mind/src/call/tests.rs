@@ -2189,6 +2189,39 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     assert!(settled_of(&mut call, 107 * S).called.open);
 }
 
+/// Each question belongs to what it is about: the one of a pause to that pause, whether they have finished to the open line,
+/// what its words so far seem to a line that isn't judged. Whom a line that is over was said to is asked to its end.
+#[test]
+fn a_question_ends_with_what_it_is_about() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    assert!(call.still_asks("l-1", Question::SoFar));
+    at_a_pause(&mut call, "l-1", "Can you set a timer for", 102 * S);
+    assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+    let first = [Question::WhomAtAPause(102 * S), Question::Finished(102 * S)];
+    let second = [Question::WhomAtAPause(106 * S), Question::Finished(106 * S)];
+    assert!(first.iter().all(|&one| call.still_asks("l-1", one)));
+    at_a_pause(
+        &mut call,
+        "l-1",
+        "Can you set a timer for ten minutes?",
+        106 * S,
+    );
+    assert_eq!(asked_at_pauses(&mut call, 106 * S), [(106 * S, true)]);
+    assert!(!first.iter().any(|&one| call.still_asks("l-1", one)));
+    assert!(second.iter().all(|&one| call.still_asks("l-1", one)));
+    // It is over with other words than at its pause: it is asked about as a whole.
+    words(
+        &mut call,
+        "l-1",
+        "Can you set a timer for ten minutes, please?",
+        108 * S,
+    );
+    assert!(!second.iter().any(|&one| call.still_asks("l-1", one)));
+    assert!(call.still_asks("l-1", Question::Whom));
+    assert!(!call.still_asks("l-1", Question::WhomAfterAll));
+}
+
 /// They had finished, and a radio goes on in their line: at its next pause that holds and isn't asked again. It was said of
 /// those words: with any other there, though the ears only read the same sound better, by another voice, or where the lamp
 /// was only to say something to somebody in the middle of it, they are asked about anew.
