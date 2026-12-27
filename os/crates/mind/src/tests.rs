@@ -4457,7 +4457,7 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
 
 /// The stream's step was about a line that nobody had judged yet. Said to the lamp, a "stop" too, the talk has it, and
 /// what the step would say to it is taken and never worded, also when the verdict comes a moment later. Said to
-/// somebody else, or never judged, or about no line, it is an idea of the lamp's own, and said.
+/// somebody else, or about no line, it is an idea of the lamp's own, and said.
 #[tokio::test]
 async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
     use held::SaidTo;
@@ -4466,7 +4466,6 @@ async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
         (true, Some(SaidTo::TheLamp), true, false),
         (true, Some(SaidTo::ToHalt), false, false),
         (true, Some(SaidTo::Others), false, true),
-        (true, None, false, true),
         (false, Some(SaidTo::TheLamp), false, true),
     ] {
         let what = format!("{heard} {to:?} {late}");
@@ -4496,6 +4495,50 @@ async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
         let quiet = (!said).then_some(moment::quiet::THE_TALKS);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(model.asked().len(), usize::from(said), "{what}");
+    }
+}
+
+/// Nobody has judged the line yet as the words have to be written. They are written meanwhile, and wait for that word
+/// before the voice has them: without it, or with the line the lamp's, they aren't said, nor taken, so that a later step
+/// may think of it again. A sound without a word is judged by nobody, and holds nothing back.
+#[tokio::test]
+async fn a_line_nobody_has_judged_is_no_leave_to_speak() {
+    use held::SaidTo;
+    for (to, sound, said) in [
+        (None, false, false),
+        (Some(SaidTo::TheLamp), false, false),
+        (Some(SaidTo::Others), false, true),
+        (None, true, true),
+    ] {
+        let what = format!("{to:?} {sound}");
+        let stage = Arc::new(Stage::default());
+        let hearing = Arc::new(Hearing::default());
+        if sound {
+            hearing.heard_none();
+        }
+        let mind = Mind::new(
+            Scripted::new(vec![Turn::says(&["Clam, slam, ham."])]),
+            hearing.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let talk = json!({"id": "s-2-1", "what": "tell them some rhymes",
+            "args": {(pai_msgs::MindTalk::HEARD): "world-line-2"}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        // The words are begun at once here: there is no time left to wait before them.
+        let by = std::time::Instant::now() + Duration::from_millis(1_500);
+        let judge = async {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            *hearing.said_to.lock().unwrap() = to;
+        };
+        let mut taken = None;
+        let (_, decision) =
+            tokio::join!(judge, mind.talk_by(talk, by, |answer| taken = Some(answer)));
+        assert_eq!(decision.said, said, "{what}");
+        assert_eq!(stage.said.lock().unwrap().is_empty(), !said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::SUPERSEDED);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        assert_eq!(taken.unwrap().taken.is_empty(), !said, "{what}");
     }
 }
 
@@ -9990,7 +10033,11 @@ impl Senses for Waits {
 
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         let mut all = Offered.remembered(person);
-        for one in all.today.iter_mut().flat_map(|today| today.asked.iter_mut()) {
+        for one in all
+            .today
+            .iter_mut()
+            .flat_map(|today| today.asked.iter_mut())
+        {
             if one.id == 9 {
                 one.when = Some("When I'm back".into());
                 one.text = "When I'm back: call the bank".into();
@@ -10016,7 +10063,11 @@ async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
         handed.clone(),
     );
     mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-    hear(&mind, said_by("l-20", "Compare the books, please.", Some(1))).await;
+    hear(
+        &mind,
+        said_by("l-20", "Compare the books, please.", Some(1)),
+    )
+    .await;
     sent_after_selection(&mind).await;
     assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }
@@ -13256,6 +13307,14 @@ impl Senses for Hearing {
         (line == "world-line-2")
             .then(|| *self.said_to.lock().unwrap())
             .flatten()
+    }
+    fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let (turn, _) = self.voice_line()?;
+        (turn.line == line && turn.words == Some(false)).then(|| {
+            serde_json::from_value(json!({"line": line, "start_us": 1, "end_us": 2, "at_us": 3,
+                "final": true, "called": {"open": false}}))
+            .unwrap()
+        })
     }
 }
 

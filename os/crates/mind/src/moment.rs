@@ -594,14 +594,14 @@ impl Mind {
         })
     }
 
-    /// Whether `line` was said to the lamp, once that is settled: waited for until a talk due by `by` has to be
-    /// worded. Never settled, it is nobody's.
-    async fn is_the_talks(&self, line: &str, by: Instant) -> bool {
-        let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+    /// Whether `line` was said to the lamp, once that is settled: waited for until `until`. None while nobody
+    /// knows, which is no leave to speak. A sound without a word gets no verdict, and is nobody's.
+    async fn is_the_talks(&self, line: &str, until: Instant) -> Option<bool> {
         loop {
             match self.senses.said_to(line) {
-                Some(to) => return to != crate::held::SaidTo::Others,
-                None if Instant::now() >= until => return false,
+                Some(to) => return Some(to != crate::held::SaidTo::Others),
+                None if self.senses.heard_sound(line).is_some() => return Some(false),
+                None if Instant::now() >= until => return None,
                 None => tokio::time::sleep(crate::NEWER_LINE_LOOK_EVERY).await,
             }
         }
@@ -650,6 +650,8 @@ struct Wording<'a> {
     /// What they have left open and it wishes to bring up once more, judged while this is worded
     /// ([`crate::asked_before`]).
     left_open: Option<oneshot::Receiver<Option<crate::asked_before::Open>>>,
+    /// The line its step was about, not judged yet as the wording began: looked at again before the voice is asked.
+    unjudged: Option<String>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -826,6 +828,7 @@ impl Mind {
             by,
             to: SaidFor::Own,
             left_open: None,
+            unjudged: None,
             telling,
             again: None,
             ahead: false,
@@ -1006,9 +1009,18 @@ impl Mind {
         // the lamp, the talk answers it, and what the stream has to say to it is no second answer. One
         // the talk came to nothing with is still to be answered: by this one, once it is said.
         let mut makes_up = false;
-        if !due
-            && let Some(line) = &talk.heard
-            && self.is_the_talks(line, by).await
+        let about = talk.heard.clone().filter(|_| !due);
+        let its_talks = match &about {
+            Some(line) => {
+                let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+                self.is_the_talks(line, until).await
+            }
+            None => Some(false),
+        };
+        // Worded meanwhile, and said only once that is known.
+        let unjudged = about.clone().filter(|_| its_talks.is_none());
+        if its_talks == Some(true)
+            && let Some(line) = &about
         {
             if !self.still_without_answer(line).await {
                 let kept = Taken {
@@ -1286,6 +1298,7 @@ impl Mind {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
             },
             left_open: Some(left_open),
+            unjudged,
             telling,
             again,
             ahead,
@@ -1407,6 +1420,7 @@ impl Mind {
             by,
             to,
             left_open,
+            unjudged,
             mut telling,
             again,
             ahead,
@@ -1591,7 +1605,14 @@ impl Mind {
         } else {
             false
         };
+        // The line its step was about may be the lamp's to answer, and then the talk answers it. Not known by now, these
+        // words aren't said: they spoke first. Not taken either: the next step knows whom the line was for.
+        let unsettled = match &unjudged {
+            Some(line) => self.is_the_talks(line, deadline).await != Some(false),
+            None => false,
+        };
         if seat_over
+            || unsettled
             || (wake_us.is_some() && !self.still_unanswered(wake_us, true).await)
             || !current()
         {
