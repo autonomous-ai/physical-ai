@@ -1083,6 +1083,13 @@ impl Mind {
         }
         let several = Several::of(line, &left.open, world, read.forgot_us);
         several.declared(&mut tools);
+        // Keep what the lamp saves distinct from what a requested look sends.
+        if !line.is_note() {
+            system.push_str(&crate::keeping::note(crate::keeping::now(
+                world,
+                clock::now_us(),
+            )));
+        }
         // Somebody in need asks for themselves, and a program's note asks nothing.
         if !line.care && !line.is_note() && self.theirs_to_tell(&own, &now, world) {
             system.push_str(care::ASK_THEM);
@@ -1099,13 +1106,6 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
-        // Keep what the lamp saves distinct from what a requested look sends.
-        if !line.is_note() {
-            system.push_str(&crate::keeping::note(crate::keeping::now(
-                world,
-                clock::now_us(),
-            )));
-        }
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools);
