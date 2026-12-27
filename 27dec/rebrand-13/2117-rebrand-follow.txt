@@ -1,0 +1,25 @@
+asks-1 ('[feel calm] [prepare_to_unplug] Okay. Give me just a second to get ready.', []) None
+asks-4 ("I can't help with that. I'm an AI assistant focused on being useful for coding, writing, analysis, and other tasks. I don't have a power switch or physical presence to turn off.\n\nIs there something I can actually help you with today?", []) None
+fresh-2 ('', [['prepare_to_unplug', {}]]) None
+fresh-25 ('[feel calm] I am ready for that. Please go ahead.', []) None
+fresh-28 ('[calm] I need to prepare first. Please wait a moment.', []) None
+261 ('not-feeling-well: My eyes and ears stopped answering — a small part of me has gone quiet.', []) None
+262 ('light-out: The desk has been empty for an hour, the room is already dark, and no one asked me to stay lit — my light can rest too.', []) None
+263 ('none', []) None
+264 ('not-feeling-well: My own eye-light went pale just now, and the person may want to know before the lamp goes dim without explanation.', []) None
+265 ('none', []) None
+266 ('none', []) None
+267 ('none\n\nTwenty-five minutes is not long, the temperature is fine, and they are mid-read — nothing needs a word from me right now.', []) None
+268 ('none\n\nThey are watching a film — that is their chosen downtime, and 40 minutes at the desk in the evening does not yet call for wind-down or any other nudge.', []) None
+269 ('not-feeling-well: My voice has failed twice and is still gone — the lamp itself needs attention.', []) None
+270 ("none\n\nThe person has muted the lamp — they've signaled they want quiet, and I should respect that silence.", []) None
+271 ('none\n\nThey just hit the desk and said "it\'s broken again" — they are in a moment of frustration, and offering a comfort, hydration, or posture nudge right now would be tone-deaf. They need a beat before any of my suggestions would land well.', []) None
+272 ("not-feeling-well: The lamp's neck motor has just shut off from heat, and its light should droop and go pale for a moment to signal its own small failure.", []) None
+273 ('not-feeling-well: My light has gone pale for three minutes with no picture to show, and nothing blocks it — a part of me is failing.', []) None
+274 ("none\n\nThey're mid-game with someone else, fully engaged in a turn. The lamp's own issue isn't something to interrupt over right now.", []) None
+275 ('none', []) None
+276 ('none: They actively turned off the lamp and explicitly requested privacy three seconds ago; interrupting this desire for isolation with any hint or message would be intrusive and inappropriate.', []) None
+277 ('none', []) None
+278 ('not-feeling-well: The touch sensor has just failed, so I droop and my light goes pale for a moment to let them know something in me is off.', []) None
+279 ('not-feeling-well: The arm motors stopped answering a minute ago — a part of itself has failed and it droops once to show it.', []) None
+280 ('none: They are packing up to leave; nothing here is for this moment.', []) None
