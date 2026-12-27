@@ -1,0 +1,14 @@
+[package]
+name = "who-came"
+version = "0.0.0"
+edition = "2024"
+
+# On its own, as it is no part of the lamp. Built from `os/`, so that `.cargo/config.toml` is read.
+[workspace]
+
+[dependencies]
+pai-bus = { path = "../../../crates/bus" }
+pai-eyes = { path = "../../../crates/eyes" }
+pai-msgs = { path = "../../../crates/msgs" }
+pai-world = { path = "../../../crates/world" }
+serde_json = "1"
