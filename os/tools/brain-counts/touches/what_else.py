@@ -25,7 +25,8 @@ def rows(name):
                 one = json.loads(line)
                 if "header" in one:
                     body = json.loads(base64.b64decode(one["payload_b64"]))
-                    yield one["header"]["topic"], (one.get("recv_unix_ms") or one["header"]["at_us"] / 1000) / 1000, body
+                    # `at_us` counts from the lamp's start, so by it alone hours would be made of minutes
+                    yield one["header"]["topic"], one["header"]["at_unix_ms"] / 1000, body
                 else:
                     yield one["t"], one["at"] / 1000, one["b"]
             except (ValueError, KeyError, TypeError):
@@ -47,6 +48,11 @@ def leaves(body, name=""):
         yield name, body
 
 
+def told(value):
+    """A value to compare: a text as its hash, so that none is kept."""
+    return value if isinstance(value, (bool, int)) or value is None else round(value, 3) if isinstance(value, float) else hash(str(value))
+
+
 topic_marks = True  # a joint's or a sensor's name, as "elbow"; switched off for topics that carry people's things
 
 
@@ -63,7 +69,14 @@ def main(names, before):
     last, changed, numbers, said, pads = {}, collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list), []
     first_s = last_s = None
     for name in names:
+        begun = None
         for topic, at, body in rows(name):
+            # a kept value from before the recording began comes first, with its own old time
+            if begun is None and topic == "controls/touch_state":
+                begun = at
+            if begun is None or at < begun:
+                last.update({(topic, field): told(value) for field, value in leaves(body)})
+                continue
             first_s, last_s = at if first_s is None else min(first_s, at), at if last_s is None else max(last_s, at)
             topic_marks = topic.split("/")[0] in ("body", "controls", "air", "robot", "camera", "light", "npu", "health")
             if topic == "controls/touch_state":
@@ -77,7 +90,7 @@ def main(names, before):
                     kept = numbers[key]
                     if not kept or at - kept[-1][0] >= 1:
                         kept.append((at, float(value)))
-                mine = value if isinstance(value, (bool, int)) or value is None else round(value, 3) if isinstance(value, float) else hash(str(value))
+                mine = told(value)
                 if key in last and last[key] != mine:
                     changed[key].append(at)
                 last[key] = mine

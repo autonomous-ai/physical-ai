@@ -1,5 +1,5 @@
 """python3 -B -I what_else_test.py: a made night with a cause hidden in it, and one with none."""
-import contextlib, importlib.util, io, json, os, random, tempfile
+import base64, contextlib, importlib.util, io, json, os, random, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("what_else", os.path.join(here, "what_else.py"))
@@ -7,7 +7,7 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 
-def night(cause):
+def night(cause, recorded=False):
     r, rows = random.Random(4), []
     begins = sorted(5_000 + r.uniform(0, 300) for _ in range(10))
     for s in range(10_000):
@@ -24,7 +24,15 @@ def night(cause):
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "bus.jsonl"), "w") as out:
             for at, topic, body in sorted(rows, key=lambda x: x[0]):
-                out.write(json.dumps({"t": topic, "at": round((1.79e9 + at) * 1000), "b": body}) + "\n")
+                unix_ms = round((1.79e9 + at) * 1000)
+                if recorded:  # as `pai-bus record` writes it
+                    payload = base64.b64encode(json.dumps(body).encode()).decode()
+                    row = {"header": {"topic": topic, "at_us": round(at * 1e6), "at_unix_ms": unix_ms}, "payload_b64": payload}
+                    if at == 0:  # a kept value, said hours before
+                        out.write(json.dumps({**row, "header": {**row["header"], "topic": "setup/place", "at_unix_ms": unix_ms - 40_000_000}}) + "\n")
+                    out.write(json.dumps(row) + "\n")
+                else:
+                    out.write(json.dumps({"t": topic, "at": unix_ms, "b": body}) + "\n")
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             tool.main([folder], 1.5)
@@ -32,6 +40,7 @@ def night(cause):
 
 
 found, none = night(True), night(False)
+assert night(True, recorded=True) == found, "read another way it says something else"
 first = found.split("**A field changed**")[1].split("|---|---:|---:|---:|\n")[1].splitlines()[0]
 assert "`robot/power` .charging | 10 |" in first, first
 assert "`ears/level` .level_db" in found.split("**The minutes")[1], found
