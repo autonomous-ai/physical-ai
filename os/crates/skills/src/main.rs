@@ -11648,11 +11648,20 @@ mod tests {
         };
         let not_yet = pai_skills::lines::UNPLUG_FAILED;
         assert_eq!(asked(exact(not_yet, 5)), not_yet, "no language is set");
-        for (language, begins) in [("en", "I can't fold"), ("da", "Jeg"), ("vi", "Mình")] {
+        for (language, hands_clear) in [
+            ("en", "keep your hands clear"),
+            ("ja", "手を近づけないで"),
+            ("zh", "请把手移开"),
+            ("ko", "손을 가까이 대지 마세요"),
+            ("fr", "Gardez vos mains à distance"),
+            ("es", "mantén las manos alejadas"),
+            ("da", "Hold hænderne væk"),
+            ("vi", "để tay tránh xa"),
+        ] {
             kept.publish_json(1, &json!({ "language": language }))
                 .unwrap();
             let said = asked(exact(not_yet, 5));
-            assert!(said.starts_with(begins), "{language}: {said}");
+            assert!(said.contains(hands_clear), "{language}: {said}");
             assert_eq!(asked(json!({"text": not_yet})), not_yet);
             assert_eq!(
                 asked(json!({"text": "Two new mails.", "exact": true})),
