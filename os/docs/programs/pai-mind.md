@@ -67,7 +67,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
-| `skills/impulses` | kept | – |
 | `speaker/played` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
 | `talk/state` | kept | `pai-mind` |

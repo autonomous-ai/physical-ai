@@ -232,6 +232,8 @@ pub enum Ask {
         holds_us: u64,
         /// Whose line it is, all of it there: the voice says it as theirs, and tells it so.
         whose: Option<Whose>,
+        /// A person set it to sound at its time, or it is a warning: heard on a sleeping lamp too.
+        rings: bool,
     },
     /// A later piece of the talk the voice has.
     More {
@@ -263,6 +265,8 @@ pub enum Ask {
         /// says nothing of it, and a stop ends it.
         said_us: Option<u64>,
     },
+    /// What was due was told while no mind is there: `body` says so, as `pai-schedule` takes it.
+    Rang { id: String, body: Value },
     /// A change of the volume, of the light, or of a timer or reminder, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
@@ -384,6 +388,7 @@ impl Ask {
             | Self::Fits { id, .. }
             | Self::Sound { id, .. }
             | Self::Skill { id, .. }
+            | Self::Rang { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
             | Self::Unlight { id, .. }
@@ -1647,6 +1652,19 @@ impl Turns {
 
     /// A skill's line waits behind those asked before it; one that goes first, behind such ones alone.
     fn line_waits(&mut self, line: &ActRequest) {
+        // The thinking began anew and asks for the same again: nobody is left who would strike the older one off.
+        let wish = |request: &ActRequest| {
+            (request.action.args.get(pai_msgs::MindTalk::ASKED).cloned())
+                .filter(|_| asked_for_once(request))
+        };
+        if let Some(asked) = wish(line)
+            && let Some(older) =
+                (self.lines.iter_mut()).find(|older| wish(older).as_ref() == Some(&asked))
+        {
+            let older = std::mem::replace(older, line.clone());
+            self.passed_over.push((older, "withdrawn"));
+            return;
+        }
         let ahead = match line.goes_first() {
             true => self
                 .lines
@@ -2412,6 +2430,7 @@ impl Turns {
                     priority,
                     holds_us: lasts_us(request),
                     whose: Whose::of(request),
+                    rings: request.rings(),
                 })
             }
             ActionKind::Talk if !what.is_empty() => Some(Ask::Talk {
@@ -2759,8 +2778,6 @@ pub struct Whose {
     pub file: Option<String>,
     /// The voice its words are said in, in place of the lamp's own.
     pub voice: Option<String>,
-    /// A warning, heard on a sleeping lamp too.
-    pub rings: bool,
     /// It waits for nobody who speaks.
     pub warns: bool,
 }
@@ -2793,7 +2810,6 @@ impl Whose {
                     == Some(&serde_json::Value::Bool(true)),
             file: request.file().map(str::to_owned),
             voice: request.voice().map(str::to_owned),
-            rings: request.rings(),
             warns: request.warns(),
         })
     }
@@ -5072,6 +5088,25 @@ mod tests {
             matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { .. }))] if next.id == "s1-once-0"),
             "{done:?}"
         );
+
+        // The thinking began anew while it waits, and asks for it under another name: it is said once. Another wish is
+        // another reminder.
+        let mut turns = Turns::new();
+        turns.answering(Some(("line-2", 2)));
+        let mut again = bank.clone();
+        again.id = "r2-once-0".into();
+        let mut plants = bank.clone();
+        plants.id = "r2-once-1".into();
+        let other = json!({"op": "asked_back", "id": 8});
+        (plants.action.args).insert(pai_msgs::MindTalk::ASKED.into(), other);
+        for request in [&bank, &plants, &again] {
+            assert_eq!(turns.request(request, &open(), no, 3), Taken::Waits);
+        }
+        let over = turns.passed_over();
+        assert!(matches!(&over[..], [(older, "withdrawn")] if older.id == "s1-once-0"));
+        let waits = turns.now().voice.waiting.into_iter();
+        let waits: Vec<_> = waits.map(|act| act.id).collect();
+        assert_eq!(waits, ["r2-once-0", "r2-once-1"]);
     }
 
     /// Two reminders fall due while the lamp answers: both wait, in order, whatever remark comes since, and neither a

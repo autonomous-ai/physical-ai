@@ -1454,6 +1454,7 @@ impl<P: Persistence> Engine<P> {
             let (late, late_by_ms) = self.late(item, now);
             ScheduleNotice {
                 words: item.speech(),
+                rang: item.rang(),
                 id: item.id,
                 delivery: item.delivery,
                 due_unix_ms: Self::shown(item, now).unix_ms,

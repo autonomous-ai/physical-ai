@@ -535,6 +535,28 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
 }
 
+/// In the dark the eyes can't tell which way somebody is turned: the model is told no direction, and no count of who faces the
+/// lamp. Of whom they can tell it is told as before.
+#[test]
+fn the_picture_names_no_direction_that_no_eye_saw() {
+    let told = |people: serde_json::Value| -> serde_json::Value {
+        let world = json!({"people_in_view": 2, "facing_lamp": 1, "people": people});
+        serde_json::from_str(&picture(&world)).unwrap()
+    };
+    let dark = json!({"track": "f1", "facing": false});
+    let away = json!({"track": "f2", "facing": false, "turned": "away"});
+    let to_it = json!({"track": "f3", "facing": true, "turned": "to"});
+    assert_eq!(
+        told(json!([dark, to_it])),
+        json!({"people_in_view": 2, "people": [{"track": "f1"}, {"track": "f3", "facing": true}]})
+    );
+    assert_eq!(
+        told(json!([away, to_it])),
+        json!({"people_in_view": 2, "facing_lamp": 1,
+            "people": [{"track": "f2", "facing": false}, {"track": "f3", "facing": true}]})
+    );
+}
+
 /// The time zone a person set tells the thinking its country, and nowhere the zone's name: a step
 /// that looks something up took it for the town the lamp is in.
 /// Whether somebody is here, and none of the counts of the lamp's own clock that stand beside it in the

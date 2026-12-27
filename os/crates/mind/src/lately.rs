@@ -301,8 +301,16 @@ impl Mind {
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
     /// message of its own, before the line that is answered. With what it did then. In the list alone
     /// "No thanks, I'll watch it myself", right after "Four minutes, starting now", was no word on that timer:
-    /// cancelled in 6 of 20, with this in 15 of 15 ([`crate::undone`] beside both).
-    pub(crate) fn as_talk(&self, own: &[Own], now: &Sayer, world: Option<&Value>) -> Vec<Value> {
+    /// cancelled in 6 of 20, with this in 15 of 15 ([`crate::undone`] beside both). With what it thought back to for
+    /// that line too ([`crate::held::ThoughtBack`]), for the answer to `line`; the kept things told so join `kept`, as a correction may name them.
+    pub(crate) fn as_talk(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+        line: &str,
+        kept: &mut Vec<(u64, String)>,
+    ) -> Vec<Value> {
         let told = Told {
             now: Some(now),
             world,
@@ -354,6 +362,23 @@ impl Mind {
                     .collect()
             }
         };
+        let set = !did.is_empty();
+        let mut held_back = None;
+        if self.untold(&said.of).is_none() {
+            let person = now.person.as_deref();
+            let thought = self.held.thought_back_for(&said.of, line, person);
+            let mut at = 0;
+            for one in thought {
+                match one.told_to(person) {
+                    Ok((call, result, told)) => {
+                        kept.extend(told);
+                        did.insert(at, (call, result));
+                        at += 1;
+                    }
+                    Err(why) => held_back = Some(why),
+                }
+            }
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
             if did
@@ -402,10 +427,13 @@ impl Mind {
         // was set (Reviewer 1, 27 Dec). Not where it had called a move alone, which is among what happened and not here.
         let open = self.held.is_open(&said.of);
         if self.untold(&said.of).is_none()
-            && let Some(called) = open.filter(|called| *called != did.is_empty())
+            && let Some(called) = open.filter(|called| *called == set)
         {
             let fact = crate::undone::fact(called);
             talk.push(json!({"role": "user", "content": fact}));
+        }
+        if let Some(why) = held_back {
+            talk.push(json!({"role": "user", "content": why}));
         }
         talk
     }
@@ -963,7 +991,22 @@ fn deed_in_words(
     // A job that was handed over, or whose report came first, is answered by its state alone, with no `ok`.
     let refused = result["ok"] != true && (!result["ok"].is_null() || state.is_none());
     let ended = match end.map(|end| (end.outcome, end.why.as_deref())) {
-        _ if refused => format!("not done{}", why(result["why"].as_str())),
+        _ if refused => match result["why"].as_str() {
+            // By its code alone it reads as if this were being done.
+            Some(crate::tasks::UNDER_WAY) => {
+                "nothing new was begun, as what they had asked for before was the same work"
+                    .to_owned()
+            }
+            Some(crate::tasks::UNCONFIRMED) => {
+                "nothing new was begun, as they had asked for the same work before, and that isn't \
+                 known to have begun"
+                    .to_owned()
+            }
+            Some(crate::tasks::NOT_COMPARED) => {
+                "not begun, as you couldn't tell whether it was the work going already".to_owned()
+            }
+            code => format!("not done{}", why(code)),
+        },
         _ if stands.is_some() => stands.unwrap_or_default().to_owned(),
         Some((Went::Cut, code)) => format!("cut short{}", why(code)),
         Some((Went::Failed, code)) => format!("it didn't work{}", why(code)),
@@ -1178,6 +1221,15 @@ mod tests {
                 "done, and nothing changed: it was so already",
             ),
             (json!({"ok": false, "why": "held"}), "not done (held)"),
+            // The code of it alone was told as "it is being done" (the test lamp, 27 Dec).
+            (
+                json!({"ok": false, "why": crate::tasks::UNDER_WAY}),
+                "nothing new was begun, as what they had asked for before was the same work",
+            ),
+            (
+                json!({"ok": false, "why": crate::tasks::NOT_COMPARED}),
+                "not begun, as you couldn't tell whether it was the work going already",
+            ),
             (
                 json!({"ok": true, "state": "started", "now": "It goes on."}),
                 "started",

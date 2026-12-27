@@ -475,8 +475,9 @@ impl Mind {
             )
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
-        // Begun before anybody knows who says the answer: taken to be the mind's own to say.
-        let care = self.care_for(&line);
+        // Begun before anybody knows who says the answer: taken to be the mind's own to say. Nor is it a care turn yet:
+        // told what follows once it is one, it isn't asked anew then.
+        let care = self.care_told(&line, &self.place_ahead(&line));
         let first = self.first(&line, read, &left, &care);
         let by = By::default();
         let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
@@ -878,7 +879,7 @@ impl Mind {
         Left {
             which: self.asked_which(line),
             questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
-            cut: cut.is_some(),
+            cut: cut.is_some_and(|cut| self.spoken.is_last(&cut)),
             held: held.or(act),
             answered: None,
             follows: None,
@@ -1019,9 +1020,14 @@ impl Mind {
     /// itself ([`care`]). With no voice it follows an answer said aloud: one read off the
     /// typed door, whose line nothing called, has it from the model.
     fn care_for(&self, line: &Line) -> String {
+        self.care_told(line, &self.place_told())
+    }
+
+    /// [`Self::care_for`], with the line with a place to turn as `place` has it.
+    fn care_told(&self, line: &Line, place: &pai_msgs::VoiceCare) -> String {
         let aloud = line.why.is_some() || line.was.is_some();
         let in_its_turn = aloud || self.senses.care().is_some();
-        care::note(line.care, Some(&self.place_told()), in_its_turn)
+        care::note(line.care, Some(place), in_its_turn)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
@@ -1202,8 +1208,10 @@ impl Mind {
         let (lately, deeds) =
             self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
         system.push_str(&lately);
+        // The kept things that what it thought back to for the last line told.
+        let mut told_then = Vec::new();
         let as_talk = match spoke {
-            true => self.as_talk(&own, &now, world),
+            true => self.as_talk(&own, &now, world, &line.line, &mut told_then),
             false => Vec::new(),
         };
         let last = spoke.then(|| self.last_words(&own, &now, world));
@@ -1374,7 +1382,7 @@ impl Mind {
             person,
             several,
             forgot_us: read.forgot_us,
-            kept: read.recalled.kept,
+            kept: [read.recalled.kept, told_then].concat(),
             unwritten: hard,
             took: read.took,
         }
