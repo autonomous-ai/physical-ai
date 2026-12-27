@@ -7876,6 +7876,33 @@ fn the_face_that_asked_stays_with_the_job_until_forgotten() {
     );
 }
 
+/// Nobody was in view as they gave the work: whose voice it was stays with it, also once the line itself is long gone.
+#[test]
+fn the_voice_that_asked_stays_with_the_job_until_forgotten() {
+    let mut run = Replay::new();
+    let mut line = over("l-1", Some("Write a mail to Tom."), T0 + S);
+    line["sound"] = json!({"for_ms": 1700, "voice": 7});
+    run.feed(Input::HearingLine, "voice", T0 + S, line);
+    let work = json!({"store_id":"a".repeat(32), "tasks":[
+        {"id":1,"status":"started","line_us": T0 + S,"cause":"l-1","goal":"Write to Tom",
+            "person":"p-00000000000000aa"},
+        {"id":2,"status":"started","line_us": T0 + S,"cause":"l-2","goal":"Find the trains"}]});
+    let voices = |run: &mut Replay, at| {
+        run.feed(Input::Work, "tasks", at, work.clone());
+        run.world.view(at, false).happened.unwrap().task_voices
+    };
+    let first = voices(&mut run, T0 + 2 * S);
+    assert_eq!(first, [("l-1".to_owned(), 7)].into());
+    for n in 3..160 {
+        let at = T0 + n * S;
+        let line = over(&format!("l-{n}"), Some("Another line."), at);
+        run.feed(Input::HearingLine, "voice", at, line);
+    }
+    assert_eq!(voices(&mut run, T0 + 161 * S), first);
+    run.world.forget(T0 + 162 * S, T0 + 162 * S);
+    assert!(voices(&mut run, T0 + 163 * S).is_empty());
+}
+
 #[test]
 fn said_to_stays_beside_the_verdict_in_either_order() {
     for order in ["before", "together", "after"] {

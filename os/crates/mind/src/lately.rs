@@ -33,6 +33,13 @@ offered and they say yes to, you do now, by its function, with what the two of y
 said yet, like how long, you ask first. To anything else you say what you think of it: this time you don't \
 keep the talk going by asking.";
 
+/// What [`ASKED`] says of anything but a yes.
+const ELSE: &str = " To anything else you say what you think of it";
+/// And before that, of a question that a skill had it ask. It will ask again, and a no to it is more than words: with
+/// [`ASKED`] alone "Okay, I won't ask again" turned nothing off.
+const A_SKILL_ASKED: &str = " That question came from a skill. With turn_skills, off_until_tomorrow pauses it for today. \
+With off it stays off until somebody turns it on again.";
+
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
 const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";
 
@@ -179,7 +186,9 @@ impl Mind {
         let list = world.and_then(|world| world.get("happened"));
         let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
         let since = |at_us: u64| Duration::from_micros(told.now_us.saturating_sub(at_us));
-        let mut kept = self.held.deeds();
+        // Asked how a skill stands: nothing was turned. Its end in the world's list is told to nobody, whoever asked.
+        let (looks, mut kept): (Vec<Deed>, Vec<Deed>) =
+            (self.held.deeds().into_iter()).partition(|deed| crate::acts::only_asks(&deed.call));
         kept.retain(|deed| {
             let of = std::slice::from_ref(&deed.line);
             deed.said_us > told.forgot_us
@@ -208,7 +217,7 @@ impl Mind {
             let known = |deed: &Deed| entry.r#ref.as_ref() == Some(&deed.ask);
             if let Some(act) = &entry.went
                 && entry.at_us > told.forgot_us
-                && !kept.iter().any(known)
+                && !looks.iter().chain(&kept).any(known)
                 && let Some(words) = act_in_words(act, &told)
             {
                 all.push((since(entry.at_us), words));
@@ -216,10 +225,6 @@ impl Mind {
         }
         let work = world.and_then(crate::work::of).unwrap_or_default();
         for deed in &mut kept {
-            // Asked whether a skill is on: nothing was turned, and its end in the world's list says no more.
-            if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
-                continue;
-            }
             let mut end = last_end(list.as_ref(), &deed.ask).cloned();
             let theirs = is_now(&deed.by, &told) == Some(true);
             // To somebody who isn't known to have asked, another's wish, or what they had it keep or handed over, is
@@ -511,7 +516,11 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
             let mut words = own_line(line, told, mind);
             if asked.is_some_and(|asked| std::ptr::eq(asked, line)) {
                 words.push('\n');
-                words.push_str(ASKED);
+                let a_skills = mind.is_some_and(|mind| mind.held.skill_of(&line.of).is_some());
+                words.push_str(&match a_skills {
+                    true => ASKED.replacen(ELSE, &format!("{A_SKILL_ASKED}{ELSE}"), 1),
+                    false => ASKED.to_owned(),
+                });
             }
             return Some((line.ago, words));
         };
@@ -605,9 +614,14 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
             quoted(&line.unheard)
         };
         let said = crate::held::you_said_from(pictured, &words, &unheard, line.cut);
-        return match is_question(line) {
+        let said = match is_question(line) {
             true => said.replacen("you said: ", "you asked: ", 1),
             false => said,
+        };
+        // Told apart from its own words: "stop that" is said of what a skill does, and by its name it is turned off.
+        return match mind.and_then(|mind| mind.held.skill_of(&line.of)) {
+            Some(skill) => format!("{said} (one of your skills: {skill})"),
+            None => said,
         };
     }
     format!("{}: \"{words}\"", they_said(&line.by, told))

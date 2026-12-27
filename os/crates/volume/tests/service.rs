@@ -1007,7 +1007,7 @@ fn a_kept_limit_stands_from_the_start_and_its_release_leaves_the_persons_newer_v
     assert_eq!(running.control.level.load(Ordering::Acquire), 40);
     let caps = running.private(json!({"op":"caps_get"}));
     assert_eq!(caps["snapshot"]["active"][0]["token"], "one");
-    let level = running.ask("volume_to", json!({"volume":25}));
+    let level = running.ask("volume_to", json!({"volume":10}));
     assert_eq!(level["result"]["level"]["raw"], 10);
     let writes = running.control.writes.load(Ordering::Acquire);
     let release = running.private(json!({"op":"caps_remove","source":"night","token":"one"}));

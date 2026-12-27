@@ -8917,6 +8917,13 @@ impl Engine {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
             }
         }
+        // As its page says, and as the gate has it: no word said to the lamp takes a warning away. Named with others it
+        // stays on, and they are turned.
+        let stays =
+            |name: &str| ask.to.is_some_and(|to| to != SkillTurn::On) && gate::warning(name);
+        if !ask.skills.is_empty() && ask.skills.iter().all(|name| stays(name)) {
+            return Err(SkillsTurnReply::ONLY_IN_THE_APP);
+        }
         // The app may have just moved a switch, even when the person only asks how it stands.
         let verified = self.refresh_off().is_some();
         let states = |engine: &Self| -> BTreeMap<_, _> {
@@ -8935,7 +8942,7 @@ impl Engine {
         };
         let was = states(self);
         let mut write = false;
-        for skill in was.keys() {
+        for skill in was.keys().filter(|skill| !stays(skill)) {
             self.snoozed.remove(skill);
             self.done_until.remove(skill);
             match to {
@@ -8960,6 +8967,9 @@ impl Engine {
         let skills = states(self);
         let effect = if until_restart {
             None
+        } else if (skills.iter()).any(|(name, now)| stays(name) && *now == SkillTurn::On) {
+            // Never "it was so already": what was to go off is on.
+            Some(Effect::Partly)
         } else if was == skills {
             Some(Effect::Already)
         } else if was.iter().any(|(name, before)| skills[name] == *before) {
@@ -12064,7 +12074,9 @@ impl Engine {
         // file (read again within 2 s). A skill the lamp ships keeps its
         // function, as before; a `[stop]` function, above, still turns one
         // back on.
-        if skill.kind == SkillKind::Installable && self.off.contains(&skill.name) {
+        // The same switch answers "not today" and "off". A stale function
+        // can still be present in the talk after either change.
+        if skill.kind == SkillKind::Installable && self.stopped(&skill.name, now_us) {
             return Err(TOOL_TURNED_OFF.into());
         }
         // A tool's run is not the nudge an unsaid say gives back (#5207).
@@ -16054,6 +16066,32 @@ task={{task="{words}",run="scripts/SKILL.md"}}
         // A remove goes on with pai-control not reached.
         package::remove(&root, Some(&state), "photo-booth").unwrap();
         assert!(!folder.exists());
+    }
+
+    #[test]
+    fn a_visit_record_is_not_returned_while_the_person_has_it_switched_off() {
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let skill = load_with(&root.join("../../../skills/who-was-here"), false).unwrap();
+        let mut engine = Engine::new(vec![skill]);
+        let ask = |to| SkillsTurnRequest {
+            skills: vec!["who-was-here".into()],
+            to: Some(to),
+        };
+        let read =
+            |engine: &mut Engine, at| engine.tool("who_was_here", &serde_json::json!({}), at);
+        assert!(read(&mut engine, 0).is_ok());
+        engine.turn(&ask(SkillTurn::OffUntilTomorrow), 1).unwrap();
+        assert_eq!(read(&mut engine, 2).err().as_deref(), Some(TOOL_TURNED_OFF));
+        let morning = next_morning_us(None, 1);
+        assert!(read(&mut engine, morning).is_ok());
+        engine.turn(&ask(SkillTurn::Off), morning + 1).unwrap();
+        assert_eq!(
+            read(&mut engine, morning + 2).err().as_deref(),
+            Some(TOOL_TURNED_OFF)
+        );
+        engine.turn(&ask(SkillTurn::On), morning + 3).unwrap();
+        assert!(read(&mut engine, morning + 4).is_ok());
     }
 
     /// Who was here's spells read `room/presence` held 20 s

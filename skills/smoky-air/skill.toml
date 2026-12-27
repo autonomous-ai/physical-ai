@@ -9,7 +9,7 @@ needs = ["air", "voice", "body", "light"]
 # Comes with the lamp once measured (docs/skills.md, "Core and installable
 # skills"): on a lamp whose sensor doesn't answer it does nothing.
 kind = "core"
-version = "1.0.0"
+version = "1.1.0"
 
 # What it may read and use, and nothing more: the air, one line, one lift and
 # one breath of light. No `voice/state`: it waits for a pause, which the say
