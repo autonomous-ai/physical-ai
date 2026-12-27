@@ -1,0 +1,427 @@
+[
+  {
+    "id": "name",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"Halan.\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"Halan.\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "follow-up",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 4 moments alike:\n  - you said: \"Dry, and warm this evening.\"\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":true,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":86,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"words\":\"And tomorrow?\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"And tomorrow?\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "dog",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"My cat is very sick.\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"My cat is very sick.\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "job-lost",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"I didn't get the job.\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"I didn't get the job.\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "joke",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"Why did the scarecrow get a prize? He was outstanding in his field!\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"Why did the scarecrow get a prize? He was outstanding in his field!\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "compliment",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"You're really lovely company, you know that?\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"You're really lovely company, you know that?\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "great-news",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"Guess what, I passed the exam, I'm so happy!\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"Guess what, I passed the exam, I'm so happy!\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "small-question",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"How long do I boil an egg?\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"How long do I boil an egg?\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "what-is-there",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"What's on my desk right now?\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"What's on my desk right now?\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "a-job",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"Hey Lamp, find me a recipe for lentil soup.\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"Hey Lamp, find me a recipe for lentil soup.\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "a-timer",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"said_turned_to_you\":true,\"words\":\"Hey Lamp, ten minutes for the rice, please.\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"Hey Lamp, ten minutes for the rice, please.\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "reads-aloud",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"words\":\"Dear Sir, I am writing about the, no, dear Madam, I am writing about the flat\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"Dear Sir, I am writing about the, no, dear Madam, I am writing about the flat\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "to-themselves",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"words\":\"so this one goes here, and then, no, first the other one\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"so this one goes here, and then, no, first the other one\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "a-call",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"words\":\"Hello? Yes, speaking. No, Tuesday would be better for me.\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"Hello? Yes, speaking. No, Tuesday would be better for me.\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "comes-with-a-bag",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":0,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nSomeone has been here with you for 0 s.\nSomeone has been sitting at the desk for 0 s.\nYour body: standing, 70% up, for 1 min.\nEvents since the last moment:\n  - 0 s ago: arrived\n  - 0 s ago: face_came (scene0)\nNo picture from your camera comes with this moment.\nNothing has been said for 21 s.\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "comes-home",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":0,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nSomeone has been here with you for 0 s.\nSomeone has been sitting at the desk for 0 s.\nYour body: standing, 70% up, for 1 min.\nEvents since the last moment:\n  - 0 s ago: arrived\n  - 0 s ago: face_came (scene0)\n  - 0 s ago: near (scene0)\nNo picture from your camera comes with this moment.\nNothing has been said for 21 s.\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "back-from-lunch",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 4 moments alike, the last at 14:20 on Sunday 27 December 2026:\n  - you said: \"Good morning!\"\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 14:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":0,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nSomeone has been here with you for 0 s.\nSomeone has been sitting at the desk for 0 s.\nYour body: standing, 70% up, for 4 h 1 min.\nEvents since the last moment:\n  - 0 s ago: arrived\n  - 0 s ago: face_came (scene0)\nNo picture from your camera comes with this moment.\nNothing has been said for 4 h.\nYou spoke last, 4 h ago, and nobody has answered yet.\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "a-newcomer",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene0\"},{\"facing\":false,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":true,\"track\":\"scene1\"}],\"people_in_view\":2,\"someone_talking\":true}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nEvents since the last moment:\n  - 0 s ago: arrived\n  - 0 s ago: face_came (scene1)\nHeard since the last moment:\n  - 0 s ago: {\"line\":\"line-7\",\"words\":\"So, how was your trip? Tell me everything.\"}\nNo picture from your camera comes with this moment.\nWhat has happened since, oldest first:\n  - 1 s ago, they said: \"So, how was your trip? Tell me everything.\"\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "they-left",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":false},\"known_in_view\":0,\"people\":[],\"people_in_view\":0,\"someone_talking\":false}\nYour body: standing, 70% up, for 1 min.\nEvents since the last moment:\n  - 0 s ago: left\nNo picture from your camera comes with this moment.\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "laughs",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nEvents since the last moment:\n  - 0 s ago: laughed\nNo picture from your camera comes with this moment.\nNothing has been said for 21 s.\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "a-bang",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"nothing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":false},\"known_in_view\":0,\"people\":[],\"people_in_view\":0,\"someone_talking\":false}\nYour body: standing, 70% up, for 1 min.\nEvents since the last moment:\n  - 0 s ago: sudden_sound\nNo picture from your camera comes with this moment.\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "turned-to-it",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 3 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"I want to ask who painted the picture on the wall\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (change).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":81,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nEvents since the last moment:\n  - 0 s ago: facing (scene0)\nNo picture from your camera comes with this moment.\nNothing has been said for 21 s.\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "looks-it-up",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 2 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"I still wonder how a snow globe is made; nobody here knows\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":false},\"known_in_view\":0,\"people\":[],\"people_in_view\":0,\"someone_talking\":false}\nYour body: standing, 70% up, for 1 min.\nNo picture from your camera comes with this moment.\nNothing new since your last step (0 s ago).\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "alone-and-dull",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 2 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"looked at the cable for ten minutes now; I know it well\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":false},\"known_in_view\":0,\"people\":[],\"people_in_view\":0,\"someone_talking\":false}\nYour body: standing, 70% up, for 1 min.\nNo picture from your camera comes with this moment.\nNothing new since your last step (0 s ago).\n",
+        "role": "user"
+      }
+    ]
+  },
+  {
+    "id": "at-work",
+    "messages": [
+      {
+        "content": "OPENING",
+        "role": "system"
+      },
+      {
+        "content": "At 10:20 on Sunday 27 December 2026, 2 moments alike: nothing new, and you did nothing.\nYour notes from your last step: \"I wonder what they are writing\"",
+        "role": "user"
+      },
+      {
+        "content": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":80,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nSomeone has been here with you for 1 min.\nSomeone has been sitting at the desk for 1 min.\nYour body: standing, 70% up, for 1 min.\nNo picture from your camera comes with this moment.\nNothing new since your last step (0 s ago).\nNothing has been said for 20 s.\n",
+        "role": "user"
+      }
+    ]
+  }
+]

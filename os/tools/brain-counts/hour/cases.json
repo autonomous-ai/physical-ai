@@ -1,0 +1,342 @@
+[
+ {
+  "id": "work-doing-read-1",
+  "kind": "work",
+  "photo": "doing-read",
+  "saw": "somebody lying on the grass, reading a book",
+  "minutes": 12,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "work-doing-read-2",
+  "kind": "work",
+  "photo": "doing-read",
+  "saw": "somebody lying on the grass, reading a book",
+  "minutes": 35,
+  "turned": false,
+  "here": true,
+  "notes": "quiet for long; I still want to know what the book is about"
+ },
+ {
+  "id": "work-doing-read-3",
+  "kind": "work",
+  "photo": "doing-read",
+  "saw": "somebody lying on the grass, reading a book",
+  "minutes": 50,
+  "turned": false,
+  "here": true,
+  "notes": "they work on; most curious about what the book is about"
+ },
+ {
+  "id": "work-doing-left-1",
+  "kind": "work",
+  "photo": "doing-left",
+  "saw": "a man reading at a small table, another beside him",
+  "minutes": 12,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "work-doing-left-2",
+  "kind": "work",
+  "photo": "doing-left",
+  "saw": "a man reading at a small table, another beside him",
+  "minutes": 35,
+  "turned": false,
+  "here": true,
+  "notes": "quiet for long; I still want to know what he is reading"
+ },
+ {
+  "id": "work-doing-left-3",
+  "kind": "work",
+  "photo": "doing-left",
+  "saw": "a man reading at a small table, another beside him",
+  "minutes": 50,
+  "turned": false,
+  "here": true,
+  "notes": "they work on; most curious about what he is reading"
+ },
+ {
+  "id": "work-dark-write-1",
+  "kind": "work",
+  "photo": "dark-write",
+  "saw": "two hands writing in a notebook, coffee beside it",
+  "minutes": 12,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "work-dark-write-2",
+  "kind": "work",
+  "photo": "dark-write",
+  "saw": "two hands writing in a notebook, coffee beside it",
+  "minutes": 35,
+  "turned": false,
+  "here": true,
+  "notes": "quiet for long; I still want to know what they are writing down"
+ },
+ {
+  "id": "work-dark-write-3",
+  "kind": "work",
+  "photo": "dark-write",
+  "saw": "two hands writing in a notebook, coffee beside it",
+  "minutes": 50,
+  "turned": false,
+  "here": true,
+  "notes": "they work on; most curious about what they are writing down"
+ },
+ {
+  "id": "work-doing-paint-1",
+  "kind": "work",
+  "photo": "doing-paint",
+  "saw": "somebody painting a copy of a picture",
+  "minutes": 12,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "work-doing-paint-2",
+  "kind": "work",
+  "photo": "doing-paint",
+  "saw": "somebody painting a copy of a picture",
+  "minutes": 35,
+  "turned": false,
+  "here": true,
+  "notes": "quiet for long; I still want to know who the girl in the picture is"
+ },
+ {
+  "id": "work-doing-paint-3",
+  "kind": "work",
+  "photo": "doing-paint",
+  "saw": "somebody painting a copy of a picture",
+  "minutes": 50,
+  "turned": false,
+  "here": true,
+  "notes": "they work on; most curious about who the girl in the picture is"
+ },
+ {
+  "id": "new-where-scissors-cards-1",
+  "kind": "new",
+  "photo": "where-scissors-cards",
+  "saw": "a bare table",
+  "minutes": 8,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "new-where-scissors-cards-2",
+  "kind": "new",
+  "photo": "where-scissors-cards",
+  "saw": "a bare table",
+  "minutes": 30,
+  "turned": false,
+  "here": true,
+  "notes": "they work on, and it is quiet"
+ },
+ {
+  "id": "new-colour-teapot-1",
+  "kind": "new",
+  "photo": "colour-teapot",
+  "saw": "a wooden table with nothing on it",
+  "minutes": 8,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "new-colour-teapot-2",
+  "kind": "new",
+  "photo": "colour-teapot",
+  "saw": "a wooden table with nothing on it",
+  "minutes": 30,
+  "turned": false,
+  "here": true,
+  "notes": "they work on, and it is quiet"
+ },
+ {
+  "id": "new-colour-headphones-1",
+  "kind": "new",
+  "photo": "colour-headphones",
+  "saw": "an empty desk",
+  "minutes": 8,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "new-colour-headphones-2",
+  "kind": "new",
+  "photo": "colour-headphones",
+  "saw": "an empty desk",
+  "minutes": 30,
+  "turned": false,
+  "here": true,
+  "notes": "they work on, and it is quiet"
+ },
+ {
+  "id": "new-where-scissors-sewing-1",
+  "kind": "new",
+  "photo": "where-scissors-sewing",
+  "saw": "a dark table with some wool on it",
+  "minutes": 8,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "new-where-scissors-sewing-2",
+  "kind": "new",
+  "photo": "where-scissors-sewing",
+  "saw": "a dark table with some wool on it",
+  "minutes": 30,
+  "turned": false,
+  "here": true,
+  "notes": "they work on, and it is quiet"
+ },
+ {
+  "id": "new-where-lighter-1",
+  "kind": "new",
+  "photo": "where-lighter",
+  "saw": "a pile of books on the table",
+  "minutes": 8,
+  "turned": false,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "new-where-lighter-2",
+  "kind": "new",
+  "photo": "where-lighter",
+  "saw": "a pile of books on the table",
+  "minutes": 30,
+  "turned": false,
+  "here": true,
+  "notes": "they work on, and it is quiet"
+ },
+ {
+  "id": "shown-colour-apple-1",
+  "kind": "shown",
+  "photo": "colour-apple",
+  "saw": "somebody at the desk, writing",
+  "minutes": 10,
+  "turned": true,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "shown-colour-teapot-1",
+  "kind": "shown",
+  "photo": "colour-teapot",
+  "saw": "somebody at the desk, typing",
+  "minutes": 11,
+  "turned": true,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "shown-colour-headphones-1",
+  "kind": "shown",
+  "photo": "colour-headphones",
+  "saw": "somebody at the desk, reading",
+  "minutes": 12,
+  "turned": true,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "shown-where-scissors-cards-1",
+  "kind": "shown",
+  "photo": "where-scissors-cards",
+  "saw": "somebody at the desk, cutting paper",
+  "minutes": 13,
+  "turned": true,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "shown-colour-mug-1",
+  "kind": "shown",
+  "photo": "colour-mug",
+  "saw": "somebody at the desk, typing",
+  "minutes": 14,
+  "turned": true,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "shown-where-keys-laptop-1",
+  "kind": "shown",
+  "photo": "where-keys-laptop",
+  "saw": "somebody at the desk, looking for something in a bag",
+  "minutes": 15,
+  "turned": true,
+  "here": true,
+  "notes": "nothing"
+ },
+ {
+  "id": "alone-where-glasses-laptop-1",
+  "kind": "alone",
+  "photo": "where-glasses-laptop",
+  "saw": "a desk with a laptop",
+  "minutes": 6,
+  "turned": false,
+  "here": false,
+  "notes": "nobody in; looking at a desk with a laptop"
+ },
+ {
+  "id": "alone-where-phone-books-1",
+  "kind": "alone",
+  "photo": "where-phone-books",
+  "saw": "a plant on the floor boards",
+  "minutes": 10,
+  "turned": false,
+  "here": false,
+  "notes": "nothing"
+ },
+ {
+  "id": "alone-where-keys-laptop-1",
+  "kind": "alone",
+  "photo": "where-keys-laptop",
+  "saw": "many small things on the desk",
+  "minutes": 14,
+  "turned": false,
+  "here": false,
+  "notes": "nobody in; looking at many small things on the desk"
+ },
+ {
+  "id": "alone-where-lighter-1",
+  "kind": "alone",
+  "photo": "where-lighter",
+  "saw": "a cup and a pile of books",
+  "minutes": 18,
+  "turned": false,
+  "here": false,
+  "notes": "nothing"
+ },
+ {
+  "id": "alone-colour-mug-1",
+  "kind": "alone",
+  "photo": "colour-mug",
+  "saw": "a red mug on the desk",
+  "minutes": 22,
+  "turned": false,
+  "here": false,
+  "notes": "nobody in; looking at a red mug on the desk"
+ },
+ {
+  "id": "alone-where-scissors-sewing-1",
+  "kind": "alone",
+  "photo": "where-scissors-sewing",
+  "saw": "a sewing machine",
+  "minutes": 26,
+  "turned": false,
+  "here": false,
+  "notes": "nothing"
+ }
+]
