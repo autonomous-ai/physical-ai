@@ -27638,48 +27638,63 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
     );
 }
 
+/// Somebody asked to be reminded once they are back, and the lamp said that it would.
+struct AskedOnce {
+    there: usize,
+    /// None: memory gives no list.
+    listed: Option<bool>,
+    secret: bool,
+}
+
+impl Senses for AskedOnce {
+    fn world(&self) -> Option<Value> {
+        let mut world = standing();
+        let there = [
+            json!({"track": "f1", "person": ANA}),
+            json!({"track": "f2"}),
+        ];
+        world["people"] = json!(there[..self.there]);
+        Some(world)
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        vec![Own {
+            ago: Duration::from_secs(180),
+            theirs: false,
+            by: Sayer::default(),
+            text: "I'll remind you to call the bank when you're back.".into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-1".into()],
+            unheard: String::new(),
+        }]
+    }
+    fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+        let asked = pai_msgs::memory_asked::Asked {
+            id: 7,
+            text: "When I'm back: call the bank".into(),
+            until_unix_ms: None,
+            secret: self.secret,
+            when: Some("When I'm back".into()),
+        };
+        crate::remembered::Remembered {
+            person: person
+                .and(self.listed)
+                .map(|listed| pai_msgs::memory_told::MemoryOfPerson {
+                    asked: listed.then_some(asked).into_iter().collect(),
+                    ..Default::default()
+                }),
+            ..Default::default()
+        }
+    }
+}
+
 /// What was asked for once is looked up again right before its first word: taken back while it was worded it isn't
 /// said, and what is between the two of them only while nobody else is there.
 #[tokio::test]
 async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_if_secret() {
-    struct Once {
-        there: usize,
-        /// None: memory gives no list.
-        listed: Option<bool>,
-        secret: bool,
-    }
-    impl Senses for Once {
-        fn world(&self) -> Option<Value> {
-            let mut world = standing();
-            let there = [
-                json!({"track": "f1", "person": ANA}),
-                json!({"track": "f2"}),
-            ];
-            world["people"] = json!(there[..self.there]);
-            Some(world)
-        }
-        fn recall(&self, _: &str, _: &str) -> Vec<String> {
-            Vec::new()
-        }
-        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
-            let asked = pai_msgs::memory_asked::Asked {
-                id: 7,
-                text: "When I'm back: call the bank".into(),
-                until_unix_ms: None,
-                secret: self.secret,
-                when: Some("When I'm back".into()),
-            };
-            crate::remembered::Remembered {
-                person: person.and(self.listed).map(|listed| {
-                    pai_msgs::memory_told::MemoryOfPerson {
-                        asked: listed.then_some(asked).into_iter().collect(),
-                        ..Default::default()
-                    }
-                }),
-                ..Default::default()
-            }
-        }
-    }
     for (there, listed, secret, said) in [
         (1, Some(true), false, true),
         (2, Some(true), false, true),
@@ -27690,13 +27705,14 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
         (2, None, true, false),
     ] {
         let stage = Arc::new(says_all());
-        let senses = Once {
+        let senses = AskedOnce {
             there,
             listed,
             secret,
         };
+        let model = Scripted::new(vec![Turn::says(&["Call the bank!"])]);
         let mind = Mind::new(
-            Scripted::new(vec![Turn::says(&["Call the bank!"])]),
+            model.clone(),
             Arc::new(senses),
             Arc::new(Kept::default()),
             stage,
@@ -27712,6 +27728,63 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
         if !said {
             assert_eq!(decision.quiet.as_deref(), Some("not_now"), "{case:?}");
         }
+        // It is theirs: that the lamp said it would remind them is no remark they left open.
+        let same = include_str!("same_again.md").trim_end();
+        assert!(
+            model.asked().iter().all(|ask| ask.system != same),
+            "{case:?}"
+        );
+    }
+}
+
+/// A newer moment while it is being worded takes the place of a remark, and never of what somebody asked for once. A
+/// new line of theirs is answered first, and the thinking asks for it again.
+#[tokio::test]
+async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
+    struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
+    impl model::Model for Asks {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let (tx, rx) = mpsc::channel(2);
+            self.0.send((ask, tx)).unwrap();
+            rx
+        }
+    }
+    for (moment, said) in [(true, true), (false, false)] {
+        let (tx, mut asks) = mpsc::unbounded_channel();
+        let senses = AskedOnce {
+            there: 1,
+            listed: Some(true),
+            secret: false,
+        };
+        let mind = Mind::new(
+            Arc::new(Asks(tx)),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Arc::new(says_all()),
+        );
+        let back = pai_msgs::memory_asked::TakeBack::of(Some(ANA), 7);
+        let talk = json!({"id": "s-2-once-0", "what": "what they asked you to do once",
+            "args": {(pai_msgs::MindTalk::ASKED): back}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {});
+        tokio::pin!(decision);
+        let decision = loop {
+            let (ask, tx) = tokio::select! {
+                decision = &mut decision => break decision,
+                Some(next) = asks.recv() => next,
+            };
+            let answer = if ask.what == "a moment's words" {
+                let newer = if moment { &mind.moments } else { &mind.newest };
+                newer.fetch_add(1, Ordering::SeqCst);
+                "Call the bank!"
+            } else {
+                "no"
+            };
+            tx.try_send(model::Piece::Text(answer.into())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+        };
+        assert_eq!(decision.said, said, "{:?}", decision.quiet);
     }
 }
 

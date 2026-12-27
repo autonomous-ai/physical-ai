@@ -977,11 +977,13 @@ impl Mind {
         };
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
-        // words are for the moment they were written in.
+        // words are for the moment they were written in. What they asked for once is as true at a newer moment, and lets
+        // the answer to a new line go first: the thinking asks for it again.
+        let once = talk.asked.is_some();
         let current = || {
             (due && !wake)
                 || self.newest.load(Ordering::SeqCst) == line_turn
-                    && self.moments.load(Ordering::SeqCst) == mine
+                    && (once || self.moments.load(Ordering::SeqCst) == mine)
         };
         let id = new_id("d");
         // A `mind/moment` ask: the lamp's own line is a moment's decision, named by the talk's id
@@ -1143,8 +1145,9 @@ impl Mind {
                 &[],
                 false,
             );
-            // Never give the account of a sign-in to another question.
-            let before = if known {
+            // Never give the account of a sign-in to another question. What somebody asked to be told once is theirs: that
+            // the lamp said it would remind them is no remark they left open.
+            let before = if known && talk.asked.is_none() {
                 let (remarks, together) = self.remarks().await;
                 crate::asked_before::before(
                     &own,
