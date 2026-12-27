@@ -616,7 +616,7 @@ fn an_answer_stands_still_until_a_call_in_a_parted_line_is_judged() {
         room.desk.talks(of_line("l-2", TurnState::Speaking, None));
         room.steps(20);
         let heard = room.heard();
-        let mut still = |room: &mut Room, what: &str| {
+        let still = |room: &mut Room, what: &str| {
             room.steps(20);
             assert_eq!(room.heard(), heard, "{what}");
         };
