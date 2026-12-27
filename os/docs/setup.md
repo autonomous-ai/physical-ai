@@ -1063,7 +1063,9 @@ setup that stays running (`crates/setup/src/settings.rs`), as root:
   yes or a no by voice for seen activity and face expressions both, a stop with
   the app's mark raised under its lock, so no yes the app sent before it lands
   after it. A spoken yes returns a `note` about what the lamp looks for and
-  that it keeps no pictures. The talker can answer questions about storage.
+  that it keeps no pictures. A spoken no returns one too: it takes none by itself
+  now, one that a person asks for is still taken (contract 0.402), and the slide
+  or the mute shuts out every one. The talker can answer questions about storage.
   The eyes give the disclosure after that reply, before opening the camera.
   `language` and `voice`: by the change helper's own steps, checked by
   the same `parse`, then published as below. It answers once the setting is

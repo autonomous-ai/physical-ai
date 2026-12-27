@@ -149,7 +149,7 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
         },
         // Keep the facts available for questions about pictures, even on a repeat.
         // The eyes still give their own disclosure before the camera opens.
-        note: on.then(|| VoiceSetReply::DESK_NOTE.to_owned()),
+        note: Some(VoiceSetReply::desk_note(on).to_owned()),
     })
 }
 

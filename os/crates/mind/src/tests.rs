@@ -11486,6 +11486,14 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         told.contains("Not working in you now: body, for "),
         "{told}"
     );
+    // It still stands there and is heard of: which moves it can do nobody says. With no word of how it stands it is gone.
+    let no_move = "Without your body none of your moves plays now";
+    assert!(!told.contains(no_move), "{told}");
+    fell["self"].as_object_mut().unwrap().remove("posture");
+    assert!(now_note(&fell).contains(no_move));
+    fell["self"]["unwell"] =
+        json!([{"part": "light", "level": "stale", "says": "", "since_us": 0}]);
+    assert!(!now_note(&fell).contains(no_move), "the light alone");
     assert!(now_note(&at(0, 100)).contains("with you for 0 s."));
     // Back from a short walk, or here for the first time today: told apart by how long nobody was.
     let mut back = at(0, 100);
