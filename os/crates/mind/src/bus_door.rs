@@ -1630,8 +1630,11 @@ impl Senses for BusSenses {
             ServicesGrokReply::WRITERS,
         )
         .ok()?;
+        // Allow the service its full search deadline plus the usual bus
+        // round trip, so a slow read can still report why it failed.
+        let within = crate::search::WITHIN + crate::acts::ASK_LIMIT;
         let answer = client
-            .call(&crate::new_id("grok"), &json!(ask), crate::search::WITHIN)
+            .call(&crate::new_id("grok"), &json!(ask), within)
             .ok()?;
         serde_json::from_value(answer).ok()
     }

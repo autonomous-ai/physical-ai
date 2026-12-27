@@ -372,12 +372,13 @@ Gmail's app password is, never ends by time, and goes only to `api.x.ai`
 (as `Authorization: Bearer`). `connector.remove.grokbot` deletes it.
 
 When the optional skill finishes for the talk, `pai-mind` asks
-`services/ask_grok` privately with the line id and that line's spoken words.
+`services/ask_grok` privately with the latest line id and the speaker’s
+unanswered words across pauses, joined with spaces.
 An older installed copy may still return a note for the former voice to call
 `service_read`. The talk replaces that note with the quoted summary or the
 reason the read failed. The model gets no general account function.
 An indirect question such as “what about the second one?” reaches xAI
-without earlier lines or other context.
+without previous exchanges or other context.
 
 Its one read, `ask {query}` (the question, one line of at most 300
 characters), is one `POST https://api.x.ai/v1/responses`: model

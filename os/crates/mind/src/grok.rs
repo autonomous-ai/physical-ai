@@ -41,9 +41,28 @@ impl Asked {
         if let Some(already) = &self.0 {
             return already.clone();
         }
+        // One question can arrive over several pauses. Use the same unanswered
+        // pieces as the talk, only from the speaker and only addressed words.
+        // The connector takes one line, so join the pieces with spaces.
+        let spoken = line.said().theirs();
+        let question = spoken
+            .pieces
+            .iter()
+            .filter(|piece| {
+                !piece.early
+                    && piece.called.open
+                    && matches!(
+                        piece.called.why,
+                        Some(Name | Window | Touch | Computer | ForMe)
+                    )
+            })
+            .map(|piece| piece.to_it().trim())
+            .filter(|words| !words.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
         let ask = ServicesGrokRequest {
             line: line.line.clone(),
-            question: line.words.clone(),
+            question,
         };
         let senses = senses.clone();
         let reply = tokio::task::spawn_blocking(move || senses.ask_grok(&ask))

@@ -3708,7 +3708,7 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
 
 /// One private request even if the model repeats itself. A refusal ends the attempt too.
 #[tokio::test]
-async fn ask_grok_keeps_the_first_refusal_on_the_private_bus() {
+async fn ask_grok_sends_the_speakers_two_pieces_once_and_keeps_a_refusal() {
     use pai_msgs::{CalledWhy, ServicesGrokRequest as Ask};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -3725,9 +3725,22 @@ async fn ask_grok_keeps_the_first_refusal_on_the_private_bus() {
             .unwrap();
         body
     });
+    let earlier = |id, words, voice, why| {
+        EarlierLine::of(&Line {
+            why: Some(why),
+            voice: Some(voice),
+            ..line(id, words)
+        })
+    };
     let line = Line {
         why: Some(CalledWhy::Window),
-        ..line("l-1", "Ask Grok who won.")
+        voice: Some(1),
+        earlier: vec![
+            earlier("l-0", "Someone else's words.", 2, CalledWhy::Name),
+            earlier("l-1", "Typed text.", 1, CalledWhy::Typed),
+            earlier("l-2", "Ask Grok who won", 1, CalledWhy::Name),
+        ],
+        ..line("l-3", "the match last night?")
     };
     let call = Call {
         id: "q-1".into(),
@@ -3755,7 +3768,7 @@ async fn ask_grok_keeps_the_first_refusal_on_the_private_bus() {
     assert_eq!(first["why"], "not_the_owner");
     assert_eq!(
         serving.join().unwrap(),
-        json!({"line":"l-1","question":"Ask Grok who won."})
+        json!({"line":"l-3","question":"Ask Grok who won the match last night?"})
     );
     assert_eq!(first, asked.finish(&senses, &line, true, &call).await);
 }
