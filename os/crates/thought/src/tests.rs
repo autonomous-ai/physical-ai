@@ -3313,6 +3313,50 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
     );
 }
 
+/// Somebody who looks up after a time head down is a change at once, and not with the next whole minute they
+/// sit. Going down again is none, nor is a second glance up within the same minute of it.
+#[tokio::test]
+async fn looking_up_asks_whether_a_skill_fits_at_once() {
+    let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[quiet]);
+    const S: u64 = 1_000_000;
+    // They sat down and put their head down a minute into the clock. All four steps lie within one whole minute.
+    let (since, now) = (60 * S, 780 * S);
+    let down = |until: Option<u64>| {
+        let mut head = json!({"since_us": since});
+        if let Some(until) = until {
+            head["until_us"] = json!(until);
+        }
+        let state = if until.is_some() {
+            "at_desk"
+        } else {
+            "head_down"
+        };
+        let world = json!({"signals": {"desk": {"state": state, "since_us": until.unwrap_or(since),
+            "sitting_since_us": since, "head_down": head}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let steps = [
+        ("down", now + S, down(None), 1),
+        ("up", now + 5 * S, down(Some(now + 4 * S)), 2),
+        ("down again", now + 9 * S, down(None), 2),
+        ("a second glance", now + 13 * S, down(Some(now + 12 * S)), 2),
+    ];
+    for (what, at_us, view, asks) in steps {
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "{what}: {:?}", model.asked());
+    }
+    let told = model.asked().pop().unwrap();
+    assert!(
+        told.contains("before that it was down for 12 min"),
+        "{told}"
+    );
+}
+
 /// The lamp's own doing is told, but is no change: its body rising, a move under way, its own light.
 /// Somebody who comes is one, and so is the air.
 #[tokio::test]
