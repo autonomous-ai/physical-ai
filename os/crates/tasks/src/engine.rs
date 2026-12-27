@@ -621,6 +621,16 @@ struct Task {
     gone: Option<Gone>,
 }
 
+impl Task {
+    /// History stays in first-seen order so each answer keeps its id and delivery
+    /// receipt. The last confirmed reading can point back to any of those entries.
+    fn current_answer(&self) -> Option<&Observed> {
+        self.observations
+            .iter()
+            .max_by_key(|o| o.last_seen.revision)
+    }
+}
+
 /// A row of reads that found a task's agent run gone ([`Task::gone`]).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Gone {
@@ -1012,7 +1022,7 @@ const ANSWER_GOES_MS: u64 = 60_000;
 
 /// How long ago the last word of `task` was told, if it was in this boot.
 fn told_ago(task: &Task, now: &Clock) -> Option<u64> {
-    let newest = task.observations.last()?;
+    let newest = task.current_answer()?;
     let spoken = || newest.speech.as_ref().and_then(|s| s.finished.as_ref());
     let told = newest.told.as_ref().or_else(spoken)?;
     (told.boot_id == now.boot_id).then(|| now.monotonic_ms.saturating_sub(told.monotonic_ms))
@@ -1021,7 +1031,7 @@ fn told_ago(task: &Task, now: &Clock) -> Option<u64> {
 /// The number of the last word of `task` while an answer to it still reaches its agent: work of the
 /// lamp's own on a computer whose agent asked for a reply or ended its turn recently.
 fn answerable(task: &Task, now: &Clock) -> Option<u64> {
-    let newest = task.observations.last()?;
+    let newest = task.current_answer()?;
     let open = ours_there(task)
         && task.dispatch.state == DispatchState::Accepted
         && !task.taken_up
@@ -1044,7 +1054,7 @@ fn ended_asking(seen: &Observed) -> bool {
 /// Whether `task` waits for the person with the question its turn ended with: until they answer it or its
 /// stop is through.
 fn waits_at_its_end(task: &Task, now: &Clock) -> bool {
-    task.observations.last().is_some_and(ended_asking)
+    task.current_answer().is_some_and(ended_asking)
         && (task.stop.is_some() || answerable(task, now).is_some())
 }
 
@@ -1063,7 +1073,7 @@ fn over(task: &Task) -> bool {
     let settled = |seen: &Observed| {
         settled(&seen.data) && seen.data.state != "needs-input" && !ended_asking(seen)
     };
-    given_on(task) || task.observations.last().is_some_and(settled)
+    given_on(task) || task.current_answer().is_some_and(settled)
 }
 /// Whether a close of `task` may be tried now: never one before, or the last failed, long enough
 /// ago, and wasn't the last try.
@@ -1100,7 +1110,7 @@ fn close_due(task: &Task, now: &Clock) -> bool {
     if !may_try(task, now) {
         return false;
     }
-    let (Some(first), Some(newest)) = (task.observations.first(), task.observations.last()) else {
+    let (Some(first), Some(newest)) = (task.observations.first(), task.current_answer()) else {
         return false;
     };
     // The told turn must still be the lamp's own task: the same asked text
@@ -1130,7 +1140,7 @@ pub(crate) fn background_code(code: &str) -> bool {
 /// observation is in this boot and at most [`WATCH_AT_MOST_MS`] old.
 fn close_uncounted(task: &Task, result: &Result<Closed, String>, now: &Clock) -> bool {
     matches!(result, Err(code) if background_code(code))
-        && task.observations.last().is_some_and(|newest| {
+        && task.current_answer().is_some_and(|newest| {
             newest.observed.boot_id == now.boot_id
                 && now
                     .monotonic_ms
@@ -1154,7 +1164,7 @@ fn close_uncounted(task: &Task, result: &Result<Closed, String>, now: &Clock) ->
 fn closes_untold(task: &Task, now: &Clock) -> bool {
     task.dispatch.joined_on.is_none()
         && task.target_alias == crate::runtime::PAI_TARGET
-        && task.observations.last().is_some_and(|newest| {
+        && task.current_answer().is_some_and(|newest| {
             task.no_news
                 || newest.observed.boot_id != now.boot_id
                 || now
@@ -1174,8 +1184,7 @@ fn spent(task: &Task) -> bool {
     match task.dispatch.state {
         DispatchState::Invalidated | DispatchState::Cancelled | DispatchState::NotSent => true,
         DispatchState::Accepted => task
-            .observations
-            .last()
+            .current_answer()
             .is_some_and(|seen| settled(&seen.data) && seen.data.state != "needs-input"),
         _ => false,
     }
@@ -1184,7 +1193,7 @@ fn spent(task: &Task) -> bool {
 /// text it claimed.
 fn said(task: &Task) -> bool {
     spent(task)
-        && task.observations.last().is_none_or(|newest| {
+        && task.current_answer().is_none_or(|newest| {
             let spoken = |speech: &Speech| speech.state == SpeechState::Spoken;
             newest.told.is_some() || newest.speech.as_ref().is_some_and(spoken)
         })
@@ -1250,7 +1259,7 @@ fn given_on(task: &Task) -> bool {
 /// in the voice's own words. Only an answer kept in this
 /// boot is told, so one from an earlier boot goes.
 fn untold_on_join(task: &Task, now: &Clock) -> bool {
-    task.observations.last().is_some_and(|newest| {
+    task.current_answer().is_some_and(|newest| {
         newest.data.state == "idle"
             && settled(&newest.data)
             && newest.told.is_none()
@@ -2448,7 +2457,7 @@ impl<P: Persistence> Engine<P> {
             .tasks
             .iter()
             .map(|task| {
-                let latest = task.observations.last();
+                let latest = task.current_answer();
                 let state = match task.dispatch.state {
                     DispatchState::Queued => "queued",
                     DispatchState::Attempting => "starting",
@@ -3441,7 +3450,7 @@ impl<P: Persistence> Engine<P> {
                     // One they were asked and never answered stands in no other work's way.
                     None => {
                         work.status != WorkStatus::Started
-                            || task.observations.last().is_some_and(ended_asking)
+                            || task.current_answer().is_some_and(ended_asking)
                     }
                     // There is no observation to acknowledge on a failed handover.
                     Some(TaskWork::NEVER_BEGAN) => false,
@@ -3608,7 +3617,7 @@ impl<P: Persistence> Engine<P> {
         if !self.answer_ended || answerable(before, now) != Some(word) {
             return Err(not_asked());
         }
-        let newest = before.observations.last().ok_or_else(not_asked)?;
+        let newest = before.current_answer().ok_or_else(not_asked)?;
         if line_us / 1000 < newest.observed.monotonic_ms {
             return Err(err("asked_since", "That line is from before the question."));
         }
@@ -3708,8 +3717,7 @@ impl<P: Persistence> Engine<P> {
                 // No longer followed, its end unknown (`direct::End::Abandoned`,
                 // its words `direct::LOST_TRACK`): never "already finished".
                 let lost = task
-                    .observations
-                    .last()
+                    .current_answer()
                     .is_some_and(|seen| seen.data.answer == crate::direct::LOST_TRACK);
                 match agent
                     .and_then(|agent| crate::direct::lamp_owns(agent).map(|direct| (agent, direct)))
@@ -3845,8 +3853,7 @@ impl<P: Persistence> Engine<P> {
             .tasks
             .iter()
             .find(|task| task.launch.name == name)?
-            .observations
-            .last()
+            .current_answer()
             .map(|seen| seen.data.answer.as_str())
     }
 
@@ -3857,7 +3864,7 @@ impl<P: Persistence> Engine<P> {
             .tasks
             .iter()
             .find(|task| task.launch.name == name)
-            .and_then(|task| task.observations.last())
+            .and_then(|task| task.current_answer())
             .is_some_and(|seen| seen.data.state == "idle" && !seen.data.answer.trim().is_empty())
     }
 
@@ -3888,7 +3895,7 @@ impl<P: Persistence> Engine<P> {
         if !spent(task) {
             return false;
         }
-        task.observations.last().is_none_or(|newest| {
+        task.current_answer().is_none_or(|newest| {
             task.no_news
                 || newest.observed.boot_id != now.boot_id
                 || now
@@ -3914,7 +3921,7 @@ impl<P: Persistence> Engine<P> {
             .iter()
             .find(|task| task.launch.name == name)
             .filter(|task| task.dispatch.state == DispatchState::Accepted)
-            .and_then(|task| task.observations.last())
+            .and_then(|task| task.current_answer())
             .is_some_and(|newest| {
                 newest.data.state == "needs-input"
                     && (newest.observed.boot_id != now.boot_id
@@ -4489,7 +4496,7 @@ impl<P: Persistence> Engine<P> {
                 if read.state == ReadState::Failed && read.code.as_deref() == Some("working") {
                     return None;
                 }
-                let newest = task.observations.last()?;
+                let newest = task.current_answer()?;
                 let found = &newest.observed;
                 if !settled(&newest.data) || found.boot_id != now.boot_id {
                     return None;
@@ -4547,7 +4554,7 @@ impl<P: Persistence> Engine<P> {
             Some(words.trim().to_owned()).filter(|words| !words.is_empty())
         });
         let work = work.ok_or_else(|| err("not_found", "That work is told no more."))?;
-        let answer = task.observations.last().map(|seen| &seen.data);
+        let answer = task.current_answer().map(|seen| &seen.data);
         let cut = answer.is_some_and(|seen| seen.truncated);
         Ok(pai_msgs::TaskWords {
             id,
@@ -4615,7 +4622,7 @@ impl<P: Persistence> Engine<P> {
         let started = task.dispatch.confirmed.as_ref()?;
         let asked = task.asked.as_ref()?;
         let before = started.boot_id != now.boot_id;
-        let newest = task.observations.last().map(|seen| &seen.data);
+        let newest = task.current_answer().map(|seen| &seen.data);
         let again = task.taken_up && following(task, now);
         let end = newest.filter(|seen| settled(seen) && !again);
         let mut waits_for = None;
@@ -4653,7 +4660,7 @@ impl<P: Persistence> Engine<P> {
         let kept = !self.forgotten(forgotten, task);
         // Work a person stopped ends quietly, as they know, unless it stopped after they were
         // answered.
-        let untold = match (end, task.observations.last()) {
+        let untold = match (end, task.current_answer()) {
             (Some(_), Some(seen)) => (seen.told.is_none()).then_some(seen.id),
             _ if matches!(status, WorkStatus::Failed | WorkStatus::Unsure)
                 && task.dispatch.told.is_none() =>
@@ -4682,7 +4689,7 @@ impl<P: Persistence> Engine<P> {
         let news = failed_stop.filter(|stop| theirs && stop.late && !stop.failure_told);
         let untold = untold.or_else(|| news.and_then(|stop| stop.given_up));
         if before {
-            let seen_now = task.observations.last().map(|seen| &seen.observed.boot_id);
+            let seen_now = task.current_answer().map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
             let under_way = status == WorkStatus::Started && watched_age(task, now).is_some();
             if !(theirs && under_way || untold.is_some() && owed) {
@@ -4854,7 +4861,7 @@ impl<P: Persistence> Engine<P> {
             .iter()
             .filter(|task| !self.forgotten(forgotten, task))
             .filter_map(|task| {
-                let newest = task.observations.last();
+                let newest = task.current_answer();
                 let settled_seen = newest.filter(|seen| settled(&seen.data));
                 let state = match task.dispatch.state {
                     DispatchState::Prepared | DispatchState::Invalidated => return None,
@@ -4952,7 +4959,7 @@ impl<P: Persistence> Engine<P> {
                     return None;
                 }
                 let watched = watched_age(task, now).is_some();
-                let newest = task.observations.last().filter(|seen| settled(&seen.data));
+                let newest = task.current_answer().filter(|seen| settled(&seen.data));
                 let settled_ago_ms = newest.and_then(|seen| ago(&seen.observed));
                 if !watched && settled_ago_ms.is_none() {
                     return None;
@@ -5035,7 +5042,7 @@ impl<P: Persistence> Engine<P> {
             code: None,
         });
         task.updated = at;
-        let told = task.observations.last().map(|seen| &seen.data);
+        let told = task.current_answer().map(|seen| &seen.data);
         let job = CloseJob {
             task_id: task.id,
             machine_id: machine_of(task).to_owned(),
@@ -5224,12 +5231,11 @@ impl<P: Persistence> Engine<P> {
         {
             let task = &self.state.tasks[index];
             let seen = task.watch_idle.as_ref();
-            // An answer already kept needs no second look: it is only seen
-            // again.
+            // Only a repeat of the current answer is already confirmed. An older
+            // answer returning is a change, even if its words have been told.
             let kept = task
-                .observations
-                .iter()
-                .any(|o| o.matches(&observed_digest, waiting));
+                .current_answer()
+                .is_some_and(|o| o.matches(&observed_digest, waiting));
             let confirmed = task.read.as_ref().is_some_and(|read| read.confirmed);
             let idle = observation.state == "idle" && settled(&observation) && !kept && !confirmed;
             // A direct turn's answer comes whole from the run's final event
@@ -5417,7 +5423,7 @@ fn watched_age(task: &Task, now: &Clock) -> Option<Option<u64>> {
 /// The same question seen again is only counted, never told twice. What
 /// progress reads ([`Engine::watched`]) is unchanged.
 fn following(task: &Task, now: &Clock) -> bool {
-    let Some(newest) = task.observations.last() else {
+    let Some(newest) = task.current_answer() else {
         return false;
     };
     if task
@@ -9848,6 +9854,83 @@ mod tests {
             duplicate.tasks[0].observations[1].waiting = first_marked;
             assert!(duplicate.check().is_err());
         }
+    }
+
+    #[test]
+    fn the_current_answer_can_return_to_an_earlier_waiting_state_after_restart() {
+        for first_marked in [true, false] {
+            for restart in 0..=6 {
+                let (mut engine, memory, _, marked) = marked_launch();
+                let plain = "Which folder?";
+                let (a, b) = if first_marked {
+                    (marked.as_str(), plain)
+                } else {
+                    (plain, marked.as_str())
+                };
+                let mut at = 1 + WATCH_EARLY_MS;
+                for (i, words) in [a, a, b, b, a, a].into_iter().enumerate() {
+                    assert!(engine.watch(&clock(at)).unwrap());
+                    let job = engine.begin_observation(&clock(at)).unwrap().unwrap();
+                    engine
+                        .finish_observation(&job, data(words), &clock(at))
+                        .unwrap();
+                    if i + 1 == restart {
+                        engine =
+                            Engine::open(memory.clone(), targets(), STORE, RESTART, &clock(at))
+                                .unwrap();
+                        engine.answers_ended(true);
+                    }
+                    let state = stored(&memory);
+                    state.check().unwrap();
+                    if i > 0 {
+                        let middle = matches!(i, 3 | 4);
+                        let current = &state.tasks[0].observations[usize::from(middle)];
+                        let work = &engine.progress(&clock(at), &BTreeSet::new(), None).tasks[0];
+                        assert_eq!(
+                            work.untold,
+                            Some(current.id),
+                            "first marked {first_marked}, restart {restart}, look {}",
+                            i + 1
+                        );
+                        assert_eq!(
+                            work.waits_with(),
+                            (first_marked != middle).then_some(current.id)
+                        );
+                        assert_eq!(
+                            work.status,
+                            if first_marked != middle {
+                                WorkStatus::Started
+                            } else {
+                                WorkStatus::Done
+                            }
+                        );
+                    }
+                    at += WATCH_LATER_MS;
+                }
+                let state = stored(&memory);
+                assert_eq!(state.tasks[0].observations.len(), 2);
+            }
+        }
+    }
+
+    #[test]
+    fn a_returning_question_keeps_its_delivery_receipt() {
+        let (mut engine, memory, id, marked) = marked_launch();
+        let question = observe(&mut engine, id, &marked, 10);
+        let told = Request::Told {
+            guard: guard(&engine, "told"),
+            session_id: engine.session_id().into(),
+            id,
+            observation_id: question,
+        };
+        engine.handle(&told, &clock(11), true).unwrap();
+        assert_ne!(observe(&mut engine, id, "Which folder?", 12), question);
+        assert_eq!(observe(&mut engine, id, &marked, 12), question);
+        let mut again = Engine::open(memory, targets(), STORE, RESTART, &clock(13)).unwrap();
+        again.answers_ended(true);
+        let work = &again.progress(&clock(14), &BTreeSet::new(), None).tasks[0];
+        assert_eq!(work.waits_with(), Some(question));
+        assert_eq!(work.untold, None);
     }
 
     #[test]
