@@ -3625,8 +3625,13 @@ fn owner<C: Clock>(
                 {
                     // The last word of work that ended, whose agent can still be answered.
                     moved = true;
-                    let answer =
-                        engine.answer_ended((*id, *word), words, *line_us, &clock.sample()?);
+                    let answer = engine.answer_ended(
+                        (*id, *word),
+                        words,
+                        *line_us,
+                        &clock.sample()?,
+                        forgotten.as_ref(),
+                    );
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
                 } else if let Some(said) = asked_of_person(&mut person_asks, &work, || {
@@ -3668,9 +3673,14 @@ fn owner<C: Clock>(
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
                     let answer = if work.route == Route::Scheduled {
-                        engine.scheduled(&work.request, &clock.sample()?)
+                        engine.scheduled(&work.request, &clock.sample()?, forgotten.as_ref())
                     } else {
-                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice)
+                        engine.handle_with(
+                            &work.request,
+                            &clock.sample()?,
+                            work.route == Route::Voice,
+                            forgotten.as_ref(),
+                        )
                     };
                     let answer = with_sign_in(
                         &work.request,
