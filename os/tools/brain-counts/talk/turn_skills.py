@@ -77,8 +77,11 @@ def ask(body):
     model = os.environ.get("LOOK_READ_MODEL") or os.environ.get("MODEL")
     if model:
         body["model"] = model
-    body.update(stream=False, temperature=0.3, max_tokens=400,
-                chat_template_kwargs={"enable_thinking": False})
+    if "tools" in body:
+        body.update(stream=False, temperature=0.3, max_tokens=400,
+                    chat_template_kwargs={"enable_thinking": False})
+    else:
+        body.update(stream=False, reasoning_effort="low")
     req = urllib.request.Request(url, json.dumps(body).encode(), {
         "Content-Type": "application/json", "Authorization": "Bearer " + key})
     with urllib.request.urlopen(req, timeout=60) as response:
