@@ -1694,6 +1694,9 @@ pub struct Stream {
     last_seeing: Option<pai_msgs::MindNotice>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
     described: Option<Described>,
+    /// For the count alone (`still.py`): the picture it last described, and the newest in which something had changed.
+    looked_us: Option<u64>,
+    stirred_us: u64,
     /// The newest step's awareness that said anything, and when that step began.
     last_aware: Option<pai_msgs::MindNotice>,
     /// How the people in the last picture it was shown seemed to it: a step's `people` answer.
@@ -1917,6 +1920,8 @@ impl Stream {
             last_whole_us: None,
             last_seeing: None,
             described: None,
+            looked_us: None,
+            stirred_us: 0,
             last_aware: None,
             last_people: None,
             chose: Default::default(),
@@ -2909,7 +2914,18 @@ impl Stream {
             }
         }
         if shown == 0 {
-            text.push_str("No picture from your camera comes with this moment.\n");
+            let seeing = self.last_seeing.as_ref().filter(|_| self.as_it_was());
+            text.push_str(&seeing.map_or_else(
+                || "No picture from your camera comes with this moment.\n".to_owned(),
+                |seeing| {
+                    format!(
+                        "Nothing in front of you has changed since your picture of {}, so it isn't attached again. What you saw \
+                         in it: \"{}\"\n",
+                        ago(now_us.saturating_sub(seeing.at_us)),
+                        quoted(&seeing.what)
+                    )
+                },
+            ));
         }
         if self.let_go > 0 {
             text.push_str(&format!(
@@ -3033,7 +3049,19 @@ impl Stream {
     /// How many of the newest pictures this moment shows: all of them when something moves in
     /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model
     /// sees the movement; the newest alone when nothing changes; none without one of now.
+    fn as_it_was(&self) -> bool {
+        std::env::var_os("HOUR_STILL_RESTS").is_some()
+            && !self.recent.is_empty()
+            && self.last_seeing.is_some()
+            && self
+                .looked_us
+                .is_some_and(|looked| self.stirred_us <= looked)
+    }
+
     fn to_show(&self, cause: Cause) -> usize {
+        if cause == Cause::Clock && self.lines.is_empty() && self.as_it_was() {
+            return 0;
+        }
         let moving = self
             .recent
             .iter()
@@ -4093,6 +4121,11 @@ impl Stream {
             }
         }
         // The newest few wait for the next moment, whichever of them it shows.
+        for frame in &fresh.frames {
+            if frame.changed_pct != Some(0) {
+                self.stirred_us = self.stirred_us.max(frame.at_us);
+            }
+        }
         self.recent.extend(
             fresh
                 .frames
@@ -4348,6 +4381,7 @@ impl Stream {
                                     });
                                 }
                                 self.last_seeing = Some(notice(at_us, seeing));
+                                self.looked_us = Some(at_us);
                             }
                             // The newest picture decides, also when it says nothing of anybody: how
                             // somebody looked goes with them.

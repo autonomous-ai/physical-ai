@@ -26,9 +26,16 @@ def made(folder):
         for at in range(0, 3 * wide, 3):
             if box[y - 110][at:at + 3] != desk[y - 110][at:at + 3]:
                 down[y][at:at + 3] = box[y - 110][at:at + 3]
+    # Two small things on the bare wood that the eyes' measure hardly sees (`changed_pct`: 0 and 1 %): a red pen, a brown pill box.
+    def laid(x, y, wide, high, colour):
+        rows = [bytearray(row) for row in desk]
+        for row in rows[y:y + high]:
+            row[3 * x:3 * (x + wide)] = bytes(colour[::-1]) * wide  # a BMP has blue first
+        return [bytes(row) for row in rows]
+    pen, pills = laid(20, 330, 100, 8, (200, 30, 30)), laid(45, 330, 42, 27, (165, 125, 85))
     whole = {"at": [0.5, 0.5], "share": 1.0}
     out = {}
-    for name, rows in {"desk": desk, "box": box, "edge": part(60), "half": part(118), "left": moved(desk, 90), "down": [bytes(row) for row in down]}.items():
+    for name, rows in {"desk": desk, "box": box, "edge": part(60), "half": part(118), "left": moved(desk, 90), "down": [bytes(row) for row in down], "pen": pen, "pills": pills}.items():
         out[name] = []
         for size in (320, 800):
             shown = rows if size == 800 else [bytes(row) for row in pictures._shrunk(800, len(rows), rows, whole, size)]
