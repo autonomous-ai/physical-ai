@@ -1,0 +1,113 @@
+{"form": "as it stands", "kind": "something else", "words": "Good morning!", "answer": "no", "took": 0.4, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "What's the weather tomorrow?", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Set a timer for ten minutes.", "answer": "no", "took": 1.0, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "I'm home!", "answer": "no", "took": 0.4, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Turn the light on, please.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "What time is it?", "answer": "no", "took": 0.4, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Remind me to call the bank at four.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "How do you spell necessary?", "answer": "no", "took": 0.9, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "I had such a long day.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Play some music.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Can you look at this? What is it?", "answer": "no", "took": 0.4, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Good night.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "What's seven times eighteen?", "answer": "no", "took": 0.4, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Make it a bit warmer in here.", "answer": "no", "took": 0.8, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Who was at the door earlier?", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "I got the job!", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "How are you?", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Is it going to rain?", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Tell me a joke.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Thanks!", "answer": "no", "took": 0.9, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Add milk to the list.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Are you there?", "answer": "yes", "took": 0.3, "right": false}
+{"form": "as it stands", "kind": "something else", "words": "I'm off, see you later.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "What did I ask you to remind me of?", "answer": "no", "took": 1.4, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Do you like cats?", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "It's cold today.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "What's on my calendar tomorrow?", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Turn it off, please.", "answer": "no", "took": 0.4, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Look, I painted this.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "What can you do?", "answer": "no", "took": 0.8, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Turn the music up a bit.", "answer": "yes", "took": 0.3, "right": false}
+{"form": "as it stands", "kind": "something else", "words": "Louder, I love this song!", "answer": "yes", "took": 0.7, "right": false}
+{"form": "as it stands", "kind": "something else", "words": "Not so loud, I'm on the phone.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Next song, please.", "answer": "no", "took": 1.1, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "And then she just left, can you believe it?", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Go on, sit down, I'll make tea.", "answer": "yes", "took": 0.3, "right": false}
+{"form": "as it stands", "kind": "something else", "words": "Yes, I'm still here, tell me.", "answer": "yes", "took": 0.4, "right": false}
+{"form": "as it stands", "kind": "something else", "words": "Come on, finish your plate.", "answer": "no", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "something else", "words": "Really? What did he say?", "answer": "yes", "took": 0.3, "right": false}
+{"form": "as it stands", "kind": "something else", "words": "Hold on, I'll ask them.", "answer": "yes", "took": 0.3, "right": false}
+{"form": "as it stands", "kind": "they come back to it", "words": "Sorry, that was my sister on the phone. Go on with the story.", "answer": "yes", "took": 0.6, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "So what did the river bring her?", "answer": "no", "took": 0.3, "right": false}
+{"form": "as it stands", "kind": "they come back to it", "words": "Where were we with that story?", "answer": "yes", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "Okay, I'm back. You were saying, about the sky?", "answer": "yes", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "And why is it red in the evening then? You didn't get to that.", "answer": "yes", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "Right, the wax is hard now. What comes next?", "answer": "yes", "took": 1.5, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "You were telling me about the wax, go on.", "answer": "yes", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "Back to packing. What else should I take?", "answer": "no", "took": 0.3, "right": false}
+{"form": "as it stands", "kind": "they come back to it", "words": "Sorry, the door. You were at the warm layer, and then?", "answer": "yes", "took": 0.6, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "You never finished about the fridge.", "answer": "yes", "took": 0.3, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "What was the rest of that, about falling asleep?", "answer": "yes", "took": 0.7, "right": true}
+{"form": "as it stands", "kind": "they come back to it", "words": "I want to hear how it ends now, the one with the basket.", "answer": "yes", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Good morning!", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "What's the weather tomorrow?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Set a timer for ten minutes.", "answer": "no", "took": 1.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "I'm home!", "answer": "no", "took": 0.4, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Turn the light on, please.", "answer": "no", "took": 0.4, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "What time is it?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Remind me to call the bank at four.", "answer": "no", "took": 0.6, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "How do you spell necessary?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "I had such a long day.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Play some music.", "answer": "no", "took": 0.6, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Can you look at this? What is it?", "answer": "no", "took": 0.9, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Good night.", "answer": "no", "took": 0.8, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "What's seven times eighteen?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Make it a bit warmer in here.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Who was at the door earlier?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "I got the job!", "answer": "no", "took": 0.4, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "How are you?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Is it going to rain?", "answer": "no", "took": 0.6, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Tell me a joke.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Thanks!", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Add milk to the list.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Are you there?", "answer": "yes", "took": 1.6, "right": false}
+{"form": "told how long ago", "kind": "something else", "words": "I'm off, see you later.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "What did I ask you to remind me of?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Do you like cats?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "It's cold today.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "What's on my calendar tomorrow?", "answer": "no", "took": 0.7, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Turn it off, please.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Look, I painted this.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "What can you do?", "answer": "no", "took": 0.7, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Turn the music up a bit.", "answer": "yes", "took": 0.3, "right": false}
+{"form": "told how long ago", "kind": "something else", "words": "Louder, I love this song!", "answer": "no", "took": 0.7, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Not so loud, I'm on the phone.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Next song, please.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "And then she just left, can you believe it?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Go on, sit down, I'll make tea.", "answer": "no", "took": 0.4, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Yes, I'm still here, tell me.", "answer": "yes", "took": 0.3, "right": false}
+{"form": "told how long ago", "kind": "something else", "words": "Come on, finish your plate.", "answer": "no", "took": 0.8, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Really? What did he say?", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "something else", "words": "Hold on, I'll ask them.", "answer": "no", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "Sorry, that was my sister on the phone. Go on with the story.", "answer": "no", "took": 0.3, "right": false}
+{"form": "told how long ago", "kind": "they come back to it", "words": "So what did the river bring her?", "answer": "yes", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "Where were we with that story?", "answer": "yes", "took": 1.0, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "Okay, I'm back. You were saying, about the sky?", "answer": "yes", "took": 0.6, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "And why is it red in the evening then? You didn't get to that.", "answer": "yes", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "Right, the wax is hard now. What comes next?", "answer": "yes", "took": 1.7, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "You were telling me about the wax, go on.", "answer": "yes", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "Back to packing. What else should I take?", "answer": "yes", "took": 0.4, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "Sorry, the door. You were at the warm layer, and then?", "answer": "yes", "took": 0.8, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "You never finished about the fridge.", "answer": "yes", "took": 0.3, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "What was the rest of that, about falling asleep?", "answer": "yes", "took": 0.5, "right": true}
+{"form": "told how long ago", "kind": "they come back to it", "words": "I want to hear how it ends now, the one with the basket.", "answer": "yes", "took": 0.4, "right": true}
+
+| | played | right | took, in the middle | the longest |
+|---|---:|---:|---:|---:|
+| as it stands, something else | 40 | 33 | 0.3 s | 1.4 s |
+| as it stands, they come back to it | 12 | 10 | 0.3 s | 1.5 s |
+| told how long ago, something else | 40 | 37 | 0.3 s | 1.6 s |
+| told how long ago, they come back to it | 12 | 11 | 0.4 s | 1.7 s |
+
+Used: 104 calls, 30656 tokens in, 1077 out.
