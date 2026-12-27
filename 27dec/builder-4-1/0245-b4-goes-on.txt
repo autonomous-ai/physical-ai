@@ -1,0 +1,8 @@
+| | whole | heard | cut |
+|---|---:|---:|---:|
+| they go on | 11 of 11 | 11 of 11 | 11 of 11 |
+| somebody else's | 9 of 11 | 7 of 11 | 6 of 11 |
+wrong, somebody else's, whole: What happened next? (lamp) · Keep going, please. (lamp)
+wrong, somebody else's, heard: Go on. (lamp) · What happened next? (lamp) · Keep going, please. (lamp) · Oh, go on. (lamp)
+wrong, somebody else's, cut: Go on. (lamp) · Sorry, you were saying? (lamp) · What happened next? (lamp) · Keep going, please. (lamp) · Oh, go on. (lamp)
+Used: 66 calls, 29533 tokens in, 132 out.
