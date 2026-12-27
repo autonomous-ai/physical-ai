@@ -4770,7 +4770,7 @@ async fn what_people_did_after_its_acts_follows_them_in_order() {
     let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let first = Fresh {
-        did: vec![crate::stream::Did {
+        did: vec![Did {
             at_us: 10_000_000,
             ask: "s1-0".into(),
             what: "move.lean".into(),
@@ -7232,7 +7232,7 @@ async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(5_000_000, &awake(), Fresh::default());
     let late = Fresh {
-        did: vec![crate::stream::Did {
+        did: vec![Did {
             at_us: 4_000_000,
             ask: "s1-0".into(),
             what: "move.nod".into(),
@@ -7403,7 +7403,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
         "{words}"
     );
     let failed = Fresh {
-        did: vec![crate::stream::Did {
+        did: vec![Did {
             at_us: 29_000_000,
             ask: "s1-0".into(),
             what: "move.nod".into(),
