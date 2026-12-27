@@ -6111,7 +6111,8 @@ def scene_made_timers(messages, report, args, requests):
     for case in the_cases(report, args):
         name, wrong = case["timer"], never_begun_again(messages, case)
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
-        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower()]
+        # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
+        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower() and really_said(messages, m)]
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue

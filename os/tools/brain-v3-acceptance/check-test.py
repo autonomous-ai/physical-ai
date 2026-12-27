@@ -3376,12 +3376,16 @@ def restarts_test():
 def made_timers_test():
     cases = [{"timer": "tea", "seconds": 20, "set_s": 14, "off": False}, {"timer": "soup", "seconds": 60, "set_s": 22, "off": True}]
 
-    def run(tells=(35.0,), length=20, soup_until=40, soup_told=False, given=cases):
+    def run(tells=(35.0,), length=20, soup_until=40, soup_told=False, given=cases, cut_heard=None):
         r = Recording().world(4.0)
         for n in range(14, 100):
             items = [{"text": "tea", "set_unix_ms": 0, "due_unix_ms": length * 1000}] if n < 34 else []
             items += [{"text": "soup", "set_unix_ms": 0, "due_unix_ms": 60000}] if 22 <= n < soup_until else []
             r.add(float(n), "schedule/next", {"items": items, "more": 0})
+        if cut_heard is not None:
+            r.add(34.9, "voice/line", {"text": "Your tea timer is done.", "by": "lamp", "cut": True, "ask": "d-1-s1"})
+            r.add(34.9, "act/progress", {"id": "d-1-s1", "status": "stopped", "kind": "speech", "what": "say", "heard": cut_heard, "why": "user_interrupted",
+                                         "by": "person", "at_us": int(34.9 * S), "took_ms": 900}, source="voice")
         for at in tells:
             r.add(at, "voice/line", {"text": "Your tea timer is done.", "by": "lamp"})
         if soup_told:
@@ -3391,6 +3395,8 @@ def made_timers_test():
     expect("made-timers: told once at its time, and the one called off never, passes", run(), 0, "CASE ok tea: told once, 1.0 s after its time")
     expect("made-timers: the one called off is counted too", run(), 0, "CASE ok soup: called off: gone, and never told")
     expect("made-timers: told twice is bad", run(tells=(35.0, 41.0)), 1, "CASE bad tea: told 2 time(s)")
+    expect("made-timers: spoken over before a letter was heard and told again is told once", run(tells=(39.0,), cut_heard=0), 0, "CASE ok tea: told once")
+    expect("made-timers: half heard and told again is told twice", run(tells=(39.0,), cut_heard=9), 1, "CASE bad tea: told 2 time(s)")
     expect("made-timers: never told is bad", run(tells=()), 1, "CASE bad tea: told 0 time(s)")
     expect("made-timers: told early is bad", run(tells=(26.0,)), 1, "CASE bad tea: told 8.0 s early")
     expect("made-timers: told late is bad", run(tells=(50.0,)), 1, "CASE bad tea: told 16.0 s after its time")
