@@ -1269,7 +1269,7 @@ impl Mind {
                 system.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
-            tools.extend(acts::turn_skills(&read.turnable));
+            tools.extend(acts::turn_skills(&read.turnable, &read.by_itself));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
