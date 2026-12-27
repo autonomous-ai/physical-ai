@@ -273,8 +273,10 @@ positions blend the drawings. The familiar poses look like this.
 | Sleepy | A warm eyelid closes from above. |
 | Confused | Unequal violet arcs rock from side to side. |
 
-Each syllable lifts the drawing. Its peak follows the person's light level,
-even if a call or a skill temporarily covers that light. The gesture settles
+Each syllable lifts the drawing. It is as bright as the words it opens, which
+no level of the light changes; a light the lamp turned down dims both, and the
+night's limit holds for both. A feeling mostly arrives after the first word: it
+comes over the plain voice with the ease of a light that wakes (170 ms). The gesture settles
 from 2.25 to 3.25 seconds into motion on the lamp's breath. The breath carries
 a cold recoil low and opens a sudden intake wide, including at rest on a
 feeling light. Repeated readings of the same dials leave the gesture running.
