@@ -670,17 +670,14 @@ impl Mind {
         if self.is_at(line) || own.iter().filter(its).any(|own| own.as_is) {
             return Err(quiet::STILL_ANSWERING);
         }
-        // What no record may have is nothing to hold a remark against.
-        let secret = own
-            .iter()
-            .filter(its)
-            .any(|own| self.untold(&own.of).is_some());
-        let words = own.iter().filter(its);
-        let words: Vec<String> = words
-            .map(|own| format!("{} {}", own.text, own.unheard).trim().to_owned())
+        // Cut off: they had enough of it, or say something else by now. And what no record may have is nothing to hold a
+        // remark against.
+        let off = |own: &Own| own.cut || self.untold(&own.of).is_some();
+        let words: Vec<&str> = (own.iter().filter(its))
+            .map(|own| own.text.trim())
             .collect();
         match theirs {
-            Some(theirs) if !secret && !words.is_empty() => Ok(Grown {
+            Some(theirs) if !words.is_empty() && !own.iter().filter(its).any(off) => Ok(Grown {
                 line: line.to_owned(),
                 theirs,
                 answer: words.join(" "),

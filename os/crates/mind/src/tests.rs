@@ -4591,6 +4591,12 @@ async fn a_question_that_grew_out_of_their_word_is_no_second_answer() {
         of: vec!["l-1".into(), "d-1-s1".into()],
         unheard: String::new(),
     };
+    let cut = Own {
+        text: "Go on, the".into(),
+        cut: true,
+        unheard: "cat comes first!".into(),
+        ..answer(false)
+    };
     let talks = Some(moment::quiet::THE_TALKS);
     let still = Some(moment::quiet::STILL_ANSWERING);
     // What the lamp has said, whether somebody may be hurt, whether it is only that once more, and what becomes of it.
@@ -4607,6 +4613,7 @@ async fn a_question_that_grew_out_of_their_word_is_no_second_answer() {
         ),
         ("a danger", vec![answer(false)], "yes", Some("yes"), None),
         ("still speaking", vec![answer(true)], "no", None, still),
+        ("they cut it off", vec![cut], "no", None, talks),
         ("nothing to compare", Vec::new(), "no", None, talks),
     ] {
         let model = Arc::new(ByQuestion {
