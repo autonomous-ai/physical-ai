@@ -587,7 +587,10 @@ pub(crate) fn settles(told: &mut Value) {
 /// asked for warmer, but I can't tell if it took" (27 Dec, #12992).
 pub fn not_known(mut taken: Value) -> Value {
     if let Some(told) = taken.as_object_mut() {
-        told.remove("state");
+        // Nor what it waited for, or what was to be said once it was taken: neither is so any more.
+        for field in ["state", WAITS_FOR, "next"] {
+            told.remove(field);
+        }
     }
     taken["ok"] = "maybe".into();
     taken["why"] =
@@ -673,6 +676,16 @@ mod tests {
             (&true.into(), &"done".into())
         );
         assert!(done["why"].is_null(), "{done}");
+        // One that waited its turn, or came with words for when it is taken, keeps neither beside a "nobody can tell".
+        let lost = act(Went::Failed, Some(RobotOutcome::NOT_KNOWN));
+        for left in [
+            serde_json::json!({"ok": true, "state": NOT_BEGUN, WAITS_FOR: "d-0-a1"}),
+            serde_json::json!({"ok": true, "next": "Say that the story begins."}),
+        ] {
+            let result = tell(left, Some(&lost), true, None);
+            assert_eq!(result, maybe);
+            assert_eq!(in_words(&result)["next"], CANT_TELL);
+        }
         let taken = serde_json::json!({"ok": true});
         for (went, why, told) in [
             (Went::Failed, RobotOutcome::NOT_KNOWN, "maybe"),

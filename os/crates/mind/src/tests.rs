@@ -29228,6 +29228,24 @@ async fn a_yes_to_a_skill_that_waited_starts_nothing() {
     }
 }
 
+/// A skill that isn't on the lamp is told as that, and as nobody being there to ask only where that is so.
+#[tokio::test]
+async fn why_a_skill_cant_be_let_run_is_told_as_it_was_said() {
+    for (why, gone) in [("no_skill", false), ("not_there", true)] {
+        let lets = json!({"skill": "photo-booth"});
+        let stage = Stage::default().answering(acts::SKILL_YES, Err(why.to_owned()));
+        let turns = vec![
+            Turn::says(&[]).calling(crate::skill_yes::LET_SKILL, lets),
+            Turn::says(&["It isn't here."]),
+        ];
+        let (mind, model, _, _) = remembering(turns, stage);
+        hear(&mind, from("7", "Let the photo booth run.")).await;
+        let told = json!(model.asked()[1].messages.last()).to_string();
+        assert_eq!(told.contains("isn't there just now"), gone, "{told}");
+        assert_eq!(told.contains(why), !gone, "{told}");
+    }
+}
+
 /// Only an outright refusal may persist as a no. A pause or a condition
 /// also closes the old question before an unrelated yes can reach it.
 #[tokio::test]
