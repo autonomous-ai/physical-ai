@@ -10380,7 +10380,7 @@ impl Engine {
             *at <= now_us
                 && now_us - *at < ROUTINE_VOICE_FRESH_US
                 && serde_json::from_value::<VoiceState>(value.clone())
-                    .is_ok_and(|voice| voice.state == Voice::Resting)
+                    .is_ok_and(|voice| voice.with_what_it_holds() == Voice::Resting)
         })
     }
 

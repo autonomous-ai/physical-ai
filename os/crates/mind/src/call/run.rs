@@ -850,7 +850,7 @@ pub fn serve(
                         call.new_voice(message.header.at_us);
                     }
                     voice_seq = message.header.seq;
-                    call.voice(state.state, message.header.at_us);
+                    call.voice(state.with_what_it_holds(), message.header.at_us);
                     voice_until = Some(Instant::now() + VoiceState::LASTS);
                     true
                 }

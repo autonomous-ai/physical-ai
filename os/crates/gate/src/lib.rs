@@ -249,7 +249,7 @@ impl Gate {
 
     /// `voice/state` read at `now_us`.
     pub fn voice(&mut self, state: VoiceState, now_us: u64) {
-        self.voice = Some((state.state, now_us));
+        self.voice = Some((state.with_what_it_holds(), now_us));
     }
 
     /// A stop word heard (`stop/heard`): over something to stop, the lamp is held for it.

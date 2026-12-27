@@ -111,6 +111,11 @@ impl Way {
         self.sent > 0
     }
 
+    /// Whether any of it sounds now: some was handed over that isn't told as heard.
+    pub fn sounds(&self) -> bool {
+        self.ended.is_none() && self.sent > self.heard
+    }
+
     /// How many of its samples were heard.
     pub fn heard(&self) -> u64 {
         self.heard

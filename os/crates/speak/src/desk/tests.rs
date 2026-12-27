@@ -1098,6 +1098,9 @@ fn it_listens_to_whoever_calls_it_over_its_words() {
     room.desk.talks(of_line("l-2", TurnState::Speaking, None));
     assert_eq!(room.desk.state(), Voice::Speaking);
     room.desk.judged(&early("l-2"));
+    // What the speaker has in hand sounds still.
+    assert_eq!(room.desk.state(), Voice::Speaking);
+    room.steps(10);
     assert_eq!(room.desk.state(), Voice::Listening);
 
     let mut room = Room::new();
@@ -1107,6 +1110,59 @@ fn it_listens_to_whoever_calls_it_over_its_words() {
     room.desk.ask(minds("a"), line("t-a")).unwrap();
     room.steps(3);
     assert_eq!(room.desk.state(), Voice::Speaking);
+}
+
+/// It says that it speaks while its words sound, and at no other time: not until its writer has more to say (192 s on a
+/// lamp, 27 Dec), nor while it lets somebody talk. That it has begun something that isn't over is told beside it.
+#[test]
+fn it_speaks_only_while_its_words_sound() {
+    for (ask, silent) in [(minds("a"), Voice::Thinking), (ask("a"), Voice::Resting)] {
+        let answers = silent == Voice::Thinking;
+        let mut room = Room::new();
+        let is = |room: &Room| (room.desk.state(), room.desk.holds_the_rest());
+        room.desk
+            .ask(ask, piece("t-a", 1, "Hi there. ", None))
+            .unwrap();
+        assert_eq!(
+            is(&room),
+            (Voice::Resting, false),
+            "nobody has heard any of it"
+        );
+        let mut sounded = 0;
+        for _ in 0..400 {
+            let before = room.heard();
+            room.step();
+            if room.heard() > before {
+                sounded += 1;
+            }
+        }
+        assert!(sounded > 10);
+        assert_eq!(is(&room), (silent, true), "its next words aren't there");
+        room.desk
+            .more(piece(
+                "t-a",
+                2,
+                "One two three four five six.",
+                Some(AnswerEnd::Whole),
+            ))
+            .unwrap();
+        room.steps(3);
+        assert_eq!(is(&room), (Voice::Speaking, false));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(12);
+        let lets_talk = if answers {
+            Voice::Listening
+        } else {
+            Voice::Resting
+        };
+        assert_eq!(is(&room), (lets_talk, true), "somebody speaks");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(false)));
+        room.steps(3);
+        assert_eq!(is(&room), (Voice::Speaking, false), "it goes on");
+        room.steps(400);
+        assert_eq!(is(&room), (Voice::Resting, false), "{:?}", room.told);
+    }
 }
 
 /// What it says meanwhile isn't the answer: it thinks on once that is said.

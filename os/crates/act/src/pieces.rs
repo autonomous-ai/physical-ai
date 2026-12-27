@@ -16,6 +16,9 @@ struct Talk {
     behind: Option<Vec<Later>>,
     /// Its last words were sent.
     ended: bool,
+    /// A person stopped it, and no more of it is taken. The voice may have it still, by its own clock of that stop:
+    /// it is known here until its end is told, so that it can be taken back.
+    stopped: bool,
 }
 
 /// What becomes of a later piece.
@@ -44,13 +47,15 @@ impl Pieces {
             ask: ask.to_owned(),
             behind: Some(Vec::new()),
             ended: piece.ended.is_some(),
+            stopped: false,
         });
         true
     }
 
     /// A later piece, asked under `id`.
     pub fn later(&mut self, id: String, piece: TalkPiece) -> Next {
-        let Some(open) = self.0.iter_mut().find(|open| open.talk == piece.talk) else {
+        let open = self.0.iter_mut().find(|open| open.talk == piece.talk);
+        let Some(open) = open.filter(|open| !open.stopped) else {
             return Next::Cut;
         };
         open.ended |= piece.ended.is_some();
@@ -75,7 +80,8 @@ impl Pieces {
         let Some(behind) = open.map(|open| open.behind.take()) else {
             return Vec::new();
         };
-        (self.0).retain(|open| open.ask == ask || !open.ended || open.behind.is_some());
+        (self.0)
+            .retain(|open| open.ask == ask || !open.ended || open.behind.is_some() || open.stopped);
         behind.unwrap_or_default()
     }
 
@@ -84,14 +90,20 @@ impl Pieces {
         self.0.retain(|open| open.ask != ask);
     }
 
-    /// A person's stop: only the talks whose ask `stays` go on.
+    /// A person's stop: only the talks whose ask `stays` go on. One that waits is over with it, and one the voice
+    /// has once its end is told.
     pub fn stop(&mut self, stays: impl Fn(&str) -> bool) {
-        self.0.retain(|open| stays(&open.ask));
+        for open in &mut self.0 {
+            open.stopped |= !stays(&open.ask);
+        }
+        self.0.retain(|open| !open.stopped || open.behind.is_none());
     }
 
     /// Whether the talk asked under `ask` has all its words, as one that isn't open here has.
     pub fn is_written(&self, ask: &str) -> bool {
-        self.0.iter().all(|open| open.ask != ask || open.ended)
+        self.0
+            .iter()
+            .all(|open| open.ask != ask || open.ended || open.stopped)
     }
 
     /// Whether the talk asked under `ask` came in pieces, and is with the voice.

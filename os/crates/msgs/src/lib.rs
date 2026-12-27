@@ -1162,6 +1162,7 @@ pub enum Voice {
     Resting,
     Listening,
     Thinking,
+    /// Its words sound: from the first of their sound to the last, and in no silence between.
     Speaking,
 }
 
@@ -1181,14 +1182,30 @@ pub struct VoiceState {
     /// comes with a talk follows. Absent for an answer, and from a writer that doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub remark: bool,
+    /// With any state but `speaking`: it has begun to say something that isn't over, and none of it
+    /// sounds now. It lets somebody talk, or the next words aren't there yet. Absent while they sound,
+    /// once they are over, and from a writer that doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl VoiceState {
-    /// `state`, and no remark.
+    /// `state`, with no remark and nothing it holds.
     pub const fn of(state: Voice) -> Self {
         Self {
             state,
             remark: false,
+            holds: false,
+        }
+    }
+
+    /// The state for whoever asks whether it is in the middle of something, as a stop does: speaking
+    /// also while it holds the rest. Whoever asks whether its voice sounds reads `state`.
+    pub const fn with_what_it_holds(&self) -> Voice {
+        if self.holds {
+            Voice::Speaking
+        } else {
+            self.state
         }
     }
 
@@ -4516,6 +4533,16 @@ mod tests {
             ..VoiceState::of(Voice::Speaking)
         };
         round_trip(&remark, "{\"state\":\"speaking\",\"remark\":true}");
+        let holds = VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Listening)
+        };
+        round_trip(&holds, "{\"state\":\"listening\",\"holds\":true}");
+        assert_eq!(holds.with_what_it_holds(), Voice::Speaking);
+        assert_eq!(
+            VoiceState::of(Voice::Listening).with_what_it_holds(),
+            Voice::Listening
+        );
         needs::<VoiceState>("{\"state\":\"resting\"}", "state");
         // A state this version does not know is not guessed at.
         assert!(serde_json::from_str::<VoiceState>("{\"state\":\"dreaming\"}").is_err());

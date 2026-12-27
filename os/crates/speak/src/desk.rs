@@ -251,21 +251,37 @@ impl Desk {
         }
     }
 
-    /// Whether the lamp is speaking.
-    pub fn speaks(&self) -> bool {
-        let speaks = |saying: &Saying| saying.ask.speech && saying.begun.is_some();
-        self.asks.iter().any(speaks)
+    /// The words it has begun to say that aren't over.
+    fn begun(&self) -> impl Iterator<Item = &Saying> {
+        let begun = |saying: &&Saying| saying.ask.speech && saying.begun.is_some();
+        self.asks.iter().filter(begun)
     }
 
-    /// Whether it speaks, listens, or thinks of what to say. It listens while somebody says a line to it, and thinks
-    /// from that line's end until its answer is heard, or it is known that none comes.
+    /// Whether the lamp is speaking: its words sound.
+    pub fn speaks(&self) -> bool {
+        self.begun().any(|saying| saying.words.way.sounds())
+    }
+
+    /// Whether it has begun to say something that isn't over, and none of it sounds.
+    pub fn holds_the_rest(&self) -> bool {
+        !self.speaks() && self.begun().next().is_some()
+    }
+
+    /// Whether it speaks, listens, or thinks of what to say. It speaks while its words sound, and no longer. It listens
+    /// while somebody says a line to it, or its answer stands still as somebody speaks. It thinks from that line's end
+    /// until its answer is heard, or it is known that none comes, and while an answer waits for its next words.
     pub fn state(&self) -> Voice {
+        if self.speaks() {
+            return Voice::Speaking;
+        }
         let still_said = |line: &str| self.talks.as_ref().is_some_and(|turn| turn.line == line);
         let silent = (self.asks.first()).is_none_or(|saying| self.quiet(saying));
+        let stands_still = self.silent().is_some_and(|heard| heard.is_some());
         match &self.owed {
+            _ if stands_still => Voice::Listening,
             Some(Owed { line, .. }) if silent && still_said(line) => Voice::Listening,
-            _ if self.speaks() => Voice::Speaking,
             Some(_) => Voice::Thinking,
+            None if self.begun().any(Saying::answers_somebody) => Voice::Thinking,
             None => Voice::Resting,
         }
     }
@@ -292,11 +308,9 @@ impl Desk {
     /// Whether what sounds answers nobody: a remark of the lamp's own, or a line somebody else had it say.
     pub fn remarks(&self) -> bool {
         let mut begun = self.asks.iter().filter(|saying| saying.begun.is_some());
-        let answered = |saying: &Saying| {
-            let line = saying.ask.line.as_ref();
-            line.is_some_and(|line| line.answers.is_some())
-        };
-        begun.next().is_some_and(|saying| !answered(saying))
+        begun
+            .next()
+            .is_some_and(|saying| !saying.answers_somebody())
     }
 
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
@@ -530,11 +544,7 @@ impl Desk {
     /// speak to the lamp (contract 0.405). Told only then, whoever answers them knew it too late. How many of its
     /// characters were heard is none inside when nobody heard any of it.
     pub fn silent(&self) -> Option<Option<u32>> {
-        let answers = |saying: &&Saying| {
-            let line = saying.ask.line.as_ref();
-            line.is_some_and(|line| line.answers.is_some())
-        };
-        let saying = self.asks.iter().find(answers)?;
+        let saying = self.asks.iter().find(|saying| saying.answers_somebody())?;
         let heard = || saying.begun.map(|_| saying.words.characters_heard());
         (saying.ask.answers() && self.quiet(saying)).then(heard)
     }
@@ -613,6 +623,12 @@ impl Ask {
 impl Saying {
     fn answers(&self, line: &str) -> bool {
         self.ask.lines().any(|one| one == line)
+    }
+
+    /// It is the answer to a line somebody said.
+    fn answers_somebody(&self) -> bool {
+        let line = self.ask.line.as_ref();
+        line.is_some_and(|line| line.answers.is_some())
     }
 
     /// It may wait, and none of it is on its way yet.
