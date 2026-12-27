@@ -135,7 +135,7 @@ GO_ON_AFTER_WAIT = os.path.join(SCENE_FILES, "go-on-after-wait.model.json")
 ACT_ASKS_DOING = os.path.join(SCENE_FILES, "act-asks-doing.model.json")
 SETTINGS = os.path.join(SCENE_FILES, "settings.model.json")
 ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
-SKILL_DANCE = ("--brain", "--tasks", "--tasks-for", "60", "--mind-script", os.path.join(SCENE_FILES, "skill-dance.model.json"))
+SKILL_DANCE = ("--brain", "--tasks", "--tasks-for", "165", "--mind-script", os.path.join(SCENE_FILES, "skill-dance.model.json"))
 SKILL_LOOK = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-look.model.json"))
 # With `--kit`: the talk is offered the skills `pai-skills` lists, and the virtual lamp runs it for the kit alone.
 THOUGHT_SKILL = ("--kit", "--brain", "--tasks", "--tasks-for", "60", "--thought-script", os.path.join(SCENE_FILES, "thought-skill.thought.json"))
@@ -147,7 +147,7 @@ ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod
                   "--thought-script", os.path.join(SCENE_FILES, "act-nod-called.thought.json"))
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
-SKILL_DANCE_MOVES = ("skill-moves.py", "act.bob", "act.tilt", "act.music_groove", "act.bob")
+SKILL_DANCE_MOVES = ("skill-moves.py", "act.music_hiphop", "act.music_groove", "act.dance_long", "act.excited", "act.laugh", "act.goodbye", "act.recoil", "act.scanning", "act.greeting", "act.sad", "act.shy")
 # Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts.
 ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.bob",) * 4, *("act.four_sounds",) * 10)
 ACT_SOUNDS = (*SKILL_DANCE[:2], "--tasks-for", "150", *SKILL_DANCE[4:])
@@ -925,6 +925,10 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
             print(line)
     passed, failed, warned = count(report)
     say(f"{scene}: {passed} PASS, {failed} FAIL, {warned} WARN")
+    # What the body's balance guard, and its feeling for hands, did meanwhile, in its own words.
+    for line in read(folder, "sim.log").splitlines():
+        if line.startswith("pai-body: step") and any(word in line for word in ("anti-tip", "dropped", "resistance", "of its arm")):
+            say(line[:260])
     say(f"recording: {recording}")
     say(f"checks: {os.path.join(folder, 'check.log')}")
     if loaded and failed:

@@ -4444,7 +4444,7 @@ def scene_cut_then_go_on(messages, report, args, requests):
                  else "the lamp says nothing more: he waits in silence")
 
 
-SKILL_MOVES = ("bob", "tilt", "music_groove", "bob")      # what `skill-moves.py` asks for, in order (run-scene.py)
+SKILL_MOVES = ("music_hiphop", "music_groove", "dance_long", "excited", "laugh", "goodbye", "recoil", "scanning", "greeting", "sad", "shy")      # what `skill-moves.py` asks for, in order (run-scene.py)
 SKILL_LOOKS = ("aim_desk", "aim_left", "aim_right")
 STARTED_SKILL = "act-it-out"
 
@@ -4474,7 +4474,7 @@ def scene_skill_dance(messages, report, args, requests, word="dance"):
     if not made:
         return
     did = [name for _, _, name, how in made if how == "did"]
-    report.check(tuple(did) == SKILL_MOVES and len(made) == len(did), "danced-whole", "all four moves were made, in order" if tuple(did) == SKILL_MOVES and len(made) == len(did)
+    report.check(tuple(did) == SKILL_MOVES and len(made) == len(did), "danced-whole", "all moves were made, in order" if tuple(did) == SKILL_MOVES and len(made) == len(did)
                  else f"asked {', '.join(SKILL_MOVES)}; what came of them: {', '.join(f'{name} {how}' for _, _, name, how in made)}")
     twice = [name for (_, end, _, _), (start, _, name, _) in zip(made, made[1:]) if start < end - 50_000]
     report.check(not twice, "one-at-a-time", "no move began before the one before it was over" if not twice else f"begun over the one before: {twice}")
