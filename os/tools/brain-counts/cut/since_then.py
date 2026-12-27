@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Which rest of the answers it was cut off in do they want now, if any? The one question of `mind/src/rest.md`.
+"""Which rest of the answers it was cut off in do they want now, if any? The question of `mind/src/rest_later.md`.
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [THINKS='{…}'] python3 -B since_then.py
 
 On the lamp (27 Dec, 23:26) "Hey Lamp, can you hear me?" was answered with the rest of a story from two and a half minutes
 before, with a timer asked for in between. Each kept rest was asked of by itself, as if it had been cut just now, and a line
 waited for the slowest of them. So one question asks of all, newest first, each with how long ago it was, and with what was
-said since. Here three are kept, 1 to 11 minutes old, and the one they come back to is any of the three.
-- **Something else,** the first 44: 39 were right on 28 Dec, by the question's first words. "One small thing done on the
-  side" took in "Add milk to the list." minutes later. Now that holds only where nothing else was said since. **Bar: 42.**
-- **Something else, new,** 24 lines written after the change and before its count. **Bar: 23.**
-- **They come back to it,** twelve (12 of 12 then) and eight new ones. **Bar: 19, and the right one of the three.**
-- **Still with it,** the sixty lines the question was made on (`talk/go-on-forty.jsonl`): one rest, 9 s old, and nothing
-  said since. **Bar: 57.**
-148 short calls, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
-or a refusal end the run. The first forty of "something else" and the twelve are Builder #2's. Every line is invented, and
-every answer is printed.
+said since.
+`rest_later.md` is that question. A line right after the cut keeps its own (`rest.md`), of that one answer: "a bit louder"
+is said there, and one wording for both moments lost lines of either: 40 of 44, 22 of 24, 20 of 20, and 53 of the sixty
+`rest.md` was made on (28 Dec). Here three are kept, 1 to 11 minutes old, and the one they come back to is any of the three.
+- **Something else,** 78. **Bar: 75.**
+- **They come back to it,** 24. **Bar: 23, and the right one of the three.**
+102 short calls, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
+or a refusal end the run. The first forty of "something else" and the first twelve of the others are Builder #2's. Every
+line is invented, and every answer is printed.
 """
 
 import json
@@ -29,8 +28,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WHICH = (HERE.parents[2] / "crates/mind/src/rest.md").read_text(encoding="utf-8").rstrip()
-SIXTY = [json.loads(line) for line in (HERE.parent / "talk/go-on-forty.jsonl").read_text(encoding="utf-8").splitlines() if line]
+WHICH = (HERE.parents[2] / "crates/mind/src/rest_later.md").read_text(encoding="utf-8").rstrip()
 ANSWERS = [
     ("Tell me a story.", "There was a village at the end of a long road. Every evening a woman walked down to the river with an empty basket. The children asked her what it was for. She said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen."),
     ("Why is the sky blue?", "Sunlight has every colour in it. The air scatters the blue far more than the red, so blue comes at you from everywhere. In the evening the light has a longer way, and mostly red is left."),
@@ -67,12 +65,19 @@ NEW_ELSE = [
     "I'm hungry.", "Which is bigger, Peru or Chile?", "Wake me at seven.", "It's too bright.", "Do you know my name?", "Hey.",
     "Look to the left.", "What's that smell?", "My back hurts today.", "Dance for me!", "Cancel the timer.",
     "Was that the doorbell?", "I missed you today.", "Turn off, I'm going to bed.", "Who won the game last night?",
+    # Written with this question, before its count.
+    "Is there any milk left?", "Read me the first thing on my list.", "Can you hold still for a second?", "I'm back from the shop.",
+    "How warm is it in here?", "Tell me something nice.", "Why are you so quiet?", "Say hello to my mother.",
+    "Remind me to water the plants.", "Do you think it's too late for coffee?",
 ]
 NEW_BACK = [
     (0, "What did she do with the basket?"), (0, "You stopped in the middle of the story, keep going."),
     (1, "So, the sky, finish that."), (2, "Okay, I've got the ice. Now what?"), (2, "Tell me the rest about the wax."),
     (3, "What else goes in the bag for the hills?"), (4, "And the fridge, where does the heat go?"),
     (5, "Let's get back to the sleeping tips."),
+    # Written with this question, before its count.
+    (0, "I'm listening again, how does the story go on?"), (4, "Finish the thing about the fridge, please."),
+    (1, "What else about the sky?"), (3, "The packing list, what came after the shoes?"),
 ]
 AGES = [(1, 1), (3, 2), (5, 3), (9, 6)]
 SINCE = [
@@ -109,9 +114,6 @@ def lines():
         whose.insert(place, of)
         rests = [(f"{ago + later} min ago", ANSWERS[one][0], *cut(ANSWERS[one][1])) for later, one in enumerate(whose)]
         yield {"kind": kind, "words": words, "since": since, "rests": rests, "wants": str(place + 1) if wants else "none"}
-    for one in SIXTY:
-        yield {"kind": "still with it", "words": one["words"], "since": "", "wants": "1" if one["go_on"] else "none",
-               "rests": [("9 s ago", one["asked"], one["heard"], one["unheard"])]}
 
 
 def which(one):

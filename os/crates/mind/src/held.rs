@@ -1667,6 +1667,10 @@ What they say now may be about it, ask for the rest, or be about something new.)
 /// What the line right after a cut is told of the rest ([`crate::rest`]).
 const IS_KEPT: &str =
     " That rest is kept for when they want it: tell of it only if what they say now asks for it.";
+/// What each line after that is told. Whether they want it is asked beside the talk, which has none of its words.
+const COMES_BEHIND: &str = "If what they say now asks for it, it comes by itself right after your answer, word for word as \
+you had it: then say only a few words that lead back to it, ask nothing, and tell none of it yourself, as you don't have \
+its words. If not, just answer, and say nothing of it.";
 /// The same where somebody came in since.
 const WAITS: &str = "What they haven't heard waits until whoever came in since is gone. If they ask for it, say so.";
 
@@ -1681,11 +1685,7 @@ about something else, and then answer that.)"
 
 /// What each line after that is told.
 fn still_kept(about: &str, waits: bool) -> String {
-    let then = if waits {
-        WAITS
-    } else {
-        "Tell of it only if what they say now asks for it."
-    };
+    let then = if waits { WAITS } else { COMES_BEHIND };
     format!("(For you to know: the rest of {about}, which was cut off, is still kept. {then})")
 }
 
